@@ -189,7 +189,7 @@ NFP 在架构里是可替换层模块。v0.5.1 里程碑的实现是「等价审
 | spaf 26 补丁位（掩码族 0x4042C044 等 12+、0x40F2CB70、入口 0x403852C4/0x40DFF688、字面量 0x40F41208/0x40F414F8、身份） | spaf vs fenestra r17 | 多数预计原厂前像可直落，身份按 R4 | patches-lite.json |
 | card-wav 钩子族（0x40E3133C、0x40D23C4C、0x40F9C5CC、0x40F9CDA0、0x40F9CC64、0x40F9CFA4、0x40F9D00C、0x40E35420、0x40E35590、0x40E314A4） | card-wav vs fenestra r17（fenestra 有全双工快门音钩子，具体位点 P2 实测） | 同子系统共存，逐条求交 | z8cardwav/builder.py |
 | 0x401680E8 BSS | card-wav +8,192 vs fenestra | R3 加法合成 | builder.py |
-| 0x44F6C000 单元区 | card-wav 单元与三张追加表，位于原厂 MAIN 结束（0x44F64EFD）之外 0x7103 处 | **已决（用户拍板，2026-12-08）**：单元与表保持原位不动，终版包为变长容器（+约 48.5 KB），最终重封用 card-wav 自带 `z8cardwav.stack.pack`。fenestra 底座写入全部在 MAIN 之内，该区无占用冲突，R6 换窗不适用于 card-wav。容器格式风险由第 8 节「最终整合包整体引导冒烟」作门禁 | z8cardwav/builder.py |
+| 0x44F6C000 单元区 | card-wav 单元与表，位于原厂 MAIN 之后（文件偏移 0x4E0C000，实测布局：3 字节对齐衬 + 表区 + 零衬 + 约 19.6 KB 代码单元） | **已决（用户拍板，2026-12-08）**：单元与表保持原位不动，终版包为变长容器（+48,568 B），最终重封用 card-wav 自带 `z8cardwav.stack.pack`。fenestra 底座写入全部在 MAIN 之内，该区无占用冲突，R6 换窗不适用于 card-wav。容器格式风险由第 8 节「最终整合包整体引导冒烟」作门禁 | z8cardwav/builder.py |
 | 照片菜单行表 | fenestra 行 47 + spaf a16 插行 | R5 合成（6.6） | 两方文档 |
 | 设定菜单快门音类型行 | card-wav 扩项 vs fenestra 设定菜单行 | R5 合成 | 两方文档 |
 | 字符串 id 空间 | spaf message3137 族 vs fenestra r17 字符串分配 | **已确证冲突**：NFP v0.5.1 自身源码就把第一个新增字符串 id 定为 3137，底座内嵌 NFP 后 3137 已被占用，spaf 标题查询必撞（r31 整合实机翻车同款）。处置：我们的合成器对 spaf 数据做二进制改写，把标题 id 迁到审计确认空闲的 id（r31 先例 0xC41→0xCB3），改写属数据变换，不动上游仓库 | spaf 数据文件 + r31 验证文档 |
