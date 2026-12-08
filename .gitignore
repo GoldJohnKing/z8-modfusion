@@ -1,0 +1,9 @@
+# 代码与产物不入库清单
+
+tools/
+build/
+out/
+__pycache__/
+*.pyc
+.venv/
+.superpowers/
