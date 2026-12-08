@@ -75,9 +75,15 @@ def test_load_real_rules_table():
     assert "va:0x401680E8" in sites
     assert "id:3137" in sites
     assert any(e.site.startswith("range:0x401A0000") for e in entries)
-    # 身份三处（0xEB29FC/0x14EAA90/0x44F64954）
-    for va in ("0x410129FC", "0x4164AA90", "0x44F64954"):
-        assert f"va:{va}" in sites
+    # 身份三处（0xEB29FC 12 字节族 / 0x14EAA90 / 0x44F64954，compose 审计放宽为
+    # range: 键以覆盖整族）+ Build ID 位点
+    for site in (
+        "range:0x410129FC-0x41012A08",
+        "range:0x4164AA90-0x4164AA99",
+        "range:0x44F64954-0x44F6495D",
+        "range:0x401FE060-0x401FE064",
+    ):
+        assert site in sites
     # 每条的 rule 合法
     from z8aio.rules import VALID_RULES
 

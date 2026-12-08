@@ -25,3 +25,14 @@
 ## NFP Release 资产
 
 `NikonFirmwarePatch-v0.5.1-toolkit.zip`：来自 GitHub Release v0.5.1（2026-11-22），以 Release 的 SHA256SUMS.txt 与 tag 内 resources/compiled.json 双重校验后使用（Task 7 下载入 build/inputs/）。
+
+## 合成产物首版冻结（Task 15，2026-12-09）
+
+| 产物 | 大小 | SHA-256 |
+|---|---|---|
+| 合成 MAIN | 81,856,277 B | `3674d0141eb4d9ba96e3913912ebad537f3b185cbbd522003bb891a9336949ec` |
+| 合成升级包 Z_8_AIO_0406p0.bin | 99,099,685 B | `55de7b7aa74ec320ffad627879691b91613a2d627e8d330a15d9496653a88e63` |
+| Build ID | — | `0xDB16B036` |
+
+复现与构成明细见 `docs/analysis/freeze-r17.md`；双跑一致性由
+`tests/test_compose.py` 门禁。产物文件在 gitignored 的 `build/` 下。

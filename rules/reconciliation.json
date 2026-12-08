@@ -31,7 +31,7 @@
       }
     },
     {
-      "site": "va:0x410129FC",
+      "site": "range:0x410129FC-0x41012A08",
       "parties": [
         "fenestra",
         "spaf",
@@ -45,7 +45,7 @@
       }
     },
     {
-      "site": "va:0x4164AA90",
+      "site": "range:0x4164AA90-0x4164AA99",
       "parties": [
         "fenestra",
         "spaf",
@@ -59,7 +59,7 @@
       }
     },
     {
-      "site": "va:0x44F64954",
+      "site": "range:0x44F64954-0x44F6495D",
       "parties": [
         "fenestra",
         "spaf",
@@ -214,6 +214,19 @@
         "spaf_handler": "core+0xC8 -> core tail veneer",
         "fallback_literal": "0x403AF54C",
         "subsumed": true
+      }
+    },
+    {
+      "site": "range:0x401FE060-0x401FE064",
+      "parties": [
+        "fenestra",
+        "z8aio/identity"
+      ],
+      "rule": "R4",
+      "action": "Build ID（文件 0x9E060）：identity.py 终写（Task 14 公式：清零后整镜像 SHA-256 前 4 字节小端 | 0x01000000）。底座值 0x03492697 被合成镜像新值覆盖。",
+      "expected": {
+        "base_build_id": "0x03492697",
+        "identity_owner": "z8aio/identity"
       }
     }
   ]

@@ -20,12 +20,14 @@ VALID_RULES = {R1_IDEMPOTENT, R2_CHAIN, R3_COMPOSED, R4_SINGLE_WRITER, R5_REBUIL
 
 VA_BASE = 0x40160000
 
-# 身份六处（R4 白名单）：版本指令、运行时身份、尾身份、模块名、CRC16、Build ID。
-# 模块名与 CRC16 由重封器管辖；Build ID 由 identity.py 终写。
+# 身份六处（R4 白名单）：版本指令族（12 字节 = 3 条指令）、运行时身份（9 字节）、
+# 尾身份（9 字节）、Build ID（4 字节）、CRC16 邻域（4 字节）。
+# 模块名与包尾 CRC16 在封包层（envelope 管辖，不在 MAIN）。
 IDENTITY_SITES = [
-    ("0x410129FC", 6),  # public version 指令族（VA 0x410129FC = 文件 0xEB29FC）
+    ("0x410129FC", 12),  # public version 指令族（VA 0x410129FC = 文件 0xEB29FC）
     ("0x4164AA90", 9),  # identity_runtime（文件 0x14EAA90）
     ("0x44F64954", 9),  # identity_trailer（文件 0x4E04954）
+    ("0x401FE060", 4),  # Build ID（文件 0x9E060，identity.py 终写）
     ("0x410129D0", 4),  # CRC16 邻域（文件 0xEB29D0，重封器管辖）
 ]
 
