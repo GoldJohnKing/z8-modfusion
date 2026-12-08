@@ -1,0 +1,31 @@
+[project]
+name = "z8aio"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "GoldJohnKing", email = "GoldJohnKing@live.cn" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "capstone>=5.0.9",
+    "numpy>=2.5.5",
+    "unicorn>=2.1.4",
+]
+
+[project.scripts]
+z8aio = "z8aio:main"
+
+[tool.pytest.ini_options]
+markers = ["slow: 分钟级真实构建/解密测试"]
+testpaths = ["tests"]
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
