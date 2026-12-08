@@ -20,6 +20,14 @@ from ..writeset import Write
 VA_BASE = 0x40160000
 DOC_PATH = Path(__file__).resolve().parents[3] / "docs" / "analysis" / "3137-touchpoints.md"
 
+# id 区间声明（语义级，非值出现）：fenestra r17 处理器 0x401FF134 的指令立即数实测。
+#   sub w8,w1,#0xc52 + ccmp w8,#0x19 → [0xC52,0xC6B)
+#   cmp w24,#0xc52(b.lt 出口) + sub w8,w24,#0xc6c + cmp w8,#0x4a → [0xC6C,0xCB6)
+# NFP v0.5.1 首个字符串 id 为 0xC41（3137），内嵌层占 [0xC41,0xC52)。
+FENESTRA_ID_CLAIMS = [(0xC52, 0xC6B), (0xC6C, 0xCB6)]
+NFP_ID_CLAIMS = [(0xC41, 0xC52)]
+ALL_ID_CLAIMS = NFP_ID_CLAIMS + FENESTRA_ID_CLAIMS
+
 IMM12_MASK = 0x003FFC00  # bits [21:10]
 
 
@@ -118,17 +126,24 @@ def choose_free_id(
     others: dict[str, bytes],
     lo: int = 3200,
     hi: int = 3400,
-    preferred: int = 3251,
+    preferred: int = 3255,
+    claimed: list[tuple[int, int]] | None = None,
 ) -> int:
-    """选空闲 id：候选值在 base 与各参照镜像中的 4 字节出现位置必须与
-    原厂完全一致（零新增、零改动），即无任何上游把它用作 id。
-    r31 实机先例 3251 优先。
+    """选空闲 id，两重判据：
+    1. 语义区间：候选不得落入任何已声明区间（fenestra/NFP 的指令立即数声明，
+       值出现检查看不见这类声明）；
+    2. 值出现位置：候选的 4 字节出现位置在 base 与各参照镜像中与原厂完全一致
+       （零新增、零改动）。
     """
     stock = others.get("stock")
     if stock is None:
         raise ValueError("others must contain 'stock' for position comparison")
+    if claimed is None:
+        claimed = ALL_ID_CLAIMS
 
     def qualifies(val: int) -> bool:
+        if any(clo <= val < chi for clo, chi in claimed):
+            return False
         p_stock = set(_word32_positions(stock, val))
         if not _same_positions(base_main, val, p_stock):
             return False

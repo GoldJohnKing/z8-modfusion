@@ -40,7 +40,8 @@ def test_enumerate_touchpoints_exact_set(spaf_layer):
 
 
 @pytest.mark.slow
-def test_choose_free_id_is_3251_with_position_evidence():
+def test_choose_free_id_avoids_semantic_claims_and_matches_positions():
+    """3255（0xCB7）：fenestra 区间声明之外，且值出现位置与原厂全等。"""
     from z8aio import fixtures
     from z8aio.harvest.cardwav import harvest_cardwav
 
@@ -48,16 +49,16 @@ def test_choose_free_id_is_3251_with_position_evidence():
     base = reproduce_base().main.read_bytes()
     nfp = harvest_nfp().nfp_main
     cw = harvest_cardwav().grown_main[: len(stock)]
-    assert choose_free_id(base, {"stock": stock, "nfp": nfp, "cardwav": cw}) == 3251
+    assert choose_free_id(base, {"stock": stock, "nfp": nfp, "cardwav": cw}) == 3255
 
 
 @pytest.mark.slow
 def test_migrate_id_invariants(spaf_layer):
     tps = enumerate_id_touchpoints(spaf_layer, target_id=3137)
-    migrated = migrate_id(spaf_layer, old=3137, new=3251, touchpoints=tps)
+    migrated = migrate_id(spaf_layer, old=3137, new=3255, touchpoints=tps)
     # 重扫：旧 id 零命中，新 id 命中数与触点数相等
     assert enumerate_id_touchpoints(migrated, target_id=3137) == []
-    assert len(enumerate_id_touchpoints(migrated, target_id=3251)) == len(tps)
+    assert len(enumerate_id_touchpoints(migrated, target_id=3255)) == len(tps)
     # 重组对比：除触点 4 字节窗外逐字节一致
     from z8aio import fixtures
 
