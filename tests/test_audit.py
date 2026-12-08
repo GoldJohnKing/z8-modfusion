@@ -1,0 +1,91 @@
+"""交叉分析引擎测试：合成数据 + 真实四层（slow）。"""
+
+from pathlib import Path
+
+import pytest
+
+from z8aio.audit.intersect import occupancy_map, pairwise_conflicts
+from z8aio.audit.pointers import ds_audit, pointer_census
+from z8aio.audit.windows import free_windows
+from z8aio.writeset import Write, WriteSet
+
+VA_BASE = 0x40160000
+SPAF_CORE_OFF = 0x40000
+SPAF_ARENA_OFF = 0x84000
+
+
+def _ws(owner, chunks):
+    return WriteSet(
+        [
+            Write(off, b"\x00" * n, bytes([0xAB]) * n, owner, f"{owner}@{hex(off)}")
+            for off, n in chunks
+        ]
+    )
+
+
+def test_occupancy_map_merges_and_attributes():
+    fen = _ws("fenestra", [(0x401A0000 - VA_BASE, 0x28000), (0x1CE130, 4)])
+    spaf = _ws("spaf", [(SPAF_CORE_OFF, 1552), (SPAF_ARENA_OFF, 7600)])
+    regions = occupancy_map({"fenestra": fen, "spaf": spaf})
+    # spaf core 与 fenestra 大区同起点 → 归并为双 owner
+    by_start = {r.start: r for r in regions}
+    assert 0x401A0000 - VA_BASE in by_start
+    core = by_start[SPAF_CORE_OFF]
+    assert core.owners == frozenset({"fenestra", "spaf"})
+    assert core.end == SPAF_CORE_OFF + 1552
+    assert by_start[SPAF_CORE_OFF + 1552].owners == frozenset({"fenestra"})
+    assert by_start[SPAF_ARENA_OFF].owners == frozenset({"spaf"})
+    # 区间按 start 排序且互不重叠
+    starts = [r.start for r in regions]
+    assert starts == sorted(starts)
+    for r1, r2 in zip(regions, regions[1:]):
+        assert r1.end <= r2.start
+
+
+def test_pairwise_conflicts_finds_spaf_vs_fenestra_core_overlap():
+    fen = _ws("fenestra", [(0x401A0000 - VA_BASE, 0x28000)])
+    spaf = _ws("spaf", [(SPAF_CORE_OFF, 1552)])
+    out = pairwise_conflicts({"fenestra": fen.writes, "spaf": spaf.writes})
+    assert set(out.keys()) == {("fenestra", "spaf")}
+    assert len(out[("fenestra", "spaf")]) == 1
+
+
+def test_pointer_census_hits_fake_pointer_into_other_region():
+    # spaf 写一块含指向 fenestra 区间内地址的 8 字节字面量
+    target_va = 0x401B0000
+    blob = (target_va).to_bytes(8, "little")
+    spaf = WriteSet([Write(0x100, b"\x00" * 8, blob, "spaf", "lit")])
+    fen = _ws("fenestra", [(0x401A0000 - VA_BASE, 0x28000)])
+    hits = pointer_census(spaf, {"fenestra": fen})
+    assert any(h.value == target_va and h.owner == "spaf" for h in hits)
+
+
+def test_free_windows_avoids_occupancy_and_meets_range():
+    # 占用 0x40A00000..0x40A10000（文件偏移 0x8A0000..0x8B0000）
+    occ = occupancy_map({"fenestra": _ws("fenestra", [(0x40A00000 - VA_BASE, 0x10000)])})
+    hooks = [0x1CE130, 0x28E460]  # 任意钩子位
+    wins = free_windows(occ, need=0x2400, hook_sites=hooks, floor=0x40000)
+    assert wins, "no free window found"
+    for start, end in wins:
+        assert start % 0x1000 == 0
+        assert end - start >= 0x2400
+        assert not (start < 0x8B0000 and 0x8A0000 < end)  # 不与占用相交
+
+
+def test_ds_audit_expected_empty_on_synthetic_disjoint():
+    spaf_ds = [0xA03D49D08, 0xA03D49D0C]
+    others = {"fenestra": _ws("fenestra", [(0x401A0000 - VA_BASE, 0x28000)])}
+    conflicts = ds_audit(spaf_gaps=spaf_ds, layers=others)
+    assert conflicts == []
+
+
+@pytest.mark.slow
+def test_real_conflict_report(tmp_path=None):
+    from z8aio.audit.report import write_conflict_report
+
+    doc = write_conflict_report()
+    assert doc.is_file()
+    text = doc.read_text()
+    # 关键事实在报告里
+    assert "0x4032e130" in text
+    assert "free window" in text.lower() or "空闲窗口" in text

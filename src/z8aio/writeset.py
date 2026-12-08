@@ -86,21 +86,28 @@ def diff_images(old: bytes, new: bytes, owner: str, max_block: int = 64) -> Writ
     """把 old→new 的差异切成写入集。
 
     差异按连续区间归并；长区间在 64 字节整数倍边界切块（每块最大 64 B）。
-    old/new 取实值，tag 记区间与序号。
+    old/new 取实值，tag 记区间与序号。边界检测用 numpy（81 MB 图像秒级）。
     """
     if len(old) != len(new):
         raise ValueError("diff_images requires equal-length images")
+    import numpy as np
+
+    a = np.frombuffer(old, dtype=np.uint8)
+    b = np.frombuffer(new, dtype=np.uint8)
+    neq = a != b
+    if not neq.any():
+        return WriteSet([])
+    # delta[i] = neq[i] - neq[i-1]（虚设 neq[-1]=0）：
+    # delta==1 的 i 即 run 起点；delta==-1 的 i 即 run 终点（开区间）。
+    delta = np.diff(neq.astype(np.int8), prepend=np.zeros(1, dtype=np.int8))
+    starts = np.nonzero(delta == 1)[0].tolist()
+    ends = np.nonzero(delta == -1)[0].tolist()
+    if neq[-1]:
+        ends.append(len(old))
+
     writes: list[Write] = []
-    run_start: int | None = None
-    for i in range(len(old)):
-        if old[i] != new[i]:
-            if run_start is None:
-                run_start = i
-        elif run_start is not None:
-            _emit_run(old, new, run_start, i, owner, writes, max_block)
-            run_start = None
-    if run_start is not None:
-        _emit_run(old, new, run_start, len(old), owner, writes, max_block)
+    for s, e in zip(starts, ends):
+        _emit_run(old, new, int(s), int(e), owner, writes, max_block)
     return WriteSet(writes)
 
 
