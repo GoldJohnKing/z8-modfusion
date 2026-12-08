@@ -14,7 +14,7 @@
 
 - 非侵入：`refs/`、`z8-qemu/`、`nikon-fw-key-tool/` 内任何文件不得修改、不得建分支；上游构建器只以子进程或模块导入方式调用，产物输出到 `build/`。
 - 原厂基准：`tools/qemu-local-staging/firmware/Z_8_0311.bin`，99,051,117 B，SHA256 `d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96`；其 MAIN 为前 81,807,709 B，SHA256 `2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853`。
-- 子模块按提交哈希钉：fenestra-z8 = `0f4abe6`（tag v71.7-r17）；其余三个项目钉各自 tag 的解析哈希（实施时用 `git ls-remote` 解析并写入 `BASELINE.md`）。
+- 子模块按提交哈希钉：fenestra-z8 = `fe56c7e`（tag v71.7-r17 的指向提交，tag 对象为 0f4abe6）；其余三个项目钉各自 tag 的解析哈希（实施时用 `git ls-remote` 解析并写入 `BASELINE.md`）。
 - 地址换算：文件偏移 = VA − 0x40160000；MAIN 之外区域（card-wav 单元区 0x44F6C000 起）偏移 = VA − 0x40160000，超出 81,807,709。
 - 依赖一律项目内：uv 管理；上游构建器的依赖用 `uv pip install -r refs/<repo>/requirements.txt` 装进本项目 venv，禁止全局安装。
 - 身份 04.06.p0；终版包变长，重封用 `refs/z8-card-wav` 的 `z8cardwav.stack` packer（只导入调用）。
@@ -54,7 +54,7 @@ git ls-remote https://github.com/GoldJohnKing/z8-qemu.git refs/heads/main   # �
 git ls-remote https://github.com/mkx173/nikon-fw-key-tool.git HEAD
 ```
 
-带 `^{}` 的注释 tag 取指向提交。fenestra-z8 固定 `0f4abe6`（勿用本地 tag 名，本地 `v71.7-r7` tag 指向陈旧提交 8d18ee5）。
+带 `^{}` 的注释 tag 取指向提交。fenestra-z8 固定 `fe56c7e`（勿用本地 tag 名，本地 `v71.7-r7` tag 指向陈旧提交 8d18ee5）。
 
 - [ ] **Step 2: 逐个 `git submodule add <url> <path>`，进入目录 `git checkout <哈希>`，回根目录 `git add <path>`**
 
@@ -130,10 +130,10 @@ uv add --dev pytest ruff
 - [ ] **Step 1: 读钉版 README 提取固定哈希**
 
 ```bash
-cd refs/fenestra-z8 && git show 0f4abe6:research/z8-live/from-stock-v71r7/README.md | grep -iE "sha|hash" 
+cd refs/fenestra-z8 && git show fe56c7e:research/z8-live/from-stock-v71r7/README.md | grep -iE "sha|hash" 
 ```
 
-把 main 与整包两个 SHA256 写进 `base.py` 常量（读不到整值时读 `git show 0f4abe6:research/z8-live/from-stock-v71r7/` 下 receipts/manifest 文件补齐）。同时记录该 README 的确切命令行参数（`--stock`、`--qemu-root`、`--output-dir`，可选 `--no-xm6`/`--skip-fontzh` 不用）。
+把 main 与整包两个 SHA256 写进 `base.py` 常量（读不到整值时读 `git show fe56c7e:research/z8-live/from-stock-v71r7/` 下 receipts/manifest 文件补齐）。同时记录该 README 的确切命令行参数（`--stock`、`--qemu-root`、`--output-dir`，可选 `--no-xm6`/`--skip-fontzh` 不用）。
 
 - [ ] **Step 2: 失败测试**：`test_base_reproduces_r17`（slow）——调 `reproduce_base()`，断言 main_sha == BASE_MAIN_SHA、package_sha == BASE_PACKAGE_SHA、包长 99,051,117。`test_base_receipts_captured`：输出目录存在构建日志（`build/base-r17/build.log`，driver 以 `tee` 收集 stdout）。
 

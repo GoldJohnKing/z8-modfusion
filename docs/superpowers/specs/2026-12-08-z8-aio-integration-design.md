@@ -9,7 +9,7 @@
 | 项目 | 子模块路径 | 锚定 | 形态 |
 |---|---|---|---|
 | XinmiaoZhao/NikonFirmwarePatch | `refs/NikonFirmwarePatch` | tag v0.5.1 | 原厂 MAIN 特征补丁构建器 |
-| YCX81/fenestra-z8 | `refs/fenestra-z8` | tag v71.7-r17（提交 0f4abe6） | 全 Fenestra 运行时固件，含 from-stock 逐位复现流水线 |
+| YCX81/fenestra-z8 | `refs/fenestra-z8` | tag v71.7-r17（提交 fe56c7e） | 全 Fenestra 运行时固件，含 from-stock 逐位复现流水线 |
 | South-Bridge/z8-single-point-subject-detection | `refs/z8-single-point-subject-detection` | tag v36-lite | 原厂 MAIN 就地补丁数据集（单元二进制 + 钩子/span/补丁 JSON） |
 | PIPA12344/z8-card-wav | `refs/z8-card-wav` | tag v0.1.1 | 原厂 MAIN 就地补丁源码构建器（卡内 WAV 快门声） |
 
@@ -51,7 +51,7 @@
 | 输入 | 角色 |
 |---|---|
 | 原厂 `Z_8_0311.bin` | 统一基准，全部写入集的参照系 |
-| `refs/fenestra-z8` @ v71.7-r17（0f4abe6） | 底座生成器：`research/z8-live/from-stock-v71r7/build.py`（该路径在 r17 提交已更新到 V71.7-r17，fc6977e）从原厂包逐位复现 V71.7-r17（固定哈希以其 README 记载值为准，P0 实施时提取），内嵌上游 NFP v0.5.1（25fefa1，e8e5870 更新至 r17 形态） |
+| `refs/fenestra-z8` @ v71.7-r17（提交 fe56c7e） | 底座生成器：`research/z8-live/from-stock-v71r7/build.py`（该路径在 r17 提交已更新到 V71.7-r17，fc6977e）从原厂包逐位复现 V71.7-r17（固定哈希以其 README 记载值为准，P0 实施时提取），内嵌上游 NFP v0.5.1（25fefa1，e8e5870 更新至 r17 形态）。注：tag 对象为 0f4abe6，指向提交 fe56c7e |
 | `refs/NikonFirmwarePatch` @ v0.5.1 | NFP 等价审计基准与将来层替换的写入集来源。注意：其 git tag 不含预编译单元（`.gitignore` 排除 `*.bin`），tag 内源码构建要求与 Apple clang 21.0.0 字节一致，本机 LLVM 21.1.8 未必满足。因此 NFP 的预编译单元取自 GitHub Release 资产 `NikonFirmwarePatch-v0.5.1-toolkit.zip`（用户需求第 2 条「二进制产物」分支即指此类输入），以 Release 的 SHA256SUMS.txt 与 tag 内 `resources/compiled.json` 哈希双重校验；zip 存放于 build/（gitignored），哈希入档 |
 | `refs/z8-single-point-subject-detection` @ v36-lite | spaf 层数据源：`data/` 下 patches-lite.json（26 条）、af0447-spans-lite.json（39 条）、core-lite-hooks.json（33 字）、core_lite.bin（1,552 B）、arena_v35.bin（7,600 B） |
 | `refs/z8-card-wav` @ v0.1.1 | card-wav 层数据源：对原厂跑其构建器收取写入集，另有 manifest 与 native 中间产物可佐证 |
@@ -253,7 +253,7 @@ fenestra 为 CC BY-NC-SA 系（其 PUBLICATION.json 记载容纳 GPL 载荷的�
 8. 交付与验证范围（实施者默认，用户可推翻）：交付物是固件本体；fenestra 的 6 个卡上文件（5 个 `.wlm` 插件 + `STARTUP-Z8.0`，固定于子模块内 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`，from-stock 构建器不产出）作为部署步骤整理与哈希入档，随文档交付；z8-qemu 冒烟覆盖引导、fenestra 主菜单可达（防我方编辑误伤底座功能）、spaf 菜单与勾选、card-wav 类型行；`ZF_GRAIN.BIN`（需用户从 Zf 固件自提）明确不在范围内，颗粒功能不列入验证清单。
 
 9. 终版包为变长容器（甲二）：用户拍板（2026-12-08）。理由：card-wav 的变长容器格式已经其上游谱系（NFP 04.23 卡内 WAV 实现）验证过，风险可控，且此路工作量最小。实施要点：card-wav 单元与三张表保持原位（0x44F6C000 起，MAIN 之外），最终重封用其自带 `z8cardwav.stack.pack`；最终整合包整体作为 z8-qemu 引导输入作容器格式门禁；真机第一阶段把变长包刷入与回退列为专项。
-10. fenestra 底座取 r17（tag v71.7-r17，提交 0f4abe6）：用户拍板（2026-12-08）。同属上游钉死的版本化 tag（非移动分支头），含 r8 到 r17 的实际修复（待机唤醒意外关机、NVRAM 设置丢失等）。GitHub Release 页面唯一 Release 为 V71.7-r7，用户知悉此差异并选择 r17。
+10. fenestra 底座取 r17（tag v71.7-r17，提交 fe56c7e）：用户拍板（2026-12-08）。同属上游钉死的版本化 tag（非移动分支头），含 r8 到 r17 的实际修复（待机唤醒意外关机、NVRAM 设置丢失等）。GitHub Release 页面唯一 Release 为 V71.7-r7，用户知悉此差异并选择 r17。
 
 原开放问题一（包长度）与开放问题二（底座版本）已由上述第 9、10 条决议关闭。曾考虑过的备选与取舍：甲一（原厂长度 + card-wav 换窗）因工作量更大被否决，其真机容器形态稳健性由门禁冒烟与分阶段真机验证补偿；r7 因底座较旧带已知缺陷被否决。
 

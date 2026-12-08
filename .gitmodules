@@ -1,0 +1,21 @@
+[submodule "refs/NikonFirmwarePatch"]
+	path = refs/NikonFirmwarePatch
+	url = https://github.com/XinmiaoZhao/NikonFirmwarePatch.git
+[submodule "refs/z8-single-point-subject-detection"]
+	path = refs/z8-single-point-subject-detection
+	url = https://github.com/South-Bridge/z8-single-point-subject-detection.git
+[submodule "refs/z8-card-wav"]
+	path = refs/z8-card-wav
+	url = https://github.com/PIPA12344/z8-card-wav.git
+[submodule "nikon-fw-key-tool"]
+	path = nikon-fw-key-tool
+	url = https://github.com/mkx173/nikon-fw-key-tool.git
+[submodule "refs/fenestra-z8"]
+	path = refs/fenestra-z8
+	url = https://github.com/YCX81/fenestra-z8.git
+[submodule "z8-qemu"]
+	path = z8-qemu
+	url = https://github.com/GoldJohnKing/z8-qemu.git
+[submodule "refs/z8-qemu-ycx81"]
+	path = refs/z8-qemu-ycx81
+	url = https://github.com/YCX81/z8-qemu.git
