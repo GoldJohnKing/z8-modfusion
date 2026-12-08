@@ -9,7 +9,7 @@
 | 项目 | 子模块路径 | 锚定 | 形态 |
 |---|---|---|---|
 | XinmiaoZhao/NikonFirmwarePatch | `refs/NikonFirmwarePatch` | tag v0.5.1 | 原厂 MAIN 特征补丁构建器 |
-| YCX81/fenestra-z8 | `refs/fenestra-z8` | tag v71.7-r7 | 全 Fenestra 运行时固件，含 from-stock 逐位复现流水线 |
+| YCX81/fenestra-z8 | `refs/fenestra-z8` | tag v71.7-r17（提交 0f4abe6） | 全 Fenestra 运行时固件，含 from-stock 逐位复现流水线 |
 | South-Bridge/z8-single-point-subject-detection | `refs/z8-single-point-subject-detection` | tag v36-lite | 原厂 MAIN 就地补丁数据集（单元二进制 + 钩子/span/补丁 JSON） |
 | PIPA12344/z8-card-wav | `refs/z8-card-wav` | tag v0.1.1 | 原厂 MAIN 就地补丁源码构建器（卡内 WAV 快门声） |
 
@@ -19,7 +19,7 @@
 
 目标：
 
-1. 单一固件包含四家全部功能，身份 04.06.p0（同版本重刷，默认值）。
+1. 单一固件包含四家全部功能，身份 04.06.p0（同版本重刷）。包体为变长容器（原厂长度加 card-wav 追加区，用户拍板）。
 2. 整合代码全部在本仓库；四个子模块与上游 Release 逐字节一致。
 3. 六维交叉核查全部机械化：地址冲突、Hook 冲突、链式 Hook 顺序、功能依赖、功能交互、整体完整性。每个共享位点有显式处置记录，构建时逐条断言。
 4. 产物可复现：连续两次构建逐字节一致，冻结哈希入档。
@@ -41,7 +41,7 @@
 ## 3 硬约束
 
 1. 统一基准：原厂 Z8 C 3.11 更新包 `Z_8_0311.bin`，99,051,117 字节，SHA256 `d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96`（三份 README 一致：fenestra from-stock-v71r7/README.md、spaf README、card-wav README）。用户自备，现存于 `tools/qemu-local-staging/firmware/Z_8_0311.bin`。
-2. fenestra r7 的 from-stock 流水线要求：clang-18、clang-21、YCX81/z8-qemu 伴生仓（`--qemu-root`）、Python 3.11+ 带 fonttools、CJK 字体（WSL2 下 `/mnt/c/Windows/Fonts/msyh.ttc` 自动探测）。工具链均已拷入 `tools/` 并经哈希核验。
+2. fenestra r17 的 from-stock 流水线要求：clang-18、clang-21、YCX81/z8-qemu 伴生仓（`--qemu-root`）、Python 3.11+ 带 fonttools、CJK 字体（WSL2 下 `/mnt/c/Windows/Fonts/msyh.ttc` 自动探测）。工具链均已拷入 `tools/` 并经哈希核验。
 3. 依赖一律项目内安装（`tools/` 与 uv 虚拟环境），禁止全局安装。
 4. 本机 z8-qemu 交互与冒烟规范按仓库 AGENTS.md 执行：交互验证先报方案待用户确认；产物固件先过 z8-qemu 冒烟。
 5. 非侵入：上游仓库只读。可以调用其构建器、读取其数据、对产物做差分；不可以改其文件、注入其流程、在子模块里开分支。
@@ -51,13 +51,13 @@
 | 输入 | 角色 |
 |---|---|
 | 原厂 `Z_8_0311.bin` | 统一基准，全部写入集的参照系 |
-| `refs/fenestra-z8` @ v71.7-r7 | 底座生成器：`research/z8-live/from-stock-v71r7/build.py` 从原厂包逐位复现 V71.7-r7（main `362ee2a5…`、包 `eca451be…`），内嵌上游 NFP v0.5.1（25fefa1） |
+| `refs/fenestra-z8` @ v71.7-r17（0f4abe6） | 底座生成器：`research/z8-live/from-stock-v71r7/build.py`（该路径在 r17 提交已更新到 V71.7-r17，fc6977e）从原厂包逐位复现 V71.7-r17（固定哈希以其 README 记载值为准，P0 实施时提取），内嵌上游 NFP v0.5.1（25fefa1，e8e5870 更新至 r17 形态） |
 | `refs/NikonFirmwarePatch` @ v0.5.1 | NFP 等价审计基准与将来层替换的写入集来源。注意：其 git tag 不含预编译单元（`.gitignore` 排除 `*.bin`），tag 内源码构建要求与 Apple clang 21.0.0 字节一致，本机 LLVM 21.1.8 未必满足。因此 NFP 的预编译单元取自 GitHub Release 资产 `NikonFirmwarePatch-v0.5.1-toolkit.zip`（用户需求第 2 条「二进制产物」分支即指此类输入），以 Release 的 SHA256SUMS.txt 与 tag 内 `resources/compiled.json` 哈希双重校验；zip 存放于 build/（gitignored），哈希入档 |
 | `refs/z8-single-point-subject-detection` @ v36-lite | spaf 层数据源：`data/` 下 patches-lite.json（26 条）、af0447-spans-lite.json（39 条）、core-lite-hooks.json（33 字）、core_lite.bin（1,552 B）、arena_v35.bin（7,600 B） |
 | `refs/z8-card-wav` @ v0.1.1 | card-wav 层数据源：对原厂跑其构建器收取写入集，另有 manifest 与 native 中间产物可佐证 |
 | `refs/z8-qemu-ycx81`（main 分支） | fenestra from-stock 构建器伴生仓（AGENTS.md 既定路径） |
 | `z8-qemu/`（GoldJohnKing fork） | 冒烟验证仿真器，二进制已在 staging，免重编 |
-| `nikon-fw-key-tool` | 包体解密/重封（等长模块替换）。其密钥恢复流程需要 Z6、Z7II、Z50 三机型原厂包，均已在 `tools/qemu-local-staging/firmware/`（Z_6_0380.bin、Z7_2_0170.bin、Z_50_0260.bin） |
+| `nikon-fw-key-tool` | 包体解密（spaf 流程需要 MAIN 解包；等长重封备用）。其密钥恢复流程需要 Z6、Z7II、Z50 三机型原厂包，均已在 `tools/qemu-local-staging/firmware/`（Z_6_0380.bin、Z7_2_0170.bin、Z_50_0260.bin）。终版包变长重封不用它，用 card-wav 自带 packer |
 | NFP v0.5.1 Release 资产 `NikonFirmwarePatch-v0.5.1-toolkit.zip` | NFP 预编译单元来源（见上表备注） |
 
 子模块一律按提交哈希固定，不按 tag 名引用：本地 fenestra clone 的 `v71.7-r7` tag 指向陈旧提交 8d18ee5，上游同名 tag 实际指向 fd5c1dc，按名引用会拿错基点。
@@ -66,7 +66,7 @@
 
 已拍板方案甲（2026-12-08 用户确认）。备选与取舍：
 
-- 甲（采纳）：fenestra r7 逐位复现产物为底座，NFP v0.5.1 作核对基准（等价审计，不独立叠加），spaf 与 card-wav 由本仓库适配层收取写入集叠加。
+- 甲（采纳）：fenestra r17 逐位复现产物为底座，NFP v0.5.1 作核对基准（等价审计，不独立叠加），spaf 与 card-wav 由本仓库适配层收取写入集叠加。
 - 乙（否决）：原厂为底座四路对等合成。fenestra 产物必含其内嵌 NFP，独立再叠 NFP 同位点打架；剥除内嵌层必改 fenestra 源码。
 - 丙（否决）：Nikon_Z8_RE 的改源码 bundle 方式，违反非侵入原则。
 
@@ -92,7 +92,7 @@ Nikon_Z8_AIO_Firmware/
 │   ├── compose/                 # P3 合成器（对账表驱动 + 规则引擎）
 │   ├── relocate.py              # 二进制单元换窗重编码
 │   ├── identity.py              # 终版身份盖章
-│   └── envelope.py              # 包体解密/重封编排
+│   └── envelope.py              # 包体解密编排；终版变长重封调用 refs/z8-card-wav 的 z8cardwav.stack（只调用不修改）
 ├── rules/                       # 对账表（每共享位点一条处置记录，机器可校验）
 ├── tests/                       # 单元与执行级测试（unicorn 链路测试）
 ├── docs/                        # 设计、计划、分析记录、验证回执
@@ -101,7 +101,7 @@ Nikon_Z8_AIO_Firmware/
 
 ### 6.2 构建流水线
 
-P0 底座复现。原样调用 `refs/fenestra-z8` 的 `research/z8-live/from-stock-v71r7/build.py`，参数：`--stock` 原厂包、`--qemu-root refs/z8-qemu-ycx81`、`--output-dir build/base-r7`。断言产物 main 与包哈希等于 README 记载值。产出即底座镜像 B（含 fenestra 全部功能 + 内嵌 NFP v0.5.1）。
+P0 底座复现。原样调用 `refs/fenestra-z8` 的 `research/z8-live/from-stock-v71r7/build.py`（r17 版），参数：`--stock` 原厂包、`--qemu-root refs/z8-qemu-ycx81`、`--output-dir build/base-r17`。断言产物 main 与包哈希等于该 README 记载值。产出即底座镜像 B（含 fenestra 全部功能 + 内嵌 NFP v0.5.1），包体为原厂长度。
 
 P0b NFP 等价审计。对原厂跑 NFP v0.5.1 构建器收取其写入集 W_nfp；在底座 B 上核对 v0.5.1 的每组功能落点（钩子位、行表、字符串表、DS 初始化）。产出等价性报告；发现缺口时在合成器加 NFP 补层（同样走规则引擎，不手改字节）。
 
@@ -118,12 +118,12 @@ P2 交叉分析。对四份写入集做：
 2. 窗口占用图（谁写了哪个区域，含单元区、行表区、字符串区）。
 3. RAM 别名普查（VA→RAM 镜像别名，防止写入穿透）。
 4. DS 静态全像（spaf 掩码族 0xA03D49D08/0C 与各家 DS 字段求交）。
-5. 字符串 id 空间求交（教训：r31 整合实机翻车于 spaf 标题 id 0xC41=3137 与 opengate 字符串 id 3137 相撞；spaf 的 span 族本身就叫 message3137，必须核对 fenestra r7 的字符串 id 分配）。
+5. 字符串 id 空间求交（教训：r31 整合实机翻车于 spaf 标题 id 0xC41=3137 与 opengate 字符串 id 3137 相撞；spaf 的 span 族本身就叫 message3137，必须核对 fenestra r17 的字符串 id 分配）。
 6. 菜单行表重建点清点（每家各自动了哪些菜单的行表、页记录、父描述符、RAM 初始化指针）。
 
 每个交点生成一条待处置记录，进 `rules/` 对账表。没有处置记录的交点让构建失败。
 
-P3 合成。合成器按序把 spaf 层、card-wav 层应用到 B 上（顺序：先 spaf 后 card-wav；两者互不重叠时顺序无关，有重叠时按对账表指定）。每条写入带断言：期望前像（原厂字节或再锚定后的值）不匹配即失败并指名位点。身份最后统一盖章。
+P3 合成。合成器按序把 spaf 层、card-wav 层应用到 B 上（顺序：先 spaf 后 card-wav；两者互不重叠时顺序无关，有重叠时按对账表指定）。每条写入带断言：期望前像（原厂字节或再锚定后的值）不匹配即失败并指名位点。card-wav 的单元与追加表落在 MAIN 之外的原生位置，MAIN 模块长度相应延长。身份最后统一盖章。终版重封调用 `refs/z8-card-wav` 的 `z8cardwav.stack` packer 产变长包（只调用，不修改）。
 
 P4 验证。见第 8 节。
 
@@ -156,23 +156,23 @@ NFP 在架构里是可替换层模块。v0.5.1 里程碑的实现是「等价审
 
 ### 6.5 spaf 单元换窗
 
-事实：core_lite（1,552 B）放置在 0x401A0000，arena（7,600 B）在 0x401E4000..0x401E5DB0（`data/core-lite-hooks.json` code_begin、`tools/build_v36lite.py` ARENA_AT）。0x401A0000 是 Fenestra 核心的既有位置，r7 底座必然占用该区头部，所以 spaf 的两个单元必须换窗（R6），上游又不提供放置参数。
+事实：core_lite（1,552 B）放置在 0x401A0000，arena（7,600 B）在 0x401E4000..0x401E5DB0（`data/core-lite-hooks.json` code_begin、`tools/build_v36lite.py` ARENA_AT）。0x401A0000 是 Fenestra 核心的既有位置，r17 底座必然占用该区头部，所以 spaf 的两个单元必须换窗（R6），上游又不提供放置参数。
 
-做法：PC 相对分支随单元整体搬家自动保持有效；需要重编码的只有两类：外部 33 钩子字与 39 span 里的 b/bl 立即数（从钩子位重算目标），单元内部的绝对引用（字面量池与 movz/movk 自引用，r31 整合处理 fork 单元时确认过这类引用的存在与改法）。core_lite 仅 1,552 B、arena 7,600 B，用反汇编器（tools/llvm-19.1.7/llvm-objdump，必要时 Ghidra）定位全部绝对引用后机械改写，改写前后做可执行差分验证（unicorn 跑单元入口链）。目标窗口在 P2 占用图里选：要求在 b/bl 量程内（钩子位到窗口 ±128 MB）、不与任何一方写入集相交、优先选用 r31 评估验证过可用的区间族（0x40A31164..0x40A40F00、0x40A4168C..0x40A50000、0x40B488D0..0x40B50000，r7 占用图重测后取用）。
+做法：PC 相对分支随单元整体搬家自动保持有效；需要重编码的只有两类：外部 33 钩子字与 39 span 里的 b/bl 立即数（从钩子位重算目标），单元内部的绝对引用（字面量池与 movz/movk 自引用，r31 整合处理 fork 单元时确认过这类引用的存在与改法）。core_lite 仅 1,552 B、arena 7,600 B，用反汇编器（tools/llvm-19.1.7/llvm-objdump，必要时 Ghidra）定位全部绝对引用后机械改写，改写前后做可执行差分验证（unicorn 跑单元入口链）。目标窗口在 P2 占用图里选：要求在 b/bl 量程内（钩子位到窗口 ±128 MB）、不与任何一方写入集相交、优先选用 r31 评估验证过可用的区间族（0x40A31164..0x40A40F00、0x40A4168C..0x40A50000、0x40B488D0..0x40B50000，r17 占用图重测后取用）。
 
 ### 6.6 菜单行表合成
 
-已知重建点：fenestra r7 重建照片菜单（行 47 选 LUT）与视频菜单、设定菜单（Fenestra 主页 + 插件管理）；spaf 在照片菜单 a16 后插行并新增勾选页；card-wav 在设定菜单快门音类型行上扩项。合成机制：从原厂行表出发，按各方「新增行」声明生成单一超集表，页记录、父描述符、RAM 初始化指针三处接线统一指向合成表，行内指针按各方数据重生成。每张菜单一份合成记录，行数变化入对账表断言。照片菜单是重点：spaf 的 a16 后插行会使行号移位，必须核对 fenestra 行 47 的行号引用与索引逻辑。
+已知重建点：fenestra r17 重建照片菜单（行 47 选 LUT）与视频菜单、设定菜单（Fenestra 主页 + 插件管理）；spaf 在照片菜单 a16 后插行并新增勾选页；card-wav 在设定菜单快门音类型行上扩项。合成机制：从原厂行表出发，按各方「新增行」声明生成单一超集表，页记录、父描述符、RAM 初始化指针三处接线统一指向合成表，行内指针按各方数据重生成。每张菜单一份合成记录，行数变化入对账表断言。照片菜单是重点：spaf 的 a16 后插行会使行号移位，必须核对 fenestra 行 47 的行号引用与索引逻辑。
 
 ### 6.7 链式 Hook（0x4032E130 族）
 
-三方共用挂载点（r7 侧实际值以 P2 实测为准）：
+三方共用挂载点（r17 侧实际值以 P2 实测为准）：
 
-- fenestra：菜单文字钩，落空出口 0x4032E134（r7 具体值待实测）。
+- fenestra：菜单文字钩，落空出口 0x4032E134（r17 具体值待实测）。
 - card-wav：`mark2_discovery_label`，落空续行 `native_text_continue = 0x4032E134`（z8cardwav/builder.py layout.ld）。
 - spaf：`fx_z8_menu_text`，前像 098995d2（data/core-lite-hooks.json），落空回原厂解析。
 
-链序按 r31 已验证模式「card-wav → fenestra → spaf → 原厂」设计，但 r7 的 fenestra 侧钩值、落空路径必须重新实测后成链，禁止照抄 r31 的链字。r31 二轮评审的教训作为设计约束：链首只写一处；每一级的落空出口必须指向下一级入口而非自成环；直通桩类位点（重做原厂序言的钩子）不得成链，否则双重压栈（r31 案例 0x40D60EC8、0x40618B84/BE0，本项目的 spaf 钩子表里同样存在 0x40D60EC8 直通桩与 ui-main-loop wait/poll 桩族，逐点按此约束处置）。
+链序按 r31 已验证模式「card-wav → fenestra → spaf → 原厂」设计，但 r17 的 fenestra 侧钩值、落空路径必须重新实测后成链，禁止照抄 r31 的链字。r31 二轮评审的教训作为设计约束：链首只写一处；每一级的落空出口必须指向下一级入口而非自成环；直通桩类位点（重做原厂序言的钩子）不得成链，否则双重压栈（r31 案例 0x40D60EC8、0x40618B84/BE0，本项目的 spaf 钩子表里同样存在 0x40D60EC8 直通桩与 ui-main-loop wait/poll 桩族，逐点按此约束处置）。
 
 ### 6.8 身份与版本
 
@@ -184,15 +184,15 @@ NFP 在架构里是可替换层模块。v0.5.1 里程碑的实现是「等价审
 |---|---|---|---|
 | 0x4032E130/134 | fenestra + card-wav + spaf | R2 链式，链序见 6.7 | 三方数据文件 |
 | 0x401A0000 区 | fenestra 核心占用 vs spaf core_lite | R6 换窗 | core-lite-hooks.json |
-| 0x401E4000..5DB0 | spaf arena vs fenestra r7 占用待测 | P2 实测后定 R6 或直接落入 | build_v36lite.py |
-| 0x403DB694、0x40D60EC8、0x403AF53C、ui-main-loop 桩族（0x403FE284/2DC、0x40401264/2B0、0x40507274 等 33 钩子逐条） | spaf vs fenestra r7 | 逐条求交，直通桩不成链 | core-lite-hooks.json |
-| spaf 26 补丁位（掩码族 0x4042C044 等 12+、0x40F2CB70、入口 0x403852C4/0x40DFF688、字面量 0x40F41208/0x40F414F8、身份） | spaf vs fenestra r7 | 多数预计原厂前像可直落，身份按 R4 | patches-lite.json |
-| card-wav 钩子族（0x40E3133C、0x40D23C4C、0x40F9C5CC、0x40F9CDA0、0x40F9CC64、0x40F9CFA4、0x40F9D00C、0x40E35420、0x40E35590、0x40E314A4） | card-wav vs fenestra r7（fenestra 有全双工快门音钩子，具体位点 P2 实测） | 同子系统共存，逐条求交 | z8cardwav/builder.py |
+| 0x401E4000..5DB0 | spaf arena vs fenestra r17 占用待测 | P2 实测后定 R6 或直接落入 | build_v36lite.py |
+| 0x403DB694、0x40D60EC8、0x403AF53C、ui-main-loop 桩族（0x403FE284/2DC、0x40401264/2B0、0x40507274 等 33 钩子逐条） | spaf vs fenestra r17 | 逐条求交，直通桩不成链 | core-lite-hooks.json |
+| spaf 26 补丁位（掩码族 0x4042C044 等 12+、0x40F2CB70、入口 0x403852C4/0x40DFF688、字面量 0x40F41208/0x40F414F8、身份） | spaf vs fenestra r17 | 多数预计原厂前像可直落，身份按 R4 | patches-lite.json |
+| card-wav 钩子族（0x40E3133C、0x40D23C4C、0x40F9C5CC、0x40F9CDA0、0x40F9CC64、0x40F9CFA4、0x40F9D00C、0x40E35420、0x40E35590、0x40E314A4） | card-wav vs fenestra r17（fenestra 有全双工快门音钩子，具体位点 P2 实测） | 同子系统共存，逐条求交 | z8cardwav/builder.py |
 | 0x401680E8 BSS | card-wav +8,192 vs fenestra | R3 加法合成 | builder.py |
-| 0x44F6C000 单元区 | card-wav 单元与三张追加表，位于原厂 MAIN 结束（0x44F64EFD）之外 0x7103 处 | **形态问题，见开放问题一**：保持原厂包长则整块 R6 换窗入 MAIN；允许变长则用 card-wav 自带 packer 重封（容器格式未经其作者 QEMU/实机验证） | z8cardwav/builder.py |
+| 0x44F6C000 单元区 | card-wav 单元与三张追加表，位于原厂 MAIN 结束（0x44F64EFD）之外 0x7103 处 | **已决（用户拍板，2026-12-08）**：单元与表保持原位不动，终版包为变长容器（+约 48.5 KB），最终重封用 card-wav 自带 `z8cardwav.stack.pack`。fenestra 底座写入全部在 MAIN 之内，该区无占用冲突，R6 换窗不适用于 card-wav。容器格式风险由第 8 节「最终整合包整体引导冒烟」作门禁 | z8cardwav/builder.py |
 | 照片菜单行表 | fenestra 行 47 + spaf a16 插行 | R5 合成（6.6） | 两方文档 |
 | 设定菜单快门音类型行 | card-wav 扩项 vs fenestra 设定菜单行 | R5 合成 | 两方文档 |
-| 字符串 id 空间 | spaf message3137 族 vs fenestra r7 字符串分配 | **已确证冲突**：NFP v0.5.1 自身源码就把第一个新增字符串 id 定为 3137，底座内嵌 NFP 后 3137 已被占用，spaf 标题查询必撞（r31 整合实机翻车同款）。处置：我们的合成器对 spaf 数据做二进制改写，把标题 id 迁到审计确认空闲的 id（r31 先例 0xC41→0xCB3），改写属数据变换，不动上游仓库 | spaf 数据文件 + r31 验证文档 |
+| 字符串 id 空间 | spaf message3137 族 vs fenestra r17 字符串分配 | **已确证冲突**：NFP v0.5.1 自身源码就把第一个新增字符串 id 定为 3137，底座内嵌 NFP 后 3137 已被占用，spaf 标题查询必撞（r31 整合实机翻车同款）。处置：我们的合成器对 spaf 数据做二进制改写，把标题 id 迁到审计确认空闲的 id（r31 先例 0xC41→0xCB3），改写属数据变换，不动上游仓库 | spaf 数据文件 + r31 验证文档 |
 | DS 0xA03D49D08/0C | spaf 掩码载体 | 与各方 DS 字段求交，预期零交 | spaf 合并文档 |
 | 持久化存储 | fenestra 卡文件 FENESTRA/*.CFG、card-wav M2SND0/1.CFG、spaf DS 间隙 | 三种载体互不相交，验证共存 | 各方文档 |
 
@@ -209,9 +209,9 @@ NFP 在架构里是可替换层模块。v0.5.1 里程碑的实现是「等价审
 
 仿真（z8-qemu）：
 
-1. 引导冒烟：208 项检查、零 panic、零未知外设、干净退出（沿用主仓既定规程）。
+1. 引导冒烟：208 项检查、零 panic、零未知外设、干净退出（沿用主仓既定规程）。**最终整合包（变长容器）必须整体作为引导输入**，这一步同时是容器格式的门禁：包结构或模块长度字段有错，引导当场失败。
 2. 拍摄就绪 + 拍照 + 录短片的最小功能冒烟。
-3. 交互核验：方案先报用户，确认后由用户经 web 控制端口操作，或用确认过的固定按键序列。
+3. 交互核验：方案先报用户，确认后由用户经 web 控制端口操作，或用确认过的固定按键序列。覆盖：fenestra 主菜单可达、spaf 勾选页与单点框行为、card-wav 快门音类型行与 CUS 标签显示。
 
 真机（用户决定节奏，分阶段，先过第 0 步问询：同版本重刷与降级经验、回退版本确认）。
 
@@ -221,13 +221,13 @@ fenestra 为 CC BY-NC-SA 系（其 PUBLICATION.json 记载容纳 GPL 载荷的�
 
 ## 10 风险与不确定项
 
-1. fenestra r7 上游自报 `physical_camera_verified = false`（其 README 诚实状态）。整合件继承此风险，真机验证分阶段不可省。
+1. fenestra r17 的实机验证状态以其 README 与 PUBLICATION.json 记载为准，P0 时核实入档（r7 为 `physical_camera_verified = false`，r17 带验证回执提交但状态待读）。整合件继承底座风险，真机验证分阶段不可省。
 2. spaf v36-lite 作者自报原厂基底实机验证过，但我们的再定位应用改变了其前像语境，需仿真与真机双验。
-3. card-wav v0.1.1 上游自报「本独立配方未做完整 QEMU 或实机验证」，风险再叠一层。
-4. 0x4032E130 链在 r7 上的语义必须重推（r31 二轮评审在该位点族发现过成环、双重压栈、无限递归三类隐性错误）。
+3. card-wav v0.1.1 上游自报「本独立配方未做完整 QEMU 或实机验证」。用户判断其变长容器格式已经其上游谱系（NFP 04.23 卡内 WAV 实现）验证过、风险可控（2026-12-08 拍板）。残余风险由最终整合包整体引导冒烟兜底；真机阶段把「变长包刷入与回退」列为第一阶段专项。
+4. 0x4032E130 链在 r17 上的语义必须重推（r31 二轮评审在该位点族发现过成环、双重压栈、无限递归三类隐性错误）。
 5. spaf 单元内部绝对引用的枚举依赖反汇编质量，漏一处即运行期跳飞。对策：搬前搬后 unicorn 执行等价测试 + 仿真冒烟兜底。
 6. 菜单行表合成是历来最容易出错的部分（r31 实机才暴露的 3137 标题撞车即此类）。对策：字符串 id 与行号引用专项审计 + 人工核验清单。
-7. r7 的 fenestra 侧钩子全集尚无现成回执（r31 线有 stage1-ranges.json，r7 线待确认），P0 复现时收集其构建回执，缺则纯靠差分归因。
+7. fenestra r17 侧钩子全集是否有现成回执待 P0 核实（r31 线有 stage1-ranges.json 先例），缺则纯靠差分归因。
 
 ## 11 留给实施者的部分
 
@@ -252,23 +252,10 @@ fenestra 为 CC BY-NC-SA 系（其 PUBLICATION.json 记载容纳 GPL 载荷的�
 7. spaf 标题 id 3137 冲突已确证，由我们的合成器做二进制 id 迁移：实施者定案（r31 同款先例）。
 8. 交付与验证范围（实施者默认，用户可推翻）：交付物是固件本体；fenestra 的 6 个卡上文件（5 个 `.wlm` 插件 + `STARTUP-Z8.0`，固定于子模块内 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`，from-stock 构建器不产出）作为部署步骤整理与哈希入档，随文档交付；z8-qemu 冒烟覆盖引导、fenestra 主菜单可达（防我方编辑误伤底座功能）、spaf 菜单与勾选、card-wav 类型行；`ZF_GRAIN.BIN`（需用户从 Zf 固件自提）明确不在范围内，颗粒功能不列入验证清单。
 
-开放问题（待用户拍板，均在 P0 之前）：
+9. 终版包为变长容器（甲二）：用户拍板（2026-12-08）。理由：card-wav 的变长容器格式已经其上游谱系（NFP 04.23 卡内 WAV 实现）验证过，风险可控，且此路工作量最小。实施要点：card-wav 单元与三张表保持原位（0x44F6C000 起，MAIN 之外），最终重封用其自带 `z8cardwav.stack.pack`；最终整合包整体作为 z8-qemu 引导输入作容器格式门禁；真机第一阶段把变长包刷入与回退列为专项。
+10. fenestra 底座取 r17（tag v71.7-r17，提交 0f4abe6）：用户拍板（2026-12-08）。同属上游钉死的版本化 tag（非移动分支头），含 r8 到 r17 的实际修复（待机唤醒意外关机、NVRAM 设置丢失等）。GitHub Release 页面唯一 Release 为 V71.7-r7，用户知悉此差异并选择 r17。
 
-### 开放问题一：终版包保持原厂长度还是允许变长
-
-card-wav 的单元在 0x44F6C000，超出原厂 MAIN 结束 0x44F64EFD 约 0x7103，其独立产物包长 99,099,685 字节（原厂 99,051,117）。两条路：
-
-- 甲一（推荐）：保持原厂长度。card-wav 约 20 KB 单元加三张追加表整块 R6 换窗进 MAIN 内空闲区（钩子位到候选窗都在 b/bl 量程内），容器格式与 Nikon_Z8_RE 刷过真机的原厂长度形态一致，重封走 nikon-fw-key-tool 等长替换。代价：换窗重编码工作量增加（与 spaf 共用 6.5 节机制）。
-- 甲二：允许变长。重封改用 card-wav 自带 `z8cardwav.stack.pack`（支持变长模块），换窗工作全免。代价：变长容器格式连其作者都未做过 QEMU 或实机验证，真机风险由本项目首担；且与 Nikon_Z8_RE 2026-12-03「模块保持原厂长度、不追加」的既定约定相悖。
-
-### 开放问题二：fenestra 底座取 r7 还是 r17
-
-GitHub Release 页面只有 V71.7-r7 一个（用户需求的字面最新 Release），但上游另有 tag v71.7-r17（0f4abe6），同为全 Fenestra 运行时、同身份 04.06.p0、同一构建路径 `research/z8-live/from-stock-v71r7/build.py` 有逐位复现与固定哈希，编译器要求（clang 18.1.8 + 21.1.8）与本机工具完全一致。r8 到 r17 含实际修复：待机唤醒意外关机、NVRAM 设置丢失、XM6 融合 DSP、EVF 节奏等。Nikon_Z8_RE 的 2026-12-03 整合底座即 r17。
-
-- 取 r7：字面遵守「最新 GitHub Release」。底座较旧，带已知待机唤醒缺陷。
-- 取 r17（推荐）：同属上游钉死的版本化 tag（非移动分支头，不违背防漂移意图），拿到的固件质量更好，且与既有 r17 系分析资料更近。
-
-底座一换，P0 固定哈希、fenestra 写入集、第 7 节冲突表、空闲区分布全部随版本重出，故须在 P0 前定。
+原开放问题一（包长度）与开放问题二（底座版本）已由上述第 9、10 条决议关闭。曾考虑过的备选与取舍：甲一（原厂长度 + card-wav 换窗）因工作量更大被否决，其真机容器形态稳健性由门禁冒烟与分阶段真机验证补偿；r7 因底座较旧带已知缺陷被否决。
 
 ## 13 升级协议（P5）
 
