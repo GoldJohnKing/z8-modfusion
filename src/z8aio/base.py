@@ -1,0 +1,130 @@
+"""P0 底座复现：原样调用 fenestra r17 的 from-stock 构建器并断言固定哈希。
+
+上游构建器：refs/fenestra-z8 @ v71.7-r17 的
+research/z8-live/from-stock-v71r7/build.py（只调用，不修改）。
+参考哈希取自该目录 README 的「Pinned V71.7-r17 Reference SHA-256 Hashes」。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import shutil
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+from . import env, fixtures
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+FENESTRA = REPO_ROOT / "refs" / "fenestra-z8"
+QEMU_ROOT = REPO_ROOT / "refs" / "z8-qemu-ycx81"
+BUILD_SCRIPT = "research/z8-live/from-stock-v71r7/build.py"
+
+BASE_MAIN_SHA = "9be010efd0c1db2026857287717d5586577c23e5809f7c37c53ca949a562678b"
+BASE_PACKAGE_SHA = "e9f84e16b3778e806f2b8f6a376ad0e876cbfce5ca02565a58c6273ca426e27a"
+BASE_BUILD_ID = 0x03492697
+
+DEFAULT_OUT = REPO_ROOT / "build" / "base-r17"
+
+
+@dataclass
+class BaseResult:
+    out_dir: Path
+    package: Path
+    main: Path
+    main_sha: str
+    package_sha: str
+
+
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def reproduce_base(out_dir: Path = DEFAULT_OUT) -> BaseResult:
+    """跑 fenestra r17 from-stock 流水线，校验固定哈希（幂等）。
+
+    输出目录已有正确哈希的产物时直接复用（下游任务免重跑）；
+    存在但哈希不符或产物缺失时报错并保留现场（不静默重建）。
+    """
+    main = out_dir / "main.main"
+    package = out_dir / "Z_8_0406.bin"
+    if main.is_file() and package.is_file():
+        m_sha, p_sha = _sha256(main), _sha256(package)
+        if m_sha == BASE_MAIN_SHA and p_sha == BASE_PACKAGE_SHA:
+            return BaseResult(
+                out_dir=out_dir,
+                package=package,
+                main=main,
+                main_sha=m_sha,
+                package_sha=p_sha,
+            )
+        raise RuntimeError(
+            f"stale base artifacts at {out_dir} (hash mismatch); remove the dir and retry"
+        )
+    if out_dir.exists():
+        raise RuntimeError(f"incomplete base artifacts at {out_dir}; remove the dir and retry")
+    out_dir.parent.mkdir(parents=True, exist_ok=True)
+    log_path = out_dir / "build.log"
+    core_clang = REPO_ROOT / "tools" / "llvm-18.1.8-noble" / "usr" / "lib" / "llvm-18" / "bin" / "clang-18"
+    live_clang = (
+        REPO_ROOT / "tools" / "llvm-21.1.8-ubuntu" / "usr" / "lib" / "llvm-21" / "bin" / "clang-21"
+    )
+    llvm_bin = live_clang.parent
+    proc = env.run_tool(
+        [
+            sys.executable,
+            "-B",
+            BUILD_SCRIPT,
+            "--stock",
+            str(fixtures.STOCK_PACKAGE),
+            "--qemu-root",
+            str(QEMU_ROOT),
+            "--output-dir",
+            str(out_dir.resolve()),
+            "--core-clang",
+            str(core_clang),
+            "--live-clang",
+            str(live_clang),
+            "--llvm-bin",
+            str(llvm_bin),
+        ],
+        cwd=FENESTRA,
+        check=False,
+    )
+    out_dir.mkdir(parents=True, exist_ok=True)  # 构建失败也要留现场
+    log_path.write_text(proc.stdout + "\n=== STDERR ===\n" + proc.stderr, errors="replace")
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"fenestra from-stock build failed ({proc.returncode}); see {log_path}"
+        )
+    main = out_dir / "main.main"
+    package = out_dir / "Z_8_0406.bin"
+    if not main.is_file() or not package.is_file():
+        raise RuntimeError(f"expected outputs missing under {out_dir}; see {log_path}")
+    result = BaseResult(
+        out_dir=out_dir,
+        package=package,
+        main=main,
+        main_sha=_sha256(main),
+        package_sha=_sha256(package),
+    )
+    ok = result.main_sha == BASE_MAIN_SHA and result.package_sha == BASE_PACKAGE_SHA
+    if not ok:
+        # 哈希不符：保留现场供排查，不静默删除
+        raise RuntimeError(
+            "base hash mismatch:\n"
+            f"  main:    {result.main_sha}\n  expect:  {BASE_MAIN_SHA}\n"
+            f"  package: {result.package_sha}\n  expect:  {BASE_PACKAGE_SHA}\n"
+            f"artifacts kept at {out_dir}"
+        )
+    return result
+
+
+def clean_base(out_dir: Path = DEFAULT_OUT) -> None:
+    """删除底座产物（再冻结/排障用）。"""
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
