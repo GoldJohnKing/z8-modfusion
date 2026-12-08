@@ -125,9 +125,12 @@
         "cardwav"
       ],
       "rule": "R5",
-      "action": "菜单行表重建合成（Task 13）：照片菜单（fenestra 行 47 + spaf a16 后插行）、设定菜单（card-wav 快门音类型行扩项）、视频菜单（fenestra 侧）。行表区间由 Task 13 行表分析写入 va/range 键后由本表吸收。",
+      "action": "菜单行表实测为直落，无需重建合成（menus-r17.md 总体图景与第 8.4 条）：spaf 两张大菜单表（range:0x43279498-0x4327AA64 勾选页数据、range:0x43A99DD8-0x43A9AE58 custom96 行表、range:0x43A9AE58-0x43A9B158 事件指针表）与四条 custom state 指针（0x44D69D08/D30/F48/F70）全部与 fenestra 零交叠、逐字节直落；fenestra 照片菜单行 47 与视频/设定菜单行同样经底座自带；card-wav 快门音类型行为底座直落。三方行表互不相撞，无行号位移、无指针改写。",
       "expected": {
-        "pending": "task-13"
+        "row_table": "0x43A99DD8",
+        "event_ptrs": "0x43A9AE58",
+        "spaf_row_index": 17,
+        "overlap_fenestra": 0
       }
     },
     {
@@ -188,12 +191,14 @@
         "spaf",
         "fenestra"
       ],
-      "rule": "R2",
-      "action": "menu_page 双派发器成链：待深链（menus-r17.md 第 8 条）。链首指 spaf 处理器，其 w0>6 出口（压栈前，栈干净）重编码跳 fenestra 处理器 0x401EC564。",
+      "rule": "R4",
+      "action": "menu_page（fx_z8_menu_page，stock 叶子函数入口）：跳过 spaf 钩保 fenestra（menus-r17.md 第 8 条 2026-12-09 修订）。spaf v36-lite 处理器（core+0x0）是去 Fenestra 化的 stock 等价重实现（同页表 0xA032B50C8、同空检查、w0>6 → 0，无 spaf 专属行为），行为被 fenestra 处理器严格包含；spaf 行由 fenestra 忠实表派发服务。derive_menu_dispositions 持有结构不变式，drop_menu_hooks 剔钩。",
       "expected": {
-        "pending": "menu-chain",
-        "spaf_handler": "0x401A0000(core+0)",
-        "fenestra_handler": "0x401EC564"
+        "fenestra_hook": "0x17F843B4 -> 0x401EC564",
+        "spaf_handler": "core+0x0",
+        "page_bound": 6,
+        "page_table": "0xA032B50C8",
+        "subsumed": true
       }
     },
     {
@@ -202,12 +207,13 @@
         "spaf",
         "fenestra"
       ],
-      "rule": "R2",
-      "action": "menu_navigate 双派发器成链：待深链（menus-r17.md 第 8 条）。",
+      "rule": "R4",
+      "action": "menu_navigate（fx_z8_menu_navigate，stock 函数入口）：跳过 spaf 钩保 fenestra（menus-r17.md 第 8 条）。fenestra 处理器仅 w0∈[0x7000,0x7400) 走特殊路径（br 0x403AD6A4），其余经 0x401D6020 序言重放 veneer 跳回 stock 本体 0x403AF54C；spaf 处理器（core+0xC8→core+0x558）是同构 veneer（同重放、同落点），完全冗余。spaf 行导航（tag 0x1AB 等 custom state 小 id）经 fenestra 回退进入 stock 本体，按 spaf 改向的 custom state 指针进入勾选页。",
       "expected": {
-        "pending": "menu-chain",
-        "spaf_handler": "0x401A00C8(core+0xC8)",
-        "fenestra_handler": "0x401CC7CC"
+        "fenestra_hook": "0x17F874A4 -> 0x401CC7CC",
+        "spaf_handler": "core+0xC8 -> core tail veneer",
+        "fallback_literal": "0x403AF54C",
+        "subsumed": true
       }
     }
   ]
