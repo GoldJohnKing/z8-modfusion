@@ -1,0 +1,208 @@
+"""3137 撞车处理：全触点枚举、空闲 id 判定、id 迁移。
+
+背景（设计文档决策 7 硬要求）：spaf 标题消息 id 0xC41（=3137）与
+NFP v0.5.1 首个新增字符串 id 3137 相撞（r31 整合实机翻车同款）。
+本模块枚举 3137 在 spaf 数据里的全部触点（cmp 立即数、字面量、
+span 数据字），判定空闲目标 id，并做编码感知的迁移。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+import capstone
+import numpy as np
+
+from ..harvest.spaf import SpafLayer, UnitPlacement
+from ..writeset import Write
+
+VA_BASE = 0x40160000
+DOC_PATH = Path(__file__).resolve().parents[3] / "docs" / "analysis" / "3137-touchpoints.md"
+
+IMM12_MASK = 0x003FFC00  # bits [21:10]
+
+
+@dataclass(frozen=True)
+class TouchPoint:
+    where: str  # core/arena/spans/hooks/patches
+    offset: int  # 绝对文件偏移
+    va: int
+    encoding: str  # cmp-imm12 | word32
+    context: bytes  # 前 4 后 8 字节
+
+
+def _word32_positions(data: bytes, value: int) -> list[int]:
+    if len(data) < 4:
+        return []
+    a = np.frombuffer(data, dtype=np.uint8)
+    n = len(data) - 3
+    v = (
+        a[0:n].astype(np.uint32)
+        | (a[1 : n + 1].astype(np.uint32) << 8)
+        | (a[2 : n + 2].astype(np.uint32) << 16)
+        | (a[3 : n + 3].astype(np.uint32) << 24)
+    )
+    return [int(i) for i in np.nonzero(v == value)[0]]
+
+
+_MD = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_LITTLE_ENDIAN)
+
+
+def _imm12_positions(data: bytes, base_va: int, value: int) -> list[int]:
+    """指令 imm12 立即数等于 value 的（数据内偏移）。"""
+    out: list[int] = []
+    for ins in _MD.disasm(data, base_va):
+        if "#" not in ins.op_str:
+            continue
+        for token in ins.op_str.split(","):
+            token = token.strip()
+            if token.startswith("#"):
+                try:
+                    imm = int(token[1:], 0)
+                except ValueError:
+                    continue
+                if imm == value:
+                    out.append(ins.address - base_va)
+                    break
+    return out
+
+
+def enumerate_id_touchpoints(spaf: SpafLayer, target_id: int = 3137) -> list[TouchPoint]:
+    """枚举 target_id 在 spaf 数据里的全部触点。"""
+    tps: list[TouchPoint] = []
+
+    for unit_name in ("core", "arena"):
+        unit: UnitPlacement = spaf.units[unit_name]
+        data = unit.data
+        ctx = lambda i: data[max(0, i - 4) : i + 12]  # noqa: E731
+        for off in _word32_positions(data, target_id):
+            tps.append(
+                TouchPoint(
+                    where=unit_name,
+                    offset=unit.file_offset + off,
+                    va=unit.va + off,
+                    encoding="word32",
+                    context=ctx(off),
+                )
+            )
+        for off in _imm12_positions(data, unit.va, target_id):
+            tps.append(
+                TouchPoint(
+                    where=unit_name,
+                    offset=unit.file_offset + off,
+                    va=unit.va + off,
+                    encoding="cmp-imm12",
+                    context=ctx(off),
+                )
+            )
+
+    for group in ("spans", "hooks", "patches"):
+        for w in getattr(spaf, group):
+            for off in _word32_positions(w.new, target_id):
+                tps.append(
+                    TouchPoint(
+                        where=group,
+                        offset=w.offset + off,
+                        va=VA_BASE + w.offset + off,
+                        encoding="word32",
+                        context=w.new[max(0, off - 4) : off + 12],
+                    )
+                )
+
+    return sorted(set(tps), key=lambda t: (t.where, t.offset))
+
+
+def choose_free_id(
+    base_main: bytes,
+    others: dict[str, bytes],
+    lo: int = 3200,
+    hi: int = 3400,
+    preferred: int = 3251,
+) -> int:
+    """选空闲 id：候选值在 base 与各参照镜像中的 4 字节出现位置必须与
+    原厂完全一致（零新增、零改动），即无任何上游把它用作 id。
+    r31 实机先例 3251 优先。
+    """
+    stock = others.get("stock")
+    if stock is None:
+        raise ValueError("others must contain 'stock' for position comparison")
+
+    def qualifies(val: int) -> bool:
+        p_stock = set(_word32_positions(stock, val))
+        if not _same_positions(base_main, val, p_stock):
+            return False
+        for img in others.values():
+            if not _same_positions(img, val, p_stock):
+                return False
+        return True
+
+    if qualifies(preferred):
+        return preferred
+    for cand in range(lo, hi + 1):
+        if qualifies(cand):
+            return cand
+    raise RuntimeError(f"no free id in [{lo},{hi}]")
+
+
+def _same_positions(data: bytes, val: int, expected: set[int]) -> bool:
+    return set(_word32_positions(data, val)) == expected
+
+
+def migrate_id(
+    spaf: SpafLayer, old: int, new: int, touchpoints: list[TouchPoint]
+) -> SpafLayer:
+    """编码感知的 id 迁移：word32 整字替换；cmp-imm12 重写指令 imm12 位域。"""
+    import copy
+
+    if not (0 <= new <= 0xFFF):
+        raise ValueError("new id must fit 12-bit imm12")
+
+    layer = copy.deepcopy(spaf)
+
+    def rewrite_bytes(data: bytearray, unit_off: int, tp: TouchPoint) -> None:
+        i = tp.offset - unit_off
+        if tp.encoding == "word32":
+            cur = int.from_bytes(data[i : i + 4], "little")
+            if cur != old:
+                raise RuntimeError(f"word32 touchpoint value mismatch @ {hex(tp.offset)}")
+            data[i : i + 4] = new.to_bytes(4, "little")
+        else:
+            word = int.from_bytes(data[i : i + 4], "little")
+            imm = (word >> 10) & 0xFFF
+            if imm != old:
+                raise RuntimeError(f"imm12 touchpoint mismatch @ {hex(tp.offset)}")
+            word = (word & ~IMM12_MASK) | (new << 10)
+            data[i : i + 4] = word.to_bytes(4, "little")
+
+    def rewrite_write(w: Write, tp: TouchPoint) -> Write:
+        i = tp.offset - w.offset
+        blob = bytearray(w.new)
+        cur = int.from_bytes(blob[i : i + 4], "little")
+        if tp.encoding != "word32" or cur != old:
+            raise RuntimeError(f"span touchpoint mismatch @ {hex(tp.offset)}")
+        blob[i : i + 4] = new.to_bytes(4, "little")
+        return Write(w.offset, w.old, bytes(blob), w.owner, w.tag)
+
+    # 单元
+    for unit_name in ("core", "arena"):
+        unit = layer.units[unit_name]
+        data = bytearray(unit.data)
+        for tp in touchpoints:
+            if tp.where == unit_name:
+                rewrite_bytes(data, unit.file_offset, tp)
+        layer.units[unit_name] = UnitPlacement(unit.name, unit.file_offset, unit.va, bytes(data))
+
+    # spans / hooks / patches
+    for group in ("spans", "hooks", "patches"):
+        writes = getattr(layer, group)
+        for idx, w in enumerate(writes):
+            hits = [tp for tp in touchpoints if tp.where == group and w.offset <= tp.offset < w.end]
+            if not hits:
+                continue
+            ww = w
+            for tp in hits:
+                ww = rewrite_write(ww, tp)
+            writes[idx] = ww
+
+    return layer
