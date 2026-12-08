@@ -34,6 +34,7 @@ from .harvest.cardwav import harvest_cardwav
 from .harvest.spaf import SpafLayer, harvest_spaf
 from .identity import DEFAULT_VERSION, stamp_identity
 from .menus import derive_menu_dispositions, drop_menu_hooks
+from .nraw import apply_nraw, derive_nraw
 from .relocate import plan_relocation, relocate
 from .rules import UncoveredConflict, load_rules, parse_site
 from .writeset import Write, diff_images
@@ -59,9 +60,14 @@ class ComposeResult:
 
 
 class _Reconciler:
-    """对账表驱动的逐字节裁决：失配字节的覆盖条目决定写入的命运。"""
+    """对账表驱动的逐字节裁决：失配字节的覆盖条目决定写入的命运。
 
-    def __init__(self, entries) -> None:
+    归因核验（终审补全）：失配字节必须能归因到已知写者（fenestra 写集
+    或已落地的先序写入），否则即「前像漂移无主」——大范围 range: 条目
+    罩不住的错误错配在此拦截。
+    """
+
+    def __init__(self, entries, fen_ws: list) -> None:
         self.byte_entry: dict[int, object] = {}
         for e in entries:
             parsed = parse_site(e.site)
@@ -73,9 +79,19 @@ class _Reconciler:
                             f"overlapping reconciliation entries at {hex(VA_BASE + off)}"
                         )
                     self.byte_entry[off] = e
+        # 已知写者区间（冲突归因用；随落地写入增长）
+        self._attributable: list[tuple[int, int]] = [
+            (w.offset, w.offset + len(w.new)) for w in fen_ws
+        ]
+
+    def note_applied(self, w: Write) -> None:
+        self._attributable.append((w.offset, w.offset + len(w.new)))
+
+    def _attributed(self, off: int) -> bool:
+        return any(lo <= off < hi for lo, hi in self._attributable)
 
     def decide(self, image: bytearray, w: Write, owner: str) -> str:
-        """applied / idempotent / skip；失配无覆盖即抛错。"""
+        """applied / idempotent / skip；失配无覆盖或无归因即抛错。"""
         cur = bytes(image[w.offset : w.offset + len(w.new)])
         if cur == w.new:
             return "idempotent"
@@ -86,6 +102,12 @@ class _Reconciler:
         ]
         rules = set()
         for off in conflict_offs:
+            if not self._attributed(off):
+                raise UncoveredConflict(
+                    f"{owner} write ({w.tag}) conflict at {hex(VA_BASE + off)} "
+                    "is not attributable to any known writer (fenestra or "
+                    "earlier applied layer)"
+                )
             e = self.byte_entry.get(off)
             if e is None:
                 raise UncoveredConflict(
@@ -128,7 +150,7 @@ def compose(
     fen_ws = diff_images(stock, base, "fenestra")
 
     entries = load_rules(REPO_ROOT / "rules" / "reconciliation.json")
-    reconciler = _Reconciler(entries)
+    reconciler = _Reconciler(entries, fen_ws)
 
     # ---------- 1) spaf 变换：harvest → id 迁移 → 换窗 → 菜单剔钩 ----------
     spaf = harvest_spaf()
@@ -145,12 +167,18 @@ def compose(
     spaf: SpafLayer = relocate(spaf, plan)
 
     menu_disp = derive_menu_dispositions(base, stock, spaf)
+    dropped_menu_hooks = [h for h in spaf.hooks if h.offset in (
+        0x403DB694 - VA_BASE, 0x403AF53C - VA_BASE
+    )]
     spaf = drop_menu_hooks(spaf, menu_disp)
 
     # ---------- 2) 镜像 = 底座；spaf 层按对账落地 ----------
     image = bytearray(base)
     applied: dict[str, list[Write]] = {}
     skipped: dict[str, list[Write]] = {}
+    # 菜单双钩剔除入 skipped 登记（终审：report.json 曾漏记这两条）
+    for h in dropped_menu_hooks:
+        _register(skipped, "spaf", h)
 
     for w in spaf.spans + spaf.patches + spaf.hooks:
         verdict = reconciler.decide(image, w, "spaf")
@@ -158,6 +186,7 @@ def compose(
             _register(skipped, "spaf", w)
             continue
         image[w.offset : w.offset + len(w.new)] = w.new
+        reconciler.note_applied(w)
         _register(applied, "spaf", w)
 
     # ---------- 3) 链（Task 12）----------
@@ -165,9 +194,52 @@ def compose(
     shim_va = plan.arena[1] + 0x2000
     spec = derive_chain(bytes(image), spaf, cardwav, shim_va)
     apply_chain(image, spaf, cardwav, spec)
-    _register(applied, "z8aio/chain", Write(spec.shim_va - VA_BASE, b"\x00" * 0, spec.shim, "z8aio/chain", "chain-shim"))
-    head_w = Write(0x4032E130 - VA_BASE, b"\x00" * 4, struct.pack("<I", spec.head_word), "z8aio/chain", "chain-head")
+    shim_w = Write(
+        spec.shim_va - VA_BASE, b"\x00" * len(spec.shim), spec.shim,
+        "z8aio/chain", "chain-shim",
+    )
+    _register(applied, "z8aio/chain", shim_w)
+    reconciler.note_applied(shim_w)
+    head_w = Write(
+        0x4032E130 - VA_BASE,
+        base[0x4032E130 - VA_BASE : 0x4032E130 - VA_BASE + 4],  # 前像 = 底座链位字
+        struct.pack("<I", spec.head_word),
+        "z8aio/chain",
+        "chain-head",
+    )
     _register(applied, "z8aio/chain", head_w)
+    reconciler.note_applied(head_w)
+
+    # ---------- 3b) N-RAW 快照重映射恢复（终审 R7 修正：等价点跳板）----------
+    nraw_spec = derive_nraw(base, bytes(image))
+    nraw_hook_off = nraw_spec.hook_va - VA_BASE
+    nraw_hook_pre = bytes(image[nraw_hook_off : nraw_hook_off + 4])  # blob 的 str 字
+    apply_nraw(image, nraw_spec)
+    _register(
+        applied,
+        "z8aio/nraw",
+        Write(
+            nraw_hook_off,
+            nraw_hook_pre,
+            struct.pack("<I", nraw_spec.hook_word),
+            "z8aio/nraw",
+            "nraw-hook",
+        ),
+    )
+    _register(
+        applied,
+        "z8aio/nraw",
+        Write(
+            nraw_spec.shim_va - VA_BASE,
+            b"\x00" * len(nraw_spec.shim),
+            nraw_spec.shim,
+            "z8aio/nraw",
+            "nraw-shim",
+        ),
+    )
+    reconciler.note_applied(
+        Write(nraw_hook_off, nraw_hook_pre, struct.pack("<I", nraw_spec.hook_word), "z8aio/nraw", "nraw-hook")
+    )
 
     # ---------- 4) card-wav 层 ----------
     for w in cardwav.in_main:
@@ -176,6 +248,7 @@ def compose(
             _register(skipped, "cardwav", w)
             continue
         image[w.offset : w.offset + len(w.new)] = w.new
+        reconciler.note_applied(w)
         _register(applied, "cardwav", w)
 
     # ---------- 5) 单元与追加区落位（先链后落位：链已改写层数据）----------
@@ -209,16 +282,21 @@ def compose(
 
     # ---------- 6) 身份终写（Build ID 最后盖）----------
     build_id = stamp_identity(image, version=version)
-    for off, n, tag in (
-        (0xEB29FC, 12, "identity:pub_ver"),
-        (0x14EAA90, 9, "identity:runtime"),
-        (0x4E04954, 9, "identity:trailer"),
-        (0x9E060, 4, "identity:build_id"),
+    tail_lo = len(image) - 13
+    for off, n, tag, old_src in (
+        (0xEB29FC, 12, "identity:pub_ver", base),
+        (0x14EAA90, 9, "identity:runtime", base),
+        (0x4E04954, 9, "identity:trailer", base),
+        (0x9E060, 4, "identity:build_id", base),
+        (tail_lo, 13, "identity:tail_banner", bytes(image)),  # 前像 = 盖章前尾部
     ):
         _register(
             applied,
             "z8aio/identity",
-            Write(off, stock[off : off + n], bytes(image[off : off + n]), "z8aio/identity", tag),
+            Write(
+                off, old_src[off : off + n], bytes(image[off : off + n]),
+                "z8aio/identity", tag,
+            ),
         )
 
     # ---------- 7) 重封 ----------

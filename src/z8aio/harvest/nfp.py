@@ -53,6 +53,8 @@ class ParityReport:
     nfp_noop: list[dict] = field(default_factory=list)  # NFP 自身产物即原厂字节（配方未落地条目）
     uncovered: list[dict] = field(default_factory=list)  # 真缺口：NFP 落地而底座仍原厂
     covered_count: int = 0
+    diverging_count: int = 0  # covered 中底座字节 ≠ NFP v0.5.1 参考字节（终审补：位覆盖≠字节等价）
+    diverging: list[dict] = field(default_factory=list)
 
     def write_doc(self, path: Path = NFP_PARITY_DOC) -> Path:
         lines = [
@@ -60,10 +62,20 @@ class ParityReport:
             "",
             f"配方位点总数：{self.total}；已覆盖：{self.covered_count}；"
             f"NFP 自身未落地：{len(self.nfp_noop)}；真缺口：{len(self.uncovered)}。",
+            f"覆盖内字节分歧：{self.diverging_count} 处（底座内嵌 NFP 与 v0.5.1 参考字节不同——"
+            "位覆盖≠字节等价，见下）。",
             "",
             "审计口径：位点的 NFP 参考产物字节 ≠ 原厂字节且底座字节 ≠ 原厂字节 → 已覆盖；"
             "NFP 参考产物字节 = 原厂字节 → 配方未落地条目（无功能内容，不构成缺口）；"
             "NFP 落地而底座仍原厂 → 真缺口。",
+            "",
+            "## 覆盖内的字节分歧（终审 2026-12-09 补记）",
+            "",
+            f"已覆盖的 {self.covered_count} 处中有 {self.diverging_count} 处底座字节与 NFP v0.5.1 "
+            "参考字节不同：fenestra r17 内嵌的 NFP **不是 v0.5.1**（上游各自版本的正常差异）。"
+            "本审计只证明位点级覆盖（底座在这些位点有非原厂实现），不证明字节级或功能级等价；"
+            "实机功能以 fenestra 自身的验证谱系为准。将来升级 NFP 时按设计文档 6.4 节"
+            "撤销图恢复原厂字节后叠新版（届时本分歧清零）。",
             "",
             "## NFP 自身未落地条目（误报类，判定：无需覆盖）",
             "",
@@ -76,7 +88,10 @@ class ParityReport:
             lines.append(f"- `{e['offset']}` ({e['purpose']})")
         lines += ["", "## 真缺口与判定", ""]
         if not self.uncovered:
-            lines.append("无。全部落地的 NFP v0.5.1 配方位点在底座中均为非原厂字节，功能经 fenestra 内嵌层完整进入。")
+            lines.append(
+                "无。全部落地的 NFP v0.5.1 配方位点在底座中均为非原厂字节"
+                "（位点级覆盖；字节级差异见上节分歧说明）。"
+            )
         for e in self.uncovered:
             lines.append(f"- `{e['offset']}` ({e['purpose']}): {e.get('judgment', '待判定')}")
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -215,7 +230,10 @@ def parity_audit(nfp: NfpLayer, base_main: bytes, base_ws: WriteSet | None = Non
             report.nfp_noop.append(entry)
         elif base_bytes != stock_bytes:
             report.covered.append(entry)
+            if base_bytes != nfp_bytes:
+                report.diverging.append(entry)
         else:
             report.uncovered.append(entry)
     report.covered_count = len(report.covered)
+    report.diverging_count = len(report.diverging)
     return report

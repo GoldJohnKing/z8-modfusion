@@ -5,13 +5,21 @@
 
 ## 一、引导冒烟（自主，已通过）
 
+**门禁范围（终审修正）**：本项验证的是「变长 MAIN（81,856,277 B，含
+card-wav 追加区）能被完整加载并引导」——run_native 以 QEMU loader
+设备把 `main.main` 作为裸 MAIN 置于 0x40160000，**不解析升级包容器**。
+升级包（XOR 封装、模块目录、CRC/SHA1）的机器侧验证由 compose 测试的
+独立解包校验承担（不依赖封包库自身的回读）；「真机升级程序是否接受
+变长包」没有机器侧检查覆盖，属真机第 1 阶段专项（见
+plan-device-stages.md）。
+
 调用 `z8-qemu/tools/run_native.py`（只调用不修改）头 less 运行
 （无 `--port`，无 Web 控制台，无任何 UI 交互；符合本仓 AGENTS.md
 的自主冒烟边界）：
 
 ```
 run_native.py --firmware build/aio/main.main \
-  --experimental-main-sha256 3674d014…（钉内容） \
+  --experimental-main-sha256 f4db37c6…（钉内容） \
   --mcu .local/firmware/EX.bi --qemu .local/build/qemu-system-aarch64 \
   --raw .local/sensor-14bit.raw --output <fresh> --seconds 120
 ```
@@ -25,13 +33,33 @@ run_native.py --firmware build/aio/main.main \
 | 干净退出 | ✅ error=None、owned_qemu_stopped、无 unexpected stop |
 | 零 panic | ✅ stderr 与 6 路 EX 串口日志零命中 |
 | 零 Z8_UNKNOWN | ✅（「no unmodeled MMIO」检查项通过） |
-| 拍摄就绪 | ✅ 末采样 raw pipeline 100 帧、scanout 32 帧、switch 2 帧、未掉电 |
+| 拍摄就绪 | ✅ 末采样 raw pipeline 97 帧、scanout 28 帧、switch 2 帧、未掉电 |
 
-变长 MAIN（81,856,277 B = 81,807,709 + card-wav 追加 48,568）经
-z8-qemu 钉版 ac94090 的 grown-main 加载路径（loader 置于 0x40160000）
-完整引导，A53 四核 + EX MCU 全部到场。这正是变长容器的格式门禁。
+变长 MAIN 经 z8-qemu 钉版 ac94090 的 grown-main 加载路径完整引导，
+A53 四核 + EX MCU 全部到场。
 
-## 二、拍摄/录像功能冒烟（待用户确认按键序列）
+## 二之甲、执行证据（断点计数，终审 #4 项，已通过）
+
+`src/z8aio/smoke.py::execution_probe`（测试
+`tests/test_smoke.py::test_execution_probe_chain_sites`）：镜像
+run.py 的非 native 冒烟（boot + stream 菜单渲染流），以 Z1 硬件
+断点对合成新增代码逐点计数。实测结果（2026-12-09，新镜像
+f4db37c6…）：链上五级在整机语境全部命中——
+
+| 位点 | 命中 |
+|---|---|
+| 0x4032DB6C（spaf 文本查询 span 桩代表位） | ✅ |
+| 0x4032E130（链首，0x4032E130 三方链头） | ✅ |
+| 0x44F6D0F8（card-wav 换串桩入口） | ✅ |
+| 0x40A32040（spaf core 入口，换窗后） | ✅ |
+| 0x40A35000（链解栈跳板） | ✅ |
+
+事件驱动位（静置流不命中，如实记录）：0x40A36000（nraw 跳板，需
+N-RAW 快照单项更新）、0x40A33000（spaf arena，需 AF producer 活动）。
+此二位由 unicorn 执行级测试（test_nraw 映射五值全等、test_chain
+落空路径栈平衡）与人工核验 B8 覆盖。
+
+## 二之乙、待用户确认的交互冒烟（拍照/录像）
 
 按本仓 AGENTS.md 的 z8-qemu 交互规则，菜单导航、按键与快门类验证
 必须先向用户报告方案并获确认才能执行。以下为拟定步骤（Task 17
@@ -54,6 +82,8 @@ z8-qemu 钉版 ac94090 的 grown-main 加载路径（loader 置于 0x40160000）
 
 ## 三、结论
 
-引导冒烟（208/208、零 panic、零 Z8_UNKNOWN、干净退出、拍摄就绪）
-通过；本合成变长固件获得 z8-qemu 侧的第一道完整门禁。拍照与录像
-级验证按上节方案待用户确认后执行。
+引导冒烟（208/208、零 panic、零 Z8_UNKNOWN、干净退出、拍摄就绪）与
+链上五级执行证据（断点计数）通过；变长 MAIN 的加载、引导与合成代码
+的真实执行获得机器侧门禁。升级包容器的机器侧验证由独立解包校验
+（nikon-fw-key-tool）承担；真机对变长包的接受度与功能级（拍照/录像）
+验证按上节方案待用户确认后执行。

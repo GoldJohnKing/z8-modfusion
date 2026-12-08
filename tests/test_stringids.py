@@ -13,9 +13,13 @@ from z8aio.harvest.spaf import harvest_spaf
 
 VA_BASE = 0x40160000
 
-# 探索扫描钉死的事实（2026-12-08）：
+# 探索扫描钉死的事实（2026-12-08 初版 8 处 → 2026-12-09 终审补全 18 处）：
 # core: cmp w1,#0xc41 @0x401A04D8（imm12）+ 字面量 @0x401A05CC（word32）
 # spans: #27 两处、#29 四处（word32，菜单行/页表标题 id 引用）
+# AF blob（终审发现）：10 条 cmp（8 条 id==0xC41→0x70F 换串桩 +
+# 0x40F41240 计数桩 + 0x40F41254 区间检查旁路桩），imm12 编码
+# 已知非触点：blob 内 add w0,w8,#0xc41 @0x40F3F6C4 = 常量 0x06001100+0xC41
+# 低位拼装（邻位 0xC3F..0xC42 连续族），cmp 族过滤天然排除
 EXPECTED_TOUCHPOINTS = {
     ("core", 0x401A04D8 - VA_BASE, "cmp-imm12"),
     ("core", 0x401A05CC - VA_BASE, "word32"),
@@ -25,6 +29,16 @@ EXPECTED_TOUCHPOINTS = {
     ("spans", 0x393A0CC, "word32"),
     ("spans", 0x393AE2C, "word32"),
     ("spans", 0x393AE34, "word32"),
+    ("spans", 0xDE1240, "cmp-imm12"),
+    ("spans", 0xDE1254, "cmp-imm12"),
+    ("spans", 0xDE1294, "cmp-imm12"),
+    ("spans", 0xDE12A8, "cmp-imm12"),
+    ("spans", 0xDE12BC, "cmp-imm12"),
+    ("spans", 0xDE12D0, "cmp-imm12"),
+    ("spans", 0xDE12E4, "cmp-imm12"),
+    ("spans", 0xDE12F8, "cmp-imm12"),
+    ("spans", 0xDE130C, "cmp-imm12"),
+    ("spans", 0xDE1320, "cmp-imm12"),
 }
 
 

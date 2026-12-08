@@ -26,13 +26,15 @@
 
 `NikonFirmwarePatch-v0.5.1-toolkit.zip`：来自 GitHub Release v0.5.1（2026-11-22），以 Release 的 SHA256SUMS.txt 与 tag 内 resources/compiled.json 双重校验后使用（Task 7 下载入 build/inputs/）。
 
-## 合成产物首版冻结（Task 15，2026-12-09）
+## 合成产物冻结（Task 15，2026-12-09 终审修订版）
 
 | 产物 | 大小 | SHA-256 |
 |---|---|---|
-| 合成 MAIN | 81,856,277 B | `3674d0141eb4d9ba96e3913912ebad537f3b185cbbd522003bb891a9336949ec` |
-| 合成升级包 Z_8_AIO_0406p0.bin | 99,099,685 B | `55de7b7aa74ec320ffad627879691b91613a2d627e8d330a15d9496653a88e63` |
-| Build ID | — | `0xDB16B036` |
+| 合成 MAIN | 81,856,277 B | `f4db37c61a0e7af202f4a00643a11a2e74b86ee06777b94468f9180dccdcd2c0` |
+| 合成升级包 Z_8_AIO_0406p0.bin | 99,099,685 B | `aeaca267bd73c72c1cfd2fc0e42ff8ce18601c32b8432fd0db17029744f67d9a` |
+| Build ID | — | `0xB1BB1860` |
 
-复现与构成明细见 `docs/analysis/freeze-r17.md`；双跑一致性由
-`tests/test_compose.py` 门禁。产物文件在 gitignored 的 `build/` 下。
+首版（3674d014…）含终审指认的两类错误字节（10 处未迁移 0xC41 比较、
+尾部 04.23.w0 横幅），已修复后重冻结。复现与构成明细见
+`docs/analysis/freeze-r17.md`；双跑一致性由 `tests/test_compose.py`
+门禁。产物文件在 gitignored 的 `build/` 下。

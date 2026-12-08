@@ -60,19 +60,28 @@ def test_compose_audit_diff_decomposition(composed):
     assert diff, "composed main identical to base (unexpected)"
     outside = [i for i in diff if i not in registered]
     assert outside == [], f"diff bytes outside registered writes: {[hex(i) for i in outside[:5]]}"
-    # 3) 登记区间内的写入值与合成镜像逐字节一致（写入即落地）
-    for owner, writes in r.applied.items():
-        for w in writes:
-            assert main[w.offset : w.offset + len(w.new)] == w.new, (
-                f"{owner} write @ {hex(VA_BASE + w.offset)} ({w.tag}) not landed"
-            )
-    # 4) 追加区（base 尾之外）恰为 card-wav 追加写入 + 零衬
+    # 3) 登记写入按应用序重放 == 合成镜像（含被裁决覆盖的合法交叠：
+    #    card-wav 尾部横幅被 identity 终写覆盖）
+    replay = bytearray(base)
+    replay.extend(b"\x00" * (len(main) - len(base)))
+    owner_order = ("spaf", "z8aio/chain", "z8aio/nraw", "cardwav", "z8aio/identity")
+    replayed = 0
+    for owner in owner_order:
+        for w in r.applied.get(owner, []):
+            end = w.offset + len(w.new)
+            if end > len(replay):
+                replay.extend(b"\x00" * (end - len(replay)))
+            replay[w.offset:end] = w.new
+            replayed += 1
+    assert bytes(replay) == main, "registered-write replay != composed main"
+    total = sum(len(v) for v in r.applied.values())
+    assert replayed == total
+    # 4) 追加区（base 尾之外）结构：非零内容恰在 card-wav 追加写入区间内
+    #    （逐值一致性已由上面的重放断言承担——横幅被 identity 覆盖属合法交叠）
     appended = [w for w in r.applied.get("cardwav", []) if w.offset >= len(base)]
     grown = bytearray(main[len(base) :])
     covered = set()
     for w in appended:
-        seg = bytes(grown[w.offset - len(base) : w.offset - len(base) + len(w.new)])
-        assert seg == w.new
         covered.update(range(w.offset - len(base), w.offset - len(base) + len(w.new)))
     for i in range(len(grown)):
         if i not in covered:
@@ -106,11 +115,15 @@ def test_compose_audit_single_writer_and_coverage(composed):
         for w in writes:
             for i in range(w.offset, min(w.offset + len(w.new), len(main))):
                 owners.setdefault(i, set()).add(owner)
-    # 白名单：身份（含 Build ID）+ 链位 + R7 交点
+    # 白名单：身份（含 Build ID）+ 链位 + R7 交点 + 尾部横幅（card-wav 单元
+    # 携带、identity 终写覆盖的合法双写者）+ N-RAW 接管位（spaf blob 与
+    # z8aio/nraw 钩的合法双写者）
     entries = load_rules(Path("rules/reconciliation.json"))
     wl = identity_whitelist()
     wl.append((CHAIN_VA - VA_BASE, CHAIN_VA - VA_BASE + 4))
     wl.append((0x40F3E78C - VA_BASE, 0x40F3E78C - VA_BASE + 4))
+    wl.append((0x40F3D814 - VA_BASE, 0x40F3D814 - VA_BASE + 4))
+    wl.append((len(composed["main"]) - 13, len(composed["main"])))
     assert_single_writer(owners, whitelist=wl)
 
     # 交点全覆盖：落地写入集的两两交点
@@ -119,6 +132,7 @@ def test_compose_audit_single_writer_and_coverage(composed):
         "spaf": r.applied.get("spaf", []),
         "cardwav": r.applied.get("cardwav", []),
         "z8aio/chain": r.applied.get("z8aio/chain", []),
+        "z8aio/nraw": r.applied.get("z8aio/nraw", []),
         "z8aio/identity": r.applied.get("z8aio/identity", []),
     }
     names = sorted(sets)
@@ -170,9 +184,8 @@ def test_compose_audit_id3137_residue(composed):
 
 @pytest.mark.slow
 def test_compose_identity_and_chain_sites(composed):
-    """链首字 = card-wav 桩入口；身份六处 = fenestra 形态 + 新 Build ID。"""
-    import hashlib
-
+    """链首字 = card-wav 桩入口；身份六处 = fenestra 形态 + 新 Build ID；
+    尾部横幅 = 04.06.p0；整镜像上游版本字样零残留（终审 C2）。"""
     main = composed["main"]
     base = reproduce_base().main.read_bytes()
     # 链首
@@ -182,18 +195,19 @@ def test_compose_identity_and_chain_sites(composed):
     imm = head & 0x03FFFFFF
     tgt = CHAIN_VA + imm * 4
     assert tgt == 0x44F6D0F8  # card-wav 桩入口（Task 12 实测）
-    # 身份三处 = base 值（04.06.p0 终写幂等）；Build ID = 新值
+    # 身份三处 = base 值（04.06.p0 终写幂等）
     for off, n in ((0xEB29FC, 12), (0x14EAA90, 9), (0x4E04954, 9)):
         assert main[off : off + n] == base[off : off + n]
+    # 尾部横幅（终审 C2：card-wav 的 04.23 横幅被 identity 终写覆盖）
+    assert main[-13:] == b"Ver.04.06.p0\x00"
+    # 整镜像上游版本字样零残留（5 字节串；终审：原检查只扫三处邻域）
+    assert b"04.47" not in main
+    assert b"04.23" not in main
     from z8aio.identity import BUILD_ID_OFF, compute_build_id
 
     bid = struct.unpack_from("<I", main, BUILD_ID_OFF)[0]
     assert bid == compute_build_id(main)
     assert bid != 0x03492697  # 与底座不同（镜像内容已变）
-    # 上游版本字样零残留（身份邻域）
-    for off, n in ((0xEB29FC, 12), (0x14EAA90, 9), (0x4E04954, 9)):
-        blob = main[off - 16 : off + n + 16]
-        assert b"04.47" not in blob and b"04.23" not in blob
     # 菜单两位点 = fenestra 钩（Task 13 处置落地；b 的 imm26 带符号）
     for site, want in ((0x403DB694, 0x401EC564), (0x403AF53C, 0x401CC7CC)):
         w = struct.unpack_from("<I", main, site - VA_BASE)[0]
@@ -203,6 +217,66 @@ def test_compose_identity_and_chain_sites(composed):
         if imm & 0x02000000:
             imm -= 0x04000000
         assert site + imm * 4 == want
+
+
+@pytest.mark.slow
+def test_compose_independent_envelope_decode(composed, tmp_path):
+    """独立解封门禁（终审 #8）：用 nikon-fw-key-tool（另一套 XOR 恢复/CRC
+    实现，与封包库无共享代码）解封合成包，验证模块目录、模块 CRC、
+    包 CRC 与 eg 模块内容。"""
+    import subprocess
+    import sys
+
+    from z8aio import fixtures
+
+    repo = Path(__file__).resolve().parents[1]
+    key = repo / "build" / "inputs" / "key.json"
+    if not key.is_file():
+        fw_dir = repo / "z8-qemu" / ".local" / "firmware"
+        subprocess.run(
+            [sys.executable, str(repo / "nikon-fw-key-tool" / "extract_key.py"),
+             "--firmware-dir", str(fw_dir), "--out", str(key)],
+            check=True, capture_output=True,
+        )
+    out_dec = tmp_path / "aio-independent.dec"
+    proc = subprocess.run(
+        [sys.executable, str(repo / "nikon-fw-key-tool" / "decrypt_firmware.py"),
+         "--key", str(key), "--firmware", str(composed["result"].package),
+         "--out", str(out_dec), "--force"],
+        capture_output=True, text=True, timeout=300,
+    )
+    assert proc.returncode == 0, f"decrypt failed:\n{proc.stderr[-2000:]}"
+    assert "package CRC verified" in proc.stdout
+    assert "eg2070_0406p0.bi" in proc.stdout
+
+    body = out_dec.read_bytes()[0x20:]
+    assert struct.unpack_from(">4I", body, 0x20) == (5, 208, 0, 0)
+    label, start, size, r0, r1 = struct.unpack_from(">16s4I", body, 0x30 + 2 * 32)
+    assert label.rstrip(b"\0") == b"eg2070_0406p0.bi"
+    assert (start, r0, r1) == (581844, 0, 0)
+    eg = body[start : start + size]
+    expected_eg = composed["main"] + binascii.crc_hqx(composed["main"], 0).to_bytes(
+        2, "big"
+    )
+    assert eg == expected_eg
+    assert binascii.crc_hqx(eg, 0) == 0
+    # 未选模块与原厂包逐字节一致（独立解出的两边比对）
+    stock_dec = tmp_path / "stock-independent.dec"
+    proc2 = subprocess.run(
+        [sys.executable, str(repo / "nikon-fw-key-tool" / "decrypt_firmware.py"),
+         "--key", str(key), "--firmware", str(fixtures.STOCK_PACKAGE),
+         "--out", str(stock_dec), "--force"],
+        capture_output=True, text=True, timeout=300,
+    )
+    assert proc2.returncode == 0
+    stock_body = stock_dec.read_bytes()[0x20:]
+    for i in (0, 1, 3, 4):
+        lbl, st, sz, _, _ = struct.unpack_from(">16s4I", body, 0x30 + i * 32)
+        s_lbl, s_st, s_sz, _, _ = struct.unpack_from(">16s4I", stock_body, 0x30 + i * 32)
+        assert (lbl, sz) == (s_lbl, s_sz)
+        assert body[st : st + sz] == stock_body[s_st : s_st + sz]
+    # 包头明文区的外场字段一致（前 20 字节是内容 SHA1，理应不同）
+    assert out_dec.read_bytes()[0x14:0x20] == stock_dec.read_bytes()[0x14:0x20]
 
 
 @pytest.mark.slow

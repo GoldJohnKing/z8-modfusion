@@ -246,3 +246,77 @@ def _trace(image: bytes, entry: int, norm, max_instr=200):
     except unicorn.UcError:
         pass
     return trace
+
+
+def test_real_relocation_structural_word_equivalence():
+    """终审 #8：换窗前后每个变化字的指令形态与绝对目标保持（终审员
+    手工复核过 40 个变化字，此处固化为机械断言）。"""
+    import capstone
+    from z8aio import fixtures
+    from z8aio.audit.intersect import occupancy_map
+    from z8aio.audit.windows import free_windows
+    from z8aio.base import reproduce_base
+    from z8aio.writeset import diff_images
+
+    MD = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_LITTLE_ENDIAN)
+    stock = fixtures.ensure_stock_main().read_bytes()
+    base = reproduce_base().main.read_bytes()
+    fen = diff_images(stock, base, "fenestra")
+    spaf = harvest_spaf()
+    img = bytearray(stock)
+    spaf.apply_to(img)
+    spaf_ws = diff_images(stock, bytes(img), "spaf")
+    occ = occupancy_map({"fenestra": fen, "spaf": spaf_ws})
+    hooks = [h.offset for h in spaf.hooks]
+    need = len(spaf.units["core"].data) + len(spaf.units["arena"].data) + 0x100
+    wins = free_windows(occ, need=need, hook_sites=hooks, base=base)
+    plan = plan_relocation(spaf, wins, stock=stock, base=base)
+    out = relocate(spaf, plan)
+
+    def _bt(word, pc):
+        op = (word >> 26) & 0x3F
+        if op not in (0x05, 0x25):
+            return None
+        imm = word & 0x03FFFFFF
+        if imm & 0x02000000:
+            imm -= 0x04000000
+        return pc + imm * 4
+
+    def _decode(data, off, va):
+        for ins in MD.disasm(data[off : off + 4], va):
+            return ins
+        return None
+
+    for name in ("core", "arena"):
+        old_unit, new_unit = spaf.units[name], out.units[name]
+        assert old_unit.file_offset != new_unit.file_offset  # 确实换了窗
+        changed = 0
+        for off in range(0, len(old_unit.data) - 3, 4):
+            old_w = struct.unpack_from("<I", old_unit.data, off)[0]
+            new_w = struct.unpack_from("<I", new_unit.data, off)[0]
+            if old_w == new_w:
+                continue
+            changed += 1
+            old_va, new_va = old_unit.va + off, new_unit.va + off
+            old_t, new_t = _bt(old_w, old_va), _bt(new_w, new_va)
+            if old_t is None or new_t is None:
+                # 非分支字变化：指令形态必须一致（movz/movk 重编码同族）
+                oi = _decode(old_unit.data, off, old_va)
+                ni = _decode(new_unit.data, off, new_va)
+                assert oi is not None and ni is not None, (
+                    f"{name}+{hex(off)}: undecodable change {old_w:08x}->{new_w:08x}"
+                )
+                assert oi.mnemonic == ni.mnemonic, (
+                    f"{name}+{hex(off)}: mnemonic changed {oi.mnemonic}->{ni.mnemonic}"
+                )
+            else:
+                # 分支字变化：绝对目标必须一致
+                assert old_t == new_t, (
+                    f"{name}+{hex(off)}: branch target {hex(old_t)} -> {hex(new_t)}"
+                )
+        if name == "core":
+            # core 的内部引用均为单元内相对跳或指向外部绝对地址，
+            # 无需重编码（重编码发生在钩与 arena）——实测零变化
+            assert changed == 0, f"core unexpectedly changed {changed} words"
+        else:
+            assert changed > 0, f"arena: relocation changed no words?"

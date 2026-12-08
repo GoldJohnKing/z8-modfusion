@@ -39,3 +39,24 @@ def test_boot_smoke_final_package(tmp_path):
     assert last["engine1548-scanout-state"]["frames"] >= 8
     assert last["native-mcu-switch-state"]["frames"] > 0
     assert last["powered_down"] is False
+
+
+@pytest.mark.slow
+def test_execution_probe_chain_sites(tmp_path):
+    """执行证据门禁（终审 #4）：链上五级在整机引导/菜单流中真实执行。"""
+    from z8aio.compose import compose
+    from z8aio.smoke import EVENT_DRIVEN, execution_probe
+
+    r = compose(out_dir=tmp_path / "aio")
+    result = execution_probe(r.main, out_dir=tmp_path / "probe")
+    # 链上五级全部命中（execution_probe 内部已门禁，此处复核载荷）
+    for name in (
+        "spaf-textquery-stub",
+        "chain-head",
+        "chain-cardwav-stub",
+        "chain-spaf-entry",
+        "chain-shim",
+    ):
+        assert result["names_hit"].get(name, 0) >= 1
+    # 事件驱动位如实记录（nraw 跳板需 N-RAW 更新、arena 需 AF 活动）
+    assert set(result["names_unhit"]) <= EVENT_DRIVEN

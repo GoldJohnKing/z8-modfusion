@@ -80,10 +80,11 @@ def test_ds_audit_expected_empty_on_synthetic_disjoint():
 
 
 @pytest.mark.slow
-def test_real_conflict_report(tmp_path=None):
+def test_real_conflict_report(tmp_path):
     from z8aio.audit.report import write_conflict_report
 
-    doc = write_conflict_report()
+    # 写临时文档复核（不覆盖版本化文档——文档为人工冻结产物）
+    doc = write_conflict_report(doc_path=tmp_path / "conflicts.md")
     assert doc.is_file()
     text = doc.read_text()
     # 关键事实在报告里

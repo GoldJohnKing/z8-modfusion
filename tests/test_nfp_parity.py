@@ -51,17 +51,20 @@ def test_nfp_recipe_attributed(nfp_layer):
 
 
 @pytest.mark.slow
-def test_nfp_parity_against_base(nfp_layer, base_main, stock_main):
+def test_nfp_parity_against_base(nfp_layer, base_main, stock_main, tmp_path):
     base_ws = diff_images(stock_main, base_main, owner="fenestra")
     report = parity_audit(nfp_layer, base_main, base_ws)
-    # 真缺口必须逐条有判定记录（写入报告文档后复核）
-    report.write_doc()
-    assert NFP_PARITY_DOC.is_file()
-    doc = NFP_PARITY_DOC.read_text()
+    # 真缺口必须逐条有判定记录（写入临时文档复核；不覆盖版本化文档）
+    doc = report.write_doc(tmp_path / "nfp-parity.md")
+    assert doc.is_file()
+    text = doc.read_text()
     for entry in report.uncovered:
-        assert entry["offset"] in doc, f"uncovered site lacks judgment: {entry}"
+        assert entry["offset"] in text, f"uncovered site lacks judgment: {entry}"
     assert report.total > 1000
     assert report.covered_count == 1312
     assert len(report.nfp_noop) == 11
     assert report.uncovered == []
-    assert "无。全部落地的 NFP v0.5.1 配方位点" in doc
+    # 终审补：覆盖内的字节分歧如实计数（fenestra 内嵌 NFP 非 v0.5.1）
+    assert report.diverging_count == 275
+    assert "不是 v0.5.1" in text
+    assert "位覆盖≠字节等价" in text

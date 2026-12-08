@@ -39,8 +39,16 @@ CRC16_HOOD_WORD = bytes.fromhex("d2ffff17")  # stock/base 实测恒等值
 
 BUILD_ID_OFF = 0x9E060  # VA 0x401FE060
 BUILD_ID_FLAG = 0x01000000  # fenestra 公式固定位
+TAIL_BANNER_LEN = 13  # "Ver." + 8 字符身份 + NUL（模块末尾、CRC 之前）
 
 DEFAULT_VERSION = "04.06.p0"
+
+
+def _tail_banner(version: str) -> bytes:
+    banner = b"Ver." + version.encode("ascii") + b"\x00"
+    if len(banner) != TAIL_BANNER_LEN:
+        raise ValueError(f"tail banner must be {TAIL_BANNER_LEN} bytes: {banner!r}")
+    return banner
 
 
 def compute_build_id(main: bytes | bytearray) -> int:
@@ -107,7 +115,10 @@ def stamp_identity(
     ident = version.encode("ascii") + b"\x00"
     main[RUNTIME_ID_OFF : RUNTIME_ID_OFF + 9] = ident
     main[TRAILER_ID_OFF : TRAILER_ID_OFF + 9] = ident
-    # 4) Build ID（最后盖：哈希面含上述三处）
+    # 4) 变长模块尾部横幅（第六身份位；终审补全——card-wav 收取会把上游
+    #    Ver.04.23.w0 横幅随追加单元带入，此处终写覆盖）
+    main[-TAIL_BANNER_LEN:] = _tail_banner(version)
+    # 5) Build ID（最后盖：哈希面含上述全部身份位）
     bid = compute_build_id(bytes(main))
     struct.pack_into("<I", main, BUILD_ID_OFF, bid)
     return bid

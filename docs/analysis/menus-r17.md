@@ -24,14 +24,14 @@ spaf 的 span+patch 双写与 card-wav 的逐字节写全部跳过，identity.py
 hook 与 span 双条目同指一位。三方链已合成并过执行级验证，见
 `chain-0x4032e130.md`。card-wav 的 id 迁移（δ=+0x266）随链完成。
 
-### 3. UI 主循环 wait/poll 直通桩族（8 位点）——R4 跳过 spaf
+### 3. UI 主循环 wait/poll 直通桩族（10 位点）——R4 跳过 spaf（终审核实计数）
 
 0x403FE284/2DC、0x40401264/2B0、0x40507274/2B8、0x40616888/94C、
 0x40618B84/BE0（fx_native_ui_wait/poll_native）。r31 整合同族位点的
 先例：spaf 侧为纯直通桩（重做原厂序言后跳原厂续行），无功能逻辑，跳过
 无损失；成链反而触发双重压栈（r31 二轮评审实证）。保 fenestra 值。
 
-### 4. 字体 enter/leave 族（16 位点 + line_metrics 1）——R4 跳过 spaf
+### 4. 字体 enter/leave 族（19 位点，含 line_metrics）——R4 跳过 spaf（终审核实计数）
 
 0x402EDxxx..0x402EFxxx。实测：这些是 **bl 调用点**（stock 为 bl 原厂
 字体函数），spaf 改 bl 指向其核心内 stub（nop/adr/zero-args/b 公共
@@ -57,17 +57,24 @@ stock id 在 fenestra 数组与 spaf 副本中内容一致，保 fenestra 指针
 零损失。spaf 的 0x43279498 大 span（勾选页数据，覆盖原数组原址）
 照常直落——fenestra 的目录已指向自己的副本，不受影响。
 
-### 7. AF 缓存派发大 span（0x40F3911C，41,680 B）——R7 保 spaf
+### 7. N-RAW 画质快照重映射（0x40F3E78C）——R7 blob 直落 + 等价点跳板恢复（2026-12-09 终审修订）
 
-spaf 对 stock 的重复派发器做了等价压缩重实现（数百个
-`bl 0x41012C84 + str` 块的紧凑化），唯一 fenestra 重叠在 0x40F3E78C：
-fenestra 把该处 stock 的 `str w0,[x19,#0x378]` 换成 b 0x40951510
-（值重映射 2→1、3→0 后再存）。spaf 的重实现里调用参数与存储偏移均
-不同（w0=0x21c8、str [x19,#0x3E4]），fenestra 的钩无处安放。处置：
-spaf blob 原样直落（保其完整性），fenestra 的单字值重映射不携带，
-列为已知交互：人工核验加「AF 模式行为观察」项。真机若发现 AF 异常，
-按 spaf blob 内等价存储点（0x40F3D814 的 str w?,[x19,#0x378]）重做
-该重映射。
+初判把该位点记为「AF 缓存派发大 span」是功能误标。实测（NFP
+v0.5.1 `z8opengate/quality.py` 的 DERIVED + 底座反汇编）：0x40F3E78C
+是 NFP opengate-nraw 的 Q3 `derived_update` 位点——捕获能力快照
+0x05001261 单项更新的值归一化，映射 {0:0, 1:1, 2:1, 3:0}（拍摄端把
+Fine 当 High、Basic 当 Normal）。fenestra 底座在此挂 b 0x40951510
+（mov w8,w0; cmp#2→1 / cmp#3→0; str w8,[x19,#0x378]; b 续行）；
+批量路径 0x40F38EA8（bl 0x409514d8）是同语义的另一路。
+
+spaf 的 41,680 B AF blob（R7 直落获胜）重写了该区域：fenestra 钩的
+原落点 0x40F3E78C 处于 blob 内部不复存在，blob 内写 [x19,#0x378] 的
+等价存储点唯一（0x40F3D814，实测扫描确认）。处置（终审修正）：
+blob 原样直落 + 等价点接管——0x40F3D814 改写为 b → 0x40A36000 跳板
+（spaf 窗空闲区），跳板为底座 0x40951510 十条指令原样拷贝（末条
+分支重编码到 blob 续行 0x40F4101C），恢复底座的快照归一化行为
+（z8aio/nraw 模块，执行级验证五值映射与 NFP DERIVED 全等）。
+批量路径在 blob 外原样保留。
 
 ### 8. menu_page（0x403DB694）与 menu_navigate（0x403AF53C）——R4 跳过 spaf（2026-12-09 修订，推翻「待深链」）
 
@@ -111,19 +118,29 @@ core-hooks.json 亦标注两钩 kind 均为 function-entry。
   0x403AF54C——跳回 stock 本体。该回退 veneer 与 spaf 的
   core+0x558 veneer 同构（同重放、同落点）。
 
-**8.4 spaf 勾选页不依赖两位点上的任何 spaf 代码**。勾选页数据流：
-custom96 行表 span（0x43A99DD8，4,224 B = 44 行，spaf 行插在行 17、
-事件指针复用 stock 隐藏 Disable 行的处理器与记录）→ 事件指针表
-（0x43A9AE58）→ stock 事件记录（{key, handler, tag} 32 字节条目，
-tag 即 custom state id，例如 0x1AB）→ stock 处理器以
-`mov w0,#tag; b 0x403AF53C` 尾调用 menu_navigate（实测 0x403B1BB0
-形态，tag=0x68D）→ stock 本体 → 按 tag 查 0x44D69xxx 记录表
-（0x60 步长：tag +0x00、callbacks +0x28、page +0x50）→ spaf 已把
-photo/video 两对 callbacks/page 指针改指向勾选页数据区
+**8.4 spaf 勾选页不依赖两位点上的任何 spaf 代码**（2026-12-09 终审修订：
+原文把 custom96 表与 menu_page 访问器的 96 字节行距混为一谈，勘误如下）。
+勾选页数据流：custom96 行表 span（0x43A99DD8，实测 **96 行 × 44 字节**
+= 4,224 B；spaf 插入行在第 17 行 = 字节偏移 748 = 0x43A9A0C4，其行首
+字即标题 id 触点）→ 事件指针表（0x43A9AE58，96 项 × 8 字节）→ stock
+事件记录（{key, handler, tag} 条目，tag 即 custom state id，例如
+0x1AB）→ stock 处理器以 `mov w0,#tag; b 0x403AF53C` 尾调用
+menu_navigate（实测 0x403B1BB0 形态）→ stock 本体 → 按 tag 查
+0x44D69xxx 记录表（0x60 步长：tag +0x00、callbacks +0x28、page +0x50）
+→ spaf 已把 photo/video 两对 callbacks/page 指针改指向勾选页数据区
 （0x44D69D08→0x4327A550、0x44D69D30→0x4327A578、0x44D69F48→
 0x4327A948、0x44D69F70→0x4327A970，均在 0x43279498..0x4327AA64
-span 内）。全程 stock 代码 + spaf 数据，两位点上的 spaf 处理器
-（8.2）换成 fenestra 处理器（8.3）后行为不变。
+span 内）。
+
+行表归属（终审核实）：menu_page 访问器（0x403DB694）的
+`table[w0] + 行号×96` 服务 96 字节行距的表（fenestra 的照片菜单行
+47 即在其自建克隆表 0x4098E074——stock 该区全零、由底座指针
+0x4098F5E8 引用供 RAM 初始化——**与 spaf 修改的 custom96 表不是同一
+张**）；custom96 表的 44 字节行距由其自身的消费方按 44 编址。两张表
+与四条 custom state 指针全部与 fenestra 写集零交叠，逐字节直落成立；
+行号引用错位类风险（计划重点 4）由「spaf 行数据/事件指针/记录 tag
+三者同源直落 + 原厂代码消费」的结构承担，行为级验证归人工核验
+B2/B3 专项。
 
 **8.5 边界实测**（derive_menu_dispositions 机械断言，构建期复验）：
 - stock 本体纯净：base 与 stock 在 0x403AF54C..+0x2000、

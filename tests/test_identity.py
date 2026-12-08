@@ -125,6 +125,27 @@ def test_stamp_identity_build_id_self_consistent(base_main):
     assert set(diff) <= allowed
 
 
+def test_stamp_identity_writes_tail_banner(base_main):
+    """变长模块尾部横幅（末 13 字节）由 identity 终写：Ver.04.06.p0\\0。
+
+    终审发现：card-wav 收取把上游 04.23.w0 横幅随单元带进合成镜像——
+    stock/base 的同位是其自身身份（Ver.03.11.b0 / Ver.04.06.p0），本仓
+    重封的变长模块末尾必须与底座身份一致。
+    """
+    from z8aio.identity import TAIL_BANNER_LEN
+
+    img = bytearray(base_main)
+    # 模拟最坏前像：尾部是 card-wav 的横幅
+    img[-TAIL_BANNER_LEN:] = b"Ver.04.23.w0\x00"
+    stamp_identity(img)
+    assert bytes(img[-TAIL_BANNER_LEN:]) == b"Ver.04.06.p0\x00"
+    assert len(b"Ver.04.06.p0\x00") == TAIL_BANNER_LEN == 13
+    # 对 base 幂等（base 尾部本就是 04.06.p0 横幅）
+    img2 = bytearray(base_main)
+    stamp_identity(img2)
+    assert bytes(img2[-TAIL_BANNER_LEN:]) == b"Ver.04.06.p0\x00"
+
+
 def test_module_name():
     assert module_name("04.06.p0") == b"eg2070_0406p0.bi"
     assert len(module_name("04.06.p0")) == 16

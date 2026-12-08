@@ -56,23 +56,35 @@ def _word32_positions(data: bytes, value: int) -> list[int]:
 
 _MD = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_LITTLE_ENDIAN)
 
+# id 触点的 imm12 编码族：比较类指令（cmp = subs rd,zr）。id 门以比较
+# 形态出现；add/mov 族立即数是常量拼装（实测 0x40F3F6C4 的
+# add w0,w8,#0xc41 = 0x06001100+0xC41 低位，邻位 0xC3F..0xC42 连续），
+# 不属触点。
+_CMP_FAMILY = ("cmp", "subs", "cmn")
+
 
 def _imm12_positions(data: bytes, base_va: int, value: int) -> list[int]:
-    """指令 imm12 立即数等于 value 的（数据内偏移）。"""
+    """cmp 族指令的 imm12 立即数等于 value 的（数据内偏移）。
+
+    逐 4 字节尝试解码并跳过不可解字（线性反汇编遇字面量池即中止，
+    会漏掉后面的比较——Task 10 已修过同款毛病，此处同修）。
+    """
     out: list[int] = []
-    for ins in _MD.disasm(data, base_va):
-        if "#" not in ins.op_str:
-            continue
-        for token in ins.op_str.split(","):
-            token = token.strip()
-            if token.startswith("#"):
-                try:
-                    imm = int(token[1:], 0)
-                except ValueError:
-                    continue
-                if imm == value:
-                    out.append(ins.address - base_va)
-                    break
+    for i in range(0, len(data) - 3, 4):
+        for ins in _MD.disasm(data[i : i + 4], base_va + i):
+            if ins.address == base_va + i and ins.size == 4:
+                if ins.mnemonic in _CMP_FAMILY and "#" in ins.op_str:
+                    for token in ins.op_str.split(","):
+                        token = token.strip()
+                        if token.startswith("#"):
+                            try:
+                                imm = int(token[1:], 0)
+                            except ValueError:
+                                continue
+                            if imm == value:
+                                out.append(i)
+                            break
+            break
     return out
 
 
@@ -114,6 +126,18 @@ def enumerate_id_touchpoints(spaf: SpafLayer, target_id: int = 3137) -> list[Tou
                         offset=w.offset + off,
                         va=VA_BASE + w.offset + off,
                         encoding="word32",
+                        context=w.new[max(0, off - 4) : off + 12],
+                    )
+                )
+            # AF blob 等 span 内嵌代码：cmp 族 imm12 触点（终审补全：
+            # 换串桩/区间检查旁路桩落在 41,680 B 的 blob 里）
+            for off in _imm12_positions(w.new, VA_BASE + w.offset, target_id):
+                tps.append(
+                    TouchPoint(
+                        where=group,
+                        offset=w.offset + off,
+                        va=VA_BASE + w.offset + off,
+                        encoding="cmp-imm12",
                         context=w.new[max(0, off - 4) : off + 12],
                     )
                 )
@@ -194,9 +218,17 @@ def migrate_id(
         i = tp.offset - w.offset
         blob = bytearray(w.new)
         cur = int.from_bytes(blob[i : i + 4], "little")
-        if tp.encoding != "word32" or cur != old:
-            raise RuntimeError(f"span touchpoint mismatch @ {hex(tp.offset)}")
-        blob[i : i + 4] = new.to_bytes(4, "little")
+        if tp.encoding == "cmp-imm12":
+            # span 内嵌代码的 cmp 族触点：重写 imm12 位域
+            imm = (cur >> 10) & 0xFFF
+            if imm != old:
+                raise RuntimeError(f"span cmp-imm12 mismatch @ {hex(tp.offset)}")
+            cur = (cur & ~IMM12_MASK) | (new << 10)
+        else:
+            if cur != old:
+                raise RuntimeError(f"span touchpoint mismatch @ {hex(tp.offset)}")
+            cur = new
+        blob[i : i + 4] = cur.to_bytes(4, "little")
         return Write(w.offset, w.old, bytes(blob), w.owner, w.tag)
 
     # 单元
