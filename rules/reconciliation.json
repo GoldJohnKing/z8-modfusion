@@ -4,7 +4,11 @@
   "entries": [
     {
       "site": "va:0x4032E130",
-      "parties": ["fenestra", "cardwav", "spaf"],
+      "parties": [
+        "fenestra",
+        "cardwav",
+        "spaf"
+      ],
       "rule": "R2",
       "action": "三方链（Task 12 实测派生）：链首 b card-wav 单元入口；card-wav 落空分支重编码指向 spaf 新 core+0x40；spaf 落空出口重编码指向 fenestra 处理器 0x401FF134；fenestra 落空自然走 0x4032E134（底座原样，非分支字 d299ab88）。底座仅改 0x4032E130 一个字。",
       "expected": {
@@ -16,66 +20,195 @@
     },
     {
       "site": "va:0x401680E8",
-      "parties": ["cardwav"],
+      "parties": [
+        "cardwav"
+      ],
       "rule": "R3",
       "action": "启动 BSS 尺寸字段 +8192（数值加法合成）。r17 底座未触碰该字段，直接应用 card-wav 的字段值；若将来底座也改此字段，按 stock 值加两侧增量合成。",
-      "expected": {"field_width": 8, "delta": 8192}
+      "expected": {
+        "field_width": 8,
+        "delta": 8192
+      }
     },
     {
       "site": "va:0x410129FC",
-      "parties": ["fenestra", "spaf", "cardwav", "z8aio/identity"],
+      "parties": [
+        "fenestra",
+        "spaf",
+        "cardwav",
+        "z8aio/identity"
+      ],
       "rule": "R4",
       "action": "身份 public version 指令族：上游全部跳过（spaf 04.47.l1、card-wav 04.23.w0），identity.py 终写 04.06.p0。",
-      "expected": {"final": "04.06.p0"}
+      "expected": {
+        "final": "04.06.p0"
+      }
     },
     {
       "site": "va:0x4164AA90",
-      "parties": ["fenestra", "spaf", "cardwav", "z8aio/identity"],
+      "parties": [
+        "fenestra",
+        "spaf",
+        "cardwav",
+        "z8aio/identity"
+      ],
       "rule": "R4",
       "action": "identity_runtime：上游全部跳过，identity.py 终写 04.06.p0。",
-      "expected": {"final": "04.06.p0"}
+      "expected": {
+        "final": "04.06.p0"
+      }
     },
     {
       "site": "va:0x44F64954",
-      "parties": ["fenestra", "spaf", "cardwav", "z8aio/identity"],
+      "parties": [
+        "fenestra",
+        "spaf",
+        "cardwav",
+        "z8aio/identity"
+      ],
       "rule": "R4",
       "action": "identity_trailer：上游全部跳过，identity.py 终写 04.06.p0。",
-      "expected": {"final": "04.06.p0"}
+      "expected": {
+        "final": "04.06.p0"
+      }
     },
     {
       "site": "va:0x410129D0",
-      "parties": ["z8aio/identity"],
+      "parties": [
+        "z8aio/identity"
+      ],
       "rule": "R4",
       "action": "CRC16 邻域由重封器与 identity 统一管辖，上游跳过。",
       "expected": {}
     },
     {
       "site": "id:3137",
-      "parties": ["spaf", "nfp"],
+      "parties": [
+        "spaf",
+        "nfp"
+      ],
       "rule": "R6",
       "action": "spaf 标题 id 0xC41 与内嵌 NFP 首个字符串 id 相撞：二进制迁移到 3251（Task 9 全触点枚举，8 处，编码感知改写）。",
-      "expected": {"old": 3137, "new": 3251, "touchpoints": 8}
+      "expected": {
+        "old": 3137,
+        "new": 3251,
+        "touchpoints": 8
+      }
     },
     {
       "site": "range:0x401A0000-0x401E6000",
-      "parties": ["spaf", "fenestra"],
+      "parties": [
+        "spaf",
+        "fenestra"
+      ],
       "rule": "R6",
       "action": "spaf core/arena 原窗与 fenestra 核心区整窗重叠：换窗重编码（Task 10，目标窗按 r17 占用图零区约束选取，执行等价已验）。",
-      "expected": {"old_core": "0x401A0000", "old_arena": "0x401E4000"}
+      "expected": {
+        "old_core": "0x401A0000",
+        "old_arena": "0x401E4000"
+      }
     },
     {
       "site": "range:0x40A32000-0x40A40F00",
-      "parties": ["spaf"],
+      "parties": [
+        "spaf"
+      ],
       "rule": "R6",
       "action": "spaf 新窗（候选族之一，plan_relocation 实选）：换窗后的单元落位区，Task 10 计划。",
       "expected": {}
     },
     {
       "site": "id:menu-rows",
-      "parties": ["fenestra", "spaf", "cardwav"],
+      "parties": [
+        "fenestra",
+        "spaf",
+        "cardwav"
+      ],
       "rule": "R5",
       "action": "菜单行表重建合成（Task 13）：照片菜单（fenestra 行 47 + spaf a16 后插行）、设定菜单（card-wav 快门音类型行扩项）、视频菜单（fenestra 侧）。行表区间由 Task 13 行表分析写入 va/range 键后由本表吸收。",
-      "expected": {"pending": "task-13"}
+      "expected": {
+        "pending": "task-13"
+      }
+    },
+    {
+      "site": "range:0x402EDB00-0x402EFC00",
+      "parties": [
+        "spaf",
+        "fenestra"
+      ],
+      "rule": "R4",
+      "action": "字体 enter/leave/line_metrics 钩族（16+1 位点，bl 调用点）：跳过 spaf 保 fenestra（FontCJK 为底座核心）。spaf 勾选页字形降级风险入人工核验。依据 docs/analysis/menus-r17.md 第 4 条。",
+      "expected": {}
+    },
+    {
+      "site": "range:0x403FE200-0x40619000",
+      "parties": [
+        "spaf",
+        "fenestra"
+      ],
+      "rule": "R4",
+      "action": "UI 主循环 wait/poll 直通桩族（8 位点）：跳过 spaf 保 fenestra（r31 先例：直通桩无功能，成链双重压栈）。依据 menus-r17.md 第 3 条。",
+      "expected": {}
+    },
+    {
+      "site": "va:0x40D60EC8",
+      "parties": [
+        "spaf",
+        "fenestra"
+      ],
+      "rule": "R4",
+      "action": "system_dispatch：跳过 spaf 直通桩保 fenestra。依据 menus-r17.md 第 5 条。",
+      "expected": {}
+    },
+    {
+      "site": "va:0x4327C6B8",
+      "parties": [
+        "spaf",
+        "fenestra"
+      ],
+      "rule": "R4",
+      "action": "Language35 目录项：跳过 spaf 指针保 fenestra 指针（spaf 字符串走链式处理器，不依赖该目录）。依据 menus-r17.md 第 6 条。",
+      "expected": {}
+    },
+    {
+      "site": "va:0x40F3E78C",
+      "parties": [
+        "spaf",
+        "fenestra"
+      ],
+      "rule": "R7",
+      "action": "AF 缓存派发大 span（0x40F3911C 起 41,680 B）：spaf blob 直落获胜；fenestra 的单字值重映射（2→1/3→0）不携带，列为已知交互与人工核验观察项。依据 menus-r17.md 第 7 条。",
+      "expected": {
+        "lost_fenestra_hook": "0x17E84B61 -> 0x40951510"
+      }
+    },
+    {
+      "site": "va:0x403DB694",
+      "parties": [
+        "spaf",
+        "fenestra"
+      ],
+      "rule": "R2",
+      "action": "menu_page 双派发器成链：待深链（menus-r17.md 第 8 条）。链首指 spaf 处理器，其 w0>6 出口（压栈前，栈干净）重编码跳 fenestra 处理器 0x401EC564。",
+      "expected": {
+        "pending": "menu-chain",
+        "spaf_handler": "0x401A0000(core+0)",
+        "fenestra_handler": "0x401EC564"
+      }
+    },
+    {
+      "site": "va:0x403AF53C",
+      "parties": [
+        "spaf",
+        "fenestra"
+      ],
+      "rule": "R2",
+      "action": "menu_navigate 双派发器成链：待深链（menus-r17.md 第 8 条）。",
+      "expected": {
+        "pending": "menu-chain",
+        "spaf_handler": "0x401A00C8(core+0xC8)",
+        "fenestra_handler": "0x401CC7CC"
+      }
     }
   ]
 }
