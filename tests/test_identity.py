@@ -1,0 +1,138 @@
+"""身份盖章测试：Build ID 公式对底座自验证 + 六处终写与上游残留清零。"""
+
+import struct
+
+import pytest
+
+from z8aio.base import BASE_BUILD_ID, reproduce_base
+from z8aio.harvest.spaf import harvest_spaf
+from z8aio.identity import compute_build_id, module_name, stamp_identity
+
+VA_BASE = 0x40160000
+PUB_VER_OFF = 0xEB29FC  # VA 0x410129FC
+RUNTIME_ID_OFF = 0x14EAA90  # VA 0x4164AA90
+TRAILER_ID_OFF = 0x4E04954  # VA 0x44F64954
+BUILD_ID_OFF = 0x9E060  # VA 0x401FE060
+CRC16_HOOD_OFF = 0xEB29D0  # VA 0x410129D0（重封器管辖，identity 只守不变）
+
+
+@pytest.fixture(scope="module")
+def base_main():
+    return reproduce_base().main.read_bytes()
+
+
+def test_compute_build_id_matches_base(base_main):
+    """公式重实现自验证：对 r17 底座算出的 Build ID == 镜像实际值 0x03492697。"""
+    assert compute_build_id(base_main) == BASE_BUILD_ID == 0x03492697
+    # 镜像内字段与计算值一致（读的是 base 实际字节）
+    in_img = struct.unpack_from("<I", base_main, BUILD_ID_OFF)[0]
+    assert in_img == BASE_BUILD_ID
+
+
+def test_compute_build_id_does_not_mutate(base_main):
+    img = bytearray(base_main)
+    compute_build_id(img)
+    assert bytes(img) == base_main
+
+
+def test_pub_ver_encoding_formula():
+    """三字指令族的编码公式对三套实测编码全成立（stock 03.11 / base 04.06 / spaf 04.47）。"""
+    from z8aio.identity import pub_ver_words
+
+    assert pub_ver_words("03.11") == bytes.fromhex("08668652c825a67229068052")
+    assert pub_ver_words("04.06") == bytes.fromhex("08868652c805a672c9068052")
+    assert pub_ver_words("04.47") == bytes.fromhex("08868652c885a672e9068052")
+
+
+def test_stamp_identity_reproduces_base_values(base_main):
+    """以 base 为前像（上游层身份全被覆盖）盖章 04.06.p0：三处等于 base 值。"""
+    img = bytearray(base_main)
+    stamp_identity(img)
+    assert bytes(img[PUB_VER_OFF : PUB_VER_OFF + 12]) == base_main[
+        PUB_VER_OFF : PUB_VER_OFF + 12
+    ]
+    assert bytes(img[RUNTIME_ID_OFF : RUNTIME_ID_OFF + 9]) == base_main[
+        RUNTIME_ID_OFF : RUNTIME_ID_OFF + 9
+    ]
+    assert bytes(img[TRAILER_ID_OFF : TRAILER_ID_OFF + 9]) == base_main[
+        TRAILER_ID_OFF : TRAILER_ID_OFF + 9
+    ]
+    # CRC16 邻域不变（重封器管辖，identity 只守恒）
+    assert bytes(img[CRC16_HOOD_OFF : CRC16_HOOD_OFF + 4]) == base_main[
+        CRC16_HOOD_OFF : CRC16_HOOD_OFF + 4
+    ] == bytes.fromhex("d2ffff17")
+
+
+def test_stamp_identity_clears_upstream_versions(base_main):
+    """上游三方盖章残留清零：spaf 04.47.l1 与 card-wav 04.23.w0 零残留。"""
+    spaf = harvest_spaf()
+    img = bytearray(base_main)
+    # 模拟「上游层先写」的最坏前像：spaf 身份补丁 + card-wav 运行时/尾身份
+    for tag, off, n in (
+        ("public_version", PUB_VER_OFF, 12),
+        ("identity_runtime", RUNTIME_ID_OFF, 8),
+        ("identity_trailer", TRAILER_ID_OFF, 8),
+    ):
+        patch = next(p for p in spaf.patches if p.tag == tag)
+        img[off : off + len(patch.new)] = patch.new
+    img[RUNTIME_ID_OFF : RUNTIME_ID_OFF + 9] = b"04.23.w0\x00"
+    img[TRAILER_ID_OFF : TRAILER_ID_OFF + 9] = b"04.23.w0\x00"
+    stamp_identity(img)
+    # 终写 = fenestra 形态
+    assert bytes(img[PUB_VER_OFF : PUB_VER_OFF + 12]) == bytes.fromhex(
+        "08868652c805a672c9068052"
+    )
+    assert bytes(img[RUNTIME_ID_OFF : RUNTIME_ID_OFF + 9]) == b"04.06.p0\x00"
+    assert bytes(img[TRAILER_ID_OFF : TRAILER_ID_OFF + 9]) == b"04.06.p0\x00"
+    # 残留扫描：三处邻域内不得再出现 04.47 / 04.23 / l1 / w0 字样
+    for off, n in (
+        (PUB_VER_OFF, 12),
+        (RUNTIME_ID_OFF, 9),
+        (TRAILER_ID_OFF, 9),
+    ):
+        blob = bytes(img[off - 16 : off + n + 16])
+        assert b"04.47" not in blob and b"04.23" not in blob
+        assert b"l1" not in blob and b"w0" not in blob
+
+
+def test_stamp_identity_idempotent(base_main):
+    img1 = bytearray(base_main)
+    stamp_identity(img1)
+    img2 = bytearray(img1)
+    stamp_identity(img2)
+    assert bytes(img1) == bytes(img2)
+
+
+def test_stamp_identity_build_id_self_consistent(base_main):
+    """盖章后的 Build ID 自洽：镜像内值 == 重算值，且 stamp 不碰 0x9E060 之外的哈希面。"""
+    img = bytearray(base_main)
+    stamp_identity(img)
+    stamped = struct.unpack_from("<I", img, BUILD_ID_OFF)[0]
+    assert stamped == compute_build_id(bytes(img))
+    assert stamped & 0x01000000  # fenestra 公式的固定位
+    # 盖章只改三处 + Build ID：与 base 的差集恰为这些区间（或零差，若 base 已同值）
+    diff = [
+        i for i in range(len(img)) if img[i] != base_main[i]
+    ]
+    allowed = set()
+    for off, n in (
+        (PUB_VER_OFF, 12),
+        (RUNTIME_ID_OFF, 9),
+        (TRAILER_ID_OFF, 9),
+        (BUILD_ID_OFF, 4),
+    ):
+        allowed.update(range(off, off + n))
+    assert set(diff) <= allowed
+
+
+def test_module_name():
+    assert module_name("04.06.p0") == b"eg2070_0406p0.bi"
+    assert len(module_name("04.06.p0")) == 16
+
+
+def test_version_validation(base_main):
+    img = bytearray(base_main)
+    with pytest.raises(ValueError):
+        stamp_identity(img, version="4.06.p0")  # 公共版本须 VV.VV 前缀（5 字符）
+    with pytest.raises(ValueError):
+        stamp_identity(img, version="04.06.p01")  # 全长须 8 字符

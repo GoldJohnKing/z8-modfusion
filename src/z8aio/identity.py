@@ -1,0 +1,113 @@
+"""身份盖章：Build ID 公式（fenestra 重实现）+ 六处终写。
+
+公式与形态依据（全部从 refs/fenestra-z8 from-stock-v71r7/build.py 与
+r17 底座镜像实测提取）：
+
+- Build ID（fenestra stamp_build_id）：把文件偏移 0x9E060（VA 0x401FE060）
+  的 4 字节清零后取整镜像 SHA-256，取摘要前 4 字节按小端解读为 u32，
+  与 0x01000000 相或，写回 0x9E060。对 r17 底座重算得 0x03492697，
+  与镜像实际值全等（公式重实现的对照基准）。
+- 公共版本指令族（0xEB29FC，VA 0x410129FC，12 字节 = 3 条指令）：
+  ``movz w8,#LE16(c0,c1)`` ``movk w8,#LE16(c2,c3),lsl#16``
+  ``movz w9,#c4``。三套实测编码（stock 03.11 / base 04.06 / spaf 04.47）
+  全部由此公式复现。
+- 运行时身份（0x14EAA90，VA 0x4164AA90）与尾身份（0x4E04954，VA
+  0x44F64954）：各 9 字节 ASCII「版本 + NUL」。
+- CRC16 邻域（0xEB29D0，VA 0x410129D0）：重封器管辖，本模块只守恒
+  （断言不变，不写）。
+- 模块名（包容器 body[112:128]）与 CRC16（包尾）在封包层，由
+  envelope（Task 15）落笔；module_name() 在此提供派生
+  （"04.06.p0" → "eg2070_0406p0.bi"）供其调用。
+
+写序约束：Build ID 必须最后盖（它哈希的是含版本三处的整镜像）；
+六处只此模块写（对账表 R4：上游 spaf 04.47.l1 / card-wav 04.23.w0
+全部跳过）。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import struct
+
+VA_BASE = 0x40160000
+
+PUB_VER_OFF = 0xEB29FC  # VA 0x410129FC（公共版本指令族 12 字节）
+RUNTIME_ID_OFF = 0x14EAA90  # VA 0x4164AA90（运行时身份 9 字节）
+TRAILER_ID_OFF = 0x4E04954  # VA 0x44F64954（尾身份 9 字节）
+CRC16_HOOD_OFF = 0xEB29D0  # VA 0x410129D0（CRC16 邻域，重封器管辖）
+CRC16_HOOD_WORD = bytes.fromhex("d2ffff17")  # stock/base 实测恒等值
+
+BUILD_ID_OFF = 0x9E060  # VA 0x401FE060
+BUILD_ID_FLAG = 0x01000000  # fenestra 公式固定位
+
+DEFAULT_VERSION = "04.06.p0"
+
+
+def compute_build_id(main: bytes | bytearray) -> int:
+    """fenestra Build ID 公式重实现（不修改输入）。"""
+    if len(main) < BUILD_ID_OFF + 4:
+        raise ValueError("main too short for build-id field")
+    zeroed = bytes(main[:BUILD_ID_OFF]) + b"\x00\x00\x00\x00" + bytes(
+        main[BUILD_ID_OFF + 4 :]
+    )
+    digest = hashlib.sha256(zeroed).digest()
+    return struct.unpack("<I", digest[:4])[0] | BUILD_ID_FLAG
+
+
+def pub_ver_words(public_version: str) -> bytes:
+    """公共版本（VV.VV，5 字符）→ 3 条指令字（12 字节）。
+
+    公式（对 stock/base/spaf 三套实测编码全部成立）：
+    w1 = movz w8, #LE16(c0,c1)；w2 = movk w8, #LE16(c2,c3), lsl #16；
+    w3 = movz w9, #c4。
+    """
+    if len(public_version) != 5 or public_version[2] != ".":
+        raise ValueError(f"public version must be VV.VV (5 chars): {public_version!r}")
+    c = public_version.encode("ascii")
+    w1 = 0x52800000 | (struct.unpack("<H", c[0:2])[0] << 5) | 8
+    w2 = 0x72A00000 | (struct.unpack("<H", c[2:4])[0] << 5) | 8
+    w3 = 0x52800000 | (c[4] << 5) | 9
+    return struct.pack("<III", w1, w2, w3)
+
+
+def module_name(version: str = DEFAULT_VERSION) -> bytes:
+    """版本 → 包容器模块名（body[112:128]，16 字节）。
+
+    fenestra 形态："04.06.p0" → "eg2070_0406p0.bi"（去点拼接）。
+    """
+    compact = version.replace(".", "")
+    name = f"eg2070_{compact}.bi".encode("ascii")
+    if len(name) > 16:
+        raise ValueError(f"module name too long: {name!r}")
+    return name.ljust(16, b"\x00")
+
+
+def stamp_identity(
+    main: bytearray, version: str = DEFAULT_VERSION
+) -> int:
+    """终写六处身份（版本三处 + Build ID；CRC16 邻域守恒断言）。
+
+    只此函数写这些位点（对账表 R4：上游版本号全部跳过覆盖）。
+    Build ID 最后盖（哈希面含版本三处）；返回所盖 Build ID。
+    """
+    if len(version) != 8:
+        raise ValueError(f"version must be 8 chars (e.g. {DEFAULT_VERSION!r}): {version!r}")
+    if len(main) < TRAILER_ID_OFF + 9:
+        raise ValueError("main too short for identity sites")
+    if version[:5][2] != "." or len(version[:5]) != 5:
+        raise ValueError(f"version prefix must be VV.VV: {version!r}")
+
+    # CRC16 邻域守恒（重封器管辖；任何上游改动在此拦截）
+    if bytes(main[CRC16_HOOD_OFF : CRC16_HOOD_OFF + 4]) != CRC16_HOOD_WORD:
+        raise RuntimeError("CRC16 neighborhood drifted (repacker jurisdiction)")
+
+    # 1) 公共版本指令族
+    main[PUB_VER_OFF : PUB_VER_OFF + 12] = pub_ver_words(version[:5])
+    # 2) 运行时身份 + 3) 尾身份
+    ident = version.encode("ascii") + b"\x00"
+    main[RUNTIME_ID_OFF : RUNTIME_ID_OFF + 9] = ident
+    main[TRAILER_ID_OFF : TRAILER_ID_OFF + 9] = ident
+    # 4) Build ID（最后盖：哈希面含上述三处）
+    bid = compute_build_id(bytes(main))
+    struct.pack_into("<I", main, BUILD_ID_OFF, bid)
+    return bid
