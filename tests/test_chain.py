@@ -7,7 +7,15 @@ import pytest
 from z8aio.audit.stringids import enumerate_id_touchpoints, migrate_id
 from z8aio.audit.windows import free_windows
 from z8aio.base import reproduce_base
-from z8aio.chain import CARDWAV_ID_DELTA, apply_chain, derive_chain
+from z8aio.chain import (
+    CARDWAV_ID_DELTA,
+    CARDWAV_ID_FIRST,
+    CARDWAV_ID_LAST_EXCL,
+    apply_chain,
+    derive_chain,
+    migrate_unit_ids,
+)
+from z8aio.compose import SPAF_NEW_ID
 from z8aio.harvest.cardwav import harvest_cardwav
 from z8aio.harvest.spaf import harvest_spaf
 from z8aio.relocate import plan_relocation, relocate
@@ -17,7 +25,6 @@ from z8aio.writeset import diff_images
 VA_BASE = 0x40160000
 CHAIN_VA = 0x4032E130
 CHAIN_OFF = CHAIN_VA - VA_BASE
-SPAF_NEW_ID = 0xCB7
 
 
 def _build_pipeline():
@@ -115,14 +122,14 @@ def test_chain_cardwav_id_migration(pipeline):
     lo = struct.unpack_from("<I", unit, entry)[0]
     hi = struct.unpack_from("<I", unit, entry + 8)[0]
     imm = lambda w: (w >> 10) & 0xFFF  # noqa: E731
-    assert imm(lo) == 0xC54 + CARDWAV_ID_DELTA
-    assert imm(hi) == 0xC69 + CARDWAV_ID_DELTA
+    assert imm(lo) == CARDWAV_ID_FIRST + CARDWAV_ID_DELTA
+    assert imm(hi) == CARDWAV_ID_LAST_EXCL + CARDWAV_ID_DELTA
     # 表区 word32 0xC54 已迁移
     tables = pipeline["cardwav"].appended[0].new
     hits = [
         i
         for i in range(0, len(tables) - 3, 4)
-        if struct.unpack_from("<I", tables, i)[0] == 0xC54 + CARDWAV_ID_DELTA
+        if struct.unpack_from("<I", tables, i)[0] == CARDWAV_ID_FIRST + CARDWAV_ID_DELTA
     ]
     assert hits == [0xDC]
     # 旧值零残留（区间邻域）
@@ -132,6 +139,60 @@ def test_chain_cardwav_id_migration(pipeline):
         if 0xC4F <= struct.unpack_from("<I", tables, i)[0] <= 0xC69
     ]
     assert old == []
+
+
+def test_migrate_unit_ids_rewrites_add_sub_cmp_imm12_only():
+    """id 迁移只改 cmp、add、sub 的 imm12 位域，指令其余位不动。"""
+    import capstone
+
+    md = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_LITTLE_ENDIAN)
+    words = [
+        0x7131503F,  # cmp w1, #0xc54
+        0x11313C62,  # add w2, w3, #0xc4f
+        0x513154A4,  # sub w4, w5, #0xc55
+    ]
+    unit = b"".join(struct.pack("<I", w) for w in words)
+    assert [f"{i.mnemonic} {i.op_str}" for i in md.disasm(unit, 0x44F6C000)] == [
+        "cmp w1, #0xc54",
+        "add w2, w3, #0xc4f",
+        "sub w4, w5, #0xc55",
+    ]
+    out, hits = migrate_unit_ids(unit, 0x44F6C000, 0x35A)
+    new = struct.unpack("<3I", out)
+    assert [(h.offset, h.mnemonic, h.imm) for h in hits] == [
+        (0, "cmp", 0xC54),
+        (4, "add", 0xC4F),
+        (8, "sub", 0xC55),
+    ]
+    assert [(w >> 10) & 0xFFF for w in new] == [0xC54 + 0x35A, 0xC4F + 0x35A, 0xC55 + 0x35A]
+    assert [w & ~0x003FFC00 for w in new] == [w & ~0x003FFC00 for w in words]
+
+
+@pytest.mark.parametrize(
+    "word,expect",
+    [
+        (0x52818A80, "mov w0, #0xc54"),  # movz：imm16 在位 [20:5]，不是 imm12
+        (0x39715128, "ldrb w8, [x9, #0xc54]"),  # 访存偏移
+        (0x71313C62, "subs w2, w3, #0xc4f"),  # 不在允许清单里的加减变体
+    ],
+)
+def test_migrate_unit_ids_rejects_unexpected_encoding(word, expect):
+    """旧区间内的立即数若出现在别的编码里，构建失败，不静默跳过。"""
+    import capstone
+
+    md = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_LITTLE_ENDIAN)
+    blob = struct.pack("<III", 0x7131503F, word, 0xD65F03C0)
+    got = [f"{i.mnemonic} {i.op_str}" for i in md.disasm(blob, 0x44F6C000)]
+    assert got[1] == expect, got
+    with pytest.raises(RuntimeError, match="0x44f6c004"):
+        migrate_unit_ids(blob, 0x44F6C000, 0x35A)
+
+
+def test_migrate_unit_ids_rejects_word32_literal_in_range():
+    """单元里 4 字节对齐的整字落在旧区间（数据形态的 id）同样让构建失败。"""
+    blob = struct.pack("<III", 0xD65F03C0, 0xD65F03C0, 0xC55)
+    with pytest.raises(RuntimeError, match="word32"):
+        migrate_unit_ids(blob, 0x44F6C000, 0x35A)
 
 
 def test_chain_shim_decoding(pipeline):

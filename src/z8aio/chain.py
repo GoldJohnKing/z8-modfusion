@@ -8,12 +8,15 @@
   落空路径首指令改写为跳解栈跳板）→ 跳板（恢复 spaf 栈帧与原参数，
   跳 fenestra 处理器）→ fenestra（其 id 命中则处理，否则调内部重定位的
   原厂解析器）→ ret 回 F 的调用者。
-- card-wav 的 id 区间 [0xC54,0xC69) 与 fenestra 声明区间相撞，迁移到
-  [0xEBA,0xECF)（δ=0x266）。
+- card-wav 的 id 区间 [0xC54,0xC69) 落在 fenestra 固定串声明 [0xC52,0xC6C) 内，
+  迁移到 [0xFAE,0xFC3)（δ=0x35A）。新区间是 fenestra 模块页第 10 页的序号
+  0 到 20：卡上带界面的模块达到 11 个时才会被界面请求（交付的模块只有 5 个）。
+  原先的 [0xEBA,0xECF) 落在第 6、7 页，7 到 8 个模块时就会被请求。
 """
 
 from __future__ import annotations
 
+import re
 import struct
 from dataclasses import dataclass, field
 
@@ -31,8 +34,22 @@ STOCK_134_WORD = 0xD299AB88  # 原厂 0x4032E134 的 movz（spaf 落空块首指
 
 MD = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_LITTLE_ENDIAN)
 
-# card-wav id 迁移（实测冲突：其区间落在 fenestra 声明 [0xC52,0xCB6) 内）
-CARDWAV_ID_DELTA = 0x266  # [0xC54,0xC69) -> [0xEBA,0xECF)
+# card-wav id 迁移（实测冲突：其区间落在 fenestra 固定串声明 [0xC52,0xC6C) 内）
+CARDWAV_ID_FIRST = 0xC54  # mark2_discovery_label：cmp w1,#0xc54（Load WAV from card）
+CARDWAV_ID_LAST_EXCL = 0xC69  # mark2_discovery_label：cmp w1,#0xc69（上界，不含）
+CARDWAV_ID_DELTA = 0x35A  # [0xC54,0xC69) -> [0xFAE,0xFC3)
+# 旧区间邻域内的全部立即数命中（v0.1.1 单元与表区，单元内偏移；2026-12-10 实测）
+_OLD_LO, _OLD_HI = 0xC4F, 0xC69
+_MIGRATE_FAMILY = ("cmp", "add", "sub")  # 32 位加减立即数类：imm12 在位 [21:10]
+_CARDWAV_UNIT_ID_HITS = [
+    (0x10F8, "cmp", 0xC54),
+    (0x1100, "cmp", 0xC69),
+    (0x2758, "add", 0xC4F),
+    (0x2AA4, "cmp", 0xC54),
+    (0x2BAC, "sub", 0xC55),
+]
+_CARDWAV_TABLE_ID_HITS = [(0xDC, "word32", 0xC54)]
+_IMM = re.compile(r"#(-?(?:0x[0-9a-fA-F]+|\d+))")  # 反汇编文本里的第一个立即数
 
 
 @dataclass
@@ -189,44 +206,86 @@ def derive_chain(
     )
 
 
-def _migrate_cardwav_ids(cardwav: CardwavLayer, delta: int) -> None:
-    """card-wav id 迁移：区间比较立即数、基址立即数、表区 word32 全部 +delta。"""
-    from .audit.stringids import _imm12_positions, _word32_positions
+@dataclass(frozen=True)
+class IdHit:
+    offset: int  # 单元或表区内偏移
+    mnemonic: str  # cmp / add / sub / word32
+    imm: int  # 旧立即数或旧整字值
 
+
+def migrate_unit_ids(unit: bytes, unit_va: int, delta: int) -> tuple[bytes, list[IdHit]]:
+    """迁移单元内的 id 立即数：只改 cmp、add、sub 三类指令的 imm12 位域。
+
+    旧区间邻域 [_OLD_LO, _OLD_HI] 内的立即数才迁移。同一个数若出现在别的编码里
+    （movz 的 imm16、访存偏移、其它加减变体），说明单元的形态变了，构建失败，
+    不静默跳过。单元里 4 字节对齐的整字落在旧区间（数据形态的 id）同样报错。
+    """
+    out = bytearray(unit)
+    hits: list[IdHit] = []
+    for off in range(0, len(unit) - 3, 4):
+        if _OLD_LO <= _word(unit, off) <= _OLD_HI:
+            raise RuntimeError(
+                f"card-wav unit word32 {hex(_word(unit, off))} in the old id range at {hex(unit_va + off)}"
+            )
+    for off, ins in _iter_unit_instructions(unit, unit_va):
+        m = _IMM.search(ins.op_str)
+        if m is None:
+            continue
+        imm = int(m.group(1), 0)
+        if not (_OLD_LO <= imm <= _OLD_HI):
+            continue
+        w = _word(unit, off)
+        if ins.mnemonic not in _MIGRATE_FAMILY:
+            raise RuntimeError(
+                f"card-wav unit id immediate in unexpected encoding at {hex(unit_va + off)}: "
+                f"{ins.mnemonic} {ins.op_str}"
+            )
+        if (w >> 22) & 1:
+            raise RuntimeError(f"shifted immediate at {hex(unit_va + off)}: {ins.mnemonic} {ins.op_str}")
+        struct.pack_into("<I", out, off, (w & ~0x003FFC00) | ((imm + delta) << 10))
+        hits.append(IdHit(off, ins.mnemonic, imm))
+    return bytes(out), hits
+
+
+def migrate_table_ids(tables: bytes, delta: int) -> tuple[bytes, list[IdHit]]:
+    """迁移表区里值落在旧区间的 4 字节对齐整字。"""
+    out = bytearray(tables)
+    hits: list[IdHit] = []
+    for i in range(0, len(tables) - 3, 4):
+        v = _word(tables, i)
+        if _OLD_LO <= v <= _OLD_HI:
+            struct.pack_into("<I", out, i, v + delta)
+            hits.append(IdHit(i, "word32", v))
+    return bytes(out), hits
+
+
+def _migrate_cardwav_ids(cardwav: CardwavLayer, delta: int) -> None:
+    """card-wav id 迁移：单元内 cmp/add/sub 的 imm12、表区 word32 全部 +delta。
+
+    改写前核对命中清单恰为 v0.1.1 的 5 条单元内指令加表区 1 处；任何多出
+    （上游单元变了）或少掉（形态不符）都让构建失败。
+    """
     unit_w = cardwav.appended[1]
     tables_w = cardwav.appended[0]
 
-    # 单元：imm12 立即数落在旧区间邻域 [0xC4F, 0xC69] 的全部迁移
-    unit = bytearray(unit_w.new)
-    unit_va = VA_BASE + unit_w.offset
-    imm_hits: list[tuple[int, int, int]] = []  # (offset, old_imm, width)
-    for off, ins in _iter_unit_instructions(unit, unit_va):
-        for token in ins.op_str.split(","):
-            token = token.strip()
-            if token.startswith("#"):
-                try:
-                    imm = int(token[1:], 0)
-                except ValueError:
-                    continue
-                if 0xC4F <= imm <= 0xC69:
-                    imm_hits.append((off, imm, 12))
-    for off, imm, _ in imm_hits:
-        w = _word(unit, off)
-        new_w = (w & ~0x003FFC00) | ((imm + delta) << 10)
-        struct.pack_into("<I", unit, off, new_w)
-
-    # 表区：word32 值在旧区间的迁移（4 对齐逐字过滤）
-    tables = bytearray(tables_w.new)
-    for i in range(0, len(tables) - 3, 4):
-        v = _word(tables, i)
-        if 0xC4F <= v <= 0xC69:
-            struct.pack_into("<I", tables, i, v + delta)
+    unit, hits = migrate_unit_ids(unit_w.new, VA_BASE + unit_w.offset, delta)
+    got = [(h.offset, h.mnemonic, h.imm) for h in hits]
+    if got != _CARDWAV_UNIT_ID_HITS:
+        raise RuntimeError(
+            f"card-wav unit id touchpoints changed: got {[(hex(o), m, hex(i)) for o, m, i in got]}"
+        )
+    tables, thits = migrate_table_ids(tables_w.new, delta)
+    tgot = [(h.offset, h.mnemonic, h.imm) for h in thits]
+    if tgot != _CARDWAV_TABLE_ID_HITS:
+        raise RuntimeError(
+            f"card-wav table id touchpoints changed: got {[(hex(o), m, hex(i)) for o, m, i in tgot]}"
+        )
 
     cardwav.appended[1] = Write(
-        unit_w.offset, unit_w.old, bytes(unit), unit_w.owner, unit_w.tag
+        unit_w.offset, unit_w.old, unit, unit_w.owner, unit_w.tag
     )
     cardwav.appended[0] = Write(
-        tables_w.offset, tables_w.old, bytes(tables), tables_w.owner, tables_w.tag
+        tables_w.offset, tables_w.old, tables, tables_w.owner, tables_w.tag
     )
 
 

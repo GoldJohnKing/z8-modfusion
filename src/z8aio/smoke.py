@@ -144,8 +144,9 @@ def boot_smoke(main: Path, out_dir: Path, seconds: int = 120) -> SmokeResult:
 # 断点计数位点：链上五级 + 代表性 span 桩 + 事件驱动位（后者在静置
 # 冒烟中预期不命中，如实记录为「未执行」）。实测（2026-12-09）：
 # 前五位于 boot + stream（菜单渲染）流中全部命中——链在整机语境
-# 真实执行；nraw 跳板需 N-RAW 快照单项更新、arena 需 AF producer
-# 活动方触发，静置流不命中，由 unicorn 执行级测试与人工核验覆盖。
+# 真实执行；nraw 跳板需 N-RAW 快照单项更新、liveguard 跳板需已选自定义 WAV
+# 的快门请求、arena 需 AF producer 活动方触发，静置流不命中，由 unicorn
+# 执行级测试与人工核验覆盖。
 PROBE_SITES = {
     0x4032DB6C: "spaf-textquery-stub",
     0x4032E130: "chain-head",
@@ -153,10 +154,11 @@ PROBE_SITES = {
     0x40A32040: "chain-spaf-entry",
     0x40A35000: "chain-shim",
     0x40A36000: "nraw-shim",
+    0x40A37000: "liveguard-shim",
     0x40A33000: "spaf-arena",
 }
 # 事件驱动位（静置冒烟预期不命中，不作为门禁）
-EVENT_DRIVEN = {"nraw-shim", "spaf-arena"}
+EVENT_DRIVEN = {"nraw-shim", "liveguard-shim", "spaf-arena"}
 
 
 def execution_probe(main: Path, out_dir: Path, seconds: int = 150) -> dict:
@@ -233,11 +235,12 @@ def execution_probe(main: Path, out_dir: Path, seconds: int = 150) -> dict:
                 else:
                     g.qmp.command("cont")
             g.qmp.command("stop")
+            # 先记下仍未命中的位点，再摘断点（摘除会清空 installed）
+            names_unhit = {PROBE_SITES[va] for va in installed}
             for va in list(installed):
                 g.rsp(f"z1,{va:x},4")
                 installed.discard(va)
         names_hit = {PROBE_SITES[va]: n for va, n in hits.items()}
-        names_unhit = {PROBE_SITES[va] for va in installed}
         # 门禁：链上五级必须全命中
         chain_gates = {
             "spaf-textquery-stub",

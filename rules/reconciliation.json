@@ -1,6 +1,6 @@
 {
   "schema": "z8aio-reconciliation/v1",
-  "note": "对账表：构建期由 assert_coverage 强制每个交点有且仅有一条处置。条目按设计文档 6.3 节规则分类；action 里的任务指针指向计划的实施任务。随 Task 12/13/15 的实测推进补全。",
+  "note": "对账表：每个交点有且仅有一条处置。2026-12-10 起 compose() 在每次构建末尾调用 assert_coverage 与 assert_single_writer（此前只在 tests/test_compose.py 里执行）。条目按设计文档 6.3 节规则分类；action 记录处置依据。expected 字段是说明性记录，没有代码读取它，也不参与断言。",
   "entries": [
     {
       "site": "va:0x4032E130",
@@ -10,7 +10,7 @@
         "spaf"
       ],
       "rule": "R2",
-      "action": "三方链（Task 12 实测派生）：链首 b card-wav 单元入口；card-wav 落空分支重编码指向 spaf 新 core+0x40；spaf 落空出口重编码指向 fenestra 处理器 0x401FF134；fenestra 落空自然走 0x4032E134（底座原样，非分支字 d299ab88）。底座仅改 0x4032E130 一个字。",
+      "action": "三方链（Task 12 实测派生）：链首 b card-wav 单元入口；card-wav 落空分支重编码指向 spaf 新 core+0x40；spaf 落空出口重编码指向解栈跳板，跳板恢复参数后跳 fenestra 处理器 0x401FF134。fenestra 处理器是吸收型：自身 id 命中则处理，否则调内部重定位的原厂解析器后 ret，链上没有一方跳到 0x4032E134（该字保持底座原样，非分支字 d299ab88）。底座仅改 0x4032E130 一个字。card-wav 的标签 id 区间随链迁移到 [0xFAE,0xFC3)（见 id:3137 条目）。",
       "expected": {
         "fenestra_word": "17fb4401",
         "fenestra_handler": "0x401FF134",
@@ -24,7 +24,7 @@
         "cardwav"
       ],
       "rule": "R3",
-      "action": "启动 BSS 尺寸字段 +8192（数值加法合成）。r17 底座未触碰该字段，直接应用 card-wav 的字段值；若将来底座也改此字段，按 stock 值加两侧增量合成。",
+      "action": "启动 BSS 尺寸字段 +8192。r17 底座未触碰该字段，card-wav 的字段值按前像匹配直接落地。规则引擎没有实现 R3 加法合成的代码路径：该位点若出现字节冲突，构建以 mixed rulings 失败而不是自动合成；将来底座也改此字段时需要先补合成逻辑（用户决定：本轮不实现）。",
       "expected": {
         "field_width": 8,
         "delta": 8192
@@ -85,13 +85,17 @@
       "site": "id:3137",
       "parties": [
         "spaf",
-        "nfp"
+        "nfp",
+        "fenestra"
       ],
       "rule": "R6",
-      "action": "spaf 标题 id 0xC41 与内嵌 NFP 首字符串 id 相撞：二进制迁移到 3255（Task 9 全触点枚举 + Task 15 终审补全：word32 7 处 + cmp-imm12 11 处（core 1 + AF blob 换串桩/区间旁路桩 10），共 18 处，编码感知改写）。",
+      "action": "spaf 标题 id 0xC41 与内嵌 NFP 首字符串 id 相撞：二进制迁移到 4013（0xFAD）。触点 18 处（word32 7 处 + cmp-imm12 11 处：core 1 + AF blob 换串桩/区间旁路桩 10），编码感知改写。目标 id 的选法（2026-12-10 独立评审后改定）：fenestra 从 0xCB6 起给每个带界面的模块一页 76 个 id，页内序号 75 没有任何界面表达式会请求；取不超过 0xFFF、且 4 字节出现位置与原厂一致的序号 75 最高 id。原取值 0xCB7 是第 0 页序号 1（第 2 个控件的标签），交付的 5 个模块里 4 个会请求它，被 spaf 截走标题。规则在 src/z8aio/audit/stringids.py 的 choose_free_id 与 assert_new_ids，compose 每次构建复核。",
       "expected": {
         "old": 3137,
-        "new": 3255,
+        "new": 4013,
+        "new_hex": "0xFAD",
+        "module_page": 9,
+        "module_slot": 75,
         "touchpoints": 18
       }
     },
@@ -111,10 +115,13 @@
     {
       "site": "range:0x40A32000-0x40A40F00",
       "parties": [
-        "spaf"
+        "spaf",
+        "z8aio/chain",
+        "z8aio/nraw",
+        "z8aio/liveguard"
       ],
       "rule": "R6",
-      "action": "spaf 新窗（候选族之一，plan_relocation 实选）：换窗后的单元落位区，Task 10 计划。",
+      "action": "spaf 新窗（候选族之一，plan_relocation 实选）：换窗后的 core（0x40A32000，1,552 B）与 arena（0x40A33000，7,600 B）落位区。窗内零区另放三个跳板：链解栈跳板 0x40A35000（32 B，z8aio/chain）、N-RAW 等价点跳板 0x40A36000（40 B，z8aio/nraw）、Live 录音保护跳板 0x40A37000（36 B，z8aio/liveguard）。整窗在原厂代码段末尾的零区 [0x408BF8F0, 0x40C00000) 内，靠底座把启动拷贝终点设为 0x40C00000 进入 RAM（compose 构建期断言拷贝终点不低于这些单元和跳板的最高地址）。",
       "expected": {}
     },
     {
@@ -620,6 +627,23 @@
         "shim_len": 40,
         "blob_cont": "0x40F4101C",
         "handler_src": "0x40951510"
+      }
+    },
+    {
+      "site": "va:0x44F6C330",
+      "parties": [
+        "cardwav",
+        "z8aio/liveguard"
+      ],
+      "rule": "R2",
+      "action": "Live 录音保护（H2，2026-12-10）：card-wav v0.1.1 单元 m2_api（0x44F6C2E0）在 selected 判非零之后的第一条指令（ldur w8,[x19,#-0xc]）改写为 b → 0x40A37000 跳板。跳板调用 fenestra 的 runtime（0x4019F020）与 wanted（0x4019FB08）：成立（Live 开启且预滚音频在跑）就从 m2_api 的返回 0 出口 0x44F6C654 出去，args 与 card-wav 状态都不动，原厂请求带着原厂回调 0x40F9D194 入队，fenestra 在出队时照常接管；不成立则重放被换指令回 m2_api 原路径。不改 fenestra 字节。",
+      "expected": {
+        "shim_va": "0x40A37000",
+        "shim_len": 36,
+        "patch_orig": "0xB85F4268",
+        "return0": "0x44F6C654",
+        "fen_runtime": "0x4019F020",
+        "fen_wanted": "0x4019FB08"
       }
     }
   ]

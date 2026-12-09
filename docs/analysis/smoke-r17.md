@@ -1,7 +1,8 @@
 # r17 合成固件 z8-qemu 引导冒烟（P2 Task 16）
 
-日期：2026-12-09。被测产物：`build/aio/main.main`
-（SHA-256 `3674d014…`，见 freeze-r17.md）。
+日期：2026-12-09，2026-12-10 对独立评审修复后的镜像重跑。被测产物：
+`build/aio/main.main`，SHA-256 与 Build ID 以 `BASELINE.md` 的冻结表为准
+（本次实测的被测镜像哈希与冻结表一致）。
 
 ## 一、引导冒烟（自主，已通过）
 
@@ -33,7 +34,10 @@ run_native.py --firmware build/aio/main.main \
 | 干净退出 | ✅ error=None、owned_qemu_stopped、无 unexpected stop |
 | 零 panic | ✅ stderr 与 6 路 EX 串口日志零命中 |
 | 零 Z8_UNKNOWN | ✅（「no unmodeled MMIO」检查项通过） |
-| 拍摄就绪 | ✅ 末采样 raw pipeline 97 帧、scanout 28 帧、switch 2 帧、未掉电 |
+| 拍摄就绪 | ✅ 2026-12-10 重跑：末采样 raw pipeline 99 帧、scanout 30 帧、switch 2 帧、未掉电 |
+
+2026-12-10 的重跑由 `tests/test_smoke.py::test_boot_smoke_final_package` 执行，
+208 项全过，结果与上表一致。
 
 变长 MAIN 经 z8-qemu 钉版 ac94090 的 grown-main 加载路径完整引导，
 A53 四核 + EX MCU 全部到场。
@@ -54,10 +58,13 @@ f4db37c6…）：链上五级在整机语境全部命中——
 | 0x40A32040（spaf core 入口，换窗后） | ✅ |
 | 0x40A35000（链解栈跳板） | ✅ |
 
-事件驱动位（静置流不命中，如实记录）：0x40A36000（nraw 跳板，需
-N-RAW 快照单项更新）、0x40A33000（spaf arena，需 AF producer 活动）。
-此二位由 unicorn 执行级测试（test_nraw 映射五值全等、test_chain
-落空路径栈平衡）与人工核验 B8 覆盖。
+2026-12-10 重跑（`tests/test_smoke.py` 两项全过，另单独跑一次探针记录结果）：
+上表五级各命中 1 次。未命中清单如实记录三个事件驱动位：0x40A36000（nraw 跳板，
+需 N-RAW 快照单项更新）、0x40A37000（liveguard 跳板，需已选自定义 WAV 的快门
+请求）、0x40A33000（spaf arena，需 AF producer 活动）。此前探针在计算未命中
+清单之前已经清空了安装表，返回值恒为空集，2026-12-10 已修（smoke.py）。
+这三个位由 unicorn 执行级测试（test_nraw、test_liveguard、test_chain）与
+人工核验覆盖。
 
 ## 二之乙、待用户确认的交互冒烟（拍照/录像）
 

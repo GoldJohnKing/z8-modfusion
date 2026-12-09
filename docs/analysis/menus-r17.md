@@ -22,7 +22,8 @@ spaf 的 span+patch 双写与 card-wav 的逐字节写全部跳过，identity.py
 ### 2. 0x4032E130 链位 ——R2（已完成，Task 12）
 
 hook 与 span 双条目同指一位。三方链已合成并过执行级验证，见
-`chain-0x4032e130.md`。card-wav 的 id 迁移（δ=+0x266）随链完成。
+`chain-0x4032e130.md`。card-wav 的 id 迁移（δ=+0x35A，迁到 fenestra 模块页第 10 页
+序号 0 到 20，2026-12-10 修订）随链完成；spaf 标题 id 同时从 0xCB7 改到 0xFAD，见第 9 条。
 
 ### 3. UI 主循环 wait/poll 直通桩族（10 位点）——R4 跳过 spaf（终审核实计数）
 
@@ -31,16 +32,14 @@ hook 与 span 双条目同指一位。三方链已合成并过执行级验证，
 先例：spaf 侧为纯直通桩（重做原厂序言后跳原厂续行），无功能逻辑，跳过
 无损失；成链反而触发双重压栈（r31 二轮评审实证）。保 fenestra 值。
 
-### 4. 字体 enter/leave 族（19 位点，含 line_metrics）——R4 跳过 spaf（终审核实计数）
+### 4. 字体 enter/leave 族（19 位点，含 line_metrics）——R4 跳过 spaf
 
-0x402EDxxx..0x402EFxxx。实测：这些是 **bl 调用点**（stock 为 bl 原厂
-字体函数），spaf 改 bl 指向其核心内 stub（nop/adr/zero-args/b 公共
-worker 形态），fenestra 改 bl 指向其 FontCJK 包装器（0x401CC314 系，
-带 prologue 的完整函数）。处置：保 fenestra（CJK 菜单是底座核心功能，
-不可失）；spaf 的字体钩跳过。代价：spaf 勾选页可能用不上其自选字形/
-度量——渲染降级风险，列入人工核验清单（「spaf 勾选页文字渲染正常」）。
-若核验发现异常，升级为调用点成链（bl 位点成链机制：改写 spaf stub 的
-内部调用目标指向 fenestra 包装器，工作量中等）。
+0x402EDxxx..0x402EFxxx。这些是 bl 调用点，原厂调的是字体引擎互斥量的上锁
+（0x402E5550）、解锁（0x402E5564）和行度量函数（0x4088C620）。spaf 的三个桩入口
+（换窗后 0x40A320E8、0x40A32100、0x40A32110）都把上下文指针置 0，然后直接调用或
+尾跳同一个原厂函数；改写字体对象的分支因为指针为 0 不执行。所以 spaf 的桩是直通，
+跳过它没有功能损失，保 fenestra 的 FontCJK 包装器即可。（2026-12-10 更正：本条原先
+写的「spaf 勾选页可能用不上其自选字形，渲染降级风险」没有依据，已删。）
 
 ### 5. system_dispatch（0x40D60EC8）——R4 跳过 spaf
 
@@ -172,3 +171,32 @@ P4 冒烟与人工核验清单（「spaf A a17 行可进勾选页」专项）。
 
 上述 1-7 类处置已写入 `rules/reconciliation.json`（R4 六族 + R7 一条）；
 第 8 类两位点经 2026-12-09 修订定为 R4 跳过 spaf（见 8.6），已回填。
+
+## 四、2026-12-10 独立评审后的两项修正
+
+### 9. 字符串 id 相撞（H1）与 Live 录音保护（H2）
+
+**H1**。fenestra 从 0xCB6 起给每个带界面的卡上模块一页 76 个字符串 id。spaf 标题 id
+原取 0xCB7，是第 0 页序号 1，即第一个模块第 2 个控件的标签；交付的 5 个模块里 4 个的
+第 2 个控件是选项类，打开它的选项页时 fenestra 请求 0xCB7 作页标题，被 spaf 分类器
+截走。card-wav 的 [0xEBA,0xECF) 落在第 6、7 页，7 到 8 个模块时同样会被请求。
+处置：spaf 改用 0xFAD（第 9 页序号 75，界面从不请求）；card-wav 改用 0xFAE 到 0xFC2
+（第 10 页序号 0 到 20，11 个以上带界面模块时才会被请求）。构建期由
+`assert_new_ids` 与 `choose_free_id` 复核。依据与证据见 `chain-0x4032e130.md` 第二节、
+`3137-touchpoints.md`「目标 id」一节。
+
+**H2**。fenestra 在音频任务分发快门请求的分支（0x40E30E3C）挂了 live_shutter_dispatch
+（0x4019F7D0）：请求对象 +0x18 等于原厂回调 0x40F9D194、+8 不大于 1，且 wanted()
+（0x4019FB08：Live 开启、照片模式、预滚音频在跑）成立时接管快门声，不跑原厂
+prepare/route 脚本。card-wav 的 m2_api 在选中自定义 WAV 时把回调换成自己的回调槽，
+fenestra 认不出请求，原厂 START 脚本在录音期间完整执行。
+处置（做法一，`src/z8aio/liveguard.py`）：m2_api 在 selected 判非零之后的一条指令
+（0x44F6C330）换成跳到 0x40A37000 的跳板。跳板调用 fenestra 的 runtime 与 wanted，
+成立就从 m2_api 的返回 0 出口（0x44F6C654）出去，参数与 card-wav 状态都不动，原厂
+请求带原厂回调入队，fenestra 照常接管；不成立则重放被换指令回原路径。fenestra 的
+字节不动。效果：Live 开启期间听到的是原厂音色（关了 Live 快门音则无声），Live 关闭后
+自定义 WAV 照常，与不装 card-wav 时 fenestra 的行为一致。两种做法都不能让自定义 WAV
+在 Live 录音期间发声；做法二（让 fenestra 认 card-wav 的回调槽）要改 fenestra 字节，
+且只放宽识别会让 card-wav 停在「请求进行中」，之后快门无声，已否决。
+执行级验证：`tests/test_liveguard.py`（桩情形三种，加 fenestra 真实谓词配合成运行时
+状态的七种）。真机验收见 `plan-device-stages.md`。

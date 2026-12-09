@@ -27,6 +27,13 @@ BSS_OFF = 0x401680E8 - VA_BASE
 UNIT_VA = 0x44F6C000
 UNIT_FILE_OFF = UNIT_VA - VA_BASE  # 0x4E0C000
 
+# 标签分类表：原表在 ROM 0x4320A3CC（0xC40 字节）。上游 builder 把它逐字节拷进追加区
+# 并后接 41 字节（覆盖 id 0xC40..0xC68），再把代码里指向原表的 movz/movk 全部改指副本
+# （builder.py：classes=orig[0x4320a3cc-BASE:…+0xc40]; cp=append(classes+41*…,1)）。
+# 副本之后到代码单元之前是零填充，所以 id ≥ 0xC69 的分类字节读到 0。
+CLASS_TABLE_VA = 0x4320A3CC
+CLASS_TABLE_LEN = 0xC40
+
 # 0x40E314A4 在上游 builder 里只做断言（校验 bl 指令形态），不写入，故不在钩子集
 KNOWN_HOOK_VAS = [
     0x40E3133C, 0x40D23C4C, 0x40F9C5CC, 0x40F9CDA0, 0x40F9CC64,
@@ -160,3 +167,13 @@ def harvest_cardwav(out_dir: Path = DEFAULT_OUT) -> CardwavLayer:
         grown_main=grown_main,
         appended_pad=nz,
     )
+
+
+def class_table_copy_offset(layer: CardwavLayer, stock: bytes) -> int:
+    """追加区里分类表副本的文件偏移（按原表内容在表区写入里定位）。"""
+    table = stock[CLASS_TABLE_VA - VA_BASE : CLASS_TABLE_VA - VA_BASE + CLASS_TABLE_LEN]
+    tables = layer.appended[0]
+    off = tables.new.find(table)
+    if off < 0:
+        raise RuntimeError("card-wav appended tables do not contain the label class table copy")
+    return tables.offset + off

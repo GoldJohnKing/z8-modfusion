@@ -1,9 +1,10 @@
-"""3137 撞车处理：全触点枚举、空闲 id 判定、id 迁移。
+"""3137 撞车处理：全触点枚举、空闲 id 判定、id 迁移、新 id 的构建期审计。
 
 背景（设计文档决策 7 硬要求）：spaf 标题消息 id 0xC41（=3137）与
 NFP v0.5.1 首个新增字符串 id 3137 相撞（r31 整合实机翻车同款）。
 本模块枚举 3137 在 spaf 数据里的全部触点（cmp 立即数、字面量、
-span 数据字），判定空闲目标 id，并做编码感知的迁移。
+span 数据字），判定空闲目标 id，做编码感知的迁移，并在合成镜像上
+审计新 id。
 """
 
 from __future__ import annotations
@@ -20,15 +21,34 @@ from ..writeset import Write
 VA_BASE = 0x40160000
 DOC_PATH = Path(__file__).resolve().parents[3] / "docs" / "analysis" / "3137-touchpoints.md"
 
-# id 区间声明（语义级，非值出现）：fenestra r17 处理器 0x401FF134 的指令立即数实测。
-#   sub w8,w1,#0xc52 + ccmp w8,#0x19 → [0xC52,0xC6B)
-#   cmp w24,#0xc52(b.lt 出口) + sub w8,w24,#0xc6c + cmp w8,#0x4a → [0xC6C,0xCB6)
+# id 区间声明（语义级，非值出现）：fenestra r17 文本处理链的指令立即数实测。
+#   0x401FF140：sub w8,w1,#0xc52 + ccmp w8,#0x19 + b.hi → 固定串 [0xC52,0xC6C)
+#                （26 个 id，源码 TEXT 到 TEXT+25；2026-12-10 更正，原记到 0xC6B 不含）
+#   0x401FF204：cmp w24,#0xc52(b.lt 出口) + sub w8,w24,#0xc6c + cmp w8,#0x4a
+#                → 管理页 [0xC6C,0xCB6)
+#   0x401CD414：subs w23,w21,#0xcb6 → 其上是模块页，每页 76 个 id，页号 = 模块槽位
+#                （0x401CD43C 起的 umull 是除以 76；0x401CD474 的 msub 求页内序号）。
+#   0x401CD578：序号 > 0x49(73) 的分支里只有 0x4a(74) 取模块名，序号 75 直接走
+#                空串出口；界面侧也没有表达式会请求序号 75（native_ui.c 的全部
+#                text_base 表达式最大到 +74）。
 # NFP v0.5.1 首个字符串 id 为 0xC41（3137），内嵌层占 [0xC41,0xC52)。
-FENESTRA_ID_CLAIMS = [(0xC52, 0xC6B), (0xC6C, 0xCB6)]
+FENESTRA_FIXED_ID_CLAIMS = [(0xC52, 0xC6C), (0xC6C, 0xCB6)]
+FENESTRA_MODULE_TEXT_BASE = 0xCB6
+FENESTRA_MODULE_TEXT_STRIDE = 76
+FENESTRA_ID_CLAIMS = FENESTRA_FIXED_ID_CLAIMS + [
+    (FENESTRA_MODULE_TEXT_BASE, 0x10000)  # 模块页 0xCB6 起到 0xFFFF（含分页窗口 0xA4B6 起）
+]
 NFP_ID_CLAIMS = [(0xC41, 0xC52)]
-ALL_ID_CLAIMS = NFP_ID_CLAIMS + FENESTRA_ID_CLAIMS
+FIXED_ID_CLAIMS = NFP_ID_CLAIMS + FENESTRA_FIXED_ID_CLAIMS  # 任何新 id 都不得落入
+ID_MAX = 0xFFF  # spaf 分类器与 card-wav 桩的比较指令只用 12 位立即数
+MODULE_SLOT_NEVER_REQUESTED = 75
+CARDWAV_MIN_MODULE_PAGE = 10  # card-wav 的 21 个 id 须整段落在第 10 页或以上
 
 IMM12_MASK = 0x003FFC00  # bits [21:10]
+
+
+def module_slot_id(page: int, slot: int) -> int:
+    return FENESTRA_MODULE_TEXT_BASE + page * FENESTRA_MODULE_TEXT_STRIDE + slot
 
 
 @dataclass(frozen=True)
@@ -145,47 +165,84 @@ def enumerate_id_touchpoints(spaf: SpafLayer, target_id: int = 3137) -> list[Tou
     return sorted(set(tps), key=lambda t: (t.where, t.offset))
 
 
-def choose_free_id(
-    base_main: bytes,
-    others: dict[str, bytes],
-    lo: int = 3200,
-    hi: int = 3400,
-    preferred: int = 3255,
-    claimed: list[tuple[int, int]] | None = None,
-) -> int:
-    """选空闲 id，两重判据：
-    1. 语义区间：候选不得落入任何已声明区间（fenestra/NFP 的指令立即数声明，
-       值出现检查看不见这类声明）；
-    2. 值出现位置：候选的 4 字节出现位置在 base 与各参照镜像中与原厂完全一致
-       （零新增、零改动）。
+def choose_free_id(base_main: bytes, others: dict[str, bytes]) -> int:
+    """选 spaf 标题 id。
+
+    规则（2026-12-10 独立评审后改定）：
+    1. 落在 fenestra 模块页里界面从不请求的页内序号 75；
+    2. 不超过 0xFFF（spaf 分类器与 card-wav 桩用 12 位立即数）；
+    3. 4 字节出现位置在底座与各参照镜像中与原厂完全一致（零新增、零改动）；
+    4. 取满足前三条的最高 id。
     """
     stock = others.get("stock")
     if stock is None:
         raise ValueError("others must contain 'stock' for position comparison")
-    if claimed is None:
-        claimed = ALL_ID_CLAIMS
 
     def qualifies(val: int) -> bool:
-        if any(clo <= val < chi for clo, chi in claimed):
+        if val > ID_MAX or any(clo <= val < chi for clo, chi in FIXED_ID_CLAIMS):
             return False
-        p_stock = set(_word32_positions(stock, val))
-        if not _same_positions(base_main, val, p_stock):
-            return False
-        for img in others.values():
-            if not _same_positions(img, val, p_stock):
-                return False
-        return True
+        return same_positions(base_main, val, stock) and all(
+            same_positions(img, val, stock) for img in others.values()
+        )
 
-    if qualifies(preferred):
-        return preferred
-    for cand in range(lo, hi + 1):
+    for page in range((ID_MAX - FENESTRA_MODULE_TEXT_BASE) // FENESTRA_MODULE_TEXT_STRIDE, -1, -1):
+        cand = module_slot_id(page, MODULE_SLOT_NEVER_REQUESTED)
+        if cand > ID_MAX:
+            continue
         if qualifies(cand):
             return cand
-    raise RuntimeError(f"no free id in [{lo},{hi}]")
+    raise RuntimeError("no free id on module slot 75")
 
 
-def _same_positions(data: bytes, val: int, expected: set[int]) -> bool:
-    return set(_word32_positions(data, val)) == expected
+def _word32_positions_in(img: bytes, val: int) -> set[int]:
+    return set(_word32_positions(img, val))
+
+
+def same_positions(img: bytes, val: int, stock: bytes) -> bool:
+    """img 里 val 的 4 字节出现位置与原厂完全一致。"""
+    return _word32_positions_in(img, val) == _word32_positions_in(stock, val)
+
+
+def assert_new_ids(
+    image: bytes | bytearray, spaf_id: int, cardwav_ids: range, class_table_off: int
+) -> None:
+    """合成镜像上的新 id 审计（构建期强制；任何一条不符即构建失败）。
+
+    - 每个 id 不超过 0xFFF，不落在 NFP 与 fenestra 固定串、管理页区间内；
+    - 合成镜像在分类表副本（card-wav 追加区，class_table_off 起）加 id 处的字节是 0；
+    - spaf 的 id 落在模块页序号 75，且不在 card-wav 的区间内；
+    - card-wav 的 id 个数等于区间长度，整段落在同一模块页，页号不小于
+      CARDWAV_MIN_MODULE_PAGE。
+    """
+    ids = list(cardwav_ids)
+    if not ids or ids != list(range(ids[0], ids[0] + len(ids))):
+        raise RuntimeError(f"card-wav ids are not a contiguous range: {[hex(i) for i in ids]}")
+    for v in [spaf_id, *ids]:
+        if v > ID_MAX:
+            raise RuntimeError(f"id {v:#x} exceeds the 12-bit immediate limit (12-bit compare)")
+        if any(clo <= v < chi for clo, chi in FIXED_ID_CLAIMS):
+            raise RuntimeError(f"id {v:#x} falls inside an NFP or fenestra fixed/management range")
+        if image[class_table_off + v] != 0:
+            raise RuntimeError(
+                f"class byte for id {v:#x} is {image[class_table_off + v]:#x}, not 0 "
+                f"(class table copy at {hex(class_table_off)})"
+            )
+    page, slot = divmod(spaf_id - FENESTRA_MODULE_TEXT_BASE, FENESTRA_MODULE_TEXT_STRIDE)
+    if slot != MODULE_SLOT_NEVER_REQUESTED:
+        raise RuntimeError(
+            f"spaf id {spaf_id:#x} is module page {page} slot {slot}; "
+            f"only slot {MODULE_SLOT_NEVER_REQUESTED} is never requested by the UI"
+        )
+    if spaf_id in ids:
+        raise RuntimeError(f"spaf id {spaf_id:#x} lies inside the card-wav id range")
+    cw_pages = {(v - FENESTRA_MODULE_TEXT_BASE) // FENESTRA_MODULE_TEXT_STRIDE for v in ids}
+    if len(cw_pages) != 1:
+        raise RuntimeError(f"card-wav ids {ids[0]:#x}..{ids[-1]:#x} span module pages {sorted(cw_pages)}")
+    (cw_page,) = cw_pages
+    if cw_page < CARDWAV_MIN_MODULE_PAGE:
+        raise RuntimeError(
+            f"card-wav ids sit on module page {cw_page}; page must be >= {CARDWAV_MIN_MODULE_PAGE}"
+        )
 
 
 def migrate_id(

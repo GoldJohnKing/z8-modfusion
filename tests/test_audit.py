@@ -79,6 +79,50 @@ def test_ds_audit_expected_empty_on_synthetic_disjoint():
     assert conflicts == []
 
 
+def test_ds_audit_flags_references_near_the_mask_unit():
+    """区域比对（L8）：spaf 掩码字所在的 stock 单元 [0xA03D49D04, 0xA03D49D24) 及其两侧
+    0x20 字节内的他方 RAM 指针都要报出；恰好 0x20 之外的单元起点不报。"""
+    spaf_ds = [0xA03D49D08, 0xA03D49D0C]
+
+    def layer(ptr):
+        return WriteSet(
+            [Write(0x100, b"\x00" * 8, ptr.to_bytes(8, "little"), "fenestra", "lit")]
+        )
+
+    assert ds_audit(spaf_gaps=spaf_ds, layers={"fenestra": layer(0xA03D49D00)}) != []
+    assert ds_audit(spaf_gaps=spaf_ds, layers={"fenestra": layer(0xA03D49D08)}) != []
+    assert ds_audit(spaf_gaps=spaf_ds, layers={"fenestra": layer(0xA03D49D30)}) != []
+    assert ds_audit(spaf_gaps=spaf_ds, layers={"fenestra": layer(0xA03D49D43)}) != []
+    assert ds_audit(spaf_gaps=spaf_ds, layers={"fenestra": layer(0xA03D49D44)}) == []  # 上侧 0x20 之外
+    assert ds_audit(spaf_gaps=spaf_ds, layers={"fenestra": layer(0xA03D49CE5)}) != []
+    assert ds_audit(spaf_gaps=spaf_ds, layers={"fenestra": layer(0xA03D49CE4)}) == []
+    # 代码里用 movz/movk 组出的地址（三条指令被差分切成两段相邻写入）同样要认出
+    import struct as _st
+
+    import capstone
+
+    md = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_LITTLE_ENDIAN)
+    near = _st.pack("<III", 0xD293A008, 0xF2A07A88, 0xF2C00148)
+    far = _st.pack("<III", 0xD293B208, 0xF2A07A88, 0xF2C00148)
+    def decode(blob):
+        return [f"{i.mnemonic} {i.op_str}" for i in md.disasm(blob, 0)]
+
+    assert decode(near) == ["mov x8, #0x9d00", "movk x8, #0x3d4, lsl #16", "movk x8, #0xa, lsl #32"]
+    assert decode(far) == ["mov x8, #0x9d90", "movk x8, #0x3d4, lsl #16", "movk x8, #0xa, lsl #32"]
+    code = WriteSet(
+        [
+            Write(0x200, b"\x00" * 8, near[:8], "fenestra", "c0"),
+            Write(0x208, b"\x00" * 4, near[8:], "fenestra", "c1"),
+        ]
+    )
+    hits = ds_audit(spaf_gaps=spaf_ds, layers={"fenestra": code})
+    assert hits and "0xa03d49d00" in hits[0].detail
+    assert ds_audit(
+        spaf_gaps=spaf_ds,
+        layers={"fenestra": WriteSet([Write(0x200, b"\x00" * 12, far, "fenestra", "c")])},
+    ) == []
+
+
 @pytest.mark.slow
 def test_real_conflict_report(tmp_path):
     from z8aio.audit.report import write_conflict_report

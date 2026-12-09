@@ -9,9 +9,13 @@
 3. 链（Task 12）：derive_chain + apply_chain（链首 0x4032E130 一个字、
    解栈跳板 32 字节、两级落空重编码与 card-wav id 迁移在层数据内）。
 4. card-wav 层：in_main 同规则落地（链位幂等、身份跳过、BSS 直写）；
-   追加区（表 + 单元）落位并增长镜像。
-5. 身份（Task 14）：stamp_identity 终写（Build ID 最后盖）。
-6. 重封：envelope.repack（变长模块、模块名 eg2070_0406p0.bi）。
+   追加区（表 + 单元）落位并增长镜像。随后做新 id 审计（H1）。
+5. Live 录音保护（H2）：card-wav 单元 m2_api 的一条指令换成跳板入口，跳板
+   放在 spaf 窗内零区 0x40A37000（z8aio/liveguard）。
+6. 身份（Task 14）：stamp_identity 终写（Build ID 最后盖）。
+7. 构建期对账：单写者与对账覆盖（L3），启动拷贝终点不低于零区内的单元与
+   跳板（L12），RAM 别名普查与自有代码落位检查（M5）。
+8. 重封：envelope.repack（变长模块、模块名 eg2070_0406p0.bi）。
 """
 
 from __future__ import annotations
@@ -24,26 +28,65 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import fixtures
-from .audit.intersect import occupancy_map
-from .audit.stringids import enumerate_id_touchpoints, migrate_id
+from .audit.intersect import occupancy_map, pairwise_conflicts
+from .audit.ramalias import (
+    INIT_DATA_END,
+    INIT_DATA_OFF,
+    INIT_DATA_VA,
+    AliasCensus,
+    assert_no_alias_placement,
+    ram_alias_census,
+)
+from .audit.stringids import (
+    assert_new_ids,
+    choose_free_id,
+    enumerate_id_touchpoints,
+    migrate_id,
+)
 from .audit.windows import free_windows
 from .base import reproduce_base
 from .chain import apply_chain, derive_chain
 from .envelope import repack
-from .harvest.cardwav import harvest_cardwav
+from .harvest.cardwav import class_table_copy_offset, harvest_cardwav
 from .harvest.spaf import SpafLayer, harvest_spaf
 from .identity import DEFAULT_VERSION, stamp_identity
+from .liveguard import PATCH_ORIG, PATCH_VA, apply_liveguard, derive_liveguard
 from .menus import derive_menu_dispositions, drop_menu_hooks
 from .nraw import apply_nraw, derive_nraw
 from .relocate import plan_relocation, relocate
-from .rules import UncoveredConflict, load_rules, parse_site
+from .rules import (
+    UncoveredConflict,
+    assert_coverage,
+    assert_single_writer,
+    conflict_intervals,
+    identity_whitelist,
+    load_rules,
+    parse_site,
+)
 from .writeset import Write, diff_images
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 VA_BASE = 0x40160000
-SPAF_NEW_ID = 0xCB7  # Task 9 裁决（r31 的 0xCB3 落 fenestra 声明区间内，改选）
+# spaf 标题 id（Task 9 裁决，2026-12-10 独立评审后改定）。0xCB7 是 fenestra 模块页第 0 页
+# 序号 1（第 2 个控件的标签），交付的 5 个模块里 4 个会请求它。0xFAD 是第 9 页序号 75：
+# fenestra 只给序号 74 取模块名，序号 75 没有任何界面表达式会请求。构建期由
+# choose_free_id 复核（见 compose 的「新 id 审计」）。
+SPAF_NEW_ID = 0xFAD
 MAIN_STOCK_LEN = 81_807_709
 DEFAULT_OUT = REPO_ROOT / "build" / "aio"
+
+# 启动拷贝终点位点（原厂 0x41184D8C）：mov x8,<终点>，之后把 ROM 的 0x40200000 起拷进 RAM 并改指。
+# 原厂值 0x408BF8F0（零区起点），底座值 0x40C00000。整合项目的单元与跳板都在零区里，
+# 终点低于它们的最高地址就不会进 RAM（NFP 的 loader() 与 fenestra 的 z8_slots_image.py 同理）。
+COPY_END_SITE = 0x41184D8C
+
+# 有依据的多写者字节（VA，字节数，依据）。单写者断言对它们放行，其余字节恰一个终写者。
+SANCTIONED_MULTI_WRITERS = [
+    (0x4032E130, 4, "链首：fenestra 钩字被链首字替换（与 card-wav 钩字同值）"),
+    (0x40F3E78C, 4, "fenestra 的 N-RAW 钩字落在 spaf AF blob 内（R7），行为经 z8aio/nraw 跳板恢复"),
+    (0x40F3D814, 4, "spaf blob 的存储指令被 z8aio/nraw 钩替换（R2）"),
+    (0x44F6C330, 4, "card-wav 单元指令被 z8aio/liveguard 钩替换（R2）"),
+]
 
 
 @dataclass
@@ -57,6 +100,108 @@ class ComposeResult:
     build_id: int
     applied: dict[str, list[Write]] = field(default_factory=dict)
     skipped: dict[str, list[Write]] = field(default_factory=dict)
+
+
+def decode_copy_end(img: bytes | bytearray) -> int:
+    """解码 0x41184D8C 处组装进 x8 的启动拷贝终点（movz + 三个 movk）。
+
+    实测形态（原厂与底座相同）：movz x8,#lo16；movk x8,#hi16,lsl#16；movz x21,#0；
+    movk x8,#0,lsl#32；movk x21,#0x4020,lsl#16；movk x8,#0,lsl#48（x21 的装入穿插在
+    中间，只跟踪 x8）。四个半字到齐且高 32 位为 0 才算解码成功。
+    """
+    off = COPY_END_SITE - VA_BASE
+    if len(img) < off + 32:
+        raise RuntimeError(f"image too short for copy-end site {hex(COPY_END_SITE)}")
+    words = struct.unpack_from("<8I", img, off)
+    value = 0
+    got = set()
+    for w in words:
+        sf = (w >> 31) & 1
+        opc = (w >> 23) & 0x1FF
+        rd = w & 31
+        if sf != 1 or rd != 8 or opc not in (0x1A5, 0x1E5):
+            continue  # 装 x21 的指令穿插在中间，跳过
+        imm16 = (w >> 5) & 0xFFFF
+        hw = (w >> 21) & 3
+        if opc == 0x1A5:  # movz
+            if hw != 0:
+                raise RuntimeError(f"copy-end site {hex(COPY_END_SITE)}: movz with shift")
+            value = imm16
+            got = {0}
+        else:  # movk
+            if 0 not in got:
+                raise RuntimeError(f"copy-end site {hex(COPY_END_SITE)}: movk without movz")
+            value = (value & ~(0xFFFF << (hw * 16))) | (imm16 << (hw * 16))
+            got.add(hw)
+    if got != {0, 1, 2, 3}:
+        raise RuntimeError(
+            f"copy-end site {hex(COPY_END_SITE)}: expected movz + movk lsl 16/32/48, got shifts {sorted(got)}"
+        )
+    if value >> 32:
+        raise RuntimeError(f"copy end {value:#x} exceeds 32 bits")
+    return value
+
+
+def copy_end_unchanged(base_main: bytes, image: bytes | bytearray) -> int:
+    """解码底座的启动拷贝终点，并断言叠加层没有改写这个位点。"""
+    copy_end = decode_copy_end(base_main)
+    now = decode_copy_end(bytes(image))
+    if now != copy_end:
+        raise RuntimeError(
+            f"boot copy end site {hex(COPY_END_SITE)} changed by an overlay: "
+            f"base {copy_end:#x}, image {now:#x}"
+        )
+    return copy_end
+
+
+def assert_copy_end(copy_end: int, tops: list[int]) -> None:
+    """拷贝终点不得低于整合项目放进零区的单元与跳板的最高地址。"""
+    top = max(tops)
+    if copy_end < top:
+        raise RuntimeError(
+            f"boot copy end {copy_end:#x} is below {top:#x}: "
+            "integration units or shims above it would never be copied into RAM"
+        )
+
+
+def compose_whitelist(main_len: int) -> list[tuple[int, int]]:
+    """单写者断言的白名单：身份位、有依据的多写者字节、模块末尾横幅。"""
+    wl = identity_whitelist()
+    wl.extend((va - VA_BASE, va - VA_BASE + n) for va, n, _ in SANCTIONED_MULTI_WRITERS)
+    wl.append((main_len - 13, main_len))  # 模块末尾横幅：card-wav 带入、identity 终写覆盖
+    return wl
+
+
+def audit_applied(
+    main_len: int,
+    fen_ws,
+    applied: dict[str, list[Write]],
+    entries,
+    whitelist: list[tuple[int, int]] | None = None,
+) -> None:
+    """构建期对账：单写者（每字节恰一个终写者，白名单除外）与交点全覆盖（每处交点恰一条处置）。"""
+    import numpy as np
+
+    if whitelist is None:
+        whitelist = compose_whitelist(main_len)
+    # 逐字节终写者。fenestra 的差异以百万字节计，用掩码表示；只为叠加层写过的字节建表。
+    owners: dict[int, set[str]] = {}
+    for owner, writes in applied.items():
+        for w in writes:
+            for i in range(w.offset, min(w.offset + len(w.new), main_len)):
+                owners.setdefault(i, set()).add(owner)
+    fen = np.zeros(main_len, dtype=bool)
+    for w in fen_ws:
+        fen[w.offset : min(w.end, main_len)] = True
+    fenestra = "fenestra"
+    for i, o in owners.items():
+        if fen[i]:
+            o.add(fenestra)
+    assert_single_writer(owners, whitelist=whitelist)
+    sets = {fenestra: list(fen_ws)}
+    for owner, writes in applied.items():
+        sets[owner] = writes
+    assert_coverage(entries, conflict_intervals(pairwise_conflicts(sets)))
 
 
 class _Reconciler:
@@ -280,6 +425,40 @@ def compose(
         image[w.offset : w.offset + len(w.new)] = w.new
         _register(applied, "cardwav", w)
 
+    # ---------- 5b) 新 id 审计（H1）----------
+    # 选 id 规则复核：序号 75、不超过 0xFFF、4 字节出现位置与原厂一致的最高 id。
+    chosen = choose_free_id(base, {"stock": stock, "cardwav": cardwav.grown_main[: len(stock)]})
+    if chosen != SPAF_NEW_ID:
+        raise RuntimeError(
+            f"SPAF_NEW_ID {SPAF_NEW_ID:#x} != choose_free_id result {chosen:#x}"
+        )
+    # card-wav 桩入口两条 cmp 的立即数就是迁移后的标签 id 区间
+    entry = spec.cardwav_entry - VA_BASE
+    cw_lo = (struct.unpack_from("<I", image, entry)[0] >> 10) & 0xFFF
+    cw_hi = (struct.unpack_from("<I", image, entry + 8)[0] >> 10) & 0xFFF
+    assert_new_ids(image, SPAF_NEW_ID, range(cw_lo, cw_hi), class_table_copy_offset(cardwav, stock))
+
+    # ---------- 5c) Live 录音保护（H2）：card-wav 单元落位之后、身份之前 ----------
+    liveguard = derive_liveguard(base, bytes(image), stock)
+    apply_liveguard(image, liveguard)
+    lg_hook = Write(
+        PATCH_VA - VA_BASE,
+        struct.pack("<I", PATCH_ORIG),
+        struct.pack("<I", liveguard.hook_word),
+        "z8aio/liveguard",
+        "liveguard-hook",
+    )
+    lg_shim = Write(
+        liveguard.shim_va - VA_BASE,
+        b"\x00" * len(liveguard.shim),
+        liveguard.shim,
+        "z8aio/liveguard",
+        "liveguard-shim",
+    )
+    for w in (lg_hook, lg_shim):
+        _register(applied, "z8aio/liveguard", w)
+        reconciler.note_applied(w)
+
     # ---------- 6) 身份终写（Build ID 最后盖）----------
     build_id = stamp_identity(image, version=version)
     tail_lo = len(image) - 13
@@ -298,6 +477,30 @@ def compose(
                 "z8aio/identity", tag,
             ),
         )
+
+    # ---------- 6b) 构建期对账与启动拷贝范围 ----------
+    tops = [VA_BASE + u.file_offset + len(u.data) for u in spaf.units.values()]
+    tops += [
+        spec.shim_va + len(spec.shim),
+        nraw_spec.shim_va + len(nraw_spec.shim),
+        liveguard.shim_va + len(liveguard.shim),
+    ]
+    assert_copy_end(copy_end_unchanged(base, image), tops)
+    audit_applied(len(image), fen_ws, applied, entries)
+
+    # ---------- 6c) RAM 别名普查（M5）----------
+    # 自有代码与跳板不得落在初始化数据段的别名窗口 [0x4B13000, 0x4DC0000) 内；
+    # 普查各层落在窗口内的写入与指向窗口内单元的交叉引用，结果写进 report.json。
+    own_ranges = [(u.file_offset, u.file_offset + len(u.data)) for u in spaf.units.values()]
+    for shim_va, shim in (
+        (spec.shim_va, spec.shim),
+        (nraw_spec.shim_va, nraw_spec.shim),
+        (liveguard.shim_va, liveguard.shim),
+    ):
+        own_ranges.append((shim_va - VA_BASE, shim_va - VA_BASE + len(shim)))
+    own_ranges += [(w.offset, w.offset + len(w.new)) for w in cardwav.appended]
+    assert_no_alias_placement(own_ranges)
+    alias: AliasCensus = ram_alias_census(bytes(image), {**applied, "fenestra": fen_ws})
 
     # ---------- 7) 重封 ----------
     main_bytes = bytes(image)
@@ -337,6 +540,21 @@ def compose(
             "spaf_entry": hex(spec.spaf_entry),
             "fenestra_handler": hex(spec.fenestra_handler),
         },
+        "string_ids": {"spaf_title": hex(SPAF_NEW_ID), "cardwav_first": hex(cw_lo), "cardwav_last_excl": hex(cw_hi)},
+        "liveguard": {
+            "hook": hex(liveguard.hook_va),
+            "shim": hex(liveguard.shim_va),
+        },
+        "ram_alias": {
+            "window": [hex(INIT_DATA_OFF), hex(INIT_DATA_END), hex(INIT_DATA_VA)],
+            "window_bytes": alias.window_bytes,
+            "references": alias.references,
+            "cross_refs": [
+                {"owner": x.owner, "ram_va": hex(x.ram_va), "file_off": hex(x.file_off), "writers": list(x.writers)}
+                for x in alias.cross_refs
+            ],
+        },
+        "copy_end": hex(decode_copy_end(base)),
         "applied": {
             owner: [
                 {"offset": hex(w.offset), "len": len(w.new), "tag": w.tag}

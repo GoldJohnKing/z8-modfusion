@@ -12,7 +12,7 @@ from ..harvest.nfp import harvest_nfp
 from ..harvest.spaf import harvest_spaf
 from ..writeset import diff_images
 from .intersect import occupancy_map, pairwise_conflicts, Region
-from .pointers import ds_audit, pointer_census
+from .pointers import ds_audit, ds_mask_unit, pointer_census
 from .windows import free_windows
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -85,7 +85,7 @@ def write_conflict_report(doc_path: Path = CONFLICT_DOC) -> Path:
     ptr_spaf = pointer_census(spaf_ws, {"fenestra": fen_ws})
     ptr_cw = pointer_census(cardwav_writes, {"fenestra": fen_ws, "spaf": spaf_ws})
     ds_conf = ds_audit(
-        spaf_layer.ds_gaps, {"fenestra": fen_ws, "cardwav": cardwav_writes}
+        spaf_layer.ds_gaps, {"fenestra": fen_ws, "cardwav": cardwav_writes}, stock=stock
     )
 
     lines = [
@@ -170,8 +170,9 @@ def write_conflict_report(doc_path: Path = CONFLICT_DOC) -> Path:
         "",
         "## 五、DS 审计",
         "",
-        f"spaf 载体间隙 {list(map(hex, spaf_layer.ds_gaps))} 与他层 RAM 指针族求交："
-        f"{'零冲突' if not ds_conf else ''}",
+        f"spaf 掩码单元 {list(map(hex, ds_mask_unit(spaf_layer.ds_gaps, stock)))}（载体间隙 "
+        f"{list(map(hex, spaf_layer.ds_gaps))} 所在的 stock 单元）及其两侧 0x20 字节内，"
+        f"他层写入数据里的 RAM 指针：{'零冲突' if not ds_conf else ''}",
     ]
     for c in ds_conf:
         lines.append(f"- {c.kind}: {c.detail}")

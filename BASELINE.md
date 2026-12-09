@@ -26,15 +26,17 @@
 
 `NikonFirmwarePatch-v0.5.1-toolkit.zip`：来自 GitHub Release v0.5.1（2026-11-22），以 Release 的 SHA256SUMS.txt 与 tag 内 resources/compiled.json 双重校验后使用（Task 7 下载入 build/inputs/）。
 
-## 合成产物冻结（Task 15，2026-12-09 终审修订版）
+## 合成产物冻结（2026-12-10 独立评审修复重冻结版）
 
 | 产物 | 大小 | SHA-256 |
 |---|---|---|
-| 合成 MAIN | 81,856,277 B | `f4db37c61a0e7af202f4a00643a11a2e74b86ee06777b94468f9180dccdcd2c0` |
-| 合成升级包 Z_8_AIO_0406p0.bin | 99,099,685 B | `aeaca267bd73c72c1cfd2fc0e42ff8ce18601c32b8432fd0db17029744f67d9a` |
-| Build ID | — | `0xB1BB1860` |
+| 合成 MAIN | 81,856,277 B | `727d82e880c97f449208f1409858944620bbd3f5db9ac520c9807afe6d4f463b` |
+| 合成升级包 Z_8_AIO_0406p0.bin | 99,099,685 B | `c38e412710b43bf71504a84a15c18a8c0b19f99b500ad5c16f8f1296e0d9bca2` |
+| Build ID | — | `0xBD0FEC37` |
 
-首版（3674d014…）含终审指认的两类错误字节（10 处未迁移 0xC41 比较、
-尾部 04.23.w0 横幅），已修复后重冻结。复现与构成明细见
-`docs/analysis/freeze-r17.md`；双跑一致性由 `tests/test_compose.py`
-门禁。产物文件在 gitignored 的 `build/` 下。
+本版相对 2026-12-09 终审修订版（提交 50dd1db，MAIN `f4db37c6…`，包
+`aeaca267…`，Build ID `0xB1BB1860`）改了两处固件内容：字符串 id 换位（spaf 标题
+0xCB7 改 0xFAD，card-wav 标签 0xEBA..0xECE 改 0xFAE..0xFC2），card-wav 单元 m2_api 的
+一条指令换成 Live 录音保护跳板（0x44F6C330 跳 0x40A37000）。首版（3674d014…）的两类
+错误字节已在前一版修复。复现与构成明细见 `docs/analysis/freeze-r17.md`；双跑一致性由
+`tests/test_compose.py` 门禁。产物文件在 gitignored 的 `build/` 下。

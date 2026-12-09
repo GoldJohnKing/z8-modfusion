@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from ..fixtures import MAIN_LEN
 from .intersect import Region
 
+VA_BASE = 0x40160000
 ALIGN = 0x1000
 BR_RANGE = 1 << 27  # b/bl ±128 MB
 
@@ -39,7 +41,7 @@ def free_windows(
     （非零意味着活代码/活数据，不得放置单元）。
     """
     if ceil is None:
-        ceil = 0x4E04EFD  # 原厂 MAIN 尾
+        ceil = MAIN_LEN  # 原厂 MAIN 尾（文件偏移 0x4E0495D，VA 0x44F6495D）
     spans = _merged_spans(occ)
     gaps: list[tuple[int, int]] = []
     prev_end = floor
@@ -66,8 +68,15 @@ def free_windows(
             continue
         if not all(abs(h - start) <= range_limit and abs(h - end) <= range_limit for h in hook_sites):
             continue
-        if base_arr is not None and base_arr[start:end].any():
-            continue  # 底座该区非零：活内容，不得放置
+        if base_arr is not None:
+            if end > len(base_arr):
+                # 越过镜像尾的切片会被截短，零检查因此恒通过；这里直接报错。
+                raise RuntimeError(
+                    f"free window [{hex(VA_BASE + start)}, {hex(VA_BASE + end)}) "
+                    f"extends past the image end {hex(VA_BASE + len(base_arr))}"
+                )
+            if base_arr[start:end].any():
+                continue  # 底座该区非零：活内容，不得放置
         candidates.append((start, end))
     candidates.sort(key=lambda w: -(w[1] - w[0]))
     return candidates[:max_out]

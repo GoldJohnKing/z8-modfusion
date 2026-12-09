@@ -7,14 +7,38 @@ from pathlib import Path
 import pytest
 
 from z8aio.base import reproduce_base
-from z8aio.compose import compose
+from z8aio.chain import CARDWAV_ID_DELTA, CARDWAV_ID_FIRST, CARDWAV_ID_LAST_EXCL
+from z8aio.compose import SPAF_NEW_ID, compose
 from z8aio.identity import DEFAULT_VERSION
-from z8aio.writeset import diff_images
+from z8aio.writeset import Write, diff_images
 
 VA_BASE = 0x40160000
 CHAIN_VA = 0x4032E130
 EXPECTED_MAIN_LEN = 81_856_277  # base 81,807,709 + card-wav 追加 48,568
 EXPECTED_PACKAGE_LEN = 99_099_685  # 99,051,117 + 48,568（Task 6 实测追加量）
+
+
+def _id_residue(main, writes, value):
+    """写入区内 value 的出现：word32 整字，或 cmp 族指令的 imm12。"""
+    import capstone
+
+    from z8aio.audit.stringids import _CMP_FAMILY
+
+    md = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_LITTLE_ENDIAN)
+    hits = []
+    for w in writes:
+        start = -(-w.offset // 4) * 4  # 对齐到 4 字节
+        for off in range(start, w.offset + len(w.new) - 3, 4):
+            word = struct.unpack_from("<I", main, off)[0]
+            if word == value:
+                hits.append(("word32", hex(VA_BASE + off), w.tag))
+                continue
+            if (word >> 10) & 0xFFF != value:
+                continue
+            ins = next(md.disasm(struct.pack("<I", word), VA_BASE + off), None)
+            if ins is not None and ins.mnemonic in _CMP_FAMILY:
+                hits.append(("cmp-imm12", hex(VA_BASE + off), w.tag))
+    return hits
 
 
 @pytest.fixture(scope="module")
@@ -64,7 +88,7 @@ def test_compose_audit_diff_decomposition(composed):
     #    card-wav 尾部横幅被 identity 终写覆盖）
     replay = bytearray(base)
     replay.extend(b"\x00" * (len(main) - len(base)))
-    owner_order = ("spaf", "z8aio/chain", "z8aio/nraw", "cardwav", "z8aio/identity")
+    owner_order = ("spaf", "z8aio/chain", "z8aio/nraw", "cardwav", "z8aio/liveguard", "z8aio/identity")
     replayed = 0
     for owner in owner_order:
         for w in r.applied.get(owner, []):
@@ -123,6 +147,7 @@ def test_compose_audit_single_writer_and_coverage(composed):
     wl.append((CHAIN_VA - VA_BASE, CHAIN_VA - VA_BASE + 4))
     wl.append((0x40F3E78C - VA_BASE, 0x40F3E78C - VA_BASE + 4))
     wl.append((0x40F3D814 - VA_BASE, 0x40F3D814 - VA_BASE + 4))
+    wl.append((0x44F6C330 - VA_BASE, 0x44F6C330 - VA_BASE + 4))  # liveguard 钩（card-wav 单元指令）
     wl.append((len(composed["main"]) - 13, len(composed["main"])))
     assert_single_writer(owners, whitelist=wl)
 
@@ -133,6 +158,7 @@ def test_compose_audit_single_writer_and_coverage(composed):
         "cardwav": r.applied.get("cardwav", []),
         "z8aio/chain": r.applied.get("z8aio/chain", []),
         "z8aio/nraw": r.applied.get("z8aio/nraw", []),
+        "z8aio/liveguard": r.applied.get("z8aio/liveguard", []),
         "z8aio/identity": r.applied.get("z8aio/identity", []),
     }
     names = sorted(sets)
@@ -154,32 +180,75 @@ def test_compose_audit_single_writer_and_coverage(composed):
 def test_compose_audit_id3137_residue(composed):
     """旧 id 3137（0xC41）在合成镜像 spaf 归属区零残留。
 
-    编码分类（Task 9 方法论）：core 代码单元查 word32 与 cmp/add 的
-    imm12；数据 span（含 AF blob）只查 word32 整字——blob 内
-    `add w0,w8,#0xc41` 是 32 位常量 0x06001100+0xC41 的低位拼装
-    （AF 资源 id 族，实测 0x40F3F684..0x40F3F6E4 连续 0xC3F..0xC42），
-    非标题 id 触点，属合法内容。
+    编码分类（Task 9 方法论）：全部 spaf 落地区查 word32 整字与 cmp 族指令的
+    imm12。数据 span（含 AF blob）里的 `add w0,w8,#0xc41`（0x40F3F6C4）是
+    32 位常量 0x06001100+0xC41 的低位拼装（AF 资源 id 族，实测
+    0x40F3F684..0x40F3F6E4 连续 0xC3F..0xC42），非标题 id 触点，属合法内容，
+    所以残留检查只扩到 cmp 族，不把 add/sub 纳入。
     """
     main = composed["main"]
     r = composed["result"]
     spaf_writes = r.applied.get("spaf", [])
     core_w = next(w for w in spaf_writes if w.tag == "unit:core")
-    hits = []
-    for w in spaf_writes:
+    hits = _id_residue(main, spaf_writes, 0xC41)
+    assert hits == [], f"id 3137 residue in spaf-owned regions: {hits[:10]}"
+    # 已知非触点仍在：AF blob 的 add w0,w8,#0xc41（word 0x11310500）
+    assert struct.unpack_from("<I", main, 0x40F3F6C4 - VA_BASE)[0] == 0x11310500
+    # 代码单元（core、arena）里 add、sub、subs、adds 的立即数也不得是旧 id
+    import capstone
+
+    md = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_LITTLE_ENDIAN)
+    units = [w for w in spaf_writes if w.tag in ("unit:core", "unit:arena")]
+    assert len(units) == 2
+    for w in units:
         for off in range(w.offset, w.offset + len(w.new) - 3, 4):
             word = struct.unpack_from("<I", main, off)[0]
-            if word == 0xC41:
-                hits.append(("word32", hex(VA_BASE + off), w.tag))
-            elif w.tag == "unit:core" and (word >> 10) & 0xFFF == 0xC41:
-                hits.append(("imm12", hex(VA_BASE + off), w.tag))
-    assert hits == [], f"id 3137 residue in spaf-owned regions: {hits[:10]}"
-    # 迁移后的新 id 0xCB7 在 core 分类器在场（cmp imm12）
+            if (word >> 10) & 0xFFF != 0xC41:
+                continue
+            ins = next(md.disasm(struct.pack("<I", word), VA_BASE + off), None)
+            assert ins is None or ins.mnemonic not in ("add", "sub", "adds", "subs"), (
+                f"id 3137 residue in {w.tag} at {hex(VA_BASE + off)}: {ins.mnemonic} {ins.op_str}"
+            )
+    # 迁移后的新 id 在 core 分类器在场（cmp imm12）与字面量池在场
     core = main[core_w.offset : core_w.offset + len(core_w.new)]
-    found_cb7 = any(
-        (struct.unpack_from("<I", core, i)[0] >> 10) & 0xFFF == 0xCB7
+    found = any(
+        (struct.unpack_from("<I", core, i)[0] >> 10) & 0xFFF == SPAF_NEW_ID
         for i in range(0, len(core) - 3, 4)
     )
-    assert found_cb7, "migrated id 0xCB7 not present in spaf core"
+    assert found, f"migrated id {SPAF_NEW_ID:#x} not present in spaf core"
+    assert struct.unpack_from("<I", core, 0x5CC)[0] == SPAF_NEW_ID
+
+
+@pytest.mark.slow
+def test_compose_new_ids(composed):
+    """新 id 的构建期审计：spaf 标题 id 与 card-wav 的 21 个标签 id。"""
+    from z8aio import fixtures
+    from z8aio.audit.stringids import assert_new_ids
+    from z8aio.harvest.cardwav import class_table_copy_offset, harvest_cardwav
+
+    main = composed["main"]
+    stock = fixtures.ensure_stock_main().read_bytes()
+    cw = harvest_cardwav()
+    class_off = class_table_copy_offset(cw, stock)
+    assert class_off == 0x4E04B40  # VA 0x44F64B40（行表 264 B + 事件表 208 B 之后，实测）
+    assert main[class_off : class_off + 0xC40] == stock[0x4320A3CC - VA_BASE : 0x4320A3CC - VA_BASE + 0xC40]
+    # card-wav 桩入口两条 cmp 的立即数就是迁移后的区间
+    entry = 0x44F6D0F8 - VA_BASE
+    lo = (struct.unpack_from("<I", main, entry)[0] >> 10) & 0xFFF
+    hi = (struct.unpack_from("<I", main, entry + 8)[0] >> 10) & 0xFFF
+    assert (lo, hi) == (CARDWAV_ID_FIRST + CARDWAV_ID_DELTA, CARDWAV_ID_LAST_EXCL + CARDWAV_ID_DELTA)
+    assert (lo, hi) == (0xFAE, 0xFC3)
+    assert hi - lo == 21
+    assert_new_ids(main, SPAF_NEW_ID, range(lo, hi), class_off)
+    # 分类表副本（含 41 字节扩展）之后到代码单元之前全零：id ≥ 0xC69 的分类字节都是 0
+    assert not any(main[class_off + 0xC40 + 41 : 0x4E0C000])
+    # 旧取值零残留：spaf 的 0xCB7；card-wav 的上一版取值 0xEBA 到 0xECE 与上游原值
+    # 0xC54 到 0xC68（区间两端、单元内指令与表区）
+    applied = composed["result"].applied
+    assert _id_residue(main, applied.get("spaf", []), 0xCB7) == []
+    cw_all = applied.get("cardwav", []) + applied.get("z8aio/chain", [])
+    for old in list(range(0xEBA, 0xECF)) + list(range(0xC54, 0xC69)):
+        assert _id_residue(main, cw_all, old) == [], hex(old)
 
 
 @pytest.mark.slow
@@ -311,3 +380,117 @@ def test_compose_envelope_roundtrip(composed):
     assert body[:48] == stock_body[:48]
     assert body[208:524498] == stock_body[208:524498]  # 模块 1
     assert body[524498:581844] == stock_body[524498:581844]  # 模块 2 (_tpj01)
+
+
+# ---- L3：对账覆盖与单写者断言在构建里执行 ----
+
+
+def test_audit_applied_rejects_unsanctioned_multi_writer_and_uncovered_conflict():
+    from z8aio.compose import audit_applied
+    from z8aio.rules import Entry, SingleWriterError, UncoveredConflict
+
+    fen = [Write(0x1000, b"\x00" * 4, b"\x11" * 4, "fenestra", "f")]
+    spaf = [Write(0x2000, b"\x00" * 4, b"\x22" * 4, "spaf", "a")]
+    cardwav = [Write(0x2002, b"\x00\x00", b"\x33\x33", "cardwav", "b")]  # 与 spaf 交叠 2 字节
+    applied = {"spaf": spaf, "cardwav": cardwav}
+    with pytest.raises(SingleWriterError):
+        audit_applied(0x3000, fen, applied, [])
+    # 放进白名单后单写者断言通过，但交点没有对账条目
+    wl = [(0x2000, 0x2004)]
+    with pytest.raises(UncoveredConflict):
+        audit_applied(0x3000, fen, applied, [], whitelist=wl)
+    entry = [Entry(site="va:0x40162002", parties=["spaf", "cardwav"], rule="R2", action="t", expected={})]
+    audit_applied(0x3000, fen, applied, entry, whitelist=wl)
+    # 身份位（fenestra 写过、identity 终写）在默认白名单内；交点由对账表的 range: 条目覆盖
+    ident = [Write(0x14EAA90, b"04.06.p0\x00", b"04.06.p0\x00", "z8aio/identity", "i")]
+    fen_id = [Write(0x14EAA90, b"03.11\x00\x00\x00\x00", b"04.06.p0\x00", "fenestra", "fi")]
+    id_entry = [Entry(site="range:0x4164AA90-0x4164AA99", parties=["fenestra", "z8aio/identity"], rule="R4", action="t", expected={})]
+    audit_applied(0x3000, fen_id, {"z8aio/identity": ident}, id_entry)
+    with pytest.raises(UncoveredConflict):
+        audit_applied(0x3000, fen_id, {"z8aio/identity": ident}, [])
+
+
+@pytest.mark.slow
+def test_compose_calls_reconciliation_audits(tmp_path, monkeypatch):
+    """compose() 自身执行 assert_coverage 与 assert_single_writer（不依赖测试调用）。"""
+    import z8aio.compose as c
+
+    calls = []
+    real_cov, real_sw = c.assert_coverage, c.assert_single_writer
+    monkeypatch.setattr(c, "assert_coverage", lambda *a, **k: (calls.append("coverage"), real_cov(*a, **k))[1])
+    monkeypatch.setattr(c, "assert_single_writer", lambda *a, **k: (calls.append("single_writer"), real_sw(*a, **k))[1])
+    c.compose(out_dir=tmp_path / "aio")
+    assert sorted(calls) == ["coverage", "single_writer"]
+
+
+# ---- L12：启动拷贝终点 ----
+
+
+@pytest.mark.slow
+def test_decode_copy_end_matches_stock_and_base():
+    from z8aio import fixtures
+    from z8aio.compose import decode_copy_end
+
+    stock = fixtures.ensure_stock_main().read_bytes()
+    base = reproduce_base().main.read_bytes()
+    assert decode_copy_end(stock) == 0x408BF8F0
+    assert decode_copy_end(base) == 0x40C00000
+
+
+@pytest.mark.slow
+def test_copy_end_site_must_survive_overlays():
+    from z8aio.compose import COPY_END_SITE, VA_BASE, copy_end_unchanged
+
+    base = reproduce_base().main.read_bytes()
+    assert copy_end_unchanged(base, base) == 0x40C00000
+    img = bytearray(base)
+    struct.pack_into("<I", img, COPY_END_SITE - VA_BASE + 4, 0xF2A00000 | (0x408B << 5) | 8)  # 某层把终点改小
+    with pytest.raises(RuntimeError, match="copy end"):
+        copy_end_unchanged(base, bytes(img))
+
+
+def test_copy_end_assertion_rejects_short_extent():
+    from z8aio.compose import assert_copy_end
+
+    assert assert_copy_end(0x40C00000, [0x40A32610, 0x40A34DB0, 0x40A35020, 0x40A36028, 0x40A37024]) is None
+    with pytest.raises(RuntimeError, match="copy end"):
+        assert_copy_end(0x40A00000, [0x40A32610, 0x40A37024])
+
+
+def test_decode_copy_end_rejects_wrong_shape():
+    from z8aio.compose import COPY_END_SITE, VA_BASE, decode_copy_end
+
+    def image(words):
+        img = bytearray(COPY_END_SITE - VA_BASE + 32)
+        struct.pack_into(f"<{len(words)}I", img, COPY_END_SITE - VA_BASE, *words)
+        return img
+
+    movz = 0xD2800000 | (0x0000 << 5) | 8
+    movk16 = 0xF2A00000 | (0x40C0 << 5) | 8
+    movk32 = 0xF2C00000 | (0 << 5) | 8
+    movk48 = 0xF2E00000 | (0 << 5) | 8
+    with pytest.raises(RuntimeError):
+        decode_copy_end(bytearray(COPY_END_SITE - VA_BASE + 32))  # 全零：一个 movz 都没有
+    with pytest.raises(RuntimeError):
+        decode_copy_end(image([movz, movk16]))  # 只填了两个半字
+    with pytest.raises(RuntimeError):
+        decode_copy_end(image([movk16, movz, movk32, movk48]))  # movk 在 movz 之前
+    assert decode_copy_end(image([movz, movk16, movk32, movk48])) == 0x40C00000
+
+
+# ---- M5：RAM 别名普查 ----
+
+
+@pytest.mark.slow
+def test_compose_ram_alias_census(composed):
+    """终版镜像的别名普查：自有代码不落窗口，没有跨层交叉引用。"""
+    import json
+
+    ra = json.loads(composed["result"].report.read_text())["ram_alias"]
+    assert ra["window"] == ["0x4b13000", "0x4dc0000", "0xa02808000"]
+    own = [o for o in ra["window_bytes"] if o.startswith("z8aio/")]
+    assert own and all(ra["window_bytes"][o] == 0 and ra["references"][o] == 0 for o in own)
+    assert ra["window_bytes"]["cardwav"] == 28  # 行表/事件表指针、RX 映射描述、刷新钩子
+    assert ra["window_bytes"]["spaf"] > 0 and ra["window_bytes"]["fenestra"] > 0
+    assert ra["cross_refs"] == []
+    assert ra["references"]["cardwav"] == 2  # HOLDER 0xA028CB030 与行表指针 0xA028CB040
