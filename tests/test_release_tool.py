@@ -5,6 +5,7 @@
 - z8-qemu/.local/firmware/Z_8_0311.bin（原厂包，用户自备）
 """
 
+import hashlib
 import json
 import struct
 from pathlib import Path
@@ -232,3 +233,131 @@ def test_load_stock_rejects_corrupted_byte(manifest, tmp_path, stock_bytes):
     log = release.CheckLog()
     with pytest.raises(release.ReleaseError, match="input.stock.sha256"):
         release.load_stock(path, manifest, log)
+
+
+# ---------- Task 3: build（封包 + 读回验证 + 原子输出） ----------
+
+
+@pytest.fixture(scope="module")
+def main_bytes():
+    return MAIN_PATH.read_bytes()
+
+
+@pytest.fixture(scope="module")
+def golden_build(manifest, main_bytes, stock_bytes):
+    """module 级共享的一次金样构建（包字节 + 校验日志）。"""
+    log = release.CheckLog()
+    pkg = release.build_package(main_bytes, stock_bytes, manifest, log)
+    return pkg, log
+
+
+def test_build_golden_matches_frozen(golden_build):
+    pkg, _ = golden_build
+    assert len(pkg) == FROZEN_PACKAGE_SIZE
+    assert hashlib.sha256(pkg).hexdigest() == FROZEN_PACKAGE_SHA
+
+
+def test_build_check_log_statuses(golden_build):
+    _, log = golden_build
+    assert log.passed
+    statuses = {c.id: c.status for c in log.checks}
+    assert statuses["output.size"] == "PASS"
+    assert statuses["output.sha256"] == "PASS"
+    assert statuses["container.readback"] == "PASS"
+    assert statuses["container.eg_matches_main"] == "PASS"
+    assert statuses["independent.alternate_decoder"] == "NOT_RUN"
+
+
+def test_build_deterministic(manifest, main_bytes, stock_bytes):
+    pkg1 = release.build_package(main_bytes, stock_bytes, manifest, release.CheckLog())
+    pkg2 = release.build_package(main_bytes, stock_bytes, manifest, release.CheckLog())
+    assert pkg1 == pkg2
+
+
+def test_run_build_golden(tmp_path):
+    out_dir = tmp_path / "out"
+    rc = release.run_build(
+        main=MAIN_PATH, stock=STOCK_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
+    )
+    assert rc == 0
+    pkg_path = out_dir / "Z_8_AIO_0406p0.bin"
+    assert pkg_path.is_file()
+    assert pkg_path.stat().st_size == FROZEN_PACKAGE_SIZE
+    assert release.sha256_file(pkg_path) == FROZEN_PACKAGE_SHA
+    report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
+    assert report["schema"] == "z8-modfusion-verification/v1"
+    assert report["result"] == "PASS"
+    assert report["firmware_version"] == FROZEN_VERSION
+    assert report["build_id"] == "0xBD0FEC37"
+    assert report["mode"] == "build"
+    statuses = {c["id"]: c["status"] for c in report["checks"]}
+    assert statuses["independent.alternate_decoder"] == "NOT_RUN"
+    assert not any(p.name.endswith(".tmp") for p in out_dir.iterdir())
+
+
+def test_run_build_rejects_mutated_main(tmp_path, main_bytes):
+    bad_main = tmp_path / "main.main"
+    data = bytearray(main_bytes)
+    data[0x9E060] ^= 0xFF  # Build ID 字段翻转 → SHA 必变
+    bad_main.write_bytes(bytes(data))
+    out_dir = tmp_path / "out"
+    rc = release.run_build(
+        main=bad_main, stock=STOCK_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
+    )
+    assert rc == 1
+    report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
+    assert report["result"] == "FAIL"
+    statuses = {c["id"]: c["status"] for c in report["checks"]}
+    assert statuses["input.main.sha256"] == "FAIL"
+    assert not (out_dir / "Z_8_AIO_0406p0.bin").exists()
+
+
+def test_run_build_rejects_truncated_main(tmp_path, main_bytes):
+    bad_main = tmp_path / "main.main"
+    bad_main.write_bytes(main_bytes[:-1024])
+    out_dir = tmp_path / "out"
+    rc = release.run_build(
+        main=bad_main, stock=STOCK_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
+    )
+    assert rc == 1
+    report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
+    statuses = {c["id"]: c["status"] for c in report["checks"]}
+    assert statuses["input.main.size"] == "FAIL"
+
+
+def test_run_build_rejects_mutated_stock(tmp_path, stock_bytes):
+    bad_stock = tmp_path / "Z_8_0311.bin"
+    data = bytearray(stock_bytes)
+    data[2_000_000] ^= 0xFF
+    bad_stock.write_bytes(bytes(data))
+    out_dir = tmp_path / "out"
+    rc = release.run_build(
+        main=MAIN_PATH, stock=bad_stock, output_dir=out_dir, manifest=ROOT_MANIFEST
+    )
+    assert rc == 1
+    report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
+    statuses = {c["id"]: c["status"] for c in report["checks"]}
+    assert statuses["input.stock.sha256"] == "FAIL"
+    assert not (out_dir / "Z_8_AIO_0406p0.bin").exists()
+
+
+def test_run_build_rejects_foreign_version_main(tmp_path, main_bytes):
+    """哈希自洽（manifest 已按篡改后 main 重算）但身份错：身份读校验必须拦截。"""
+    data = bytearray(main_bytes)
+    data[0x14EAA90] = 0x39  # 运行时身份 "04.06.p0" → "09.06.p0"
+    bad_main = tmp_path / "main.main"
+    bad_main.write_bytes(bytes(data))
+    payload = json.loads(ROOT_MANIFEST.read_text(encoding="utf-8"))
+    payload["main"]["sha256"] = hashlib.sha256(bytes(data)).hexdigest()
+    bad_manifest = tmp_path / "release-manifest.json"
+    bad_manifest.write_text(json.dumps(payload), encoding="utf-8")
+    out_dir = tmp_path / "out"
+    rc = release.run_build(
+        main=bad_main, stock=STOCK_PATH, output_dir=out_dir, manifest=bad_manifest
+    )
+    assert rc == 1
+    report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
+    statuses = {c["id"]: c["status"] for c in report["checks"]}
+    assert statuses["input.main.sha256"] == "PASS"
+    assert statuses["main.identity.runtime_id"] == "FAIL"
+    assert not (out_dir / "Z_8_AIO_0406p0.bin").exists()

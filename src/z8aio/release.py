@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import platform
 import re
 import struct
 import sys
@@ -317,3 +319,237 @@ def load_stock(path: Path, manifest: Manifest, log: CheckLog) -> tuple[bytes, ob
         raise ReleaseError("input.stock.structure") from exc
     log.ok("input.stock.structure", "package decoded, 5 modules verified")
     return raw, package
+
+
+def verify_package_bytes(
+    pkg: bytes, main: bytes, stock_package: object, manifest: Manifest, log: CheckLog
+) -> None:
+    """对生成包做结构读回与冻结参考比对。
+
+    读回用 z8cardwav.stack.unpack（独立解析：SHA1、包 CRC16、模块目录、
+    逐模块 CRC、模块名、未选模块与原厂逐字节一致、总长），再比对读回
+    EG 与「预编译 MAIN + CRC16 尾巴」逐字节一致。
+    """
+    import binascii
+
+    spec = manifest.output
+    if len(pkg) != spec.size:
+        log.fail("output.size", f"{len(pkg)} != expected {spec.size}")
+        raise ReleaseError("output.size")
+    log.ok("output.size", str(len(pkg)))
+
+    sha = hashlib.sha256(pkg).hexdigest()
+    if sha != spec.sha256:
+        log.fail("output.sha256", f"{sha} != expected {spec.sha256}")
+        raise ReleaseError("output.sha256")
+    log.ok("output.sha256", sha)
+
+    eg_expected = main + binascii.crc_hqx(main, 0).to_bytes(2, "big")
+    if binascii.crc_hqx(eg_expected, 0) != 0:
+        log.fail("container.eg_crc16", "EG CRC16 trailer does not zero the module CRC")
+        raise ReleaseError("container.eg_crc16")
+
+    _, z8stack, _ = _z8cardwav()
+    try:
+        eg_read = z8stack.unpack(stock_package, pkg, manifest.module_name)
+    except ValueError as exc:
+        log.fail("container.readback", str(exc))
+        raise ReleaseError("container.readback") from exc
+    log.ok(
+        "container.readback",
+        "package decoded: SHA1, body CRC16, module directory, module CRC16,"
+        " module names, unselected modules unchanged",
+    )
+
+    if bytes(eg_read) != eg_expected:
+        log.fail(
+            "container.eg_matches_main",
+            "readback EG differs from pre-compiled main + CRC16 trailer",
+        )
+        raise ReleaseError("container.eg_matches_main")
+    log.ok(
+        "container.eg_matches_main",
+        f"{len(eg_read)} bytes identical to manifest main + CRC16 trailer",
+    )
+
+    log.not_run(
+        "independent.alternate_decoder",
+        "开发者发布前验证项（nikon-fw-key-tool 另一套解封实现，需四机型原厂"
+        "固件与 numpy）；用户侧不执行",
+    )
+
+
+def build_package(main: bytes, stock: bytes, manifest: Manifest, log: CheckLog) -> bytes:
+    """封包：复用 z8aio.envelope.repack（与 compose() 第 7 步同一代码路径）。
+
+    repack 内部以原厂包为骨架重封变长模块；随后立即做读回验证。
+    """
+    from .envelope import repack
+
+    z8env, _, _ = _z8cardwav()
+    pkg = repack(main, stock, version=manifest.version)
+    stock_pkg = z8env.Package(stock)  # 读回验证的原厂参照（输入已在 load_stock 验过）
+    verify_package_bytes(pkg, main, stock_pkg, manifest, log)
+    return pkg
+
+
+def _atomic_write_bytes(path: Path, data: bytes) -> None:
+    """临时文件写盘、盘上哈希复核、原子替换；失败不留残迹。"""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.parent / f".{path.name}.tmp"
+    try:
+        tmp.write_bytes(data)
+        if sha256_file(tmp) != hashlib.sha256(data).hexdigest():
+            raise ReleaseError(f"on-disk verification of temporary file failed: {tmp}")
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def write_report(
+    path: Path,
+    *,
+    mode: str,
+    manifest: Manifest,
+    inputs: dict,
+    checks: list,
+    output: dict | None,
+    result: str,
+) -> None:
+    """写 verification.json（同样走原子替换）。"""
+    report = {
+        "schema": "z8-modfusion-verification/v1",
+        "tool": "z8aio-release",
+        "tool_version": TOOL_VERSION,
+        "python": sys.version.split()[0],
+        "platform": platform.platform(),
+        "mode": mode,
+        "firmware_version": manifest.version,
+        "build_id": f"0x{manifest.build_id:08X}",
+        "manifest": str(manifest.path),
+        "inputs": inputs,
+        "checks": [
+            {"id": check.id, "status": check.status, "detail": check.detail}
+            for check in checks
+        ],
+        "output": output,
+        "result": result,
+    }
+    _atomic_write_bytes(
+        path, json.dumps(report, indent=2, ensure_ascii=False).encode("utf-8") + b"\n"
+    )
+
+
+def _observed(path: Path) -> dict:
+    path = Path(path)
+    if path.is_file():
+        return {
+            "path": str(path),
+            "size": path.stat().st_size,
+            "sha256": sha256_file(path),
+        }
+    return {"path": str(path), "size": None, "sha256": None}
+
+
+def _report_path(output_dir: Path) -> Path:
+    return Path(output_dir) / "verification.json"
+
+
+def run_build(
+    *,
+    main: Path,
+    stock: Path,
+    output_dir: Path,
+    manifest: Path,
+    force: bool = False,
+) -> int:
+    """build 子命令主体：校验输入 → 重封 → 读回验证 → 原子落盘 → 报告。"""
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    log = CheckLog()
+    try:
+        m = load_manifest(Path(manifest))
+    except ManifestError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    print(f"z8aio-release {TOOL_VERSION} — firmware {m.version} (0x{m.build_id:08X})")
+    print(f"[1/5] load manifest: {m.path}")
+    out_path = output_dir / m.output.filename
+    inputs = {
+        "manifest": str(m.path),
+        "main": _observed(main),
+        "stock_package": _observed(stock),
+    }
+    try:
+        print(f"[2/5] verify main: {Path(main)}")
+        main_bytes = verify_main(Path(main), m, log)
+        print(f"[3/5] verify stock package: {Path(stock)}")
+        stock_raw, _stock_pkg = load_stock(Path(stock), m, log)
+        if out_path.exists() and not out_path.is_file():
+            log.fail("output.exists", f"{out_path} exists and is not a regular file")
+            raise ReleaseError("output.exists")
+        reused = False
+        if out_path.is_file():
+            existing_sha = sha256_file(out_path)
+            if existing_sha == m.output.sha256 and not force:
+                reused = True
+                log.ok(
+                    "output.reused",
+                    f"existing {out_path} matches manifest; not rebuilt",
+                )
+            elif existing_sha != m.output.sha256 and not force:
+                log.fail(
+                    "output.exists",
+                    f"{out_path} exists with sha256 {existing_sha},"
+                    f" expected {m.output.sha256}; remove it or pass --force",
+                )
+                raise ReleaseError("output.exists")
+        if reused:
+            print(f"[4/5] existing output matches manifest, reuse: {out_path}")
+        else:
+            print("[4/5] repack upgrade package from pre-compiled main")
+            try:
+                pkg = build_package(main_bytes, stock_raw, m, log)
+            except ReleaseError:
+                raise
+            except (ValueError, RuntimeError) as exc:
+                log.fail("build.package", f"{type(exc).__name__}: {exc}")
+                raise ReleaseError("build.package") from exc
+            _atomic_write_bytes(out_path, pkg)
+            print(f"[5/5] readback verification: {'PASS' if log.passed else 'FAIL'}")
+        observed = _observed(out_path)
+        if observed["sha256"] != m.output.sha256:
+            log.fail(
+                "output.ondisk",
+                f"{out_path} on-disk sha256 {observed['sha256']}"
+                f" != expected {m.output.sha256}",
+            )
+        result = "PASS" if log.passed else "FAIL"
+        write_report(
+            _report_path(output_dir),
+            mode="build",
+            manifest=m,
+            inputs=inputs,
+            checks=log.checks,
+            output=observed,
+            result=result,
+        )
+        print(f"wrote {out_path}")
+        print(f"wrote {_report_path(output_dir)} — result: {result}")
+        if result != "PASS":
+            print("ERROR: verification failed, see verification.json", file=sys.stderr)
+            return 1
+        return 0
+    except ReleaseError as exc:
+        print(f"ERROR: release check failed: {exc}", file=sys.stderr)
+        write_report(
+            _report_path(output_dir),
+            mode="build",
+            manifest=m,
+            inputs=inputs,
+            checks=log.checks,
+            output=None,
+            result="FAIL",
+        )
+        return 1
