@@ -12,8 +12,8 @@ SHA-256 与分发许可状态。发布执行时按「组装步骤」操作，产
 
 | 资产名称 | 格式 | 大小 | SHA-256 | 用途 | 是否公开分发 |
 |---|---|---:|---|---|---|
-| `z8-modfusion-kit-v04.06.p0.zip` | zip | 组装时生成 | 组装时生成 | 固件生成套件（脚本 + vendor 封包代码 + manifest） | 是 |
-| `main.main` | bin | 81,856,277 B | `727d82e880c97f449208f1409858944620bbd3f5db9ac520c9807afe6d4f463b` | 预编译合成 MAIN（必需输入；套件 zip 默认附带，另单独提供） | 是（见人工确认 1） |
+| `z8-modfusion-kit-v04.06.p0.zip` | zip | 组装时生成 | 组装时生成 | 固件生成套件（脚本 + vendor 封包代码 + manifest；默认不含固件二进制，`--main` 显式附带） | 是（套件本体：代码与配置） |
+| `main.main` | bin | 81,856,277 B | `727d82e880c97f449208f1409858944620bbd3f5db9ac520c9807afe6d4f463b` | 预编译合成 MAIN（必需输入；默认作为独立资产分发） | 是（见人工确认 1） |
 | `Z_8_AIO_0406p0.bin` | bin | 99,099,685 B | `c38e412710b43bf71504a84a15c18a8c0b19f99b500ad5c16f8f1296e0d9bca2` | 现成升级包（可选，供不愿自行生成的用户） | 是（见人工确认 1） |
 | `fenestra-card-files.zip` | zip | 组装时生成 | 组装时生成 | FENESTRA 存储卡六文件 + 许可文本 | 是（CC BY-NC-SA 4.0 条件下） |
 | `SHA256SUMS.txt` | 文本 | 组装时生成 | — | 全部资产的 SHA-256 清单 | 是 |
@@ -50,7 +50,7 @@ v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
 | `refs/z8-card-wav` vendor 子集 | GPL-3.0-only（整体；个别文件 GPL-3.0-or-later） | 套件包含其代码，套件作为组合作品须保持 GPL-3.0 相容分发；原样复制并保留 LICENSE、NOTICE 与逐文件来源声明，不得换成更宽松许可 |
 | FENESTRA 卡文件 | CC BY-NC-SA 4.0（fenestra-z8，权利人 YCX81 2026） | 允许非商业、署名、相同方式共享的再分发。zip 内附 fenestra-z8 的 `LICENSE`、`LICENSE-Z8.md`、`NOTICE`。EXCEPTIONS.md 的商业摄影豁免不覆盖销售软件或有偿刷机/激活/更新服务 |
 | 本项目自有代码（`src/z8aio`、`scripts/`、`tests/`） | 尚未选定 | 见人工确认 2 |
-| `main.main`、`Z_8_AIO_0406p0.bin` | 无许可覆盖 | 含 Nikon 原厂固件的衍生内容，见人工确认 1 |
+| `main.main`、`Z_8_AIO_0406p0.bin` | 无单一许可覆盖 | 含 Nikon 原厂固件的衍生内容，同时包含第三方修改代码的产物：NFP v0.5.1 与 z8-card-wav v0.1.1 补丁单元（GPL-3.0-only）、spaf v36-lite（GPL-3.0）、fenestra-z8 r17 贡献（CC BY-NC-SA 4.0）。分发时这些许可证的义务（署名、相同方式共享、非商业限制）同样适用，见人工确认 1 |
 | `Z_8_0311.bin` | Nikon 版权 | 不分发，用户官方渠道自取 |
 | spaf 子模块 `data/` | 上游 NOTICE 警告含 Nikon 衍生短字节序列 | 本发布不包含该目录，只随开发流水线使用 |
 
@@ -60,11 +60,13 @@ v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
 
 1. **固件二进制的分发决定**。`main.main` 与 `Z_8_AIO_0406p0.bin` 包含
    Nikon 原厂固件的衍生内容（合成 MAIN 的大部分字节与包内四个未修改
-   模块来自原厂）。同类项目（z8-card-wav、fenestra-z8、NikonFirmwarePatch）
-   均采取只分发源码或补丁、不分发固件二进制的姿态。是否把这两个文件
-   作为 Release 资产公开分发，由维护者在评估版权风险后自行决定；工具
-   链已支持「只发套件，用户无法自行取得 main.main 时套件报错提示」的
-   降级形态。
+   模块来自原厂），并包含第三方修改代码的编译产物（GPL-3.0-only 的
+   NFP 与 z8-card-wav 单元、GPL-3.0 的 spaf、CC BY-NC-SA 4.0 的
+   fenestra 贡献），相应许可义务一并评估。同类项目
+   （z8-card-wav、fenestra-z8、NikonFirmwarePatch）均采取只分发源码
+   或补丁、不分发固件二进制的姿态。是否把这两个文件作为 Release
+   资产公开分发，由维护者在评估版权与许可风险后自行决定；套件组装
+   脚本已按「默认不附带」实现，确认分发后经 `--main` 显式附带。
 2. **项目 LICENSE 选定**。仓库自有代码目前无许可证。由于发布套件包含
    GPL-3.0-only 的 vendor 代码，套件整体的分发许可需要与 GPL-3.0 相容。
    建议发布前为仓库选定许可证（例如 GPL-3.0 或更严格），并在仓库根
@@ -75,9 +77,14 @@ v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
    `feature/experimental-grown-main` 尖端（`ac94090`），未推送到
    GitHub。全新克隆的开发者无法完整复现开发构建（用户套件不受影响）。
    发布前建议推送该分支。
-5. **Nikon 官方下载途径说明**。用户指南指向 Nikon 官方下载中心获取
-   `Z_8_0311.bin`，发布前核对说明是否仍然有效（C 3.11 是否仍在官方
-   页面提供）。
+5. **Nikon 官方下载途径（发布阻挡项）**。`Z_8_0311.bin` 必须恰好是
+   C 3.11。截至 2026-12-11，Nikon 下载中心的 C 3.11 页面
+   （`downloadcenter.nikonimglib.com/.../download/fw/606.html`，各语言
+   版本）疑似已下线（NikonFirmwarePatch issue #11 记录 2026-10-29 起
+   404），当前主推 C 3.12（fw/608.html）。发布前必须由维护者确认用户
+   仍能取得 C 3.11（官方存档、可信途径或改版基线并重新整合验证），
+   否则「自行生成」流程对普通用户不可用，只能直接提供最终升级包。
+   工具本身会拒绝任何非 C 3.11 输入，不存在误刷风险。
 
 ## 五、组装步骤（发布执行时照做）
 
@@ -85,16 +92,17 @@ v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
 `build/aio/main.main` 为冻结版本（SHA-256 与 `release-manifest.json`
 一致）。
 
-第一步，组装套件目录（含 vendor 子集、脚本、manifest、可选的
-`inputs/main.main`）：
+第一步，组装套件目录（含 vendor 子集、脚本、manifest；默认不附带
+固件二进制）：
 
 ```sh
 uv run python scripts/build_release_kit.py build/kit
 ```
 
-脚本会校验 vendor 文件与冻结产物哈希，并在 `build/kit/` 生成
-`SHA256SUMS.txt`（覆盖套件内全部文件）。`main.main` 存在时复制进
-`build/kit/inputs/`，不存在时提示发布时人工放入。
+脚本会逐文件对照上游 `source-manifest.json` 核对 vendor 文件哈希、
+校验复制一致性，并在 `build/kit/` 生成 `SHA256SUMS.txt`（覆盖套件内
+全部文件）。确认分发 `main.main` 后，加 `--main build/aio/main.main`
+把它附带进套件（按 manifest 校验哈希）。
 
 第二步，从 `build/kit` 生成 zip（Linux 示例）：
 

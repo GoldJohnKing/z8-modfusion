@@ -25,6 +25,7 @@ import re
 import shutil
 import struct
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -395,16 +396,37 @@ def build_package(main: bytes, stock: bytes, manifest: Manifest, log: CheckLog) 
     return pkg
 
 
-def _atomic_write_bytes(path: Path, data: bytes) -> None:
-    """临时文件写盘、盘上哈希复核、原子替换；失败不留残迹。"""
+
+
+def _atomic_write_bytes(path: Path, data: bytes, *, attempts: int = 3) -> None:
+    """临时文件写盘、盘上哈希复核、原子替换；失败不留残迹。
+
+    磁盘满、目录只读、Windows 上目标被占用等系统错误统一转为
+    ReleaseError（附原因），不向用户抛裸 traceback。
+    """
     path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise ReleaseError(
+            f"cannot create output directory {path.parent}: {exc}"
+        ) from exc
     tmp = path.parent / f".{path.name}.tmp"
     try:
-        tmp.write_bytes(data)
+        try:
+            tmp.write_bytes(data)
+        except OSError as exc:
+            raise ReleaseError(f"cannot write temporary file {tmp}: {exc}") from exc
         if sha256_file(tmp) != hashlib.sha256(data).hexdigest():
             raise ReleaseError(f"on-disk verification of temporary file failed: {tmp}")
-        os.replace(tmp, path)
+        for attempt in range(attempts):
+            try:
+                os.replace(tmp, path)
+                return
+            except OSError as exc:
+                if attempt == attempts - 1:
+                    raise ReleaseError(f"cannot replace {path}: {exc}") from exc
+                time.sleep(0.2)  # Windows 目标文件被占用时短暂重试
     finally:
         tmp.unlink(missing_ok=True)
 
@@ -468,7 +490,11 @@ def run_build(
 ) -> int:
     """build 子命令主体：校验输入 → 重封 → 读回验证 → 原子落盘 → 报告。"""
     output_dir = Path(output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        output_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        print(f"ERROR: cannot create output directory {output_dir}: {exc}", file=sys.stderr)
+        return 2
     log = CheckLog()
     try:
         m = load_manifest(Path(manifest))
@@ -487,7 +513,7 @@ def run_build(
         print(f"[2/5] verify main: {Path(main)}")
         main_bytes = verify_main(Path(main), m, log)
         print(f"[3/5] verify stock package: {Path(stock)}")
-        stock_raw, _stock_pkg = load_stock(Path(stock), m, log)
+        stock_raw, stock_pkg = load_stock(Path(stock), m, log)
         if out_path.exists() and not out_path.is_file():
             log.fail("output.exists", f"{out_path} exists and is not a regular file")
             raise ReleaseError("output.exists")
@@ -509,6 +535,9 @@ def run_build(
                 raise ReleaseError("output.exists")
         if reused:
             print(f"[4/5] existing output matches manifest, reuse: {out_path}")
+            # 复用同样执行完整读回校验，报告的检查集与新生成一致
+            verify_package_bytes(out_path.read_bytes(), main_bytes, stock_pkg, m, log)
+            print(f"[5/5] readback verification: {'PASS' if log.passed else 'FAIL'}")
         else:
             print("[4/5] repack upgrade package from pre-compiled main")
             try:
@@ -518,7 +547,11 @@ def run_build(
             except (ValueError, RuntimeError) as exc:
                 log.fail("build.package", f"{type(exc).__name__}: {exc}")
                 raise ReleaseError("build.package") from exc
-            _atomic_write_bytes(out_path, pkg)
+            try:
+                _atomic_write_bytes(out_path, pkg)
+            except ReleaseError as exc:
+                log.fail("output.write", f"atomic write of {out_path} failed: {exc}")
+                raise
             print(f"[5/5] readback verification: {'PASS' if log.passed else 'FAIL'}")
         observed = _observed(out_path)
         if observed["sha256"] != m.output.sha256:
@@ -527,6 +560,7 @@ def run_build(
                 f"{out_path} on-disk sha256 {observed['sha256']}"
                 f" != expected {m.output.sha256}",
             )
+            out_path.unlink(missing_ok=True)  # 不留下看似有效实则错误的产物
         result = "PASS" if log.passed else "FAIL"
         write_report(
             _report_path(output_dir),
@@ -545,15 +579,19 @@ def run_build(
         return 0
     except ReleaseError as exc:
         print(f"ERROR: release check failed: {exc}", file=sys.stderr)
-        write_report(
-            _report_path(output_dir),
-            mode="build",
-            manifest=m,
-            inputs=inputs,
-            checks=log.checks,
-            output=None,
-            result="FAIL",
-        )
+        try:
+            write_report(
+                _report_path(output_dir),
+                mode="build",
+                manifest=m,
+                inputs=inputs,
+                checks=log.checks,
+                output=None,
+                result="FAIL",
+            )
+        except (OSError, ReleaseError) as report_exc:
+            print(f"ERROR: cannot write verification report: {report_exc}", file=sys.stderr)
+            return 2
         return 1
 
 
@@ -577,7 +615,11 @@ def run_verify(
         return 2
     package = Path(package)
     report_dir = Path(output_dir) if output_dir is not None else package.parent
-    report_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        report_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        print(f"ERROR: cannot create report directory {report_dir}: {exc}", file=sys.stderr)
+        return 2
     print(f"z8aio-release {TOOL_VERSION} — firmware {m.version} (0x{m.build_id:08X})")
     print(f"[1/4] load manifest: {m.path}")
     inputs = {
@@ -615,22 +657,26 @@ def run_verify(
         return 0
     except ReleaseError as exc:
         print(f"ERROR: release check failed: {exc}", file=sys.stderr)
-        write_report(
-            _report_path(report_dir),
-            mode="verify",
-            manifest=m,
-            inputs=inputs,
-            checks=log.checks,
-            output=_observed(package) if package.is_file() else None,
-            result="FAIL",
-        )
+        try:
+            write_report(
+                _report_path(report_dir),
+                mode="verify",
+                manifest=m,
+                inputs=inputs,
+                checks=log.checks,
+                output=_observed(package) if package.is_file() else None,
+                result="FAIL",
+            )
+        except (OSError, ReleaseError) as report_exc:
+            print(f"ERROR: cannot write verification report: {report_exc}", file=sys.stderr)
+            return 2
         return 1
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-def resolve_input(role: str, explicit: str | Path | None, candidates: list) -> Path:
+def resolve_input(explicit: str | Path | None, candidates: list) -> Path:
     """解析输入路径：显式参数优先，其次按候选顺序取第一个存在的文件。
 
     全部缺失时返回首个候选（作为错误信息中的规范路径）。
@@ -645,7 +691,6 @@ def resolve_input(role: str, explicit: str | Path | None, candidates: list) -> P
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="release_firmware.py",
         description=(
             "Z8 ModFusion 发布工具：用预编译 MAIN 与原厂 Z_8_0311.bin 生成并"
             "校验 Nikon Z8 升级包（详见 docs/release-user-guide.md）"
@@ -684,12 +729,10 @@ def cli(argv: list | None = None) -> int:
 
     input_dir = Path(args.input_dir) if args.input_dir else REPO_ROOT / "inputs"
     main_path = resolve_input(
-        "main", args.main, [input_dir / m.main.filename, REPO_ROOT / m.main.filename]
+        args.main, [input_dir / m.main.filename, REPO_ROOT / m.main.filename]
     )
     stock_path = resolve_input(
-        "stock package",
-        args.stock,
-        [input_dir / m.stock.filename, REPO_ROOT / m.stock.filename],
+        args.stock, [input_dir / m.stock.filename, REPO_ROOT / m.stock.filename]
     )
     for role, path in (("main", main_path), ("stock package", stock_path)):
         if not path.is_file():
@@ -731,6 +774,7 @@ KIT_CARDWAV_FILES = (
     "LICENSE",
     "NOTICE.md",
     "resources/input.json",
+    "source-manifest.json",
     "z8cardwav/__init__.py",
     "z8cardwav/builder.py",
     "z8cardwav/envelope.py",
@@ -739,7 +783,6 @@ KIT_CARDWAV_FILES = (
     "z8cardwav/NOTICE",
     "z8cardwav/source-provenance.json",
 )
-DEFAULT_FROZEN_MAIN = REPO_ROOT / "build" / "aio" / "main.main"
 
 
 def _kit_readme(m: Manifest) -> str:
@@ -752,15 +795,19 @@ def _kit_readme(m: Manifest) -> str:
         "    python scripts/release_firmware.py verify\n"
         "\n"
         "需要的输入（放入 inputs 文件夹）：\n"
-        f"    {m.main.filename}    本套件已附带（或从 Release 页面下载）\n"
-        f"    {m.stock.filename}    从 Nikon 官方下载中心自行取得\n"
+        f"    {m.main.filename}    从 Release 页面下载（部分发布形态已附在套件内）\n"
+        f"    {m.stock.filename}    从 Nikon 官方下载中心自行取得（必须恰好是 C 3.11 版本）\n"
         "\n"
         "输出（out 文件夹）：\n"
         f"    {m.output.filename}    Nikon Z8 升级包\n"
         "    verification.json    验证报告\n"
         "\n"
+        "风险提示：这是第三方修改固件，不是 Nikon 官方产品。刷写有风险，\n"
+        "详见 docs/release-user-guide.md 第五、六节。\n"
         "项目仓库与完整文档：https://github.com/GoldJohnKing/z8-modfusion\n"
-        "本套件包含 GPL-3.0-only 的 z8-card-wav 代码子集（见 refs/z8-card-wav/LICENSE）。\n"
+        "封包代码来自 z8-card-wav v0.1.1（GPL-3.0-only，\n"
+        "https://github.com/PIPA12344/z8-card-wav），原样复制并保留其\n"
+        "LICENSE/NOTICE 与逐文件来源声明（refs/z8-card-wav/）。\n"
     )
 
 
@@ -768,9 +815,14 @@ def build_kit(out_dir: Path, *, main_source: Path | None = None) -> Path:
     """组装用户侧固件生成套件目录（发布维护者用）。
 
     布局镜像仓库：scripts/ + src/z8aio 子集 + refs/z8-card-wav vendor 子集
-    （GPL-3.0-only，原样复制并保留许可文件）+ release-manifest.json +
-    docs/release-user-guide.md + README.txt +（可选）inputs/main.main，
-    末尾生成覆盖全部文件的 SHA256SUMS.txt。
+    （GPL-3.0-only，原样复制并保留许可文件，逐文件对照上游
+    source-manifest.json 核对哈希）+ release-manifest.json +
+    docs/release-user-guide.md + README.txt，末尾生成覆盖全部文件的
+    SHA256SUMS.txt。
+
+    预编译 MAIN 默认不附带（二进制分发决定未做，见
+    docs/release-assets.md 人工确认 1）；确认分发后经 main_source
+    显式附带并按 manifest 校验。
     """
     out_dir = Path(out_dir)
     if out_dir.exists():
@@ -779,6 +831,23 @@ def build_kit(out_dir: Path, *, main_source: Path | None = None) -> Path:
     else:
         out_dir.mkdir(parents=True)
     m = load_manifest(REPO_ROOT / "release-manifest.json")
+
+    from .envelope import CARDWAV
+
+    upstream = json.loads(
+        (CARDWAV / "source-manifest.json").read_text(encoding="utf-8")
+    )
+    for name in KIT_CARDWAV_FILES:
+        if name == "source-manifest.json":
+            continue  # 清单文件自身不在清单内
+        expected = upstream["files"].get(name)
+        if expected is None:
+            raise ReleaseError(f"vendor file not listed upstream: refs/z8-card-wav/{name}")
+        if sha256_file(CARDWAV / name) != expected:
+            raise ReleaseError(
+                f"vendor file diverges from upstream source-manifest.json:"
+                f" refs/z8-card-wav/{name}"
+            )
 
     copies: list[tuple[Path, Path]] = [
         (
@@ -811,8 +880,10 @@ def build_kit(out_dir: Path, *, main_source: Path | None = None) -> Path:
             raise ReleaseError(f"kit copy diverged from source: {src}")
     (out_dir / "README.txt").write_text(_kit_readme(m), encoding="utf-8")
 
-    src_main = Path(main_source) if main_source is not None else DEFAULT_FROZEN_MAIN
-    if src_main.is_file():
+    if main_source is not None:
+        src_main = Path(main_source)
+        if not src_main.is_file():
+            raise ReleaseError(f"main source not found: {main_source}")
         if sha256_file(src_main) != m.main.sha256:
             raise ReleaseError(
                 f"frozen main hash mismatch: {src_main} != {m.main.sha256}"
@@ -823,12 +894,10 @@ def build_kit(out_dir: Path, *, main_source: Path | None = None) -> Path:
         if sha256_file(dst_main) != m.main.sha256:
             raise ReleaseError(f"kit copy of frozen main diverged: {dst_main}")
         print(f"kit: included frozen main {m.main.filename} ({m.main.size} bytes)")
-    elif main_source is not None:
-        raise ReleaseError(f"main source not found: {main_source}")
     else:
         print(
-            f"note: frozen main not found at {src_main}; add"
-            f" inputs/{m.main.filename} before publishing the kit"
+            "note: pre-compiled main NOT bundled (distribution decision pending,"
+            " see docs/release-assets.md); pass --main to bundle it"
         )
 
     files = sorted(

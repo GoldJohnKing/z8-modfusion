@@ -27,7 +27,10 @@ def main(argv: list | None = None) -> int:
         "--main",
         type=Path,
         default=None,
-        help="冻结 MAIN 路径（默认 build/aio/main.main，存在即附带进套件）",
+        help=(
+            "附带冻结 MAIN 进套件（默认不附带：二进制分发决定未做，"
+            "见 docs/release-assets.md 人工确认 1；确认分发后传 build/aio/main.main）"
+        ),
     )
     args = parser.parse_args(argv)
     try:

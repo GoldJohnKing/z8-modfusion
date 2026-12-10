@@ -18,8 +18,8 @@
 
 | 文件 | 说明 | 是否必需 |
 |---|---|---|
-| `z8-modfusion-kit-v04.06.p0.zip` | 固件生成套件：生成与验证脚本、manifest、封包代码，默认附带预编译 `main.main` | 是 |
-| `main.main` | 预编译合成 MAIN（81,856,277 字节），固件的主体内容 | 套件已附带；单独资产供重新下载或只做校验 |
+| `z8-modfusion-kit-v04.06.p0.zip` | 固件生成套件：生成与验证脚本、manifest、封包代码（默认不含固件二进制） | 是 |
+| `main.main` | 预编译合成 MAIN（81,856,277 字节），固件的主体内容 | 是（自行生成时，单独下载） |
 | `Z_8_AIO_0406p0.bin` | 已生成的完整升级包（99,099,685 字节），可直接使用 | 可选 |
 | `fenestra-card-files.zip` | FENESTRA 功能需要的 6 个存储卡文件 | 刷机后要用 FENESTRA 功能时需要 |
 | `SHA256SUMS.txt` | 上述文件的 SHA-256 清单 | 建议下载 |
@@ -47,8 +47,8 @@
 
 | 项目 | 要求 |
 |---|---|
-| 操作系统 | Windows 10/11、Linux、macOS 均可（生成与校验逻辑纯 Python，无平台专用代码） |
-| Python | 3.12 或更高版本（开发与自动化测试在 3.12 与 3.14 上进行） |
+| 操作系统 | Windows 10/11（已在 Windows 11 实测）；Linux（已在 WSL2 Ubuntu 实测）；macOS 未测试（代码纯标准库、无平台专用调用，理论可运行，发布前未验证） |
+| Python | 3.12 或更高。实测：3.12（Linux，含完整测试套件）、3.13.9（Windows 11）、3.14（Linux，命令实测） |
 | 第三方库 | 不需要。脚本只用 Python 标准库 |
 | 网络 | 不需要。脚本不联网下载任何东西 |
 | 管理员权限 | 不需要 |
@@ -56,6 +56,7 @@
 
 Windows 用户安装 Python：从 python.org 下载安装包，安装时勾选
 "Add python.exe to PATH"。之后在 PowerShell 里用 `python` 命令。
+Linux / macOS 一般用 `python3` 命令。
 
 ## 三、下载与文件准备
 
@@ -63,6 +64,11 @@ Windows 用户安装 Python：从 python.org 下载安装包，安装时勾选
 `z8-work` 为例）。
 
 第二步，从 Nikon 官方下载中心取得 `Z_8_0311.bin`，放到同一个文件夹。
+注意：必须是恰好 C 3.11 版本，工具按 SHA-256 校验，拿到 C 3.12 等其他
+版本会被拒绝。截至 2026-12，Nikon 下载中心主推 C 3.12，C 3.11 的官方
+页面疑似已下线（NikonFirmwarePatch issue #11 记录 2026-10-29 起各语言
+版本 404）；请以 Release 页面说明的获取途径为准，这一项正在发布前
+核实（见 `docs/release-assets.md` 人工确认 5）。
 
 第三步，校验每个文件的 SHA-256，与第一节表格逐项比对。
 
@@ -83,9 +89,9 @@ sha256sum main.main Z_8_0311.bin Z_8_AIO_0406p0.bin
 任何一个哈希不符都不要继续：删除该文件重新下载。输入文件的哈希
 错了，生成步骤也会拒绝并报错，这里先自查可以省时间。
 
-第四步，解压 `z8-modfusion-kit-v04.06.p0.zip`。套件的 `inputs` 目录默认已
-附带 `main.main`；把 `Z_8_0311.bin` 放进同一目录。若你拿到的套件未附带
-`main.main`（精简形态），按第一节单独下载后放入。目录结构如下
+第四步，解压 `z8-modfusion-kit-v04.06.p0.zip`，把 `main.main` 和
+`Z_8_0311.bin` 放进解压后文件夹的 `inputs` 目录（若发布说明注明套件
+已附带 `main.main`，则只需放入 `Z_8_0311.bin`）。目录结构如下
 （文件名保持原样，不要改名）：
 
 ```text
@@ -119,7 +125,8 @@ python scripts/release_firmware.py build
 脚本会依次做五件事：加载 manifest、校验 `main.main`（大小、SHA-256、
 六处版本身份）、校验 `Z_8_0311.bin`（大小、SHA-256、官方身份、包
 结构）、封包（复用与开发者构建完全相同的封包代码）、读回验证。
-全部通过后，产物写入 `out` 目录。典型输出（路径随你的环境变化）：
+全部通过后，产物写入 `out` 目录。典型输出（实际输出打印完整绝对路径，此处以套件内相对路径示意，
+路径随你的环境变化）：
 
 ```text
 z8aio-release 1.0.0 — firmware 04.06.p0 (0xBD0FEC37)
@@ -178,7 +185,7 @@ wrote out/verification.json — result: PASS
 | 检查项 | 含义 |
 |---|---|
 | `input.main.*` | `main.main` 存在、大小、SHA-256 与 manifest 一致 |
-| `main.identity.pub_ver` / `runtime_id` / `trailer_id` / `tail_banner` | MAIN 内四处版本标记都写的是 `04.06.p0` |
+| `main.identity.pub_ver` / `runtime_id` / `trailer_id` / `tail_banner` | MAIN 内四处版本标记：公共版本指令编码 `04.06`，运行时身份、尾部身份与尾部横幅写 `04.06.p0` |
 | `main.identity.crc16_hood` | 重封器管辖的 CRC16 邻域守恒（未被其他改动污染） |
 | `main.identity.build_id` | Build ID 字段、公式重算值、manifest 三者一致（`0xBD0FEC37`） |
 | `input.stock.*` | `Z_8_0311.bin` 存在、大小、SHA-256、官方身份、包结构全部通过 |
@@ -192,6 +199,8 @@ wrote out/verification.json — result: PASS
 
 对直接下载的 `Z_8_AIO_0406p0.bin` 也可以用同一命令验证：把它当作
 `--package` 参数传入即可（仍需 `main.main` 与 `Z_8_0311.bin` 在场）。
+verify 的报告默认写在被验证包所在目录（`--output-dir` 可改）；验证
+存储卡上的文件时会在该目录生成 `verification.json`，验证完可删除。
 
 ## 六、后续刷写说明
 
@@ -254,11 +263,17 @@ FENESTRA 与自定义快门音的功能代码需要更多空间）。本项目�
 如果出问题：
 
 1. 升级中出错或升级后相机异常，先停止，不要反复尝试不明的升级操作。
-2. 回退手段：把官方 `Z_8_0311.bin` 按同样的拷卡流程刷回（文件名保持
-   `Z_8_0311.bin` 不用改），相机降级回原厂固件。
-3. 仍无法恢复时，联系 Nikon 售后前先说明刷过第三方固件的情况，如实
-   描述，避免误判。
-4. 已知限制（来自真机验证记录）：A/B 银行切换可能丢失被摄体侦测的
+2. 回退预案（按优先级，来自 `docs/plan-device-stages.md` 第 0 步）：
+   - 优先：同版本、原厂长度的 fenestra 包 `Z_8_0406.bin`（版本号同为
+     04.06、包长与原厂一致，走正常升级流程最稳）。它由 fenestra-z8 的
+     from-stock 构建器产出，需要另行构建或获取，本 Release 不提供。
+   - 其次：官方 `Z_8_0311.bin`（文件名保持 `Z_8_0311.bin` 不用改）按
+     同样的拷卡流程刷回，相机降级回原厂 C 3.11。
+3. 这两条回退路径本项目都没有在真机上测试过。`plan-device-stages.md`
+   同时提醒：相机起不来时可能无法进入正常升级流程，那时只能联系
+   Nikon 售后。回退操作同样要满电并先备份。
+4. 联系 Nikon 售后前，如实说明刷过第三方固件的情况，避免误判。
+5. 已知限制（来自真机验证记录）：A/B 银行切换可能丢失被摄体侦测的
    勾选状态；"重设全部设置"未测试；Live 视频录制期间自定义快门音
    不发声。颗粒（grain）功能不在验证范围内，需要的 `ZF_GRAIN.BIN`
    须自行从 Zf 固件提取。
