@@ -9,7 +9,8 @@
 输入和产物都经过哈希与结构校验，逐字节复现开发者冻结的版本。
 
 阅读本文前，请先了解风险：这是第三方修改固件，不是 Nikon 官方产品。
-刷写有风险，可能影响相机正常工作。详见第五节和仓库首页的免责声明。
+刷写有风险，可能影响相机正常工作。详见第五节和[仓库首页](../README.md)的
+免责声明。
 
 ## 一、发布文件说明
 
@@ -33,8 +34,8 @@
 骨架和四个不修改的模块，并校验它确实是官方原版。所以这个文件必须
 从 Nikon 官方渠道取得，哈希必须与下表一致。
 
-所有关键文件的哈希（也可在套件内的 `release-manifest.json` 与
-`SHA256SUMS.txt` 中查到）：
+所有关键文件的哈希（也可在套件内的 [release-manifest.json](../release-manifest.json)
+与 `SHA256SUMS.txt` 中查到）：
 
 | 文件 | 大小（字节） | SHA-256 |
 |---|---:|---|
@@ -193,8 +194,8 @@ wrote out/verification.json — result: PASS
 
 ## 六、后续刷写说明
 
-以下步骤来自本项目的真机验证记录（`docs/plan-device-stages.md`、
-`docs/manual-verification.md`）。请先通读再操作。
+以下步骤来自本项目的真机验证记录（[plan-device-stages.md](plan-device-stages.md)、
+[manual-verification.md](manual-verification.md)）。请先通读再操作。
 
 刷写前确认：
 

@@ -7,6 +7,7 @@
 
 import hashlib
 import json
+import re
 import struct
 import subprocess
 import sys
@@ -613,3 +614,39 @@ def test_resolve_input_prefers_explicit_then_inputs_then_root(tmp_path):
     at_inputs.unlink()
     at_root.write_bytes(b"x")
     assert release.resolve_input("main", None, candidates) == at_root
+
+
+# ---------- Task 7: 文档链接一致性 ----------
+
+
+_DOC_FILES = [
+    REPO_ROOT / "README.md",
+    REPO_ROOT / "docs" / "release-user-guide.md",
+    REPO_ROOT / "docs" / "release-assets.md",
+]
+_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+
+
+def _relative_links(text: str):
+    for target in _LINK_RE.findall(text):
+        if target.startswith(("http://", "https://", "#", "mailto:")):
+            continue
+        path = target.split("#", 1)[0]
+        if path:
+            yield path
+
+
+def test_doc_files_exist_and_nonempty():
+    for doc in _DOC_FILES:
+        assert doc.is_file(), f"missing doc: {doc}"
+        assert doc.stat().st_size > 0, f"empty doc: {doc}"
+
+
+@pytest.mark.parametrize("doc", _DOC_FILES, ids=lambda p: p.name)
+def test_doc_relative_links_resolve(doc):
+    text = doc.read_text(encoding="utf-8")
+    links = list(_relative_links(text))
+    assert links, f"{doc.name} should link to project docs"
+    for target in links:
+        resolved = (doc.parent / target).resolve()
+        assert resolved.exists(), f"{doc.name}: broken link {target}"
