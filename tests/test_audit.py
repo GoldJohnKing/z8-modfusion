@@ -134,3 +134,6 @@ def test_real_conflict_report(tmp_path):
     # 关键事实在报告里
     assert "0x4032e130" in text
     assert "free window" in text.lower() or "空闲窗口" in text
+    # DS 审计一节：掩码字是 DS 条目的银行存储，报告里不叫「间隙」
+    assert "掩码单元" in text and "掩码字" in text
+    assert "间隙" not in text

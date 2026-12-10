@@ -194,7 +194,7 @@ NFP 在架构里是可替换层模块。v0.5.1 里程碑的实现是「等价审
 | 设定菜单快门音类型行 | card-wav 扩项 vs fenestra 设定菜单行 | R5 合成 | 两方文档 |
 | 字符串 id 空间 | spaf message3137 族 vs fenestra r17 字符串分配 | **已确证冲突**：NFP v0.5.1 自身源码就把第一个新增字符串 id 定为 3137，底座内嵌 NFP 后 3137 已被占用，spaf 标题查询必撞（r31 整合实机翻车同款）。处置：我们的合成器对 spaf 数据做二进制改写，把标题 id 迁到审计确认空闲的 id（r31 先例 0xC41→0xCB3），改写属数据变换，不动上游仓库 | spaf 数据文件 + r31 验证文档 |
 | DS 0xA03D49D08/0C | spaf 掩码载体 | 与各方 DS 字段求交，预期零交 | spaf 合并文档 |
-| 持久化存储 | fenestra 卡文件 FENESTRA/*.CFG、card-wav M2SND0/1.CFG、spaf DS 间隙 | 三种载体互不相交，验证共存 | 各方文档 |
+| 持久化存储 | fenestra 卡文件 FENESTRA/*.CFG、card-wav M2SND0/1.CFG、spaf 掩码字（DS 组 0x0A 条目 0 的银行 1 存储） | 三种载体互不相交，验证共存 | 各方文档 |
 
 ## 8 验证策略
 

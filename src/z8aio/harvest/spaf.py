@@ -31,7 +31,10 @@ ARENA_VA = 0x401E4000
 
 IDENTITY_TAGS = ("public_version", "identity_runtime", "identity_trailer")
 
-# 掩码载体 DS 间隙（docs/03-merge-with-NFP.md 的 mask carrier gaps）
+# spaf 掩码字（photo/video）。上游文档称它们在 mask carrier gaps 里；实测它们位于 DS
+# 组 0x0A 条目 0 的银行 1 存储 [0xA03D49D04,0xA03D49D24)（该条目 32 字节、6 个银行，
+# 逐条目默认重填以银行 0 为参数），不是条目之间的空隙。标识符 DS_GAPS/ds_gaps 沿用
+# 上游叫法，仅指这两个地址。
 DS_GAPS = [0xA03D49D08, 0xA03D49D0C]
 
 

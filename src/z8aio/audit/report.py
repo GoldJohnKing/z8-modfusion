@@ -170,7 +170,7 @@ def write_conflict_report(doc_path: Path = CONFLICT_DOC) -> Path:
         "",
         "## 五、DS 审计",
         "",
-        f"spaf 掩码单元 {list(map(hex, ds_mask_unit(spaf_layer.ds_gaps, stock)))}（载体间隙 "
+        f"spaf 掩码单元 {list(map(hex, ds_mask_unit(spaf_layer.ds_gaps, stock)))}（掩码字 "
         f"{list(map(hex, spaf_layer.ds_gaps))} 所在的 stock 单元）及其两侧 0x20 字节内，"
         f"他层写入数据里的 RAM 指针：{'零冲突' if not ds_conf else ''}",
     ]

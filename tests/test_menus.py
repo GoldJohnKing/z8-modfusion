@@ -298,11 +298,14 @@ def test_nav_fenestra_special_target(composed):
 def test_menu_page_serves_spaf_row(composed):
     """menu_page(2, 17)：fenestra 处理器忠实表派发（访问器算术验证）。
 
-    页表 entry[2] 是运行时装载的 RAM 值；测试以合成条目指向 custom96
-    行表（0x43A99DD8，96 行 × 44 字节——注意：本用例验证的是访问器
-    「table[w0] + 行号×96」的派发算术在 fenestra 处理器下的忠实性，
-    不是 custom96 表的实际数据消费；后者由 44 字节行的消费方编码，
-    行为级归人工核验 B2/B3）。断言返回 = 表基 + 行号×96，栈平衡。
+    页表 entry[2] 是运行时装载的 RAM 值：真机由初始化代码装成
+    0xA028F4CC0（PAGE_ROOT，96 字节页槽记录表；w1 是页 id，不是行号，
+    menu_page(2,17) 在真机返回页槽 17 的记录）。本测试以合成条目指向
+    custom96 行表（0x43A99DD8，96 行 × 44 字节），只验证访问器
+    「table[w0] + w1低16位×96」的派发算术在 fenestra 处理器下的忠实性，
+    不是 custom96 表的实际数据消费；行表在真机走「页槽记录 +0x50 →
+    菜单描述符 +0x10 → 行表」按 44 字节编址（原厂消费方代码 0x40508CF4 起），
+    行为级归人工核验 B2/B3。断言返回 = 表基 + 17×96，栈平衡。
     """
     import unicorn
     from unicorn import arm64_const

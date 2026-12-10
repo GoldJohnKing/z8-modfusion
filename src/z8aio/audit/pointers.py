@@ -194,7 +194,7 @@ _DS_UNIT_DEFAULT = 0x20  # 拿不到原厂镜像时的单元长度（实测即 0
 def ds_mask_unit(spaf_gaps: list[int], stock: bytes | None = None) -> tuple[int, int]:
     """spaf 掩码字所在的 stock 单元 [lo, hi)。
 
-    掩码基址是最小间隙字减 4（spaf docs/01-mechanism.md：引擎+开关字在
+    掩码基址是最小掩码字减 4（spaf docs/01-mechanism.md：引擎+开关字在
     0xA03D49D04，photo/video 掩码在 +4/+8）。单元长度取原厂单元表：8 字节对齐的
     三元组（地址、长度、0），0x44DC3150 起的表对 0xA03D49CE4、D04、D24 各记 0x20。
     """
