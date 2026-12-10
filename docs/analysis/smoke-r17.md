@@ -94,3 +94,35 @@ f4db37c6…）：链上五级在整机语境全部命中——
 的真实执行获得机器侧门禁。升级包容器的机器侧验证由独立解包校验
 （nikon-fw-key-tool）承担；真机对变长包的接受度与功能级（拍照/录像）
 验证按上节方案待用户确认后执行。
+
+## 四、B13 卡文件读证据（自动化，2026-12-10 通过）
+
+用户真机验证期间授权的仿真侧补验：FENESTRA 六文件落卡后的读证据。
+
+**卡部署**（tools-src/exfat-inject/，三路验证）：
+1. 写入：LTRData.DiscUtils.ExFat（纯托管 .NET，免挂载流写入；用已装的
+   Windows SDK 交叉编译 linux-x64 自包含二进制后在 WSL 内运行，零新增
+   安装零提权）向 mkfs.exfat 空白分区镜像写入 `FENESTRA/` 六文件。
+   修正一处库行为差异：目录流项的 DataLength/ValidDataSize 库写为实际
+   用字节数（576），exFAT 规范实现（exfatprogs fsck/Windows/内核）要求
+   目录尺寸为簇链全长（128 KiB）——按规范补齐并重算条目集校验和。
+2. 嵌回 MBR 卡（build/cards/fen-card.raw）。
+3. 验证：fsck.exfat `clean, directories 2, files 6`；z8-qemu
+   inspect_virtual_exfat 目录清单；VirtualExfatFile 逐文件哈希回读
+   六文件与钉死值全等。
+
+**读证据**（LD_PRELOAD pread64 偏移记录器，tools-src/preadlog.c，
+项目自带 clang 编译，无 strace 依赖）：
+- 会话：run_native 头 less 150 s + FENESTRA 卡，208 项检查全过、
+  liveview 正常（161 帧）、干净退出——卡的存在与内容不破坏引导。
+- pread 交集：六文件全部命中（STARTUP-Z8.0 全文 64 B；五个 .wlm 各读
+  头部 1-2 KiB——插件启动期的文件头校验形态）；根目录簇（FENESTRA
+  目录项所在）读取 3 次——exFAT 挂载扫描成立。
+- **插件写回证据**：相机在 FENESTRA/ 内新建 `BOOT-Z8.FLAG`（64 B，
+  12 次 pwrite 落在 FAT/目录簇/新文件区）——fenestra 插件在卡上活跃的
+  直接证据。
+- 会话后六文件内容哈希与钉死值仍全等（相机读写未破坏）。
+
+**结论**：B13 的机器侧证据链完整（挂载 → 读文件 → 插件激活写回 →
+内容完好）；.wlm 的功能级读取（胶片模拟/实况照片等生效）为菜单驱动的
+懒加载，与人工核验/真机验证合并覆盖。
