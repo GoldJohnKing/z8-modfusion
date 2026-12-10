@@ -650,3 +650,100 @@ def test_doc_relative_links_resolve(doc):
     for target in links:
         resolved = (doc.parent / target).resolve()
         assert resolved.exists(), f"{doc.name}: broken link {target}"
+
+
+# ---------- Task 8: 套件组装 ----------
+
+
+def test_kit_builder(tmp_path):
+    kit_dir = tmp_path / "kit"
+    release.build_kit(kit_dir)
+    for rel in [
+        "scripts/release_firmware.py",
+        "src/z8aio/__init__.py",
+        "src/z8aio/identity.py",
+        "src/z8aio/envelope.py",
+        "src/z8aio/release.py",
+        "refs/z8-card-wav/LICENSE",
+        "refs/z8-card-wav/NOTICE.md",
+        "refs/z8-card-wav/resources/input.json",
+        "refs/z8-card-wav/z8cardwav/__init__.py",
+        "refs/z8-card-wav/z8cardwav/builder.py",
+        "refs/z8-card-wav/z8cardwav/envelope.py",
+        "refs/z8-card-wav/z8cardwav/stack.py",
+        "refs/z8-card-wav/z8cardwav/LICENSE",
+        "refs/z8-card-wav/z8cardwav/NOTICE",
+        "refs/z8-card-wav/z8cardwav/source-provenance.json",
+        "release-manifest.json",
+        "docs/release-user-guide.md",
+        "README.txt",
+        "inputs/main.main",
+        "SHA256SUMS.txt",
+    ]:
+        assert (kit_dir / rel).is_file(), f"kit missing {rel}"
+    # 套件内容与仓库逐字节一致（vendor 原样复制）
+    for rel in [
+        "src/z8aio/envelope.py",
+        "refs/z8-card-wav/z8cardwav/stack.py",
+        "release-manifest.json",
+        "docs/release-user-guide.md",
+    ]:
+        assert release.sha256_file(kit_dir / rel) == release.sha256_file(
+            REPO_ROOT / rel
+        ), f"kit file diverged: {rel}"
+    # 冻结 MAIN 原样进入套件
+    assert release.sha256_file(kit_dir / "inputs" / "main.main") == FROZEN_MAIN_SHA
+    # SHA256SUMS 覆盖套件全部文件
+    listed = {
+        line.split("  ", 1)[1].strip()
+        for line in (kit_dir / "SHA256SUMS.txt").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    }
+    actual = {
+        str(p.relative_to(kit_dir))
+        for p in kit_dir.rglob("*")
+        if p.is_file() and p.name != "SHA256SUMS.txt"
+    }
+    assert listed == actual
+    # 套件内 CLI 可运行
+    result = subprocess.run(
+        [sys.executable, str(kit_dir / "scripts" / "release_firmware.py"), "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_kit_builder_refuses_nonempty_dir(tmp_path):
+    kit_dir = tmp_path / "kit"
+    kit_dir.mkdir()
+    (kit_dir / "junk.txt").write_text("x", encoding="utf-8")
+    with pytest.raises(release.ReleaseError, match="not empty"):
+        release.build_kit(kit_dir)
+
+
+def test_kit_builds_package(tmp_path):
+    """套件自包含验证：在套件内跑 build，产物等于冻结参考。"""
+    kit_dir = tmp_path / "kit"
+    release.build_kit(kit_dir)
+    out_dir = tmp_path / "out with space"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(kit_dir / "scripts" / "release_firmware.py"),
+            "build",
+            "--stock",
+            str(STOCK_PATH),
+            "--output-dir",
+            str(out_dir),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=str(kit_dir),
+    )
+    assert result.returncode == 0, result.stderr
+    assert (
+        release.sha256_file(out_dir / "Z_8_AIO_0406p0.bin") == FROZEN_PACKAGE_SHA
+    )

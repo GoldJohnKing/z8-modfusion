@@ -22,6 +22,7 @@ import json
 import os
 import platform
 import re
+import shutil
 import struct
 import sys
 from dataclasses import dataclass
@@ -718,3 +719,123 @@ def cli(argv: list | None = None) -> int:
         manifest=args.manifest,
         output_dir=args.output_dir,
     )
+
+
+KIT_SRC_MODULES = (
+    "__init__.py",
+    "identity.py",
+    "envelope.py",
+    "release.py",
+)
+KIT_CARDWAV_FILES = (
+    "LICENSE",
+    "NOTICE.md",
+    "resources/input.json",
+    "z8cardwav/__init__.py",
+    "z8cardwav/builder.py",
+    "z8cardwav/envelope.py",
+    "z8cardwav/stack.py",
+    "z8cardwav/LICENSE",
+    "z8cardwav/NOTICE",
+    "z8cardwav/source-provenance.json",
+)
+DEFAULT_FROZEN_MAIN = REPO_ROOT / "build" / "aio" / "main.main"
+
+
+def _kit_readme(m: Manifest) -> str:
+    return (
+        "Z8 ModFusion 固件生成套件\n"
+        f"固件版本：{m.version}（Build ID 0x{m.build_id:08X}）\n"
+        "\n"
+        "用法（详见 docs/release-user-guide.md）：\n"
+        "    python scripts/release_firmware.py build\n"
+        "    python scripts/release_firmware.py verify\n"
+        "\n"
+        "需要的输入（放入 inputs 文件夹）：\n"
+        f"    {m.main.filename}    本套件已附带（或从 Release 页面下载）\n"
+        f"    {m.stock.filename}    从 Nikon 官方下载中心自行取得\n"
+        "\n"
+        "输出（out 文件夹）：\n"
+        f"    {m.output.filename}    Nikon Z8 升级包\n"
+        "    verification.json    验证报告\n"
+        "\n"
+        "项目仓库与完整文档：https://github.com/GoldJohnKing/z8-modfusion\n"
+        "本套件包含 GPL-3.0-only 的 z8-card-wav 代码子集（见 refs/z8-card-wav/LICENSE）。\n"
+    )
+
+
+def build_kit(out_dir: Path, *, main_source: Path | None = None) -> Path:
+    """组装用户侧固件生成套件目录（发布维护者用）。
+
+    布局镜像仓库：scripts/ + src/z8aio 子集 + refs/z8-card-wav vendor 子集
+    （GPL-3.0-only，原样复制并保留许可文件）+ release-manifest.json +
+    docs/release-user-guide.md + README.txt +（可选）inputs/main.main，
+    末尾生成覆盖全部文件的 SHA256SUMS.txt。
+    """
+    out_dir = Path(out_dir)
+    if out_dir.exists():
+        if any(out_dir.iterdir()):
+            raise ReleaseError(f"kit output directory not empty: {out_dir}")
+    else:
+        out_dir.mkdir(parents=True)
+    m = load_manifest(REPO_ROOT / "release-manifest.json")
+
+    copies: list[tuple[Path, Path]] = [
+        (
+            REPO_ROOT / "scripts" / "release_firmware.py",
+            out_dir / "scripts" / "release_firmware.py",
+        ),
+        *[
+            (REPO_ROOT / "src" / "z8aio" / name, out_dir / "src" / "z8aio" / name)
+            for name in KIT_SRC_MODULES
+        ],
+        *[
+            (
+                REPO_ROOT / "refs" / "z8-card-wav" / name,
+                out_dir / "refs" / "z8-card-wav" / name,
+            )
+            for name in KIT_CARDWAV_FILES
+        ],
+        (REPO_ROOT / "release-manifest.json", out_dir / "release-manifest.json"),
+        (
+            REPO_ROOT / "docs" / "release-user-guide.md",
+            out_dir / "docs" / "release-user-guide.md",
+        ),
+    ]
+    for src, dst in copies:
+        if not src.is_file():
+            raise ReleaseError(f"kit source file missing: {src}")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+        if sha256_file(dst) != sha256_file(src):
+            raise ReleaseError(f"kit copy diverged from source: {src}")
+    (out_dir / "README.txt").write_text(_kit_readme(m), encoding="utf-8")
+
+    src_main = Path(main_source) if main_source is not None else DEFAULT_FROZEN_MAIN
+    if src_main.is_file():
+        if sha256_file(src_main) != m.main.sha256:
+            raise ReleaseError(
+                f"frozen main hash mismatch: {src_main} != {m.main.sha256}"
+            )
+        dst_main = out_dir / "inputs" / m.main.filename
+        dst_main.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src_main, dst_main)
+        if sha256_file(dst_main) != m.main.sha256:
+            raise ReleaseError(f"kit copy of frozen main diverged: {dst_main}")
+        print(f"kit: included frozen main {m.main.filename} ({m.main.size} bytes)")
+    elif main_source is not None:
+        raise ReleaseError(f"main source not found: {main_source}")
+    else:
+        print(
+            f"note: frozen main not found at {src_main}; add"
+            f" inputs/{m.main.filename} before publishing the kit"
+        )
+
+    files = sorted(
+        (p for p in out_dir.rglob("*") if p.is_file() and p.name != "SHA256SUMS.txt"),
+        key=lambda p: p.relative_to(out_dir).as_posix(),
+    )
+    lines = [f"{sha256_file(p)}  {p.relative_to(out_dir).as_posix()}" for p in files]
+    (out_dir / "SHA256SUMS.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"kit: wrote {out_dir} ({len(files)} files + SHA256SUMS.txt)")
+    return out_dir
