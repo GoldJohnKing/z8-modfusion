@@ -126,3 +126,28 @@ f4db37c6…）：链上五级在整机语境全部命中——
 **结论**：B13 的机器侧证据链完整（挂载 → 读文件 → 插件激活写回 →
 内容完好）；.wlm 的功能级读取（胶片模拟/实况照片等生效）为菜单驱动的
 懒加载，与人工核验/真机验证合并覆盖。
+
+## 五、B14 拍照（HE★，自动化，2026-12-10 通过）
+
+工具自带固定接触序列（native-he-capture-contacts.json，上游文档的
+「reproduce original EX capture」合格复现参数）+ 新虚拟卡，run_native
+头 less 运行至虚拟 66 s：
+
+- 会话：280 项检查全过、干净退出、接触 100 条全投递。
+- 捕获完成：HE 引擎 jobs=1、acks=1、stop_acks=1（capture_ready /
+  capture_retired 置位）。
+- 卡上落盘：相机自建完整目录（NIKON001.DSC、DCIM/100NCZ_8/、
+  NIKON/Z_8/、CUSTOM_SOUND/——card-wav 功能目录）+
+  `DCIM/100NCZ_8/DSC_0001.NEF`（29,337,088 B，抽取回读
+  SHA-256 `30fee271…` 与卡上值全等）。
+- NEF 审计（上游 audit_he_nef + 自编译 decode_he）：压缩标记 14
+  （HE★ 原生）、8280×5520、RAW 带全量解码 45,705,600 样本（恰为
+  全幅）、三个内嵌 JPEG（160×120 / 640×424 / 8256×5504）全部解码。
+- 像素级比对（上游 audit_he_pixels 对合成传感器输入）：
+  45,705,600 样本全比、最大误差 30/16383、平均绝对误差 1.34、
+  producer 零失配、receiver 带全等——功能 HE 算术的合格容差
+  （上游文档口径，非物理画质鉴定）。
+
+注：lossless14 审计路径（audit_nef.py）不适用于 HE 产物；其钉死
+stock 哈希的断言按补丁 MAIN 钉版语义放开一行（副本运行，上游文件
+未改动，diff 入档于本次提交说明）。
