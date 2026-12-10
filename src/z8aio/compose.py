@@ -100,6 +100,8 @@ class ComposeResult:
     build_id: int
     applied: dict[str, list[Write]] = field(default_factory=dict)
     skipped: dict[str, list[Write]] = field(default_factory=dict)
+    # 幂等写入（判定时当前镜像已是同值）：字节不变，单列一类，不计入 applied
+    idempotent: dict[str, list[Write]] = field(default_factory=dict)
 
 
 def decode_copy_end(img: bytes | bytearray) -> int:
@@ -321,6 +323,7 @@ def compose(
     image = bytearray(base)
     applied: dict[str, list[Write]] = {}
     skipped: dict[str, list[Write]] = {}
+    idempotent: dict[str, list[Write]] = {}
     # 菜单双钩剔除入 skipped 登记（终审：report.json 曾漏记这两条）
     for h in dropped_menu_hooks:
         _register(skipped, "spaf", h)
@@ -332,7 +335,10 @@ def compose(
             continue
         image[w.offset : w.offset + len(w.new)] = w.new
         reconciler.note_applied(w)
-        _register(applied, "spaf", w)
+        if verdict == "idempotent":
+            _register(idempotent, "spaf", w)
+        else:
+            _register(applied, "spaf", w)
 
     # ---------- 3) 链（Task 12）----------
     cardwav = harvest_cardwav()
@@ -394,7 +400,10 @@ def compose(
             continue
         image[w.offset : w.offset + len(w.new)] = w.new
         reconciler.note_applied(w)
-        _register(applied, "cardwav", w)
+        if verdict == "idempotent":
+            _register(idempotent, "cardwav", w)
+        else:
+            _register(applied, "cardwav", w)
 
     # ---------- 5) 单元与追加区落位（先链后落位：链已改写层数据）----------
     grown = max(
@@ -520,6 +529,7 @@ def compose(
         build_id=build_id,
         applied=applied,
         skipped=skipped,
+        idempotent=idempotent,
     )
     report = {
         "schema": "z8aio-compose/v1",
@@ -568,6 +578,13 @@ def compose(
                 for w in writes
             ]
             for owner, writes in sorted(skipped.items())
+        },
+        "idempotent": {
+            owner: [
+                {"offset": hex(w.offset), "len": len(w.new), "tag": w.tag}
+                for w in writes
+            ]
+            for owner, writes in sorted(idempotent.items())
         },
     }
     result.report.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n")

@@ -38,7 +38,7 @@ card-wav id 迁移只改 cmp、add、sub（M3 其一）。
 |---|---|---|
 | 合成 MAIN（build/aio/main.main） | 81,856,277 B | `727d82e880c97f449208f1409858944620bbd3f5db9ac520c9807afe6d4f463b` |
 | 合成升级包（build/aio/Z_8_AIO_0406p0.bin） | 99,099,685 B | `c38e412710b43bf71504a84a15c18a8c0b19f99b500ad5c16f8f1296e0d9bca2` |
-| 报告（build/aio/report.json = build/freeze.json） | — | 随产物生成，含全部落地/跳过写入清单 |
+| 报告（build/aio/report.json = build/freeze.json） | — | 随产物生成，含全部落地/幂等/跳过写入清单 |
 
 - Build ID：`0xBD0FEC37`（Task 14 公式终写）。
 - 上一版（提交 50dd1db）：MAIN `f4db37c6…`、包 `aeaca267…`、Build ID `0xB1BB1860`。
@@ -47,15 +47,18 @@ card-wav id 迁移只改 cmp、add、sub（M3 其一）。
 
 ## 构成摘要（对账表驱动）
 
-| owner | 落地写入 | 跳过写入 | 说明 |
-|---|---|---|---|
-| fenestra | 底座（约 1.3 千万字节级差异，以 P0 哈希钉死） | — | reproduce_base 的 P0 固定哈希产物 |
-| spaf | 59 | 41 | 落地 = 34 spans + 23 patches + 2 单元；跳过 = 31 钩（字体 19/UI 10/system_dispatch 1/链位 1）+ 2 菜单钩（Task 13 剔除，含 R4 裁决登记）+ 3 身份补丁 + 3 身份 span + Language35 + 链位 span |
-| z8aio/chain | 2 | — | 链首 0x4032E130 一个字 + 解栈跳板 32 字节（Task 12） |
-| z8aio/nraw | 2 | — | N-RAW 等价点接管钩 + 十条指令跳板（终审 R7 修正） |
-| z8aio/liveguard | 2 | — | Live 录音保护：m2_api 钩一个字 + 跳板 36 字节（H2） |
-| cardwav | 33 | 6 | in_main 31（含 BSS 字段、幂等链首）+ 追加 2；跳过 = 6 条身份字节差 |
-| z8aio/identity | 5 | — | 版本三处 + Build ID + 尾部横幅（Task 14 + 终审 C2） |
+| owner | 落地写入 | 幂等写入 | 跳过写入 | 说明 |
+|---|---|---|---|---|
+| fenestra | 底座（约 1.3 千万字节级差异，以 P0 哈希钉死） | — | — | reproduce_base 的 P0 固定哈希产物 |
+| spaf | 53 | 6 | 41 | 落地 = 32 spans + 19 patches + 2 单元；幂等 = 2 条字节等于原厂的 span（group table pointer lane 2/3）+ 4 条补丁（mask_40FDBC7C 与同偏移 span 重复，toggle_hook、mask_literal_A/B 落在 AF blob 内且 blob 已先写同值）；跳过 = 31 钩（字体 19/UI 10/system_dispatch 1/链位 1）+ 2 菜单钩（Task 13 剔除，含 R4 裁决登记）+ 3 身份补丁 + 3 身份 span + Language35 + 链位 span |
+| z8aio/chain | 2 | — | — | 链首 0x4032E130 一个字 + 解栈跳板 32 字节（Task 12） |
+| z8aio/nraw | 2 | — | — | N-RAW 等价点接管钩 + 十条指令跳板（终审 R7 修正） |
+| z8aio/liveguard | 2 | — | — | Live 录音保护：m2_api 钩一个字 + 跳板 36 字节（H2） |
+| cardwav | 29 | 4 | 6 | 落地 = in_main 27（含 BSS 字段）+ 追加 2；幂等 = 链首字 1 条（z8aio/chain 已先写同值）+ 身份字节 3 条（fenestra 已写同值）；跳过 = 6 条身份字节差 |
+| z8aio/identity | 5 | — | — | 版本三处 + Build ID + 尾部横幅（Task 14 + 终审 C2） |
+
+幂等写入指判定时当前镜像已是同值的写入，字节不变。2026-12-10 起它们从「落地写入」里单列，
+`report.json` 按此再生成了一次，固件字节与 Build ID 不变。
 
 ## 机器侧验证状态（终审修订后的诚实口径）
 

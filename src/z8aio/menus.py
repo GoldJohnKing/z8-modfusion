@@ -4,20 +4,23 @@
 
 - 0x403DB694（fx_z8_menu_page，stock 叶子函数入口，前一条指令即上一函数
   的 ret）：fenestra 处理器是吸收型重实现——page 2 的 w1 低 16 位
-  ∈ [0x7000,0x7400) 特殊 id 族 + 其余输入的忠实表派发（页表 0xA032B50C8、
+  ∈ [0x7000,0x9500) 特殊 id 族（上界 = FX_NATIVE_EXTENSION_PAGE_LIMIT）
+  + 其余输入的忠实表派发（页表 0xA032B50C8、
   空检查、w0>6 → 0）。spaf v36-lite 处理器（core+0x0）是 v35（内含
   Fenestra 菜单）去 Fenestra 化后的 stock 等价重实现：同表派发、同空
   检查、w0>6 → 0，无任何 spaf 专属行为。spaf 处理器行为被 fenestra
   处理器严格包含。
 - 0x403AF53C（fx_z8_menu_navigate，stock 函数入口，序言 4 指令）：
-  fenestra 处理器只对 w0 ∈ [0x7000,0x7400) 走特殊路径（br 0x403AD6A4），
+  fenestra 处理器只对 w0 ∈ [0x7000,0x9500) 走特殊路径（br 0x403AD6A4），
   其余经 0x401D6020 的序言重放 veneer 跳回 stock 本体 0x403AF54C；
   spaf 处理器（core+0xC8 → core 尾部）是同构的序言重放 veneer，同样
   跳 0x403AF54C。两条回退路径的序言重放逐字相等、落点相同。
 - spaf 勾选页不依赖两位点上的任何 spaf 专属代码：行数据经 custom96
   行表 span（0x43A99DD8）直落、行选择经事件指针表（0x43A9AE58）→
-  stock 事件记录（{key, handler, tag}）→ stock 处理器形态
-  ``mov w0,#tag; b 0x403AF53C`` → stock 本体 → custom state 指针
+  stock 事件记录（{key, handler}）→ 行事件处理器 0x403B1BB0 以
+  ``mov w0,#0x68D; b 0x403AF53C`` 尾调用（0x68D 是进入焦点行子项的
+  通用命令，不是状态号）→ stock 本体经 0x403DBCA8 从运行期页链表
+  解析目标状态（spaf 勾选页为 0x1AB）→ custom state 记录
   （0x44D69D08/D30/F48/F70，spaf 已改指向勾选页数据）。全部菜单资产
   区间 fenestra 零写入。
 - 处置：两位点跳过 spaf 钩、保 fenestra 钩（底座零改动）。对账表
@@ -54,7 +57,7 @@ NAV_STOCK_CONT = 0x403AF54C  # stock navigate 本体首指令（序言后第一�
 NAV_SPECIAL_TARGET = 0x403AD6A4  # fenestra 特殊导航目标（stock 函数）
 PAGE_TABLE = 0xA032B50C8
 PAGE_BOUND = 6
-SPECIAL_LO, SPECIAL_HI = 0x7000, 0x7400
+SPECIAL_LO, SPECIAL_HI = 0x7000, 0x9500  # sub #7,lsl#12 + lsr #8 + cmp #0x24；上界 = FX_NATIVE_EXTENSION_PAGE_LIMIT
 STOCK_BODY_WINDOW = 0x2000  # 已验证的 stock 本体纯净窗口
 
 # spaf 侧结构（层内偏移）
@@ -247,6 +250,9 @@ def derive_menu_dispositions(
     ins = _disasm_one(base_main, body + 0x20)
     if ins is None or ins.mnemonic != "sub" or ins.op_str != "w8, w19, #7, lsl #12":
         raise RuntimeError("menu_page special range base (sub w8,w19,#0x7000) missing")
+    ins = _disasm_one(base_main, body + 0x28)
+    if ins is None or ins.mnemonic != "lsr" or ins.op_str != "w9, w8, #8":
+        raise RuntimeError("menu_page special range shift (lsr w9,w8,#8) missing")
     ins = _disasm_one(base_main, body + 0x2C)
     if ins is None or ins.mnemonic != "cmp" or ins.op_str != "w9, #0x24":
         raise RuntimeError("menu_page special range width (cmp #0x24) missing")
@@ -322,10 +328,13 @@ def derive_menu_dispositions(
         )
     ev_nav["fenestra_handler"] = fen_handler
 
-    # 特殊区间：sub w8,w0,#0x7000；lsr #8；cmp #0x24（→ [0x7000,0x7400)）
+    # 特殊区间：sub w8,w0,#0x7000；lsr #8；cmp #0x24（→ [0x7000,0x9500)）
     ins = _disasm_one(base_main, fen_handler)
     if ins is None or ins.mnemonic != "sub" or ins.op_str != "w8, w0, #7, lsl #12":
         raise RuntimeError("menu_navigate special range base missing")
+    ins = _disasm_one(base_main, fen_handler + 0x8)
+    if ins is None or ins.mnemonic != "lsr" or ins.op_str != "w8, w8, #8":
+        raise RuntimeError("menu_navigate special range shift (lsr w8,w8,#8) missing")
     ins = _disasm_one(base_main, fen_handler + 0xC)
     if ins is None or ins.mnemonic != "cmp" or ins.op_str != "w8, #0x24":
         raise RuntimeError("menu_navigate special range width missing")

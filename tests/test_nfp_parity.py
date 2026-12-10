@@ -64,7 +64,8 @@ def test_nfp_parity_against_base(nfp_layer, base_main, stock_main, tmp_path):
     assert report.covered_count == 1312
     assert len(report.nfp_noop) == 11
     assert report.uncovered == []
-    # 终审补：覆盖内的字节分歧如实计数（fenestra 内嵌 NFP 非 v0.5.1）
+    # 覆盖内的字节分歧如实计数；底座内嵌的是 v0.5.1 的重定位包（README assets/nfp_v050）
     assert report.diverging_count == 275
-    assert "不是 v0.5.1" in text
+    assert "重定位" in text
+    assert "不是 v0.5.1" not in text
     assert "位覆盖≠字节等价" in text

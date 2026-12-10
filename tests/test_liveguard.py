@@ -310,3 +310,130 @@ def test_liveguard_hit_path_leaves_args_and_state(composed, shape):
     struct.pack_into("<Q", state, 0x48, 0xA0F00000)
     struct.pack_into("<I", state, 0x5C8, 288000)
     assert hit["state"] == bytes(state)
+
+
+# ---------------------------------------------------------------------------
+# R5（第三方裁决 2026-12-10）：「开机后首次快门请求触发导入」路径。
+# 现有测试都预置 selected=1，没有覆盖 m2_api 在补丁点之前先调用导入函数
+# 0x44F6D110 的那条路径（回调为原厂值且 selected 为 0 时）。修复报告
+# 「wanted 成立时 card-wav 状态不动、状态结构与入口时相同」对这条路径
+# 不成立：导入在补丁点之前就写入了 selected/pcm/pcm_bytes。
+# ---------------------------------------------------------------------------
+
+IMPORT_VA = 0x44F6D110  # card-wav 导入函数（m2_restore_for_audio）
+PCM_VA = 0xA0F00000
+PCM_BYTES = 288000
+
+
+def _import_stub() -> bytes:
+    """导入函数的桩：模拟绑定函数 0x44F6CA48 末尾（0x44F6CAB4..CAC8）的写入。
+
+    写 selected(+0x5C4)=1、pcm_bytes(+0x5C8)、pcm(+0x48)、route(+4)=0 后返回。
+    只用 x8/x9/x10（调用者保存），字面量池跟在指令后面。"""
+    words = [
+        0x58000148,  # ldr x8, [pc+40]   -> STATE_VA
+        0x5800016A,  # ldr x10, [pc+44]  -> PCM_VA
+        0x52800029,  # mov w9, #1
+        0xB905C509,  # str w9, [x8, #0x5C4]   selected = 1
+        0x528CA009,  # movz w9, #0x6500
+        0x72A00089,  # movk w9, #4, lsl #16   w9 = 288000
+        0xB905C909,  # str w9, [x8, #0x5C8]   pcm_bytes = 288000
+        0xF900250A,  # str x10, [x8, #0x48]   pcm = PCM_VA
+        0xB900051F,  # str wzr, [x8, #4]      route = 0
+        0xD65F03C0,  # ret
+    ]
+    blob = struct.pack("<10I", *words) + struct.pack("<QQ", STATE_VA, PCM_VA)
+    assert len(blob) == 56
+    return blob
+
+
+def _run_first_request(main, *, patch=True, stub_wanted, import_succeeds=True):
+    """m2_api 的「开机后首次快门请求」：状态结构从全零开始（selected 为 0）。
+
+    导入函数 0x44F6D110 用桩代替（导入会读卡，unicorn 里跑不了真实路径）。
+    import_succeeds=False 时桩只做 ret，模拟卡上没有 M2SND 配置。"""
+    import unicorn
+    from unicorn import arm64_const as R
+
+    uc = unicorn.Uc(unicorn.UC_ARCH_ARM64, unicorn.UC_MODE_ARM)
+    uc.mem_map(0x40000000, 0x10000000)
+    uc.mem_map(0xA03BD0000, 0x1000)
+    uc.mem_map(STATE_VA, 0x1000)
+    uc.mem_map(0xA0FF0000, 0x10000)
+    uc.mem_map(0x50000000, 0x1000)
+    uc.mem_write(VA_BASE, main)
+    if not patch:
+        uc.mem_write(PATCH_VA, struct.pack("<I", PATCH_ORIG))
+    if import_succeeds:
+        uc.mem_write(IMPORT_VA, _import_stub())
+    else:
+        uc.mem_write(IMPORT_VA, struct.pack("<I", 0xD65F03C0))
+    uc.mem_write(FEN_RUNTIME_VA, struct.pack("<II", 0xD2800000 | (0x800 << 5), 0xD65F03C0))
+    uc.mem_write(FEN_WANTED_VA, struct.pack("<II", 0x52800000 | (stub_wanted << 5), 0xD65F03C0))
+    args_va = 0xA0FF0000
+    uc.mem_write(args_va, struct.pack("<16Q", *ARGS))
+    sp0 = 0xA0FFFF00
+    uc.reg_write(R.UC_ARM64_REG_SP, sp0)
+    uc.reg_write(R.UC_ARM64_REG_LR, 0x50000000)
+    uc.reg_write(R.UC_ARM64_REG_X0, args_va)
+    for reg in range(23, 29):
+        uc.reg_write(getattr(R, f"UC_ARM64_REG_X{reg}"), 0x1111_0000 + reg)
+    uc.emu_start(CARDWAV_API_VA, 0x50000000, count=6000)
+    return {
+        "pc": uc.reg_read(R.UC_ARM64_REG_PC),
+        "sp": uc.reg_read(R.UC_ARM64_REG_SP),
+        "w0": uc.reg_read(R.UC_ARM64_REG_X0) & 0xFFFFFFFF,
+        "args": struct.unpack("<16Q", uc.mem_read(args_va, 128)),
+        "selected": struct.unpack("<I", uc.mem_read(STATE_VA + 0x5C4, 4))[0],
+        "pcm": struct.unpack("<Q", uc.mem_read(STATE_VA + 0x48, 8))[0],
+        "pcm_bytes": struct.unpack("<I", uc.mem_read(STATE_VA + 0x5C8, 4))[0],
+        "active": struct.unpack("<I", uc.mem_read(STATE_VA + 8, 4))[0],
+        "route": struct.unpack("<I", uc.mem_read(STATE_VA + 4, 4))[0],
+        "x23_28": [uc.reg_read(getattr(R, f"UC_ARM64_REG_X{reg}")) for reg in range(23, 29)],
+    }
+
+
+@pytest.mark.slow
+def test_liveguard_first_request_import_path(composed):
+    """首次请求（selected=0）先触发导入再落入补丁点：三种情形。
+
+    - 未打补丁：导入写入生效后照常替换回调（真实首次请求行为）。
+    - 打补丁且 wanted 不成立：与未打补丁逐项相同（回放路径不可见）。
+    - 打补丁且 wanted 成立：请求原样放行（args 不动、不替换），但导入在
+      补丁点之前写入的 selected/pcm/pcm_bytes 保留——「状态结构与入口时
+      相同」对这条路径不成立，导入结果已持久化，下一次请求按已选中处理。
+    """
+    main = composed["main"]
+    base = _run_first_request(main, patch=False, stub_wanted=0)
+    _ok_common(base)
+    _assert_substituted(base)
+    assert base["selected"] == 1  # 导入写入经替换路径保留
+
+    miss = _run_first_request(main, patch=True, stub_wanted=0)
+    _ok_common(miss)
+    assert miss["args"] == base["args"]
+    assert (miss["selected"], miss["pcm"], miss["pcm_bytes"], miss["active"], miss["route"]) == (
+        base["selected"], base["pcm"], base["pcm_bytes"], base["active"], base["route"]
+    ), "回放路径与未打补丁在导入路径上也应不可区分"
+
+    hit = _run_first_request(main, patch=True, stub_wanted=1)
+    _ok_common(hit)
+    assert hit["args"] == ARGS, "args were modified"
+    assert hit["active"] == 0 and hit["route"] == 0
+    # 关键断言：导入的写入发生在补丁点之前，放行时仍然保留
+    assert hit["selected"] == 1, "import persisted before the patch point"
+    assert hit["pcm"] == PCM_VA and hit["pcm_bytes"] == PCM_BYTES
+
+
+@pytest.mark.slow
+def test_liveguard_first_request_import_empty(composed):
+    """导入无结果（卡上没有 M2SND 配置）：m2_api 在补丁点之前提前返回。
+
+    wanted 的桩取 0：如果请求其实到了补丁点，不成立路径会替换回调，args 就会变。
+    args 原样才能证明请求没有走到补丁点。
+    """
+    main = composed["main"]
+    res = _run_first_request(main, patch=True, stub_wanted=0, import_succeeds=False)
+    _ok_common(res)
+    assert res["args"] == ARGS
+    assert res["selected"] == 0 and res["active"] == 0 and res["route"] == 0

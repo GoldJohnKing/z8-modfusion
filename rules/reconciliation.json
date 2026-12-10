@@ -202,7 +202,7 @@
         "fenestra"
       ],
       "rule": "R4",
-      "action": "menu_navigate（fx_z8_menu_navigate，stock 函数入口）：跳过 spaf 钩保 fenestra（menus-r17.md 第 8 条）。fenestra 处理器仅 w0∈[0x7000,0x7400) 走特殊路径（br 0x403AD6A4），其余经 0x401D6020 序言重放 veneer 跳回 stock 本体 0x403AF54C；spaf 处理器（core+0xC8→core+0x558）是同构 veneer（同重放、同落点），完全冗余。spaf 行导航（tag 0x1AB 等 custom state 小 id）经 fenestra 回退进入 stock 本体，按 spaf 改向的 custom state 指针进入勾选页。",
+      "action": "menu_navigate（fx_z8_menu_navigate，stock 函数入口）：跳过 spaf 钩保 fenestra（menus-r17.md 第 8 条）。fenestra 处理器仅 w0∈[0x7000,0x9500)（(w0−0x7000)≫8 ≤ 0x24，上界为 FX_NATIVE_EXTENSION_PAGE_LIMIT）走特殊路径（br 0x403AD6A4），其余经 0x401D6020 序言重放 veneer 跳回 stock 本体 0x403AF54C；spaf 处理器（core+0xC8→core+0x558）是同构 veneer（同重放、同落点），完全冗余。spaf 行被选中时，原厂行事件处理器 0x403B1BB0 以 mov w0,#0x68D 尾调用 menu_navigate（进入焦点行子项的通用命令），0x68D 不在特殊区间、经 fenestra 回退进入 stock 本体；目标状态由 stock 本体经 0x403DBCA8 从运行期页链表解析（spaf 勾选页为 0x1AB），按 spaf 改向的 custom state 记录（0x44D69D08/D30/F48/F70）进入勾选页。",
       "expected": {
         "fenestra_hook": "0x17F874A4 -> 0x401CC7CC",
         "spaf_handler": "core+0xC8 -> core tail veneer",

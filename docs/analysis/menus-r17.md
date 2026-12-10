@@ -96,7 +96,7 @@ core-hooks.json 亦标注两钩 kind 均为 function-entry。
 - core+0x0（menu_page）：stock 等价重实现——重放 cmp w0,#6、
   w0>6 → mov x0,xzr; ret（压栈前、栈干净）、w0≤6 经同一页表
   0xA032B50C8 派发并新增空检查（csel）后 ret。与 v35 处理器
-  （0x401D2AFC，含 page 2 + w1∈[0x7000,0x7400) 特殊族）相比，
+  （0x401D2AFC，含 page 2 + w1∈[0x7000,0x9500) 特殊族）相比，
   lite 版把特殊族全部剥除，只剩忠实派发。
 - core+0xC8（menu_navigate）→ core+0x558：序言重放 veneer——
   逐字重放 stock 序言 4 指令后 ldr x16/br x16 跳回 stock 本体
@@ -105,12 +105,15 @@ core-hooks.json 亦标注两钩 kind 均为 function-entry。
 **8.3 fenestra 处理器完全包含上述行为**：
 
 - menu_page（0x401EC564 → 三跳 veneer → 0x401961F0 序言 + 体
-  0x401CCE88）：吸收型重实现。w0==2 且 w1 低 16 位 ∈ [0x7000,0x7400)
+  0x401CCE88）：吸收型重实现。w0==2 且 w1 低 16 位 ∈ [0x7000,0x9500)
   走 fenestra 特殊族（0x705C/0x705D、[0x704A,0x705B]、[0x7100,0x7300)
   等分发）；其余输入忠实表派发（同一页表、同一 96 字节行距、csel 空检查
   与 spaf 同款）；w0>6 返回 0。spaf 行（行号 17，远小于 0x7000）由
   忠实派发服务，与 spaf 自己的处理器输出逐位一致。
-- menu_navigate（0x401CC7CC）：仅 w0 ∈ [0x7000,0x7400)（fenestra
+- menu_navigate（0x401CC7CC）：仅 w0 ∈ [0x7000,0x9500)（判定是
+  (w0 减 0x7000) 右移 8 位后不大于 0x24，上界等于
+  FX_NATIVE_EXTENSION_PAGE_LIMIT；2026-12-10 第三方复核更正，原记
+  [0x7000,0x7400) 是解码错误。fenestra
   照片菜单行导航目标）走特殊路径 br 0x403AD6A4（stock 函数，传
   (w0=2, w1=原目标)）；其余经 0x401D6020 的序言重放 veneer——
   重放指令字与 stock 入口 16 字节逐字相等，ldr x16 字面量即
@@ -122,14 +125,18 @@ core-hooks.json 亦标注两钩 kind 均为 function-entry。
 勾选页数据流：custom96 行表 span（0x43A99DD8，实测 **96 行 × 44 字节**
 = 4,224 B；spaf 插入行在第 17 行 = 字节偏移 748 = 0x43A9A0C4，其行首
 字即标题 id 触点）→ 事件指针表（0x43A9AE58，96 项 × 8 字节）→ stock
-事件记录（{key, handler, tag} 条目，tag 即 custom state id，例如
-0x1AB）→ stock 处理器以 `mov w0,#tag; b 0x403AF53C` 尾调用
-menu_navigate（实测 0x403B1BB0 形态）→ stock 本体 → 按 tag 查
+事件记录（{key, handler}；spaf 行指向原厂已有的 0x43AD2AF0）→ 行事件
+处理器 0x403B1BB0 以 `mov w0,#0x68D; b 0x403AF53C` 尾调用
+menu_navigate（0x68D 是「进入焦点行子项」的通用命令，不是状态号。
+原厂另有 `mov w0,#状态号` 直传的形态，但没有一处传 0x1AB。2026-12-10
+第三方复核更正了本句）→ stock 本体经 0x403DBCA8 从运行期页链表
+解析目标状态（spaf 勾选页为 0x1AB）→ 按状态号查
 0x44D69xxx 记录表（0x60 步长：tag +0x00、callbacks +0x28、page +0x50）
 → spaf 已把 photo/video 两对 callbacks/page 指针改指向勾选页数据区
 （0x44D69D08→0x4327A550、0x44D69D30→0x4327A578、0x44D69F48→
 0x4327A948、0x44D69F70→0x4327A970，均在 0x43279498..0x4327AA64
-span 内）。
+span 内）。焦点行的项号 0x33A5 怎样映射到状态 0x1AB 要经运行期填充的
+页链表，静态没有追到，列入人工核验。
 
 行表归属（终审核实）：menu_page 访问器（0x403DB694）的
 `table[w0] + 行号×96` 服务 96 字节行距的表（fenestra 的照片菜单行
@@ -162,7 +169,8 @@ drop_menu_hooks 输出剔钩层；对账表原两条「R2 待深链」改为 R4�
 
 **8.7 残留风险与已知差异**。fenestra 回退路径会把 w1 覆写为 w0
 （0x401CC7D0 的 mov w1,w0），spaf 独立版不覆写。stock menu_navigate
-为单参数函数（事件处理器调用形态 `mov w0,#tag; b 0x403AF53C` 不设
+为单参数函数（事件处理器调用形态 `mov w0,#目标; b 0x403AF53C`，目标可以是
+状态号或 0x68D 一类的通用命令，不设
 w1，且 fenestra r17 底座真机菜单全部经此回退路径工作），w1 覆写无害。
 勾选页完整功能（渲染、勾选、持久化）超出 unicorn 单测能力，列入
 P4 冒烟与人工核验清单（「spaf A a17 行可进勾选页」专项）。

@@ -21,17 +21,25 @@ from ..writeset import Write
 VA_BASE = 0x40160000
 DOC_PATH = Path(__file__).resolve().parents[3] / "docs" / "analysis" / "3137-touchpoints.md"
 
-# id 区间声明（语义级，非值出现）：fenestra r17 文本处理链的指令立即数实测。
-#   0x401FF140：sub w8,w1,#0xc52 + ccmp w8,#0x19 + b.hi → 固定串 [0xC52,0xC6C)
-#                （26 个 id，源码 TEXT 到 TEXT+25；2026-12-10 更正，原记到 0xC6B 不含）
-#   0x401FF204：cmp w24,#0xc52(b.lt 出口) + sub w8,w24,#0xc6c + cmp w8,#0x4a
-#                → 管理页 [0xC6C,0xCB6)
+# id 区间声明（语义级，非值出现）。区间判定的出处是 core 段 fx_z8_menu_text_impl
+# （core-overlay menu.c L946/L950，编译后为 0x401CD49C/0x401CD4DC 的 sub+cmp）：
+# 固定串 [0xC52,0xC6C)（26 个 id，源码 TEXT 到 TEXT+25），管理页 [0xC6C,0xCB6)。
 #   0x401CD414：subs w23,w21,#0xcb6 → 其上是模块页，每页 76 个 id，页号 = 模块槽位
 #                （0x401CD43C 起的 umull 是除以 76；0x401CD474 的 msub 求页内序号）。
 #   0x401CD578：序号 > 0x49(73) 的分支里只有 0x4a(74) 取模块名，序号 75 直接走
-#                空串出口；界面侧也没有表达式会请求序号 75（native_ui.c 的全部
-#                text_base 表达式最大到 +74）。
-# NFP v0.5.1 首个字符串 id 为 0xC41（3137），内嵌层占 [0xC41,0xC52)。
+#                空串出口。界面侧会请求的最大序号是 74（模块名，menu.c 的 Apps
+#                条目）；没有任何表达式请求序号 75（native_ui.c 的 text_base
+#                表达式最大到 +73）。
+# 0x401FF134 起是 v68 字体翻译包装（font-zh/v68_patch_code.c 的 v68_menu_text），
+# 它的两条门与上述区间数值重合但语义不同，不能当作区间判定的出处：
+#   0x401FF140：sub w8,w1,#0xc52 + ccmp w8,#0x19 是 NFP 重叠解析门（源码 L229
+#                的 (id-3154)<=25，命中先查原厂语言表）；
+#   0x401FF204：cmp w24,#0xc52 + sub w8,w24,#0xc6c + cmp w8,#0x4a 是翻译跳过门
+#                （源码 L245 的 id<3154 或 3180<=id<3254 跳过翻译，两条分支都跳
+#                函数出口）。
+# NFP v0.5.1 的字符串 id 申报自 0xC41（3137）起至 3249（0xCB1，
+# z8patch/shared.py 的 STRING_IDS）。本模块把 [0xC41,0xCB6) 整段列为新 id 的
+# 禁入区间（下面的 NFP_ID_CLAIMS 与 FENESTRA_FIXED_ID_CLAIMS 合起来）。
 FENESTRA_FIXED_ID_CLAIMS = [(0xC52, 0xC6C), (0xC6C, 0xCB6)]
 FENESTRA_MODULE_TEXT_BASE = 0xCB6
 FENESTRA_MODULE_TEXT_STRIDE = 76

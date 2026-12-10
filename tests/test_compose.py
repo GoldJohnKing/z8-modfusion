@@ -411,16 +411,46 @@ def test_audit_applied_rejects_unsanctioned_multi_writer_and_uncovered_conflict(
 
 
 @pytest.mark.slow
-def test_compose_calls_reconciliation_audits(tmp_path, monkeypatch):
-    """compose() 自身执行 assert_coverage 与 assert_single_writer（不依赖测试调用）。"""
-    import z8aio.compose as c
+def test_compose_passes_real_write_sets_to_reconciliation(tmp_path, monkeypatch):
+    """compose() 以当次构建的真实写入集执行对账审计。
 
-    calls = []
-    real_cov, real_sw = c.assert_coverage, c.assert_single_writer
-    monkeypatch.setattr(c, "assert_coverage", lambda *a, **k: (calls.append("coverage"), real_cov(*a, **k))[1])
-    monkeypatch.setattr(c, "assert_single_writer", lambda *a, **k: (calls.append("single_writer"), real_sw(*a, **k))[1])
+    只验证 assert_coverage 与 assert_single_writer「被调用」不够：把
+    audit_applied 的入参换成空集也能让那种断言通过。这里拦截
+    audit_applied 本体，核对它收到的 fenestra 写入集、写入集与对账表
+    条目都是真实内容。
+    """
+    import z8aio.compose as c
+    from z8aio import fixtures
+    from z8aio.rules import load_rules
+
+    captured = []
+    real = c.audit_applied
+
+    def spy(main_len, fen_ws, applied, entries, whitelist=None):
+        captured.append(
+            {"main_len": main_len, "fen_ws": fen_ws, "applied": applied, "entries": entries}
+        )
+        return real(main_len, fen_ws, applied, entries, whitelist=whitelist)
+
+    monkeypatch.setattr(c, "audit_applied", spy)
     c.compose(out_dir=tmp_path / "aio")
-    assert sorted(calls) == ["coverage", "single_writer"]
+
+    assert len(captured) == 1, f"audit_applied called {len(captured)} times"
+    got = captured[0]
+    owners = set(got["applied"])
+    assert owners == {
+        "spaf",
+        "cardwav",
+        "z8aio/chain",
+        "z8aio/nraw",
+        "z8aio/liveguard",
+        "z8aio/identity",
+    }, f"unexpected owner set passed to audit: {sorted(owners)}"
+    total = sum(len(v) for v in got["applied"].values())
+    assert total >= 90, f"only {total} writes passed to audit_applied"
+    assert len(got["fen_ws"]) >= 1000, f"only {len(got['fen_ws'])} fenestra writes passed"
+    assert got["entries"] == load_rules(c.REPO_ROOT / "rules" / "reconciliation.json")
+    assert got["main_len"] >= fixtures.MAIN_LEN
 
 
 # ---- L12：启动拷贝终点 ----
@@ -494,3 +524,56 @@ def test_compose_ram_alias_census(composed):
     assert ra["window_bytes"]["spaf"] > 0 and ra["window_bytes"]["fenestra"] > 0
     assert ra["cross_refs"] == []
     assert ra["references"]["cardwav"] == 2  # HOLDER 0xA028CB030 与行表指针 0xA028CB040
+
+
+# ---- R6（第三方裁决 2026-12-10）：幂等写入单列一类 ----
+
+
+@pytest.mark.slow
+def test_applied_contains_no_idempotent_writes(composed):
+    """幂等写入（后像已等于底座字节）不得登记进 applied。"""
+    base = reproduce_base().main.read_bytes()
+    r = composed["result"]
+    for owner in ("spaf", "cardwav"):
+        for w in r.applied.get(owner, []):
+            if w.offset + len(w.new) <= len(base):
+                cur = base[w.offset : w.offset + len(w.new)]
+                assert cur != w.new, (
+                    f"idempotent write registered in applied[{owner}] "
+                    f"at {hex(w.offset)} (tag {w.tag})"
+                )
+
+
+@pytest.mark.slow
+def test_idempotent_bucket_contents(composed):
+    """幂等单列一桶：spaf 6 条 + card-wav 4 条，共 10 条。
+
+    - spaf 0x3B87B0/0x3B87BC：no-op span，字节等于原厂（上游为逐字节复现保留）。
+    - spaf 0xDE1208/0xDE14DC/0xDE14F8：AF blob 内的补丁，blob span 已先写同值。
+    - spaf 0xE7BC7C：与同偏移 span（type-consumer filter）重复的补丁。
+    - cardwav 0x1CE130：链首字，z8aio/chain 已先写同值（b 0x44F6D0F8）。
+    - cardwav 0xEB29FD/0x14EAA91/0x4E04955：身份字节，fenestra 已写同值。
+
+    这些偏移和总数写死：输入都按哈希固定（原厂、底座、card-wav v0.1.1、
+    spaf v36-lite），重新钉版之前不会变；换钉上游时需同步更新本测试。
+    """
+    import json
+
+    r = composed["result"]
+    idem = r.idempotent
+    spaf_offs = sorted(w.offset for w in idem.get("spaf", []))
+    cw_offs = sorted(w.offset for w in idem.get("cardwav", []))
+    assert spaf_offs == [0x3B87B0, 0x3B87BC, 0xDE1208, 0xDE14DC, 0xDE14F8, 0xE7BC7C], [
+        hex(x) for x in spaf_offs
+    ]
+    assert cw_offs == [0x1CE130, 0xEB29FD, 0x14EAA91, 0x4E04955], [hex(x) for x in cw_offs]
+    assert set(idem) == {"spaf", "cardwav"}
+    # 重分类不改登记总数：spaf 100（96 循环 + 2 单元 + 2 剔钩）+ cardwav 39 + 自有 11
+    total = sum(
+        sum(len(v) for v in d.values())
+        for d in (r.applied, r.idempotent, r.skipped)
+    )
+    assert total == 150
+    report = json.loads(r.report.read_text())
+    assert set(report["idempotent"]) == {"spaf", "cardwav"}
+    assert {o: len(v) for o, v in report["idempotent"].items()} == {"spaf": 6, "cardwav": 4}

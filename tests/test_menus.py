@@ -89,9 +89,9 @@ def test_menu_page_fenestra_handler_structure(disposed):
     assert ev["page_bound"] == 6
     assert ev["page_table"] == PAGE_TABLE
     assert ev["has_null_check"] is True
-    # 特殊 id 族：page 2 + w1 低 16 位 ∈ [0x7000, 0x7400)
+    # 特殊 id 族：page 2 + w1 低 16 位 ∈ [0x7000, 0x9500)
     assert ev["special_page"] == 2
-    assert (ev["special_lo"], ev["special_hi"]) == (0x7000, 0x7400)
+    assert (ev["special_lo"], ev["special_hi"]) == (0x7000, 0x9500)
 
 
 def test_menu_page_spaf_handler_subsumed(disposed):
@@ -109,7 +109,7 @@ def test_menu_navigate_fallback_structure(disposed):
     """fenestra menu_navigate：特殊区间走 0x403AD6A4，其余序言重放跳回 stock 本体。"""
     ev = disposed["disp"].evidence["menu_navigate"]
     assert ev["fenestra_handler"] == 0x401CC7CC
-    assert (ev["special_lo"], ev["special_hi"]) == (0x7000, 0x7400)
+    assert (ev["special_lo"], ev["special_hi"]) == (0x7000, 0x9500)
     assert ev["special_target"] == NAV_SPECIAL_TARGET
     assert ev["fallback_veneer"] == 0x401D6020
     assert ev["fallback_literal"] == NAV_STOCK_CONT
@@ -199,8 +199,9 @@ def test_composed_sites_and_assets(pipeline, disposed, composed):
 def test_nav_stock_target_enters_stock_body(composed):
     """spaf 行导航形态（小 id 目标）经 fenestra 回退进入 stock 本体，序言重放等价。
 
-    事件处理器形态：mov w0,#tag; b 0x403AF53C（tag 为 custom state 小 id，
-    例如 0x1AB）。断言到达 0x403AF54C 时刻的栈与寄存器状态与 stock 直接
+    行事件处理器 0x403B1BB0 的形态：mov w0,#0x68D; b 0x403AF53C（0x68D 是
+    进入焦点行子项的通用命令）。这里以同走回退路径的小目标 0x1AB 代表：
+    断言到达 0x403AF54C 时刻的栈与寄存器状态与 stock 直接
     执行序言后的状态一致。
     """
     import unicorn
@@ -255,7 +256,7 @@ def test_nav_stock_target_enters_stock_body(composed):
 
 @pytest.mark.slow
 def test_nav_fenestra_special_target(composed):
-    """fenestra 特殊目标（0x7050 ∈ [0x7000,0x7400)）走特殊路径，不进 stock 本体。"""
+    """fenestra 特殊目标（0x7050 ∈ [0x7000,0x9500)）走特殊路径，不进 stock 本体。"""
     import unicorn
     from unicorn import arm64_const
 
