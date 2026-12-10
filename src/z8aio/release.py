@@ -553,3 +553,73 @@ def run_build(
             result="FAIL",
         )
         return 1
+
+
+def run_verify(
+    *,
+    package: Path,
+    main: Path,
+    stock: Path,
+    manifest: Path,
+    output_dir: Path | None = None,
+) -> int:
+    """verify 子命令主体：重验输入 + 校验既有升级包文件。
+
+    报告默认写在被验证包所在目录（可用 output_dir 覆盖）。
+    """
+    log = CheckLog()
+    try:
+        m = load_manifest(Path(manifest))
+    except ManifestError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    package = Path(package)
+    report_dir = Path(output_dir) if output_dir is not None else package.parent
+    report_dir.mkdir(parents=True, exist_ok=True)
+    print(f"z8aio-release {TOOL_VERSION} — firmware {m.version} (0x{m.build_id:08X})")
+    print(f"[1/4] load manifest: {m.path}")
+    inputs = {
+        "manifest": str(m.path),
+        "main": _observed(main),
+        "stock_package": _observed(stock),
+    }
+    try:
+        print(f"[2/4] verify main: {Path(main)}")
+        main_bytes = verify_main(Path(main), m, log)
+        print(f"[3/4] verify stock package: {Path(stock)}")
+        _stock_raw, stock_pkg = load_stock(Path(stock), m, log)
+        print(f"[4/4] verify package: {package}")
+        if not package.is_file():
+            log.fail("output.exists", f"package not found: {package}")
+            raise ReleaseError("output.exists")
+        log.ok("output.exists", str(package))
+        pkg = package.read_bytes()
+        verify_package_bytes(pkg, main_bytes, stock_pkg, m, log)
+        observed = _observed(package)
+        result = "PASS" if log.passed else "FAIL"
+        write_report(
+            _report_path(report_dir),
+            mode="verify",
+            manifest=m,
+            inputs=inputs,
+            checks=log.checks,
+            output=observed,
+            result=result,
+        )
+        print(f"wrote {_report_path(report_dir)} — result: {result}")
+        if result != "PASS":
+            print("ERROR: verification failed, see verification.json", file=sys.stderr)
+            return 1
+        return 0
+    except ReleaseError as exc:
+        print(f"ERROR: release check failed: {exc}", file=sys.stderr)
+        write_report(
+            _report_path(report_dir),
+            mode="verify",
+            manifest=m,
+            inputs=inputs,
+            checks=log.checks,
+            output=_observed(package) if package.is_file() else None,
+            result="FAIL",
+        )
+        return 1

@@ -361,3 +361,143 @@ def test_run_build_rejects_foreign_version_main(tmp_path, main_bytes):
     assert statuses["input.main.sha256"] == "PASS"
     assert statuses["main.identity.runtime_id"] == "FAIL"
     assert not (out_dir / "Z_8_AIO_0406p0.bin").exists()
+
+
+# ---------- Task 4: verify 命令 + 输出异常 ----------
+
+
+@pytest.fixture()
+def built_out_dir(tmp_path):
+    """一次真实构建的输出目录（供 verify / 复用 / 冲突测试使用）。"""
+    out_dir = tmp_path / "out"
+    rc = release.run_build(
+        main=MAIN_PATH, stock=STOCK_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
+    )
+    assert rc == 0
+    return out_dir
+
+
+def test_run_verify_golden(built_out_dir):
+    pkg_path = built_out_dir / "Z_8_AIO_0406p0.bin"
+    rc = release.run_verify(
+        package=pkg_path, main=MAIN_PATH, stock=STOCK_PATH, manifest=ROOT_MANIFEST
+    )
+    assert rc == 0
+    report = json.loads(
+        (built_out_dir / "verification.json").read_text(encoding="utf-8")
+    )
+    assert report["mode"] == "verify"
+    assert report["result"] == "PASS"
+    assert report["inputs"]["main"]["sha256"] == FROZEN_MAIN_SHA
+    assert report["output"]["sha256"] == FROZEN_PACKAGE_SHA
+    statuses = {c["id"]: c["status"] for c in report["checks"]}
+    assert statuses["container.readback"] == "PASS"
+    assert statuses["container.eg_matches_main"] == "PASS"
+    assert statuses["independent.alternate_decoder"] == "NOT_RUN"
+
+
+def test_run_verify_rejects_corrupted_package(built_out_dir):
+    pkg_path = built_out_dir / "Z_8_AIO_0406p0.bin"
+    data = bytearray(pkg_path.read_bytes())
+    data[500_000] ^= 0xFF
+    pkg_path.write_bytes(bytes(data))
+    rc = release.run_verify(
+        package=pkg_path, main=MAIN_PATH, stock=STOCK_PATH, manifest=ROOT_MANIFEST
+    )
+    assert rc == 1
+    report = json.loads(
+        (built_out_dir / "verification.json").read_text(encoding="utf-8")
+    )
+    assert report["result"] == "FAIL"
+    statuses = {c["id"]: c["status"] for c in report["checks"]}
+    assert statuses["output.sha256"] == "FAIL"
+
+
+def test_readback_catches_structural_corruption(
+    manifest, main_bytes, stock_bytes, golden_build, tmp_path
+):
+    """manifest 哈希被伪造成与损坏包一致时，读回结构校验必须拦截。"""
+    pkg, _ = golden_build
+    corrupt = bytearray(pkg)
+    corrupt[0x20000] ^= 0xFF  # 加密体内 → 解码后结构与 CRC/SHA1 必然不符
+    payload = json.loads(ROOT_MANIFEST.read_text(encoding="utf-8"))
+    payload["output"]["sha256"] = hashlib.sha256(bytes(corrupt)).hexdigest()
+    forged = tmp_path / "forged-manifest.json"
+    forged.write_text(json.dumps(payload), encoding="utf-8")
+    m2 = release.load_manifest(forged)
+    log = release.CheckLog()
+    z8env, _, _ = release._z8cardwav()
+    stock_pkg = z8env.Package(stock_bytes)
+    with pytest.raises(release.ReleaseError):
+        release.verify_package_bytes(bytes(corrupt), main_bytes, stock_pkg, m2, log)
+    statuses = {c.id: c.status for c in log.checks}
+    assert "FAIL" in statuses.values()
+
+
+def test_output_exists_correct_reused(tmp_path):
+    out_dir = tmp_path / "out"
+    rc = release.run_build(
+        main=MAIN_PATH, stock=STOCK_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
+    )
+    assert rc == 0
+    pkg_path = out_dir / "Z_8_AIO_0406p0.bin"
+    before = pkg_path.read_bytes()
+    rc2 = release.run_build(
+        main=MAIN_PATH, stock=STOCK_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
+    )
+    assert rc2 == 0
+    assert pkg_path.read_bytes() == before
+    report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
+    assert report["result"] == "PASS"
+    statuses = {c["id"]: c["status"] for c in report["checks"]}
+    assert statuses["output.reused"] == "PASS"
+
+
+def test_output_exists_wrong_fails_without_force(tmp_path):
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    wrong = out_dir / "Z_8_AIO_0406p0.bin"
+    wrong.write_bytes(b"stale garbage")
+    rc = release.run_build(
+        main=MAIN_PATH, stock=STOCK_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
+    )
+    assert rc == 1
+    assert wrong.read_bytes() == b"stale garbage"  # 不静默覆盖
+    report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
+    statuses = {c["id"]: c["status"] for c in report["checks"]}
+    assert statuses["output.exists"] == "FAIL"
+
+
+def test_output_exists_wrong_force_rebuilds(tmp_path):
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    wrong = out_dir / "Z_8_AIO_0406p0.bin"
+    wrong.write_bytes(b"stale garbage")
+    rc = release.run_build(
+        main=MAIN_PATH,
+        stock=STOCK_PATH,
+        output_dir=out_dir,
+        manifest=ROOT_MANIFEST,
+        force=True,
+    )
+    assert rc == 0
+    assert release.sha256_file(wrong) == FROZEN_PACKAGE_SHA
+
+
+def test_failure_leaves_no_partial_output(tmp_path, monkeypatch):
+    """模拟盘上临时文件校验失败：无最终文件、无 .tmp 残留。"""
+    out_dir = tmp_path / "out"
+    real_sha256_file = release.sha256_file
+
+    def flaky_sha256_file(path):
+        if Path(path).name.startswith(".Z_8_AIO_0406p0.bin.tmp"):
+            return "0" * 64  # 模拟固件写盘后内容损坏（报告写入不受影响）
+        return real_sha256_file(Path(path))
+
+    monkeypatch.setattr(release, "sha256_file", flaky_sha256_file)
+    rc = release.run_build(
+        main=MAIN_PATH, stock=STOCK_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
+    )
+    assert rc == 1
+    assert not (out_dir / "Z_8_AIO_0406p0.bin").exists()
+    assert not any(p.name.endswith(".tmp") for p in out_dir.iterdir())
