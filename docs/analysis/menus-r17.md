@@ -108,8 +108,9 @@ core-hooks.json 亦标注两钩 kind 均为 function-entry。
   0x401CCE88）：吸收型重实现。w0==2 且 w1 低 16 位 ∈ [0x7000,0x9500)
   走 fenestra 特殊族（0x705C/0x705D、[0x704A,0x705B]、[0x7100,0x7300)
   等分发）；其余输入忠实表派发（同一页表、同一 96 字节页槽记录、csel 空检查
-  与 spaf 同款）；w0>6 返回 0。spaf 行（行号 17，远小于 0x7000）由
-  忠实派发服务，与 spaf 自己的处理器输出逐位一致。
+  与 spaf 同款）；w0>6 返回 0。spaf 用到的页 id 都远小于 0x7000，走
+  忠实派发，在这类输入上 fenestra 处理器与 spaf 自己的处理器输出逐位一致。
+  menu_page 服务的是页槽记录，不是菜单行表，行表的链路见 8.4。
 - menu_navigate（0x401CC7CC）：仅 w0 ∈ [0x7000,0x9500)（判定是
   (w0 减 0x7000) 右移 8 位后不大于 0x24，上界等于
   FX_NATIVE_EXTENSION_PAGE_LIMIT；2026-12-10 第三方复核更正，原记
