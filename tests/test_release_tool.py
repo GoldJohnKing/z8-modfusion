@@ -837,10 +837,11 @@ def test_kit_builder(tmp_path):
 
 
 def test_kit_builder_without_main(tmp_path):
-    """默认不附带固件二进制（分发决定未做）：无 inputs/，套件仍可运行。"""
+    """默认不附带固件二进制（分发决定未做）：无 main.main，inputs 目录仍在。"""
     kit_dir = tmp_path / "kit"
     release.build_kit(kit_dir)
-    assert not (kit_dir / "inputs").exists()
+    assert (kit_dir / "inputs" / "README.txt").is_file()
+    assert not (kit_dir / "inputs" / "main.main").exists()
     assert (kit_dir / "release-manifest.json").is_file()
     result = subprocess.run(
         [sys.executable, "-I", "-S", str(kit_dir / "scripts" / "release_firmware.py"), "--help"],

@@ -879,6 +879,15 @@ def build_kit(out_dir: Path, *, main_source: Path | None = None) -> Path:
         if sha256_file(dst) != sha256_file(src):
             raise ReleaseError(f"kit copy diverged from source: {src}")
     (out_dir / "README.txt").write_text(_kit_readme(m), encoding="utf-8")
+    # inputs 目录总是存在（含放置说明），避免用户按指南放置文件时扑空
+    inputs_dir = out_dir / "inputs"
+    inputs_dir.mkdir(parents=True, exist_ok=True)
+    (inputs_dir / "README.txt").write_text(
+        "把以下两个文件放到本目录（文件名保持原样）：\n"
+        f"- {m.main.filename}：从 Release 页面下载（若发布说明注明套件已附带，则跳过）\n"
+        f"- {m.stock.filename}：从 Nikon 官方下载中心自行取得（必须恰好 C 3.11 版本）\n",
+        encoding="utf-8",
+    )
 
     if main_source is not None:
         src_main = Path(main_source)
