@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import os
@@ -623,3 +624,97 @@ def run_verify(
             result="FAIL",
         )
         return 1
+
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def resolve_input(role: str, explicit: str | Path | None, candidates: list) -> Path:
+    """解析输入路径：显式参数优先，其次按候选顺序取第一个存在的文件。
+
+    全部缺失时返回首个候选（作为错误信息中的规范路径）。
+    """
+    if explicit is not None:
+        return Path(explicit)
+    for candidate in candidates:
+        if Path(candidate).is_file():
+            return Path(candidate)
+    return Path(candidates[0])
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="release_firmware.py",
+        description=(
+            "Z8 ModFusion 发布工具：用预编译 MAIN 与原厂 Z_8_0311.bin 生成并"
+            "校验 Nikon Z8 升级包（详见 docs/release-user-guide.md）"
+        ),
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    build_p = sub.add_parser("build", help="生成升级包并校验")
+    build_p.add_argument("--input-dir", type=Path, default=None, help="输入目录（默认 <根>/inputs）")
+    build_p.add_argument("--main", type=Path, default=None, help="预编译 MAIN 路径（默认在 input-dir 与根目录搜索）")
+    build_p.add_argument("--stock", type=Path, default=None, help="原厂 Z_8_0311.bin 路径（默认在 input-dir 与根目录搜索）")
+    build_p.add_argument("--output-dir", type=Path, default=REPO_ROOT / "out", help="输出目录（默认 <根>/out）")
+    build_p.add_argument("--manifest", type=Path, default=REPO_ROOT / "release-manifest.json", help="版本 manifest 路径")
+    build_p.add_argument("--force", action="store_true", help="输出目录已有不匹配文件时强制重建")
+
+    verify_p = sub.add_parser("verify", help="校验既有升级包")
+    verify_p.add_argument("--input-dir", type=Path, default=None, help="输入目录（默认 <根>/inputs）")
+    verify_p.add_argument("--main", type=Path, default=None, help="预编译 MAIN 路径")
+    verify_p.add_argument("--stock", type=Path, default=None, help="原厂 Z_8_0311.bin 路径")
+    verify_p.add_argument("--package", type=Path, default=None, help="待验证升级包路径（默认 <output-dir>/<输出文件名>）")
+    verify_p.add_argument("--output-dir", type=Path, default=None, help="报告输出目录（默认与被验证包同目录）")
+    verify_p.add_argument("--manifest", type=Path, default=REPO_ROOT / "release-manifest.json", help="版本 manifest 路径")
+    return parser
+
+
+def cli(argv: list | None = None) -> int:
+    """命令行入口（scripts/release_firmware.py 与 z8aio 命令共用）。"""
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+
+    try:
+        m = load_manifest(args.manifest)
+    except ManifestError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+
+    input_dir = Path(args.input_dir) if args.input_dir else REPO_ROOT / "inputs"
+    main_path = resolve_input(
+        "main", args.main, [input_dir / m.main.filename, REPO_ROOT / m.main.filename]
+    )
+    stock_path = resolve_input(
+        "stock package",
+        args.stock,
+        [input_dir / m.stock.filename, REPO_ROOT / m.stock.filename],
+    )
+    for role, path in (("main", main_path), ("stock package", stock_path)):
+        if not path.is_file():
+            print(
+                f"note: {role} not found at {path}; put it there or pass"
+                f" --{'main' if role == 'main' else 'stock'}",
+                file=sys.stderr,
+            )
+
+    if args.command == "build":
+        return run_build(
+            main=main_path,
+            stock=stock_path,
+            output_dir=args.output_dir,
+            manifest=args.manifest,
+            force=args.force,
+        )
+    if args.package is not None:
+        package = Path(args.package)
+    else:
+        output_dir = Path(args.output_dir) if args.output_dir else REPO_ROOT / "out"
+        package = output_dir / m.output.filename
+    return run_verify(
+        package=package,
+        main=main_path,
+        stock=stock_path,
+        manifest=args.manifest,
+        output_dir=args.output_dir,
+    )

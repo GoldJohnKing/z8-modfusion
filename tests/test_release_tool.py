@@ -8,6 +8,8 @@
 import hashlib
 import json
 import struct
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -501,3 +503,113 @@ def test_failure_leaves_no_partial_output(tmp_path, monkeypatch):
     assert rc == 1
     assert not (out_dir / "Z_8_AIO_0406p0.bin").exists()
     assert not any(p.name.endswith(".tmp") for p in out_dir.iterdir())
+
+
+# ---------- Task 5: CLI 与入口 ----------
+
+
+def _run_cli(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, str(SCRIPT_PATH), *args],
+        capture_output=True,
+        check=False,
+        text=True,
+        cwd=str(cwd) if cwd else None,
+    )
+
+
+def test_cli_build_and_verify(tmp_path):
+    work = tmp_path / "cli work dir"  # 路径含空格
+    work.mkdir()
+    out = work / "out"
+    result = _run_cli(
+        "build",
+        "--main",
+        str(MAIN_PATH),
+        "--stock",
+        str(STOCK_PATH),
+        "--output-dir",
+        str(out),
+        "--manifest",
+        str(ROOT_MANIFEST),
+    )
+    assert result.returncode == 0, result.stderr
+    pkg_path = out / "Z_8_AIO_0406p0.bin"
+    assert pkg_path.is_file()
+    assert release.sha256_file(pkg_path) == FROZEN_PACKAGE_SHA
+
+    verify = _run_cli(
+        "verify",
+        "--package",
+        str(pkg_path),
+        "--main",
+        str(MAIN_PATH),
+        "--stock",
+        str(STOCK_PATH),
+        "--manifest",
+        str(ROOT_MANIFEST),
+    )
+    assert verify.returncode == 0, verify.stderr
+    report = json.loads((out / "verification.json").read_text(encoding="utf-8"))
+    assert report["result"] == "PASS"
+    assert report["mode"] == "verify"
+
+
+def test_cli_missing_input_fails(tmp_path):
+    out = tmp_path / "out"
+    result = _run_cli(
+        "build",
+        "--main",
+        str(tmp_path / "absent.main"),
+        "--stock",
+        str(STOCK_PATH),
+        "--output-dir",
+        str(out),
+        "--manifest",
+        str(ROOT_MANIFEST),
+    )
+    assert result.returncode == 1
+    assert "input.main.exists" in result.stderr
+    assert not (out / "Z_8_AIO_0406p0.bin").exists()
+
+
+def test_cli_help():
+    result = _run_cli("--help")
+    assert result.returncode == 0
+    assert "build" in result.stdout
+    assert "verify" in result.stdout
+
+
+def test_cli_bad_manifest_fails(tmp_path):
+    bad = tmp_path / "manifest.json"
+    bad.write_text("{oops", encoding="utf-8")
+    result = _run_cli(
+        "build", "--manifest", str(bad), "--output-dir", str(tmp_path / "out")
+    )
+    assert result.returncode == 2
+
+
+def test_z8aio_entry_dispatch(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["z8aio", "--help"])
+    import z8aio as z8aio_pkg
+
+    with pytest.raises(SystemExit) as excinfo:
+        z8aio_pkg.main()
+    assert excinfo.value.code == 0
+
+
+def test_resolve_input_prefers_explicit_then_inputs_then_root(tmp_path):
+    root = tmp_path / "kit"
+    inputs = root / "inputs"
+    inputs.mkdir(parents=True)
+    explicit = tmp_path / "explicit.main"
+    at_inputs = inputs / "main.main"
+    at_root = root / "main.main"
+    candidates = [at_inputs, at_root]
+    assert release.resolve_input("main", str(explicit), candidates) == explicit
+    assert release.resolve_input("main", None, candidates) == at_inputs  # 均缺失时取首个
+    at_inputs.write_bytes(b"x")
+    assert release.resolve_input("main", None, candidates) == at_inputs
+    at_inputs.unlink()
+    at_root.write_bytes(b"x")
+    assert release.resolve_input("main", None, candidates) == at_root
