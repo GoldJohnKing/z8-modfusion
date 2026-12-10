@@ -99,3 +99,10 @@ card-wav id 迁移只改 cmp、add、sub（M3 其一）。
 
 `uv run python -c "from pathlib import Path; from z8aio.compose import compose; r = compose(Path('build/aio'))"`
 （依赖：P0 底座产物缓存、card-wav 参考构建缓存、七个钉版子模块。）
+
+## 真机验证（2026-12-10，用户执行）
+
+真机验证全部通过（变长包刷入 + 全部核验项，见
+docs/manual-verification.md 的「验证结果（终）」与
+docs/plan-device-stages.md 的「执行结果（终）」）。至此本冻结产物
+完成仿真与真机的双重验收。
