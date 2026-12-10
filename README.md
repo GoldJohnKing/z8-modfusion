@@ -44,8 +44,8 @@ Nikon Z8 第三方固件整合项目：把多个已公开的 Z8 固件修改整�
 
 不需要克隆本仓库，不需要安装任何开发工具。
 
-1. 打开本仓库的 GitHub **Releases** 页面，下载固件生成套件、预编译
-   `main.main`，以及（可选）现成的 `Z_8_AIO_0406p0.bin`。
+1. 打开本仓库的 GitHub **Releases** 页面，下载固件生成套件（内含预编译
+   `main.main`），以及（可选）现成的 `Z_8_AIO_0406p0.bin`。
 2. 按 [docs/release-user-guide.md](docs/release-user-guide.md) 操作：准备
    Python 3.12+ 和官方 `Z_8_0311.bin`，运行一条命令生成升级包，再运行
    一条命令验证。

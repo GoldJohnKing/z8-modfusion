@@ -18,8 +18,8 @@
 
 | 文件 | 说明 | 是否必需 |
 |---|---|---|
-| `z8-modfusion-kit-v04.06.p0.zip` | 固件生成套件：生成与验证脚本、manifest、封包代码 | 是 |
-| `main.main` | 预编译合成 MAIN（81,856,277 字节），固件的主体内容 | 是（自己生成时） |
+| `z8-modfusion-kit-v04.06.p0.zip` | 固件生成套件：生成与验证脚本、manifest、封包代码，默认附带预编译 `main.main` | 是 |
+| `main.main` | 预编译合成 MAIN（81,856,277 字节），固件的主体内容 | 套件已附带；单独资产供重新下载或只做校验 |
 | `Z_8_AIO_0406p0.bin` | 已生成的完整升级包（99,099,685 字节），可直接使用 | 可选 |
 | `fenestra-card-files.zip` | FENESTRA 功能需要的 6 个存储卡文件 | 刷机后要用 FENESTRA 功能时需要 |
 | `SHA256SUMS.txt` | 上述文件的 SHA-256 清单 | 建议下载 |
@@ -83,8 +83,9 @@ sha256sum main.main Z_8_0311.bin Z_8_AIO_0406p0.bin
 任何一个哈希不符都不要继续：删除该文件重新下载。输入文件的哈希
 错了，生成步骤也会拒绝并报错，这里先自查可以省时间。
 
-第四步，解压 `z8-modfusion-kit-v04.06.p0.zip`，把 `main.main` 和
-`Z_8_0311.bin` 放进解压后文件夹的 `inputs` 目录。目录结构如下
+第四步，解压 `z8-modfusion-kit-v04.06.p0.zip`。套件的 `inputs` 目录默认已
+附带 `main.main`；把 `Z_8_0311.bin` 放进同一目录。若你拿到的套件未附带
+`main.main`（精简形态），按第一节单独下载后放入。目录结构如下
 （文件名保持原样，不要改名）：
 
 ```text
@@ -171,7 +172,7 @@ z8aio-release 1.0.0 — firmware 04.06.p0 (0xBD0FEC37)
 wrote out/verification.json — result: PASS
 ```
 
-报告 `out/verification.json` 里每项检查有三 种状态：`PASS`（通过）、
+报告 `out/verification.json` 里每项检查有三种状态：`PASS`（通过）、
 `FAIL`（不通过）、`NOT_RUN`（本次未执行）。各项含义：
 
 | 检查项 | 含义 |
