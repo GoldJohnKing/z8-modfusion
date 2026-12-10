@@ -6,6 +6,7 @@
 """
 
 import json
+import struct
 from pathlib import Path
 
 import pytest
@@ -142,3 +143,92 @@ def test_manifest_rejects_bad_size(tmp_path):
 def test_manifest_missing_file(tmp_path):
     with pytest.raises(release.ManifestError, match="manifest"):
         release.load_manifest(tmp_path / "nope.json")
+
+
+# ---------- Task 2: 输入校验（MAIN 身份 + 原厂包结构） ----------
+
+
+@pytest.fixture(scope="module")
+def manifest():
+    return release.load_manifest(ROOT_MANIFEST)
+
+
+@pytest.fixture(scope="module")
+def stock_bytes():
+    return STOCK_PATH.read_bytes()
+
+
+def test_verify_main_passes(manifest):
+    log = release.CheckLog()
+    data = release.verify_main(MAIN_PATH, manifest, log)
+    assert len(data) == FROZEN_MAIN_SIZE
+    assert log.passed
+    ids = [c.id for c in log.checks]
+    assert "input.main.sha256" in ids
+    for identity_id in (
+        "main.identity.pub_ver",
+        "main.identity.runtime_id",
+        "main.identity.trailer_id",
+        "main.identity.tail_banner",
+        "main.identity.crc16_hood",
+        "main.identity.build_id",
+    ):
+        assert identity_id in ids
+
+
+def test_verify_main_build_id_matches_frozen(manifest):
+    log = release.CheckLog()
+    data = release.verify_main(MAIN_PATH, manifest, log)
+    stored = struct.unpack_from("<I", data, 0x9E060)[0]
+    assert stored == FROZEN_BUILD_ID
+
+
+def test_load_stock_passes(manifest):
+    log = release.CheckLog()
+    raw, package = release.load_stock(STOCK_PATH, manifest, log)
+    assert len(raw) == STOCK_SIZE
+    assert package.sha256 == STOCK_SHA
+    assert log.passed
+    ids = [c.id for c in log.checks]
+    assert "input.stock.sha256" in ids
+    assert "input.stock.official" in ids
+    assert "input.stock.structure" in ids
+
+
+def test_verify_main_rejects_missing_file(manifest, tmp_path):
+    log = release.CheckLog()
+    with pytest.raises(release.ReleaseError, match="input.main.exists"):
+        release.verify_main(tmp_path / "missing.main", manifest, log)
+    assert not log.passed
+
+
+def test_verify_main_rejects_wrong_size(manifest, tmp_path):
+    path = tmp_path / "main.main"
+    path.write_bytes(b"\x00" * 1024)
+    log = release.CheckLog()
+    with pytest.raises(release.ReleaseError, match="input.main.size"):
+        release.verify_main(path, manifest, log)
+
+
+def test_verify_main_rejects_wrong_sha(manifest, tmp_path):
+    path = tmp_path / "main.main"
+    path.write_bytes(b"\x00" * FROZEN_MAIN_SIZE)
+    log = release.CheckLog()
+    with pytest.raises(release.ReleaseError, match="input.main.sha256"):
+        release.verify_main(path, manifest, log)
+
+
+def test_load_stock_rejects_missing_file(manifest, tmp_path):
+    log = release.CheckLog()
+    with pytest.raises(release.ReleaseError, match="input.stock.exists"):
+        release.load_stock(tmp_path / "missing.bin", manifest, log)
+
+
+def test_load_stock_rejects_corrupted_byte(manifest, tmp_path, stock_bytes):
+    path = tmp_path / "Z_8_0311.bin"
+    data = bytearray(stock_bytes)
+    data[1_000_000] ^= 0xFF
+    path.write_bytes(bytes(data))
+    log = release.CheckLog()
+    with pytest.raises(release.ReleaseError, match="input.stock.sha256"):
+        release.load_stock(path, manifest, log)
