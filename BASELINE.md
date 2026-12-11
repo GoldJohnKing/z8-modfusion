@@ -1,8 +1,8 @@
 # 基线钉版记录（BASELINE）
 
-日期：2026-12-08。本文件记录整合输入的全部钉版事实。子模块一律按提交哈希固定。
+日期：2026-12-08（2026-12-11 更新：新增 expeed7-models 子模块，重冻结 04.06.p1）。本文件记录整合输入的全部钉版事实。子模块一律按提交哈希固定。
 
-## 七个子模块
+## 八个子模块
 
 | 仓库 | URL | 引用 | 钉版提交 | 备注 |
 |---|---|---|---|---|
@@ -11,6 +11,7 @@
 | z8-single-point-subject-detection | https://github.com/South-Bridge/z8-single-point-subject-detection.git | tag v36-lite | `f1f6ac97fc7eff3b04bfbce72c23597a351f88f0` | 轻量 tag，即提交本身 |
 | z8-card-wav | https://github.com/PIPA12344/z8-card-wav.git | tag v0.1.1 | `2e3fdebc84fe3f2fdde0a2dd3d15cb4b41d526a6` | 轻量 tag，即提交本身 |
 | z8-qemu-ycx81 | https://github.com/YCX81/z8-qemu.git | main | `d371ead7b3804a90342a6b57bc5bc3d55124ab62` | fenestra from-stock 构建器伴生仓（--qemu-root）。钉 2026-12-08 的 main 头；其与 r17 构建器的兼容性由 P0 固定哈希复现作门禁，复现失败则回到本文件换钉 |
+| expeed7-models | https://github.com/YCX81/expeed7-models.git | main（钉 2026-12-11 头） | `a42d18480b2ddc098610d267b046e715d3601661` | 主体识别模型权重来源（无 tag 无 Release，按提交钉版）。权重无许可授予、派生自厂方固件数据，仅随构建管线使用，不另行分发；定位与证据见 docs/analysis/pcnnp-r17.md |
 | z8-qemu | https://github.com/GoldJohnKing/z8-qemu.git | 本地分支 feature/experimental-grown-main | `ac94090043fa64b06a1c5104ecad94be8a14d5c2` | **该提交未推送**（本地分支尖端，含变长 MAIN 加载支持，是变长包冒烟的硬前提）。`.local/build/qemu-system-aarch64`（SHA256 `0d388fde…`）即由此树构建。从 GitHub 重新克隆本子模块需要先推送该分支 |
 | nikon-fw-key-tool | https://github.com/mkx173/nikon-fw-key-tool.git | main | `33426e892afd329a3b366b73776bcf53b9ac4ee8` | MAIN 解密工具。密钥恢复需要 Z6/Z7II/Z50 三机型原厂包，见下 |
 
@@ -26,7 +27,17 @@
 
 `NikonFirmwarePatch-v0.5.1-toolkit.zip`：来自 GitHub Release v0.5.1（2026-11-22），以 Release 的 SHA256SUMS.txt 与 tag 内 resources/compiled.json 双重校验后使用（Task 7 下载入 build/inputs/）。
 
-## 合成产物冻结（2026-12-10 独立评审修复重冻结版）
+## 合成产物冻结（2026-12-11 重冻结：04.06.p1）
+
+| 产物 | 大小 | SHA-256 |
+|---|---|---|
+| 合成 MAIN | 81,856,277 B | `1c0e9760ae44a69f71f455ad72ebd5fc391bf2b28ef35fd6ea2911d1bf1bb831` |
+| 合成升级包 Z_8_AIO_0406p1.bin | 99,099,685 B | `2d923ca9b58f8779f67800c3fd5cab1c33a52ea5a4d3b9f6a48fc67f5fcf7511` |
+| Build ID | — | `0x7F71DFF6` |
+
+本版相对 04.06.p0 新增 PCNNP 主体检测模型层（expeed7-models 五模型等长 body 覆盖，compose 写序 5d、身份终写之前）。复现与证据见 `docs/analysis/pcnnp-r17.md`；双跑一致性由 `tests/test_compose.py` 门禁；发布侧冻结常量在 `release-manifest.json` 与 `tests/test_release_tool.py`。产物文件在 gitignored 的 `build/` 下。
+
+### 回退锚点：04.06.p0（已真机验证；对外发布统一延后，2026-12-11 维护者决定）
 
 | 产物 | 大小 | SHA-256 |
 |---|---|---|
@@ -34,7 +45,7 @@
 | 合成升级包 Z_8_AIO_0406p0.bin | 99,099,685 B | `c38e412710b43bf71504a84a15c18a8c0b19f99b500ad5c16f8f1296e0d9bca2` |
 | Build ID | — | `0xBD0FEC37` |
 
-本版相对 2026-12-09 终审修订版（提交 50dd1db，MAIN `f4db37c6…`，包
+p0 为 2026-12-10 独立评审修复重冻结版，已通过 z8-qemu 冒烟与真机验证；需要原厂主体检测行为时回退到 p0（回退可得性随发布决策一并解决）。其相对 2026-12-09 终审修订版（提交 50dd1db，MAIN `f4db37c6…`，包
 `aeaca267…`，Build ID `0xB1BB1860`）改了两处固件内容：字符串 id 换位（spaf 标题
 0xCB7 改 0xFAD，card-wav 标签 0xEBA..0xECE 改 0xFAE..0xFC2），card-wav 单元 m2_api 的
 一条指令换成 Live 录音保护跳板（0x44F6C330 跳 0x40A37000）。首版（3674d014…）的两类

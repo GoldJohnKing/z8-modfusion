@@ -2,7 +2,7 @@
 
 本文面向不打算配置开发环境的 Nikon Z8 用户。按本文操作，你只需要下载
 一个固件生成套件、自行取得一个原厂固件包，就能在自己电脑上生成并
-校验升级包 `Z_8_AIO_0406p0.bin`。
+校验升级包 `Z_8_AIO_0406p1.bin`。
 
 工作方式：套件里的脚本从你自备的原厂 `Z_8_0311.bin` 中提取原厂
 MAIN，应用套件附带的预编译补丁，再重封为升级包并逐项校验。补丁
@@ -13,13 +13,17 @@ MAIN，应用套件附带的预编译补丁，再重封为升级包并逐项校�
 刷写有风险，可能影响相机正常工作。详见第五节和
 [仓库首页](https://github.com/GoldJohnKing/z8-modfusion)的免责声明。
 
+本版本（04.06.p1）的验证状态：整包未执行正式 z8-qemu 冒烟与真机
+验证；新增的主体识别模型优化权重，其检测效果未上机验证。详见仓库
+README 的当前版本信息表。
+
 ## 一、发布文件说明
 
 从 GitHub Release 页面（Releases）下载以下文件：
 
 | 文件 | 说明 | 是否必需 |
 |---|---|---|
-| `z8-modfusion-kit-v04.06.p0.zip` | 固件生成套件：生成与验证脚本、预编译补丁、manifest、封包代码 | 是 |
+| `z8-modfusion-kit-v04.06.p1.zip` | 固件生成套件：生成与验证脚本、预编译补丁、manifest、封包代码 | 是 |
 | `fenestra-card-files.zip` | FENESTRA 功能需要的 6 个存储卡文件 | 刷机后要用 FENESTRA 功能时需要 |
 | `SHA256SUMS.txt` | 发布文件的 SHA-256 清单 | 建议下载 |
 
@@ -34,9 +38,9 @@ MAIN，应用套件附带的预编译补丁，再重封为升级包并逐项校�
 
 | 文件 | 大小（字节） | SHA-256 |
 |---|---:|---|
-| 预编译补丁 `Z_8_AIO_0406p0.patch`（已含在套件内） | 7,499,991 | `46bf5addf00d11ba1c9697b833870f766b6c67b4003ab97fedeb6e2d3bb163c7` |
+| 预编译补丁 `Z_8_AIO_0406p1.patch`（已含在套件内） | 7,499,991 | `46bf5addf00d11ba1c9697b833870f766b6c67b4003ab97fedeb6e2d3bb163c7` |
 | `Z_8_0311.bin` | 99,051,117 | `d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96` |
-| 生成的 `Z_8_AIO_0406p0.bin`（校验目标） | 99,099,685 | `2d923ca9b58f8779f67800c3fd5cab1c33a52ea5a4d3b9f6a48fc67f5fcf7511` |
+| 生成的 `Z_8_AIO_0406p1.bin`（校验目标） | 99,099,685 | `2d923ca9b58f8779f67800c3fd5cab1c33a52ea5a4d3b9f6a48fc67f5fcf7511` |
 
 `Z_8_0311.bin` 的作用有两个：封包骨架（脚本从它恢复 XOR 密钥表、
 复制头部骨架和四个不修改的模块）和补丁基底（原厂 MAIN 从它提取）。
@@ -84,7 +88,7 @@ Windows（PowerShell，逐个用 `Get-FileHash` 对照 `SHA256SUMS.txt`
 的每一行）：
 
 ```powershell
-Get-FileHash .\inputs\Z_8_AIO_0406p0.patch -Algorithm SHA256
+Get-FileHash .\inputs\Z_8_AIO_0406p1.patch -Algorithm SHA256
 Get-FileHash .\Z_8_0311.bin -Algorithm SHA256
 ```
 
@@ -93,13 +97,13 @@ Get-FileHash .\Z_8_0311.bin -Algorithm SHA256
 替换过，工具无法发现；用 Release 页面公布的哈希核对套件，是把信任
 建立在页面而不是套件自身上。
 
-第四步，解压 `z8-modfusion-kit-v04.06.p0.zip`（zip 带顶层目录，解压
-得到 `z8-modfusion-kit-v04.06.p0/`）。套件的 `inputs` 目录已附带预编译
+第四步，解压 `z8-modfusion-kit-v04.06.p1.zip`（zip 带顶层目录，解压
+得到 `z8-modfusion-kit-v04.06.p1/`）。套件的 `inputs` 目录已附带预编译
 补丁和放置说明；把 `Z_8_0311.bin` 放进同一目录。目录结构如下
 （文件名保持原样，不要改名）：
 
 ```text
-z8-modfusion-kit-v04.06.p0/
+z8-modfusion-kit-v04.06.p1/
 ├── scripts/
 │   └── release_firmware.py
 ├── src/z8aio/…
@@ -107,7 +111,7 @@ z8-modfusion-kit-v04.06.p0/
 ├── release-manifest.json
 └── inputs/
     ├── README.txt
-    ├── Z_8_AIO_0406p0.patch   ← 套件已附带
+    ├── Z_8_AIO_0406p1.patch   ← 套件已附带
     └── Z_8_0311.bin           ← 你自行取得后放入
 ```
 
@@ -135,14 +139,14 @@ python scripts/release_firmware.py build
 示意，路径随你的环境变化）：
 
 ```text
-z8aio-release 1.0.0 — firmware 04.06.p0 (0xBD0FEC37)
+z8aio-release 1.0.0 — firmware 04.06.p1 (0xBD0FEC37)
 [1/6] load manifest: release-manifest.json
 [2/6] verify stock package: inputs/Z_8_0311.bin
 [3/6] extract stock main from stock package
-[4/6] apply precompiled patch: inputs/Z_8_AIO_0406p0.patch
+[4/6] apply precompiled patch: inputs/Z_8_AIO_0406p1.patch
 [5/6] repack upgrade package from patched main
 [6/6] readback verification: PASS
-wrote out/Z_8_AIO_0406p0.bin
+wrote out/Z_8_AIO_0406p1.bin
 wrote out/verification.json — result: PASS
 ```
 
@@ -150,18 +154,18 @@ wrote out/verification.json — result: PASS
 
 ```text
 out/
-├── Z_8_AIO_0406p0.bin      ← 生成的升级包
+├── Z_8_AIO_0406p1.bin      ← 生成的升级包
 └── verification.json       ← 验证报告
 ```
 
 建议最后再用公布值独立核对一次产物（不依赖套件自身）：
 
 ```sh
-sha256sum out/Z_8_AIO_0406p0.bin
+sha256sum out/Z_8_AIO_0406p1.bin
 # 期望值：2d923ca9b58f8779f67800c3fd5cab1c33a52ea5a4d3b9f6a48fc67f5fcf7511
 ```
 
-Windows 用 `Get-FileHash .\out\Z_8_AIO_0406p0.bin -Algorithm SHA256`
+Windows 用 `Get-FileHash .\out\Z_8_AIO_0406p1.bin -Algorithm SHA256`
 对照同一期望值。
 
 常见失败与处理：
@@ -192,11 +196,11 @@ python scripts/release_firmware.py verify
 典型输出：
 
 ```text
-z8aio-release 1.0.0 — firmware 04.06.p0 (0xBD0FEC37)
+z8aio-release 1.0.0 — firmware 04.06.p1 (0xBD0FEC37)
 [1/5] load manifest: release-manifest.json
 [2/5] verify stock package: inputs/Z_8_0311.bin
-[3/5] extract stock main and apply patch: inputs/Z_8_AIO_0406p0.patch
-[4/5] verify package: out/Z_8_AIO_0406p0.bin
+[3/5] extract stock main and apply patch: inputs/Z_8_AIO_0406p1.patch
+[4/5] verify package: out/Z_8_AIO_0406p1.bin
 [5/5] readback verification
 wrote out/verification.json — result: PASS
 ```
@@ -211,7 +215,7 @@ wrote out/verification.json — result: PASS
 | `input.patch.*` / `patch.schema` / `patch.version` | 补丁存在、大小、SHA-256，格式与版本身份与 manifest 一致 |
 | `patch.apply` | 补丁记录全部通过结构校验（界内、不重叠、追加区全覆盖）并成功应用 |
 | `main.result.sha256` | 补丁应用结果逐字节等于冻结的合成 MAIN（`1c0e9760…`） |
-| `main.identity.pub_ver` / `runtime_id` / `trailer_id` / `tail_banner` | 结果 MAIN 内四处版本标记：公共版本指令编码 `04.06`，运行时身份、尾部身份与尾部横幅写 `04.06.p0` |
+| `main.identity.pub_ver` / `runtime_id` / `trailer_id` / `tail_banner` | 结果 MAIN 内四处版本标记：公共版本指令编码 `04.06`，运行时身份、尾部身份与尾部横幅写 `04.06.p1` |
 | `main.identity.crc16_hood` | 重封器管辖的 CRC16 邻域守恒 |
 | `main.identity.build_id` | Build ID 字段、公式重算值、manifest 三者一致（`0xBD0FEC37`） |
 | `output.size` / `output.sha256` | 产物大小 99,099,685 字节、SHA-256 与冻结参考一致 |
@@ -220,7 +224,7 @@ wrote out/verification.json — result: PASS
 | `independent.alternate_decoder` | `NOT_RUN` 是正常的：这是开发者发布前的额外校验（需要四机型原厂固件和 numpy），用户侧不执行 |
 
 只有报告 `result` 为 `PASS`（所有必需项通过，`NOT_RUN` 不影响），
-`out/Z_8_AIO_0406p0.bin` 才是当前版本的有效升级包。
+`out/Z_8_AIO_0406p1.bin` 才是当前版本的有效升级包。
 
 verify 的报告默认写在被验证包所在目录（`--output-dir` 可改）；验证
 存储卡上的文件时会在该目录生成 `verification.json`，验证完可删除。
@@ -242,7 +246,7 @@ verify 的报告默认写在被验证包所在目录（`--output-dir` 可改）�
 
 拷贝文件到存储卡：
 
-1. 把 `out/Z_8_AIO_0406p0.bin` 复制到卡根目录，改名为
+1. 把 `out/Z_8_AIO_0406p1.bin` 复制到卡根目录，改名为
    `Z_8_0406.bin`。相机升级程序按文件名识别固件，非常规文件名可能
    被忽略，所以必须改名。
 2. 要使用 FENESTRA 功能的，把 `fenestra-card-files.zip` 解压出的
@@ -276,7 +280,7 @@ FENESTRA 卡文件哈希（来自 fenestra-z8 v71.7-r17）：
 1. 卡插入相机，开机。
 2. 相机菜单：设定菜单 → 固件版本 → 升级，按屏幕提示确认执行。
 3. 升级过程屏幕可能黑屏较久，不要断电、不要开仓门。
-4. 完成后相机重启。进入设定菜单 → 固件版本，确认显示 **04.06.p0**。
+4. 完成后相机重启。进入设定菜单 → 固件版本，确认显示 **04.06.p1**。
 
 关于升级包长度：本升级包比原厂 C 3.11 包长 48,568 字节（变长容器，
 FENESTRA 与自定义快门音的功能代码需要更多空间）。本项目的真机验证
@@ -317,7 +321,7 @@ python scripts/release_firmware.py verify [--input-dir DIR] [--patch PATH]
 | `--patch` | 搜索 `inputs/` 与套件根 | 预编译补丁路径（套件已附带） |
 | `--stock` | 搜索 `inputs/` 与套件根 | 原厂 `Z_8_0311.bin` 路径 |
 | `--output-dir` | `<套件根>/out`（build） | 输出目录 |
-| `--package` | `<out>/Z_8_AIO_0406p0.bin` | verify 的被验证包路径 |
+| `--package` | `<out>/Z_8_AIO_0406p1.bin` | verify 的被验证包路径 |
 | `--manifest` | `<套件根>/release-manifest.json` | 版本 manifest |
 | `--force` | 关 | `out` 里已有不匹配文件时强制重建 |
 

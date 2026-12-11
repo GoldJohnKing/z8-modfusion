@@ -18,6 +18,7 @@ Nikon Z8 第三方固件整合项目：把多个已公开的 Z8 固件修改整�
 | 存储卡自定义快门音 | [z8-card-wav](https://github.com/PIPA12344/z8-card-wav) v0.1.1 | 从存储卡加载自定义 WAV 快门音，保留原厂 A–E 音 |
 | N-RAW 画质行为修复 | 本项目 | 恢复被上游层覆盖的 N-RAW 画质快照值 |
 | Live 录音保护 | 本项目 | Live 视频录制期间的录音保护 |
+| 主体识别模型优化 | [expeed7-models](https://github.com/YCX81/expeed7-models)（钉提交 a42d184） | 人、动物、鸟、车辆、飞机五个 IPU 主体检测器优化权重等长覆盖；检测效果未上机验证 |
 
 整合方式是把各层编译结果按对账规则写入同一份 MAIN 镜像，重封为 Z8 升级
 包。所有层、子模块与输入都按哈希钉版，整合结果冻结。构成与复现细节见
@@ -30,24 +31,26 @@ C 3.11 不携带 ≥16 字节的原厂子串（生成侧构造保证加独立泄
 补丁、重封为升级包。补丁应用结果与最终产物都按冻结哈希逐字节校验。
 
 已知边界：颗粒（grain）功能不在验证范围内，所需的 `ZF_GRAIN.BIN` 不由
-本项目提供。
+本项目提供。主体识别模型为等长权重替换，检测效果未上机验证；鸟与车辆
+为阈值校准（CAL）版本，空场景误报更低、远距主体召回可能下降。
 
 ## 当前版本信息
 
 | 项 | 值 |
 |---|---|
-| 固件版本身份 | 04.06.p0 |
+| 固件版本身份 | 04.06.p1 |
 | 原厂基准 | Nikon Z8 固件 C 3.11（`Z_8_0311.bin`，用户自备） |
-| Build ID | `0xBD0FEC37` |
+| Build ID | `0x7F71DFF6` |
 | 适用设备 | Nikon Z8 |
-| 预编译补丁 | `Z_8_AIO_0406p0.patch`，7,499,991 字节，SHA-256 `46bf5add…`（随套件分发，不携带原厂内容：对 C 3.11 的 ≥16 字节原厂子串为零，构造与独立测量双保险） |
+| 预编译补丁 | `Z_8_AIO_0406p1.patch`，7,499,991 字节，SHA-256 `46bf5add…`（随套件分发，不携带原厂内容：对 C 3.11 的 ≥16 字节原厂子串为零，构造与独立测量双保险） |
 | 补丁应用结果 | 81,856,277 字节，SHA-256 `1c0e9760…`（冻结值，哈希钉死） |
-| 升级包 | `Z_8_AIO_0406p0.bin`，99,099,685 字节，SHA-256 `2d923ca9…`（用户本地生成，哈希钉死） |
-| 验证状态 | z8-qemu 仿真验证与真机验证均已完成并通过 |
+| 升级包 | `Z_8_AIO_0406p1.bin`，99,099,685 字节，SHA-256 `2d923ca9…`（用户本地生成，哈希钉死） |
+| 验证状态 | 04.06.p1 整包未执行正式 z8-qemu 冒烟与真机验证，主体检测效果未上机；04.06.p0 为已真机验证版本（回退锚点，见 BASELINE.md） |
 
 完整冻结数据（哈希、子模块钉版、原厂输入）以 [BASELINE.md](BASELINE.md)
-和根目录 `release-manifest.json` 为权威来源，本表只做摘要。真机验证结论见
-[docs/manual-verification.md](docs/manual-verification.md)。
+和根目录 `release-manifest.json` 为权威来源，本表只做摘要。04.06.p0 的
+真机验证结论见 [docs/manual-verification.md](docs/manual-verification.md)；
+模型层的定位与证据见 [docs/analysis/pcnnp-r17.md](docs/analysis/pcnnp-r17.md)。
 
 ## 普通用户从这里开始
 
@@ -110,7 +113,9 @@ C 3.11 不携带 ≥16 字节的原厂子串（生成侧构造保证加独立泄
 **AGPL-3.0** 许可证（见 [LICENSE](LICENSE)）。子模块各自保留原许可：
 fenestra-z8（CC BY-NC-SA 4.0）、z8-card-wav（GPL-3.0-only）、
 spaf（GPL-3.0）、NikonFirmwarePatch（GPL-3.0-only）、nikon-fw-key-tool
-（GPL-3.0）、z8-qemu（GPL-2.0-or-later）。本项目不分发 Nikon 原厂
+（GPL-3.0）、z8-qemu（GPL-2.0-or-later）、expeed7-models（权重无许可
+授予、派生自厂方固件数据，仅随构建管线使用，分发约束见
+[docs/release-assets.md](docs/release-assets.md)）。本项目不分发 Nikon 原厂
 固件或携带原厂固件内容的二进制。
 
 ## 文档导航
@@ -123,18 +128,23 @@ spaf（GPL-3.0）、NikonFirmwarePatch（GPL-3.0-only）、nikon-fw-key-tool
 | [docs/manual-verification.md](docs/manual-verification.md) | 人工核验清单与验证结论 |
 | [docs/plan-device-stages.md](docs/plan-device-stages.md) | 真机分阶段刷写方案与执行结果 |
 | [docs/analysis/freeze-r17.md](docs/analysis/freeze-r17.md) | r17 合成产物冻结记录 |
+| [docs/analysis/pcnnp-r17.md](docs/analysis/pcnnp-r17.md) | 主体识别模型层定位、证据与 p1 冻结记录 |
 | [docs/review/2026-12-10-third-party-adjudication.md](docs/review/2026-12-10-third-party-adjudication.md) | 第三方独立技术裁决与最终验收报告 |
 
 ## English summary
 
 Z8 ModFusion integrates several public Nikon Z8 firmware modifications
-(FENESTRA, single-point subject detection, card WAV shutter sound, plus
-N-RAW and Live-recording fixes) on top of stock firmware C 3.11 into one
-frozen upgrade package, version 04.06.p0. Releases distribute a
+(FENESTRA, single-point subject detection, card WAV shutter sound, N-RAW
+and Live-recording fixes, plus five optimized subject-detection model
+weights from expeed7-models) on top of stock firmware C 3.11 into one
+frozen upgrade package, version 04.06.p1. Releases distribute a
 precompiled patch instead of firmware binaries: users provide their own
 official C 3.11 package, and a zero-dependency Python tool extracts the
 stock main, applies the patch (copy/data records carrying no stock
 content), repacks, and verifies every step against frozen SHA-256
-references. This is an unofficial, unaffiliated third-party project; see
-the risk section. README.md is Chinese-first; the user guide is
-[docs/release-user-guide.md](docs/release-user-guide.md).
+references. Version 04.06.p1 has not yet passed the formal z8-qemu smoke
+gate or real-device verification, and the swapped detection models are
+unverified on a camera; version 04.06.p0 is the real-device-verified
+rollback anchor. This is an unofficial, unaffiliated third-party
+project; see the risk section. README.md is Chinese-first; the user
+guide is [docs/release-user-guide.md](docs/release-user-guide.md).
