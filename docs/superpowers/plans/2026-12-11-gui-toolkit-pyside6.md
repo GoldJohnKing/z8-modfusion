@@ -40,7 +40,7 @@
 
 - [ ] **Step 1: 改依赖并重新锁定**
 
-`dependencies` 只留 `nuitka` 和 `PySide6-Essentials==6.12.1`，加 `[dependency-groups] dev = ["pytest>=9.2"]`。运行 `uv lock --project tools-src gui-build`（去掉空格）和 `uv sync --project tools-src/gui-build`。
+`dependencies` 只留 `nuitka` 和 `PySide6-Essentials==6.12.1`，加 `[dependency-groups] dev = ["pytest>=9.2"]`。运行 `uv lock --project tools-src/gui-build` 和 `uv sync --project tools-src/gui-build`。
 
 - [ ] **Step 2: 确认 offscreen 下能导入并建应用**
 

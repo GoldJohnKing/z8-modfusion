@@ -5,6 +5,10 @@ description = "图形界面工具的构建环境（Nuitka 单文件打包）"
 requires-python = ">=3.12"
 dependencies = [
     "nuitka",
-    "sv-ttk==2.6.1",
-    "tkinterdnd2==0.7.0",
+    "PySide6-Essentials==6.12.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2",
 ]
