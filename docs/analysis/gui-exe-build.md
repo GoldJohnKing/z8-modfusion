@@ -1,0 +1,118 @@
+# 图形界面程序构建记录（v0.0.1，PySide6 版）
+
+日期：2026-12-11。被测产物：`z8-modfusion-gui-v0.0.1-win64.exe`，
+27,949,568 字节，SHA-256
+`ac86f0b0f522582be0b9f9bb3b17fa7dd2ade7e0e53381afe2eedd9132c47dd6`。
+程序内嵌的固件数据以 `release-manifest.json` 为准（04.06.p1，Build ID
+`0x7F71DFF6`）：预编译补丁 `46bf5add…`、六个 FENESTRA 卡文件、三份许可
+文本。本文只记录构建和自检，不创建 Release。
+
+## 一、构建环境
+
+| 项 | 版本 |
+|---|---|
+| 系统 | Windows 11（内部版本 26300） |
+| 编译器 | MSVC 14.52（`vswhere` 定位，构建日志显示 `cl 14.5`） |
+| Python | uv 管理的 CPython 3.13.9 |
+| Nuitka | 4.4.2（`nuitka[onefile]`，带 zstandard 0.26.0） |
+| 界面库 | PySide6-Essentials 6.12.1（Qt 6.12.1） |
+| 构建环境 | `tools-src/gui-build/`（`pyproject.toml` 加 `uv.lock`，不含 numpy） |
+
+## 二、构建命令
+
+```sh
+uv run python scripts/build_gui_data.py
+```
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_gui_exe.ps1 -Mode onefile
+```
+
+脚本先把 `src/`、`assets/`、`refs/z8-card-wav/`、数据目录和构建环境
+定义复制到 Windows 临时目录，再在那里编译，产物复制到 `build/gui/`。
+`-Mode standalone` 生成一个目录，用来核对程序里带了哪些文件。
+
+## 三、Nuitka 参数
+
+| 参数 | 作用 |
+|---|---|
+| `--enable-plugin=pyside6` | 让 Nuitka 处理 Qt 的 DLL 和插件 |
+| `--include-package=z8aio`、`z8aio_gui`、`z8cardwav` | 把三个包编译进程序 |
+| `--nofollow-import-to=numpy` | `release.py` 里开发侧才用的 numpy 不进程序 |
+| `--include-data-dir=<数据目录>=z8aio_gui_data` | 清单、补丁、卡文件、许可文本、GitHub 图标 |
+| `--include-data-files=<input.json>=resources/input.json` | `z8cardwav` 按 `__file__` 的上一级找这个文件 |
+| `--noinclude-qt-plugins=tls` | 不带 tls 插件和它依赖的联网支持 |
+| `--noinclude-dlls=...` | 去掉软件 OpenGL 渲染器、三个多余的平台插件、八个用不到的图片格式插件 |
+| `--windows-icon-from-ico=assets/app.ico` | 程序图标 |
+| `--windows-console-mode=disable` | 不显示控制台窗口 |
+
+两个要知道的行为：
+
+- Nuitka 的 `--include-qt-plugins` 只会在默认集合上往上加，往下减要用
+  `--noinclude-qt-plugins`（按类）和 `--noinclude-dlls`（按文件，匹配发布
+  目录里的路径）。
+- 构建环境里没有 `zstandard` 时，单文件不压缩。第一次构建因此得到
+  78,576,128 字节的产物；加上 `nuitka[onefile]` 后是 27,949,568 字节。
+
+## 四、发布目录内容（standalone 构建实测）
+
+未压缩 75 MB，57 个文件。和界面有关的部分：
+
+- Qt 的 DLL：`qt6core`、`qt6gui`、`qt6widgets`、`qt6svg`，以及
+  `qt6network`。`qt6network` 是 PySide6 的 QtGui 绑定模块自己依赖的，
+  程序不联网。
+- Qt 插件五个：`platforms/qwindows`、`styles/qmodernwindowsstyle`、
+  `imageformats/qsvg`、`imageformats/qico`、`iconengines/qsvgicon`。
+- Python 运行时：`python313.dll`、`libcrypto-3-x64.dll`（算 SHA-256 要用）、
+  几个标准库扩展模块。
+- 数据目录 `z8aio_gui_data/` 和 `resources/input.json`。
+
+没有带进去的：`opengl32sw.dll`、tls 插件、QML、翻译文件、Tcl/Tk。
+
+## 五、自检结果
+
+把 exe 复制到本地临时目录后运行
+`z8-modfusion-gui-v0.0.1-win64.exe --verify-bundle <报告路径>`，3.1 秒
+完成（包含单文件的解压），退出码 0：
+
+```text
+资源: PASS (<解压目录>\z8aio_gui_data)
+界面: PASS
+z8cardwav: PASS
+argv0: <exe 的实际路径>
+out: <exe 所在目录>\out
+```
+
+「界面」一项会构造主窗口并加载 SVG 图标，不开窗口。编译前用 Python 直接
+跑过同样的自检和一次端到端生成：输出包的 SHA-256 等于清单里的
+`2d923ca9…`。
+
+## 六、界面核对
+
+在 Windows 上用 Python 构造主窗口的八个状态（浅色和深色各有空状态、
+已选文件、生成中、完成、失败，另有帮助窗口），不显示窗口，直接存成
+图片，和批准的演示稿逐项对比。核对中发现并修掉的问题：
+
+- 所有文字都是 13 磅。样式表里的全局字号规则会盖掉逐个控件设置的
+  字体，改成把字号写进样式表。
+- 第一步下面多了一截空白。默认的页面栈按最高的一页定高度，换成跟着
+  当前页定高度。
+- 哈希行最后一个字符被裁掉，卡片里的按钮被拉到整行宽。
+- 帮助窗口的滚动条是系统默认的浅色，表格第一列太窄。
+
+## 七、已知限制
+
+- 程序没有数字签名。第一次运行会出现「Windows 已保护你的电脑」，
+  点「更多信息」，再点「仍要运行」。
+- 单文件每次启动都把内容解压到 `%TEMP%\onefile_*`，约 3 秒。
+- Windows 的 offscreen 平台没有字体数据库，「哈希行不被裁切」这项
+  只有截图证据，没有自动化测试。
+
+## 八、人工验收
+
+待维护者在 Windows 上双击验收，结果随后补记。验收清单：双击能开
+窗口；标题区是 `Z8 ModFusion` 和 `GoldJohnKing · v0.0.1`；切换系统
+深浅色后窗口跟着变；能把 `Z_8_0311.bin` 拖进窗口；选文件后状态行显示
+「SHA-256 与期望值一致」；点「生成并校验」后六步进度走完；`out` 里有
+`Z_8_AIO_0406p1.bin`、`FENESTRA` 文件夹和 `verification.json`；完成
+提示出现；帮助和 GitHub 按钮可用。
