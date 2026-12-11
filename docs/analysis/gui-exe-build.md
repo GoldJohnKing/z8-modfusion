@@ -1,8 +1,8 @@
 # 图形界面程序构建记录（v0.0.1，PySide6 版）
 
 日期：2026-12-11。被测产物：`z8-modfusion-gui-v0.0.1-win64.exe`，
-27,961,856 字节，SHA-256
-`54191143b743ad93243e0fe7f6c914b7c629bfeb4796b38fb17315065dc1083d`。
+27,960,832 字节，SHA-256
+`1a076cc3d0661bbe1125344332454cde7cdb03715fd9f02e0d5887fce18c7d4`。
 程序内嵌的固件数据以 `release-manifest.json` 为准（04.06.p1，Build ID
 `0x7F71DFF6`）：预编译补丁 `46bf5add…`、六个 FENESTRA 卡文件、三份许可
 文本。本文只记录构建和自检，不创建 Release。
