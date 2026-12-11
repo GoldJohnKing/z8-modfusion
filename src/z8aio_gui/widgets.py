@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QSizePolicy,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -176,6 +177,17 @@ class StepIndicator(QWidget):
         if line_end > line_start:
             painter.setPen(QPen(QColor(palette.separator), 1))
             painter.drawLine(QPointF(line_start, y), QPointF(line_end, y))
+
+
+class Pages(QStackedWidget):
+    """跟着当前页定高度的页面栈。默认的 QStackedWidget 按最高的一页定高度，
+    第一步下面会留出第二步的空白。"""
+
+    def sizeHint(self) -> QSize:
+        return self.currentWidget().sizeHint()
+
+    def minimumSizeHint(self) -> QSize:
+        return self.currentWidget().minimumSizeHint()
 
 
 class DropZone(QFrame):

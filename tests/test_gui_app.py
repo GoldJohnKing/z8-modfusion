@@ -127,6 +127,9 @@ def test_stylesheet_uses_the_palette():
     assert theme.DARK.drop_border in css
     assert "border-radius" in css
     assert "dashed" in css
+    # 滚动条也走配色，不然帮助窗口右边是一条系统默认的浅色滚动条
+    assert "QScrollBar::handle:vertical" in css
+    assert theme.DARK.border in css.split("QScrollBar::handle:vertical")[1].split("}")[0]
 
 
 def test_system_theme_matches_qt(qapp):
@@ -668,7 +671,7 @@ def test_result_buttons_copy_hash_and_open_folder(tmp_path, qapp, monkeypatch):
     window.open_out_dir()
 
     assert qapp.clipboard().text() == resources.manifest.output.sha256
-    assert [url.toLocalFile() for url in desktop.urls] == [str(tmp_path / "out")]
+    assert [Path(url.toLocalFile()) for url in desktop.urls] == [tmp_path / "out"]
 
 
 def test_help_window_has_structured_html(tmp_path, qapp):
@@ -685,6 +688,8 @@ def test_help_window_has_structured_html(tmp_path, qapp):
     # 有排版：标题、列表和表格，不是一整块纯文本
     assert "<h1" in html and "<h2" in html
     assert "<table" in html
+    # 表格的列宽写死成比例，第一列不会窄到把一行字折成三行
+    assert 'width="42%"' in html and 'width="32%"' in html
     assert window.show_help() is help_window
     help_window.close()
 
@@ -894,3 +899,80 @@ def test_startup_failure_writes_report(tmp_path, monkeypatch):
     text = report.read_text(encoding="utf-8")
     assert "启动失败" in text
     assert "boom" in text
+
+
+# ---------- 版面细节（截图里发现的问题） ----------
+
+
+def _done_window(tmp_path, qapp, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    monkeypatch.setattr(gui_app, "QMessageBox", _FakeMessageBox())
+    monkeypatch.setattr(
+        gui_app.controller, "generate", _fake_generate(_pass_result(resources.manifest))
+    )
+    window = gui_app.App(resources, tmp_path / "out")
+    # 版面只有在窗口显示过之后才真正排好。测试用 offscreen 平台，show() 不会弹窗口。
+    window.show()
+    qapp.processEvents()
+    _select(window, stock, monkeypatch)
+    return window, resources
+
+
+def test_window_height_follows_the_current_page(tmp_path, qapp, monkeypatch):
+    """第一步下面不该留第二步的空白：页面栈的高度跟着当前这一页走。"""
+    window, _resources = _done_window(tmp_path, qapp, monkeypatch)
+    page_one, page_two = window.page_widgets()
+    qapp.processEvents()
+
+    # 页面栈的高度就是当前这一页的高度，最多差几个像素的取整；
+    # 第二步比第一步高得多，栈没有按第二步定高度。
+    assert 0 <= window._pages.height() - page_one.sizeHint().height() <= 6
+    assert page_two.sizeHint().height() - page_one.sizeHint().height() > 20
+    window._enter_step_two()
+    qapp.processEvents()
+
+    assert abs(window._pages.height() - page_two.sizeHint().height()) <= 6
+    window.close()
+
+
+def test_hash_lines_are_not_clipped(tmp_path, qapp, monkeypatch):
+    if not QFontDatabase.families():
+        # Windows 的 offscreen 平台没有字体数据库，文字宽度不可信；真实平台的核对靠截图。
+        pytest.skip("offscreen 平台没有字体数据库")
+    window, _resources = _done_window(tmp_path, qapp, monkeypatch)
+    window.generate()
+    _wait_until(lambda: bool(window.result_text()))
+    qapp.processEvents()
+
+    for label in (window._result_actual, window._result_expected):
+        assert len(label.text()) >= 64
+        assert label.width() >= label.sizeHint().width()
+    window.close()
+
+
+def test_card_buttons_keep_their_natural_width(tmp_path, qapp, monkeypatch):
+    window, _resources = _done_window(tmp_path, qapp, monkeypatch)
+    window.generate()
+    _wait_until(lambda: bool(window.result_text()))
+    qapp.processEvents()
+
+    open_button = _button(window, "打开输出文件夹")
+    copy_button = _button(window, "复制哈希")
+    assert open_button.width() <= open_button.sizeHint().width() + 4
+    assert copy_button.width() <= copy_button.sizeHint().width() + 4
+    # 两个按钮靠左排，右边留白
+    assert open_button.x() < copy_button.x()
+    assert copy_button.x() + copy_button.width() < copy_button.parentWidget().width()
+    window.close()
+
+
+def test_done_page_is_as_tall_as_the_placeholder(tmp_path, qapp, monkeypatch):
+    """生成期间用占位块顶住，窗口高度从生成中到完成不变。"""
+    window, _resources = _done_window(tmp_path, qapp, monkeypatch)
+    window.generate()
+    _wait_until(lambda: bool(window.result_text()))
+    qapp.processEvents()
+
+    assert abs(window._card.height() - window._placeholder.height()) <= 2
+    window.close()

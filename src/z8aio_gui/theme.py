@@ -101,9 +101,10 @@ FONT_PT: dict[str, tuple[float, str]] = {
     "step_num": (11, "normal"),
     "card_title": (13, "bold"),
     "card_body": (12, "normal"),
-    "mono": (10, "normal"),
+    "mono": (9.5, "normal"),
     "link": (11, "normal"),
 }
+QSS_WEIGHTS = {"normal": "normal", "demibold": "600", "bold": "bold"}
 WEIGHTS = {
     "normal": QFont.Weight.Normal,
     "demibold": QFont.Weight.DemiBold,
@@ -160,6 +161,19 @@ def font(role: str) -> QFont:
 def stylesheet(p: Palette) -> str:
     """整套样式表。圆角统一由 Qt 抗锯齿绘制。"""
     family = body_family() or result_default_family()
+    mono = _available_family(FONT_FAMILIES["mono"])
+    mono_css = ", ".join(f'"{name}"' for name in (mono, "monospace") if name)
+    label_rules = "\n".join(
+        f'QLabel[role="{role}"] {{ font-size: {points:g}pt;'
+        f' font-weight: {QSS_WEIGHTS[weight]};'
+        + (f" font-family: {mono_css};" if role in FONT_FAMILIES else "")
+        + " }"
+        for role, (points, weight) in FONT_PT.items()
+    )
+    tone_rules = (
+        f'QLabel[tone="secondary"] {{ color: {p.secondary}; }}\n'
+        f'QLabel[tone="hint"] {{ color: {p.hint}; }}'
+    )
     return f"""
 QWidget {{
     background: {p.window};
@@ -168,6 +182,7 @@ QWidget {{
     font-size: {BODY_PT}pt;
 }}
 QWidget#row {{ background: transparent; }}
+QLabel {{ background: transparent; }}
 QWidget#card {{
     background: {p.panel};
     border: 1px solid {p.border};
@@ -178,9 +193,8 @@ QWidget#dropZone {{
     border: 2px dashed {p.drop_border};
     border-radius: 8px;
 }}
-QLabel {{ background: transparent; }}
-QLabel#secondary {{ color: {p.secondary}; }}
-QLabel#hint {{ color: {p.hint}; }}
+{label_rules}
+{tone_rules}
 QPushButton {{
     background: {p.button};
     color: {p.text};
@@ -219,6 +233,11 @@ QProgressBar {{
 }}
 QProgressBar::chunk {{ background: {p.accent}; border-radius: 3px; }}
 QTextBrowser, QDialog {{ background: {p.window}; }}
+QScrollBar:vertical {{ background: transparent; width: 10px; margin: 0; }}
+QScrollBar::handle:vertical {{ background: {p.border}; border-radius: 5px; min-height: 32px; }}
+QScrollBar::handle:vertical:hover {{ background: {p.hint}; }}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: transparent; }}
 QToolTip {{
     background: {p.panel};
     color: {p.text};

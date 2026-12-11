@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QMessageBox,
     QPushButton,
-    QStackedWidget,
+    QSizePolicy,
     QTextBrowser,
     QVBoxLayout,
     QWidget,
@@ -28,8 +28,16 @@ from PySide6.QtWidgets import (
 
 from . import APP_AUTHOR, APP_NAME, APP_VERSION, REPO_URL, controller, theme
 from .resources import Resources
-from .theme import Palette, font
-from .widgets import Card, Dot, DropZone, LinkButton, ProgressBar, StepIndicator
+from .theme import Palette
+from .widgets import (
+    Card,
+    Dot,
+    DropZone,
+    LinkButton,
+    Pages,
+    ProgressBar,
+    StepIndicator,
+)
 
 STEP_ONE = "选择固件"
 STEP_TWO = "生成并校验"
@@ -86,7 +94,7 @@ h3 {{ font-size: 12pt; margin: 14pt 0 4pt 0; }}
 ol {{ margin: 0 0 0 20pt; padding: 0; }}
 li {{ margin: 0 0 6pt 0; }}
 table {{ border-collapse: collapse; margin-top: 4pt; }}
-th, td {{ border: 1px solid {palette.border}; padding: 5pt 10pt; }}
+th, td {{ border: 1px solid {palette.border}; }}
 th {{ background: {palette.panel}; }}
 p.note {{ background: {palette.panel}; border: 1px solid {palette.border};
           padding: 8pt 10pt; margin: 12pt 0 0 0; }}
@@ -108,7 +116,7 @@ pre {{ font-family: "Cascadia Mono", "Consolas"; font-size: 10pt;
 然后在相机上执行固件升级。</li>
 </ol>
 <h2>包含的上游项目和功能</h2>
-<table><tr><th>功能</th><th>来源</th><th>许可证</th></tr>{rows}</table>
+<table cellspacing="0" cellpadding="6"><tr><th width="42%">功能</th><th width="32%">来源</th><th>许可证</th></tr>{rows}</table>
 <p class="note">FENESTRA 卡文件仅限非商业使用。{esc(QT_NOTICE)}</p>
 <p>项目仓库：<a href="{esc(REPO_URL)}">{esc(REPO_URL)}</a></p>
 <h2>许可全文</h2>
@@ -261,11 +269,12 @@ class App(QWidget):
 
     # ---------- 搭建 ----------
 
-    def _label(self, text: str, role: str, name: str = "") -> QLabel:
+    def _label(self, text: str, role: str, tone: str = "") -> QLabel:
+        """字号和颜色都交给样式表：样式表里的字体规则会盖掉 setFont，所以不逐个设字体。"""
         label = QLabel(text)
-        label.setFont(font(role))
-        if name:
-            label.setObjectName(name)
+        label.setProperty("role", role)
+        if tone:
+            label.setProperty("tone", tone)
         return label
 
     @staticmethod
@@ -304,7 +313,7 @@ class App(QWidget):
         root.addWidget(self._stepper)
         root.addSpacing(18)
 
-        self._pages = QStackedWidget()
+        self._pages = Pages()
         self._pages.setObjectName("row")
         root.addWidget(self._pages)
 
@@ -342,6 +351,7 @@ class App(QWidget):
         self._generate_button.setEnabled(False)
         footer_layout.addWidget(self._generate_button)
         one.addWidget(footer)
+        self._page_one = page_one
         self._pages.addWidget(page_one)
 
         page_two = self._row()
@@ -368,6 +378,7 @@ class App(QWidget):
         reselect_button.clicked.connect(self.reselect)
         bottom_layout.addWidget(reselect_button)
         two.addWidget(bottom)
+        self._page_two = page_two
         self._pages.addWidget(page_two)
         self._pages.setCurrentIndex(0)
 
@@ -408,14 +419,23 @@ class App(QWidget):
         buttons_layout.setSpacing(8)
         open_button = QPushButton(OPEN_LABEL)
         open_button.clicked.connect(self.open_out_dir)
+        open_button.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         buttons_layout.addWidget(open_button)
         self._copy_button = QPushButton(COPY_LABEL)
         self._copy_button.clicked.connect(self.copy_hash)
+        self._copy_button.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         buttons_layout.addWidget(self._copy_button)
+        buttons_layout.addStretch(1)
         self._result_buttons = buttons
         self._card.body.addWidget(buttons)
 
-        # 用真实的产物信息量出卡片高度，生成期间放同样高度的占位块，窗口不会先缩后涨。
+        self._placeholder.setFixedHeight(200)
+
+    def _measure_card_height(self) -> int:
+        """用真实的产物信息量出结果卡片的高度。
+
+        必须在样式表生效之后量：样式表里的字号会改变每一行的高度。
+        """
         manifest = self._resources.manifest
         lines = [
             f"{manifest.output.filename} · {manifest.output.size} 字节",
@@ -423,13 +443,19 @@ class App(QWidget):
             f"期望 {manifest.output.sha256}",
             COMPARE_HINT,
         ]
-        height = 16 + 16 + self._result_title.sizeHint().height()
-        for label, gap, text in zip(labels, gaps, lines, strict=True):
+        self._result_title.setText("生成完成，全部校验通过")
+        for label, text in zip(self._result_details, lines, strict=True):
             label.setText(text)
-            height += gap + label.sizeHint().height()
+            label.setVisible(True)
+        height = self._card.body.sizeHint().height()
+        for label in self._result_details:
             label.setText("")
-        height += 14 + buttons.sizeHint().height()
-        self._placeholder.setFixedHeight(height)
+            label.hide()
+        self._result_title.setText("")
+        return height
+
+    def page_widgets(self) -> tuple[QWidget, QWidget]:
+        return self._page_one, self._page_two
 
     def _result_labels(self) -> list[QLabel]:
         return [self._result_title, *self._result_details]
@@ -672,6 +698,7 @@ class App(QWidget):
         self._result_sha256 = None
         self._progress.set_fraction(0.0)
         self._step_label.setText(PREPARING_TEXT)
+        self._placeholder.setFixedHeight(self._measure_card_height())
         self._clear_card()
         self._generate_button.setEnabled(False)
         self._stepper.set_state(2, True)
