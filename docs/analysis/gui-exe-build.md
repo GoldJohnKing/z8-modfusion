@@ -1,8 +1,8 @@
 # 图形界面程序构建记录（v0.0.1，PySide6 版）
 
 日期：2026-12-11。被测产物：`z8-modfusion-gui-v0.0.1-win64.exe`，
-27,949,568 字节，SHA-256
-`ac86f0b0f522582be0b9f9bb3b17fa7dd2ade7e0e53381afe2eedd9132c47dd6`。
+27,961,856 字节，SHA-256
+`36ab65fbf2585e581a4e47ef0fb6614feadaf00d29fd5bf6dc05a479017afa45`。
 程序内嵌的固件数据以 `release-manifest.json` 为准（04.06.p1，Build ID
 `0x7F71DFF6`）：预编译补丁 `46bf5add…`、六个 FENESTRA 卡文件、三份许可
 文本。本文只记录构建和自检，不创建 Release。
@@ -52,7 +52,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_gui_exe.ps1 -M
   `--noinclude-qt-plugins`（按类）和 `--noinclude-dlls`（按文件，匹配发布
   目录里的路径）。
 - 构建环境里没有 `zstandard` 时，单文件不压缩。第一次构建因此得到
-  78,576,128 字节的产物；加上 `nuitka[onefile]` 后是 27,949,568 字节。
+  78,576,128 字节的产物；加上 `nuitka[onefile]` 后不到 28 MB。
 
 ## 四、发布目录内容（standalone 构建实测）
 
@@ -72,20 +72,29 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_gui_exe.ps1 -M
 ## 五、自检结果
 
 把 exe 复制到本地临时目录后运行
-`z8-modfusion-gui-v0.0.1-win64.exe --verify-bundle <报告路径>`，3.1 秒
-完成（包含单文件的解压），退出码 0：
+`z8-modfusion-gui-v0.0.1-win64.exe --verify-bundle <报告路径> --stock <Z_8_031.bin 的路径>`，
+11 秒完成（包含单文件的解压和一次真实的生成），退出码 0：
 
 ```text
 资源: PASS (<解压目录>\z8aio_gui_data)
 界面: PASS
 z8cardwav: PASS
+生成: PASS (2d923ca9b58f8779f67800c3fd5cab1c33a52ea5a4d3b9f6a48fc67f5fcf7511)
 argv0: <exe 的实际路径>
 out: <exe 所在目录>\out
 ```
 
-「界面」一项会构造主窗口并加载 SVG 图标，不开窗口。编译前用 Python 直接
-跑过同样的自检和一次端到端生成：输出包的 SHA-256 等于清单里的
-`2d923ca9…`。
+各项的含义：
+
+- 资源：清单、补丁、六个卡文件和许可文本都在，补丁和卡文件的哈希与
+  清单一致。
+- 界面：构造主窗口并加载 SVG 图标，不开窗口。
+- z8cardwav：封包代码能导入，并且真的读到它运行时要用的 `input.json`。
+- 生成：用这个 exe 把生成流程跑了一遍，输出包的 SHA-256 等于清单里的
+  冻结值。自检用的临时输出目录用完即删，exe 旁边不留 `out`。
+
+不带 `--stock` 时只做前三项，3 秒左右。编译之前先在 Windows 上用 Python
+直接跑过同样的自检。
 
 ## 六、界面核对
 
@@ -100,6 +109,15 @@ out: <exe 所在目录>\out
 - 哈希行最后一个字符被裁掉，卡片里的按钮被拉到整行宽。
 - 帮助窗口的滚动条是系统默认的浅色，表格第一列太窄。
 
+整分支的独立评审（glm-5.4 high）又找出四个严重问题和九个重要问题，都已
+修复并各有测试：生成期间关窗口会让进程挂在后台，校验期间关窗口会让 Qt
+中止进程；编译后的程序可以被环境变量指到别的清单和补丁；生成期间
+「重新选择固件」没有锁住；另外九项是状态行切主题后的颜色、校验失败后
+残留的选中文件、自检没有真读 `input.json`、FENESTRA 复制中途失败留半截
+文件夹、窗口被拉回屏幕中央、结果页接受拖放和多个文件没有提示、缺
+LGPLv3 正文、原厂固件放在 `out` 里会被连着删掉、后台线程对象泄漏。
+六个次要问题记在执行记录里，没有在这轮处理。
+
 ## 七、已知限制
 
 - 程序没有数字签名。第一次运行会出现「Windows 已保护你的电脑」，
@@ -107,6 +125,8 @@ out: <exe 所在目录>\out
 - 单文件每次启动都把内容解压到 `%TEMP%\onefile_*`，约 3 秒。
 - Windows 的 offscreen 平台没有字体数据库，「哈希行不被裁切」这项
   只有截图证据，没有自动化测试。
+- 编译进 exe 的程序不读环境变量 `Z8AIO_GUI_DATA`，只认内嵌的数据目录。
+  这个环境变量只在用源码运行时有效，是给测试和开发用的。
 
 ## 八、人工验收
 
