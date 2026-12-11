@@ -1,80 +1,83 @@
-"""自绘控件：步骤条、拖放区、进度条、状态点、卡片。
+"""自绘控件：步骤条、状态点、拖放区、卡片、进度条、链接按钮。
 
-tk 和 ttk 画不出演示稿里的编号圆点、虚线框和细进度条，这些用 Canvas 画。
-每个控件都有 set_palette()，主题切换时由 App 统一调用。
+样式表管不到的图形（圆、对勾、分隔线）在这里用 QPainter 画，全部开抗锯齿。
 """
 
 from __future__ import annotations
 
-import tkinter as tk
-from tkinter import font as tkfont
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt
+from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import (
+    QFrame,
+    QProgressBar,
+    QPushButton,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
+)
 
-from .theme import Palette
-
-SANS_PREFERENCE = ("Segoe UI Variable Text", "Segoe UI")
-MONO_PREFERENCE = ("Cascadia Mono", "Consolas")
-
-
-def pick_family(root: tk.Misc, preference: tuple[str, ...]) -> str | None:
-    """返回系统上确实有的第一个字体名；都没有时返回 None（用 Tk 的默认字体）。
-
-    不能把候选写成一个元组交给 Tk：这个版本的 Tk 不会逐个回退，而是落到宋体，
-    中文和英文都会变成点阵字。
-    """
-    available = set(tkfont.families(root))
-    for name in preference:
-        if name in available:
-            return name
-    return None
+from .theme import LIGHT, Palette, font
 
 
-def pixel_font(pixels: int, family: str | None, weight: str = "normal") -> tkfont.Font:
-    """按像素定字号，和演示稿里的像素值一一对应。"""
-    options: dict[str, object] = {"size": -pixels, "weight": weight}
-    if family is not None:
-        options["family"] = family
-    return tkfont.Font(**options)
+class Dot(QWidget):
+    """状态点。背景色由使用方给，圆用抗锯齿画。"""
 
+    SIZE = 15
 
-def rounded_points(width: float, height: float, radius: float) -> list[float]:
-    """平滑多边形用的顶点：配合 smooth=True 画出圆角矩形。"""
-    w, h, r = width, height, radius
-    return [r, 1, w - r, 1, w - 1, r, w - 1, h - r, w - r, h - 1, r, h - 1, 1, h - r, 1, r]
-
-
-class Dot(tk.Canvas):
-    """状态点。"""
-
-    def __init__(self, parent: tk.Misc, size: int) -> None:
-        super().__init__(parent, width=size, height=size, highlightthickness=0, bd=0)
-        self._oval = self.create_oval(1, 1, size - 1, size - 1, width=0, fill="")
-        self._color: str | None = None
+    def __init__(
+        self,
+        background: str = LIGHT.window,
+        color: str | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._background = background
+        self._color = color
+        self.setFixedSize(self.SIZE, self.SIZE)
 
     def set_color(self, color: str | None) -> None:
-        if color != self._color:
-            self._color = color
-            self.itemconfigure(self._oval, fill=color or "")
+        self._color = color
+        self.update()
 
-    def set_palette(self, palette: Palette, bg: str) -> None:
-        self.configure(background=bg)
+    def set_background(self, background: str) -> None:
+        self._background = background
+        self.update()
+
+    def paintEvent(self, _event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.fillRect(self.rect(), QColor(self._background))
+        if self._color:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(self._color))
+            painter.drawEllipse(QRectF(1.5, 1.5, self.SIZE - 3, self.SIZE - 3))
 
 
-class StepIndicator(tk.Canvas):
+class StepIndicator(QWidget):
     """两步的步骤条：编号圆点、步骤名、中间一条分隔线。"""
 
-    RADIUS = 9
-    HEIGHT = 28
-    GAP = 6
-    LINE_GAP = 10
+    RADIUS = 14
+    HEIGHT = 42
+    GAP = 9
+    LINE_GAP = 15
 
-    def __init__(self, parent: tk.Misc, titles: tuple[str, str], fonts: dict) -> None:
-        super().__init__(parent, height=self.HEIGHT, highlightthickness=0, bd=0)
-        self._titles = titles
-        self._fonts = fonts
+    def __init__(
+        self,
+        titles: tuple[str, str],
+        palette: Palette = LIGHT,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._titles = tuple(titles)
+        self._palette = palette
         self._current = 1
         self._first_done = False
-        self._palette: Palette | None = None
-        self.bind("<Configure>", lambda _event: self._redraw())
+        self.setFixedHeight(self.HEIGHT)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    @property
+    def titles(self) -> tuple[str, str]:
+        return self._titles
 
     @property
     def current(self) -> int:
@@ -84,158 +87,142 @@ class StepIndicator(tk.Canvas):
     def first_done(self) -> bool:
         return self._first_done
 
+    def sizeHint(self) -> QSize:
+        return QSize(300, self.HEIGHT)
+
     def set_state(self, current: int, first_done: bool) -> None:
         self._current = current
         self._first_done = first_done
-        self._redraw()
+        self.update()
 
-    def set_palette(self, palette: Palette, bg: str) -> None:
+    def set_palette(self, palette: Palette) -> None:
         self._palette = palette
-        self.configure(background=bg)
-        self._redraw()
+        self.update()
 
-    def _circle(self, x: float, y: float, fill: str) -> None:
-        r = self.RADIUS
-        self.create_oval(x - r, y - r, x + r, y + r, fill=fill, width=0)
+    @staticmethod
+    def _circle(painter: QPainter, x: float, y: float, radius: float, color: str) -> None:
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(color))
+        painter.drawEllipse(QPointF(x, y), radius, radius)
 
-    def _check(self, x: float, y: float, color: str) -> None:
-        self.create_line(x - 4, y, x - 1, y + 3.5, x + 4.5, y - 3.5, fill=color, width=2)
+    @staticmethod
+    def _check(painter: QPainter, x: float, y: float, color: str) -> None:
+        pen = QPen(QColor(color), 2.4)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        path = QPainterPath(QPointF(x - 6.5, y + 0.8))
+        path.lineTo(x - 1.8, y + 5.4)
+        path.lineTo(x + 7, y - 5)
+        painter.drawPath(path)
 
-    def _redraw(self) -> None:
+    def paintEvent(self, _event) -> None:
         palette = self._palette
-        if palette is None:
-            return
-        self.delete("all")
-        r, y = self.RADIUS, self.HEIGHT // 2
-        width = self.winfo_width()
-        num_font, text_font = self._fonts["step_num"], self._fonts["step"]
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.fillRect(self.rect(), QColor(palette.window))
+        radius, y = self.RADIUS, self.HEIGHT / 2
         first, second = self._titles
 
         if self._current == 1:
             circles = [(palette.accent, palette.accent_text, "1"), (palette.idle, palette.idle_text, "2")]
-            colors = [palette.text, palette.idle_text]
+            text_colors = [palette.text, palette.idle_text]
         else:
             circles = [(palette.ok, "#ffffff", "✓"), (palette.accent, palette.accent_text, "2")]
-            colors = [palette.secondary, palette.text]
+            text_colors = [palette.secondary, palette.text]
 
-        x1 = r
-        self._circle(x1, y, circles[0][0])
+        x1 = radius
+        self._circle(painter, x1, y, radius, circles[0][0])
+        painter.setFont(font("step_num"))
+        painter.setPen(QColor(circles[0][1]))
+        box = QRectF(x1 - radius, y - radius, 2 * radius, 2 * radius)
         if circles[0][2] == "✓":
-            self._check(x1, y, circles[0][1])
+            self._check(painter, x1, y, circles[0][1])
         else:
-            self.create_text(x1, y, text=circles[0][2], fill=circles[0][1], font=num_font)
-        first_x = 2 * r + self.GAP
-        self.create_text(first_x, y, text=first, fill=colors[0], font=text_font, anchor="w")
-        first_end = first_x + text_font.measure(first)
+            painter.drawText(box, Qt.AlignmentFlag.AlignCenter, circles[0][2])
 
-        second_width = text_font.measure(second)
-        x2 = max(
-            width - second_width - self.GAP - r,
-            first_end + self.LINE_GAP + 2 * r + self.GAP,
+        step_font = font("step")
+        metrics = QFontMetricsF(step_font)
+        painter.setFont(step_font)
+        first_x = 2 * radius + self.GAP
+        painter.setPen(QColor(text_colors[0]))
+        painter.drawText(
+            QRectF(first_x, 0, metrics.horizontalAdvance(first), self.HEIGHT),
+            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+            first,
         )
-        self.create_text(
-            x2 + r + self.GAP, y, text=second, fill=colors[1], font=text_font, anchor="w"
-        )
-        self._circle(x2, y, circles[1][0])
-        self.create_text(x2, y, text=circles[1][2], fill=circles[1][1], font=num_font)
 
-        line_start = first_end + self.LINE_GAP
-        line_end = x2 - r - self.LINE_GAP
+        second_width = metrics.horizontalAdvance(second)
+        x2 = max(self.width() - second_width - self.GAP - radius, first_x + 2 * radius)
+        self._circle(painter, x2, y, radius, circles[1][0])
+        painter.setFont(font("step_num"))
+        painter.setPen(QColor(circles[1][1]))
+        painter.drawText(
+            QRectF(x2 - radius, y - radius, 2 * radius, 2 * radius),
+            Qt.AlignmentFlag.AlignCenter,
+            circles[1][2],
+        )
+        painter.setFont(step_font)
+        painter.setPen(QColor(text_colors[1]))
+        painter.drawText(
+            QRectF(x2 + radius + self.GAP, 0, second_width, self.HEIGHT),
+            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+            second,
+        )
+
+        line_start = first_x + metrics.horizontalAdvance(first) + self.LINE_GAP
+        line_end = x2 - radius - self.LINE_GAP
         if line_end > line_start:
-            self.create_line(line_start, y, line_end, y, fill=palette.separator, width=1)
+            painter.setPen(QPen(QColor(palette.separator), 1))
+            painter.drawLine(QPointF(line_start, y), QPointF(line_end, y))
 
 
-class DropZone(tk.Canvas):
-    """虚线圆角框，内容放在正中。"""
+class DropZone(QFrame):
+    """虚线圆角框。内容由使用方放进 layout。"""
 
-    RADIUS = 8
-
-    def __init__(self, parent: tk.Misc, height: int) -> None:
-        super().__init__(parent, height=height, highlightthickness=0, bd=0)
-        self._inner = tk.Frame(self, bd=0, highlightthickness=0)
-        self._slot = self.create_window(0, 0, window=self._inner, anchor="center")
-        self._palette: Palette | None = None
-        self.bind("<Configure>", lambda _event: self._redraw())
-
-    @property
-    def inner(self) -> tk.Frame:
-        return self._inner
-
-    def set_palette(self, palette: Palette, bg: str) -> None:
-        self._palette = palette
-        self.configure(background=bg)
-        self._inner.configure(background=palette.drop)
-        self._redraw()
-
-    def _redraw(self) -> None:
-        palette = self._palette
-        if palette is None:
-            return
-        width, height = self.winfo_width(), self.winfo_height()
-        if width < 4 * self.RADIUS or height < 4 * self.RADIUS:
-            return
-        self.delete("zone")
-        points = rounded_points(width, height, self.RADIUS)
-        self.create_polygon(points, smooth=True, fill=palette.drop, outline="", tags="zone")
-        self.create_polygon(
-            points, smooth=True, fill="", outline=palette.drop_border, width=2, dash=(4, 3), tags="zone"
-        )
-        self.coords(self._slot, width // 2, height // 2)
-        self.tag_raise(self._slot)
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("dropZone")
+        self.layout = QVBoxLayout(self)
+        self.layout.setContentsMargins(24, 22, 24, 22)
+        self.layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
 
-class ProgressBar(tk.Canvas):
-    """细进度条，两端圆头。"""
+class Card(QFrame):
+    """结果卡片。内容由使用方放进 body。"""
 
-    HEIGHT = 6
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("card")
+        self.body = QVBoxLayout(self)
+        self.body.setContentsMargins(18, 16, 18, 16)
 
-    def __init__(self, parent: tk.Misc) -> None:
-        super().__init__(parent, height=self.HEIGHT, highlightthickness=0, bd=0)
-        self._fraction = 0.0
-        self._palette: Palette | None = None
-        self._track = self.create_line(0, 0, 1, 0, width=4, capstyle="round")
-        self._fill = self.create_line(0, 0, 1, 0, width=4, capstyle="round")
-        self.bind("<Configure>", lambda _event: self._redraw())
+
+class ProgressBar(QProgressBar):
+    """6 像素高的细进度条，不显示文字。"""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setFixedHeight(6)
+        self.setTextVisible(False)
+        self.setRange(0, 1000)
+        self.setValue(0)
 
     @property
     def fraction(self) -> float:
-        return self._fraction
+        return self.value() / 1000
 
     def set_fraction(self, value: float) -> None:
-        self._fraction = max(0.0, min(1.0, float(value)))
-        self._redraw()
-
-    def set_palette(self, palette: Palette, bg: str) -> None:
-        self._palette = palette
-        self.configure(background=bg)
-        self._redraw()
-
-    def _redraw(self) -> None:
-        palette = self._palette
-        if palette is None:
-            return
-        width, y = self.winfo_width(), self.HEIGHT // 2
-        self.coords(self._track, 3, y, max(4, width - 3), y)
-        self.itemconfigure(self._track, fill=palette.track)
-        end = 3 + (width - 6) * self._fraction
-        self.coords(self._fill, 3, y, end, y)
-        self.itemconfigure(
-            self._fill, fill=palette.accent, state="normal" if self._fraction > 0 else "hidden"
-        )
+        clamped = max(0.0, min(1.0, float(value)))
+        self.setValue(round(clamped * 1000))
 
 
-class Card(tk.Frame):
-    """1 像素边框的卡片：外层是边框色，内层 body 是面板色。"""
+class LinkButton(QPushButton):
+    """样子是链接的按钮。"""
 
-    def __init__(self, parent: tk.Misc, padding: int) -> None:
-        super().__init__(parent, bd=0, highlightthickness=1)
-        self.body = tk.Frame(self, bd=0, highlightthickness=0)
-        self.body.pack(fill="both", expand=True, padx=padding, pady=padding)
-
-    def set_palette(self, palette: Palette, _bg: str) -> None:
-        self.configure(
-            background=palette.border,
-            highlightbackground=palette.border,
-            highlightcolor=palette.border,
-        )
-        self.body.configure(background=palette.panel)
+    def __init__(self, text: str, parent: QWidget | None = None) -> None:
+        super().__init__(text, parent)
+        self.setObjectName("link")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAutoDefault(False)

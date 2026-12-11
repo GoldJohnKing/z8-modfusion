@@ -21,7 +21,7 @@ pytest.importorskip("PySide6.QtWidgets", reason="需要 PySide6（构建环境�
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QFontDatabase, QPalette
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QWidget
 
 # 这份测试在构建环境里跑，那个环境没有安装仓库本身，所以把 src 加进搜索路径。
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +30,7 @@ sys.path.insert(0, str(REPO_ROOT / "src"))
 from z8aio_gui import (
     FENESTRA_FILES,
     theme,
+    widgets,
 )
 from z8aio_gui.resources import LICENSE_NAMES
 
@@ -140,3 +141,104 @@ def test_fonts_are_real_and_sized(qapp):
         available = [name for name in preference if name in families]
         if available:
             assert theme.font(role).family() == available[0]
+
+
+# ---------- 自绘控件 ----------
+
+
+def _pixel(widget, dx, dy):
+    return widget.grab().toImage().pixelColor(dx, dy).name()
+
+
+def _blended(image, pure_colors, rect):
+    """区域里和给出的纯色都不同的像素个数：抗锯齿留下的过渡色。"""
+    count = 0
+    for y in range(rect[1], rect[3]):
+        for x in range(rect[0], rect[2]):
+            color = image.pixelColor(x, y)
+            if all(color.name() != QColor(name).name() for name in pure_colors):
+                count += 1
+    return count
+
+
+def test_step_indicator_paints_antialiased_circles(qapp):
+    indicator = widgets.StepIndicator(("选择固件", "生成并校验"))
+    indicator.set_palette(theme.LIGHT)
+    indicator.resize(600, 42)
+
+    assert indicator.titles == ("选择固件", "生成并校验")
+    # 取圆内靠左的一点：那里不压着中间的数字
+    assert _pixel(indicator, 5, 21) == QColor(theme.LIGHT.accent).name()
+    assert _pixel(indicator, 599, 41) == QColor(theme.LIGHT.window).name()
+    # 圆的右缘在 x=28：抗锯齿在这里留下既不是强调色也不是底色的过渡像素
+    image = indicator.grab().toImage()
+    assert _blended(image, (theme.LIGHT.accent, theme.LIGHT.window), (26, 20, 31, 23)) >= 1
+
+
+def test_step_indicator_tracks_state(qapp):
+    indicator = widgets.StepIndicator(("甲", "乙"))
+    indicator.set_palette(theme.LIGHT)
+    indicator.resize(600, 42)
+    assert (indicator.current, indicator.first_done) == (1, False)
+
+    indicator.set_state(2, True)
+
+    assert (indicator.current, indicator.first_done) == (2, True)
+    assert _pixel(indicator, 5, 21) == QColor(theme.LIGHT.ok).name()
+
+
+def test_step_indicator_follows_the_palette(qapp):
+    indicator = widgets.StepIndicator(("甲", "乙"))
+    indicator.resize(600, 42)
+
+    indicator.set_palette(theme.DARK)
+
+    assert _pixel(indicator, 599, 41) == QColor(theme.DARK.window).name()
+
+
+def test_dot_color(qapp):
+    dot = widgets.Dot()
+    dot.resize(dot.SIZE, dot.SIZE)
+    image = dot.grab().toImage()
+    assert image.pixelColor(7, 7).name() == QColor(theme.LIGHT.window).name()
+
+    dot.set_color("#ff0000")
+
+    image = dot.grab().toImage()
+    assert image.pixelColor(7, 7).name() == "#ff0000"
+    assert image.pixelColor(0, 0).name() == QColor(theme.LIGHT.window).name()
+
+
+def test_progress_bar_is_thin_and_fractional(qapp):
+    bar = widgets.ProgressBar()
+    bar.set_fraction(0.25)
+
+    assert bar.fraction == pytest.approx(0.25)
+    assert bar.isTextVisible() is False
+    assert bar.minimumHeight() == bar.maximumHeight() == 6
+
+
+def test_zone_and_card_have_rounded_antialiased_borders(qapp):
+    theme.apply_palette(qapp, "light")
+
+    def hosted(widget):
+        # 放在一个窗口底色的父控件里截：圆角外面露出来的才是父控件的底色
+        holder = QWidget()
+        holder.resize(400, 100)
+        widget.setParent(holder)
+        widget.setGeometry(0, 0, 400, 100)
+        return holder.grab().toImage()
+
+    zone_image = hosted(widgets.DropZone())
+    card_image = hosted(widgets.Card())
+
+    # 正方形的角是空的，说明画的是圆角而不是方框
+    assert zone_image.pixelColor(0, 0).name() != QColor(theme.LIGHT.drop).name()
+    assert card_image.pixelColor(0, 0).name() != QColor(theme.LIGHT.panel).name()
+    # 直边中点是各自的填充色
+    assert zone_image.pixelColor(200, 50).name() == QColor(theme.LIGHT.drop).name()
+    assert card_image.pixelColor(200, 50).name() == QColor(theme.LIGHT.panel).name()
+
+
+def test_link_button_is_marked_for_the_stylesheet(qapp):
+    assert widgets.LinkButton("重新选择固件 ›").objectName() == "link"
