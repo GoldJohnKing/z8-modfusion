@@ -1,8 +1,13 @@
 # 图形界面固件生成工具设计（Windows 单文件 exe）
 
 日期：2026-12-11
-状态：待维护者批准
+状态：已批准。2026-12-11 修订界面技术，见下一段。
 分支：gui-toolkit
+
+**修订（2026-12-11）**：界面技术从 tkinter 加 sv_ttk 改为 PySide6。维护者看过
+tkinter 版的实际界面后决定更换，原因有三条：Tk 的画布不做抗锯齿，圆点和圆角有
+锯齿；文字和窗口太小；帮助页只能是纯文本。评估过的方案和取舍见第五节，体积
+的实测依据见第八节。界面布局、行为、冻结值和许可义务都不变。
 
 ## 一、目的
 
@@ -29,12 +34,12 @@
 ## 四、约束
 
 - 冻结值不变。`release-manifest.json` 是唯一依据，当前指向 04.06.p1：补丁 `Z_8_AIO_0406p1.patch`（7,499,991 字节，`46bf5add…`）、原厂包 `Z_8_0311.bin`（99,051,117 字节，`d67413c2…`）、输出包 `Z_8_AIO_0406p1.bin`（99,099,685 字节，`2d923ca9…`）。
-- 构建只能在 Windows 侧做。已确认的环境：MSVC 14.52.37025 与 14.44.35207、`vcvars64.bat`、Windows SDK 10.0.28000.0、uv 0.9.5、uv 管理的 CPython 3.13.9（自带 tkinter，Tcl/Tk 8.6）。Nuitka 尚未安装。
+- 构建只能在 Windows 侧做。已确认的环境：MSVC 14.52.37025 与 14.44.35207、`vcvars64.bat`、Windows SDK 10.0.28000.0、uv 0.9.5、uv 管理的 CPython 3.13.9。Nuitka 尚未安装。
 - 仓库在 WSL 的 ext4 上。构建脚本先把需要的源码复制到 Windows 临时目录，再在那边编译。
 - 用户侧逻辑保持纯标准库。图形界面调用 `src/z8aio/release.py` 里现成的 `run_build(stock=…, patch=…, output_dir=…, manifest=…)`，不复制其中的逻辑。这个函数只收关键字参数；界面先删掉 `out`，所以用不上 `force`。
-- 构建环境是一个独立的最小环境，放在 `tools-src/gui-build/`，只装 nuitka、sv_ttk、tkinterdnd2，不改仓库的 `pyproject.toml` 和 `uv.lock`。`release.py` 有三个开发侧函数在函数内部 import numpy（`_gram_index`、`diff_records`、`stock_leak_stats`），构建环境里不能有 numpy，构建脚本加 `--nofollow-import-to=numpy`。
+- 构建环境是一个独立的最小环境，放在 `tools-src/gui-build/`，只装 nuitka、PySide6-Essentials 和测试用的 pytest，不改仓库的 `pyproject.toml` 和 `uv.lock`。`release.py` 有三个开发侧函数在函数内部 import numpy（`_gram_index`、`diff_records`、`stock_leak_stats`），构建环境里不能有 numpy，构建脚本加 `--nofollow-import-to=numpy`。
 - 编译器用 MSVC。构建脚本传 `--msvc=latest`，先检测 MSVC 是否存在，找不到就直接失败，不让 Nuitka 自动下载 MinGW64（那会在项目目录和临时目录之外装东西）。
-- 第三方依赖按哈希锁定。tkinterdnd2 在 2026 年 7 月的 0.6.0 有过恶意版本事件（ReversingLabs 记录），当前 0.7.0 扫描没有恶意证据。构建脚本按 wheel 的 SHA-256 锁定 0.7.0，不跟随最新版。
+- 第三方依赖按版本锁定，哈希由构建环境的 `uv.lock` 记录。PySide6 只装 Essentials 包，版本钉在 6.12.1，不装 Addons。
 - 许可证：仓库自有代码 AGPL-3.0；内嵌的 z8-card-wav 代码 GPL-3.0-only；内嵌的 FENESTRA 卡文件 CC BY-NC-SA 4.0（权利人 YCX81），仅限非商业使用。
 - 环境规范：Windows 侧的 Python 用 uv 管理；多条 PowerShell 命令写进 `.ps1` 再执行；不在项目目录之外安装东西。
 
@@ -52,11 +57,13 @@
 
 | 方案 | 结论 |
 |---|---|
-| tkinter 加 sv_ttk | 采用。sv_ttk 2.6.1，MIT 许可，没有额外依赖，wheel 约 50 KB。 |
-| tkinter 手工主题 | 未采用。现代感有限。 |
-| PySide6 | 未采用。体积多 50 MB 以上，许可和打包都更重。 |
+| PySide6（Qt Widgets 加样式表） | 采用，2026-12-11 维护者改定。矢量抗锯齿，SVG 图标，跟随系统深浅色，按 DPI 缩放，帮助页可用 HTML 排版。许可 LGPLv3，和项目的 AGPLv3 相容。 |
+| 网页界面 | 未采用。不是独立窗口；拖入和选到的文件拿不到路径，要先上传到本机临时目录。 |
+| tkinter 加 sv_ttk | 实现后放弃。画布不做抗锯齿，没有富文本，字体回退落到宋体点阵字。 |
+| tkinter 手工主题 | 未采用。 |
+| 换语言（C#、Flutter 等） | 未采用。要把已冻结并验证的生成流程重写一遍，或者照样带上 Python，风险大而没有额外收益。 |
 
-拖拽：tkinterdnd2 0.7.0（Eliav2 维护，MIT 许可，wheel 约 820 KB）。Nuitka 单文件模式下它的 tkdnd 二进制默认不会被打进程序，构建脚本要显式加入数据目录（Nuitka issue 1562）。
+拖拽：Qt 自带。主窗口接受拖放，取第一个本地文件的真实路径，不需要第三方库。
 
 界面布局：在单栏卡片、左右分栏、三步向导三版里采用向导，并按维护者要求把校验和完成并成一步。拷卡提示放在完成弹窗里，不占主界面。
 
@@ -70,8 +77,11 @@
 - 第一步：一个「选择原厂固件」按钮，点击后弹出 Windows 的选择文件对话框。整个窗口是拖放区域。已选文件用一行显示文件名，以及「SHA-256 与期望值一致」或「SHA-256 不匹配」。
 - 第一步底部：「生成并校验」按钮，没有有效文件时禁用。
 - 第二步：进度条、当前步骤文字（例如「应用预编译补丁」）、结果块（文件名、字节数、实际 SHA-256、期望 SHA-256、「打开输出文件夹」、「复制哈希」）、「重新选择固件」。
-- 主题：sv_ttk。sv_ttk 2.6.1 自己不读系统设置，程序用 `winreg` 读 `HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize\AppsUseLightTheme`，启动时读一次，窗口获得焦点时再读一次，有变化就调 `sv_ttk.set_theme`。标题栏用 ctypes 调 `DwmSetWindowAttribute` 设成深色，不加新依赖。
-- 拖放：tkinterdnd2 按控件登记投放目标。界面建好后遍历所有子控件逐个登记，之后新建的控件也要登记，否则落在按钮或框架上的拖放收不到。
+- 主题：跟随系统。Qt 6.5 起自己读系统的应用主题，变化时发信号，程序据此切换配色和样式表。用 Windows 11 样式，深色主题下标题栏也是深色。
+- 拖放：主窗口接受拖放，子控件不拦截，落在按钮或卡片上的拖放一样有效。
+- 尺寸：按演示稿的 1.5 倍做，窗口宽 648 像素，正文 18 像素，标题 22 像素，辅助文字 15 像素。维护者的屏幕是 3440x1440、缩放 100%，演示稿的原始尺寸在这个屏上太小。Qt 按系统 DPI 自动缩放。
+- GitHub 图标用 SVG，浅色主题下是黑色，深色主题下是白色。
+- 帮助：独立窗口，内容用 HTML 和 CSS 排版，分使用方法、上游项目和功能、许可全文三部分，随主题换色。
 - 不显示固件版本。文件名里带的版本号除外。
 
 弹窗三个：
@@ -109,13 +119,15 @@
 - `z8cardwav` 用 `--include-plugin-directory=refs/z8-card-wav` 编译进程序，不用 `--include-data-dir`。Nuitka 的数据目录只复制非代码文件，`.py` 不会被复制（Nuitka issue 2666）。编译后模块的 `__file__` 在发布目录里，`z8cardwav/envelope.py` 按 `__file__` 的上一级找 `resources/input.json`，所以这个文件要放到发布目录的 `resources/` 下。这套代码只用标准库，`stack.py` 还会导入 `builder`。
 - `src/z8aio` 的四个模块（`__init__.py`、`identity.py`、`envelope.py`、`release.py`）编译进程序。`z8aio.envelope.CARDWAV` 保持原样，编译进去之后导入会优先命中内置模块。
 - 内嵌数据：`release-manifest.json`、补丁、六个 FENESTRA 卡文件、fenestra 的三个许可文本、仓库的 LICENSE、`resources/input.json`。
-- sv_ttk 的包数据整个内嵌（`sv.tcl` 和 `theme/` 下的 `light.tcl`、`dark.tcl`、`sprites_*.tcl` 以及两张 spritesheet PNG），位置和编译后模块的 `__file__` 对应。
-- tkinterdnd2 只内嵌 `tkdnd/win-x64` 整个子目录，包含 `pkgIndex.tcl`、`libtkdnd2.10.3.dll` 和七个 `tkdnd*.tcl`。CPython 3.13.9 用的是 Tcl 8.6，包里给 Tcl 9 的另一套目录不用内嵌。
+- PySide6 只带 QtCore、QtGui、QtWidgets、QtSvg 四个 DLL 和对应的绑定。排除 `opengl32sw.dll`、`QtOpenGL` 等用不到的绑定、翻译文件、多余的图片格式插件和 direct2d 平台插件。
+- Nuitka 用 `--enable-plugin=pyside6`。Qt 插件带平台（windows）、样式（windows11）、图片格式（svg）和图标引擎（svgicon）。
+- 体积依据（PySide6 6.12.1 的 wheel 目录实测）：Qt 部分压缩后约 18 MB，Python 运行时和应用代码约 8 MB，补丁和卡文件约 7.5 MB，单文件预计约 33 MB。tkinter 版的程序目录压缩后是 18.8 MB。
 - 原始程序路径用 `sys.argv[0]` 解析。Nuitka 单文件模式下 `__file__` 指向临时解压目录，不能用它定位 `out`。
 - 六个 FENESTRA 卡文件取自 `refs/fenestra-z8`（钉在提交 `fe56c7e`）的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`。构建脚本按用户指南里的哈希逐个校验，和补丁一样。
 - 体积先构建一次再量，然后写下载页。补丁 7.5 MB，每个固件版本要重新构建一次程序。
 - 不做代码签名。下载页说明 Windows 的 SmartScreen 提示属正常，zip 套件保留作为后备。
-- 构建完成后在 Windows 上验证四件事：主题加载成功，拖拽可用，`z8cardwav` 导入并读到 `input.json`，补丁应用成功。先用 standalone 构建验证 `z8cardwav` 和 `resources/input.json` 的位置，再做单文件。
+- 开发时先在 Windows 上用 Python 直接跑自检和端到端生成，源码确认无误后再编译，编译后的验证只做最后一次（维护者的要求：一次编译四五分钟，Python 直接跑只要几秒）。
+- 编译完成后在 Windows 上验证三件事：界面能构造并加载 SVG 图标，`z8cardwav` 导入并读到 `input.json`，补丁应用成功。
 
 ## 九、哈希与验证
 
@@ -130,7 +142,8 @@
 - `FENESTRA` 文件夹里只放六个卡文件，不放许可文本，保持卡上布局干净。许可文本随程序分发，在帮助窗口里可以查看。
 - 六个 FENESTRA 卡文件内嵌进程序一并分发（维护者 2026-12-11 决定）。许可文本、署名和非商业限制随程序带上。
 - 独立的 `fenestra-card-files.zip` 资产保持不变，命令行用户仍然用它。
-- GitHub 图标用 GitHub 的标志图形，只用于链接到本项目仓库，不改色不改形。
+- GitHub 图标用 GitHub 的标志图形，只用于链接到本项目仓库，不改形；深色主题下取反色。
+- 程序动态链接 Qt（PySide6），Qt 和 PySide6 是 LGPLv3。随程序带上 Qt 的许可声明，帮助窗口里写明；Qt 的 DLL 在程序里保持独立文件，用户可以替换。
 - 程序内嵌 04.06.p1 补丁，补丁携带 expeed7-models 的权重字节。该仓库没有 LICENSE 文件，`docs/release-assets.md` 已记录维护者知悉并接受这一分发风险。程序沿用同一决定。
 
 帮助窗口里的上游清单：
@@ -152,9 +165,9 @@
 
 ## 十二、代码位置和命名（本文的判断，实现者可调整）
 
-- 图形界面放 `src/z8aio_gui/`：`__main__.py`（Nuitka 入口）、`app.py`（tkinter 界面）、`controller.py`（不依赖 tkinter 的流程逻辑）、`resources.py`（内嵌资源定位）。这个包不进用户套件。
+- 图形界面放 `src/z8aio_gui/`：`__main__.py`（入口和打包自检）、`app.py`（Qt 界面和流程接线）、`widgets.py`（自绘控件）、`theme.py`（配色、样式表、系统主题）、`controller.py`（不依赖界面库的流程逻辑）、`resources.py`（内嵌资源定位）。这个包不进用户套件。
 - 构建环境 `tools-src/gui-build/`，构建脚本 `scripts/build_gui_exe.ps1`，都在 Windows 侧使用。
-- 界面图标和 GitHub 图标放 `assets/`，仓库里现在没有图标。
+- 程序图标和 GitHub 图标的 SVG 放 `assets/`。
 - 程序版本号独立编号，当前 v0.0.1（占位），不跟固件版本走。发布文件名 `z8-modfusion-gui-v0.0.1-win64.exe`。
 
 ## 十三、留给实现者
@@ -171,3 +184,4 @@
 - 用户指南按维护者的验证结果直接改写，不补实测条件。
 - 发布页列出程序文件的 SHA-256。
 - 六个 FENESTRA 卡文件内嵌进程序一并分发，不作为程序旁边的单独文件。
+- 界面技术改为 PySide6（2026-12-11，维护者看过 tkinter 版界面后决定）。
