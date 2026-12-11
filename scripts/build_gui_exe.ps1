@@ -36,6 +36,8 @@ $patchPath = Join-Path $DataDir $manifest.patch.filename
 if (-not (Test-Path $patchPath)) { throw "数据目录缺少补丁：$patchPath" }
 $iconPath = Join-Path $RepoRoot "assets\app.ico"
 if (-not (Test-Path $iconPath)) { throw "缺少程序图标：$iconPath" }
+$svgPath = Join-Path $DataDir "github.svg"
+if (-not (Test-Path $svgPath)) { throw "数据目录缺少 GitHub 图标：$svgPath。先在仓库里运行：uv run python scripts/build_gui_data.py" }
 $inputJson = Join-Path $RepoRoot "refs\z8-card-wav\resources\input.json"
 if (-not (Test-Path $inputJson)) { throw "缺少 $inputJson，先初始化子模块 refs/z8-card-wav" }
 
@@ -68,10 +70,10 @@ Copy-Item (Join-Path $RepoRoot "tools-src\gui-build\uv.lock") (Join-Path $projec
 $env:PYTHONPATH = "$stage\src;$stage\refs\z8-card-wav"
 & uv sync --project $project
 if ($LASTEXITCODE -ne 0) { throw "uv sync 失败" }
-$tkdnd = & uv run --project $project python -c "import tkinterdnd2, pathlib; print(pathlib.Path(tkinterdnd2.__file__).parent / 'tkdnd' / 'win-x64')"
-if ($LASTEXITCODE -ne 0) { throw "找不到 tkinterdnd2 的 tkdnd 目录" }
-if (-not (Test-Path $tkdnd)) { throw "tkdnd 目录不存在：$tkdnd" }
-"tkdnd: $tkdnd"
+# 构建环境里必须真的装了 Qt，否则 Nuitka 的 pyside6 插件会静默跳过。
+$qtVersion = & uv run --project $project python -c "import PySide6; print(PySide6.__version__)"
+if ($LASTEXITCODE -ne 0) { throw "构建环境里没有 PySide6" }
+"PySide6: $qtVersion"
 
 # 5. Nuitka
 $dist = Join-Path $stage "dist"
@@ -82,15 +84,17 @@ $nuitkaArgs = @(
     "--mode=$Mode",
     "--msvc=latest",
     "--windows-console-mode=disable",
-    "--enable-plugin=tk-inter",
+    "--enable-plugin=pyside6",
     "--include-package=z8aio",
     "--include-package=z8aio_gui",
     "--include-package=z8cardwav",
     "--nofollow-import-to=numpy",
     "--include-data-dir=$stage\z8aio_gui_data=z8aio_gui_data",
     "--include-data-files=$stage\refs\z8-card-wav\resources\input.json=resources/input.json",
-    "--include-package-data=sv_ttk",
-    "--include-data-dir=$tkdnd=tkinterdnd2/tkdnd/win-x64",
+    # Qt 只带界面用到的插件；软件 OpenGL 渲染器压缩后还有 8 MB，纯窗口程序用不到。
+    "--include-qt-plugins=platforms,styles,imageformats,iconengines",
+    "--noinclude-qt-translations",
+    "--noinclude-dlls=PySide6/opengl32sw.*",
     "--windows-icon-from-ico=$stage\assets\app.ico",
     "--company-name=GoldJohnKing",
     "--product-name=Z8 ModFusion",

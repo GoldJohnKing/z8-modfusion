@@ -4,14 +4,13 @@
 
 | 文件 | 来源 | 用途 |
 |---|---|---|
-| `github.png` | GitHub 官方标志（https://github.githubassets.com/images/modules/logos_page/GitHub-Mark.png） | 界面右上角的按钮，点击打开本项目仓库 |
+| `github.svg` | GitHub 标志的矢量图，图形来自 Primer Octicons 的 `mark-github`（MIT 许可） | 界面右上角的按钮图标，点击打开本项目仓库；程序按主题填色，浅色主题下是黑色，深色主题下接近白色 |
 | `app.ico` | 本项目生成：蓝色圆角方块加白色 `Z8`，含 16、32、48、64、256 五个尺寸 | 程序图标 |
 
 GitHub 标志是 GitHub 的商标。这里只按原样使用它来链接到本项目在 GitHub 上的仓库，
-不改色、不改形，也不用于其它用途。
+不改形，也不用于其它用途。
 
-`app.ico` 的生成方式（Pillow 一次性命令，产物已提交）：
+`app.ico` 是一次性生成的产物，已提交，平时不用重新生成。
 
-```bash
-uv run --no-project --with pillow python -c "<画 256 像素的圆角方块和 Z8，导出 ICO>"
-```
+历史说明：`github.png` 是 tkinter 版用的位图（560 像素原样缩小），换成 PySide6 后
+改用 SVG，位图已删除。
