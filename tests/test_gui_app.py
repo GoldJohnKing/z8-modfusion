@@ -115,6 +115,11 @@ def _fake_data(tmp_path):
         '<path d="M8 0a8 8 0 1 0 0 16A8 8 0 0 0 8 0z"/></svg>',
         encoding="utf-8",
     )
+    (data / "help.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" '
+        'height="16" fill="#000000"><circle cx="8" cy="8" r="7"/></svg>',
+        encoding="utf-8",
+    )
     stock = tmp_path / "Z_8_0311.bin"
     stock.write_bytes(stock_bytes)
     return data, stock
@@ -396,7 +401,6 @@ def test_window_builds_without_being_shown(tmp_path, qapp):
     assert APP_NAME in texts
     assert f"{APP_AUTHOR} · {APP_VERSION}" in texts
     assert "选择原厂固件…" in [button.text() for button in _buttons(window)]
-    assert "帮助" in [button.text() for button in _buttons(window)]
     assert "04.06.p1" not in " ".join(texts)
     assert window.current_step == 1
     assert window.status_text() == ""
@@ -1484,3 +1488,62 @@ def test_verify_bundle_can_run_a_generation(tmp_path, qapp, monkeypatch):
     assert code == 0
     assert "生成: PASS" in text
     assert not Path(seen["out_dir"]).exists(), "自检用的输出目录用完要删掉"
+
+
+# ---------- 右上角两个图标按钮 ----------
+
+
+def _icon_colors(button):
+    image = button.icon().pixmap(20, 20).toImage()
+    return {image.pixelColor(x, y).name() for x in range(20) for y in range(20)}
+
+
+def test_header_buttons_are_equal_square_icon_buttons(tmp_path, qapp, monkeypatch):
+    window, _resources = _done_window(tmp_path, qapp, monkeypatch)
+    github, help_button = window.header_buttons()
+    side = gui_app.HEADER_BUTTON_PX
+
+    assert (github.width(), github.height()) == (side, side)
+    assert (help_button.width(), help_button.height()) == (side, side)
+    assert github.text() == "" and help_button.text() == ""
+    assert github.toolTip() == REPO_URL
+    assert help_button.toolTip() == "帮助"
+    assert github.icon().availableSizes() == help_button.icon().availableSizes()
+    window.close()
+
+
+def test_header_icons_are_drawn_in_the_text_color(tmp_path, qapp, monkeypatch):
+    window, _resources = _done_window(tmp_path, qapp, monkeypatch)
+    github, help_button = window.header_buttons()
+
+    window.on_color_scheme_changed(Qt.ColorScheme.Light)
+    light = QColor(theme.LIGHT.text).name()
+    assert light in _icon_colors(github)
+    assert light in _icon_colors(help_button)
+
+    window.on_color_scheme_changed(Qt.ColorScheme.Dark)
+    dark = QColor(theme.DARK.text).name()
+    assert dark in _icon_colors(github)
+    assert dark in _icon_colors(help_button)
+    window.close()
+
+
+def test_help_button_is_a_circled_question_mark():
+    """仓库里的图标是 Primer Octicons 的 question-16：一个外圈加一个问号。"""
+    svg = (REPO_ROOT / "assets" / "help.svg").read_text(encoding="utf-8")
+
+    assert "<svg" in svg and "<path" in svg
+    assert 'viewBox="0 0 16 16"' in svg
+    assert "a6.5 6.5 0 1 0 0 13" in svg, "外圈的圆弧"
+
+
+def test_help_button_click_opens_help(tmp_path, qapp, monkeypatch):
+    window, _resources = _done_window(tmp_path, qapp, monkeypatch)
+    _github, help_button = window.header_buttons()
+
+    help_button.click()
+
+    help_window = window.show_help()
+    assert "使用方法" in help_window.html()
+    help_window.close()
+    window.close()

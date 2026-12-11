@@ -36,8 +36,10 @@ $patchPath = Join-Path $DataDir $manifest.patch.filename
 if (-not (Test-Path $patchPath)) { throw "数据目录缺少补丁：$patchPath" }
 $iconPath = Join-Path $RepoRoot "assets\app.ico"
 if (-not (Test-Path $iconPath)) { throw "缺少程序图标：$iconPath" }
-$svgPath = Join-Path $DataDir "github.svg"
-if (-not (Test-Path $svgPath)) { throw "数据目录缺少 GitHub 图标：$svgPath。先在仓库里运行：uv run python scripts/build_gui_data.py" }
+foreach ($iconName in @('github.svg', 'help.svg')) {
+    $svgPath = Join-Path $DataDir $iconName
+    if (-not (Test-Path $svgPath)) { throw "数据目录缺少图标：$svgPath。先在仓库里运行：uv run python scripts/build_gui_data.py" }
+}
 $inputJson = Join-Path $RepoRoot "refs\z8-card-wav\resources\input.json"
 if (-not (Test-Path $inputJson)) { throw "缺少 $inputJson，先初始化子模块 refs/z8-card-wav" }
 

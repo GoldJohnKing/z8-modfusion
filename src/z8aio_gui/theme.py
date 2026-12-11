@@ -215,7 +215,7 @@ QPushButton#primary {{
 QPushButton#primary:hover {{ background: {p.accent_hover}; }}
 QPushButton#primary:pressed {{ background: {p.accent}; }}
 QPushButton#primary:disabled {{ background: {p.accent_disabled}; }}
-QPushButton#icon {{ padding: 7px; }}
+QPushButton#icon {{ padding: 0; }}
 QPushButton#link {{
     background: transparent;
     border: none;

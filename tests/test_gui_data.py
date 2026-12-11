@@ -325,3 +325,24 @@ def test_exe_dir_uses_argv0(monkeypatch, resources_mod):
     )
     monkeypatch.setattr(sys, "argv", ["/tmp/y/app.exe"])
     assert resources_mod.exe_dir() == Path("/tmp/y/app.exe").resolve().parent
+
+
+def test_help_icon_is_staged_with_the_data():
+    svg = (REPO_ROOT / "assets" / "help.svg").read_text(encoding="utf-8")
+
+    assert "<svg" in svg
+    script = (REPO_ROOT / "scripts" / "build_gui_exe.ps1").read_text(encoding="utf-8-sig")
+    assert "help.svg" in script, "构建脚本要确认数据目录里有帮助图标"
+
+
+def test_build_data_stages_help_icon(tmp_path, script, monkeypatch):
+    repo, patch, card_bytes = _fake_repo(tmp_path)
+    _expected_for(script, card_bytes, monkeypatch)
+    icon = repo / "assets" / "help.svg"
+    icon.parent.mkdir(parents=True, exist_ok=True)
+    icon.write_text("<svg/>", encoding="utf-8")
+    out = tmp_path / "data"
+
+    script.build_data(repo, out, patch)
+
+    assert (out / "help.svg").read_text(encoding="utf-8") == "<svg/>"

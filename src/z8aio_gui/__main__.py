@@ -76,6 +76,8 @@ def _verify_bundle(report_path: Path, stock: Path | None = None) -> int:
             window = app.App(resources, exe_dir() / "out")
             if window.github_button_icon().isNull():
                 raise RuntimeError("GitHub 图标没有加载")
+            if window.help_button_icon().isNull():
+                raise RuntimeError("帮助图标没有加载")
             lines.append("界面: PASS")
         except Exception as exc:  # noqa: BLE001
             lines.append(f"界面: FAIL ({exc})")

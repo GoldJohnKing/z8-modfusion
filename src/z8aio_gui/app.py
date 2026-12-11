@@ -67,6 +67,8 @@ QT_NOTICE = (
 )
 WINDOW_WIDTH = 648
 ICON_PX = 20
+# 右上角两个图标按钮一样大，都是正方形。
+HEADER_BUTTON_PX = 40
 STEP_TOTAL = len(controller.STEP_LABELS)
 
 UPSTREAM_ROWS = (
@@ -282,6 +284,13 @@ class App(QWidget):
     def github_button_icon(self) -> QIcon:
         return self._github_button.icon()
 
+    def help_button_icon(self) -> QIcon:
+        return self._help_button.icon()
+
+    def header_buttons(self) -> tuple[QPushButton, QPushButton]:
+        """右上角的两个按钮：GitHub 和帮助。"""
+        return self._github_button, self._help_button
+
     # ---------- 搭建 ----------
 
     def _label(self, text: str, role: str, tone: str = "") -> QLabel:
@@ -314,14 +323,10 @@ class App(QWidget):
         title_layout.addWidget(self._label(f"{APP_AUTHOR} · {APP_VERSION}", "author", "secondary"))
         header_layout.addWidget(title_box)
         header_layout.addStretch(1)
-        help_button = QPushButton(HELP_LABEL)
-        help_button.clicked.connect(self.show_help)
-        header_layout.addWidget(help_button)
-        self._github_button = QPushButton(GITHUB_FALLBACK_LABEL)
-        self._github_button.setObjectName("icon")
-        self._github_button.setToolTip(REPO_URL)
-        self._github_button.clicked.connect(self.open_github)
+        self._github_button = self._make_header_button(REPO_URL, self.open_github)
         header_layout.addWidget(self._github_button)
+        self._help_button = self._make_header_button(HELP_LABEL, self.show_help)
+        header_layout.addWidget(self._help_button)
         root.addWidget(header)
 
         self._stepper = StepIndicator(STEP_TITLES, self.palette)
@@ -489,11 +494,8 @@ class App(QWidget):
         self._result_dot.set_background(palette.panel)
         self._recolor_status()
         self._recolor_card()
-        self._github_button.setIcon(self._github_icon() or QIcon())
-        if self._github_button.icon().isNull():
-            self._github_button.setText(GITHUB_FALLBACK_LABEL)
-        else:
-            self._github_button.setText("")
+        self._apply_header_icon(self._github_button, "github.svg", GITHUB_FALLBACK_LABEL)
+        self._apply_header_icon(self._help_button, "help.svg", "?")
         if self._help_window is not None:
             self._help_window.set_palette(palette)
 
@@ -501,9 +503,23 @@ class App(QWidget):
         mode = "dark" if scheme == Qt.ColorScheme.Dark else "light"
         self._apply_theme(mode)
 
-    def _github_icon(self) -> QIcon | None:
-        """把数据目录里的 github.svg 按当前配色填色，渲染成图标。"""
-        svg_path = self._resources.root / "github.svg"
+    def _make_header_button(self, tooltip: str, slot) -> QPushButton:
+        button = QPushButton()
+        button.setObjectName("icon")
+        button.setToolTip(tooltip)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.setFixedSize(HEADER_BUTTON_PX, HEADER_BUTTON_PX)
+        button.clicked.connect(slot)
+        return button
+
+    def _apply_header_icon(self, button: QPushButton, filename: str, fallback: str) -> None:
+        icon = self._svg_icon(filename)
+        button.setIcon(icon or QIcon())
+        button.setText("" if icon is not None else fallback)
+
+    def _svg_icon(self, filename: str) -> QIcon | None:
+        """把数据目录里的 SVG 按当前配色的文字颜色填色，渲染成图标。"""
+        svg_path = self._resources.root / filename
         if not svg_path.is_file():
             return None
         try:
