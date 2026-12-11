@@ -698,6 +698,7 @@ def test_help_window_has_structured_html(tmp_path, qapp):
     assert "GPL-3.0.txt 许可全文" in html
     assert "可以替换" in html, "要告诉用户 Qt 可以替换（LGPLv3 的要求）"
     assert "仅限非商业使用" in html
+    assert "卡上只保留这一个" in html, "帮助里的拷卡步骤要写明卡上只留一个 .bin 文件"
     # 有排版：标题、列表和表格，不是一整块纯文本
     assert "<h1" in html and "<h2" in html
     assert "<table" in html

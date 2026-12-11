@@ -117,8 +117,10 @@ pre {{ font-family: "Cascadia Mono", "Consolas"; font-size: 10pt;
 <li>点「{esc(SELECT_LABEL)}」，选中 Nikon 官方 Z8 原厂升级包 Z_8_0311.bin；
 也可以把它拖进窗口。</li>
 <li>状态行显示「SHA-256 与期望值一致」后，点「{esc(GENERATE_LABEL)}」。</li>
-<li>生成完成后，把 out 文件夹里的所有文件拷贝到存储卡根目录，
-然后在相机上执行固件升级。</li>
+<li>生成完成后，把 out 文件夹里的所有文件拷贝到存储卡根目录。
+卡上只保留这一个 <code>.bin</code> 文件：回退用的 <code>Z_8_0311.bin</code>
+等其它 <code>.bin</code> 文件先移走或删掉，否则相机可能识别到其中任意
+一个。然后在相机上执行固件升级。</li>
 </ol>
 <h2>包含的上游项目和功能</h2>
 <table cellspacing="0" cellpadding="6"><tr><th width="42%">功能</th><th width="32%">来源</th><th>许可证</th></tr>{rows}</table>
