@@ -236,7 +236,7 @@ def test_compose_pcnnp_applied(composed):
     assert {w.tag for w in writes} == {
         "pcnnp:700", "pcnnp:740", "pcnnp:744", "pcnnp:750", "pcnnp:754"
     }
-    for key, spec in pcnnp.MODELS.items():
+    for spec in pcnnp.MODELS.values():
         assert main[spec.offset : spec.offset + spec.header] == stock[
             spec.offset : spec.offset + spec.header
         ]
