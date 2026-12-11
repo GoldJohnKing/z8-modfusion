@@ -1,7 +1,9 @@
 # Z8 ModFusion
 
 Nikon Z8 第三方固件整合项目：把多个已公开的 Z8 固件修改整合成一个升级包，
-并提供一套不依赖开发环境的用户侧生成与验证工具。
+并提供一套不依赖开发环境的用户侧生成与验证工具。发布形态是独立的预编译
+补丁：用户自备官方 C 3.11 固件，在本地打补丁生成升级包，项目不分发任何
+携带原厂固件内容的二进制。
 
 本项目与 Nikon 没有任何关联，也未获得 Nikon 的认可或支持。这不是官方固件。
 
@@ -21,6 +23,11 @@ Nikon Z8 第三方固件整合项目：把多个已公开的 Z8 固件修改整�
 包。所有层、子模块与输入都按哈希钉版，整合结果冻结。构成与复现细节见
 [BASELINE.md](BASELINE.md) 与 [docs/analysis/freeze-r17.md](docs/analysis/freeze-r17.md)。
 
+发布时的固件内容以「预编译补丁」形式分发：补丁只包含修改指令（新字节，
+以及「从用户原厂文件指定位置复制 N 字节」的复制指令），不携带原厂固件
+内容；用户端脚本从自备的官方 `Z_8_0311.bin` 提取原厂 MAIN、应用补丁、
+重封为升级包。补丁应用结果与最终产物都按冻结哈希逐字节校验。
+
 已知边界：颗粒（grain）功能不在验证范围内，所需的 `ZF_GRAIN.BIN` 不由
 本项目提供。
 
@@ -29,11 +36,12 @@ Nikon Z8 第三方固件整合项目：把多个已公开的 Z8 固件修改整�
 | 项 | 值 |
 |---|---|
 | 固件版本身份 | 04.06.p0 |
-| 原厂基准 | Nikon Z8 固件 C 3.11（`Z_8_0311.bin`） |
+| 原厂基准 | Nikon Z8 固件 C 3.11（`Z_8_0311.bin`，用户自备） |
 | Build ID | `0xBD0FEC37` |
 | 适用设备 | Nikon Z8 |
-| 合成 MAIN | 81,856,277 字节，SHA-256 `727d82e8…` |
-| 升级包 | `Z_8_AIO_0406p0.bin`，99,099,685 字节，SHA-256 `c38e4127…` |
+| 预编译补丁 | `Z_8_AIO_0406p0.patch`，2,001,443 字节，SHA-256 `1a0c58ea…`（随套件分发，不携带原厂内容） |
+| 补丁应用结果 | 81,856,277 字节，SHA-256 `727d82e8…`（冻结值，哈希钉死） |
+| 升级包 | `Z_8_AIO_0406p0.bin`，99,099,685 字节，SHA-256 `c38e4127…`（用户本地生成，哈希钉死） |
 | 验证状态 | z8-qemu 仿真验证与真机验证均已完成并通过 |
 
 完整冻结数据（哈希、子模块钉版、原厂输入）以 [BASELINE.md](BASELINE.md)
@@ -44,14 +52,16 @@ Nikon Z8 第三方固件整合项目：把多个已公开的 Z8 固件修改整�
 
 不需要克隆本仓库，不需要安装任何开发工具。
 
-1. 打开本仓库的 GitHub **Releases** 页面，下载固件生成套件与预编译
-   `main.main`，以及（可选）现成的 `Z_8_AIO_0406p0.bin`。
-2. 按 [docs/release-user-guide.md](docs/release-user-guide.md) 操作：准备
-   Python 3.12+ 和官方 `Z_8_0311.bin`，运行一条命令生成升级包，再运行
+1. 打开本仓库的 GitHub **Releases** 页面，下载固件生成套件
+   （内含预编译补丁与全部脚本）。
+2. 自行取得官方 `Z_8_0311.bin`（必须恰好 C 3.11；官方下载中心当前
+   主推 C 3.12，C 3.11 页面已下线，需经可信渠道取得并核对哈希）。
+3. 按 [docs/release-user-guide.md](docs/release-user-guide.md) 操作：
+   把原厂包放入套件 `inputs/` 目录，运行一条命令生成升级包，再运行
    一条命令验证。
-3. 生成工具会对每个输入做大小、SHA-256 和版本身份校验，对产物做结构
-   读回校验，并与冻结参考比对（哈希一致；包内 EG 模块与预编译 MAIN
-   逐字节一致），全部通过才会输出结果。
+4. 生成工具会对原厂包做哈希与结构校验，对补丁做哈希与记录校验，
+   对补丁结果与最终产物做冻结哈希比对和结构读回校验，全部通过才会
+   输出结果。
 
 生成工具只需要 Python 标准库，不联网，不需要管理员权限。
 
@@ -60,7 +70,7 @@ Nikon Z8 第三方固件整合项目：把多个已公开的 Z8 固件修改整�
 **普通用户流程**（详见[用户使用说明](docs/release-user-guide.md)）：
 
 ```text
-下载 Release 资产 → 自备官方 Z_8_0311.bin → python scripts/release_firmware.py build
+下载套件（含预编译补丁）→ 自备官方 Z_8_0311.bin → python scripts/release_firmware.py build
 → python scripts/release_firmware.py verify → 按说明拷卡刷写
 ```
 
@@ -69,11 +79,12 @@ Nikon Z8 第三方固件整合项目：把多个已公开的 Z8 固件修改整�
 ```text
 克隆仓库并初始化七个钉版子模块 → uv sync → 自备原厂固件与 NFP Release 资产
 → 完整流水线合成（z8aio.compose.compose）→ 自动化测试与审计 → z8-qemu 冒烟
+→ 生成预编译补丁（scripts/build_release_patch.py）→ 组装发布套件
 ```
 
 开发者流程需要 LLVM 工具链、QEMU、四机型原厂固件等输入，见
 [BASELINE.md](BASELINE.md) 与仓库内各分析文档。两条流程不要混用：
-用户侧工具只做封包与校验，不做任何补丁编译。
+用户侧工具只做补丁应用与封包校验，不做任何补丁编译。
 
 ## 风险与免责声明
 
@@ -109,9 +120,11 @@ Nikon Z8 第三方固件整合项目：把多个已公开的 Z8 固件修改整�
 Z8 ModFusion integrates several public Nikon Z8 firmware modifications
 (FENESTRA, single-point subject detection, card WAV shutter sound, plus
 N-RAW and Live-recording fixes) on top of stock firmware C 3.11 into one
-frozen upgrade package, version 04.06.p0. Users generate the package with
-a zero-dependency Python script from a pre-compiled MAIN and an official
-stock package, then verify it against frozen SHA-256 references. This is
-an unofficial, unaffiliated third-party project; see the risk section.
-README.md is Chinese-first; the user guide is
+frozen upgrade package, version 04.06.p0. Releases distribute a
+precompiled patch instead of firmware binaries: users provide their own
+official C 3.11 package, and a zero-dependency Python tool extracts the
+stock main, applies the patch (copy/data records carrying no stock
+content), repacks, and verifies every step against frozen SHA-256
+references. This is an unofficial, unaffiliated third-party project; see
+the risk section. README.md is Chinese-first; the user guide is
 [docs/release-user-guide.md](docs/release-user-guide.md).

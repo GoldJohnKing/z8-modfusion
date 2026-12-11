@@ -1090,6 +1090,7 @@ def test_doc_relative_links_resolve(doc):
 def test_doc_hash_copies_match_frozen(doc):
     """文档中的冻结哈希副本必须与独立对照值逐字一致（防换版漏改）。"""
     text = doc.read_text(encoding="utf-8")
+    assert FROZEN_PATCH_SHA in text
     assert STOCK_SHA in text
     assert FROZEN_PACKAGE_SHA in text
 
