@@ -1,65 +1,16 @@
-"""系统主题读取与窗口标题栏配色。"""
+"""配色、样式表、系统主题和字体。界面不直接写颜色和字号，都从这里取。"""
 
 from __future__ import annotations
 
-import sys
-import tkinter as tk
 from dataclasses import dataclass
 
-_PERSONALIZE_KEY = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
-_VALUE_NAME = "AppsUseLightTheme"
-_DWM_DARK_MODE = 20
-_DWM_DARK_MODE_LEGACY = 19
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QGuiApplication, QPalette
 
-
-def system_theme() -> str:
-    """读系统的应用主题：浅色返回 "light"，深色返回 "dark"。
-
-    读不到（没有 winreg、键或值不存在）时返回 "light"。
-    """
-    try:
-        import winreg
-    except ImportError:
-        return "light"
-    try:
-        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, _PERSONALIZE_KEY)
-    except OSError:
-        return "light"
-    try:
-        value, _kind = winreg.QueryValueEx(key, _VALUE_NAME)
-    except OSError:
-        return "light"
-    finally:
-        winreg.CloseKey(key)
-    return "dark" if value == 0 else "light"
-
-
-def apply_titlebar(window: tk.Misc, dark: bool) -> None:
-    """把窗口标题栏设成深色或浅色；非 Windows 时什么也不做。"""
-    if sys.platform != "win32":
-        return
-    try:
-        import ctypes
-
-        hwnd = window.winfo_id()
-        parent = ctypes.windll.user32.GetParent(ctypes.c_void_p(hwnd))
-        target = ctypes.c_void_p(parent or hwnd)
-        value = ctypes.c_int(1 if dark else 0)
-        for attribute in (_DWM_DARK_MODE, _DWM_DARK_MODE_LEGACY):
-            result = ctypes.windll.dwmapi.DwmSetWindowAttribute(
-                target,
-                ctypes.c_int(attribute),
-                ctypes.byref(value),
-                ctypes.sizeof(value),
-            )
-            if result == 0:
-                return
-    except (AttributeError, OSError, tk.TclError):
-        return
 
 @dataclass(frozen=True)
 class Palette:
-    """一套配色。浅色和深色各一份，自绘控件和 tk 控件都按它着色。"""
+    """一套配色。浅色和深色各一份，样式表、调色板和自绘控件都按它取色。"""
 
     window: str
     panel: str
@@ -67,8 +18,14 @@ class Palette:
     text: str
     secondary: str
     hint: str
+    disabled: str
+    button: str
+    button_border: str
+    button_hover: str
     accent: str
+    accent_hover: str
     accent_text: str
+    accent_disabled: str
     drop: str
     drop_border: str
     track: str
@@ -87,10 +44,16 @@ LIGHT = Palette(
     text="#1b1b1b",
     secondary="#5d5d5d",
     hint="#6b6b6b",
+    disabled="#9a9a9a",
+    button="#ffffff",
+    button_border="#c9c9c9",
+    button_hover="#a8a8a8",
     accent="#0067c0",
+    accent_hover="#1f7cd0",
     accent_text="#ffffff",
+    accent_disabled="#c6c6c6",
     drop="#fafafa",
-    drop_border="#bdbdbd",
+    drop_border="#b4b4b4",
     track="#dedede",
     ok="#0f7b0f",
     bad="#c42b1c",
@@ -106,10 +69,16 @@ DARK = Palette(
     text="#f4f4f4",
     secondary="#b9b9b9",
     hint="#a6a6a6",
+    disabled="#707070",
+    button="#2b2b2b",
+    button_border="#4c4c4c",
+    button_hover="#6a6a6a",
     accent="#4cc2ff",
+    accent_hover="#79d1ff",
     accent_text="#0a0a0a",
+    accent_disabled="#3d4a55",
     drop="#252525",
-    drop_border="#585858",
+    drop_border="#6c6c6c",
     track="#3a3a3a",
     ok="#6ccb5f",
     bad="#ff6b5e",
@@ -119,6 +88,176 @@ DARK = Palette(
     idle_text="#9a9a9a",
 )
 
+BODY_PT = 13
+# 角色到 (磅, 字重)。尺寸按演示稿的 1.5 倍定，磅为单位，Qt 会按系统 DPI 缩放。
+FONT_PT: dict[str, tuple[float, str]] = {
+    "title": (16.5, "bold"),
+    "author": (11, "normal"),
+    "body": (13, "normal"),
+    "body_bold": (13, "demibold"),
+    "small": (11, "normal"),
+    "status": (12, "normal"),
+    "step": (11, "normal"),
+    "step_num": (11, "normal"),
+    "card_title": (13, "bold"),
+    "card_body": (12, "normal"),
+    "mono": (10, "normal"),
+    "link": (11, "normal"),
+}
+WEIGHTS = {
+    "normal": QFont.Weight.Normal,
+    "demibold": QFont.Weight.DemiBold,
+    "bold": QFont.Weight.Bold,
+}
+BODY_FAMILY_PREFERENCE = ("Segoe UI Variable Text", "Segoe UI")
+FONT_FAMILIES = {"mono": ("Cascadia Mono", "Consolas")}
+
 
 def palette_for(mode: str) -> Palette:
     return DARK if mode == "dark" else LIGHT
+
+
+def system_theme() -> str:
+    """系统的应用主题：深色返回 "dark"，其余返回 "light"。
+
+    Qt 6.5 起自己读系统的应用主题，变化时会发 colorSchemeChanged 信号。
+    还没有 QApplication 时只能返回 "light"。
+    """
+    app = QGuiApplication.instance()
+    if app is None:
+        return "light"
+    scheme = app.styleHints().colorScheme()
+    return "dark" if scheme == Qt.ColorScheme.Dark else "light"
+
+
+def _available_family(preference: tuple[str, ...]) -> str | None:
+    app = QGuiApplication.instance()
+    if app is None:
+        return None
+    available = set(QFontDatabase.families())
+    for name in preference:
+        if name in available:
+            return name
+    return None
+
+
+def body_family() -> str | None:
+    return _available_family(BODY_FAMILY_PREFERENCE)
+
+
+def font(role: str) -> QFont:
+    points, weight = FONT_PT[role]
+    result = QFont()
+    result.setPointSizeF(float(points))
+    result.setWeight(WEIGHTS[weight])
+    if role in FONT_FAMILIES:
+        family = _available_family(FONT_FAMILIES[role])
+        if family is not None:
+            result.setFamily(family)
+    return result
+
+
+def stylesheet(p: Palette) -> str:
+    """整套样式表。圆角统一由 Qt 抗锯齿绘制。"""
+    family = body_family() or result_default_family()
+    return f"""
+QWidget {{
+    background: {p.window};
+    color: {p.text};
+    font-family: "{family}";
+    font-size: {BODY_PT}pt;
+}}
+QWidget#row {{ background: transparent; }}
+QWidget#card {{
+    background: {p.panel};
+    border: 1px solid {p.border};
+    border-radius: 8px;
+}}
+QWidget#dropZone {{
+    background: {p.drop};
+    border: 2px dashed {p.drop_border};
+    border-radius: 8px;
+}}
+QLabel {{ background: transparent; }}
+QLabel#secondary {{ color: {p.secondary}; }}
+QLabel#hint {{ color: {p.hint}; }}
+QPushButton {{
+    background: {p.button};
+    color: {p.text};
+    border: 1px solid {p.button_border};
+    border-radius: 6px;
+    padding: 8px 18px;
+}}
+QPushButton:hover {{ border-color: {p.button_hover}; }}
+QPushButton:pressed {{ background: {p.track}; }}
+QPushButton:disabled {{ color: {p.disabled}; border-color: {p.border}; }}
+QPushButton#primary {{
+    background: {p.accent};
+    color: {p.accent_text};
+    border: none;
+    font-weight: 600;
+    padding: 10px 24px;
+}}
+QPushButton#primary:hover {{ background: {p.accent_hover}; }}
+QPushButton#primary:pressed {{ background: {p.accent}; }}
+QPushButton#primary:disabled {{ background: {p.accent_disabled}; }}
+QPushButton#icon {{ padding: 7px; }}
+QPushButton#link {{
+    background: transparent;
+    border: none;
+    color: {p.link};
+    padding: 4px 2px;
+    font-size: {FONT_PT["link"][0]}pt;
+}}
+QPushButton#link:hover {{ color: {p.accent_hover}; }}
+QProgressBar {{
+    background: {p.track};
+    border: none;
+    border-radius: 3px;
+    min-height: 6px;
+    max-height: 6px;
+}}
+QProgressBar::chunk {{ background: {p.accent}; border-radius: 3px; }}
+QTextBrowser, QDialog {{ background: {p.window}; }}
+QToolTip {{
+    background: {p.panel};
+    color: {p.text};
+    border: 1px solid {p.border};
+    padding: 4px 8px;
+}}
+"""
+
+
+def result_default_family() -> str:
+    app = QGuiApplication.instance()
+    if app is None:
+        return "Sans Serif"
+    return app.font().family()
+
+
+def apply_palette(app: QGuiApplication, mode: str) -> None:
+    """设调色板和样式表。原生对话框（文件、消息框）靠调色板跟着变色。"""
+    p = palette_for(mode)
+    pal = QPalette()
+    roles = {
+        QPalette.ColorRole.Window: p.window,
+        QPalette.ColorRole.WindowText: p.text,
+        QPalette.ColorRole.Base: p.panel,
+        QPalette.ColorRole.AlternateBase: p.drop,
+        QPalette.ColorRole.Text: p.text,
+        QPalette.ColorRole.Button: p.button,
+        QPalette.ColorRole.ButtonText: p.text,
+        QPalette.ColorRole.Highlight: p.accent,
+        QPalette.ColorRole.HighlightedText: p.accent_text,
+        QPalette.ColorRole.Link: p.link,
+        QPalette.ColorRole.ToolTipBase: p.panel,
+        QPalette.ColorRole.ToolTipText: p.text,
+        QPalette.ColorRole.PlaceholderText: p.hint,
+        QPalette.ColorRole.Mid: p.border,
+        QPalette.ColorRole.Dark: p.border,
+        QPalette.ColorRole.Light: p.panel,
+    }
+    for role, color in roles.items():
+        pal.setColor(role, QColor(color))
+    app.setPalette(pal)
+    app.setStyleSheet(stylesheet(p))
