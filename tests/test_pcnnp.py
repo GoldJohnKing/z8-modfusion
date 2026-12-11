@@ -1,0 +1,209 @@
+"""PCNNP 模型层测试：表完整性、写前校验（合成 fixture）、Write 生成与报告。
+
+合成 fixture 不依赖真实固件与子模块内容（monkeypatch MODELS 为两条小表）；
+真实输入的 slow 集成测试（compose 全流程金样）在 Task 2 追加。
+"""
+
+import hashlib
+import struct
+from itertools import pairwise
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from z8aio import pcnnp
+from z8aio.pcnnp import ModelSpec
+
+
+def _sha(b: bytes) -> str:
+    return hashlib.sha256(b).hexdigest()
+
+
+def _write_record(img: bytearray, offset: int, header: int, body: bytes, pad: int) -> None:
+    """写入一条合成 PCNNP 记录：头（魔数 + 三长度字段）+ body + 零填充尾。"""
+    total = header + len(body) + pad
+    img[offset : offset + 8] = b"PCNNP\x00\x00\x00"
+    struct.pack_into("<I", img, offset + 0x18, header)
+    struct.pack_into("<I", img, offset + 0x1C, 0)
+    struct.pack_into("<I", img, offset + 0x20, len(body))
+    struct.pack_into("<I", img, offset + 0x24, 0)
+    struct.pack_into("<I", img, offset + 0x28, total)
+    img[offset + header : offset + header + len(body)] = body
+
+
+def _make_case(tmp_path: Path):
+    """两条合成模型：仿 700（0xF0 头 + 4 字节零尾）、仿 740（0xB0 头 + 12 字节零尾）。
+
+    返回 (stock, image, models_dir, specs, new_bodies)。image 初始等于 stock。
+    """
+    stock = bytearray(0x30000)
+    _write_record(stock, 0x10000, 0xF0, b"\x00" * 0x40, 4)
+    _write_record(stock, 0x20000, 0xB0, b"\x00" * 0x30, 12)
+    new = {"700": b"\xAA\xBB\xCC" + b"\x00" * (0x40 - 3), "740": b"\x11" * 0x30}
+    models_dir = tmp_path / "models"
+    models_dir.mkdir()
+    specs = {}
+    for key, label, off, header, body, pad in (
+        ("700", "人 People", 0x10000, 0xF0, 0x40, 4),
+        ("740", "动物 Animal", 0x20000, 0xB0, 0x30, 12),
+    ):
+        raw = b"Z8M1" + bytes(60) + new[key]  # 64 字节伪私有头 + body
+        (models_dir / f"MODEL{key}.BIN").write_bytes(raw)
+        specs[key] = ModelSpec(
+            key=key,
+            label=label,
+            file=f"MODEL{key}.BIN",
+            offset=off,
+            header=header,
+            body=body,
+            total=header + body + pad,
+            header_sha256=_sha(bytes(stock[off : off + header])),
+            file_sha256=_sha(raw),
+            body_sha256=_sha(new[key]),
+        )
+    return bytes(stock), bytearray(stock), models_dir, specs, new
+
+
+@pytest.fixture
+def case(tmp_path, monkeypatch):
+    stock, image, models_dir, specs, new = _make_case(tmp_path)
+    monkeypatch.setattr(pcnnp, "MODELS", specs)
+    return SimpleNamespace(
+        stock=stock, image=image, models_dir=models_dir, models=specs, new=new
+    )
+
+
+# ---- 表完整性（真实 MODELS，无输入依赖） ----
+
+
+def test_models_table_integrity():
+    from z8aio.compose import MAIN_STOCK_LEN
+
+    assert set(pcnnp.MODELS) == {"700", "740", "744", "750", "754"}
+    hexchars = set("0123456789abcdef")
+    for spec in pcnnp.MODELS.values():
+        for h in (spec.header_sha256, spec.file_sha256, spec.body_sha256):
+            assert len(h) == 64 and set(h) <= hexchars
+        assert 0 <= spec.total - spec.header - spec.body < 16
+        assert spec.offset + spec.total <= MAIN_STOCK_LEN
+    spans = sorted(pcnnp.MODELS.values(), key=lambda s: s.offset)
+    for prev, cur in pairwise(spans):
+        assert prev.offset + prev.total <= cur.offset
+
+
+# ---- 写前校验（合成 fixture，逐分支断言报错） ----
+
+
+def test_derive_pcnnp_rejects_missing_file(case):
+    for p in case.models_dir.iterdir():
+        p.unlink()
+    with pytest.raises(RuntimeError, match="model file"):
+        pcnnp.derive_pcnnp(case.stock, case.image, case.models_dir)
+
+
+def test_derive_pcnnp_rejects_wrong_length(case):
+    p = case.models_dir / "MODEL700.BIN"
+    p.write_bytes(p.read_bytes()[:-1])
+    with pytest.raises(RuntimeError, match="bytes, expected"):
+        pcnnp.derive_pcnnp(case.stock, case.image, case.models_dir)
+
+
+def test_derive_pcnnp_rejects_wrong_file_sha(case):
+    p = case.models_dir / "MODEL700.BIN"
+    raw = bytearray(p.read_bytes())
+    raw[-1] ^= 0xFF
+    p.write_bytes(bytes(raw))
+    with pytest.raises(RuntimeError, match="sha256"):
+        pcnnp.derive_pcnnp(case.stock, case.image, case.models_dir)
+
+
+def test_derive_pcnnp_rejects_wrong_magic(case):
+    stock = bytearray(case.stock)
+    stock[0x10000] = 0x58  # 魔数第一字节
+    with pytest.raises(RuntimeError, match="PCNNP"):
+        pcnnp.derive_pcnnp(bytes(stock), case.image, case.models_dir)
+
+
+def test_derive_pcnnp_rejects_wrong_length_fields(case):
+    stock = bytearray(case.stock)
+    struct.pack_into("<I", stock, 0x10000 + 0x18, 0xF1)
+    with pytest.raises(RuntimeError, match="length"):
+        pcnnp.derive_pcnnp(bytes(stock), case.image, case.models_dir)
+
+
+def test_derive_pcnnp_rejects_wrong_header_sha(case):
+    stock = bytearray(case.stock)
+    stock[0x10000 + 0x30] ^= 0xFF  # 头内非魔数非长度字段
+    with pytest.raises(RuntimeError, match="record header"):
+        pcnnp.derive_pcnnp(bytes(stock), case.image, case.models_dir)
+
+
+def test_derive_pcnnp_rejects_image_header_drift(case):
+    image = bytearray(case.image)
+    image[0x10000 + 0x40] ^= 0xFF  # 头内字节漂移（0x40 < 0xF0）
+    with pytest.raises(RuntimeError, match="drift"):
+        pcnnp.derive_pcnnp(case.stock, image, case.models_dir)
+
+
+# ---- 成功路径与报告 ----
+
+
+def test_derive_pcnnp_builds_writes(case):
+    writes = pcnnp.derive_pcnnp(case.stock, case.image, case.models_dir)
+    assert len(writes) == 2
+    by_tag = {w.tag: w for w in writes}
+    assert set(by_tag) == {"pcnnp:700", "pcnnp:740"}
+    for key, off, header, body in (
+        ("700", 0x10000, 0xF0, 0x40),
+        ("740", 0x20000, 0xB0, 0x30),
+    ):
+        w = by_tag[f"pcnnp:{key}"]
+        assert w.owner == "z8aio/pcnnp"
+        assert w.offset == off + header
+        assert len(w.old) == len(w.new) == body
+        assert w.old == case.stock[off + header : off + header + body]
+        assert w.new == case.new[key]
+
+
+def test_pcnnp_report_shape(case):
+    writes = pcnnp.derive_pcnnp(case.stock, case.image, case.models_dir)
+    report = pcnnp.pcnnp_report(writes)
+    assert report["source"] == pcnnp.SOURCE
+    assert report["pinned_commit"] == pcnnp.SUBMODULE_PIN
+    assert report["applied"] is True
+    models = {m["key"]: m for m in report["models"]}
+    assert set(models) == {"700", "740"}
+    m = models["700"]
+    assert m["label"] == "人 People"
+    assert m["file"] == "MODEL700.BIN"
+    assert m["record_offset"] == hex(0x10000)
+    assert m["body_offset"] == hex(0x10000 + 0xF0)
+    assert m["body_bytes"] == 0x40
+    assert m["body_sha256"] == _sha(case.new["700"])
+    assert m["diff_bytes"] == 3
+    assert models["740"]["diff_bytes"] == 0x30
+
+
+# ---- 子模块钉版与对账漂移 ----
+
+
+def test_submodule_pin_check(monkeypatch):
+    monkeypatch.setattr(pcnnp, "_submodule_head", lambda: "deadbeef")
+    with pytest.raises(RuntimeError, match="pinned"):
+        pcnnp.assert_submodule_pin()
+    monkeypatch.setattr(pcnnp, "_submodule_head", lambda: pcnnp.SUBMODULE_PIN)
+    assert pcnnp.assert_submodule_pin() is None
+
+
+def test_decide_flags_body_drift(case):
+    from z8aio.compose import _Reconciler
+    from z8aio.rules import UncoveredConflict
+
+    writes = pcnnp.derive_pcnnp(case.stock, case.image, case.models_dir)
+    w = writes[0]
+    drifted = bytearray(case.image)
+    drifted[w.offset] ^= 0xFF  # body 首字节被别的层改过
+    reconciler = _Reconciler(entries=[], fen_ws=[])
+    with pytest.raises(UncoveredConflict):
+        reconciler.decide(drifted, w, "z8aio/pcnnp")

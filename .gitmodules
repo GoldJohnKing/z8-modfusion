@@ -19,3 +19,6 @@
 [submodule "refs/z8-qemu-ycx81"]
 	path = refs/z8-qemu-ycx81
 	url = https://github.com/YCX81/z8-qemu.git
+[submodule "refs/expeed7-models"]
+	path = refs/expeed7-models
+	url = https://github.com/YCX81/expeed7-models.git
