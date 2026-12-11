@@ -4,8 +4,9 @@
 27,961,856 字节，SHA-256
 `556b201ae5c27a649b21257b77eb445af700b4468a15d183b56819800f258922`。
 程序内嵌的固件数据以 `release-manifest.json` 为准（04.06.p1，Build ID
-`0x7F71DFF6`）：预编译补丁 `46bf5add…`、六个 FENESTRA 卡文件、三份许可
-文本。本文只记录构建和自检，不创建 Release。
+`0x7F71DFF6`），包括预编译补丁 `46bf5add…`、六个 FENESTRA 卡文件、八份
+许可与声明文本（项目 AGPL-3.0、FENESTRA、z8-card-wav，以及 Qt 与 PySide6
+的 LGPLv3 和 GPLv3 正文）。本文只记录构建和验证，不创建 Release。
 
 ## 一、构建环境
 
@@ -39,7 +40,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_gui_exe.ps1 -M
 | `--enable-plugin=pyside6` | 让 Nuitka 处理 Qt 的 DLL 和插件 |
 | `--include-package=z8aio`、`z8aio_gui`、`z8cardwav` | 把三个包编译进程序 |
 | `--nofollow-import-to=numpy` | `release.py` 里开发侧才用的 numpy 不进程序 |
-| `--include-data-dir=<数据目录>=z8aio_gui_data` | 清单、补丁、卡文件、许可文本、GitHub 图标 |
+| `--include-data-dir=<数据目录>=z8aio_gui_data` | 清单、补丁、卡文件、许可文本、GitHub 图标、帮助图标 |
 | `--include-data-files=<input.json>=resources/input.json` | `z8cardwav` 按 `__file__` 的上一级找这个文件 |
 | `--noinclude-qt-plugins=tls` | 不带 tls 插件和它依赖的联网支持 |
 | `--noinclude-dlls=...` | 去掉软件 OpenGL 渲染器、三个多余的平台插件、八个用不到的图片格式插件 |
@@ -130,9 +131,8 @@ LGPLv3 正文、原厂固件放在 `out` 里会被连着删掉、后台线程对
 
 ## 八、人工验收
 
-待维护者在 Windows 上双击验收，结果随后补记。验收清单：双击能开
-窗口；标题区是 `Z8 ModFusion` 和 `GoldJohnKing · v0.0.1`；切换系统
-深浅色后窗口跟着变；能把 `Z_8_0311.bin` 拖进窗口；选文件后状态行显示
-「SHA-256 与期望值一致」；点「生成并校验」后六步进度走完；`out` 里有
-`Z_8_AIO_0406p1.bin`、`FENESTRA` 文件夹和 `verification.json`；完成
-提示出现；帮助和 GitHub 按钮可用。
+维护者已在 Windows 上完成双击验证（被测产物为当前构建 `556b201a…`）。
+验收过程中提出的界面调整均已落实并重编：右上角两个按钮统一为 40 像素见方
+的图标按钮，帮助按钮换成带外圈的问号矢量图；固件生成期间去掉空白占位并同步
+刷新布局，窗口高度紧贴进度条与当前步骤文字；「重新选择固件」在生成期间
+隐藏，生成结束后以和「生成并校验」一致的主按钮样式显示。
