@@ -2,7 +2,7 @@
 
 日期：2026-12-11。被测产物：`z8-modfusion-gui-v0.0.1-win64.exe`，
 27,961,856 字节，SHA-256
-`36ab65fbf2585e581a4e47ef0fb6614feadaf00d29fd5bf6dc05a479017afa45`。
+`54191143b743ad93243e0fe7f6c914b7c629bfeb4796b38fb17315065dc1083d`。
 程序内嵌的固件数据以 `release-manifest.json` 为准（04.06.p1，Build ID
 `0x7F71DFF6`）：预编译补丁 `46bf5add…`、六个 FENESTRA 卡文件、三份许可
 文本。本文只记录构建和自检，不创建 Release。
