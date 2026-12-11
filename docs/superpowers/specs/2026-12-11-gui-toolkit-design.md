@@ -13,9 +13,9 @@
 1. 双击运行，零安装。
 2. 界面只有两步：选择固件，生成并校验。
 3. 只认两个哈希：输入原厂包的 SHA-256，输出升级包的 SHA-256。
-4. 产物固定写到程序所在目录的 `out` 文件夹，结构和存储卡一致。
+4. 产物固定写到程序所在目录的 `out` 文件夹，里面是升级包、`FENESTRA` 文件夹和校验报告，用户整份拷到卡上。
 5. 界面主题跟随系统的浅色和深色。
-6. 生成完成后，`out` 里有升级包和 `FENESTRA` 文件夹，用户整份拷到卡上。
+6. 生成完成后，`out` 里有升级包和 `FENESTRA` 文件夹。
 
 ## 三、不做的事
 
@@ -29,9 +29,12 @@
 ## 四、约束
 
 - 冻结值不变。`release-manifest.json` 是唯一依据，当前指向 04.06.p1：补丁 `Z_8_AIO_0406p1.patch`（7,499,991 字节，`46bf5add…`）、原厂包 `Z_8_0311.bin`（99,051,117 字节，`d67413c2…`）、输出包 `Z_8_AIO_0406p1.bin`（99,099,685 字节，`2d923ca9…`）。
-- 构建只能在 Windows 侧做。已确认的环境：MSVC 14.52.37025 与 14.44.35207、`vcvars64.bat`、Windows SDK 10.0.28000.0、uv 0.9.5、uv 管理的 CPython 3.13.9（自带 tkinter，Tcl/Tk 8.6）。Nuitka 尚未安装，构建时用 uv 装成项目内的开发依赖。
+- 构建只能在 Windows 侧做。已确认的环境：MSVC 14.52.37025 与 14.44.35207、`vcvars64.bat`、Windows SDK 10.0.28000.0、uv 0.9.5、uv 管理的 CPython 3.13.9（自带 tkinter，Tcl/Tk 8.6）。Nuitka 尚未安装。
 - 仓库在 WSL 的 ext4 上。构建脚本先把需要的源码复制到 Windows 临时目录，再在那边编译。
-- 用户侧逻辑保持纯标准库。图形界面调用 `src/z8aio/release.py` 里现成的 `run_build(stock, patch, output_dir, manifest, force)`，不复制其中的逻辑。
+- 用户侧逻辑保持纯标准库。图形界面调用 `src/z8aio/release.py` 里现成的 `run_build(stock=…, patch=…, output_dir=…, manifest=…)`，不复制其中的逻辑。这个函数只收关键字参数；界面先删掉 `out`，所以用不上 `force`。
+- 构建环境是一个独立的最小环境，放在 `tools-src/gui-build/`，只装 nuitka、sv_ttk、tkinterdnd2，不改仓库的 `pyproject.toml` 和 `uv.lock`。`release.py` 有三个开发侧函数在函数内部 import numpy（`_gram_index`、`diff_records`、`stock_leak_stats`），构建环境里不能有 numpy，构建脚本加 `--nofollow-import-to=numpy`。
+- 编译器用 MSVC。构建脚本传 `--msvc=latest`，先检测 MSVC 是否存在，找不到就直接失败，不让 Nuitka 自动下载 MinGW64（那会在项目目录和临时目录之外装东西）。
+- 第三方依赖按哈希锁定。tkinterdnd2 在 2026 年 7 月的 0.6.0 有过恶意版本事件（ReversingLabs 记录），当前 0.7.0 扫描没有恶意证据。构建脚本按 wheel 的 SHA-256 锁定 0.7.0，不跟随最新版。
 - 许可证：仓库自有代码 AGPL-3.0；内嵌的 z8-card-wav 代码 GPL-3.0-only；内嵌的 FENESTRA 卡文件 CC BY-NC-SA 4.0（权利人 YCX81），仅限非商业使用。
 - 环境规范：Windows 侧的 Python 用 uv 管理；多条 PowerShell 命令写进 `.ps1` 再执行；不在项目目录之外安装东西。
 
@@ -41,8 +44,8 @@
 
 | 方案 | 结论 |
 |---|---|
-| Nuitka 单文件 | 采用。启动快，未签名时比自解压的打包方式更少被拦截。 |
-| PyInstaller 单文件 | 未采用。启动时解压慢。 |
+| Nuitka 单文件 | 采用，维护者选定。启动时间和杀毒软件拦截情况没有公开证据，以实测为准。 |
+| PyInstaller 单文件 | 未采用。 |
 | 免安装 Python 加启动脚本 | 未采用。不是单个可执行文件。 |
 
 界面技术：
@@ -53,7 +56,7 @@
 | tkinter 手工主题 | 未采用。现代感有限。 |
 | PySide6 | 未采用。体积多 50 MB 以上，许可和打包都更重。 |
 
-拖拽：tkinterdnd2 0.7.0（PyPI 上的版本，Eliav2 维护，MIT 许可，wheel 约 820 KB）。Nuitka 单文件模式下它的 tkdnd 二进制默认不会被打进程序，构建脚本要显式加入数据目录（Nuitka issue 1562）。
+拖拽：tkinterdnd2 0.7.0（Eliav2 维护，MIT 许可，wheel 约 820 KB）。Nuitka 单文件模式下它的 tkdnd 二进制默认不会被打进程序，构建脚本要显式加入数据目录（Nuitka issue 1562）。
 
 界面布局：在单栏卡片、左右分栏、三步向导三版里采用向导，并按维护者要求把校验和完成并成一步。拷卡提示放在完成弹窗里，不占主界面。
 
@@ -66,8 +69,9 @@
 - 步骤条两步：选择固件，生成并校验。
 - 第一步：一个「选择原厂固件」按钮，点击后弹出 Windows 的选择文件对话框。整个窗口是拖放区域。已选文件用一行显示文件名，以及「SHA-256 与期望值一致」或「SHA-256 不匹配」。
 - 第一步底部：「生成并校验」按钮，没有有效文件时禁用。
-- 第二步：进度条、当前步骤文字（例如 `[4/6] 应用预编译补丁`）、结果块（文件名、字节数、实际 SHA-256、期望 SHA-256、「打开输出文件夹」、「复制哈希」）、「重新选择固件」。
-- 主题：sv_ttk，跟随系统浅色或深色。启动时读取系统设置，窗口获得焦点时再读一次，有变化就切换。
+- 第二步：进度条、当前步骤文字（例如「应用预编译补丁」）、结果块（文件名、字节数、实际 SHA-256、期望 SHA-256、「打开输出文件夹」、「复制哈希」）、「重新选择固件」。
+- 主题：sv_ttk。sv_ttk 2.6.1 自己不读系统设置，程序用 `winreg` 读 `HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize\AppsUseLightTheme`，启动时读一次，窗口获得焦点时再读一次，有变化就调 `sv_ttk.set_theme`。标题栏用 ctypes 调 `DwmSetWindowAttribute` 设成深色，不加新依赖。
+- 拖放：tkinterdnd2 按控件登记投放目标。界面建好后遍历所有子控件逐个登记，之后新建的控件也要登记，否则落在按钮或框架上的拖放收不到。
 - 不显示固件版本。文件名里带的版本号除外。
 
 弹窗三个：
@@ -84,29 +88,34 @@
 
 1. `out` 已存在：弹确认框，确认后整个目录删除。取消则回到第一步，不动任何文件。
 2. 调用 `run_build`，输出目录是 `out`，清单和补丁用内嵌资源。
-3. 把 `run_build` 打到标准输出的六步进度显示在界面上。
-4. `run_build` 返回 0：把内嵌的六个 FENESTRA 卡文件写入 `out/FENESTRA/`，然后弹完成提示。
-5. 返回非 0：不写 FENESTRA，显示错误，提示查看 `out/verification.json`。
+3. 同时替换 `sys.stdout` 和 `sys.stderr`（`run_build` 的报错走 stderr），把六步进度显示在界面上。冻结后的程序没有控制台，标准流指向 NUL，不替换就什么都收不到。
+4. `run_build` 第一行会打印工具版本、固件版本和 Build ID，这一行不显示。六步进度映射成固定的中文步骤文字，不把原始输出直接贴到界面上，原始行里有完整路径。
+5. `run_build` 返回 0：把内嵌的六个 FENESTRA 卡文件写入 `out/FENESTRA/`，然后弹完成提示。
+6. 返回 1：显示错误，提示查看 `out/verification.json`。
+7. 返回 2（输出目录建不出来、清单读不了）：不写报告，单独提示，不让用户去看报告。
 
 边界情况：
 
 - `out` 是同名文件而不是目录：报错，不删除。
 - 删除用 `shutil.rmtree`。目录里有只读文件时要能继续删除，否则给出明确错误。
 - 程序所在目录不可写：提示用户把程序放到可写位置，例如桌面或下载文件夹。
-- 生成期间按钮禁用，不提供取消。
+- 生成期间按钮禁用，不提供取消。点关闭时弹确认框，说明正在生成，退出后未完成的产物会在下次生成时删除，确认才退出。
 
-结果块的数据来自 `out/verification.json` 的 `output` 段和 `result` 字段，再和清单里的期望值并排显示。报告里的 `firmware_version` 和 `build_id` 不显示。
+结果块的数据来自 `out/verification.json` 的 `output` 段和 `result` 字段，再和清单里的期望值并排显示。`output` 段只有 `path`、`size`、`sha256`，失败时是 `null`，文件名从清单取。报告里的 `firmware_version` 和 `build_id` 不显示。
 
 ## 八、打包
 
 - Nuitka 单文件，Windows x64，关闭控制台窗口。
-- 启动时由资源定位模块算出内嵌资源根目录，把 `z8aio.envelope.CARDWAV` 指向其中的 `refs/z8-card-wav`。不要依赖 `envelope.py` 自己按 `__file__` 算出的 `REPO_ROOT`，冻结后的模块路径不一定保持仓库布局。
-- `refs/z8-card-wav` 按仓库原样内嵌，文件清单用 `release.py` 里的 `KIT_CARDWAV_FILES`（11 个文件）。布局必须是 `<资源根>/refs/z8-card-wav/resources/input.json` 和 `<资源根>/refs/z8-card-wav/z8cardwav/*.py`：`z8cardwav/envelope.py` 按自己的 `__file__` 找 `resources/input.json`，`z8cardwav/stack.py` 还会导入 `builder`。这套代码只用标准库。
-- 内嵌内容：`src/z8aio` 的四个模块（`__init__.py`、`identity.py`、`envelope.py`、`release.py`）、`refs/z8-card-wav` 的文件、`release-manifest.json`、补丁、六个 FENESTRA 卡文件、fenestra 的三个许可文本、仓库的 LICENSE、sv_ttk 的 `.tcl` 主题文件、tkinterdnd2 的 `tkdnd` 目录（含 `pkgIndex.tcl`）。
+- `z8cardwav` 用 `--include-plugin-directory=refs/z8-card-wav` 编译进程序，不用 `--include-data-dir`。Nuitka 的数据目录只复制非代码文件，`.py` 不会被复制（Nuitka issue 2666）。编译后模块的 `__file__` 在发布目录里，`z8cardwav/envelope.py` 按 `__file__` 的上一级找 `resources/input.json`，所以这个文件要放到发布目录的 `resources/` 下。这套代码只用标准库，`stack.py` 还会导入 `builder`。
+- `src/z8aio` 的四个模块（`__init__.py`、`identity.py`、`envelope.py`、`release.py`）编译进程序。`z8aio.envelope.CARDWAV` 保持原样，编译进去之后导入会优先命中内置模块。
+- 内嵌数据：`release-manifest.json`、补丁、六个 FENESTRA 卡文件、fenestra 的三个许可文本、仓库的 LICENSE、`resources/input.json`。
+- sv_ttk 的包数据整个内嵌（`sv.tcl` 和 `theme/` 下的 `light.tcl`、`dark.tcl`、`sprites_*.tcl` 以及两张 spritesheet PNG），位置和编译后模块的 `__file__` 对应。
+- tkinterdnd2 只内嵌 `tkdnd/win-x64` 整个子目录，包含 `pkgIndex.tcl`、`libtkdnd2.10.3.dll` 和七个 `tkdnd*.tcl`。CPython 3.13.9 用的是 Tcl 8.6，包里给 Tcl 9 的另一套目录不用内嵌。
 - 原始程序路径用 `sys.argv[0]` 解析。Nuitka 单文件模式下 `__file__` 指向临时解压目录，不能用它定位 `out`。
-- 体积预计 20 到 25 MB，其中补丁 7.5 MB。每个固件版本要重新构建一次程序。
+- 六个 FENESTRA 卡文件取自 `refs/fenestra-z8`（钉在提交 `fe56c7e`）的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`。构建脚本按用户指南里的哈希逐个校验，和补丁一样。
+- 体积先构建一次再量，然后写下载页。补丁 7.5 MB，每个固件版本要重新构建一次程序。
 - 不做代码签名。下载页说明 Windows 的 SmartScreen 提示属正常，zip 套件保留作为后备。
-- 构建完成后在 Windows 上验证三件事：主题加载成功，拖拽可用，`z8cardwav` 导入成功。
+- 构建完成后在 Windows 上验证四件事：主题加载成功，拖拽可用，`z8cardwav` 导入并读到 `input.json`，补丁应用成功。先用 standalone 构建验证 `z8cardwav` 和 `resources/input.json` 的位置，再做单文件。
 
 ## 九、哈希与验证
 
@@ -118,7 +127,7 @@
 
 - 程序内带仓库 LICENSE（AGPL-3.0）、z8-card-wav 的 LICENSE 与 NOTICE、fenestra 的 LICENSE、LICENSE-Z8.md 与 NOTICE。
 - 帮助窗口列出上游项目、功能、许可证和仓库地址，并写明 FENESTRA 卡文件仅限非商业使用。
-- `out` 里只放六个卡文件，不放许可文本，保持卡上布局干净。许可文本随程序分发，在帮助窗口里可以查看。
+- `FENESTRA` 文件夹里只放六个卡文件，不放许可文本，保持卡上布局干净。许可文本随程序分发，在帮助窗口里可以查看。
 - 独立的 `fenestra-card-files.zip` 资产保持不变，命令行用户仍然用它。
 - GitHub 图标用 GitHub 的标志图形，只用于链接到本项目仓库，不改色不改形。
 - 程序内嵌 04.06.p1 补丁，补丁携带 expeed7-models 的权重字节。该仓库没有 LICENSE 文件，`docs/release-assets.md` 已记录维护者知悉并接受这一分发风险。程序沿用同一决定。
@@ -140,22 +149,27 @@
 - 发布资产说明增加程序文件。
 - 命令行版没有平台分支，Linux 和 Windows 11 都实测过，macOS 没有实测，文档如实写。
 
-## 十二、代码位置（本文的判断，实现者可调整）
+## 十二、代码位置和命名（本文的判断，实现者可调整）
 
 - 图形界面放 `src/z8aio_gui/`：`__main__.py`（Nuitka 入口）、`app.py`（tkinter 界面）、`controller.py`（不依赖 tkinter 的流程逻辑）、`resources.py`（内嵌资源定位）。这个包不进用户套件。
-- 构建脚本 `scripts/build_gui_exe.ps1`，在 Windows 侧运行。
+- 构建环境 `tools-src/gui-build/`，构建脚本 `scripts/build_gui_exe.ps1`，都在 Windows 侧使用。
 - 界面图标和 GitHub 图标放 `assets/`，仓库里现在没有图标。
+- 程序版本号独立编号，当前 v0.0.1（占位），不跟固件版本走。发布文件名 `z8-modfusion-gui-v0.0.1-win64.exe`。
 
 ## 十三、留给实现者
 
-- 进度捕获方式。`run_build` 用 `print` 输出，冻结后的程序没有控制台，需要把标准输出重定向到界面。
+- 进度捕获的具体实现：线程、队列和界面轮询。
 - 弹窗文案定稿。
 - 构建脚本的细节：复制哪些源码到 Windows 临时目录、Nuitka 的参数、产物放回哪里。
 - 测试：控制器用 pytest；界面在 Windows 上人工冒烟一次。
-- 构建前要在 worktree 里初始化子模块（`refs/fenestra-z8`、`refs/z8-card-wav`）。补丁取自 `build/aio/Z_8_AIO_0406p1.patch`，这个目录不在版本库里；构建脚本要先确认补丁存在且哈希与清单一致，缺失时给出明确提示。六个卡文件的哈希见用户指南。
+- 构建前要在 worktree 里初始化子模块（`refs/fenestra-z8`、`refs/z8-card-wav`）。补丁取自 `build/aio/Z_8_AIO_0406p1.patch`，这个目录不在版本库里；构建脚本要先确认补丁存在且哈希与清单一致，缺失时给出明确提示。
 
 ## 十四、已答复的问题
 
 - 完成弹窗不加刷写风险提示。
 - 用户指南按维护者的验证结果直接改写，不补实测条件。
 - 发布页列出程序文件的 SHA-256。
+
+## 十五、待确认
+
+- 把六个 FENESTRA 卡文件（CC BY-NC-SA 4.0）打进 AGPL-3.0 的程序一起分发，是否在维护者已接受的范围里。`docs/release-assets.md` 把「补丁里 GPL 片段与 NC 片段同文件共存」的定性留作发布前的人工确认项，程序是新的组合形式。若不接受，改成卡文件随程序旁边的单独文件分发，或让程序请用户选择 zip。
