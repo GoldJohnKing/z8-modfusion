@@ -48,20 +48,17 @@ SHA-256 与分发许可状态。发布执行时按「组装步骤」操作，产
 测量方法：对 data 记录逐位置做 16 字节/8 字节 gram 精确成员查询后
 合并连续段）。
 
-**对照范围如实说明（2026-12-11 独立评审发现）**：上述「零原厂子串」
-的对照物是 C 3.11 stock MAIN（用户唯一提供的原厂输入）。本机
-`z8-qemu/.local/firmware/` 另有两张未在 BASELINE.md 登记的镜像
-`MAIN_0447n1.bi`、`MAIN_0448p0.bi`（版本串 04.47.n1 / 04.48.p0，
-属 04.xx.{tag} 的项目家系命名，疑似历史实验镜像而非 Nikon 原厂），
-data 记录与其存在 ≥16 字节重合段：对 0447n1 为 129,013 B（3,326 段）、
-对 0448p0 为 144,791 B（3,388 段）；按修改层归属约 88-89% 落在
-fenestra 底座层、约 10% 在追加区、约 1-2% 在 spaf/card-wav 层，
-其中最长 200 段约 29% 可在 NFP v0.5.1 公开发行的编译单元中找到。
-这些镜像的来源未登记，维护者发布前应核实：若确为 Nikon 原厂（其他
-版本）镜像，则补丁携带无法从 C 3.11 复制的他版本原厂代码，分发
-决定需重新评估；若为项目/上游家系的实验构建（版本命名与
-`.local/firmware` 的「历史实验镜像」归类均倾向此判断），则该重合
-反映的是与公开分发的上游补丁内容（NFP 单元等）的共同来源。
+**对照范围如实说明（2026-12-11 溯源，已解除发布阻挡）**：上述
+「≥16 字节原厂子串为零」的对照物是 C 3.11 stock MAIN。本机
+`z8-qemu/.local/firmware/` 下的 `MAIN_0447n1.bi`、`MAIN_0448p0.bi`
+经溯源确认为**作者实验构建**（fenestra-z8 from-stock 构建器以
+04.47.n1 / 04.48.p0 版本号产出的早期实验，非 Nikon 原厂）：身份
+串遵循项目家系命名（NN.NN.tag，与 spaf 04.47.l1、card-wav
+04.23.w0、fenestra 04.06.p0 同族）；Build ID 为零（未盖章）；
+96.5% / 98.1% 的改动区间与 fenestra r17 底座重合；Nikon 无任何
+公开 Z8 固件使用 04.xx 编号。补丁 data 记录与它们的 ≥16 字节
+重合（129,013 / 144,791 B）反映的是同一 fenestra/NFP 构建器
+谱系的共同内容，不存在「无法从 C 3.11 复制的 Nikon 原厂代码」。
 
 FENESTRA 卡文件（`fenestra-card-files.zip` 内容，来自 fenestra-z8
 v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
@@ -85,7 +82,7 @@ v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
 | `refs/z8-card-wav` vendor 子集 | GPL-3.0-only（整体；个别文件 GPL-3.0-or-later） | 套件包含其代码，套件作为组合作品须保持 GPL-3.0 相容分发；原样复制并保留 LICENSE、NOTICE 与逐文件来源声明，不得换成更宽松许可 |
 | 预编译补丁中的修改字节 | 多来源混合 | data 记录的新字节是各层修改代码的机器码片段：NFP v0.5.1 与 z8-card-wav v0.1.1 单元（GPL-3.0-only）、spaf v36-lite（GPL-3.0）、fenestra-z8 r17 贡献（CC BY-NC-SA 4.0）、本项目自有代码。对 C 3.11 的 ≥16 字节原厂子串为零（构造 + 独立测量双保险，见「补丁构成实测」）；GPL 部分对应源码公开可得（上游仓库钉版于 BASELINE.md + 本仓库）；fenestra 片段按 NC 条款须非商业分发、署名、保持其许可（免费 GitHub Release 满足） |
 | FENESTRA 卡文件 | CC BY-NC-SA 4.0（fenestra-z8，权利人 YCX81 2026） | 允许非商业、署名、相同方式共享的再分发。zip 内附 fenestra-z8 的 `LICENSE`、`LICENSE-Z8.md`、`NOTICE`。EXCEPTIONS.md 的商业摄影豁免不覆盖销售软件或有偿刷机/激活/更新服务 |
-| 本项目自有代码（`src/z8aio`、`scripts/`、`tests/`） | 尚未选定 | 见人工确认 2（含 AGPL 评估） |
+| 本项目自有代码（`src/z8aio`、`scripts/`、`tests/` 等） | **AGPL-3.0**（2026-12-11 选定，见根目录 LICENSE） | 不覆盖子模块（各自保留原许可）与固件产物 |
 | `Z_8_0311.bin` | Nikon 版权 | 不分发，用户自备 |
 | spaf 子模块 `data/` | 上游 NOTICE 警告含 Nikon 衍生短字节序列 | 本发布不包含该目录；spaf 进入补丁的字节若为原厂子串会被 copy 指令化 |
 
@@ -109,30 +106,21 @@ v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
    「对照范围如实说明」小节所述 04.47/04.48 镜像来源的核实。**不
    提供** `main.main` 与最终升级包 `Z_8_AIO_0406p0.bin` 的直接下载
    （它们携带原厂内容，分发即回到补丁式发布要规避的问题）。
-2. **项目 LICENSE 选定（含 AGPL 评估，2026-12-11）**。仓库自有代码目前
-   无许可证。相容性结论：
-   - **AGPL-3.0 可选**。AGPLv3 §13 第二段明确允许把 AGPL 覆盖的作品与
-     「以 GPLv3 许可的作品」合并为单一组合作品并分发，因此与套件内
-     GPL-3.0-only 的 z8cardwav vendor 代码相容。vendored 文件保持原
-     许可，不能也不需要改为 AGPL。
-   - **不相容项是 fenestra-z8 的 CC BY-NC-SA 4.0**。NC（非商业）条款与
-     GPL/AGPL 家族「不得施加进一步限制」的规则冲突，fenestra 源码
-     不得并入 AGPL 代码库。本项目没有 vendor fenestra 源码：FENESTRA
-     卡文件按其自身许可单独分发，fenestra 代码只以补丁机器码片段
-     形式存在，属第 1 项的评估范围，与仓库源码许可证选择无关。
-   - **AGPL 的实际效果**：网络条款（§13 第一段）只约束「用户通过网络
-     远程交互」的软件，本项目的 CLI 工具与固件都不触发。对本项目
-     而言 AGPL 与 GPL-3.0 约束力实际等价：不引入新问题，也不解决
-     补丁片段的许可义务。
-   - 子模块 nikon-fw-key-tool（GPL-3.0）与 z8-qemu（GPL-2.0-or-later）
-     只在开发期以子进程调用，不随套件或源码包分发，不影响选择。
-   维护者确认后放置 LICENSE 文件，并在 README 标注许可证。
+2. **项目 LICENSE：已选定 AGPL-3.0（2026-12-11，维护者确认）**。
+   根目录已放置 `LICENSE`（GNU Affero General Public License v3）。
+   覆盖范围：仓库自有代码（`src/z8aio`、`scripts/`、`tests/`、
+   `rules/`、`docs/`、`tools-src/`）。**不**覆盖：各子模块（保留
+   各自许可：z8-card-wav GPL-3.0-only、fenestra-z8 CC BY-NC-SA
+   4.0、spaf GPL-3.0、NFP GPL-3.0-only、nikon-fw-key-tool GPL-3.0、
+   z8-qemu GPL-2.0-or-later）、原厂固件、构建产物。AGPLv3 §13
+   第二段允许把 AGPL 作品与 GPLv3 作品合并为单一组合作品并分发，
+   因此与套件内 vendored z8cardwav 代码相容。
 3. **Release 标签与一致性**。标签建议 `v04.06.p0`，发布说明、
    `release-manifest.json`、脚本内版本与产物文件名同源。
-4. **z8-qemu 子模块钉版提交未推送**。`z8-qemu` 钉在本地分支
-   `feature/experimental-grown-main` 尖端（`ac94090`），未推送到
-   GitHub。全新克隆的开发者无法完整复现开发构建（用户套件不受影响，
-   套件不含 z8-qemu）。发布前建议推送该分支。
+4. **z8-qemu 子模块钉版提交未推送**（维护者确认暂不推送）。`z8-qemu`
+   钉在本地分支 `feature/experimental-grown-main` 尖端（`ac94090`），
+   未推送到 GitHub。全新克隆的开发者无法完整复现开发构建（用户套件
+   不受影响，套件不含 z8-qemu）。推送时机由维护者另行决定。
 5. **Nikon 官方下载途径——已裁决（2026-12-11，维护者）**：接受现状。官方
    C 3.11 页面疑似下线（NikonFirmwarePatch issue #11 记录 2026-10-29 起
    各语言版本 404，当前主推 C 3.12），用户自行通过可信渠道取得恰好的

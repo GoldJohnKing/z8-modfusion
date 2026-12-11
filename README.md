@@ -104,6 +104,15 @@ C 3.11 不携带 ≥16 字节的原厂子串（生成侧构造保证加独立泄
 - 本项目不提供保修、官方支持或任何形式的安全承诺。使用即表示你已
   理解并接受上述风险。
 
+## 许可证
+
+本项目自有代码（`src/z8aio`、`scripts/`、`tests/` 等）采用
+**AGPL-3.0** 许可证（见 [LICENSE](LICENSE)）。子模块各自保留原许可：
+fenestra-z8（CC BY-NC-SA 4.0）、z8-card-wav（GPL-3.0-only）、
+spaf（GPL-3.0）、NikonFirmwarePatch（GPL-3.0-only）、nikon-fw-key-tool
+（GPL-3.0）、z8-qemu（GPL-2.0-or-later）。本项目不分发 Nikon 原厂
+固件或携带原厂固件内容的二进制。
+
 ## 文档导航
 
 | 文档 | 内容 |

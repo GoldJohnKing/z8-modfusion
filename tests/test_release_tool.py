@@ -1064,6 +1064,7 @@ def test_kit_builder(tmp_path):
         "refs/z8-card-wav/z8cardwav/NOTICE",
         "refs/z8-card-wav/z8cardwav/source-provenance.json",
         "release-manifest.json",
+        "LICENSE",
         "docs/release-user-guide.md",
         "README.txt",
         "inputs/README.txt",

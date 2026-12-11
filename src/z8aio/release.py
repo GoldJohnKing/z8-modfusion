@@ -1407,6 +1407,7 @@ def _kit_readme(m: Manifest) -> str:
         "风险提示：这是第三方修改固件，不是 Nikon 官方产品。刷写有风险，\n"
         "详见 docs/release-user-guide.md 第五、六节。\n"
         "项目仓库与完整文档：https://github.com/GoldJohnKing/z8-modfusion\n"
+        "本项目自有代码采用 AGPL-3.0 许可证（见 LICENSE）。\n"
         "封包代码来自 z8-card-wav v0.1.1（GPL-3.0-only，\n"
         "https://github.com/PIPA12344/z8-card-wav），原样复制并保留其\n"
         "LICENSE/NOTICE 与逐文件来源声明（refs/z8-card-wav/）。\n"
@@ -1477,7 +1478,11 @@ def _build_kit_inner(out_dir: Path, patch_source: Path | None) -> Path:
             )
             for name in KIT_CARDWAV_FILES
         ],
-        (REPO_ROOT / "release-manifest.json", out_dir / "release-manifest.json"),
+        (
+            REPO_ROOT / "release-manifest.json",
+            out_dir / "release-manifest.json",
+        ),
+        (REPO_ROOT / "LICENSE", out_dir / "LICENSE"),
         (
             REPO_ROOT / "docs" / "release-user-guide.md",
             out_dir / "docs" / "release-user-guide.md",
