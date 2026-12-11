@@ -116,12 +116,10 @@ tkinter 版的实际界面后决定更换，原因有三条：Tk 的画布不做
 ## 八、打包
 
 - Nuitka 单文件，Windows x64，关闭控制台窗口。
-- `z8cardwav` 用 `--include-plugin-directory=refs/z8-card-wav` 编译进程序，不用 `--include-data-dir`。Nuitka 的数据目录只复制非代码文件，`.py` 不会被复制（Nuitka issue 2666）。编译后模块的 `__file__` 在发布目录里，`z8cardwav/envelope.py` 按 `__file__` 的上一级找 `resources/input.json`，所以这个文件要放到发布目录的 `resources/` 下。这套代码只用标准库，`stack.py` 还会导入 `builder`。
+- `z8cardwav` 通过 `PYTHONPATH` 配合 `--include-package=z8cardwav` 编译进程序，不用 `--include-data-dir`。编译后模块的 `__file__` 在发布目录里，`z8cardwav/envelope.py` 按 `__file__` 的上一级找 `resources/input.json`，所以这个文件通过 `--include-data-files` 放到发布目录的 `resources/` 下。这套代码只用标准库，`stack.py` 还会导入 `builder`。
 - `src/z8aio` 的四个模块（`__init__.py`、`identity.py`、`envelope.py`、`release.py`）编译进程序。`z8aio.envelope.CARDWAV` 保持原样，编译进去之后导入会优先命中内置模块。
-- 内嵌数据：`release-manifest.json`、补丁、六个 FENESTRA 卡文件、fenestra 的三个许可文本、仓库的 LICENSE、`resources/input.json`。
-- PySide6 只带 QtCore、QtGui、QtWidgets、QtSvg 四个 DLL 和对应的绑定。排除 `opengl32sw.dll`、`QtOpenGL` 等用不到的绑定、翻译文件、多余的图片格式插件和 direct2d 平台插件。
-- Nuitka 用 `--enable-plugin=pyside6`。Qt 插件带平台（windows）、样式（windows11）、图片格式（svg）和图标引擎（svgicon）。
-- 体积依据（PySide6 6.12.1 的 wheel 目录实测）：Qt 部分压缩后约 18 MB，Python 运行时和应用代码约 8 MB，补丁和卡文件约 7.5 MB，单文件预计约 33 MB。tkinter 版的程序目录压缩后是 18.8 MB。
+- 内嵌数据：`release-manifest.json`、补丁、六个 FENESTRA 卡文件、八份许可与声明文本（仓库 LICENSE、z8-card-wav、fenestra 与 LGPLv3/GPLv3 正文）、`github.svg`、`help.svg`，以及 `resources/input.json`。
+- 打包原则：使用 `PySide6-Essentials` 和 `nuitka[onefile]`（带 `zstandard` 压缩），开启 `--enable-plugin=pyside6`，排除软件 OpenGL、TLS 插件、翻译文件以及未使用的平台和图片格式插件。具体的 Nuitka 参数、实测 DLL 与插件清单、体积和验证结果见 `docs/analysis/gui-exe-build.md`。
 - 原始程序路径用 `sys.argv[0]` 解析。Nuitka 单文件模式下 `__file__` 指向临时解压目录，不能用它定位 `out`。
 - 六个 FENESTRA 卡文件取自 `refs/fenestra-z8`（钉在提交 `fe56c7e`）的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`。构建脚本按用户指南里的哈希逐个校验，和补丁一样。
 - 体积先构建一次再量，然后写下载页。补丁 7.5 MB，每个固件版本要重新构建一次程序。
@@ -137,13 +135,13 @@ tkinter 版的实际界面后决定更换，原因有三条：Tk 的画布不做
 
 ## 十、许可与署名
 
-- 程序内带仓库 LICENSE（AGPL-3.0）、z8-card-wav 的 LICENSE 与 NOTICE、fenestra 的 LICENSE、LICENSE-Z8.md 与 NOTICE。
+- 程序内带八份许可与声明文本：仓库 LICENSE（AGPL-3.0）、z8-card-wav 的 LICENSE 与 NOTICE、fenestra 的 LICENSE、LICENSE-Z8.md 与 NOTICE，以及 Qt/PySide6 对应的 LGPLv3 和 GPLv3 正文。
 - 帮助窗口列出上游项目、功能、许可证和仓库地址，并写明 FENESTRA 卡文件仅限非商业使用。
 - `FENESTRA` 文件夹里只放六个卡文件，不放许可文本，保持卡上布局干净。许可文本随程序分发，在帮助窗口里可以查看。
 - 六个 FENESTRA 卡文件内嵌进程序一并分发（维护者 2026-12-11 决定）。许可文本、署名和非商业限制随程序带上。
 - 独立的 `fenestra-card-files.zip` 资产保持不变，命令行用户仍然用它。
-- GitHub 图标用 GitHub 的标志图形，只用于链接到本项目仓库，不改形；深色主题下取反色。
-- 程序动态链接 Qt（PySide6），Qt 和 PySide6 是 LGPLv3。随程序带上 Qt 的许可声明，帮助窗口里写明；Qt 的 DLL 在程序里保持独立文件，用户可以替换。
+- 右上角两个图标（`github.svg`、`help.svg`）均取自 Primer Octicons（MIT），按主题文字色填色。GitHub 标志只用于链接到本项目仓库，不改形。
+- 程序动态链接 Qt（PySide6），Qt 和 PySide6 采用 LGPLv3。随程序附带 LGPLv3 和 GPLv3 正文，帮助窗口写明声明并提供源码地址。单文件 exe 运行时解压动态库到临时目录；本项目开放完整源码和构建脚本（含 `-Mode standalone` 目录形态），用户可用自行编译的 Qt 或 PySide6 替换后重新构建或直接从源码运行。
 - 程序内嵌 04.06.p1 补丁，补丁携带 expeed7-models 的权重字节。该仓库没有 LICENSE 文件，`docs/release-assets.md` 已记录维护者知悉并接受这一分发风险。程序沿用同一决定。
 
 帮助窗口里的上游清单：
@@ -167,12 +165,12 @@ tkinter 版的实际界面后决定更换，原因有三条：Tk 的画布不做
 
 - 图形界面放 `src/z8aio_gui/`：`__main__.py`（入口和打包自检）、`app.py`（Qt 界面和流程接线）、`widgets.py`（自绘控件）、`theme.py`（配色、样式表、系统主题）、`controller.py`（不依赖界面库的流程逻辑）、`resources.py`（内嵌资源定位）。这个包不进用户套件。
 - 构建环境 `tools-src/gui-build/`，构建脚本 `scripts/build_gui_exe.ps1`，都在 Windows 侧使用。
-- 程序图标和 GitHub 图标的 SVG 放 `assets/`。
+- 程序图标（`app.ico`）、界面 SVG 图标（`github.svg`、`help.svg`）和 LGPLv3/GPLv3 正文放 `assets/`。
 - 程序版本号独立编号，当前 v0.0.1（占位），不跟固件版本走。发布文件名 `z8-modfusion-gui-v0.0.1-win64.exe`。
 
 ## 十三、留给实现者
 
-- 进度捕获的具体实现：线程、队列和界面轮询。
+- 进度捕获的具体实现：`QThread` 后台线程与 Qt 信号回传主线程。
 - 弹窗文案定稿。
 - 构建脚本的细节：复制哪些源码到 Windows 临时目录、Nuitka 的参数、产物放回哪里。
 - 测试：控制器用 pytest；界面在 Windows 上人工冒烟一次。

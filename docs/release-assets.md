@@ -35,7 +35,7 @@ SHA-256 与分发许可状态。发布执行时按「组装步骤」操作，产
 | 套件自带 | `scripts/release_firmware.py`、`src/z8aio/{__init__,identity,envelope,release}.py`、`refs/z8-card-wav/` vendor 子集、`release-manifest.json`、`README.txt`、`inputs/README.txt` | 生成与验证工具本体。套件布局与仓库一致；套件内入口是 `python scripts/release_firmware.py`（`uv run z8aio` 入口只在仓库开发环境可用） |
 | 套件自带 | `refs/z8-card-wav/` vendor 子集：`z8cardwav/{__init__,builder,envelope,stack}.py`、`resources/input.json`、`LICENSE`、`NOTICE.md`、`source-manifest.json`、`z8cardwav/{LICENSE,NOTICE,source-provenance.json}` | 上游 GPL-3.0-only 代码原样复制，不修改。`builder.py` 仅因 `stack.py` 模块级导入而包含，其功能不被调用；组装时逐文件对照上游 `source-manifest.json` 核对哈希 |
 | 套件自带 | `inputs/Z_8_AIO_0406p1.patch` | 预编译补丁（copy/data 记录，二进制流 + zlib） |
-| 图形界面程序自带 | `src/z8aio_gui/`（界面、流程接线、资源定位）、`assets/github.svg`、PySide6-Essentials 6.12.1 的 Qt6Core、Qt6Gui、Qt6Widgets、Qt6Svg、Qt6Network 五个 DLL 和五个插件（见 gui-exe-build.md 第四节）、与套件相同的补丁、卡文件、许可文本，另有 LGPLv3 和 GPLv3 正文 | 由 `scripts/build_gui_exe.ps1` 打包；补丁和卡文件与套件里的同一份 |
+| 图形界面程序自带 | `src/z8aio_gui/`（界面、流程接线、资源定位）、`assets/app.ico`、`assets/github.svg`、`assets/help.svg`、PySide6-Essentials 6.12.1 运行时（DLL 与插件清单见 `docs/analysis/gui-exe-build.md` 第四节）、与套件相同的补丁、六个 FENESTRA 卡文件、八份许可与声明文本（含 LGPLv3 与 GPLv3 正文） | 由 `scripts/build_gui_exe.ps1` 打包；补丁和卡文件与套件里的同一份 |
 | 用户自取 | `Z_8_0311.bin`（99,051,117 B，SHA-256 `d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96`） | 用户自行取得（必须恰好 C 3.11）。原厂固件不得随本项目分发；它既是封包骨架也是补丁基底，工具会按哈希与结构双重校验 |
 | 绝不分发 | `Z_6_0380.bin`、`Z7_2_0170.bin`、`Z_50_0260.bin`、`build/inputs/key.json`、`build/inputs/stock_main.bi`、`build/aio/main.main`、`build/` 全部中间产物、卡镜像 | 密钥恢复与开发流水线专用；用户流程不需要 |
 
@@ -84,9 +84,9 @@ v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
 | `refs/z8-card-wav` vendor 子集 | GPL-3.0-only（整体；个别文件 GPL-3.0-or-later） | 套件包含其代码，套件作为组合作品须保持 GPL-3.0 相容分发；原样复制并保留 LICENSE、NOTICE 与逐文件来源声明，不得换成更宽松许可 |
 | 预编译补丁中的修改字节 | 多来源混合 | data 记录的新字节是各层修改代码的机器码片段与主体识别模型权重（约 4.5 MB）：NFP v0.5.1 与 z8-card-wav v0.1.1 单元（GPL-3.0-only）、spaf v36-lite（GPL-3.0）、fenestra-z8 r17 贡献（CC BY-NC-SA 4.0）、本项目自有代码、expeed7-models 权重（见「主体识别模型权重」行）。对 C 3.11 的 ≥16 字节原厂子串为零（构造、生成器自检、自动化测试三重确认，见「补丁构成实测」）；GPL 部分对应源码公开可得（上游仓库钉版于 BASELINE.md + 本仓库）；fenestra 片段按 NC 条款须非商业分发、署名、保持其许可（免费 GitHub Release 满足） |
 | FENESTRA 卡文件 | CC BY-NC-SA 4.0（fenestra-z8，权利人 YCX81 2026） | 允许非商业、署名、相同方式共享的再分发。zip 内附 fenestra-z8 的 `LICENSE`、`LICENSE-Z8.md`、`NOTICE`。EXCEPTIONS.md 的商业摄影豁免不覆盖销售软件或有偿刷机/激活/更新服务 |
-| 图形界面程序用的 Qt 和 PySide6 | LGPLv3 | 程序动态链接 Qt。程序以单文件 exe 发布，Qt 的 DLL 封装在 exe 里，启动时解压到临时目录后仍是独立的 DLL，用户可以替换。随程序带 LGPLv3 和 GPLv3 的正文（`assets/LICENSE-LGPL-3.0.txt`、`assets/LICENSE-GPL-3.0.txt`），帮助窗口里写明并给出 Qt 和 PySide6 的源码获取地址。本项目开源并提供构建脚本，满足 LGPLv3 第 4 节对源码和替换库的要求。与项目的 AGPL-3.0 相容 |
-| GitHub 标志的矢量图（`assets/github.svg`） | Primer Octicons 的 `mark-github`，MIT；图形本身是 GitHub 的商标 | 只用来链接到本项目仓库，不改形 |
-| 本项目自有代码（`src/z8aio`、`scripts/`、`tests/` 等） | **AGPL-3.0**（2026-12-11 选定，见根目录 LICENSE） | 不覆盖子模块（各自保留原许可）与固件产物 |
+| 图形界面程序用的 Qt 和 PySide6 | LGPLv3 | 程序动态链接 Qt 和 PySide6。单文件 exe 启动时把 Qt 动态库解压到临时目录。随程序带 LGPLv3 和 GPLv3 正文（`assets/LICENSE-LGPL-3.0.txt`、`assets/LICENSE-GPL-3.0.txt`），帮助窗口里写明并给出 Qt 和 PySide6 的源码地址。本项目公开完整源码和构建脚本（含 `-Mode standalone` 目录形态），用户可用自行编译的 Qt 或 PySide6 替换后重新构建，也可以直接从源码运行，满足 LGPLv3 第 4 节要求。与项目的 AGPL-3.0 相容 |
+| 界面按钮矢量图标（`assets/github.svg`、`assets/help.svg`） | Primer Octicons 的 `mark-github-16` 与 `question-16`，MIT；GitHub 标志本身是 GitHub 的商标 | `github.svg` 只用来链接到本项目仓库且不改形；`help.svg` 用于打开帮助窗口 |
+| 本项目自有代码（`src/z8aio`、`src/z8aio_gui`、`scripts/`、`tests/` 等） | **AGPL-3.0**（2026-12-11 选定，见根目录 LICENSE） | 不覆盖子模块（各自保留原许可）与固件产物 |
 | 主体识别模型权重（expeed7-models，进入 p1 补丁 data 记录） | 无许可授予（该仓库无 LICENSE；权重派生自 Nikon 固件数据；来源仓库 YCX81/expeed7-models，其中 744_V3_CAL 与 750_CAL 两个文件由贡献者 RdWing 提交） | p1 补丁携带权重字节，分发即再分发该等派生数据；发布前须获得来源仓库权利人明确许可或由维护者显式接受风险（见下方决策记录）；钉版见 BASELINE.md，五个文件哈希见 docs/analysis/pcnnp-r17.md 与 src/z8aio/pcnnp.py 的 MODELS 表 |
 | `Z_8_0311.bin` | Nikon 版权 | 不分发，用户自备 |
 | spaf 子模块 `data/` | 上游 NOTICE 警告含 Nikon 衍生短字节序列 | 本发布不包含该目录；spaf 进入补丁的字节若为原厂子串会被 copy 指令化 |
@@ -122,7 +122,7 @@ v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
    （它们携带原厂内容，分发即回到补丁式发布要规避的问题）。
 2. **项目 LICENSE：已选定 AGPL-3.0（2026-12-11，维护者确认）**。
    根目录已放置 `LICENSE`（GNU Affero General Public License v3）。
-   覆盖范围：仓库自有代码（`src/z8aio`、`scripts/`、`tests/`、
+   覆盖范围：仓库自有代码（`src/z8aio`、`src/z8aio_gui`、`scripts/`、`tests/`、
    `rules/`、`docs/`、`tools-src/`）。**不**覆盖：各子模块（保留
    各自许可：z8-card-wav GPL-3.0-only、fenestra-z8 CC BY-NC-SA
    4.0、spaf GPL-3.0、NFP GPL-3.0-only、nikon-fw-key-tool GPL-3.0、

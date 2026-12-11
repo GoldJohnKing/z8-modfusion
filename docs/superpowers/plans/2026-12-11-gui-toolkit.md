@@ -1,4 +1,6 @@
-# 图形界面固件生成工具实施计划
+# 图形界面固件生成工具实施计划（已取代，历史记录）
+
+> 说明：本计划中的 tkinter + sv_ttk 方案已于 2026-12-11 被 PySide6 方案取代（见 `docs/superpowers/plans/2026-12-11-gui-toolkit-pyside6.md`）。Tasks 1 到 5 产出的控制器、数据目录和基础脚本沿用至今，其余内容仅保留为历史记录。
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

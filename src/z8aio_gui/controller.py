@@ -7,7 +7,7 @@ import os
 import shutil
 import sys
 import tempfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -53,6 +53,16 @@ def check_input(path: Path, manifest: Manifest) -> InputStatus:
     """算输入文件的 SHA-256 并与清单里原厂包的期望值比对。"""
     path = Path(path)
     expected = manifest.stock.sha256
+    if path.is_dir():
+        return InputStatus(
+            path=path,
+            name=path.name,
+            size=0,
+            sha256="",
+            expected_sha256=expected,
+            matches=False,
+            message="请选择文件，不是文件夹",
+        )
     if not path.is_file():
         return InputStatus(
             path=path,
@@ -115,15 +125,6 @@ def delete_out(out_dir: Path) -> None:
         raise
     except OSError as exc:
         raise OutError(f"无法删除 {out_dir}：{exc}") from exc
-
-
-def first_dropped_path(paths: Sequence[str]) -> Path | None:
-    """拖入多个文件时取第一个。"""
-    for raw in paths:
-        text = str(raw).strip()
-        if text:
-            return Path(text)
-    return None
 
 
 def write_fenestra(dest: Path, src: Path) -> list[Path]:

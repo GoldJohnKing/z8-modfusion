@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QGuiApplication, QPalette
+
+if TYPE_CHECKING:
+    from PySide6.QtWidgets import QApplication
 
 
 @dataclass(frozen=True)
@@ -90,23 +94,24 @@ DARK = Palette(
 
 BODY_PT = 13
 # 角色到 (磅, 字重)。尺寸按演示稿的 1.5 倍定，磅为单位，Qt 会按系统 DPI 缩放。
-FONT_PT: dict[str, tuple[float, str]] = {
+# QLabel 角色生成样式表规则，自绘角色仅供 QPainter 使用。
+LABEL_FONT_PT: dict[str, tuple[float, str]] = {
     "title": (16.5, "bold"),
     "author": (11, "normal"),
-    "body": (13, "normal"),
-    "body_bold": (13, "demibold"),
     "small": (11, "normal"),
     "status": (12, "normal"),
-    "step": (11, "normal"),
-    "step_num": (11, "normal"),
     "card_title": (13, "bold"),
     "card_body": (12, "normal"),
     "mono": (9.5, "normal"),
 }
-QSS_WEIGHTS = {"normal": "normal", "demibold": "600", "bold": "bold"}
+PAINTER_FONT_PT: dict[str, tuple[float, str]] = {
+    "step": (11, "normal"),
+    "step_num": (11, "normal"),
+}
+FONT_PT: dict[str, tuple[float, str]] = {**LABEL_FONT_PT, **PAINTER_FONT_PT}
+QSS_WEIGHTS = {"normal": "normal", "bold": "bold"}
 WEIGHTS = {
     "normal": QFont.Weight.Normal,
-    "demibold": QFont.Weight.DemiBold,
     "bold": QFont.Weight.Bold,
 }
 BODY_FAMILY_PREFERENCE = ("Segoe UI Variable Text", "Segoe UI")
@@ -150,16 +155,19 @@ def font(role: str) -> QFont:
     result = QFont()
     result.setPointSizeF(float(points))
     result.setWeight(WEIGHTS[weight])
-    if role in FONT_FAMILIES:
-        family = _available_family(FONT_FAMILIES[role])
-        if family is not None:
-            result.setFamily(family)
+    family = (
+        _available_family(FONT_FAMILIES[role])
+        if role in FONT_FAMILIES
+        else body_family()
+    )
+    if family is not None:
+        result.setFamily(family)
     return result
 
 
 def stylesheet(p: Palette) -> str:
     """整套样式表。圆角统一由 Qt 抗锯齿绘制。"""
-    family = body_family() or result_default_family()
+    family = body_family() or _default_family()
     mono = _available_family(FONT_FAMILIES["mono"])
     mono_css = ", ".join(f'"{name}"' for name in (mono, "monospace") if name)
     label_rules = "\n".join(
@@ -167,7 +175,7 @@ def stylesheet(p: Palette) -> str:
         f' font-weight: {QSS_WEIGHTS[weight]};'
         + (f" font-family: {mono_css};" if role in FONT_FAMILIES else "")
         + " }"
-        for role, (points, weight) in FONT_PT.items()
+        for role, (points, weight) in LABEL_FONT_PT.items()
     )
     tone_rules = (
         f'QLabel[tone="secondary"] {{ color: {p.secondary}; }}\n'
@@ -239,14 +247,14 @@ QToolTip {{
 """
 
 
-def result_default_family() -> str:
+def _default_family() -> str:
     app = QGuiApplication.instance()
     if app is None:
         return "Sans Serif"
     return app.font().family()
 
 
-def apply_palette(app: QGuiApplication, mode: str) -> None:
+def apply_palette(app: QApplication, mode: str) -> None:
     """设调色板和样式表。原生对话框（文件、消息框）靠调色板跟着变色。"""
     p = palette_for(mode)
     pal = QPalette()

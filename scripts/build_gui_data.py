@@ -4,8 +4,8 @@
     python scripts/build_gui_data.py [--repo-root .] [--out build/gui-data]
                                      [--patch build/aio/<清单里的补丁文件名>]
 
-逐项校验补丁和六个 FENESTRA 卡文件的 SHA-256，再复制清单、补丁、卡文件和
-许可文本。任一项不符就报错，不留输出目录。
+逐项校验补丁和六个 FENESTRA 卡文件的 SHA-256，再复制清单、补丁、卡文件、
+许可文本和界面图标。任一项缺失或不符就报错，不留输出目录。
 """
 
 from __future__ import annotations
@@ -77,6 +77,11 @@ def build_data(repo_root: Path, out_dir: Path, patch: Path) -> Path:
         if not (repo_root / rel).is_file():
             raise RuntimeError(f"许可文本不存在：{rel}")
 
+    icons = ("github.svg", "help.svg")
+    for name in icons:
+        if not (repo_root / "assets" / name).is_file():
+            raise RuntimeError(f"界面图标不存在：assets/{name}")
+
     out_dir.mkdir(parents=True)
     shutil.copy2(
         repo_root / "release-manifest.json", out_dir / "release-manifest.json"
@@ -90,10 +95,8 @@ def build_data(repo_root: Path, out_dir: Path, patch: Path) -> Path:
     lic_dst.mkdir()
     for rel, staged in LICENSE_SOURCES.items():
         shutil.copy2(repo_root / rel, lic_dst / staged)
-    for name in ("github.svg", "help.svg"):
-        icon = repo_root / "assets" / name
-        if icon.is_file():
-            shutil.copy2(icon, out_dir / name)
+    for name in icons:
+        shutil.copy2(repo_root / "assets" / name, out_dir / name)
     return out_dir
 
 

@@ -177,9 +177,16 @@ def test_delete_out_refuses_regular_file(tmp_path):
     assert as_file.is_file()
 
 
-def test_first_dropped_path_takes_first():
-    assert controller.first_dropped_path(["/a b.bin", "/c.bin"]) == Path("/a b.bin")
-    assert controller.first_dropped_path([]) is None
+def test_check_input_reports_directory_distinctly(tmp_path):
+    manifest = _manifest(tmp_path, stock_sha="a" * 64, stock_size=4)
+    folder = tmp_path / "某个文件夹"
+    folder.mkdir()
+
+    status = controller.check_input(folder, manifest)
+
+    assert not status.matches
+    assert "文件夹" in status.message
+    assert "不存在" not in status.message
 
 
 def test_write_fenestra_copies_six_files(tmp_path):

@@ -9,7 +9,7 @@ import html
 import re
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QThread, QUrl, Signal
+from PySide6.QtCore import QSize, Qt, QThread, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
@@ -59,14 +59,16 @@ COMPLETION_TEXT = (
     "然后在相机上执行固件升级。"
 )
 CLOSE_CONFIRM_TEXT = "正在生成，确定退出？\n退出后未完成的产物会在下次生成时删除。"
+QT_SOURCE_URL = "https://download.qt.io"
+PYSIDE_SOURCE_URL = "https://code.qt.io/cgit/pyside/pyside-setup.git"
 QT_NOTICE = (
-    "本程序用 Qt for Python（PySide6）构建，Qt 和 PySide6 采用 LGPLv3。"
-    "Qt 的库文件在程序里是独立的 DLL，可以替换成自己编译的版本；"
-    "获取 Qt 源码：https://download.qt.io，获取 PySide6 源码："
-    "https://code.qt.io/cgit/pyside/pyside-setup.git。"
+    "本程序动态链接 Qt for Python（PySide6），Qt 和 PySide6 采用 LGPLv3。"
+    "单文件 exe 启动时会把 Qt 动态库解压到临时目录。"
+    "本项目公开完整源码和构建脚本（含 standalone 目录形态），"
+    "你可以用自己编译的 Qt 或 PySide6 替换后重新构建，也可以直接从源码运行。"
 )
 WINDOW_WIDTH = 648
-ICON_PX = 20
+ICON_PX = 16
 # 右上角两个图标按钮一样大，都是正方形。
 HEADER_BUTTON_PX = 40
 STEP_TOTAL = len(controller.STEP_LABELS)
@@ -126,7 +128,7 @@ pre {{ font-family: "Cascadia Mono", "Consolas"; font-size: 10pt;
 </ol>
 <h2>包含的上游项目和功能</h2>
 <table cellspacing="0" cellpadding="6"><tr><th width="42%">功能</th><th width="32%">来源</th><th>许可证</th></tr>{rows}</table>
-<p class="note">FENESTRA 卡文件仅限非商业使用。{esc(QT_NOTICE)}</p>
+<p class="note">FENESTRA 卡文件仅限非商业使用。{esc(QT_NOTICE)}获取 Qt 源码：<a href="{esc(QT_SOURCE_URL)}">{esc(QT_SOURCE_URL)}</a>；获取 PySide6 源码：<a href="{esc(PYSIDE_SOURCE_URL)}">{esc(PYSIDE_SOURCE_URL)}</a>。</p>
 <p>项目仓库：<a href="{esc(REPO_URL)}">{esc(REPO_URL)}</a></p>
 <h2>许可全文</h2>
 {licenses}
@@ -214,19 +216,18 @@ class App(QWidget):
         self._generating = False
         self._checking = False
         self._closing = False
-        self._dropped_extra = 0
         self._step_count = 0
         self._status_kind: str | None = None
         self._card_kind: str | None = None
         self._workers: list[_Worker] = []
         self._help_window: HelpWindow | None = None
-        self._mode = theme.system_theme()
-        self.palette = theme.palette_for(self._mode)
+        mode = theme.system_theme()
+        self.palette = theme.palette_for(mode)
         self.setWindowTitle(APP_NAME)
         self.setAcceptDrops(True)
         self.setFixedWidth(WINDOW_WIDTH)
         self._build()
-        self._apply_theme(self._mode)
+        self._apply_theme(mode)
         QApplication.styleHints().colorSchemeChanged.connect(
             self.on_color_scheme_changed
         )
@@ -345,9 +346,9 @@ class App(QWidget):
         select_button = QPushButton(SELECT_LABEL)
         select_button.clicked.connect(self.select_firmware)
         self._select_button = select_button
-        zone.layout.addWidget(select_button, 0, Qt.AlignmentFlag.AlignCenter)
-        zone.layout.addSpacing(8)
-        zone.layout.addWidget(self._label(DROP_HINT, "small", "hint"), 0, Qt.AlignmentFlag.AlignCenter)
+        zone.body.addWidget(select_button, 0, Qt.AlignmentFlag.AlignCenter)
+        zone.body.addSpacing(8)
+        zone.body.addWidget(self._label(DROP_HINT, "small", "hint"), 0, Qt.AlignmentFlag.AlignCenter)
         one.addWidget(zone)
         self._status_row = self._row()
         status_layout = QHBoxLayout(self._status_row)
@@ -431,7 +432,7 @@ class App(QWidget):
             self._label("", "mono"),
             self._label("", "small", "secondary"),
         ]
-        self._result_file, self._result_actual, self._result_expected, self._result_hint = labels
+        _result_file, self._result_actual, self._result_expected, _result_hint = labels
         self._result_details = list(labels)
         for label, gap in zip(labels, gaps, strict=True):
             label.setContentsMargins(0, gap, 0, 0)
@@ -446,16 +447,15 @@ class App(QWidget):
         buttons_layout = QHBoxLayout(buttons)
         buttons_layout.setContentsMargins(0, 14, 0, 0)
         buttons_layout.setSpacing(8)
-        open_button = QPushButton(OPEN_LABEL)
-        open_button.clicked.connect(self.open_out_dir)
-        open_button.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
-        buttons_layout.addWidget(open_button)
+        self._open_button = QPushButton(OPEN_LABEL)
+        self._open_button.clicked.connect(self.open_out_dir)
+        self._open_button.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        buttons_layout.addWidget(self._open_button)
         self._copy_button = QPushButton(COPY_LABEL)
         self._copy_button.clicked.connect(self.copy_hash)
         self._copy_button.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         buttons_layout.addWidget(self._copy_button)
         buttons_layout.addStretch(1)
-        self._result_buttons = buttons
         self._card.body.addWidget(buttons)
 
     def page_widgets(self) -> tuple[QWidget, QWidget]:
@@ -467,7 +467,6 @@ class App(QWidget):
     # ---------- 主题 ----------
 
     def _apply_theme(self, mode: str) -> None:
-        self._mode = mode
         self.palette = theme.palette_for(mode)
         theme.apply_palette(QApplication.instance(), mode)
         palette = self.palette
@@ -491,6 +490,7 @@ class App(QWidget):
         button.setToolTip(tooltip)
         button.setCursor(Qt.CursorShape.PointingHandCursor)
         button.setFixedSize(HEADER_BUTTON_PX, HEADER_BUTTON_PX)
+        button.setIconSize(QSize(ICON_PX, ICON_PX))
         button.clicked.connect(slot)
         return button
 
@@ -566,8 +566,7 @@ class App(QWidget):
         local = [url for url in urls if url.isLocalFile()]
         if not local or not self._accepts_drop():
             return False
-        self._dropped_extra = len(local) - 1
-        self._start_check(Path(local[0].toLocalFile()))
+        self._start_check(Path(local[0].toLocalFile()), extra=len(local) - 1)
         return True
 
     def dragEnterEvent(self, event) -> None:
@@ -598,7 +597,7 @@ class App(QWidget):
         self._reselect_button.setVisible(idle)
         self._reselect_row.setVisible(idle)
 
-    def _start_check(self, path: Path) -> None:
+    def _start_check(self, path: Path, extra: int = 0) -> None:
         if self._generating or self._checking:
             return
         self._checking = True
@@ -618,7 +617,7 @@ class App(QWidget):
                 QMessageBox.critical(self, "无法校验", f"读取文件时出错：{payload.exc}")
                 self._set_status("", "", None)
                 return
-            self._show_input(payload)
+            self._show_input(payload, extra=extra)
 
         self._start_worker(lambda: controller.check_input(path, manifest), False, done)
 
@@ -646,12 +645,11 @@ class App(QWidget):
         else:
             self._status_name.setStyleSheet("background: transparent;")
 
-    def _show_input(self, status) -> None:
+    def _show_input(self, status, extra: int = 0) -> None:
         kind = "ok" if status.matches else "bad"
         message = status.message
-        if self._dropped_extra:
-            message += f"（另外 {self._dropped_extra} 个文件没有用）"
-        self._dropped_extra = 0
+        if extra:
+            message += f"（另外 {extra} 个文件没有用）"
         self._set_status(status.name, message, kind)
         self._selected_path = status.path if status.matches else None
         self._generate_button.setEnabled(status.matches)
@@ -741,8 +739,6 @@ class App(QWidget):
     def _on_generated(self, payload) -> None:
         self._generating = False
         self._update_busy_controls()
-        for worker in list(self._workers):
-            self._retire(worker)
         if self._closing:
             return  # 窗口已经关了：不更新界面，也不弹完成框或错误框
         if isinstance(payload, _Failed):
@@ -791,6 +787,7 @@ class App(QWidget):
             label.setText("")
             label.hide()
         self._result_dot.set_color(None)
+        self._open_button.setEnabled(False)
         self._copy_button.setEnabled(False)
 
     def _fill_card(
@@ -809,6 +806,7 @@ class App(QWidget):
             label.setText(text)
             label.setVisible(bool(text))
         self._recolor_card()
+        self._open_button.setEnabled(self._out_dir.is_dir())
         self._card.show()
         self._card_row.show()
         self._relayout()
@@ -859,8 +857,10 @@ class App(QWidget):
         if self._help_window is not None:
             self._help_window.show()
             self._help_window.raise_()
+            self._help_window.activateWindow()
             return self._help_window
         self._help_window = HelpWindow(self._resources, self.palette, self)
+        self._help_window.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         self._help_window.finished.connect(self._forget_help)
         self._help_window.show()
         return self._help_window
@@ -889,4 +889,6 @@ class App(QWidget):
             self._closing = True
             if self._workers:
                 QApplication.instance().setQuitOnLastWindowClosed(False)
+        if self._help_window is not None:
+            self._help_window.close()
         event.accept()

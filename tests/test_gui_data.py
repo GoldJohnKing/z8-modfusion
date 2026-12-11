@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+from z8aio_gui import EXE_NAME
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_PATH = REPO_ROOT / "scripts" / "build_gui_data.py"
 UPSTREAM_PIN = (
@@ -73,7 +75,7 @@ def resources_mod():
 
 
 def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
-    """假仓库：合法清单、补丁、六个卡文件、六个许可文本。"""
+    """假仓库：合法清单、补丁、六个卡文件、八个许可文本和两个 SVG 图标。"""
     repo = tmp_path / "repo"
     fen_dir = (
         repo
@@ -127,6 +129,10 @@ def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
         path = repo / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
+    for icon in ("github.svg", "help.svg"):
+        path = repo / "assets" / icon
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("<svg/>", encoding="utf-8")
     return repo, patch, card_bytes
 
 
@@ -143,9 +149,12 @@ def test_docs_describe_the_gui_exe():
     """发布说明和用户指南要写到图形界面程序，拷卡说明按维护者的验证结果写。"""
     guide = (REPO_ROOT / "docs" / "release-user-guide.md").read_text(encoding="utf-8")
     assets = (REPO_ROOT / "docs" / "release-assets.md").read_text(encoding="utf-8")
-    exe = "z8-modfusion-gui-v0.0.1-win64.exe"
+    script_ps1 = (REPO_ROOT / "scripts" / "build_gui_exe.ps1").read_text(
+        encoding="utf-8-sig"
+    )
 
-    assert exe in guide and exe in assets
+    assert EXE_NAME in guide and EXE_NAME in assets
+    assert f'$ExeName = "{EXE_NAME}"' in script_ps1
     assert "必须改名" not in guide
     assert "只保留这一个" in guide
     assert "LGPL" in assets and "PySide6" in assets
@@ -195,17 +204,16 @@ def test_build_data_stages_manifest_patch_fenestra_and_licenses(
     assert script.FENESTRA_FILES == FENESTRA_NAMES
 
 
-def test_build_data_stages_github_icon_when_present(tmp_path, script, monkeypatch):
+def test_build_data_rejects_missing_icon(tmp_path, script, monkeypatch):
     repo, patch, card_bytes = _fake_repo(tmp_path)
     _expected_for(script, card_bytes, monkeypatch)
-    icon = repo / "assets" / "github.svg"
-    icon.parent.mkdir(parents=True, exist_ok=True)
-    icon.write_text("<svg/>", encoding="utf-8")
+    (repo / "assets" / "help.svg").unlink()
     out = tmp_path / "data"
 
-    script.build_data(repo, out, patch)
+    with pytest.raises(RuntimeError, match="help.svg"):
+        script.build_data(repo, out, patch)
 
-    assert (out / "github.svg").read_text(encoding="utf-8") == "<svg/>"
+    assert not out.exists()
 
 
 def test_build_script_uses_qt_not_tk():
@@ -335,14 +343,12 @@ def test_help_icon_is_staged_with_the_data():
     assert "help.svg" in script, "构建脚本要确认数据目录里有帮助图标"
 
 
-def test_build_data_stages_help_icon(tmp_path, script, monkeypatch):
+def test_build_data_stages_svg_icons(tmp_path, script, monkeypatch):
     repo, patch, card_bytes = _fake_repo(tmp_path)
     _expected_for(script, card_bytes, monkeypatch)
-    icon = repo / "assets" / "help.svg"
-    icon.parent.mkdir(parents=True, exist_ok=True)
-    icon.write_text("<svg/>", encoding="utf-8")
     out = tmp_path / "data"
 
     script.build_data(repo, out, patch)
 
+    assert (out / "github.svg").read_text(encoding="utf-8") == "<svg/>"
     assert (out / "help.svg").read_text(encoding="utf-8") == "<svg/>"

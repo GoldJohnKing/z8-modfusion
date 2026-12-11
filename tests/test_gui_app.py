@@ -70,7 +70,7 @@ def qapp():
 
 
 def _fake_data(tmp_path):
-    """最小数据目录：清单、补丁、六个卡文件、六个许可文本，外加一个匹配的原厂包。"""
+    """最小数据目录：清单、补丁、六个卡文件、八个许可文本，外加一个匹配的原厂包。"""
     data = tmp_path / "data"
     (data / "FENESTRA").mkdir(parents=True)
     (data / "licenses").mkdir()
@@ -176,6 +176,13 @@ def test_fonts_are_real_and_sized(qapp):
         # pointSize() 只返回整数磅值，16.5 磅要用 pointSizeF() 读
         assert built.pointSizeF() == pytest.approx(theme.FONT_PT[role][0])
 
+    # 没有死字号角色，也没有只给 QPainter 用的 QLabel 死样式规则
+    assert "body" not in theme.FONT_PT and "body_bold" not in theme.FONT_PT
+    assert "demibold" not in theme.WEIGHTS and "demibold" not in theme.QSS_WEIGHTS
+    qss = theme.stylesheet(theme.LIGHT)
+    assert 'QLabel[role="step"]' not in qss
+    assert 'QLabel[role="step_num"]' not in qss
+
     family = theme.body_family()
     assert family is None or family in families
     # 候选字体系统上有就必须用上；一个都没有时不强求，交给 Qt 的默认字体。
@@ -226,6 +233,13 @@ def test_step_indicator_tracks_state(qapp):
     indicator.set_state(2, True)
 
     assert (indicator.current, indicator.first_done) == (2, True)
+    assert _pixel(indicator, 5, 21) == QColor(theme.LIGHT.ok).name()
+
+    # first_done 真的控制第一步是否画成绿色对勾
+    indicator.set_state(2, False)
+    assert _pixel(indicator, 5, 21) == QColor(theme.LIGHT.idle).name()
+
+    indicator.set_state(1, True)
     assert _pixel(indicator, 5, 21) == QColor(theme.LIGHT.ok).name()
 
 
@@ -280,6 +294,9 @@ def test_zone_and_card_have_rounded_antialiased_borders(qapp):
     # 直边中点是各自的填充色
     assert zone_image.pixelColor(200, 50).name() == QColor(theme.LIGHT.drop).name()
     assert card_image.pixelColor(200, 50).name() == QColor(theme.LIGHT.panel).name()
+
+    zone = widgets.DropZone()
+    assert callable(zone.layout) and zone.layout() is zone.body
 
 
 def test_reselect_is_a_primary_button_like_generate(tmp_path, qapp, monkeypatch):
@@ -473,6 +490,7 @@ def test_drop_of_a_folder_is_rejected(tmp_path, qapp):
     _wait_until(lambda: not window.is_checking and window.status_text())
 
     assert folder.name in window.status_text()
+    assert "文件夹" in window.status_text()
     assert "一致" not in window.status_text()
     assert not _button(window, "生成并校验").isEnabled()
 
@@ -708,7 +726,10 @@ def test_help_window_has_structured_html(tmp_path, qapp):
     assert "LICENSE 许可全文" in html
     assert "LGPL-3.0.txt 许可全文" in html, "Qt 和 PySide6 的 LGPLv3 正文要在帮助里"
     assert "GPL-3.0.txt 许可全文" in html
-    assert "可以替换" in html, "要告诉用户 Qt 可以替换（LGPLv3 的要求）"
+    assert "在程序里是独立的 DLL" not in html, "单文件形态下不能声称 Qt 是可替换的独立 DLL"
+    assert "重新构建" in html or "从源码运行" in html
+    assert '<a href="https://download.qt.io">' in html
+    assert '<a href="https://code.qt.io/cgit/pyside/pyside-setup.git">' in html
     assert "仅限非商业使用" in html
     assert "卡上只保留这一个" in html, "帮助里的拷卡步骤要写明卡上只留一个 .bin 文件"
     # 有排版：标题、列表和表格，不是一整块纯文本
@@ -896,7 +917,7 @@ def test_verify_bundle_reports_missing_resources(tmp_path, qapp, monkeypatch):
 
 
 def test_entry_runs_as_top_level_script(tmp_path):
-    """Nuitka 把 __main__.py 当顶层脚本编译，没有父包；相对导入在这种上下文里会失败。"""
+    """直接运行 __main__.py 时没有父包，保留绝对导入让顶层脚本入口仍能工作。"""
     data, _stock = _fake_data(tmp_path)
     report = tmp_path / "report.txt"
     env = dict(os.environ)
@@ -1340,7 +1361,7 @@ def test_failed_check_clears_the_previous_selection(tmp_path, qapp, monkeypatch)
 # ---------- 最终评审的发现：拖放、删除保护、线程对象 ----------
 
 
-def _drop(window, qapp, urls):
+def _drop(window, urls):
     """构造真实的 Qt 拖放事件发给窗口，返回（进入时是否接受，放下时是否接受）。"""
     mime = QMimeData()
     mime.setUrls(urls)
@@ -1361,7 +1382,7 @@ def test_real_drop_events_reach_the_window(tmp_path, qapp):
     window = gui_app.App(load_resources(data), tmp_path / "out")
     window.show()
 
-    accepted, dropped = _drop(window, qapp, [QUrl.fromLocalFile(str(stock))])
+    accepted, dropped = _drop(window, [QUrl.fromLocalFile(str(stock))])
     _wait_until(lambda: stock.name in window.status_text() and not window.is_checking)
 
     assert accepted and dropped
@@ -1377,7 +1398,6 @@ def test_dropping_several_files_says_so(tmp_path, qapp):
 
     _drop(
         window,
-        qapp,
         [QUrl.fromLocalFile(str(p)) for p in (stock, *others)],
     )
     _wait_until(lambda: stock.name in window.status_text() and not window.is_checking)
@@ -1395,7 +1415,7 @@ def test_drop_on_the_result_page_is_ignored(tmp_path, qapp, monkeypatch):
     other = tmp_path / "other.bin"
     other.write_bytes(b"other")
 
-    accepted, dropped = _drop(window, qapp, [QUrl.fromLocalFile(str(other))])
+    accepted, dropped = _drop(window, [QUrl.fromLocalFile(str(other))])
 
     assert not accepted and not dropped
     assert window.current_step == 2
@@ -1424,7 +1444,7 @@ def test_drop_is_ignored_while_a_task_runs(tmp_path, qapp, monkeypatch):
     other = tmp_path / "other.bin"
     other.write_bytes(b"other")
 
-    accepted, dropped = _drop(window, qapp, [QUrl.fromLocalFile(str(other))])
+    accepted, dropped = _drop(window, [QUrl.fromLocalFile(str(other))])
 
     assert not accepted and not dropped
     release.set()
@@ -1437,7 +1457,7 @@ def test_non_local_drop_events_are_ignored(tmp_path, qapp):
     window = gui_app.App(load_resources(data), tmp_path / "out")
     window.show()
 
-    accepted, dropped = _drop(window, qapp, [QUrl("https://example.com/a.bin")])
+    accepted, dropped = _drop(window, [QUrl("https://example.com/a.bin")])
 
     assert not accepted and not dropped
     assert window.status_text() == ""
@@ -1563,8 +1583,9 @@ def test_verify_bundle_can_run_a_generation(tmp_path, qapp, monkeypatch):
 
 
 def _icon_colors(button):
-    image = button.icon().pixmap(20, 20).toImage()
-    return {image.pixelColor(x, y).name() for x in range(20) for y in range(20)}
+    side = gui_app.ICON_PX
+    image = button.icon().pixmap(side, side).toImage()
+    return {image.pixelColor(x, y).name() for x in range(side) for y in range(side)}
 
 
 def test_header_buttons_are_equal_square_icon_buttons(tmp_path, qapp, monkeypatch):
@@ -1578,6 +1599,8 @@ def test_header_buttons_are_equal_square_icon_buttons(tmp_path, qapp, monkeypatc
     assert github.toolTip() == REPO_URL
     assert help_button.toolTip() == "帮助"
     assert github.icon().availableSizes() == help_button.icon().availableSizes()
+    assert github.iconSize().width() == gui_app.ICON_PX
+    assert help_button.iconSize().width() == gui_app.ICON_PX
     window.close()
 
 
@@ -1615,4 +1638,111 @@ def test_help_button_click_opens_help(tmp_path, qapp, monkeypatch):
     help_window = window.show_help()
     assert "使用方法" in help_window.html()
     help_window.close()
+    window.close()
+
+
+# ---------- 第二轮评审的回归测试 ----------
+
+
+def test_startup_failure_writes_report_with_stock_flag(tmp_path, monkeypatch):
+    report = tmp_path / "startup-4arg.txt"
+    popups = []
+    monkeypatch.setattr(
+        QMessageBox, "critical", staticmethod(lambda *a, **k: popups.append(a))
+    )
+    monkeypatch.setattr(
+        sys, "argv", ["app.exe", "--verify-bundle", str(report), "--stock", "a.bin"]
+    )
+
+    gui_main._startup_failed(RuntimeError("boom-4arg"))
+
+    assert not popups, "四参数自检启动失败不能弹阻塞对话框"
+    text = report.read_text(encoding="utf-8")
+    assert "启动失败" in text and "boom-4arg" in text
+
+
+def test_verify_bundle_records_skip_generation_when_resources_missing(
+    tmp_path, qapp, monkeypatch
+):
+    monkeypatch.setenv("Z8AIO_GUI_DATA", str(tmp_path / "missing"))
+    report = tmp_path / "report.txt"
+
+    code = gui_main.main(["--verify-bundle", str(report), "--stock", "a.bin"])
+    text = report.read_text(encoding="utf-8")
+
+    assert code == 1
+    assert "资源: FAIL" in text
+    assert "生成: SKIP" in text
+
+
+def test_failed_multi_file_drop_does_not_leak_extra_count(tmp_path, qapp, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    monkeypatch.setattr(gui_app, "QMessageBox", _FakeMessageBox())
+    other = tmp_path / "other.bin"
+    other.write_bytes(b"other")
+    real_check = controller.check_input
+    fail_once = {"flag": True}
+
+    def flaky_check(path, manifest):
+        if fail_once["flag"]:
+            fail_once["flag"] = False
+            raise OSError("locked")
+        return real_check(path, manifest)
+
+    monkeypatch.setattr(gui_app.controller, "check_input", flaky_check)
+
+    window.handle_drop([QUrl.fromLocalFile(str(stock)), QUrl.fromLocalFile(str(other))])
+    _wait_until(lambda: not window.is_checking)
+
+    _select(window, stock, monkeypatch)
+
+    assert "没有用" not in window.status_text()
+    assert "SHA-256 与期望值一致" in window.status_text()
+    window.close()
+
+
+def test_help_window_deletes_on_close_and_closes_with_main_window(tmp_path, qapp):
+    data, _stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window.show()
+
+    for _ in range(3):
+        hw = window.show_help()
+        assert hw.testAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        hw.close()
+        qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        qapp.processEvents()
+
+    assert not window.findChildren(gui_app.HelpWindow), "关掉的帮助窗口不能累积残留"
+
+    hw = window.show_help()
+    assert hw.isVisible()
+    window.close()
+    qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    qapp.processEvents()
+    assert window._help_window is None
+    assert not window.findChildren(gui_app.HelpWindow), "主窗口关闭时帮助窗口也要跟着关"
+
+
+def test_open_out_button_disabled_when_out_dir_missing(tmp_path, qapp, monkeypatch):
+    window, resources = _done_window(tmp_path, qapp, monkeypatch)
+    fail_result = controller.GenerationResult(
+        exit_code=2,
+        steps=(),
+        result="FAIL",
+        output_name=None,
+        output_size=None,
+        output_sha256=None,
+        expected_sha256=resources.manifest.output.sha256,
+        message="无法创建 out 目录",
+    )
+    monkeypatch.setattr(gui_app.controller, "generate", _fake_generate(fail_result))
+
+    window.generate()
+    _wait_until(lambda: bool(window.result_text()))
+
+    assert not _button(window, "打开输出文件夹").isEnabled()
+    assert not _button(window, "重新选择固件").isHidden()
+    assert _button(window, "重新选择固件").isVisible()
     window.close()

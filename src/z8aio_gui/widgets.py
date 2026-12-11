@@ -1,4 +1,4 @@
-"""自绘控件：步骤条、状态点、拖放区、卡片、进度条、链接按钮。
+"""自绘控件：步骤条、状态点、页面栈、拖放区、卡片、进度条。
 
 样式表管不到的图形（圆、对勾、分隔线）在这里用 QPainter 画，全部开抗锯齿。
 """
@@ -125,12 +125,24 @@ class StepIndicator(QWidget):
         radius, y = self.RADIUS, self.HEIGHT / 2
         first, second = self._titles
 
-        if self._current == 1:
-            circles = [(palette.accent, palette.accent_text, "1"), (palette.idle, palette.idle_text, "2")]
-            text_colors = [palette.text, palette.idle_text]
+        if self._first_done:
+            first_circle = (palette.ok, "#ffffff", "✓")
+            first_text = palette.secondary
+        elif self._current == 1:
+            first_circle = (palette.accent, palette.accent_text, "1")
+            first_text = palette.text
         else:
-            circles = [(palette.ok, "#ffffff", "✓"), (palette.accent, palette.accent_text, "2")]
-            text_colors = [palette.secondary, palette.text]
+            first_circle = (palette.idle, palette.idle_text, "1")
+            first_text = palette.idle_text
+
+        if self._current == 2:
+            second_circle = (palette.accent, palette.accent_text, "2")
+            second_text = palette.text
+        else:
+            second_circle = (palette.idle, palette.idle_text, "2")
+            second_text = palette.idle_text
+        circles = [first_circle, second_circle]
+        text_colors = [first_text, second_text]
 
         x1 = radius
         self._circle(painter, x1, y, radius, circles[0][0])
@@ -199,14 +211,14 @@ class Pages(QStackedWidget):
 
 
 class DropZone(QFrame):
-    """虚线圆角框。内容由使用方放进 layout。"""
+    """虚线圆角框。内容由使用方放进 body。"""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("dropZone")
-        self.layout = QVBoxLayout(self)
-        self.layout.setContentsMargins(24, 22, 24, 22)
-        self.layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.body = QVBoxLayout(self)
+        self.body.setContentsMargins(24, 22, 24, 22)
+        self.body.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
 
 class Card(QFrame):

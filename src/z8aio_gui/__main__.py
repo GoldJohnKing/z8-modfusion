@@ -16,7 +16,7 @@ def _startup_failed(exc: BaseException) -> None:
     """启动阶段的异常没有控制台可看：自检模式写进报告，普通模式弹错误框。"""
     text = "启动失败:\n" + "".join(traceback.format_exception(exc))
     args = sys.argv[1:]
-    if len(args) == 2 and args[0] == VERIFY_FLAG:
+    if len(args) >= 2 and args[0] == VERIFY_FLAG:
         try:
             Path(args[1]).write_text(text, encoding="utf-8")
         except OSError:
@@ -36,7 +36,7 @@ try:
 
     from z8aio import release
 
-    # 用绝对导入：Nuitka 把本文件当顶层脚本编译，没有父包，相对导入会失败。
+    # 保留绝对导入：直接运行 __main__.py 时没有父包，相对导入会失败；Nuitka 构建以包目录为入口。
     from z8aio_gui import app, controller, theme
     from z8aio_gui.resources import ResourceError, exe_dir, load_resources
 except BaseException as exc:
@@ -72,6 +72,7 @@ def _verify_bundle(report_path: Path, stock: Path | None = None) -> int:
     if resources is None:
         lines.append("界面: SKIP (资源缺失)")
     else:
+        window = None
         try:
             window = app.App(resources, exe_dir() / "out")
             if window.github_button_icon().isNull():
@@ -82,6 +83,9 @@ def _verify_bundle(report_path: Path, stock: Path | None = None) -> int:
         except Exception as exc:  # noqa: BLE001
             lines.append(f"界面: FAIL ({exc})")
             failed = True
+        finally:
+            if window is not None:
+                window.close()
 
     try:
         envelope, _stack, _require = release._z8cardwav()
@@ -94,7 +98,9 @@ def _verify_bundle(report_path: Path, stock: Path | None = None) -> int:
         lines.append(f"z8cardwav: FAIL ({exc})")
         failed = True
 
-    if stock is not None and resources is not None:
+    if stock is not None and resources is None:
+        lines.append("生成: SKIP (资源缺失)")
+    elif stock is not None and resources is not None:
         scratch = Path(tempfile.mkdtemp(prefix="z8modfusion-verify-"))
         try:
             result = controller.generate(stock, resources, scratch)

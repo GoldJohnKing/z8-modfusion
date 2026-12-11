@@ -70,7 +70,7 @@ Copy-Item (Join-Path $RepoRoot "tools-src\gui-build\uv.lock") (Join-Path $projec
 
 # 4. 构建环境
 $env:PYTHONPATH = "$stage\src;$stage\refs\z8-card-wav"
-& uv sync --project $project
+& uv sync --locked --project $project
 if ($LASTEXITCODE -ne 0) { throw "uv sync 失败" }
 # 构建环境里必须真的装了 Qt，否则 Nuitka 的 pyside6 插件会静默跳过。
 $qtVersion = & uv run --project $project python -c "import PySide6; print(PySide6.__version__)"
@@ -127,17 +127,20 @@ $nuitkaArgs = @(
 if ($LASTEXITCODE -ne 0) { throw "Nuitka 构建失败" }
 
 # 6. 取回产物
-$artifact = Get-ChildItem -Path $dist -Recurse -Filter $ExeName | Select-Object -First 1
-if (-not $artifact) { throw "找不到产物 $ExeName（在 $dist 下）" }
 New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
 if ($Mode -eq "onefile") {
+    $artifactPath = Join-Path $dist $ExeName
+    if (-not (Test-Path $artifactPath)) { throw "找不到单文件产物：$artifactPath" }
     $final = Join-Path $OutDir $ExeName
-    Copy-Item $artifact.FullName $final -Force
+    Copy-Item $artifactPath $final -Force
 } else {
-    $final = Join-Path $OutDir "$ExeName.dist\$ExeName"
+    $distDir = Join-Path $dist "z8aio_gui.dist"
+    $artifactPath = Join-Path $distDir $ExeName
+    if (-not (Test-Path $artifactPath)) { throw "找不到目录形态产物：$artifactPath" }
     $target = Join-Path $OutDir "$ExeName.dist"
     if (Test-Path $target) { Remove-Item $target -Recurse -Force }
-    Copy-Item $artifact.Directory.FullName $target -Recurse -Force
+    Copy-Item $distDir $target -Recurse -Force
+    $final = Join-Path $target $ExeName
 }
 $size = (Get-Item $final).Length
 $hash = (Get-FileHash $final -Algorithm SHA256).Hash.ToLower()
