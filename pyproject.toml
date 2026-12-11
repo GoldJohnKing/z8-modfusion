@@ -1,7 +1,7 @@
 [project]
 name = "z8aio"
 version = "0.1.0"
-description = "Nikon Z8 third-party AIO firmware integration with a user-side precompiled package generator"
+description = "Nikon Z8 third-party AIO firmware integration with a user-side precompiled-patch release toolkit"
 readme = "README.md"
 authors = [
     { name = "GoldJohnKing", email = "GoldJohnKing@live.cn" }

@@ -18,7 +18,7 @@ SHA-256 与分发许可状态。发布执行时按「组装步骤」操作，产
 | 资产名称 | 格式 | 大小 | SHA-256 | 用途 | 是否公开分发 |
 |---|---|---:|---|---|---|
 | `z8-modfusion-kit-v04.06.p0.zip` | zip | 组装时生成 | 组装时生成 | 固件生成套件：脚本 + 预编译补丁 + vendor 封包代码 + manifest | 是（补丁不含原厂内容） |
-| `Z_8_AIO_0406p0.patch` | bin | 2,001,443 B | `1a0c58ea68f7ad2cf12986359083331c5916c2be9e96fa6fd09a1d712c50dc88` | 预编译补丁（套件内已附带；单独资产供重新下载） | 是 |
+| `Z_8_AIO_0406p0.patch` | bin | 2,002,482 B | `577a41335463b87c4641315e0734de8f1e6520bfff46c773254280b9faaac8c6` | 预编译补丁（套件内已附带；单独资产供重新下载） | 是 |
 | `fenestra-card-files.zip` | zip | 组装时生成 | 组装时生成 | FENESTRA 存储卡六文件 + 许可文本 | 是（CC BY-NC-SA 4.0 条件下） |
 | `SHA256SUMS.txt` | 文本 | 组装时生成 | — | 全部资产的 SHA-256 清单 | 是 |
 | `Z_8_AIO_0406p0.bin` | bin | 99,099,685 B | `c38e412710b43bf71504a84a15c18a8c0b19f99b500ad5c16f8f1296e0d9bca2` | 用户本地生成的最终升级包（冻结校验目标） | 否：携带原厂内容，不作为资产分发 |
@@ -31,18 +31,37 @@ SHA-256 与分发许可状态。发布执行时按「组装步骤」操作，产
 
 | 类别 | 文件 | 说明 |
 |---|---|---|
-| 套件自带 | `scripts/release_firmware.py`、`src/z8aio/{__init__,identity,envelope,release}.py`、`refs/z8-card-wav/` vendor 子集、`release-manifest.json`、`README.txt`、`inputs/README.txt` | 生成与验证工具本体。套件布局与仓库一致，同一代码两条入口（`python scripts/release_firmware.py` 与 `uv run z8aio`） |
+| 套件自带 | `scripts/release_firmware.py`、`src/z8aio/{__init__,identity,envelope,release}.py`、`refs/z8-card-wav/` vendor 子集、`release-manifest.json`、`README.txt`、`inputs/README.txt` | 生成与验证工具本体。套件布局与仓库一致；套件内入口是 `python scripts/release_firmware.py`（`uv run z8aio` 入口只在仓库开发环境可用） |
 | 套件自带 | `refs/z8-card-wav/` vendor 子集：`z8cardwav/{__init__,builder,envelope,stack}.py`、`resources/input.json`、`LICENSE`、`NOTICE.md`、`source-manifest.json`、`z8cardwav/{LICENSE,NOTICE,source-provenance.json}` | 上游 GPL-3.0-only 代码原样复制，不修改。`builder.py` 仅因 `stack.py` 模块级导入而包含，其功能不被调用；组装时逐文件对照上游 `source-manifest.json` 核对哈希 |
 | 套件自带 | `inputs/Z_8_AIO_0406p0.patch` | 预编译补丁（copy/data 记录，二进制流 + zlib） |
 | 用户自取 | `Z_8_0311.bin`（99,051,117 B，SHA-256 `d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96`） | 用户自行取得（必须恰好 C 3.11）。原厂固件不得随本项目分发；它既是封包骨架也是补丁基底，工具会按哈希与结构双重校验 |
 | 绝不分发 | `Z_6_0380.bin`、`Z7_2_0170.bin`、`Z_50_0260.bin`、`build/inputs/key.json`、`build/inputs/stock_main.bi`、`build/aio/main.main`、`build/` 全部中间产物、卡镜像 | 密钥恢复与开发流水线专用；用户流程不需要 |
 
-补丁构成实测（2026-12-11 生成）：共 500,242 条记录，其中 data 记录
-499,022 条（新字节合计 2,431,781 B）、copy 记录 1,220 条（复制指令
-合计 46,310 B）。data 记录中与原厂存在 ≥8 字节窗口重合的字节约
-120K，其中绝大部分为零块与常见指令模式的巧合命中；**≥16 字节的原厂
-子串为零（由生成算法构造保证）**。补丁生成在应用前自检（记录回放
-== 冻结 MAIN），用户端应用后再按冻结哈希二次校验。
+补丁构成实测（2026-12-11 生成，第二版匹配器）：共 502,095 条记录，
+其中 data 记录 499,022 条（新字节合计 2,381,270 B）、copy 记录 3,073
+条（复制指令合计 96,821 B）。泄漏双保险：生成器内置独立自检
+（`render_patch` 调 `stock_leak_stats`，命中即拒绝生成并写入补丁头的
+`stock_leak_check` 字段），发布脚本与自动化测试再各验一次。**data 记录
+中 ≥16 字节的原厂子串为零（对 C 3.11 stock MAIN，构造保证 + 独立
+测量双重确认）；≥12 字节残留 184,848 B、≥8 字节残留 192,466 B**
+（均为 <16 字节的短片段，绝大部分为零块与常见指令模式的巧合命中，
+测量方法：对 data 记录逐位置做 16 字节/8 字节 gram 精确成员查询后
+合并连续段）。
+
+**对照范围如实说明（2026-12-11 独立评审发现）**：上述「零原厂子串」
+的对照物是 C 3.11 stock MAIN（用户唯一提供的原厂输入）。本机
+`z8-qemu/.local/firmware/` 另有两张未在 BASELINE.md 登记的镜像
+`MAIN_0447n1.bi`、`MAIN_0448p0.bi`（版本串 04.47.n1 / 04.48.p0，
+属 04.xx.{tag} 的项目家系命名，疑似历史实验镜像而非 Nikon 原厂），
+data 记录与其存在 ≥16 字节重合段：对 0447n1 为 129,013 B（3,326 段）、
+对 0448p0 为 144,791 B（3,388 段）；按修改层归属约 88-89% 落在
+fenestra 底座层、约 10% 在追加区、约 1-2% 在 spaf/card-wav 层，
+其中最长 200 段约 29% 可在 NFP v0.5.1 公开发行的编译单元中找到。
+这些镜像的来源未登记，维护者发布前应核实：若确为 Nikon 原厂（其他
+版本）镜像，则补丁携带无法从 C 3.11 复制的他版本原厂代码，分发
+决定需重新评估；若为项目/上游家系的实验构建（版本命名与
+`.local/firmware` 的「历史实验镜像」归类均倾向此判断），则该重合
+反映的是与公开分发的上游补丁内容（NFP 单元等）的共同来源。
 
 FENESTRA 卡文件（`fenestra-card-files.zip` 内容，来自 fenestra-z8
 v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
@@ -64,7 +83,7 @@ v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
 | 组件 | 许可证 | 对发布的影响 |
 |---|---|---|
 | `refs/z8-card-wav` vendor 子集 | GPL-3.0-only（整体；个别文件 GPL-3.0-or-later） | 套件包含其代码，套件作为组合作品须保持 GPL-3.0 相容分发；原样复制并保留 LICENSE、NOTICE 与逐文件来源声明，不得换成更宽松许可 |
-| 预编译补丁中的修改字节 | 多来源混合 | data 记录的新字节是各层修改代码的机器码片段：NFP v0.5.1 与 z8-card-wav v0.1.1 单元（GPL-3.0-only）、spaf v36-lite（GPL-3.0）、fenestra-z8 r17 贡献（CC BY-NC-SA 4.0）、本项目自有代码。分发补丁时：GPL 部分对应源码公开可得（上游仓库钉版于 BASELINE.md + 本仓库）；fenestra 片段按 NC 条款须非商业分发、署名、保持其许可（免费 GitHub Release 满足）；copy 指令不携带任何原厂内容 |
+| 预编译补丁中的修改字节 | 多来源混合 | data 记录的新字节是各层修改代码的机器码片段：NFP v0.5.1 与 z8-card-wav v0.1.1 单元（GPL-3.0-only）、spaf v36-lite（GPL-3.0）、fenestra-z8 r17 贡献（CC BY-NC-SA 4.0）、本项目自有代码。对 C 3.11 的 ≥16 字节原厂子串为零（构造 + 独立测量双保险，见「补丁构成实测」）；GPL 部分对应源码公开可得（上游仓库钉版于 BASELINE.md + 本仓库）；fenestra 片段按 NC 条款须非商业分发、署名、保持其许可（免费 GitHub Release 满足） |
 | FENESTRA 卡文件 | CC BY-NC-SA 4.0（fenestra-z8，权利人 YCX81 2026） | 允许非商业、署名、相同方式共享的再分发。zip 内附 fenestra-z8 的 `LICENSE`、`LICENSE-Z8.md`、`NOTICE`。EXCEPTIONS.md 的商业摄影豁免不覆盖销售软件或有偿刷机/激活/更新服务 |
 | 本项目自有代码（`src/z8aio`、`scripts/`、`tests/`） | 尚未选定 | 见人工确认 2（含 AGPL 评估） |
 | `Z_8_0311.bin` | Nikon 版权 | 不分发，用户自备 |
@@ -81,14 +100,15 @@ v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
 发布前必须逐项确认，本文不代替这些决定：
 
 1. **补丁分发的许可评估**（2026-12-11 维护者已决定分发补丁，本项
-   落实执行细节）。补丁不携带原厂固件内容（copy 指令设计），主要的
-   Nikon 版权问题已从设计上消除。剩余评估点：GPL 片段的源码对应
-   （BASELINE.md 钉版 + 本仓库，建议 Release 说明中逐项列明来源与
-   许可）；fenestra 片段的 NC/署名/相同方式共享义务（Release 说明
-   署名 fenestra-z8 与上游链）；上表所述 GPL 与 NC 同文件共存的
-   定性问题由维护者确认接受。**不提供** `main.main` 与最终升级包
-   `Z_8_AIO_0406p0.bin` 的直接下载（它们携带原厂内容，分发即回到
-   补丁式发布要规避的问题）。
+   落实执行细节）。补丁对 C 3.11 的 ≥16 字节原厂子串为零（构造 +
+   独立测量双保险，见「补丁构成实测」小节），Nikon 版权问题已从
+   设计上消除。剩余评估点：GPL 片段的源码对应（BASELINE.md 钉版 +
+   本仓库，建议 Release 说明中逐项列明来源与许可）；fenestra 片段的
+   NC/署名/相同方式共享义务（Release 说明署名 fenestra-z8 与上游
+   链）；上表所述 GPL 与 NC 同文件共存的定性问题由维护者确认接受；
+   「对照范围如实说明」小节所述 04.47/04.48 镜像来源的核实。**不
+   提供** `main.main` 与最终升级包 `Z_8_AIO_0406p0.bin` 的直接下载
+   （它们携带原厂内容，分发即回到补丁式发布要规避的问题）。
 2. **项目 LICENSE 选定（含 AGPL 评估，2026-12-11）**。仓库自有代码目前
    无许可证。相容性结论：
    - **AGPL-3.0 可选**。AGPLv3 §13 第二段明确允许把 AGPL 覆盖的作品与
@@ -145,16 +165,16 @@ uv run python scripts/build_release_kit.py build/kit
 校验复制一致性，附带 `inputs/Z_8_AIO_0406p0.patch`，并在 `build/kit/`
 生成 `SHA256SUMS.txt`（覆盖套件内全部文件）。
 
-第三步，从 `build/kit` 生成 zip（Linux 示例）：
+第三步，从 `build/kit` 生成 zip（带顶层目录，Linux 示例）：
 
 ```sh
-cd build/kit && zip -r ../z8-modfusion-kit-v04.06.p0.zip . && cd ../..
+cd build && zip -qr z8-modfusion-kit-v04.06.p0.zip kit
 ```
 
-Windows（PowerShell，在 `build/kit` 内）：
+Windows（PowerShell，在 `build` 内）：
 
 ```powershell
-Compress-Archive -Path * -DestinationPath ..\z8-modfusion-kit-v04.06.p0.zip
+Compress-Archive -Path kit -DestinationPath z8-modfusion-kit-v04.06.p0.zip
 ```
 
 第四步，准备 FENESTRA 卡文件包：从 `refs/fenestra-z8`（v71.7-r17 检出）

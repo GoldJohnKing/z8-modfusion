@@ -34,7 +34,7 @@ MAIN，应用套件附带的预编译补丁，再重封为升级包并逐项校�
 
 | 文件 | 大小（字节） | SHA-256 |
 |---|---:|---|
-| 预编译补丁 `Z_8_AIO_0406p0.patch`（已含在套件内） | 2,001,443 | `1a0c58ea68f7ad2cf12986359083331c5916c2be9e96fa6fd09a1d712c50dc88` |
+| 预编译补丁 `Z_8_AIO_0406p0.patch`（已含在套件内） | 2,002,482 | `577a41335463b87c4641315e0734de8f1e6520bfff46c773254280b9faaac8c6` |
 | `Z_8_0311.bin` | 99,051,117 | `d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96` |
 | 生成的 `Z_8_AIO_0406p0.bin`（校验目标） | 99,099,685 | `c38e412710b43bf71504a84a15c18a8c0b19f99b500ad5c16f8f1296e0d9bca2` |
 
@@ -71,21 +71,32 @@ SHA-256 与包结构双重校验，只接受 C 3.11，拿到 C 3.12 等其他版
 
 第三步，校验文件哈希。
 
-Windows（PowerShell，在工作目录执行）：
+先核对整个套件的完整性（`SHA256SUMS.txt` 随套件附带，其内容应与
+Release 页面公布的一致）：
+
+Linux / macOS（在解压后的套件根目录执行）：
+
+```sh
+sha256sum -c SHA256SUMS.txt
+```
+
+Windows（PowerShell，逐个用 `Get-FileHash` 对照 `SHA256SUMS.txt`
+的每一行）：
 
 ```powershell
+Get-FileHash .\inputs\Z_8_AIO_0406p0.patch -Algorithm SHA256
 Get-FileHash .\Z_8_0311.bin -Algorithm SHA256
 ```
 
-Linux / macOS：
+套件校验通过后再核对自备的原厂包。这一步很重要：工具判断通过与否
+依据的是套件内的 manifest，如果整个套件（manifest 与补丁一起）被
+替换过，工具无法发现；用 Release 页面公布的哈希核对套件，是把信任
+建立在页面而不是套件自身上。
 
-```sh
-sha256sum Z_8_0311.bin
-```
-
-第四步，解压 `z8-modfusion-kit-v04.06.p0.zip`。套件的 `inputs`
-目录已附带预编译补丁和放置说明；把 `Z_8_0311.bin` 放进同一目录。
-目录结构如下（文件名保持原样，不要改名）：
+第四步，解压 `z8-modfusion-kit-v04.06.p0.zip`（zip 带顶层目录，解压
+得到 `z8-modfusion-kit-v04.06.p0/`）。套件的 `inputs` 目录已附带预编译
+补丁和放置说明；把 `Z_8_0311.bin` 放进同一目录。目录结构如下
+（文件名保持原样，不要改名）：
 
 ```text
 z8-modfusion-kit-v04.06.p0/
@@ -143,6 +154,16 @@ out/
 └── verification.json       ← 验证报告
 ```
 
+建议最后再用公布值独立核对一次产物（不依赖套件自身）：
+
+```sh
+sha256sum out/Z_8_AIO_0406p0.bin
+# 期望值：c38e412710b43bf71504a84a15c18a8c0b19f99b500ad5c16f8f1296e0d9bca2
+```
+
+Windows 用 `Get-FileHash .\out\Z_8_AIO_0406p0.bin -Algorithm SHA256`
+对照同一期望值。
+
 常见失败与处理：
 
 | 现象 | 原因 | 处理 |
@@ -155,8 +176,10 @@ out/
 | `main.identity.*` FAIL | 补丁与 manifest 版本身份不符 | 同上，不要混用版本 |
 | `output.exists` FAIL | `out` 里已有不匹配的旧产物 | 按提示删除旧文件，或加 `--force` 重建 |
 
-失败时脚本返回非零退出码，不会留下看似有效的升级包文件。把
-`out/verification.json` 发给维护者，可以加速排查。
+失败时脚本返回非零退出码，不会留下看似有效的升级包文件（一个例外：
+带 `--force` 重建时如果旧文件本来就不匹配、中途又失败，旧文件会
+原地保留，删除它即可）。把 `out/verification.json` 发给维护者，
+可以加速排查。
 
 ## 五、固件验证
 
@@ -298,5 +321,5 @@ python scripts/release_firmware.py verify [--input-dir DIR] [--patch PATH]
 | `--manifest` | `<套件根>/release-manifest.json` | 版本 manifest |
 | `--force` | 关 | `out` 里已有不匹配文件时强制重建 |
 
-退出码：`0` 全部通过；`1` 校验失败（看 `verification.json`）；
-`2` 用法或 manifest 错误。
+退出码：`0` 全部通过；`1` 校验或写盘失败（看 `verification.json`）；
+`2` 用法、manifest 或环境错误（含报告无法写出的情形）。

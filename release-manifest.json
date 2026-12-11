@@ -4,8 +4,8 @@
   "build_id": "0xBD0FEC37",
   "patch": {
     "filename": "Z_8_AIO_0406p0.patch",
-    "size": 2001443,
-    "sha256": "1a0c58ea68f7ad2cf12986359083331c5916c2be9e96fa6fd09a1d712c50dc88",
+    "size": 2002482,
+    "sha256": "577a41335463b87c4641315e0734de8f1e6520bfff46c773254280b9faaac8c6",
     "role": "预编译补丁：对原厂 MAIN 的 copy/data 修改记录（copy = 从原厂指定偏移复制，≥16 字节原厂子串一律编码为复制指令，不携带原厂固件内容）",
     "source": "本仓库 Release 资产（开发侧从冻结产物生成的补丁，套件默认附带）"
   },

@@ -2,7 +2,7 @@
 """组装用户侧固件生成套件（发布维护者用，普通用户不需要本脚本）。
 
 用法：
-    uv run python scripts/build_release_kit.py build/kit [--main PATH]
+    uv run python scripts/build_release_kit.py build/kit [--patch PATH]
 
 详见 docs/release-assets.md 的组装步骤。
 """

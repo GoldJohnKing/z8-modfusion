@@ -13,6 +13,7 @@ import random
 import re
 import subprocess
 import sys
+import zlib
 from pathlib import Path
 
 import pytest
@@ -44,9 +45,9 @@ STOCK_MAIN_SIZE = 81_807_709
 STOCK_MAIN_SHA = (
     "2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853"
 )
-FROZEN_PATCH_SIZE = 2_001_443
+FROZEN_PATCH_SIZE = 2_002_482
 FROZEN_PATCH_SHA = (
-    "1a0c58ea68f7ad2cf12986359083331c5916c2be9e96fa6fd09a1d712c50dc88"
+    "577a41335463b87c4641315e0734de8f1e6520bfff46c773254280b9faaac8c6"
 )
 
 RUNTIME_ID_OFF = 0x14EAA90  # VA 0x4164AA90（identity 运行时身份 9 字节）
@@ -341,6 +342,134 @@ def test_min_match_threshold():
     assert dsts[100]["op"] == "data"
     assert dsts[200]["op"] == "copy" and dsts[200]["src"] == 600
 
+def test_diff_records_repeated_gram_picks_correct_occurrence():
+    """C1 回归：同一 8 字节片段在 stock 中多次出现时，必须找到正确的那处。
+
+    旧匹配器只取首个候选位置，验证失败即跳过，导致本应 copy 化的
+    ≥16 字节原厂子串留在 data。构造：stock 中两处共享前 8 字节、
+    第 9 字节起不同；target 复制第二处 → 必须成为 copy 且 src 正确。
+    """
+    tail_a = b"\x01\x02\x03\x04\x05\x06\x07\x08"  # 出现 1 的后 8 字节
+    tail_b = b"\x11\x12\x13\x14\x15\x16\x17\x18"  # 出现 2 的后 8 字节
+    head = b"\xAA\xBB\xCC\xDD\xEE\xFF\x00\x99"  # 共享前 8 字节
+    rng = random.Random(9)
+    filler = bytes(rng.randrange(256) for _ in range(512))
+    stock = filler + head + tail_a + filler + head + tail_b + filler
+    assert len(stock) == 512 * 3 + 8 * 4  # 1568
+    seg = head + tail_b  # 16 字节原厂子串（出现 2，位于偏移 1040）
+    target = bytearray(stock)
+    target[100:116] = seg  # 复制出现 2 到改写区
+    records = release.diff_records(stock, bytes(target))
+    copies = [r for r in records if r["op"] == "copy" and r["dst"] == 100]
+    assert copies, "16B stock substring must become a copy record"
+    assert stock[copies[0]["src"] : copies[0]["src"] + 16] == seg
+    assert copies[0]["src"] == 1040  # 出现 2 的位置（第二处，非首个 8 字节共享处）
+
+
+def test_real_patch_no_stock_leak():
+    """核心声明直接验证：真实补丁的 data 记录不含 ≥16 字节原厂子串。"""
+    stock = (REPO_ROOT / "build" / "inputs" / "stock_main.bi").read_bytes()
+    patch = release.parse_patch(PATCH_PATH.read_bytes())
+    header_check = patch["stock_leak_check"]
+    assert header_check["min_match"] == 16
+    assert header_check["leak_bytes"] == 0
+    stats = release.stock_leak_stats(stock, patch["records"])
+    assert stats["leak_bytes"] == 0
+    assert stats["leak_segments"] == 0
+    assert stats["data_bytes"] > 2_000_000
+
+
+def test_stock_leak_stats_detects_synthetic_leak():
+    stock, _target, _ = _synthetic_pair()
+    leaky = [
+        {"op": "data", "dst": 40, "hex": stock[100:124].hex()},  # 24B 原厂子串
+        {"op": "copy", "src": 0, "dst": 0, "len": 8},
+    ]
+    stats = release.stock_leak_stats(stock, leaky)
+    assert stats["leak_bytes"] == 24
+    assert stats["leak_segments"] == 1
+
+
+def test_load_patch_rejects_cross_check_mismatch(tmp_path):
+    """补丁头与 manifest 的版本/Build ID/参照哈希交叉核对。"""
+    stock, target, _ = _synthetic_pair()
+    patch = release.render_patch(
+        stock,
+        target,
+        version="04.06.p0",
+        build_id=0xBD0FEC37,
+        stock_sha=hashlib.sha256(stock).hexdigest(),
+        target_sha=hashlib.sha256(target).hexdigest(),
+    )
+
+    def forge(mutate):
+        p = json.loads(json.dumps({k: v for k, v in patch.items()}))
+        mutate(p)
+        blob = release.serialize_patch(p)
+        patch_path = tmp_path / "forged.patch"
+        patch_path.write_bytes(blob)
+        payload = _manifest_dict(
+            patch={
+                "filename": "forged.patch",
+                "size": len(blob),
+                "sha256": hashlib.sha256(blob).hexdigest(),
+                "role": "x",
+                "source": "x",
+            },
+            stock_main={"size": len(stock), "sha256": hashlib.sha256(stock).hexdigest()},
+            target_main={"size": len(target), "sha256": hashlib.sha256(target).hexdigest()},
+        )
+        m = release.load_manifest(_write_manifest(tmp_path, payload))
+        log = release.CheckLog()
+        with pytest.raises(release.ReleaseError):
+            release.load_patch(patch_path, m, log)
+        return {c.id: c.status for c in log.checks}
+
+    statuses = forge(lambda p: p.__setitem__("firmware_version", "09.99.p9"))
+    assert statuses["patch.version"] == "FAIL"
+    statuses = forge(lambda p: p.__setitem__("build_id", "0xDEADBEEF"))
+    assert statuses["patch.build_id"] == "FAIL"
+    statuses = forge(
+        lambda p: p["stock_main"].__setitem__("sha256", "0" * 64)
+    )
+    assert statuses["patch.stock_main"] == "FAIL"
+    statuses = forge(
+        lambda p: p["target_main"].__setitem__("size", 123)
+    )
+    assert statuses["patch.target_main"] == "FAIL"
+
+
+def test_parse_patch_rejects_malformed_headers():
+    payload = release._encode_records([])
+    # 头不是 JSON object
+    with pytest.raises(release.PatchError, match="JSON object"):
+        release.parse_patch(
+            b"Z8MODPT1" + (5).to_bytes(4, "big") + b"[1,2]" + zlib.compress(payload)
+        )
+    # record_count 非 int
+    header = b'{"record_count": true}'
+    with pytest.raises(release.PatchError, match="record_count"):
+        release.parse_patch(
+            b"Z8MODPT1" + len(header).to_bytes(4, "big") + header + zlib.compress(payload)
+        )
+    # zlib 流后带尾随字节
+    good = release.serialize_patch(
+        {
+            "schema": release.PATCH_SCHEMA,
+            "firmware_version": "04.06.p0",
+            "build_id": "0xBD0FEC37",
+            "stock_main": {"size": 8, "sha256": "0" * 64},
+            "target_main": {"size": 8, "sha256": "0" * 64},
+            "records": [],
+        }
+    )
+    with pytest.raises(release.PatchError, match="trailing"):
+        release.parse_patch(good + b"garbage")
+    # 头长为 0 / 越界
+    with pytest.raises(release.PatchError, match="range"):
+        release.parse_patch(b"Z8MODPT1" + (0).to_bytes(4, "big") + b"")
+    with pytest.raises(release.PatchError, match="range"):
+        release.parse_patch(b"Z8MODPT1" + (9999).to_bytes(4, "big") + b"{}")
 
 # ---------- 输入校验：原厂包 / stock MAIN 提取 / 补丁加载 ----------
 

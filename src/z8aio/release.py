@@ -1,17 +1,20 @@
-"""发布工具：基于预编译输入生成并验证 Nikon Z8 升级包。
+"""发布工具：基于预编译补丁与自备原厂包生成并验证 Nikon Z8 升级包。
 
 与开发者流水线 z8aio.compose.compose() 的边界（严格区分，不得混用）：
 
-- 输入：冻结版预编译 MAIN（Release 资产）+ 用户自备原厂 Z_8_0311.bin；
-- 封包：复用 z8aio.envelope.repack——与 compose() 第 7 步完全相同的代码
-  路径（内部 import refs/z8-card-wav 的 z8cardwav，纯 Python 标准库）；
-- 校验：输入哈希与版本身份（z8aio.identity 公式作为只读对照）、封包
-  结构读回（z8cardwav.stack.unpack 独立解析）、输出与冻结参考逐字节比对；
-- 产物：升级包 + verification.json（PASS/FAIL/NOT_RUN）。
+- 输入：用户自备原厂 Z_8_0311.bin + 预编译补丁（copy/data 记录，
+  不携带原厂固件内容）；
+- 流程：校验原厂包 → 提取 stock MAIN → 应用补丁（结果哈希钉死为
+  冻结合成 MAIN）→ 封包复用 z8aio.envelope.repack（与 compose() 第 7
+  步完全相同的代码路径，内部 import refs/z8-card-wav 的 z8cardwav，
+  纯 Python 标准库）→ 读回验证（z8cardwav.stack.unpack 独立解析）；
+- 校验：输入哈希与身份、补丁记录结构、补丁结果冻结哈希、输出冻结
+  哈希；产物升级包 + verification.json（PASS/FAIL/NOT_RUN）。
 
 本模块不重新编译补丁、不整合功能、不改变固件内容。发布套件镜像仓库
 目录布局（src/z8aio 子集 + refs/z8-card-wav 子集），因此同一代码在
-仓库与用户套件中均可运行。
+仓库与用户套件中均可运行。补丁生成（render_patch/diff_records）是
+开发侧功能，需要 numpy；用户侧流程不触碰。
 """
 
 from __future__ import annotations
@@ -486,7 +489,7 @@ def load_stock(path: Path, manifest: Manifest, log: CheckLog) -> tuple[bytes, ob
     log.ok("input.stock.size", str(size))
 
     raw = path.read_bytes()
-    sha = sha256_file(path)
+    sha = hashlib.sha256(raw).hexdigest()
     if sha != spec.sha256:
         log.fail("input.stock.sha256", f"{sha} != expected {spec.sha256}")
         raise ReleaseError("input.stock.sha256")
@@ -626,7 +629,7 @@ def write_report(
     output: dict | None,
     result: str,
 ) -> None:
-    """写 verification.json（同样走原子替换）。"""
+    """写 verification.json（同样走原子替换；瞬时失败重试一次）。"""
     report = {
         "schema": "z8-modfusion-verification/v2",
         "tool": "z8aio-release",
@@ -645,9 +648,12 @@ def write_report(
         "output": output,
         "result": result,
     }
-    _atomic_write_bytes(
-        path, json.dumps(report, indent=2, ensure_ascii=False).encode("utf-8") + b"\n"
-    )
+    blob = json.dumps(report, indent=2, ensure_ascii=False).encode("utf-8") + b"\n"
+    try:
+        _atomic_write_bytes(path, blob)
+    except (ReleaseError, OSError):
+        time.sleep(0.2)  # 瞬时写盘失败重试一次
+        _atomic_write_bytes(path, blob)
 
 
 def _observed(path: Path) -> dict:
@@ -687,7 +693,7 @@ def run_build(
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
     print(f"z8aio-release {TOOL_VERSION} — firmware {m.version} (0x{m.build_id:08X})")
-    print(f"[1/6] load manifest: {m.path}")
+    print(f"[1/6] load manifest: {m.path}", flush=True)
     out_path = output_dir / m.output.filename
     inputs = {
         "manifest": str(m.path),
@@ -695,11 +701,11 @@ def run_build(
         "patch": _observed(patch),
     }
     try:
-        print(f"[2/6] verify stock package: {Path(stock)}")
+        print(f"[2/6] verify stock package: {Path(stock)}", flush=True)
         stock_raw, stock_pkg = load_stock(Path(stock), m, log)
-        print("[3/6] extract stock main from stock package")
+        print("[3/6] extract stock main from stock package", flush=True)
         stock_main = extract_stock_main(stock_pkg, m, log)
-        print(f"[4/6] apply precompiled patch: {Path(patch)}")
+        print(f"[4/6] apply precompiled patch: {Path(patch)}", flush=True)
         patch_dict = load_patch(Path(patch), m, log)
         main_bytes = apply_patch(patch_dict, stock_main, m, log)
         verify_main_identity(main_bytes, m, log)
@@ -728,7 +734,7 @@ def run_build(
             verify_package_bytes(out_path.read_bytes(), main_bytes, stock_pkg, m, log)
             print(f"[6/6] readback verification: {'PASS' if log.passed else 'FAIL'}")
         else:
-            print("[5/6] repack upgrade package from patched main")
+            print("[5/6] repack upgrade package from patched main", flush=True)
             try:
                 pkg = build_package(main_bytes, stock_raw, m, log)
             except ReleaseError:
@@ -760,8 +766,11 @@ def run_build(
             output=observed,
             result=result,
         )
-        print(f"wrote {out_path}")
-        print(f"wrote {_report_path(output_dir)} — result: {result}")
+        if result == "PASS" and observed["sha256"] == m.output.sha256:
+            print(f"wrote {out_path}")
+        else:
+            print(f"output NOT written or removed: {out_path} (see verification.json)")
+        print(f"wrote {_report_path(output_dir)} — result: {result}", flush=True)
         if result != "PASS":
             print("ERROR: verification failed, see verification.json", file=sys.stderr)
             return 1
@@ -810,27 +819,27 @@ def run_verify(
         print(f"ERROR: cannot create report directory {report_dir}: {exc}", file=sys.stderr)
         return 2
     print(f"z8aio-release {TOOL_VERSION} — firmware {m.version} (0x{m.build_id:08X})")
-    print(f"[1/5] load manifest: {m.path}")
+    print(f"[1/5] load manifest: {m.path}", flush=True)
     inputs = {
         "manifest": str(m.path),
         "stock_package": _observed(stock),
         "patch": _observed(patch),
     }
     try:
-        print(f"[2/5] verify stock package: {Path(stock)}")
+        print(f"[2/5] verify stock package: {Path(stock)}", flush=True)
         _stock_raw, stock_pkg = load_stock(Path(stock), m, log)
-        print(f"[3/5] extract stock main and apply patch: {Path(patch)}")
+        print(f"[3/5] extract stock main and apply patch: {Path(patch)}", flush=True)
         stock_main = extract_stock_main(stock_pkg, m, log)
         patch_dict = load_patch(Path(patch), m, log)
         main_bytes = apply_patch(patch_dict, stock_main, m, log)
         verify_main_identity(main_bytes, m, log)
-        print(f"[4/5] verify package: {package}")
+        print(f"[4/5] verify package: {package}", flush=True)
         if not package.is_file():
             log.fail("output.exists", f"package not found: {package}")
             raise ReleaseError("output.exists")
         log.ok("output.exists", str(package))
         pkg = package.read_bytes()
-        print("[5/5] readback verification")
+        print("[5/5] readback verification", flush=True)
         verify_package_bytes(pkg, main_bytes, stock_pkg, m, log)
         observed = _observed(package)
         result = "PASS" if log.passed else "FAIL"
@@ -866,6 +875,7 @@ def run_verify(
         return 1
 PATCH_SCHEMA = "z8-modfusion-patch/v1"
 MIN_STOCK_MATCH = 16
+_MAX_PATCH_STREAM = 256 * 1024 * 1024  # 解压上限：真实记录流约 12MB，超限即异常
 
 
 class PatchError(ValueError):
@@ -902,42 +912,111 @@ def _changed_regions(stock: bytes, target: bytes) -> list:
 
 
 def _gram_index(stock: bytes) -> tuple:
-    """stock 的 8 字节 gram 排序索引（numpy；开发侧专用，用户侧不导入）。
+    """stock 的 16 字节 gram 精确索引（numpy；开发侧专用，用户侧不导入）。
 
-    返回 (sorted_grams, order)：order[k] 是 sorted_grams[k] 的 stock 偏移。
+    16 字节 gram 在位置 i 表示为 8 字节 gram 对 (g[i], g[i+8])。返回
+    (sorted_pairs, order)：order[k] 是 sorted_pairs[k] 的 stock 偏移。
+    结构化字段序 (a, b) 与 lexsort 主次键一致，searchsorted 可用。
     """
     import numpy as np
 
     b = np.frombuffer(stock, dtype=np.uint8)
     n = len(b)
-    grams = np.empty(n - 7, dtype="<u8")
+    g8 = np.empty(n - 7, dtype="<u8")
     for off in range(8):
         cnt = (n - 8 - off) // 8 + 1
         if cnt <= 0:
             continue
-        slot = grams[off : n - 7 : 8]
+        slot = g8[off : n - 7 : 8]
         assert len(slot) == cnt, f"gram slot mismatch at offset {off}"
         slot[:] = b[off : off + cnt * 8].view("<u8")
-    order = np.argsort(grams, kind="stable")
-    return grams[order], order
+    pair_count = n - 15  # 位置 0..n-16
+    pairs = np.empty(pair_count, dtype=[("a", "<u8"), ("b", "<u8")])
+    pairs["a"] = g8[:pair_count]
+    pairs["b"] = g8[8 : 8 + pair_count]
+    order = np.lexsort((pairs["b"], pairs["a"]))
+    return pairs[order], order
 
+
+
+
+def stock_leak_stats(stock: bytes, records: list, index: tuple | None = None) -> dict:
+    """独立测量 data 记录中与 stock 存在 ≥16 字节连续重合的段。
+
+    与生成路径相互独立的结果侧检查：对每条 data 记录的每个 16 字节窗口
+    做 stock 精确成员查询，命中位置合并为连续段。返回
+    {"leak_segments", "leak_bytes", "data_bytes"}；leak_bytes 为 0 即
+    「data 记录不含 ≥16 字节的原厂子串」。
+    """
+    import numpy as np
+
+    spans = [
+        (rec["dst"], bytes.fromhex(rec["hex"]))
+        for rec in records
+        if rec["op"] == "data"
+    ]
+    data_bytes = sum(len(data) for _dst, data in spans)
+    if not spans or len(stock) < 16:
+        return {"leak_segments": 0, "leak_bytes": 0, "data_bytes": data_bytes}
+    if index is None:
+        index = _gram_index(stock)
+    sorted_pairs, _order = index
+
+    blob = np.frombuffer(b"".join(data for _dst, data in spans), dtype=np.uint8)
+    lengths = np.array([len(data) for _dst, data in spans], dtype=np.int64)
+    starts = np.concatenate([[0], np.cumsum(lengths)[:-1]])
+    seg_id = np.repeat(np.arange(len(spans)), lengths)
+    blob_pos = np.arange(len(blob), dtype=np.int64)
+    seg_start = starts[seg_id]
+    seg_len = lengths[seg_id]
+    valid = (blob_pos >= seg_start) & (blob_pos + MIN_STOCK_MATCH <= seg_start + seg_len)
+    valid_pos = blob_pos[valid]
+    if len(valid_pos) == 0:
+        return {"leak_segments": 0, "leak_bytes": 0, "data_bytes": data_bytes}
+    windows = np.lib.stride_tricks.sliding_window_view(blob, 8)
+    qpairs = np.empty(len(valid_pos), dtype=sorted_pairs.dtype)
+    qpairs["a"] = windows[valid_pos].view("<u8").reshape(-1)
+    qpairs["b"] = windows[valid_pos + 8].view("<u8").reshape(-1)
+    idx = np.searchsorted(sorted_pairs, qpairs)
+    inside = idx < len(sorted_pairs)
+    idx_safe = np.where(inside, idx, 0)
+    member = inside & (sorted_pairs[idx_safe] == qpairs)
+    leak_pos = valid_pos[member]
+    if len(leak_pos) == 0:
+        return {"leak_segments": 0, "leak_bytes": 0, "data_bytes": data_bytes}
+    # 连续段：相邻泄漏位置差 1 且同属一条记录
+    same_seg = seg_id[leak_pos][1:] == seg_id[leak_pos][:-1]
+    contiguous = same_seg & (np.diff(leak_pos) == 1)
+    breaks = np.concatenate([[True], ~contiguous])
+    run_ids = np.cumsum(breaks) - 1
+    run_lengths = np.bincount(run_ids)
+    seg_lengths = run_lengths + (MIN_STOCK_MATCH - 1)
+    return {
+        "leak_segments": len(run_lengths),
+        "leak_bytes": int(seg_lengths.sum()),
+        "data_bytes": data_bytes,
+    }
 
 def _record_len(rec: dict) -> int:
     return rec["len"] if rec["op"] == "copy" else len(bytes.fromhex(rec["hex"]))
 
 
-def diff_records(stock: bytes, target: bytes) -> list:
+def diff_records(stock: bytes, target: bytes, index: tuple | None = None) -> list:
     """生成补丁记录：变更区 + 追加区拆成 data/copy 段。
 
     data 段携带新字节；copy 段表示「从原厂 MAIN 的 src 偏移复制 len 字节到
     dst」，使补丁不携带原厂固件内容。未覆盖区域隐式等于原厂字节。
-    匹配策略：8 字节 gram 排序索引找种子（步长 1），验证 16 字节后向右
-    扩展到区域边界。区域末端不足 16 字节或候选验证失败的部分留在 data。
+    匹配策略：16 字节 gram 对的精确成员索引（步长 1）——某位置的 16 字节
+    在 stock 中存在即必然成为 copy 种子（候选位置按构造满足 16 字节相等），
+    随后向右扩展到区域边界。这构成「≥MIN_STOCK_MATCH 的原厂子串全部
+    转为复制指令」的构造保证；不足 16 字节的短片段留在 data（残留）。
     """
     import numpy as np
 
     if len(target) < len(stock):
         raise PatchError(f"target shorter than stock: {len(target)} < {len(stock)}")
+    if index is None:
+        index = _gram_index(stock)
     regions = _changed_regions(stock, target)
     regions.append((len(stock), len(target)))  # 追加区
     regions = [(s, e) for s, e in regions if e > s]
@@ -945,15 +1024,17 @@ def diff_records(stock: bytes, target: bytes) -> list:
         return []
 
     positions = np.concatenate([np.arange(s, e) for s, e in regions])
-    positions = positions[positions <= len(target) - 8]  # 末尾 7 字节无 gram，留给 data
-    sorted_grams, order = _gram_index(stock)
+    positions = positions[positions <= len(target) - 16]  # 尾部不足 16 字节处无法成种子，留给 data
+    sorted_pairs, order = index
     t = np.frombuffer(target, dtype=np.uint8)
     windows = np.lib.stride_tricks.sliding_window_view(t, 8)
-    qgrams = windows[positions].view("<u8").reshape(-1)
-    idx = np.searchsorted(sorted_grams, qgrams)
-    inside = idx < len(sorted_grams)
+    qpairs = np.empty(len(positions), dtype=sorted_pairs.dtype)
+    qpairs["a"] = windows[positions].view("<u8").reshape(-1)
+    qpairs["b"] = windows[positions + 8].view("<u8").reshape(-1)
+    idx = np.searchsorted(sorted_pairs, qpairs)
+    inside = idx < len(sorted_pairs)
     idx_safe = np.where(inside, idx, 0)
-    member = inside & (sorted_grams[idx_safe] == qgrams)
+    member = inside & (sorted_pairs[idx_safe] == qpairs)
     members = positions[member]
     candidates = order[idx_safe][member]
     stock_len = len(stock)
@@ -1027,13 +1108,26 @@ def render_patch(
         raise PatchError("stock sha256 does not match declared value")
     if hashlib.sha256(target).hexdigest() != target_sha:
         raise PatchError("target sha256 does not match declared value")
-    records = diff_records(stock, target)
+    index = _gram_index(stock)
+    records = diff_records(stock, target, index=index)
+    leak = stock_leak_stats(stock, records, index=index)
+    if leak["leak_bytes"] > 0:
+        raise PatchError(
+            f"stock leak in data records: {leak['leak_bytes']} bytes in"
+            f" {leak['leak_segments']} segments (>= {MIN_STOCK_MATCH}B matches)"
+        )
     patch = {
         "schema": PATCH_SCHEMA,
         "firmware_version": version,
         "build_id": f"0x{build_id:08X}",
         "stock_main": {"size": len(stock), "sha256": stock_sha},
         "target_main": {"size": len(target), "sha256": target_sha},
+        "stock_leak_check": {
+            "min_match": MIN_STOCK_MATCH,
+            "leak_segments": leak["leak_segments"],
+            "leak_bytes": leak["leak_bytes"],
+            "data_bytes": leak["data_bytes"],
+        },
         "records": records,
     }
     if _apply_records(stock, records, len(target)) != target:
@@ -1064,24 +1158,41 @@ def serialize_patch(patch: dict) -> bytes:
 
 
 def parse_patch(blob: bytes) -> dict:
-    """解析 serialize_patch 的产物，还原为 render_patch 同构的 dict。"""
+    """解析 serialize_patch 的产物，还原为 render_patch 同构的 dict。
+
+    头段类型、record_count 类型、zlib 流的完整性（拒绝尾随字节）与
+    解压大小上限都做校验；补丁文件本体先经 SHA-256 钉死（load_patch），
+    此处的健壮性针对 manifest 与补丁同时被替换的情形。
+    """
     if not blob.startswith(b"Z8MODPT1"):
         raise PatchError("bad patch file magic")
     if len(blob) < 12:
         raise PatchError("patch file too short")
     header_len = int.from_bytes(blob[8:12], "big")
-    if 12 + header_len > len(blob):
+    if header_len <= 0 or 12 + header_len > len(blob):
         raise PatchError("patch header length out of range")
     try:
         header = json.loads(blob[12 : 12 + header_len].decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise PatchError(f"patch header parse error: {exc}") from exc
+    if not isinstance(header, dict):
+        raise PatchError("patch header must be a JSON object")
+    expected = header.pop("record_count", None)
+    if expected is not None and (not isinstance(expected, int) or isinstance(expected, bool)):
+        raise PatchError("patch record_count must be an integer")
     try:
-        stream = zlib.decompress(blob[12 + header_len :])
+        decompressor = zlib.decompressobj()
+        stream = decompressor.decompress(blob[12 + header_len :], _MAX_PATCH_STREAM)
+        stream += decompressor.flush()
     except zlib.error as exc:
         raise PatchError(f"patch payload decompress error: {exc}") from exc
+    if not decompressor.eof:
+        raise PatchError("patch payload truncated (zlib stream incomplete)")
+    if decompressor.unused_data:
+        raise PatchError("patch payload has trailing bytes after zlib stream")
+    if len(stream) > _MAX_PATCH_STREAM:
+        raise PatchError("patch payload exceeds size limit")
     records = _decode_records(stream)
-    expected = header.pop("record_count", None)
     if expected is not None and expected != len(records):
         raise PatchError(f"record count mismatch: header {expected} != {len(records)}")
     patch = dict(header)
@@ -1284,7 +1395,7 @@ def _kit_readme(m: Manifest) -> str:
         "\n"
         "需要的输入（放入 inputs 文件夹）：\n"
         f"    {m.patch.filename}    预编译补丁（本套件已附带）\n"
-        f"    {m.stock.filename}    从 Nikon 官方下载中心自行取得（必须恰好是 C 3.11 版本）\n"
+        f"    {m.stock.filename}    自行取得，必须恰好 C 3.11 版本（官方页面已下线，经可信渠道取得并核对哈希）\n"
         "\n"
         "工作方式：脚本从你自备的原厂包里提取原厂 MAIN，应用预编译补丁\n"
         "（补丁不携带原厂固件内容），再重封为升级包并逐项校验。\n"
@@ -1315,11 +1426,22 @@ def build_kit(out_dir: Path, *, patch_source: Path | None = None) -> Path:
     时报错——套件的核心交付物就是补丁。
     """
     out_dir = Path(out_dir)
+    created = not out_dir.exists()
     if out_dir.exists():
         if any(out_dir.iterdir()):
             raise ReleaseError(f"kit output directory not empty: {out_dir}")
     else:
         out_dir.mkdir(parents=True)
+    try:
+        return _build_kit_inner(out_dir, patch_source)
+    except BaseException:
+        if created:
+            shutil.rmtree(out_dir, ignore_errors=True)  # 失败不留半成品
+        raise
+
+
+def _build_kit_inner(out_dir: Path, patch_source: Path | None) -> Path:
+    """实际组装（由 build_kit 包裹失败清理）。"""
     m = load_manifest(REPO_ROOT / "release-manifest.json")
 
     from .envelope import CARDWAV
@@ -1375,7 +1497,7 @@ def build_kit(out_dir: Path, *, patch_source: Path | None = None) -> Path:
     (inputs_dir / "README.txt").write_text(
         "把以下文件放到本目录（文件名保持原样）：\n"
         f"- {m.patch.filename}：预编译补丁（本套件已附带）\n"
-        f"- {m.stock.filename}：从 Nikon 官方下载中心自行取得（必须恰好 C 3.11 版本）\n",
+        f"- {m.stock.filename}：自行取得，必须恰好 C 3.11（官方页面已下线，经可信渠道取得并用哈希核对）\n",
         encoding="utf-8",
     )
 
