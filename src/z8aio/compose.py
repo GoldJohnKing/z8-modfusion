@@ -189,20 +189,43 @@ def audit_applied(
 
     if whitelist is None:
         whitelist = compose_whitelist(main_len)
-    # 逐字节终写者。fenestra 的差异以百万字节计，用掩码表示；只为叠加层写过的字节建表。
-    owners: dict[int, set[str]] = {}
-    for owner, writes in applied.items():
-        for w in writes:
-            for i in range(w.offset, min(w.offset + len(w.new), main_len)):
-                owners.setdefault(i, set()).add(owner)
+    # 逐字节终写者。fenestra 的差异以百万字节计，用掩码表示；叠加层写入用
+    # owner-id 面板（int16，-1 表示未写）记账，只把出现第二个写者的字节展开成
+    # owners 字典——语义与逐字节 set 记账等价（单写者字节入不入字典都不触发
+    # 断言），而 pcnnp 层 6.68 MB 的写入不再逐字节建 set（内存约 2 GB → 面板）。
     fen = np.zeros(main_len, dtype=bool)
     for w in fen_ws:
         fen[w.offset : min(w.end, main_len)] = True
-    fenestra = "fenestra"
-    for i, o in owners.items():
-        if fen[i]:
-            o.add(fenestra)
+    names = sorted(applied)
+    ids = {name: i for i, name in enumerate(names)}
+    board = np.full(main_len, -1, dtype=np.int16)
+    for owner, writes in applied.items():
+        oid = ids[owner]
+        for w in writes:
+            end = min(w.offset + len(w.new), main_len)
+            if w.offset < end:
+                board[w.offset:end] = oid
+    owners: dict[int, set[str]] = {}
+    for owner, writes in applied.items():
+        oid = ids[owner]
+        for w in writes:
+            end = min(w.offset + len(w.new), main_len)
+            if w.offset >= end:
+                continue
+            seg = board[w.offset:end]
+            conflict = (seg != oid) & (seg >= 0)
+            fen_seg = fen[w.offset:end]
+            for arr_i in np.nonzero(conflict | fen_seg)[0]:
+                off = w.offset + int(arr_i)
+                parties = owners.setdefault(off, set())
+                parties.add(owner)
+                other = int(seg[arr_i])
+                if other >= 0 and other != oid:
+                    parties.add(names[other])
+                if fen_seg[arr_i]:
+                    parties.add("fenestra")
     assert_single_writer(owners, whitelist=whitelist)
+    fenestra = "fenestra"
     sets = {fenestra: list(fen_ws)}
     for owner, writes in applied.items():
         sets[owner] = writes

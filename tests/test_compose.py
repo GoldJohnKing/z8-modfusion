@@ -72,17 +72,20 @@ def test_compose_audit_diff_decomposition(composed):
     base = reproduce_base().main.read_bytes()
     r = composed["result"]
 
-    # 1) 已登记写入区间（非 fenestra 的落地写入）
-    registered: set[int] = set()
+    # 1) 已登记写入区间（非 fenestra 的落地写入；bytearray 标记，6.68 MB 级
+    #    区间不逐字节建 int 集合）
+    registered = bytearray(len(main))
     for owner, writes in r.applied.items():
         if owner == "fenestra":
             continue
         for w in writes:
-            registered.update(range(w.offset, w.offset + len(w.new)))
+            end = min(w.offset + len(w.new), len(registered))
+            if w.offset < end:
+                registered[w.offset:end] = b"\x01" * (end - w.offset)
     # 2) base 长度内每个差异字节都在登记区间内
     diff = [i for i in range(len(base)) if main[i] != base[i]]
     assert diff, "composed main identical to base (unexpected)"
-    outside = [i for i in diff if i not in registered]
+    outside = [i for i in diff if not registered[i]]
     assert outside == [], f"diff bytes outside registered writes: {[hex(i) for i in outside[:5]]}"
     # 3) 登记写入按应用序重放 == 合成镜像（含被裁决覆盖的合法交叠：
     #    card-wav 尾部横幅被 identity 终写覆盖）

@@ -14,8 +14,9 @@ MAIN，应用套件附带的预编译补丁，再重封为升级包并逐项校�
 [仓库首页](https://github.com/GoldJohnKing/z8-modfusion)的免责声明。
 
 本版本（04.06.p1）的验证状态：整包未执行正式 z8-qemu 冒烟与真机
-验证；新增的主体识别模型优化权重，其检测效果未上机验证。详见仓库
-README 的当前版本信息表。
+验证。新增的主体识别模型优化权重来自 YCX81 的 expeed7-models
+（https://github.com/YCX81/expeed7-models），权重派生自厂方固件数据，
+检测效果未在相机上验证。详见仓库 README 的当前版本信息表。
 
 ## 一、发布文件说明
 
@@ -139,7 +140,7 @@ python scripts/release_firmware.py build
 示意，路径随你的环境变化）：
 
 ```text
-z8aio-release 1.0.0 — firmware 04.06.p1 (0xBD0FEC37)
+z8aio-release 1.0.0 — firmware 04.06.p1 (0x7F71DFF6)
 [1/6] load manifest: release-manifest.json
 [2/6] verify stock package: inputs/Z_8_0311.bin
 [3/6] extract stock main from stock package
@@ -196,7 +197,7 @@ python scripts/release_firmware.py verify
 典型输出：
 
 ```text
-z8aio-release 1.0.0 — firmware 04.06.p1 (0xBD0FEC37)
+z8aio-release 1.0.0 — firmware 04.06.p1 (0x7F71DFF6)
 [1/5] load manifest: release-manifest.json
 [2/5] verify stock package: inputs/Z_8_0311.bin
 [3/5] extract stock main and apply patch: inputs/Z_8_AIO_0406p1.patch
@@ -217,7 +218,7 @@ wrote out/verification.json — result: PASS
 | `main.result.sha256` | 补丁应用结果逐字节等于冻结的合成 MAIN（`1c0e9760…`） |
 | `main.identity.pub_ver` / `runtime_id` / `trailer_id` / `tail_banner` | 结果 MAIN 内四处版本标记：公共版本指令编码 `04.06`，运行时身份、尾部身份与尾部横幅写 `04.06.p1` |
 | `main.identity.crc16_hood` | 重封器管辖的 CRC16 邻域守恒 |
-| `main.identity.build_id` | Build ID 字段、公式重算值、manifest 三者一致（`0xBD0FEC37`） |
+| `main.identity.build_id` | Build ID 字段、公式重算值、manifest 三者一致（`0x7F71DFF6`） |
 | `output.size` / `output.sha256` | 产物大小 99,099,685 字节、SHA-256 与冻结参考一致 |
 | `container.readback` | 升级包独立解包解析：SHA-1、包 CRC16、模块目录、逐模块 CRC16、模块名、四个未修改模块与你原厂包逐字节一致 |
 | `container.eg_matches_main` | 从包里读回的 EG 模块与补丁结果 MAIN + CRC16 尾巴逐字节一致 |
@@ -283,9 +284,9 @@ FENESTRA 卡文件哈希（来自 fenestra-z8 v71.7-r17）：
 4. 完成后相机重启。进入设定菜单 → 固件版本，确认显示 **04.06.p1**。
 
 关于升级包长度：本升级包比原厂 C 3.11 包长 48,568 字节（变长容器，
-FENESTRA 与自定义快门音的功能代码需要更多空间）。本项目的真机验证
-已确认这个版本可以按常规升级流程刷入。Nikon 官方文档没有对变长包
-格式作出任何确认，这一点请你知悉。
+FENESTRA 与自定义快门音的功能代码需要更多空间）。04.06.p0 的真机
+验证已确认变长包可以按常规升级流程刷入；04.06.p1 尚未上机验证。
+Nikon 官方文档没有对变长包格式作出任何确认，这一点请你知悉。
 
 如果出问题：
 

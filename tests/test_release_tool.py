@@ -1223,8 +1223,20 @@ def test_doc_hash_copies_match_frozen(doc):
     assert FROZEN_PATCH_SHA in text
     assert STOCK_SHA in text
     assert FROZEN_PACKAGE_SHA in text
+    assert f"0x{FROZEN_BUILD_ID:08X}" in text
 
 
 def test_readme_hash_prefixes_match_frozen():
     text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
     assert FROZEN_PACKAGE_SHA[:8] in text
+
+
+def test_kit_readme_attributes_model_weights():
+    """套件 README 的署名三要素：YCX81、派生自厂方固件数据、未上机验证。"""
+    m = release.load_manifest(ROOT_MANIFEST)
+    text = release._kit_readme(m)
+    assert "YCX81" in text
+    assert "expeed7-models" in text
+    assert "https://github.com/YCX81/expeed7-models" in text
+    assert "派生自厂方固件数据" in text
+    assert "未在相机上验证" in text

@@ -135,14 +135,14 @@ def test_derive_pcnnp_rejects_wrong_length_fields(case):
 def test_derive_pcnnp_rejects_wrong_header_sha(case):
     stock = bytearray(case.stock)
     stock[0x10000 + 0x30] ^= 0xFF  # 头内非魔数非长度字段
-    with pytest.raises(RuntimeError, match="record header"):
+    with pytest.raises(RuntimeError, match="differs from stock"):
         pcnnp.derive_pcnnp(bytes(stock), case.image, case.models_dir)
 
 
 def test_derive_pcnnp_rejects_image_header_drift(case):
     image = bytearray(case.image)
     image[0x10000 + 0x40] ^= 0xFF  # 头内字节漂移（0x40 < 0xF0）
-    with pytest.raises(RuntimeError, match="drift"):
+    with pytest.raises(RuntimeError, match="drifted from stock"):
         pcnnp.derive_pcnnp(case.stock, image, case.models_dir)
 
 
@@ -183,6 +183,17 @@ def test_pcnnp_report_shape(case):
     assert m["body_sha256"] == _sha(case.new["700"])
     assert m["diff_bytes"] == 3
     assert models["740"]["diff_bytes"] == 0x30
+
+
+def test_derive_pcnnp_preimage_is_stock_body(case):
+    """前像取 stock body，不取当前镜像：镜像 body 被别的层改过时前像仍为 stock。"""
+    image = bytearray(case.image)
+    image[0x10000 + 0xF0] ^= 0xFF  # body 首字节被其它层改过（记录头不动）
+    writes = pcnnp.derive_pcnnp(case.stock, image, case.models_dir)
+    by_tag = {w.tag: w for w in writes}
+    w = by_tag["pcnnp:700"]
+    assert w.old == case.stock[0x10000 + 0xF0 : 0x10000 + 0xF0 + 0x40]
+    assert w.old[0] != image[0x10000 + 0xF0]
 
 
 # ---- 子模块钉版与对账漂移 ----
