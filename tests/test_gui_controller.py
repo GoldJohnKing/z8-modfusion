@@ -8,6 +8,7 @@
 import hashlib
 import importlib.util
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -316,3 +317,29 @@ def test_generate_with_real_inputs(tmp_path):
     assert sorted(p.name for p in (out / "FENESTRA").iterdir()) == sorted(
         FENESTRA_FILES
     )
+
+
+def test_write_fenestra_leaves_nothing_behind_when_a_copy_fails(tmp_path, monkeypatch):
+    src = tmp_path / "src"
+    src.mkdir()
+    for name in FENESTRA_FILES:
+        (src / name).write_bytes(name.encode())
+    dest = tmp_path / "out" / "FENESTRA"
+    dest.parent.mkdir()
+    real_copy = shutil.copy2
+    copies = []
+
+    def flaky_copy(source, target, *args, **kwargs):
+        copies.append(source)
+        if len(copies) == 3:
+            raise OSError(28, "磁盘空间不足")
+        return real_copy(source, target, *args, **kwargs)
+
+    monkeypatch.setattr(controller.shutil, "copy2", flaky_copy)
+
+    with pytest.raises(OSError):
+        controller.write_fenestra(dest, src)
+
+    # 升级包和写着 PASS 的报告已经在 out 里，不能再留一个缺文件的 FENESTRA
+    assert not dest.exists()
+    assert list(dest.parent.iterdir()) == []

@@ -37,8 +37,12 @@ LICENSE_SOURCES = {
     "refs/fenestra-z8/LICENSE": "fenestra license",
     "refs/fenestra-z8/LICENSE-Z8.md": "fenestra license z8",
     "refs/fenestra-z8/NOTICE": "fenestra notice",
+    "assets/LICENSE-LGPL-3.0.txt": "lgpl text",
+    "assets/LICENSE-GPL-3.0.txt": "gpl text",
 }
 STAGED_LICENSES = [
+    "GPL-3.0.txt",
+    "LGPL-3.0.txt",
     "LICENSE",
     "fenestra-LICENSE",
     "fenestra-LICENSE-Z8.md",
@@ -158,6 +162,17 @@ def test_build_env_can_compress_the_onefile():
     assert 'name = "zstandard"' in lock
 
 
+def test_bundled_license_texts_are_the_real_ones():
+    """程序用到 Qt 和 PySide6（LGPLv3），随程序带的许可里要有 LGPLv3 和 GPLv3 的正文。"""
+    lgpl = (REPO_ROOT / "assets" / "LICENSE-LGPL-3.0.txt").read_text(encoding="utf-8")
+    gpl = (REPO_ROOT / "assets" / "LICENSE-GPL-3.0.txt").read_text(encoding="utf-8")
+
+    assert lgpl.lstrip().startswith("GNU LESSER GENERAL PUBLIC LICENSE")
+    assert "Version 3, 29 June 2007" in lgpl
+    assert gpl.lstrip().startswith("GNU GENERAL PUBLIC LICENSE")
+    assert "Version 3, 29 June 2007" in gpl
+
+
 def test_build_data_stages_manifest_patch_fenestra_and_licenses(
     tmp_path, script, monkeypatch
 ):
@@ -184,7 +199,7 @@ def test_build_data_stages_github_icon_when_present(tmp_path, script, monkeypatc
     repo, patch, card_bytes = _fake_repo(tmp_path)
     _expected_for(script, card_bytes, monkeypatch)
     icon = repo / "assets" / "github.svg"
-    icon.parent.mkdir(parents=True)
+    icon.parent.mkdir(parents=True, exist_ok=True)
     icon.write_text("<svg/>", encoding="utf-8")
     out = tmp_path / "data"
 

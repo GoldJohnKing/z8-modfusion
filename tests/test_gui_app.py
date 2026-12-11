@@ -7,6 +7,7 @@
 运行。PySide6 不可用时整个文件跳过。
 """
 
+import gc
 import hashlib
 import json
 import os
@@ -14,6 +15,8 @@ import subprocess
 import sys
 import threading
 import time
+import warnings
+import weakref
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -22,8 +25,14 @@ import pytest
 
 pytest.importorskip("PySide6.QtWidgets", reason="需要 PySide6（构建环境依赖）")
 
-from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QColor, QFontDatabase, QPalette
+from PySide6.QtCore import QEvent, QMimeData, QPoint, Qt, QTimer, QUrl
+from PySide6.QtGui import (
+    QColor,
+    QDragEnterEvent,
+    QDropEvent,
+    QFontDatabase,
+    QPalette,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QLabel,
@@ -50,6 +59,7 @@ from z8aio_gui import (
     __main__ as gui_main,
 )
 from z8aio_gui import app as gui_app
+from z8aio_gui import resources as gui_resources
 from z8aio_gui.resources import LICENSE_NAMES, load_resources
 
 
@@ -684,6 +694,9 @@ def test_help_window_has_structured_html(tmp_path, qapp):
     assert "fenestra-z8" in html
     assert REPO_URL in html
     assert "LICENSE 许可全文" in html
+    assert "LGPL-3.0.txt 许可全文" in html, "Qt 和 PySide6 的 LGPLv3 正文要在帮助里"
+    assert "GPL-3.0.txt 许可全文" in html
+    assert "可以替换" in html, "要告诉用户 Qt 可以替换（LGPLv3 的要求）"
     assert "仅限非商业使用" in html
     # 有排版：标题、列表和表格，不是一整块纯文本
     assert "<h1" in html and "<h2" in html
@@ -752,6 +765,8 @@ def test_close_during_generation_asks_for_confirmation(tmp_path, qapp, monkeypat
     box.yes = True
     assert window.close() is True
     release.set()
+    _wait_until(lambda: not window._workers)
+    assert qapp.quitOnLastWindowClosed() is True
 
 
 # ---------- 入口和打包自检 ----------
@@ -976,3 +991,495 @@ def test_done_page_is_as_tall_as_the_placeholder(tmp_path, qapp, monkeypatch):
 
     assert abs(window._card.height() - window._placeholder.height()) <= 2
     window.close()
+
+
+# ---------- 最终评审的发现：关窗口时的后台任务 ----------
+
+
+def _run_in_event_loop(qapp, script, timeout_ms=5000):
+    """在真实的事件循环里跑一段安排好的事，循环在 app.quit() 之后返回。"""
+    state = {}
+    watchdog = QTimer()
+    watchdog.setSingleShot(True)
+
+    def give_up():
+        state["timeout"] = True
+        qapp.quit()
+
+    watchdog.timeout.connect(give_up)
+    watchdog.start(timeout_ms)
+    QTimer.singleShot(0, lambda: script(state))
+    qapp.exec()
+    watchdog.stop()
+    return state
+
+
+def test_confirmed_close_during_generation_quits_once_the_worker_ends(
+    tmp_path, qapp, monkeypatch
+):
+    """确认在生成期间退出：窗口先关，等后台任务结束进程再退，中途不弹完成框。"""
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    release = threading.Event()
+    monkeypatch.setattr(
+        gui_app.controller,
+        "generate",
+        _fake_generate(
+            _pass_result(resources.manifest), steps=False, block=release
+        ),
+    )
+    box = _FakeMessageBox(yes=True)
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+    window = gui_app.App(resources, tmp_path / "out")
+    window.show()
+    _select(window, stock, monkeypatch)
+    assert qapp.quitOnLastWindowClosed() is True
+
+    def script(state):
+        qapp.aboutToQuit.connect(
+            lambda: state.setdefault("workers_at_quit", len(window._workers))
+        )
+
+        def close_it():
+            window.close()  # 弹确认，回答「是」
+            state["closed"] = not window.isVisible()
+            QTimer.singleShot(50, release.set)  # 窗口关了以后后台任务才结束
+
+        window.generate()
+        QTimer.singleShot(30, close_it)
+
+    state = _run_in_event_loop(qapp, script)
+    release.set()
+    _wait_until(lambda: not window._workers)
+
+    assert "timeout" not in state, "关窗后进程没有退出"
+    assert state["closed"] is True
+    assert state["workers_at_quit"] == 0, "后台任务还在跑的时候进程就退出了"
+    assert box.questions and not box.info, "关窗之后不该再弹完成框"
+    assert qapp.quitOnLastWindowClosed() is True, "退出方式要还原"
+
+
+def test_declined_close_during_generation_keeps_generating(tmp_path, qapp, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    release = threading.Event()
+    monkeypatch.setattr(
+        gui_app.controller,
+        "generate",
+        _fake_generate(
+            _pass_result(resources.manifest), steps=False, block=release
+        ),
+    )
+    box = _FakeMessageBox(yes=False)
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+    window = gui_app.App(resources, tmp_path / "out")
+    window.show()
+    _select(window, stock, monkeypatch)
+
+    def script(state):
+        def close_it():
+            window.close()  # 回答「否」
+            state["still_open"] = window.isVisible()
+            release.set()
+            QTimer.singleShot(50, qapp.quit)
+
+        window.generate()
+        QTimer.singleShot(30, close_it)
+
+    state = _run_in_event_loop(qapp, script)
+    _wait_until(lambda: bool(window.result_text()))
+
+    assert "timeout" not in state
+    assert state["still_open"] is True
+    assert box.info, "没有关窗，生成完成照常提示"
+
+
+def test_close_during_input_check_waits_for_the_worker(tmp_path, qapp, monkeypatch):
+    """校验期间关窗口不弹确认，但要等后台任务结束再退出，不然 Qt 会中止进程。"""
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    release = threading.Event()
+    real_check = controller.check_input
+
+    def slow_check(path, manifest):
+        release.wait(timeout=5)
+        return real_check(path, manifest)
+
+    monkeypatch.setattr(gui_app.controller, "check_input", slow_check)
+    box = _FakeMessageBox()
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+    window = gui_app.App(resources, tmp_path / "out")
+    window.show()
+
+    class _Dialog:
+        @staticmethod
+        def getOpenFileName(*_args, **_kwargs):
+            return str(stock), ""
+
+    monkeypatch.setattr(gui_app, "QFileDialog", _Dialog)
+
+    def script(state):
+        qapp.aboutToQuit.connect(
+            lambda: state.setdefault("workers_at_quit", len(window._workers))
+        )
+
+        def close_it():
+            window.close()
+            state["closed"] = not window.isVisible()
+            QTimer.singleShot(50, release.set)
+
+        window.select_firmware()  # 开始校验，后台任务阻塞在 release 上
+        QTimer.singleShot(30, close_it)
+
+    state = _run_in_event_loop(qapp, script)
+    release.set()
+    _wait_until(lambda: not window._workers)
+
+    assert "timeout" not in state, "关窗后进程没有退出"
+    assert state["closed"] is True
+    assert state["workers_at_quit"] == 0, "后台任务还在跑的时候进程就退出了"
+    assert not box.questions and not box.errors
+    assert qapp.quitOnLastWindowClosed() is True
+
+
+# ---------- 最终评审的发现：后台任务运行期间的控件 ----------
+
+
+def test_controls_are_locked_while_a_background_task_runs(tmp_path, qapp, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    box = _FakeMessageBox()
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+    check_release = threading.Event()
+    real_check = controller.check_input
+
+    def slow_check(path, manifest):
+        check_release.wait(timeout=5)
+        return real_check(path, manifest)
+
+    generation_release = threading.Event()
+    monkeypatch.setattr(gui_app.controller, "check_input", slow_check)
+    monkeypatch.setattr(
+        gui_app.controller,
+        "generate",
+        _fake_generate(
+            _pass_result(resources.manifest), steps=False, block=generation_release
+        ),
+    )
+    window = gui_app.App(resources, tmp_path / "out")
+    window.show()
+
+    class _Dialog:
+        @staticmethod
+        def getOpenFileName(*_args, **_kwargs):
+            return str(stock), ""
+
+    monkeypatch.setattr(gui_app, "QFileDialog", _Dialog)
+    window.select_firmware()
+    _wait_until(lambda: window.is_checking)
+    assert not _button(window, "选择原厂固件…").isEnabled()
+    check_release.set()
+    _wait_until(lambda: not window.is_checking)
+    assert _button(window, "选择原厂固件…").isEnabled()
+
+    window.generate()
+    _wait_until(lambda: window.is_generating)
+    assert not _button(window, "选择原厂固件…").isEnabled()
+    assert not _button(window, "重新选择固件 ›").isEnabled()
+    window.reselect()  # 生成期间等于没点
+    assert window.current_step == 2 and window.is_generating
+
+    generation_release.set()
+    _wait_until(lambda: bool(window.result_text()))
+    assert _button(window, "重新选择固件 ›").isEnabled()
+    assert _button(window, "选择原厂固件…").isEnabled()
+    window.close()
+
+
+# ---------- 最终评审的发现：数据目录、状态行、选中的文件 ----------
+
+
+def test_compiled_program_ignores_the_data_env_var(tmp_path, monkeypatch):
+    """编译进 exe 的程序只认内嵌的数据目录，环境变量不能把它指到别的清单和补丁。"""
+    monkeypatch.setattr(gui_resources, "__compiled__", object(), raising=False)
+    monkeypatch.setenv(gui_resources.DATA_ENV, str(tmp_path / "elsewhere"))
+
+    assert gui_resources.data_root() != tmp_path / "elsewhere"
+
+
+def test_source_run_still_honours_the_data_env_var(tmp_path, monkeypatch):
+    monkeypatch.setenv(gui_resources.DATA_ENV, str(tmp_path / "elsewhere"))
+
+    assert gui_resources.data_root() == tmp_path / "elsewhere"
+
+
+def test_status_colors_follow_a_theme_change(tmp_path, qapp, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    _select(window, stock, monkeypatch)
+    assert window.status_message_color() == theme.LIGHT.ok
+
+    window.on_color_scheme_changed(Qt.ColorScheme.Dark)
+
+    assert window.status_message_color() == theme.DARK.ok
+    wrong = tmp_path / "wrong.bin"
+    wrong.write_bytes(b"not the stock package")
+    _select(window, wrong, monkeypatch)
+    assert window.status_message_color() == theme.DARK.bad
+
+
+def test_failed_check_clears_the_previous_selection(tmp_path, qapp, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    box = _FakeMessageBox()
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+    generate_calls = []
+    monkeypatch.setattr(
+        gui_app.controller, "generate", lambda *a, **k: generate_calls.append(1)
+    )
+    window = gui_app.App(resources, tmp_path / "out")
+    _select(window, stock, monkeypatch)
+    generate_button = _button(window, "生成并校验")
+    assert generate_button.isEnabled()
+
+    check_release = threading.Event()
+
+    def failing_check(path, manifest):
+        check_release.wait(timeout=5)
+        raise OSError("文件被另一个程序占用")
+
+    monkeypatch.setattr(gui_app.controller, "check_input", failing_check)
+    locked = tmp_path / "locked.bin"
+    locked.write_bytes(b"opened by another program")
+    window.handle_drop([QUrl.fromLocalFile(str(locked))])
+    _wait_until(lambda: window.is_checking)
+    assert not generate_button.isEnabled(), "校验新文件期间不能还能拿旧文件去生成"
+    check_release.set()
+    _wait_until(lambda: bool(box.errors))
+
+    assert window.status_text() == ""
+    assert not generate_button.isEnabled()
+    window.generate()
+    assert not generate_calls, "校验失败后，生成不能用上一次选中的文件"
+
+
+# ---------- 最终评审的发现：拖放、删除保护、线程对象 ----------
+
+
+def _drop(window, qapp, urls):
+    """构造真实的 Qt 拖放事件发给窗口，返回（进入时是否接受，放下时是否接受）。"""
+    mime = QMimeData()
+    mime.setUrls(urls)
+    point = QPoint(10, 10)
+    buttons = (Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+    # PySide6 6.12 把这组参数解析成带 QFlags 的旧重载并告警；告警出在绑定层，与被测行为无关。
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        enter = QDragEnterEvent(point, Qt.DropAction.CopyAction, mime, *buttons)
+        QApplication.sendEvent(window, enter)
+        drop = QDropEvent(point, Qt.DropAction.CopyAction, mime, *buttons)
+    QApplication.sendEvent(window, drop)
+    return enter.isAccepted(), drop.isAccepted()
+
+
+def test_real_drop_events_reach_the_window(tmp_path, qapp):
+    data, stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window.show()
+
+    accepted, dropped = _drop(window, qapp, [QUrl.fromLocalFile(str(stock))])
+    _wait_until(lambda: stock.name in window.status_text() and not window.is_checking)
+
+    assert accepted and dropped
+    assert "SHA-256 与期望值一致" in window.status_text()
+    window.close()
+
+
+def test_dropping_several_files_says_so(tmp_path, qapp):
+    data, stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window.show()
+    others = [tmp_path / f"other{i}.bin" for i in range(2)]
+
+    _drop(
+        window,
+        qapp,
+        [QUrl.fromLocalFile(str(p)) for p in (stock, *others)],
+    )
+    _wait_until(lambda: stock.name in window.status_text() and not window.is_checking)
+
+    assert "SHA-256 与期望值一致" in window.status_text()
+    assert "另外 2 个" in window.status_text()
+    window.close()
+
+
+def test_drop_on_the_result_page_is_ignored(tmp_path, qapp, monkeypatch):
+    window, _resources = _done_window(tmp_path, qapp, monkeypatch)
+    window.generate()
+    _wait_until(lambda: bool(window.result_text()))
+    result = window.result_text()
+    other = tmp_path / "other.bin"
+    other.write_bytes(b"other")
+
+    accepted, dropped = _drop(window, qapp, [QUrl.fromLocalFile(str(other))])
+
+    assert not accepted and not dropped
+    assert window.current_step == 2
+    assert window.result_text() == result
+    window.close()
+
+
+def test_drop_is_ignored_while_a_task_runs(tmp_path, qapp, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    box = _FakeMessageBox()
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+    release = threading.Event()
+    monkeypatch.setattr(
+        gui_app.controller,
+        "generate",
+        _fake_generate(
+            _pass_result(resources.manifest), steps=False, block=release
+        ),
+    )
+    window = gui_app.App(resources, tmp_path / "out")
+    window.show()
+    _select(window, stock, monkeypatch)
+    window.generate()
+    _wait_until(lambda: window.is_generating)
+    other = tmp_path / "other.bin"
+    other.write_bytes(b"other")
+
+    accepted, dropped = _drop(window, qapp, [QUrl.fromLocalFile(str(other))])
+
+    assert not accepted and not dropped
+    release.set()
+    _wait_until(lambda: bool(window.result_text()))
+    window.close()
+
+
+def test_non_local_drop_events_are_ignored(tmp_path, qapp):
+    data, _stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window.show()
+
+    accepted, dropped = _drop(window, qapp, [QUrl("https://example.com/a.bin")])
+
+    assert not accepted and not dropped
+    assert window.status_text() == ""
+    window.close()
+
+
+def test_refuses_to_delete_out_when_the_stock_file_is_inside_it(tmp_path, qapp, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    out = tmp_path / "out"
+    out.mkdir()
+    inside = out / "Z_8_0311.bin"
+    inside.write_bytes(stock.read_bytes())
+    box = _FakeMessageBox(yes=True)
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+    called = []
+    monkeypatch.setattr(
+        gui_app.controller, "generate", lambda *a, **k: called.append(1)
+    )
+    window = gui_app.App(resources, out)
+    _select(window, inside, monkeypatch)
+
+    window.generate()
+
+    assert box.errors and not box.questions and not called
+    assert inside.is_file(), "用户的原厂固件不能跟着 out 一起被删"
+
+
+def test_window_stays_where_the_user_moved_it(tmp_path, qapp, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window.show()
+    qapp.processEvents()
+    window.move(40, 60)
+    qapp.processEvents()
+
+    _select(window, stock, monkeypatch)
+    qapp.processEvents()
+
+    assert (window.pos().x(), window.pos().y()) == (40, 60)
+    window.close()
+
+
+def test_finished_workers_are_released(tmp_path, qapp, monkeypatch):
+    refs = []
+    original = gui_app._Worker
+
+    class Tracked(original):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            refs.append(weakref.ref(self))
+
+    monkeypatch.setattr(gui_app, "_Worker", Tracked)
+    data, stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    _select(window, stock, monkeypatch)
+    _wait_until(lambda: not window.is_checking and not window._workers)
+    for _ in range(3):
+        qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        qapp.processEvents()
+        gc.collect()
+
+    assert refs, "没有跟踪到后台线程对象"
+    assert all(ref() is None for ref in refs), "用完的后台线程对象没有释放"
+
+
+# ---------- 最终评审的发现：打包自检 ----------
+
+
+def test_verify_bundle_reads_the_packers_input_json(tmp_path, qapp, monkeypatch):
+    """封包代码到用的时候才读 input.json，光导入模块说明不了文件在。"""
+    data, _stock = _fake_data(tmp_path)
+    monkeypatch.setenv("Z8AIO_GUI_DATA", str(data))
+
+    class _Envelope:
+        RESOURCES = tmp_path / "no-such-dir"
+
+    monkeypatch.setattr(
+        gui_main.release, "_z8cardwav", lambda: (_Envelope, None, None)
+    )
+    report = tmp_path / "report.txt"
+
+    code = gui_main.main(["--verify-bundle", str(report)])
+
+    assert code == 1
+    assert "z8cardwav: FAIL" in report.read_text(encoding="utf-8")
+
+
+def test_verify_bundle_can_run_a_generation(tmp_path, qapp, monkeypatch):
+    """给自检一个原厂包，它就把生成流程真跑一遍，编译后的 exe 靠这一步做端到端验证。"""
+    data, stock = _fake_data(tmp_path)
+    monkeypatch.setenv("Z8AIO_GUI_DATA", str(data))
+    manifest = load_resources(data).manifest
+    seen = {}
+
+    def fake_generate(stock, resources, out_dir, on_step=None):
+        seen["out_dir"] = out_dir
+        return controller.GenerationResult(
+            exit_code=0,
+            steps=(),
+            result="PASS",
+            output_name=manifest.output.filename,
+            output_size=manifest.output.size,
+            output_sha256=manifest.output.sha256,
+            expected_sha256=manifest.output.sha256,
+            message="ok",
+        )
+
+    monkeypatch.setattr(gui_main.controller, "generate", fake_generate)
+    report = tmp_path / "report.txt"
+
+    code = gui_main.main(
+        ["--verify-bundle", str(report), "--stock", str(stock)]
+    )
+    text = report.read_text(encoding="utf-8")
+
+    assert code == 0
+    assert "生成: PASS" in text
+    assert not Path(seen["out_dir"]).exists(), "自检用的输出目录用完要删掉"

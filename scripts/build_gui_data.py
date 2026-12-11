@@ -41,6 +41,9 @@ LICENSE_SOURCES = {
     "refs/fenestra-z8/LICENSE": "fenestra-LICENSE",
     "refs/fenestra-z8/LICENSE-Z8.md": "fenestra-LICENSE-Z8.md",
     "refs/fenestra-z8/NOTICE": "fenestra-NOTICE",
+    # 程序用到 Qt 和 PySide6（LGPLv3），随程序带 LGPLv3 和它引用的 GPLv3 正文。
+    "assets/LICENSE-LGPL-3.0.txt": "LGPL-3.0.txt",
+    "assets/LICENSE-GPL-3.0.txt": "GPL-3.0.txt",
 }
 
 

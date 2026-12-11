@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
+import shutil
 import sys
+import tempfile
 import traceback
 from pathlib import Path
 
@@ -34,7 +37,7 @@ try:
     from z8aio import release
 
     # 用绝对导入：Nuitka 把本文件当顶层脚本编译，没有父包，相对导入会失败。
-    from z8aio_gui import app, theme
+    from z8aio_gui import app, controller, theme
     from z8aio_gui.resources import ResourceError, exe_dir, load_resources
 except BaseException as exc:
     _startup_failed(exc)
@@ -49,8 +52,8 @@ def _make_application() -> QApplication:
     return application
 
 
-def _verify_bundle(report_path: Path) -> int:
-    """不开窗口，检查打包后的三项内容并写报告。"""
+def _verify_bundle(report_path: Path, stock: Path | None = None) -> int:
+    """不开窗口，检查打包后的内容并写报告。给了原厂包就把生成流程真跑一遍。"""
     if not report_path.parent.is_dir():
         print(f"ERROR: 报告目录不存在：{report_path.parent}", file=sys.stderr)
         return 2
@@ -79,11 +82,32 @@ def _verify_bundle(report_path: Path) -> int:
             failed = True
 
     try:
-        release._z8cardwav()
+        envelope, _stack, _require = release._z8cardwav()
+        # 封包代码到用的时候才读 input.json，光导入说明不了文件在，所以在这里读一次。
+        profile = json.loads((envelope.RESOURCES / "input.json").read_text(encoding="utf-8"))
+        if "bytes" not in profile or "sha256" not in profile:
+            raise RuntimeError("input.json 里没有 bytes 和 sha256")
         lines.append("z8cardwav: PASS")
     except Exception as exc:  # noqa: BLE001
         lines.append(f"z8cardwav: FAIL ({exc})")
         failed = True
+
+    if stock is not None and resources is not None:
+        scratch = Path(tempfile.mkdtemp(prefix="z8modfusion-verify-"))
+        try:
+            result = controller.generate(stock, resources, scratch)
+            if result.result == "PASS" and (
+                result.output_sha256 == resources.manifest.output.sha256
+            ):
+                lines.append(f"生成: PASS ({result.output_sha256})")
+            else:
+                lines.append(f"生成: FAIL ({result.message})")
+                failed = True
+        except Exception as exc:  # noqa: BLE001
+            lines.append(f"生成: FAIL ({exc})")
+            failed = True
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
 
     lines.append(f"argv0: {sys.argv[0]}")
     lines.append(f"out: {exe_dir() / 'out'}")
@@ -99,10 +123,13 @@ def main(argv: list[str] | None = None) -> int:
     """启动界面；带 --verify-bundle 时改为打包自检。资源缺失时返回 2。"""
     args = list(sys.argv[1:] if argv is None else argv)
     if args and args[0] == VERIFY_FLAG:
-        if len(args) != 2:
-            print(f"用法：{VERIFY_FLAG} <报告路径>", file=sys.stderr)
+        stock = None
+        if len(args) == 4 and args[2] == "--stock":
+            stock = Path(args[3])
+        elif len(args) != 2:
+            print(f"用法：{VERIFY_FLAG} <报告路径> [--stock <原厂包路径>]", file=sys.stderr)
             return 2
-        return _verify_bundle(Path(args[1]))
+        return _verify_bundle(Path(args[1]), stock)
     try:
         resources = load_resources()
     except ResourceError as exc:

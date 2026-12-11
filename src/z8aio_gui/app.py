@@ -59,7 +59,12 @@ COMPLETION_TEXT = (
     "然后在相机上执行固件升级。"
 )
 CLOSE_CONFIRM_TEXT = "正在生成，确定退出？\n退出后未完成的产物会在下次生成时删除。"
-QT_NOTICE = "本程序用 Qt for Python（PySide6）构建，Qt 和 PySide6 采用 LGPLv3。"
+QT_NOTICE = (
+    "本程序用 Qt for Python（PySide6）构建，Qt 和 PySide6 采用 LGPLv3。"
+    "Qt 的库文件在程序里是独立的 DLL，可以替换成自己编译的版本；"
+    "获取 Qt 源码：https://download.qt.io，获取 PySide6 源码："
+    "https://code.qt.io/cgit/pyside/pyside-setup.git。"
+)
 WINDOW_WIDTH = 648
 ICON_PX = 20
 STEP_TOTAL = len(controller.STEP_LABELS)
@@ -101,7 +106,7 @@ p.note {{ background: {palette.panel}; border: 1px solid {palette.border};
 a {{ color: {palette.link}; }}
 pre {{ font-family: "Cascadia Mono", "Consolas"; font-size: 10pt;
        background: {palette.panel}; border: 1px solid {palette.border};
-       padding: 8pt 10pt; margin: 2pt 0 10pt 0; }}
+       padding: 8pt 10pt; margin: 2pt 0 10pt 0; white-space: pre-wrap; }}
 """
     return f"""<!DOCTYPE html>
 <html><head><meta charset="utf-8"><style>{css}</style></head><body>
@@ -204,8 +209,10 @@ class App(QWidget):
         self._result_sha256: str | None = None
         self._generating = False
         self._checking = False
+        self._closing = False
+        self._dropped_extra = 0
         self._step_count = 0
-        self._status_color: str | None = None
+        self._status_kind: str | None = None
         self._card_kind: str | None = None
         self._workers: list[_Worker] = []
         self._help_window: HelpWindow | None = None
@@ -220,6 +227,7 @@ class App(QWidget):
             self.on_color_scheme_changed
         )
         self._relayout()
+        self._center()
 
     # ---------- 只读信息 ----------
 
@@ -254,7 +262,12 @@ class App(QWidget):
         return name or message
 
     def status_message_color(self) -> str | None:
-        return self._status_color
+        """按当前配色取状态提示的颜色；记的是状态类别，切主题后颜色跟着变。"""
+        return {
+            "ok": self.palette.ok,
+            "bad": self.palette.bad,
+            "hint": self.palette.hint,
+        }.get(self._status_kind or "")
 
     def step_text(self) -> str:
         return self._step_label.text()
@@ -324,6 +337,7 @@ class App(QWidget):
         zone = DropZone()
         select_button = QPushButton(SELECT_LABEL)
         select_button.clicked.connect(self.select_firmware)
+        self._select_button = select_button
         zone.layout.addWidget(select_button, 0, Qt.AlignmentFlag.AlignCenter)
         zone.layout.addSpacing(8)
         zone.layout.addWidget(self._label(DROP_HINT, "small", "hint"), 0, Qt.AlignmentFlag.AlignCenter)
@@ -376,6 +390,7 @@ class App(QWidget):
         bottom_layout.addStretch(1)
         reselect_button = LinkButton(RESELECT_LABEL)
         reselect_button.clicked.connect(self.reselect)
+        self._reselect_button = reselect_button
         bottom_layout.addWidget(reselect_button)
         two.addWidget(bottom)
         self._page_two = page_two
@@ -513,7 +528,10 @@ class App(QWidget):
     # ---------- 布局 ----------
 
     def _relayout(self) -> None:
+        """内容变了就按内容调整窗口大小。不挪位置：用户把窗口拖到哪就留在哪。"""
         self.adjustSize()
+
+    def _center(self) -> None:
         screen = self.screen()
         if screen is not None:
             center = screen.availableGeometry().center()
@@ -528,45 +546,60 @@ class App(QWidget):
         if path:
             self._start_check(Path(path))
 
-    def handle_drop(self, urls) -> None:
-        """拖进来多个文件时取第一个本地文件；不是本地文件的（比如链接）忽略。"""
-        for url in urls:
-            if url.isLocalFile():
-                self._start_check(Path(url.toLocalFile()))
-                return
+    def handle_drop(self, urls) -> bool:
+        """拖进来时取第一个本地文件去校验，返回「有没有接下这次拖放」。
+
+        多个本地文件时只用第一个，并在状态行里说明还有几个没有用。
+        不是本地文件的（比如链接）忽略。只有第一步、空闲时才接。
+        """
+        local = [url for url in urls if url.isLocalFile()]
+        if not local or not self._accepts_drop():
+            return False
+        self._dropped_extra = len(local) - 1
+        self._start_check(Path(local[0].toLocalFile()))
+        return True
 
     def dragEnterEvent(self, event) -> None:
-        if self._generating or self._checking or not self._first_local_path(event.mimeData()):
+        if (
+            self._accepts_drop()
+            and event.mimeData().hasUrls()
+            and any(url.isLocalFile() for url in event.mimeData().urls())
+        ):
+            event.acceptProposedAction()
+        else:
             event.ignore()
-            return
-        event.acceptProposedAction()
 
     def dropEvent(self, event) -> None:
-        path = self._first_local_path(event.mimeData())
-        if path is None:
+        if self.handle_drop(event.mimeData().urls()):
+            event.acceptProposedAction()
+        else:
             event.ignore()
-            return
-        event.acceptProposedAction()
-        self._start_check(path)
 
-    @staticmethod
-    def _first_local_path(mime_data) -> Path | None:
-        if not mime_data.hasUrls():
-            return None
-        for url in mime_data.urls():
-            if url.isLocalFile():
-                return Path(url.toLocalFile())
-        return None
+    def _accepts_drop(self) -> bool:
+        return not (self._generating or self._checking) and self.current_step == 1
+
+    def _update_busy_controls(self) -> None:
+        """后台任务运行期间，选文件和重新选择都不响应。"""
+        idle = not (self._generating or self._checking)
+        self._select_button.setEnabled(idle)
+        self._reselect_button.setEnabled(idle)
 
     def _start_check(self, path: Path) -> None:
         if self._generating or self._checking:
             return
         self._checking = True
+        self._update_busy_controls()
+        # 上一次选中的文件作废：新文件校验不过时，不能还能拿旧文件去生成。
+        self._selected_path = None
+        self._generate_button.setEnabled(False)
         self._set_status(CHECKING_TEXT, "", "hint")
         manifest = self._resources.manifest
 
         def done(payload) -> None:
             self._checking = False
+            self._update_busy_controls()
+            if self._closing:
+                return
             if isinstance(payload, _Failed):
                 QMessageBox.critical(self, "无法校验", f"读取文件时出错：{payload.exc}")
                 self._set_status("", "", None)
@@ -578,11 +611,7 @@ class App(QWidget):
     def _set_status(self, name: str, message: str, kind: str | None) -> None:
         self._status_name.setText(name)
         self._status_message.setText(message)
-        self._status_color = {
-            "ok": self.palette.ok,
-            "bad": self.palette.bad,
-            "hint": self.palette.hint,
-        }.get(kind)
+        self._status_kind = kind
         self._recolor_status()
         if name or message:
             self._status_row.show()
@@ -591,7 +620,7 @@ class App(QWidget):
         self._relayout()
 
     def _recolor_status(self) -> None:
-        color = self._status_color
+        color = self.status_message_color()
         self._status_dot.set_color(color)
         self._status_message.setStyleSheet(
             f"color: {color or self.palette.text}; background: transparent;"
@@ -605,7 +634,11 @@ class App(QWidget):
 
     def _show_input(self, status) -> None:
         kind = "ok" if status.matches else "bad"
-        self._set_status(status.name, status.message, kind)
+        message = status.message
+        if self._dropped_extra:
+            message += f"（另外 {self._dropped_extra} 个文件没有用）"
+        self._dropped_extra = 0
+        self._set_status(status.name, message, kind)
         self._selected_path = status.path if status.matches else None
         self._generate_button.setEnabled(status.matches)
 
@@ -613,6 +646,14 @@ class App(QWidget):
 
     def generate(self) -> None:
         if self._generating or self._checking or self._selected_path is None:
+            return
+        if self._is_inside_out(self._selected_path):
+            QMessageBox.critical(
+                self,
+                "无法生成",
+                f"原厂固件在 out 文件夹里：\n{self._selected_path}\n"
+                "开始生成会删除整个 out 文件夹。请先把原厂固件移到别的位置。",
+            )
             return
         state = controller.inspect_out(self._out_dir)
         if state.exists and not state.is_dir:
@@ -637,37 +678,59 @@ class App(QWidget):
         self._generating = True
         self._enter_step_two()
         stock, resources, out_dir = self._selected_path, self._resources, self._out_dir
-        worker = _Worker(
+        self._start_worker(
             lambda on_step: controller.generate(
                 stock=stock, resources=resources, out_dir=out_dir, on_step=on_step
             ),
             True,
+            self._on_generated,
         )
-        worker.delivered.connect(self._on_generated)
-        worker.progressed.connect(self._show_step)
-        self._workers.append(worker)
-        worker.start()
+
+    def _is_inside_out(self, path: Path) -> bool:
+        try:
+            return path.resolve().is_relative_to(self._out_dir.resolve())
+        except OSError:
+            return False
 
     def _start_worker(self, function, with_progress: bool, on_done) -> None:
         worker = _Worker(function, with_progress)
-
-        def deliver(payload) -> None:
-            self._retire(worker)
-            on_done(payload)
-
-        worker.delivered.connect(deliver)
+        worker.on_done = on_done
+        worker.delivered.connect(self._on_worker_delivered)
+        if with_progress:
+            worker.progressed.connect(self._show_step)
         self._workers.append(worker)
         worker.start()
+
+    def _on_worker_delivered(self, payload) -> None:
+        """后台任务送回结果。用 sender() 找到是哪个线程，不让闭包抓住它，用完就能回收。"""
+        sender = self.sender()
+        for worker in list(self._workers):
+            if worker == sender:
+                self._retire(worker)
+                worker.on_done(payload)
+                return
 
     def _retire(self, worker: _Worker) -> None:
         worker.wait(5000)
         if worker in self._workers:
             self._workers.remove(worker)
+        worker.deleteLater()
+        if self._closing and not self._workers:
+            self._quit_now()
+
+    def _quit_now(self) -> None:
+        """后台任务都结束了，进程可以退出。把退出方式还原，免得影响别处。"""
+        app = QApplication.instance()
+        app.setQuitOnLastWindowClosed(True)
+        app.quit()
 
     def _on_generated(self, payload) -> None:
         self._generating = False
+        self._update_busy_controls()
         for worker in list(self._workers):
             self._retire(worker)
+        if self._closing:
+            return  # 窗口已经关了：不更新界面，也不弹完成框或错误框
         if isinstance(payload, _Failed):
             message = f"生成过程中出错：{payload.exc}"
             self._show_failure(message)
@@ -696,6 +759,7 @@ class App(QWidget):
     def _enter_step_two(self) -> None:
         self._step_count = 0
         self._result_sha256 = None
+        self._update_busy_controls()
         self._progress.set_fraction(0.0)
         self._step_label.setText(PREPARING_TEXT)
         self._placeholder.setFixedHeight(self._measure_card_height())
@@ -753,6 +817,8 @@ class App(QWidget):
     # ---------- 结果页的按钮 ----------
 
     def reselect(self) -> None:
+        if self._generating or self._checking:
+            return
         self._selected_path = None
         self._result_sha256 = None
         self._generate_button.setEnabled(False)
@@ -792,23 +858,22 @@ class App(QWidget):
     # ---------- 关闭 ----------
 
     def closeEvent(self, event) -> None:
-        if self._generating:
-            answer = QMessageBox.question(
-                self,
-                "正在生成",
-                CLOSE_CONFIRM_TEXT,
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No,
-            )
-            if answer != QMessageBox.StandardButton.Yes:
-                event.ignore()
-                return
-            self._quit_after_workers()
+        if self._workers:
+            if self._generating:
+                answer = QMessageBox.question(
+                    self,
+                    "正在生成",
+                    CLOSE_CONFIRM_TEXT,
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                if answer != QMessageBox.StandardButton.Yes:
+                    event.ignore()
+                    return
+            # 窗口马上关。后台任务还在跑，Qt 不允许在线程运行时销毁它，
+            # 所以先关掉「最后一个窗口关了就退出」，等任务结束后再退出进程。
+            # 弹确认框的那段时间里任务可能已经结束，所以要再看一次。
+            self._closing = True
+            if self._workers:
+                QApplication.instance().setQuitOnLastWindowClosed(False)
         event.accept()
-
-    def _quit_after_workers(self) -> None:
-        """用户确认在生成期间退出：等后台任务结束后再退出，免得线程还在跑。"""
-        app = QApplication.instance()
-        app.setQuitOnLastWindowClosed(False)
-        for worker in list(self._workers):
-            worker.finished.connect(app.quit)

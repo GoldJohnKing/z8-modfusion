@@ -21,6 +21,8 @@ LICENSE_NAMES = (
     "fenestra-LICENSE",
     "fenestra-LICENSE-Z8.md",
     "fenestra-NOTICE",
+    "GPL-3.0.txt",
+    "LGPL-3.0.txt",
 )
 
 
@@ -38,13 +40,19 @@ class Resources:
 
 
 def data_root() -> Path:
-    """数据根目录：环境变量 > 冻结布局 > 开发布局。"""
-    env = os.environ.get(DATA_ENV)
-    if env:
-        return Path(env)
+    """数据根目录：环境变量 > 冻结布局 > 开发布局。
+
+    环境变量入口只在源码运行时有效。编译进 exe 的程序只认内嵌的数据目录，
+    否则外部改一个环境变量就能换掉清单和补丁，绕过程序自带的冻结哈希。
+    """
+    compiled = "__compiled__" in globals()
+    if not compiled:
+        env = os.environ.get(DATA_ENV)
+        if env:
+            return Path(env)
     here = Path(__file__).resolve()
     frozen = here.parent.parent / DATA_DIR_NAME
-    if frozen.is_dir():
+    if compiled or frozen.is_dir():
         return frozen
     return here.parents[2] / "build" / "gui-data"
 

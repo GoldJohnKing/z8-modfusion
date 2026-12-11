@@ -1,4 +1,4 @@
-"""图形界面的流程逻辑（不依赖 tkinter）。"""
+"""图形界面的流程逻辑，不依赖任何界面库。"""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import sys
+import tempfile
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -126,7 +127,7 @@ def first_dropped_path(paths: Sequence[str]) -> Path | None:
 
 
 def write_fenestra(dest: Path, src: Path) -> list[Path]:
-    """把六个卡文件复制到 dest；缺任何一个都先报错，不留半成品。"""
+    """把六个卡文件复制到 dest；缺任何一个都先报错，复制中途失败也不留半成品。"""
     dest = Path(dest)
     src = Path(src)
     sources = [src / name for name in FENESTRA_FILES]
@@ -135,13 +136,18 @@ def write_fenestra(dest: Path, src: Path) -> list[Path]:
         raise FileNotFoundError(
             "卡文件不存在：" + "、".join(str(path) for path in missing)
         )
-    dest.mkdir(parents=True, exist_ok=True)
-    written = []
-    for source in sources:
-        target = dest / source.name
-        shutil.copy2(source, target)
-        written.append(target)
-    return written
+    # 先复制到同级的临时目录，六个都复制完才改名成 FENESTRA。
+    # 这一步在升级包和报告之后，中途失败不能在 out 里留一个缺文件的文件夹。
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f".{dest.name}.", dir=dest.parent))
+    try:
+        for source in sources:
+            shutil.copy2(source, staging / source.name)
+        staging.rename(dest)
+    except BaseException:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+    return [dest / source.name for source in sources]
 
 @dataclass(frozen=True)
 class GenerationResult:
