@@ -12,6 +12,7 @@
 import hashlib
 import json
 import sys
+import threading
 import time
 import types
 
@@ -31,6 +32,7 @@ from z8aio_gui import (
     FENESTRA_FILES,
     REPO_URL,
     app,
+    controller,
     theme,
 )
 from z8aio_gui import __main__ as gui_main
@@ -317,3 +319,248 @@ def test_main_reports_missing_resources(tmp_path, root, monkeypatch):
 
     assert gui_main.main([]) == 2
     assert shown and "nope" in shown[0]
+
+# ---------- 第二步与生成流程 ----------
+
+
+class _FakeMessagebox:
+    """记录弹窗调用；askyesno 的返回值可以改。"""
+
+    def __init__(self, yes=True):
+        self.info = []
+        self.errors = []
+        self.warnings = []
+        self.questions = []
+        self.yes = yes
+
+    def showinfo(self, title, message):
+        self.info.append(message)
+
+    def showerror(self, title, message):
+        self.errors.append(message)
+
+    def showwarning(self, title, message):
+        self.warnings.append(message)
+
+    def askyesno(self, title, message):
+        self.questions.append(message)
+        return self.yes
+
+
+def _pass_result(manifest):
+    return controller.GenerationResult(
+        exit_code=0,
+        steps=tuple(controller.STEP_LABELS.values()),
+        result="PASS",
+        output_name=manifest.output.filename,
+        output_size=manifest.output.size,
+        output_sha256=manifest.output.sha256,
+        expected_sha256=manifest.output.sha256,
+        message="生成完成，全部校验通过",
+    )
+
+
+def _fake_generate(result, *, steps=True, on_call=None, block=None):
+    def generate(stock, resources, out_dir, on_step=None):
+        if on_call is not None:
+            on_call(out_dir)
+        if block is not None:
+            block.wait(timeout=5)
+        if steps and on_step is not None:
+            for label in controller.STEP_LABELS.values():
+                on_step(label)
+        return result
+
+    return generate
+
+
+def _select(root, instance, path, monkeypatch):
+    monkeypatch.setattr(app.filedialog, "askopenfilename", lambda **_kwargs: str(path))
+    instance._on_select()
+    _pump_until(root, lambda: path.name in _status_line(instance))
+
+
+def test_generate_shows_steps_result_and_completion(tmp_path, root, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    box = _FakeMessagebox()
+    monkeypatch.setattr(app, "messagebox", box)
+    monkeypatch.setattr(
+        app.controller, "generate", _fake_generate(_pass_result(resources.manifest))
+    )
+    instance = app.App(root, resources, tmp_path / "out")
+    _select(root, instance, stock, monkeypatch)
+
+    instance._on_generate()
+    _pump_until(root, lambda: bool(box.info))
+
+    assert str(instance._step_label.cget("text")) == "读回校验"
+    result_text = str(instance._result_label.cget("text"))
+    assert "Z_8_AIO_0406p1.bin" in result_text
+    assert resources.manifest.output.sha256 in result_text
+    assert "实际" in result_text
+    assert "期望" in result_text
+    assert any("存储卡" in message for message in box.info)
+
+
+def test_generate_deletes_out_after_confirm(tmp_path, root, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "old.bin").write_bytes(b"old")
+    box = _FakeMessagebox(yes=True)
+    monkeypatch.setattr(app, "messagebox", box)
+    seen = {}
+    monkeypatch.setattr(
+        app.controller,
+        "generate",
+        _fake_generate(
+            _pass_result(resources.manifest),
+            on_call=lambda out_dir: seen.setdefault("exists", out_dir.exists()),
+        ),
+    )
+    instance = app.App(root, resources, out)
+    _select(root, instance, stock, monkeypatch)
+
+    instance._on_generate()
+    _pump_until(root, lambda: bool(box.info))
+
+    assert box.questions and str(out) in box.questions[0]
+    assert "1" in box.questions[0]
+    assert seen["exists"] is False
+
+
+def test_generate_keeps_out_when_declined(tmp_path, root, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "old.bin").write_bytes(b"old")
+    box = _FakeMessagebox(yes=False)
+    monkeypatch.setattr(app, "messagebox", box)
+    called = []
+    monkeypatch.setattr(app.controller, "generate", lambda *a, **k: called.append(1))
+    instance = app.App(root, resources, out)
+    _select(root, instance, stock, monkeypatch)
+
+    instance._on_generate()
+    root.update()
+
+    assert box.questions
+    assert not called
+    assert not box.info
+    assert (out / "old.bin").is_file()
+
+
+def test_close_during_generation_asks_confirmation(tmp_path, root, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    started = threading.Event()
+    release = threading.Event()
+    monkeypatch.setattr(
+        app.controller,
+        "generate",
+        _fake_generate(
+            _pass_result(resources.manifest),
+            steps=False,
+            block=release,
+            on_call=lambda _out_dir: started.set(),
+        ),
+    )
+    box = _FakeMessagebox(yes=False)
+    monkeypatch.setattr(app, "messagebox", box)
+    destroyed = []
+    monkeypatch.setattr(root, "destroy", lambda: destroyed.append(True))
+    instance = app.App(root, resources, tmp_path / "out")
+    _select(root, instance, stock, monkeypatch)
+    instance._on_generate()
+    assert started.wait(timeout=5)
+
+    instance._on_close()
+    assert box.questions
+    assert not destroyed
+
+    box.yes = True
+    instance._on_close()
+    assert destroyed
+    release.set()
+
+
+def test_reselect_returns_to_first_step(tmp_path, root, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    box = _FakeMessagebox()
+    monkeypatch.setattr(app, "messagebox", box)
+    monkeypatch.setattr(
+        app.controller, "generate", _fake_generate(_pass_result(resources.manifest))
+    )
+    instance = app.App(root, resources, tmp_path / "out")
+    _select(root, instance, stock, monkeypatch)
+    instance._on_generate()
+    _pump_until(root, lambda: bool(box.info))
+
+    instance._on_reselect()
+    root.update()
+
+    assert _status_line(instance) == ""
+    assert "disabled" in instance._generate_button.state()
+
+
+def test_generate_button_enabled_only_for_valid_file(tmp_path, root, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    instance = app.App(root, resources, tmp_path / "out")
+    assert "disabled" in instance._generate_button.state()
+
+    wrong = tmp_path / "wrong.bin"
+    wrong.write_bytes(b"not the stock package")
+    _select(root, instance, wrong, monkeypatch)
+    assert "disabled" in instance._generate_button.state()
+
+    _select(root, instance, stock, monkeypatch)
+    assert "disabled" not in instance._generate_button.state()
+
+
+def test_generate_shows_error_when_out_is_file(tmp_path, root, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    out = tmp_path / "out"
+    out.write_text("x", encoding="utf-8")
+    box = _FakeMessagebox()
+    monkeypatch.setattr(app, "messagebox", box)
+    called = []
+    monkeypatch.setattr(app.controller, "generate", lambda *a, **k: called.append(1))
+    instance = app.App(root, resources, out)
+    _select(root, instance, stock, monkeypatch)
+
+    instance._on_generate()
+    root.update()
+
+    assert box.errors
+    assert not called
+    assert out.is_file()
+
+
+def test_result_buttons_open_folder_and_copy_hash(tmp_path, root, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    box = _FakeMessagebox()
+    monkeypatch.setattr(app, "messagebox", box)
+    monkeypatch.setattr(
+        app.controller, "generate", _fake_generate(_pass_result(resources.manifest))
+    )
+    opened = []
+    monkeypatch.setattr(app.os, "startfile", lambda path: opened.append(path), raising=False)
+    copied = []
+    monkeypatch.setattr(root, "clipboard_append", lambda text: copied.append(text))
+    instance = app.App(root, resources, tmp_path / "out")
+    _select(root, instance, stock, monkeypatch)
+    instance._on_generate()
+    _pump_until(root, lambda: bool(box.info))
+
+    instance._on_copy_hash()
+    instance._on_open_out()
+
+    assert copied == [resources.manifest.output.sha256]
+    assert opened == [str(tmp_path / "out")]

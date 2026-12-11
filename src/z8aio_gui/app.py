@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import os
 import queue
 import threading
 import tkinter as tk
 import webbrowser
 from pathlib import Path
-from tkinter import filedialog, ttk
+from tkinter import filedialog, messagebox, ttk
 
 import sv_ttk
 from tkinterdnd2 import DND_FILES
@@ -22,8 +23,20 @@ DROP_HINT = "或把 Z_8_0311.bin 拖进窗口"
 GENERATE_LABEL = "生成并校验"
 HELP_LABEL = "帮助"
 GITHUB_FALLBACK_LABEL = "GitHub"
+OPEN_LABEL = "打开输出文件夹"
+COPY_LABEL = "复制哈希"
+RESELECT_LABEL = "重新选择固件"
+CHECKING_TEXT = "正在校验…"
+PREPARING_TEXT = "准备生成…"
+COMPLETION_TEXT = (
+    "把 out 文件夹里的所有文件拷贝到存储卡根目录。\n"
+    "卡上只保留这一个 .bin 文件，其它 .bin 文件先删掉。\n"
+    "然后在相机上执行固件升级。"
+)
+CLOSE_CONFIRM_TEXT = "正在生成，确定退出？\n退出后未完成的产物会在下次生成时删除。"
 ICON_TARGET_PX = 30
 POLL_MS = 50
+STEP_TOTAL = len(controller.STEP_LABELS)
 
 UPSTREAM_LINES = (
     "FENESTRA 扩展（胶片模拟等，存储卡加载六个组件文件）：fenestra-z8，CC BY-NC-SA 4.0",
@@ -51,10 +64,15 @@ class App:
         self._queue: queue.Queue = queue.Queue()
         self._icons: list[tk.PhotoImage] = []
         self._theme: str | None = None
+        self._selected_path: Path | None = None
+        self._result_sha256: str | None = None
+        self._generating = False
+        self._step_count = 0
         self._build()
         self._apply_theme()
         self._register_drop_targets()
         root.bind("<FocusIn>", lambda _event: self._apply_theme())
+        root.protocol("WM_DELETE_WINDOW", self._on_close)
         self._poll()
 
     # ---------- 界面搭建 ----------
@@ -87,17 +105,40 @@ class App:
         )
         ttk.Label(stepper, text=STEP_TWO).pack(side="left")
 
-        step_one = ttk.Frame(container)
-        step_one.pack(fill="both", expand=True, pady=(12, 0))
-        drop = ttk.Frame(step_one, padding=14)
+        self._step_one = ttk.Frame(container)
+        self._step_one.pack(fill="both", expand=True, pady=(12, 0))
+        drop = ttk.Frame(self._step_one, padding=14)
         drop.pack(fill="x")
         ttk.Button(drop, text=SELECT_LABEL, command=self._on_select).pack()
         ttk.Label(drop, text=DROP_HINT).pack(pady=(6, 0))
-        self._status = ttk.Label(step_one, text="")
+        self._status = ttk.Label(self._step_one, text="")
         self._status.pack(anchor="w", pady=(10, 0))
-        self._generate_button = ttk.Button(step_one, text=GENERATE_LABEL)
+        self._generate_button = ttk.Button(
+            self._step_one, text=GENERATE_LABEL, command=self._on_generate
+        )
         self._generate_button.pack(anchor="e", pady=(14, 0))
         self._generate_button.state(["disabled"])
+
+        self._step_two = ttk.Frame(container)
+        self._progress = ttk.Progressbar(self._step_two, maximum=STEP_TOTAL, value=0)
+        self._progress.pack(fill="x", pady=(4, 0))
+        self._step_label = ttk.Label(self._step_two, text="")
+        self._step_label.pack(anchor="w", pady=(6, 0))
+        self._result_frame = ttk.Frame(self._step_two, padding=10)
+        self._result_label = ttk.Label(self._result_frame, text="", justify="left")
+        self._result_label.pack(anchor="w")
+        result_buttons = ttk.Frame(self._result_frame)
+        result_buttons.pack(anchor="w", pady=(8, 0))
+        ttk.Button(result_buttons, text=OPEN_LABEL, command=self._on_open_out).pack(
+            side="left"
+        )
+        self._copy_button = ttk.Button(
+            result_buttons, text=COPY_LABEL, command=self._on_copy_hash
+        )
+        self._copy_button.pack(side="left", padx=(6, 0))
+        ttk.Button(
+            result_buttons, text=RESELECT_LABEL, command=self._on_reselect
+        ).pack(side="left", padx=(6, 0))
 
     def _make_github_button(self, parent: ttk.Frame) -> ttk.Button:
         icon_path = self._resources.root / "github.png"
@@ -127,6 +168,14 @@ class App:
             self._dnd.bindtarget(widget, DND_FILES)
             stack.extend(widget.winfo_children())
 
+    def _show_step_one(self) -> None:
+        self._step_two.pack_forget()
+        self._step_one.pack(fill="both", expand=True, pady=(12, 0))
+
+    def _show_step_two(self) -> None:
+        self._step_one.pack_forget()
+        self._step_two.pack(fill="both", expand=True, pady=(12, 0))
+
     # ---------- 第一步 ----------
 
     def _on_select(self) -> None:
@@ -142,7 +191,7 @@ class App:
             self._start_check(path)
 
     def _start_check(self, path: Path) -> None:
-        self._status.configure(text="正在校验…")
+        self._status.configure(text=CHECKING_TEXT)
         threading.Thread(target=self._check_worker, args=(path,), daemon=True).start()
 
     def _check_worker(self, path: Path) -> None:
@@ -156,8 +205,137 @@ class App:
             except queue.Empty:
                 break
             if kind == "input":
-                self._status.configure(text=f"{payload.name} · {payload.message}")
+                self._show_input(payload)
+            elif kind == "step":
+                self._show_step(payload)
+            elif kind == "done":
+                self._show_result(payload)
+            elif kind == "error":
+                self._show_error(payload)
         self._root.after(POLL_MS, self._poll)
+
+    def _show_input(self, status) -> None:
+        self._status.configure(text=f"{status.name} · {status.message}")
+        self._selected_path = status.path if status.matches else None
+        if status.matches:
+            self._generate_button.state(["!disabled"])
+        else:
+            self._generate_button.state(["disabled"])
+
+    # ---------- 第二步 ----------
+
+    def _on_generate(self) -> None:
+        if self._generating or self._selected_path is None:
+            return
+        state = controller.inspect_out(self._out_dir)
+        if state.exists and not state.is_dir:
+            messagebox.showerror("无法生成", f"{self._out_dir} 是文件，不是文件夹。")
+            return
+        if state.exists:
+            confirmed = messagebox.askyesno(
+                "确认删除 out 文件夹",
+                f"{self._out_dir} 已存在，里面有 {state.file_count} 个文件。\n"
+                "开始生成会删除整个文件夹。",
+            )
+            if not confirmed:
+                return
+            try:
+                controller.delete_out(self._out_dir)
+            except controller.OutError as exc:
+                messagebox.showerror("无法删除 out 文件夹", str(exc))
+                return
+        self._start_generation()
+
+    def _start_generation(self) -> None:
+        self._generating = True
+        self._step_count = 0
+        self._result_sha256 = None
+        self._progress.configure(value=0)
+        self._step_label.configure(text=PREPARING_TEXT)
+        self._result_label.configure(text="")
+        self._result_frame.pack_forget()
+        self._generate_button.state(["disabled"])
+        self._show_step_two()
+        threading.Thread(target=self._generate_worker, daemon=True).start()
+
+    def _generate_worker(self) -> None:
+        try:
+            result = controller.generate(
+                stock=self._selected_path,
+                resources=self._resources,
+                out_dir=self._out_dir,
+                on_step=self._queue_step,
+            )
+        except Exception as exc:  # noqa: BLE001
+            self._queue.put(("error", exc))
+        else:
+            self._queue.put(("done", result))
+
+    def _queue_step(self, label: str) -> None:
+        self._queue.put(("step", label))
+
+    def _show_step(self, label: str) -> None:
+        self._step_count += 1
+        self._step_label.configure(text=label)
+        self._progress.configure(value=min(self._step_count, STEP_TOTAL))
+
+    def _show_result(self, result) -> None:
+        self._generating = False
+        if result.result == "PASS":
+            self._result_sha256 = result.output_sha256
+            self._copy_button.state(["!disabled"])
+            self._result_label.configure(
+                text="\n".join(
+                    [
+                        result.message,
+                        f"{result.output_name} · {result.output_size} 字节",
+                        f"实际 {result.output_sha256}",
+                        f"期望 {result.expected_sha256}",
+                        "请与发布页公布的 SHA-256 核对。",
+                    ]
+                )
+            )
+            self._result_frame.pack(fill="x", pady=(12, 0))
+            messagebox.showinfo("生成完成", COMPLETION_TEXT)
+            return
+        self._show_failure(result.message)
+
+    def _show_failure(self, message: str) -> None:
+        self._result_sha256 = None
+        self._copy_button.state(["disabled"])
+        self._result_label.configure(text=message)
+        self._result_frame.pack(fill="x", pady=(12, 0))
+
+    def _show_error(self, exc: Exception) -> None:
+        self._generating = False
+        message = f"生成过程中出错：{exc}"
+        self._show_failure(message)
+        messagebox.showerror("生成出错", message)
+
+    def _on_reselect(self) -> None:
+        self._selected_path = None
+        self._result_sha256 = None
+        self._status.configure(text="")
+        self._generate_button.state(["disabled"])
+        self._show_step_one()
+
+    def _on_open_out(self) -> None:
+        opener = getattr(os, "startfile", None)
+        if opener is None:
+            return
+        try:
+            opener(str(self._out_dir))
+        except OSError as exc:
+            messagebox.showerror("无法打开文件夹", str(exc))
+
+    def _on_copy_hash(self) -> None:
+        if self._result_sha256:
+            self._root.clipboard_append(self._result_sha256)
+
+    def _on_close(self) -> None:
+        if self._generating and not messagebox.askyesno("正在生成", CLOSE_CONFIRM_TEXT):
+            return
+        self._root.destroy()
 
     # ---------- 右上角按钮 ----------
 
