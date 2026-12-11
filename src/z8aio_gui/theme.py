@@ -102,7 +102,6 @@ FONT_PT: dict[str, tuple[float, str]] = {
     "card_title": (13, "bold"),
     "card_body": (12, "normal"),
     "mono": (9.5, "normal"),
-    "link": (11, "normal"),
 }
 QSS_WEIGHTS = {"normal": "normal", "demibold": "600", "bold": "bold"}
 WEIGHTS = {
@@ -216,14 +215,7 @@ QPushButton#primary:hover {{ background: {p.accent_hover}; }}
 QPushButton#primary:pressed {{ background: {p.accent}; }}
 QPushButton#primary:disabled {{ background: {p.accent_disabled}; }}
 QPushButton#icon {{ padding: 0; }}
-QPushButton#link {{
-    background: transparent;
-    border: none;
-    color: {p.link};
-    padding: 4px 2px;
-    font-size: {FONT_PT["link"][0]}pt;
-}}
-QPushButton#link:hover {{ color: {p.accent_hover}; }}
+
 QProgressBar {{
     background: {p.track};
     border: none;

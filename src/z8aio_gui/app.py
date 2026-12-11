@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
     QLabel,
+    QLayout,
     QMessageBox,
     QPushButton,
     QSizePolicy,
@@ -33,7 +34,6 @@ from .widgets import (
     Card,
     Dot,
     DropZone,
-    LinkButton,
     Pages,
     ProgressBar,
     StepIndicator,
@@ -49,7 +49,7 @@ HELP_LABEL = "帮助"
 GITHUB_FALLBACK_LABEL = "GitHub"
 OPEN_LABEL = "打开输出文件夹"
 COPY_LABEL = "复制哈希"
-RESELECT_LABEL = "重新选择固件 ›"
+RESELECT_LABEL = "重新选择固件"
 CHECKING_TEXT = "正在校验…"
 PREPARING_TEXT = "准备生成…"
 COMPARE_HINT = "请与发布页公布的 SHA-256 核对。"
@@ -384,20 +384,27 @@ class App(QWidget):
         self._step_label = self._label("", "small", "secondary")
         self._step_label.setContentsMargins(0, 10, 0, 0)
         two.addWidget(self._step_label)
-        two.addSpacing(16)
-        self._placeholder = self._row()
-        two.addWidget(self._placeholder)
+        # 卡片和底栏的顶部间距各自挂在外层容器的边距上，隐藏时不留空白。
+        self._card_row = self._row()
+        card_row_layout = QVBoxLayout(self._card_row)
+        card_row_layout.setContentsMargins(0, 16, 0, 0)
+        card_row_layout.setSpacing(0)
         self._card = Card()
-        two.addWidget(self._card)
+        card_row_layout.addWidget(self._card)
         self._card.hide()
+        self._card_row.hide()
+        two.addWidget(self._card_row)
         self._build_card()
         bottom = self._row()
         bottom_layout = QHBoxLayout(bottom)
         bottom_layout.setContentsMargins(0, 14, 0, 0)
         bottom_layout.addStretch(1)
-        reselect_button = LinkButton(RESELECT_LABEL)
+        reselect_button = QPushButton(RESELECT_LABEL)
+        # 和「生成并校验」同一个 objectName，走样式表里同一条主按钮规则。
+        reselect_button.setObjectName("primary")
         reselect_button.clicked.connect(self.reselect)
         self._reselect_button = reselect_button
+        self._reselect_row = bottom
         bottom_layout.addWidget(reselect_button)
         two.addWidget(bottom)
         self._page_two = page_two
@@ -450,31 +457,6 @@ class App(QWidget):
         buttons_layout.addStretch(1)
         self._result_buttons = buttons
         self._card.body.addWidget(buttons)
-
-        self._placeholder.setFixedHeight(200)
-
-    def _measure_card_height(self) -> int:
-        """用真实的产物信息量出结果卡片的高度。
-
-        必须在样式表生效之后量：样式表里的字号会改变每一行的高度。
-        """
-        manifest = self._resources.manifest
-        lines = [
-            f"{manifest.output.filename} · {manifest.output.size} 字节",
-            f"实际 {manifest.output.sha256}",
-            f"期望 {manifest.output.sha256}",
-            COMPARE_HINT,
-        ]
-        self._result_title.setText("生成完成，全部校验通过")
-        for label, text in zip(self._result_details, lines, strict=True):
-            label.setText(text)
-            label.setVisible(True)
-        height = self._card.body.sizeHint().height()
-        for label in self._result_details:
-            label.setText("")
-            label.hide()
-        self._result_title.setText("")
-        return height
 
     def page_widgets(self) -> tuple[QWidget, QWidget]:
         return self._page_one, self._page_two
@@ -547,7 +529,18 @@ class App(QWidget):
 
     def _relayout(self) -> None:
         """内容变了就按内容调整窗口大小。不挪位置：用户把窗口拖到哪就留在哪。"""
+        # 隐藏或显示子控件后，内层布局的缓存要等下一次事件循环才刷新；
+        # 同步失效并重算一遍，adjustSize() 才会按最新内容缩紧窗口。
+        for child_layout in self.findChildren(QLayout):
+            child_layout.invalidate()
+        self._pages.updateGeometry()
+        root = self.layout()
+        if root is not None:
+            root.invalidate()
+            root.activate()
         self.adjustSize()
+        if root is not None:
+            root.activate()
 
     def _center(self) -> None:
         screen = self.screen()
@@ -600,7 +593,10 @@ class App(QWidget):
         """后台任务运行期间，选文件和重新选择都不响应。"""
         idle = not (self._generating or self._checking)
         self._select_button.setEnabled(idle)
+        # 「重新选择固件」生成结束后才出现，生成期间连同外层行一起隐藏，不留空白。
         self._reselect_button.setEnabled(idle)
+        self._reselect_button.setVisible(idle)
+        self._reselect_row.setVisible(idle)
 
     def _start_check(self, path: Path) -> None:
         if self._generating or self._checking:
@@ -780,7 +776,6 @@ class App(QWidget):
         self._update_busy_controls()
         self._progress.set_fraction(0.0)
         self._step_label.setText(PREPARING_TEXT)
-        self._placeholder.setFixedHeight(self._measure_card_height())
         self._clear_card()
         self._generate_button.setEnabled(False)
         self._stepper.set_state(2, True)
@@ -790,7 +785,7 @@ class App(QWidget):
     def _clear_card(self) -> None:
         self._card_kind = None
         self._card.hide()
-        self._placeholder.show()
+        self._card_row.hide()
         self._result_title.setText("")
         for label in self._result_details:
             label.setText("")
@@ -814,8 +809,8 @@ class App(QWidget):
             label.setText(text)
             label.setVisible(bool(text))
         self._recolor_card()
-        self._placeholder.hide()
         self._card.show()
+        self._card_row.show()
         self._relayout()
 
     def _recolor_card(self) -> None:

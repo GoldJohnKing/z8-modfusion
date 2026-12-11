@@ -282,8 +282,16 @@ def test_zone_and_card_have_rounded_antialiased_borders(qapp):
     assert card_image.pixelColor(200, 50).name() == QColor(theme.LIGHT.panel).name()
 
 
-def test_link_button_is_marked_for_the_stylesheet(qapp):
-    assert widgets.LinkButton("重新选择固件 ›").objectName() == "link"
+def test_reselect_is_a_primary_button_like_generate(tmp_path, qapp, monkeypatch):
+    window, _resources = _done_window(tmp_path, qapp, monkeypatch)
+    generate_button = _button(window, "生成并校验")
+    window.generate()
+    _wait_until(lambda: bool(window.result_text()))
+    reselect_button = _button(window, "重新选择固件")
+
+    # 同一个 objectName，走样式表里同一条规则
+    assert reselect_button.objectName() == generate_button.objectName() == "primary"
+    window.close()
 
 
 # ---------- 主窗口 ----------
@@ -945,10 +953,10 @@ def test_window_height_follows_the_current_page(tmp_path, qapp, monkeypatch):
     page_one, page_two = window.page_widgets()
     qapp.processEvents()
 
-    # 页面栈的高度就是当前这一页的高度，最多差几个像素的取整；
-    # 第二步比第一步高得多，栈没有按第二步定高度。
+    # 页面栈的高度就是当前这一页的高度，最多差几个像素的取整。
     assert 0 <= window._pages.height() - page_one.sizeHint().height() <= 6
-    assert page_two.sizeHint().height() - page_one.sizeHint().height() > 20
+    # 生成期间的第二步比第一步矮：栈没有按最高的一页定高度。
+    assert page_two.sizeHint().height() < page_one.sizeHint().height()
     window._enter_step_two()
     qapp.processEvents()
 
@@ -987,15 +995,76 @@ def test_card_buttons_keep_their_natural_width(tmp_path, qapp, monkeypatch):
     window.close()
 
 
-def test_done_page_is_as_tall_as_the_placeholder(tmp_path, qapp, monkeypatch):
-    """生成期间用占位块顶住，窗口高度从生成中到完成不变。"""
-    window, _resources = _done_window(tmp_path, qapp, monkeypatch)
-    window.generate()
-    _wait_until(lambda: bool(window.result_text()))
+def test_generation_page_has_no_reserved_blank_space(tmp_path, qapp, monkeypatch):
+    """生成期间窗口高度紧贴进度条和步骤文字，不留卡片、按钮或空行占位。"""
+    window, resources = _done_window(tmp_path, qapp, monkeypatch)
     qapp.processEvents()
+    ready_height = window.height()
+    block = threading.Event()
+    monkeypatch.setattr(
+        gui_app.controller,
+        "generate",
+        _fake_generate(_pass_result(resources.manifest), steps=False, block=block),
+    )
+    try:
+        window.generate()
+        _wait_until(lambda: window.is_generating)
+        qapp.processEvents()
 
-    assert abs(window._card.height() - window._placeholder.height()) <= 2
-    window.close()
+        expected_content = (
+            window._progress.sizeHint().height() + window._step_label.sizeHint().height()
+        )
+        running_page = window._pages.height()
+        running_window = window.height()
+        running_hint = window.sizeHint().height()
+
+        assert window._page_two.sizeHint().height() == expected_content, (
+            "生成期间第二步只该包含进度条和步骤文字，不留隐藏卡片的间距或空底栏"
+        )
+        assert abs(running_page - expected_content) <= 2, "页面栈要缩到和内容一样高"
+        assert abs(running_window - running_hint) <= 2, "窗口本身要跟着缩到内容高度"
+        assert running_window < ready_height - 100, "进入生成后窗口要比选文件页矮"
+
+        block.set()
+        _wait_until(lambda: bool(window.result_text()))
+        qapp.processEvents()
+
+        assert abs(window.height() - window.sizeHint().height()) <= 2
+        assert window.height() - running_window > 120, "结果卡片出来后窗口才变高"
+
+        window.reselect()
+        qapp.processEvents()
+        assert abs(window.height() - window.sizeHint().height()) <= 2
+    finally:
+        block.set()
+        _wait_until(lambda: not window._workers)
+        window.close()
+
+
+def test_reselect_is_hidden_until_generation_ends(tmp_path, qapp, monkeypatch):
+    window, resources = _done_window(tmp_path, qapp, monkeypatch)
+    block = threading.Event()
+    monkeypatch.setattr(
+        gui_app.controller,
+        "generate",
+        _fake_generate(_pass_result(resources.manifest), steps=False, block=block),
+    )
+    reselect_button = _button(window, "重新选择固件")
+    try:
+        window.generate()
+        _wait_until(lambda: window.is_generating)
+
+        assert reselect_button.isHidden(), "生成期间不显示「重新选择固件」"
+        assert window._reselect_row.isHidden(), "底栏本身也要隐藏，不占高度"
+
+        block.set()
+        _wait_until(lambda: bool(window.result_text()))
+
+        assert not reselect_button.isHidden() and reselect_button.isVisible()
+    finally:
+        block.set()
+        _wait_until(lambda: not window._workers)
+        window.close()
 
 
 # ---------- 最终评审的发现：关窗口时的后台任务 ----------
@@ -1190,13 +1259,13 @@ def test_controls_are_locked_while_a_background_task_runs(tmp_path, qapp, monkey
     window.generate()
     _wait_until(lambda: window.is_generating)
     assert not _button(window, "选择原厂固件…").isEnabled()
-    assert not _button(window, "重新选择固件 ›").isEnabled()
+    assert not _button(window, "重新选择固件").isEnabled()
     window.reselect()  # 生成期间等于没点
     assert window.current_step == 2 and window.is_generating
 
     generation_release.set()
     _wait_until(lambda: bool(window.result_text()))
-    assert _button(window, "重新选择固件 ›").isEnabled()
+    assert _button(window, "重新选择固件").isEnabled()
     assert _button(window, "选择原厂固件…").isEnabled()
     window.close()
 

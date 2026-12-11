@@ -10,7 +10,6 @@ from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QFrame,
     QProgressBar,
-    QPushButton,
     QSizePolicy,
     QStackedWidget,
     QVBoxLayout,
@@ -183,11 +182,20 @@ class Pages(QStackedWidget):
     """跟着当前页定高度的页面栈。默认的 QStackedWidget 按最高的一页定高度，
     第一步下面会留出第二步的空白。"""
 
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.currentChanged.connect(self._on_page_changed)
+
+    def _on_page_changed(self, _index: int) -> None:
+        self.updateGeometry()
+
     def sizeHint(self) -> QSize:
-        return self.currentWidget().sizeHint()
+        current = self.currentWidget()
+        return current.sizeHint() if current is not None else super().sizeHint()
 
     def minimumSizeHint(self) -> QSize:
-        return self.currentWidget().minimumSizeHint()
+        current = self.currentWidget()
+        return current.minimumSizeHint() if current is not None else super().minimumSizeHint()
 
 
 class DropZone(QFrame):
@@ -229,12 +237,3 @@ class ProgressBar(QProgressBar):
         clamped = max(0.0, min(1.0, float(value)))
         self.setValue(round(clamped * 1000))
 
-
-class LinkButton(QPushButton):
-    """样子是链接的按钮。"""
-
-    def __init__(self, text: str, parent: QWidget | None = None) -> None:
-        super().__init__(text, parent)
-        self.setObjectName("link")
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setAutoDefault(False)
