@@ -157,6 +157,19 @@ def test_build_data_stages_manifest_patch_fenestra_and_licenses(
     assert script.FENESTRA_FILES == FENESTRA_NAMES
 
 
+def test_build_data_stages_github_icon_when_present(tmp_path, script, monkeypatch):
+    repo, patch, card_bytes = _fake_repo(tmp_path)
+    _expected_for(script, card_bytes, monkeypatch)
+    icon = repo / "assets" / "github.png"
+    icon.parent.mkdir(parents=True)
+    icon.write_bytes(b"png bytes")
+    out = tmp_path / "data"
+
+    script.build_data(repo, out, patch)
+
+    assert (out / "github.png").read_bytes() == b"png bytes"
+
+
 def test_build_data_rejects_patch_mismatch(tmp_path, script, monkeypatch):
     repo, patch, card_bytes = _fake_repo(tmp_path, manifest_patch_sha="0" * 64)
     _expected_for(script, card_bytes, monkeypatch)

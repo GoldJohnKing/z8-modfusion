@@ -87,6 +87,9 @@ def build_data(repo_root: Path, out_dir: Path, patch: Path) -> Path:
     lic_dst.mkdir()
     for rel, staged in LICENSE_SOURCES.items():
         shutil.copy2(repo_root / rel, lic_dst / staged)
+    icon = repo_root / "assets" / "github.png"
+    if icon.is_file():
+        shutil.copy2(icon, out_dir / "github.png")
     return out_dir
 
 
