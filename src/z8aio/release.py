@@ -26,13 +26,15 @@ import shutil
 import struct
 import sys
 import time
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
 from .identity import module_name
 
 TOOL_VERSION = "1.0.0"
-MANIFEST_SCHEMA = "z8-modfusion-release/v1"
+MANIFEST_SCHEMA = "z8-modfusion-release/v2"
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _BUILD_ID_RE = re.compile(r"^0x[0-9A-F]{8}$")
@@ -57,11 +59,21 @@ class FileSpec:
 
 
 @dataclass(frozen=True)
+class HashRef:
+    """仅哈希与长度的参照（无独立文件形态，如提取自原厂包的 stock MAIN）。"""
+
+    size: int
+    sha256: str
+
+
+@dataclass(frozen=True)
 class Manifest:
     version: str
     build_id: int
-    main: FileSpec
+    patch: FileSpec
     stock: FileSpec
+    stock_main: HashRef
+    target_main: HashRef
     output: FileSpec
     path: Path
 
@@ -98,6 +110,19 @@ def _require_file_section(payload: dict, key: str, manifest_path: Path) -> FileS
     )
 
 
+def _require_hash_ref(payload: dict, key: str, manifest_path: Path) -> HashRef:
+    section = payload.get(key)
+    if not isinstance(section, dict) or "size" not in section or "sha256" not in section:
+        raise ManifestError(f"{manifest_path}: missing or invalid section '{key}'")
+    size = section["size"]
+    if not isinstance(size, int) or isinstance(size, bool) or size <= 0:
+        raise ManifestError(f"{manifest_path}: section '{key}' has invalid size")
+    sha256 = section["sha256"]
+    if not isinstance(sha256, str) or not _SHA256_RE.fullmatch(sha256):
+        raise ManifestError(f"{manifest_path}: section '{key}' has invalid sha256")
+    return HashRef(size=size, sha256=sha256.lower())
+
+
 def load_manifest(path: Path) -> Manifest:
     """加载并校验版本 manifest（发布输入的唯一哈希权威源）。"""
     path = Path(path)
@@ -123,8 +148,10 @@ def load_manifest(path: Path) -> Manifest:
     build_id = payload.get("build_id")
     if not isinstance(build_id, str) or not _BUILD_ID_RE.fullmatch(build_id):
         raise ManifestError(f"{path}: invalid build_id {build_id!r}, expected 0xXXXXXXXX")
-    main = _require_file_section(payload, "main", path)
+    main = _require_file_section(payload, "patch", path)
     stock = _require_file_section(payload, "stock_package", path)
+    stock_main = _require_hash_ref(payload, "stock_main", path)
+    target_main = _require_hash_ref(payload, "target_main", path)
     output = _require_file_section(payload, "output", path)
     try:
         module_name(version)
@@ -133,8 +160,10 @@ def load_manifest(path: Path) -> Manifest:
     return Manifest(
         version=version,
         build_id=int(build_id, 16),
-        main=main,
+        patch=main,
         stock=stock,
+        stock_main=stock_main,
+        target_main=target_main,
         output=output,
         path=path,
     )
@@ -193,11 +222,10 @@ def _z8cardwav() -> tuple:
     return z8env, z8stack, require_official_input
 
 
-def verify_main(path: Path, manifest: Manifest, log: CheckLog) -> bytes:
-    """校验预编译 MAIN：存在、大小、SHA-256、六处身份读校验。
+def verify_main_identity(main: bytes, manifest: Manifest, log: CheckLog) -> None:
+    """对合成 MAIN 做六处身份读校验（结果侧；公式来自 z8aio.identity）。
 
-    身份校验以 z8aio.identity 的公式为只读对照，不写入任何字节。
-    任一 FAIL 即抛 ReleaseError（log 已含该条记录）。
+    不写入任何字节；任一 FAIL 即抛 ReleaseError（log 已含该条记录）。
     """
     from .identity import (
         BUILD_ID_OFF,
@@ -211,28 +239,7 @@ def verify_main(path: Path, manifest: Manifest, log: CheckLog) -> bytes:
         pub_ver_words,
     )
 
-    path = Path(path)
-    spec = manifest.main
-    if not path.is_file():
-        log.fail("input.main.exists", f"file not found: {path}")
-        raise ReleaseError("input.main.exists")
-    log.ok("input.main.exists", str(path))
-
-    size = path.stat().st_size
-    if size != spec.size:
-        log.fail("input.main.size", f"{size} != expected {spec.size}")
-        raise ReleaseError("input.main.size")
-    log.ok("input.main.size", str(size))
-
-    digest = hashlib.sha256()
-    data = path.read_bytes()
-    digest.update(data)
-    sha = digest.hexdigest()
-    if sha != spec.sha256:
-        log.fail("input.main.sha256", f"{sha} != expected {spec.sha256}")
-        raise ReleaseError("input.main.sha256")
-    log.ok("input.main.sha256", sha)
-
+    data = main
     version = manifest.version
     expect_pub = pub_ver_words(version[:5])
     if bytes(data[PUB_VER_OFF : PUB_VER_OFF + 12]) != expect_pub:
@@ -278,9 +285,187 @@ def verify_main(path: Path, manifest: Manifest, log: CheckLog) -> bytes:
         raise ReleaseError("main.identity.build_id")
     log.ok("main.identity.build_id", f"0x{stored_bid:08X}")
 
-    return data
+
+def extract_stock_main(package: object, manifest: Manifest, log: CheckLog) -> bytes:
+    """从已解析原厂包提取 stock MAIN（EG 模块去掉 2 字节 CRC 尾）。
+
+    Package 已校验 EG 模块 CRC（含尾余零）；此处按 manifest 钉住提取
+    结果（BASELINE 的 stock MAIN 基准 2b43a31c…）。
+    """
+    eg = package.eg
+    if len(eg) != manifest.stock_main.size + 2:
+        log.fail(
+            "input.stock_main.size",
+            f"EG module {len(eg)} != expected {manifest.stock_main.size + 2}",
+        )
+        raise ReleaseError("input.stock_main.size")
+    main = bytes(eg[:-2])
+    sha = hashlib.sha256(main).hexdigest()
+    if sha != manifest.stock_main.sha256:
+        log.fail(
+            "input.stock_main.sha256",
+            f"{sha} != expected {manifest.stock_main.sha256}",
+        )
+        raise ReleaseError("input.stock_main.sha256")
+    log.ok("input.stock_main.sha256", sha)
+    return main
 
 
+def load_patch(path: Path, manifest: Manifest, log: CheckLog) -> dict:
+    """校验补丁文件（存在/大小/SHA-256），解析并与 manifest 交叉核对。"""
+    path = Path(path)
+    spec = manifest.patch
+    if not path.is_file():
+        log.fail("input.patch.exists", f"file not found: {path}")
+        raise ReleaseError("input.patch.exists")
+    log.ok("input.patch.exists", str(path))
+
+    size = path.stat().st_size
+    if size != spec.size:
+        log.fail("input.patch.size", f"{size} != expected {spec.size}")
+        raise ReleaseError("input.patch.size")
+    log.ok("input.patch.size", str(size))
+
+    blob = path.read_bytes()
+    sha = hashlib.sha256(blob).hexdigest()
+    if sha != spec.sha256:
+        log.fail("input.patch.sha256", f"{sha} != expected {spec.sha256}")
+        raise ReleaseError("input.patch.sha256")
+    log.ok("input.patch.sha256", sha)
+
+    try:
+        patch = parse_patch(blob)
+    except PatchError as exc:
+        log.fail("patch.parse", str(exc))
+        raise ReleaseError("patch.parse") from exc
+    if patch.get("schema") != PATCH_SCHEMA:
+        log.fail("patch.schema", f"unsupported patch schema {patch.get('schema')!r}")
+        raise ReleaseError("patch.schema")
+    log.ok("patch.schema", PATCH_SCHEMA)
+    if patch.get("firmware_version") != manifest.version:
+        log.fail(
+            "patch.version",
+            f"{patch.get('firmware_version')!r} != {manifest.version!r}",
+        )
+        raise ReleaseError("patch.version")
+    log.ok("patch.version", manifest.version)
+    bid = patch.get("build_id")
+    if bid != f"0x{manifest.build_id:08X}":
+        log.fail("patch.build_id", f"{bid!r} != 0x{manifest.build_id:08X}")
+        raise ReleaseError("patch.build_id")
+    log.ok("patch.build_id", bid)
+    for key, ref in (
+        ("stock_main", manifest.stock_main),
+        ("target_main", manifest.target_main),
+    ):
+        section = patch.get(key)
+        if (
+            not isinstance(section, dict)
+            or section.get("size") != ref.size
+            or section.get("sha256") != ref.sha256
+        ):
+            log.fail(f"patch.{key}", f"patch {key} reference differs from manifest")
+            raise ReleaseError(f"patch.{key}")
+        log.ok(f"patch.{key}", ref.sha256)
+    if not isinstance(patch.get("records"), list):
+        log.fail("patch.records", "records must be a list")
+        raise ReleaseError("patch.records")
+    log.ok("patch.records", f"{len(patch['records'])} records loaded")
+    return patch
+
+
+def apply_patch(patch: dict, stock_main: bytes, manifest: Manifest, log: CheckLog) -> bytes:
+    """按记录应用补丁并全量校验，返回合成 MAIN。
+
+    校验：记录字段类型与范围、dst 升序不重叠、copy 源界内、不跨越
+    stock/target 边界、追加区（stock 之后）被记录全覆盖无间隙；应用后
+    结果大小与 SHA-256 必须等于 manifest.target_main。
+    """
+
+    def bad(message: str) -> None:
+        log.fail("patch.apply", message)
+        raise ReleaseError("patch.apply")
+
+    records = patch["records"]
+    stock_len = len(stock_main)
+    target_len = manifest.target_main.size
+    if stock_len != manifest.stock_main.size:
+        bad(f"stock main length {stock_len} != manifest {manifest.stock_main.size}")
+    validated = []
+    prev_end = -1
+    for rec in records:
+        if not isinstance(rec, dict) or rec.get("op") not in ("copy", "data"):
+            bad(f"invalid record: {str(rec)[:80]}")
+        op = rec["op"]
+        dst = rec.get("dst")
+        if not isinstance(dst, int) or isinstance(dst, bool) or dst < 0:
+            bad(f"invalid dst in record: {str(rec)[:80]}")
+        if op == "copy":
+            src = rec.get("src")
+            length = rec.get("len")
+            if (
+                not isinstance(src, int)
+                or isinstance(src, bool)
+                or not isinstance(length, int)
+                or isinstance(length, bool)
+            ):
+                bad(f"invalid copy record fields: {str(rec)[:80]}")
+            if src < 0 or src + length > stock_len:
+                bad(f"copy source out of bounds: src {src} len {length}")
+            data = None
+        else:
+            hexdata = rec.get("hex")
+            if not isinstance(hexdata, str):
+                bad(f"invalid data record fields: {str(rec)[:80]}")
+            try:
+                data = bytes.fromhex(hexdata)
+            except ValueError:
+                bad(f"data record hex decode failed at dst {dst}")
+            length = len(data)
+            src = None
+        if length <= 0:
+            bad(f"non-positive record length at dst {dst}")
+        if dst < prev_end:
+            bad(f"records not sorted or overlapping at dst {dst}")
+        if dst + length > target_len:
+            bad(f"record out of target bounds at dst {dst}")
+        if dst < stock_len and dst + length > stock_len:
+            bad(f"record straddles stock/append boundary at dst {dst}")
+        validated.append((op, dst, src, length, data))
+        prev_end = dst + length
+
+    covered = stock_len
+    for _op, dst, _src, length, _data in validated:
+        if dst < stock_len:
+            continue
+        if dst != covered:
+            bad(f"append region gap or disorder at dst {dst}")
+        covered = dst + length
+    if covered != target_len:
+        bad("append region not fully covered")
+
+    out = bytearray(stock_main) + bytearray(target_len - stock_len)
+    for op, dst, src, length, data in validated:
+        if op == "copy":
+            out[dst : dst + length] = stock_main[src : src + length]
+        else:
+            out[dst : dst + length] = data
+    result = bytes(out)
+    sha = hashlib.sha256(result).hexdigest()
+    if sha != manifest.target_main.sha256:
+        log.fail(
+            "main.result.sha256",
+            f"{sha} != expected {manifest.target_main.sha256}",
+        )
+        raise ReleaseError("main.result.sha256")
+    log.ok("main.result.sha256", sha)
+    copies = sum(1 for op, *_ in validated if op == "copy")
+    log.ok(
+        "patch.apply",
+        f"{len(validated)} records applied ({copies} copy /"
+        f" {len(validated) - copies} data), result main verified",
+    )
+    return result
 def load_stock(path: Path, manifest: Manifest, log: CheckLog) -> tuple[bytes, object]:
     """校验并解析原厂包：存在、大小、SHA-256、官方输入、容器结构。
 
@@ -443,7 +628,7 @@ def write_report(
 ) -> None:
     """写 verification.json（同样走原子替换）。"""
     report = {
-        "schema": "z8-modfusion-verification/v1",
+        "schema": "z8-modfusion-verification/v2",
         "tool": "z8aio-release",
         "tool_version": TOOL_VERSION,
         "python": sys.version.split()[0],
@@ -482,13 +667,13 @@ def _report_path(output_dir: Path) -> Path:
 
 def run_build(
     *,
-    main: Path,
     stock: Path,
+    patch: Path,
     output_dir: Path,
     manifest: Path,
     force: bool = False,
 ) -> int:
-    """build 子命令主体：校验输入 → 重封 → 读回验证 → 原子落盘 → 报告。"""
+    """build 子命令主体：验原厂包 → 提取 stock MAIN → 应用补丁 → 重封 → 报告。"""
     output_dir = Path(output_dir)
     try:
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -502,18 +687,22 @@ def run_build(
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
     print(f"z8aio-release {TOOL_VERSION} — firmware {m.version} (0x{m.build_id:08X})")
-    print(f"[1/5] load manifest: {m.path}")
+    print(f"[1/6] load manifest: {m.path}")
     out_path = output_dir / m.output.filename
     inputs = {
         "manifest": str(m.path),
-        "main": _observed(main),
         "stock_package": _observed(stock),
+        "patch": _observed(patch),
     }
     try:
-        print(f"[2/5] verify main: {Path(main)}")
-        main_bytes = verify_main(Path(main), m, log)
-        print(f"[3/5] verify stock package: {Path(stock)}")
+        print(f"[2/6] verify stock package: {Path(stock)}")
         stock_raw, stock_pkg = load_stock(Path(stock), m, log)
+        print("[3/6] extract stock main from stock package")
+        stock_main = extract_stock_main(stock_pkg, m, log)
+        print(f"[4/6] apply precompiled patch: {Path(patch)}")
+        patch_dict = load_patch(Path(patch), m, log)
+        main_bytes = apply_patch(patch_dict, stock_main, m, log)
+        verify_main_identity(main_bytes, m, log)
         if out_path.exists() and not out_path.is_file():
             log.fail("output.exists", f"{out_path} exists and is not a regular file")
             raise ReleaseError("output.exists")
@@ -534,12 +723,12 @@ def run_build(
                 )
                 raise ReleaseError("output.exists")
         if reused:
-            print(f"[4/5] existing output matches manifest, reuse: {out_path}")
+            print(f"[5/6] existing output matches manifest, reuse: {out_path}")
             # 复用同样执行完整读回校验，报告的检查集与新生成一致
             verify_package_bytes(out_path.read_bytes(), main_bytes, stock_pkg, m, log)
-            print(f"[5/5] readback verification: {'PASS' if log.passed else 'FAIL'}")
+            print(f"[6/6] readback verification: {'PASS' if log.passed else 'FAIL'}")
         else:
-            print("[4/5] repack upgrade package from pre-compiled main")
+            print("[5/6] repack upgrade package from patched main")
             try:
                 pkg = build_package(main_bytes, stock_raw, m, log)
             except ReleaseError:
@@ -552,7 +741,7 @@ def run_build(
             except ReleaseError as exc:
                 log.fail("output.write", f"atomic write of {out_path} failed: {exc}")
                 raise
-            print(f"[5/5] readback verification: {'PASS' if log.passed else 'FAIL'}")
+            print(f"[6/6] readback verification: {'PASS' if log.passed else 'FAIL'}")
         observed = _observed(out_path)
         if observed["sha256"] != m.output.sha256:
             log.fail(
@@ -598,12 +787,12 @@ def run_build(
 def run_verify(
     *,
     package: Path,
-    main: Path,
     stock: Path,
+    patch: Path,
     manifest: Path,
     output_dir: Path | None = None,
 ) -> int:
-    """verify 子命令主体：重验输入 + 校验既有升级包文件。
+    """verify 子命令主体：重验输入与补丁推导，再校验既有升级包文件。
 
     报告默认写在被验证包所在目录（可用 output_dir 覆盖）。
     """
@@ -621,23 +810,27 @@ def run_verify(
         print(f"ERROR: cannot create report directory {report_dir}: {exc}", file=sys.stderr)
         return 2
     print(f"z8aio-release {TOOL_VERSION} — firmware {m.version} (0x{m.build_id:08X})")
-    print(f"[1/4] load manifest: {m.path}")
+    print(f"[1/5] load manifest: {m.path}")
     inputs = {
         "manifest": str(m.path),
-        "main": _observed(main),
         "stock_package": _observed(stock),
+        "patch": _observed(patch),
     }
     try:
-        print(f"[2/4] verify main: {Path(main)}")
-        main_bytes = verify_main(Path(main), m, log)
-        print(f"[3/4] verify stock package: {Path(stock)}")
+        print(f"[2/5] verify stock package: {Path(stock)}")
         _stock_raw, stock_pkg = load_stock(Path(stock), m, log)
-        print(f"[4/4] verify package: {package}")
+        print(f"[3/5] extract stock main and apply patch: {Path(patch)}")
+        stock_main = extract_stock_main(stock_pkg, m, log)
+        patch_dict = load_patch(Path(patch), m, log)
+        main_bytes = apply_patch(patch_dict, stock_main, m, log)
+        verify_main_identity(main_bytes, m, log)
+        print(f"[4/5] verify package: {package}")
         if not package.is_file():
             log.fail("output.exists", f"package not found: {package}")
             raise ReleaseError("output.exists")
         log.ok("output.exists", str(package))
         pkg = package.read_bytes()
+        print("[5/5] readback verification")
         verify_package_bytes(pkg, main_bytes, stock_pkg, m, log)
         observed = _observed(package)
         result = "PASS" if log.passed else "FAIL"
@@ -671,12 +864,6 @@ def run_verify(
             print(f"ERROR: cannot write verification report: {report_exc}", file=sys.stderr)
             return 2
         return 1
-
-
-REPO_ROOT = Path(__file__).resolve().parents[2]
-
-
-
 PATCH_SCHEMA = "z8-modfusion-patch/v1"
 MIN_STOCK_MATCH = 16
 
@@ -855,11 +1042,127 @@ def render_patch(
 
 
 def serialize_patch(patch: dict) -> bytes:
-    """确定性序列化（定序紧凑 JSON + 尾换行）。"""
-    return (
-        json.dumps(patch, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-        + "\n"
+    """确定性序列化：二进制记录流（varint + zlib），头段为定序 JSON。
+
+    文件布局：8 字节魔数 Z8MODPT1 + 4 字节大端头长 + 头 JSON（不含
+    records，含 record_count）+ zlib 压缩的记录流。记录流按 dst 升序：
+    tag 1=copy（varuint len、dst 增量、绝对 src）；tag 0=data
+    （varuint len、dst 增量、原始字节）。
+    """
+    header = {key: patch[key] for key in patch if key != "records"}
+    header["record_count"] = len(patch["records"])
+    header_bytes = json.dumps(
+        header, ensure_ascii=False, sort_keys=True, separators=(",", ":")
     ).encode("utf-8")
+    stream = _encode_records(patch["records"])
+    return (
+        b"Z8MODPT1"
+        + len(header_bytes).to_bytes(4, "big")
+        + header_bytes
+        + zlib.compress(stream, 9)
+    )
+
+
+def parse_patch(blob: bytes) -> dict:
+    """解析 serialize_patch 的产物，还原为 render_patch 同构的 dict。"""
+    if not blob.startswith(b"Z8MODPT1"):
+        raise PatchError("bad patch file magic")
+    if len(blob) < 12:
+        raise PatchError("patch file too short")
+    header_len = int.from_bytes(blob[8:12], "big")
+    if 12 + header_len > len(blob):
+        raise PatchError("patch header length out of range")
+    try:
+        header = json.loads(blob[12 : 12 + header_len].decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise PatchError(f"patch header parse error: {exc}") from exc
+    try:
+        stream = zlib.decompress(blob[12 + header_len :])
+    except zlib.error as exc:
+        raise PatchError(f"patch payload decompress error: {exc}") from exc
+    records = _decode_records(stream)
+    expected = header.pop("record_count", None)
+    if expected is not None and expected != len(records):
+        raise PatchError(f"record count mismatch: header {expected} != {len(records)}")
+    patch = dict(header)
+    patch["records"] = records
+    return patch
+
+
+def _encode_varuint(value: int) -> bytes:
+    out = bytearray()
+    while value >= 0x80:
+        out.append((value & 0x7F) | 0x80)
+        value >>= 7
+    out.append(value)
+    return bytes(out)
+
+
+def _decode_varuint(data: bytes, pos: int) -> tuple:
+    result = 0
+    shift = 0
+    while True:
+        if pos >= len(data):
+            raise PatchError("truncated varuint in record stream")
+        byte = data[pos]
+        pos += 1
+        result |= (byte & 0x7F) << shift
+        if byte < 0x80:
+            return result, pos
+        shift += 7
+
+
+def _encode_records(records: list) -> bytes:
+    out = bytearray()
+    prev_end = 0
+    for rec in records:
+        if rec["op"] == "copy":
+            out.append(1)
+            out += _encode_varuint(rec["len"])
+            out += _encode_varuint(rec["dst"] - prev_end)
+            out += _encode_varuint(rec["src"])
+            prev_end = rec["dst"] + rec["len"]
+        else:
+            data = bytes.fromhex(rec["hex"])
+            out.append(0)
+            out += _encode_varuint(len(data))
+            out += _encode_varuint(rec["dst"] - prev_end)
+            out += data
+            prev_end = rec["dst"] + len(data)
+    return bytes(out)
+
+
+def _decode_records(stream: bytes) -> list:
+    records = []
+    pos = 0
+    prev_end = 0
+    total = len(stream)
+    while pos < total:
+        tag = stream[pos]
+        pos += 1
+        if tag == 1:
+            length, pos = _decode_varuint(stream, pos)
+            delta, pos = _decode_varuint(stream, pos)
+            src, pos = _decode_varuint(stream, pos)
+            dst = prev_end + delta
+            records.append({"op": "copy", "src": src, "dst": dst, "len": length})
+            prev_end = dst + length
+        elif tag == 0:
+            length, pos = _decode_varuint(stream, pos)
+            delta, pos = _decode_varuint(stream, pos)
+            dst = prev_end + delta
+            if pos + length > total:
+                raise PatchError("truncated data record")
+            records.append({
+                "op": "data",
+                "dst": dst,
+                "hex": stream[pos : pos + length].hex(),
+            })
+            pos += length
+            prev_end = dst + length
+        else:
+            raise PatchError(f"unknown record tag {tag}")
+    return records
 
 
 def resolve_input(explicit: str | Path | None, candidates: list) -> Path:
@@ -878,7 +1181,7 @@ def resolve_input(explicit: str | Path | None, candidates: list) -> Path:
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
-            "Z8 ModFusion 发布工具：用预编译 MAIN 与原厂 Z_8_0311.bin 生成并"
+            "Z8 ModFusion 发布工具：用预编译补丁与自备原厂 Z_8_0311.bin 生成并"
             "校验 Nikon Z8 升级包（详见 docs/release-user-guide.md）"
         ),
     )
@@ -886,7 +1189,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     build_p = sub.add_parser("build", help="生成升级包并校验")
     build_p.add_argument("--input-dir", type=Path, default=None, help="输入目录（默认 <根>/inputs）")
-    build_p.add_argument("--main", type=Path, default=None, help="预编译 MAIN 路径（默认在 input-dir 与根目录搜索）")
+    build_p.add_argument("--patch", type=Path, default=None, help="预编译补丁路径（默认在 input-dir 与根目录搜索）")
     build_p.add_argument("--stock", type=Path, default=None, help="原厂 Z_8_0311.bin 路径（默认在 input-dir 与根目录搜索）")
     build_p.add_argument("--output-dir", type=Path, default=REPO_ROOT / "out", help="输出目录（默认 <根>/out）")
     build_p.add_argument("--manifest", type=Path, default=REPO_ROOT / "release-manifest.json", help="版本 manifest 路径")
@@ -894,7 +1197,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     verify_p = sub.add_parser("verify", help="校验既有升级包")
     verify_p.add_argument("--input-dir", type=Path, default=None, help="输入目录（默认 <根>/inputs）")
-    verify_p.add_argument("--main", type=Path, default=None, help="预编译 MAIN 路径")
+    verify_p.add_argument("--patch", type=Path, default=None, help="预编译补丁路径")
     verify_p.add_argument("--stock", type=Path, default=None, help="原厂 Z_8_0311.bin 路径")
     verify_p.add_argument("--package", type=Path, default=None, help="待验证升级包路径（默认 <output-dir>/<输出文件名>）")
     verify_p.add_argument("--output-dir", type=Path, default=None, help="报告输出目录（默认与被验证包同目录）")
@@ -914,23 +1217,22 @@ def cli(argv: list | None = None) -> int:
         return 2
 
     input_dir = Path(args.input_dir) if args.input_dir else REPO_ROOT / "inputs"
-    main_path = resolve_input(
-        args.main, [input_dir / m.main.filename, REPO_ROOT / m.main.filename]
+    patch_path = resolve_input(
+        args.patch, [input_dir / m.patch.filename, REPO_ROOT / m.patch.filename]
     )
     stock_path = resolve_input(
         args.stock, [input_dir / m.stock.filename, REPO_ROOT / m.stock.filename]
     )
-    for role, path in (("main", main_path), ("stock package", stock_path)):
+    for flag, path in (("--patch", patch_path), ("--stock", stock_path)):
         if not path.is_file():
             print(
-                f"note: {role} not found at {path}; put it there or pass"
-                f" --{'main' if role == 'main' else 'stock'}",
+                f"note: input not found at {path}; put it there or pass {flag}",
                 file=sys.stderr,
             )
 
     if args.command == "build":
         return run_build(
-            main=main_path,
+            patch=patch_path,
             stock=stock_path,
             output_dir=args.output_dir,
             manifest=args.manifest,
@@ -943,7 +1245,7 @@ def cli(argv: list | None = None) -> int:
         package = output_dir / m.output.filename
     return run_verify(
         package=package,
-        main=main_path,
+        patch=patch_path,
         stock=stock_path,
         manifest=args.manifest,
         output_dir=args.output_dir,
@@ -981,8 +1283,11 @@ def _kit_readme(m: Manifest) -> str:
         "    python scripts/release_firmware.py verify\n"
         "\n"
         "需要的输入（放入 inputs 文件夹）：\n"
-        f"    {m.main.filename}    从 Release 页面下载（部分发布形态已附在套件内）\n"
+        f"    {m.patch.filename}    预编译补丁（本套件已附带）\n"
         f"    {m.stock.filename}    从 Nikon 官方下载中心自行取得（必须恰好是 C 3.11 版本）\n"
+        "\n"
+        "工作方式：脚本从你自备的原厂包里提取原厂 MAIN，应用预编译补丁\n"
+        "（补丁不携带原厂固件内容），再重封为升级包并逐项校验。\n"
         "\n"
         "输出（out 文件夹）：\n"
         f"    {m.output.filename}    Nikon Z8 升级包\n"
@@ -997,18 +1302,17 @@ def _kit_readme(m: Manifest) -> str:
     )
 
 
-def build_kit(out_dir: Path, *, main_source: Path | None = None) -> Path:
+def build_kit(out_dir: Path, *, patch_source: Path | None = None) -> Path:
     """组装用户侧固件生成套件目录（发布维护者用）。
 
     布局镜像仓库：scripts/ + src/z8aio 子集 + refs/z8-card-wav vendor 子集
     （GPL-3.0-only，原样复制并保留许可文件，逐文件对照上游
     source-manifest.json 核对哈希）+ release-manifest.json +
-    docs/release-user-guide.md + README.txt，末尾生成覆盖全部文件的
-    SHA256SUMS.txt。
+    docs/release-user-guide.md + README.txt + inputs/预编译补丁，末尾生成
+    覆盖全部文件的 SHA256SUMS.txt。
 
-    预编译 MAIN 默认不附带（二进制分发决定未做，见
-    docs/release-assets.md 人工确认 1）；确认分发后经 main_source
-    显式附带并按 manifest 校验。
+    补丁默认从 build/aio 附带（patch_source 可覆盖）；缺失或哈希不符
+    时报错——套件的核心交付物就是补丁。
     """
     out_dir = Path(out_dir)
     if out_dir.exists():
@@ -1069,31 +1373,31 @@ def build_kit(out_dir: Path, *, main_source: Path | None = None) -> Path:
     inputs_dir = out_dir / "inputs"
     inputs_dir.mkdir(parents=True, exist_ok=True)
     (inputs_dir / "README.txt").write_text(
-        "把以下两个文件放到本目录（文件名保持原样）：\n"
-        f"- {m.main.filename}：从 Release 页面下载（若发布说明注明套件已附带，则跳过）\n"
+        "把以下文件放到本目录（文件名保持原样）：\n"
+        f"- {m.patch.filename}：预编译补丁（本套件已附带）\n"
         f"- {m.stock.filename}：从 Nikon 官方下载中心自行取得（必须恰好 C 3.11 版本）\n",
         encoding="utf-8",
     )
 
-    if main_source is not None:
-        src_main = Path(main_source)
-        if not src_main.is_file():
-            raise ReleaseError(f"main source not found: {main_source}")
-        if sha256_file(src_main) != m.main.sha256:
-            raise ReleaseError(
-                f"frozen main hash mismatch: {src_main} != {m.main.sha256}"
-            )
-        dst_main = out_dir / "inputs" / m.main.filename
-        dst_main.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src_main, dst_main)
-        if sha256_file(dst_main) != m.main.sha256:
-            raise ReleaseError(f"kit copy of frozen main diverged: {dst_main}")
-        print(f"kit: included frozen main {m.main.filename} ({m.main.size} bytes)")
-    else:
-        print(
-            "note: pre-compiled main NOT bundled (distribution decision pending,"
-            " see docs/release-assets.md); pass --main to bundle it"
+    src_patch = (
+        Path(patch_source)
+        if patch_source is not None
+        else REPO_ROOT / "build" / "aio" / m.patch.filename
+    )
+    if not src_patch.is_file():
+        raise ReleaseError(
+            f"patch source not found: {src_patch}; generate it with"
+            " scripts/build_release_patch.py first"
         )
+    if sha256_file(src_patch) != m.patch.sha256:
+        raise ReleaseError(
+            f"patch hash mismatch: {src_patch} != manifest {m.patch.sha256}"
+        )
+    dst_patch = out_dir / "inputs" / m.patch.filename
+    shutil.copy2(src_patch, dst_patch)
+    if sha256_file(dst_patch) != m.patch.sha256:
+        raise ReleaseError(f"kit copy of patch diverged: {dst_patch}")
+    print(f"kit: included precompiled patch {m.patch.filename} ({m.patch.size} bytes)")
 
     files = sorted(
         (p for p in out_dir.rglob("*") if p.is_file() and p.name != "SHA256SUMS.txt"),

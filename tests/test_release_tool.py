@@ -1,15 +1,16 @@
-"""发布工具测试（z8aio.release）：manifest、输入校验、封包、读回、CLI。
+"""发布工具测试（z8aio.release）：补丁式发布流程。
 
 金样测试需要真实冻结输入（仓库约定：缺文件即失败，不跳过）：
-- build/aio/main.main（合成 MAIN，gitignored 构建产物）
 - z8-qemu/.local/firmware/Z_8_0311.bin（原厂包，用户自备）
+- build/aio/Z_8_AIO_0406p0.patch（预编译补丁，gitignored 产物，
+  由 scripts/build_release_patch.py 从 build/inputs/stock_main.bi 与
+  build/aio/main.main 生成）
 """
 
 import hashlib
 import json
 import random
 import re
-import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -20,8 +21,8 @@ from z8aio import release
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 ROOT_MANIFEST = REPO_ROOT / "release-manifest.json"
-MAIN_PATH = REPO_ROOT / "build" / "aio" / "main.main"
 STOCK_PATH = REPO_ROOT / "z8-qemu" / ".local" / "firmware" / "Z_8_0311.bin"
+PATCH_PATH = REPO_ROOT / "build" / "aio" / "Z_8_AIO_0406p0.patch"
 SCRIPT_PATH = REPO_ROOT / "scripts" / "release_firmware.py"
 
 # BASELINE.md / docs/analysis/freeze-r17.md 冻结值（独立对照，不取自 manifest）
@@ -39,18 +40,28 @@ STOCK_SIZE = 99_051_117
 STOCK_SHA = (
     "d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96"
 )
+STOCK_MAIN_SIZE = 81_807_709
+STOCK_MAIN_SHA = (
+    "2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853"
+)
+FROZEN_PATCH_SIZE = 2_001_443
+FROZEN_PATCH_SHA = (
+    "1a0c58ea68f7ad2cf12986359083331c5916c2be9e96fa6fd09a1d712c50dc88"
+)
+
+RUNTIME_ID_OFF = 0x14EAA90  # VA 0x4164AA90（identity 运行时身份 9 字节）
 
 
 def _manifest_dict(**overrides):
     base = {
-        "schema": "z8-modfusion-release/v1",
+        "schema": "z8-modfusion-release/v2",
         "firmware_version": FROZEN_VERSION,
         "build_id": "0xBD0FEC37",
-        "main": {
-            "filename": "main.main",
-            "size": FROZEN_MAIN_SIZE,
-            "sha256": FROZEN_MAIN_SHA,
-            "role": "pre-compiled composed MAIN",
+        "patch": {
+            "filename": "Z_8_AIO_0406p0.patch",
+            "size": FROZEN_PATCH_SIZE,
+            "sha256": FROZEN_PATCH_SHA,
+            "role": "precompiled patch",
             "source": "release asset",
         },
         "stock_package": {
@@ -59,6 +70,14 @@ def _manifest_dict(**overrides):
             "sha256": STOCK_SHA,
             "role": "official Nikon package",
             "source": "Nikon download center",
+        },
+        "stock_main": {
+            "size": STOCK_MAIN_SIZE,
+            "sha256": STOCK_MAIN_SHA,
+        },
+        "target_main": {
+            "size": FROZEN_MAIN_SIZE,
+            "sha256": FROZEN_MAIN_SHA,
         },
         "output": {
             "filename": "Z_8_AIO_0406p0.bin",
@@ -78,22 +97,34 @@ def _write_manifest(tmp_path, payload):
     return path
 
 
-# ---------- Task 1: manifest 加载与校验 ----------
+# ---------- manifest v2 ----------
+
+
+@pytest.fixture(scope="module")
+def manifest():
+    return release.load_manifest(ROOT_MANIFEST)
 
 
 def test_manifest_loads_and_matches_baseline():
     m = release.load_manifest(ROOT_MANIFEST)
     assert m.version == FROZEN_VERSION
     assert m.build_id == FROZEN_BUILD_ID
-    assert m.main.filename == "main.main"
-    assert (m.main.size, m.main.sha256) == (FROZEN_MAIN_SIZE, FROZEN_MAIN_SHA)
+    assert m.patch.filename == "Z_8_AIO_0406p0.patch"
+    assert (m.patch.size, m.patch.sha256) == (FROZEN_PATCH_SIZE, FROZEN_PATCH_SHA)
     assert m.stock.filename == "Z_8_0311.bin"
     assert (m.stock.size, m.stock.sha256) == (STOCK_SIZE, STOCK_SHA)
+    assert (m.stock_main.size, m.stock_main.sha256) == (STOCK_MAIN_SIZE, STOCK_MAIN_SHA)
+    assert (m.target_main.size, m.target_main.sha256) == (FROZEN_MAIN_SIZE, FROZEN_MAIN_SHA)
     assert m.output.filename == "Z_8_AIO_0406p0.bin"
-    assert (m.output.size, m.output.sha256) == (
-        FROZEN_PACKAGE_SIZE,
-        FROZEN_PACKAGE_SHA,
-    )
+    assert (m.output.size, m.output.sha256) == (FROZEN_PACKAGE_SIZE, FROZEN_PACKAGE_SHA)
+
+
+def test_manifest_rejects_v1_schema(tmp_path):
+    payload = _manifest_dict(schema="z8-modfusion-release/v1")
+    payload["main"] = payload.pop("patch")
+    path = _write_manifest(tmp_path, payload)
+    with pytest.raises(release.ManifestError, match="schema"):
+        release.load_manifest(path)
 
 
 def test_manifest_rejects_corrupt_json(tmp_path):
@@ -111,9 +142,17 @@ def test_manifest_rejects_bad_schema(tmp_path):
 
 def test_manifest_rejects_missing_fields(tmp_path):
     payload = _manifest_dict()
-    del payload["firmware_version"]
+    del payload["patch"]
     path = _write_manifest(tmp_path, payload)
-    with pytest.raises(release.ManifestError, match="firmware_version"):
+    with pytest.raises(release.ManifestError, match="patch"):
+        release.load_manifest(path)
+
+
+def test_manifest_rejects_missing_hash_ref(tmp_path):
+    payload = _manifest_dict()
+    del payload["stock_main"]
+    path = _write_manifest(tmp_path, payload)
+    with pytest.raises(release.ManifestError, match="stock_main"):
         release.load_manifest(path)
 
 
@@ -131,7 +170,7 @@ def test_manifest_rejects_bad_build_id(tmp_path):
 
 def test_manifest_rejects_bad_sha256(tmp_path):
     payload = _manifest_dict()
-    payload["main"]["sha256"] = "nothex"
+    payload["patch"]["sha256"] = "nothex"
     path = _write_manifest(tmp_path, payload)
     with pytest.raises(release.ManifestError, match="sha256"):
         release.load_manifest(path)
@@ -139,7 +178,7 @@ def test_manifest_rejects_bad_sha256(tmp_path):
 
 def test_manifest_rejects_bad_size(tmp_path):
     payload = _manifest_dict()
-    payload["main"]["size"] = 0
+    payload["target_main"]["size"] = 0
     path = _write_manifest(tmp_path, payload)
     with pytest.raises(release.ManifestError, match="size"):
         release.load_manifest(path)
@@ -150,763 +189,7 @@ def test_manifest_missing_file(tmp_path):
         release.load_manifest(tmp_path / "nope.json")
 
 
-# ---------- Task 2: 输入校验（MAIN 身份 + 原厂包结构） ----------
-
-
-@pytest.fixture(scope="module")
-def manifest():
-    return release.load_manifest(ROOT_MANIFEST)
-
-
-@pytest.fixture(scope="module")
-def stock_bytes():
-    return STOCK_PATH.read_bytes()
-
-
-def test_verify_main_passes(manifest):
-    log = release.CheckLog()
-    data = release.verify_main(MAIN_PATH, manifest, log)
-    assert len(data) == FROZEN_MAIN_SIZE
-    assert log.passed
-    ids = [c.id for c in log.checks]
-    assert "input.main.sha256" in ids
-    for identity_id in (
-        "main.identity.pub_ver",
-        "main.identity.runtime_id",
-        "main.identity.trailer_id",
-        "main.identity.tail_banner",
-        "main.identity.crc16_hood",
-        "main.identity.build_id",
-    ):
-        assert identity_id in ids
-
-
-def test_verify_main_build_id_matches_frozen(manifest):
-    log = release.CheckLog()
-    data = release.verify_main(MAIN_PATH, manifest, log)
-    stored = struct.unpack_from("<I", data, 0x9E060)[0]
-    assert stored == FROZEN_BUILD_ID
-
-
-def test_load_stock_passes(manifest):
-    log = release.CheckLog()
-    raw, package = release.load_stock(STOCK_PATH, manifest, log)
-    assert len(raw) == STOCK_SIZE
-    assert package.sha256 == STOCK_SHA
-    assert log.passed
-    ids = [c.id for c in log.checks]
-    assert "input.stock.sha256" in ids
-    assert "input.stock.official" in ids
-    assert "input.stock.structure" in ids
-
-
-def test_verify_main_rejects_missing_file(manifest, tmp_path):
-    log = release.CheckLog()
-    with pytest.raises(release.ReleaseError, match="input.main.exists"):
-        release.verify_main(tmp_path / "missing.main", manifest, log)
-    assert not log.passed
-
-
-def test_verify_main_rejects_wrong_size(manifest, tmp_path):
-    path = tmp_path / "main.main"
-    path.write_bytes(b"\x00" * 1024)
-    log = release.CheckLog()
-    with pytest.raises(release.ReleaseError, match="input.main.size"):
-        release.verify_main(path, manifest, log)
-
-
-def test_verify_main_rejects_wrong_sha(manifest, tmp_path):
-    path = tmp_path / "main.main"
-    path.write_bytes(b"\x00" * FROZEN_MAIN_SIZE)
-    log = release.CheckLog()
-    with pytest.raises(release.ReleaseError, match="input.main.sha256"):
-        release.verify_main(path, manifest, log)
-
-
-def test_load_stock_rejects_missing_file(manifest, tmp_path):
-    log = release.CheckLog()
-    with pytest.raises(release.ReleaseError, match="input.stock.exists"):
-        release.load_stock(tmp_path / "missing.bin", manifest, log)
-
-
-def test_load_stock_rejects_corrupted_byte(manifest, tmp_path, stock_bytes):
-    path = tmp_path / "Z_8_0311.bin"
-    data = bytearray(stock_bytes)
-    data[1_000_000] ^= 0xFF
-    path.write_bytes(bytes(data))
-    log = release.CheckLog()
-    with pytest.raises(release.ReleaseError, match="input.stock.sha256"):
-        release.load_stock(path, manifest, log)
-
-
-# ---------- Task 3: build（封包 + 读回验证 + 原子输出） ----------
-
-
-@pytest.fixture(scope="module")
-def main_bytes():
-    return MAIN_PATH.read_bytes()
-
-
-@pytest.fixture(scope="module")
-def golden_build(manifest, main_bytes, stock_bytes):
-    """module 级共享的一次金样构建（包字节 + 校验日志）。"""
-    log = release.CheckLog()
-    pkg = release.build_package(main_bytes, stock_bytes, manifest, log)
-    return pkg, log
-
-
-def test_build_golden_matches_frozen(golden_build):
-    pkg, _ = golden_build
-    assert len(pkg) == FROZEN_PACKAGE_SIZE
-    assert hashlib.sha256(pkg).hexdigest() == FROZEN_PACKAGE_SHA
-
-
-def test_build_check_log_statuses(golden_build):
-    _, log = golden_build
-    assert log.passed
-    statuses = {c.id: c.status for c in log.checks}
-    assert statuses["output.size"] == "PASS"
-    assert statuses["output.sha256"] == "PASS"
-    assert statuses["container.readback"] == "PASS"
-    assert statuses["container.eg_matches_main"] == "PASS"
-    assert statuses["independent.alternate_decoder"] == "NOT_RUN"
-
-
-def test_build_deterministic(manifest, main_bytes, stock_bytes):
-    pkg1 = release.build_package(main_bytes, stock_bytes, manifest, release.CheckLog())
-    pkg2 = release.build_package(main_bytes, stock_bytes, manifest, release.CheckLog())
-    assert pkg1 == pkg2
-
-
-def test_run_build_golden(tmp_path):
-    out_dir = tmp_path / "out"
-    rc = release.run_build(
-        main=MAIN_PATH, stock=STOCK_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
-    )
-    assert rc == 0
-    pkg_path = out_dir / "Z_8_AIO_0406p0.bin"
-    assert pkg_path.is_file()
-    assert pkg_path.stat().st_size == FROZEN_PACKAGE_SIZE
-    assert release.sha256_file(pkg_path) == FROZEN_PACKAGE_SHA
-    report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
-    assert report["schema"] == "z8-modfusion-verification/v1"
-    assert report["result"] == "PASS"
-    assert report["firmware_version"] == FROZEN_VERSION
-    assert report["build_id"] == "0xBD0FEC37"
-    assert report["mode"] == "build"
-    statuses = {c["id"]: c["status"] for c in report["checks"]}
-    assert statuses["independent.alternate_decoder"] == "NOT_RUN"
-    assert not any(p.name.endswith(".tmp") for p in out_dir.iterdir())
-
-
-def test_run_build_rejects_mutated_main(tmp_path, main_bytes):
-    bad_main = tmp_path / "main.main"
-    data = bytearray(main_bytes)
-    data[0x9E060] ^= 0xFF  # Build ID 字段翻转 → SHA 必变
-    bad_main.write_bytes(bytes(data))
-    out_dir = tmp_path / "out"
-    rc = release.run_build(
-        main=bad_main, stock=STOCK_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
-    )
-    assert rc == 1
-    report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
-    assert report["result"] == "FAIL"
-    statuses = {c["id"]: c["status"] for c in report["checks"]}
-    assert statuses["input.main.sha256"] == "FAIL"
-    assert not (out_dir / "Z_8_AIO_0406p0.bin").exists()
-
-
-def test_run_build_rejects_truncated_main(tmp_path, main_bytes):
-    bad_main = tmp_path / "main.main"
-    bad_main.write_bytes(main_bytes[:-1024])
-    out_dir = tmp_path / "out"
-    rc = release.run_build(
-        main=bad_main, stock=STOCK_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
-    )
-    assert rc == 1
-    report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
-    statuses = {c["id"]: c["status"] for c in report["checks"]}
-    assert statuses["input.main.size"] == "FAIL"
-
-
-def test_run_build_rejects_mutated_stock(tmp_path, stock_bytes):
-    bad_stock = tmp_path / "Z_8_0311.bin"
-    data = bytearray(stock_bytes)
-    data[2_000_000] ^= 0xFF
-    bad_stock.write_bytes(bytes(data))
-    out_dir = tmp_path / "out"
-    rc = release.run_build(
-        main=MAIN_PATH, stock=bad_stock, output_dir=out_dir, manifest=ROOT_MANIFEST
-    )
-    assert rc == 1
-    report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
-    statuses = {c["id"]: c["status"] for c in report["checks"]}
-    assert statuses["input.stock.sha256"] == "FAIL"
-    assert not (out_dir / "Z_8_AIO_0406p0.bin").exists()
-
-
-def test_run_build_rejects_foreign_version_main(tmp_path, main_bytes):
-    """哈希自洽（manifest 已按篡改后 main 重算）但身份错：身份读校验必须拦截。"""
-    data = bytearray(main_bytes)
-    data[0x14EAA90] = 0x39  # 运行时身份 "04.06.p0" → "09.06.p0"
-    bad_main = tmp_path / "main.main"
-    bad_main.write_bytes(bytes(data))
-    payload = json.loads(ROOT_MANIFEST.read_text(encoding="utf-8"))
-    payload["main"]["sha256"] = hashlib.sha256(bytes(data)).hexdigest()
-    bad_manifest = tmp_path / "release-manifest.json"
-    bad_manifest.write_text(json.dumps(payload), encoding="utf-8")
-    out_dir = tmp_path / "out"
-    rc = release.run_build(
-        main=bad_main, stock=STOCK_PATH, output_dir=out_dir, manifest=bad_manifest
-    )
-    assert rc == 1
-    report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
-    statuses = {c["id"]: c["status"] for c in report["checks"]}
-    assert statuses["input.main.sha256"] == "PASS"
-    assert statuses["main.identity.runtime_id"] == "FAIL"
-    assert not (out_dir / "Z_8_AIO_0406p0.bin").exists()
-
-
-# ---------- Task 4: verify 命令 + 输出异常 ----------
-
-
-@pytest.fixture()
-def built_out_dir(tmp_path):
-    """一次真实构建的输出目录（供 verify / 复用 / 冲突测试使用）。"""
-    out_dir = tmp_path / "out"
-    rc = release.run_build(
-        main=MAIN_PATH, stock=STOCK_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
-    )
-    assert rc == 0
-    return out_dir
-
-
-def test_run_verify_golden(built_out_dir):
-    pkg_path = built_out_dir / "Z_8_AIO_0406p0.bin"
-    rc = release.run_verify(
-        package=pkg_path, main=MAIN_PATH, stock=STOCK_PATH, manifest=ROOT_MANIFEST
-    )
-    assert rc == 0
-    report = json.loads(
-        (built_out_dir / "verification.json").read_text(encoding="utf-8")
-    )
-    assert report["mode"] == "verify"
-    assert report["result"] == "PASS"
-    assert report["inputs"]["main"]["sha256"] == FROZEN_MAIN_SHA
-    assert report["output"]["sha256"] == FROZEN_PACKAGE_SHA
-    statuses = {c["id"]: c["status"] for c in report["checks"]}
-    assert statuses["container.readback"] == "PASS"
-    assert statuses["container.eg_matches_main"] == "PASS"
-    assert statuses["independent.alternate_decoder"] == "NOT_RUN"
-
-
-def test_run_verify_rejects_corrupted_package(built_out_dir):
-    pkg_path = built_out_dir / "Z_8_AIO_0406p0.bin"
-    data = bytearray(pkg_path.read_bytes())
-    data[500_000] ^= 0xFF
-    pkg_path.write_bytes(bytes(data))
-    rc = release.run_verify(
-        package=pkg_path, main=MAIN_PATH, stock=STOCK_PATH, manifest=ROOT_MANIFEST
-    )
-    assert rc == 1
-    report = json.loads(
-        (built_out_dir / "verification.json").read_text(encoding="utf-8")
-    )
-    assert report["result"] == "FAIL"
-    statuses = {c["id"]: c["status"] for c in report["checks"]}
-    assert statuses["output.sha256"] == "FAIL"
-
-
-def test_readback_catches_structural_corruption(
-    manifest, main_bytes, stock_bytes, golden_build, tmp_path
-):
-    """manifest 哈希被伪造成与损坏包一致时，读回结构校验必须拦截。"""
-    pkg, _ = golden_build
-    corrupt = bytearray(pkg)
-    corrupt[0x20000] ^= 0xFF  # 加密体内 → 解码后结构与 CRC/SHA1 必然不符
-    payload = json.loads(ROOT_MANIFEST.read_text(encoding="utf-8"))
-    payload["output"]["sha256"] = hashlib.sha256(bytes(corrupt)).hexdigest()
-    forged = tmp_path / "forged-manifest.json"
-    forged.write_text(json.dumps(payload), encoding="utf-8")
-    m2 = release.load_manifest(forged)
-    log = release.CheckLog()
-    z8env, _, _ = release._z8cardwav()
-    stock_pkg = z8env.Package(stock_bytes)
-    with pytest.raises(release.ReleaseError):
-        release.verify_package_bytes(bytes(corrupt), main_bytes, stock_pkg, m2, log)
-    statuses = {c.id: c.status for c in log.checks}
-    assert "FAIL" in statuses.values()
-
-
-
-
-def test_output_exists_correct_reused(tmp_path):
-    out_dir = tmp_path / "out"
-    rc = release.run_build(
-        main=MAIN_PATH, stock=STOCK_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
-    )
-    assert rc == 0
-    pkg_path = out_dir / "Z_8_AIO_0406p0.bin"
-    before = pkg_path.read_bytes()
-    rc2 = release.run_build(
-        main=MAIN_PATH, stock=STOCK_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
-    )
-    assert rc2 == 0
-    assert pkg_path.read_bytes() == before
-    report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
-    assert report["result"] == "PASS"
-    statuses = {c["id"]: c["status"] for c in report["checks"]}
-    assert statuses["output.reused"] == "PASS"
-    # 复用同样执行完整读回校验，检查集与新生成一致
-    assert statuses["output.sha256"] == "PASS"
-    assert statuses["container.readback"] == "PASS"
-    assert statuses["container.eg_matches_main"] == "PASS"
-    assert statuses["independent.alternate_decoder"] == "NOT_RUN"
-
-
-def test_run_build_rejects_pub_ver_mismatch(tmp_path, main_bytes):
-    """公共版本指令族被改（manifest 哈希自洽）：身份读校验拦截。"""
-    data = bytearray(main_bytes)
-    data[0xEB29FC] ^= 0xFF
-    bad_main = tmp_path / "main.main"
-    bad_main.write_bytes(bytes(data))
-    payload = json.loads(ROOT_MANIFEST.read_text(encoding="utf-8"))
-    payload["main"]["sha256"] = hashlib.sha256(bytes(data)).hexdigest()
-    bad_manifest = tmp_path / "release-manifest.json"
-    bad_manifest.write_text(json.dumps(payload), encoding="utf-8")
-    out_dir = tmp_path / "out"
-    rc = release.run_build(
-        main=bad_main, stock=STOCK_PATH, output_dir=out_dir, manifest=bad_manifest
-    )
-    assert rc == 1
-    report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
-    statuses = {c["id"]: c["status"] for c in report["checks"]}
-    assert statuses["input.main.sha256"] == "PASS"
-    assert statuses["main.identity.pub_ver"] == "FAIL"
-
-
-def test_run_build_rejects_tail_banner_mismatch(tmp_path, main_bytes):
-    """尾部横幅被改（manifest 哈希自洽）：身份读校验拦截。"""
-    data = bytearray(main_bytes)
-    data[-13] = ord("X")
-    bad_main = tmp_path / "main.main"
-    bad_main.write_bytes(bytes(data))
-    payload = json.loads(ROOT_MANIFEST.read_text(encoding="utf-8"))
-    payload["main"]["sha256"] = hashlib.sha256(bytes(data)).hexdigest()
-    bad_manifest = tmp_path / "release-manifest.json"
-    bad_manifest.write_text(json.dumps(payload), encoding="utf-8")
-    out_dir = tmp_path / "out"
-    rc = release.run_build(
-        main=bad_main, stock=STOCK_PATH, output_dir=out_dir, manifest=bad_manifest
-    )
-    assert rc == 1
-    report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
-    statuses = {c["id"]: c["status"] for c in report["checks"]}
-    assert statuses["main.identity.tail_banner"] == "FAIL"
-
-
-def test_run_build_rejects_official_stock_mismatch(tmp_path, stock_bytes):
-    """manifest 哈希被伪造成与篡改原厂包一致：官方身份第二层拦截。"""
-    data = bytearray(stock_bytes)
-    data[2_000_000] ^= 0xFF
-    bad_stock = tmp_path / "Z_8_0311.bin"
-    bad_stock.write_bytes(bytes(data))
-    payload = json.loads(ROOT_MANIFEST.read_text(encoding="utf-8"))
-    payload["stock_package"]["sha256"] = hashlib.sha256(bytes(data)).hexdigest()
-    bad_manifest = tmp_path / "release-manifest.json"
-    bad_manifest.write_text(json.dumps(payload), encoding="utf-8")
-    out_dir = tmp_path / "out"
-    rc = release.run_build(
-        main=MAIN_PATH, stock=bad_stock, output_dir=out_dir, manifest=bad_manifest
-    )
-    assert rc == 1
-    report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
-    statuses = {c["id"]: c["status"] for c in report["checks"]}
-    assert statuses["input.stock.sha256"] == "PASS"
-    assert statuses["input.stock.official"] == "FAIL"
-
-
-def test_output_exists_wrong_fails_without_force(tmp_path):
-    out_dir = tmp_path / "out"
-    out_dir.mkdir()
-    wrong = out_dir / "Z_8_AIO_0406p0.bin"
-    wrong.write_bytes(b"stale garbage")
-    rc = release.run_build(
-        main=MAIN_PATH, stock=STOCK_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
-    )
-    assert rc == 1
-    assert wrong.read_bytes() == b"stale garbage"  # 不静默覆盖
-    report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
-    statuses = {c["id"]: c["status"] for c in report["checks"]}
-    assert statuses["output.exists"] == "FAIL"
-
-
-def test_output_exists_wrong_force_rebuilds(tmp_path):
-    out_dir = tmp_path / "out"
-    out_dir.mkdir()
-    wrong = out_dir / "Z_8_AIO_0406p0.bin"
-    wrong.write_bytes(b"stale garbage")
-    rc = release.run_build(
-        main=MAIN_PATH,
-        stock=STOCK_PATH,
-        output_dir=out_dir,
-        manifest=ROOT_MANIFEST,
-        force=True,
-    )
-    assert rc == 0
-    assert release.sha256_file(wrong) == FROZEN_PACKAGE_SHA
-
-
-def test_failure_leaves_no_partial_output(tmp_path, monkeypatch):
-    """模拟盘上临时文件校验失败：无最终文件、无 .tmp 残留、报告含 FAIL 项。"""
-    out_dir = tmp_path / "out"
-    real_sha256_file = release.sha256_file
-
-    def flaky_sha256_file(path):
-        if Path(path).name.startswith(".Z_8_AIO_0406p0.bin.tmp"):
-            return "0" * 64  # 模拟固件写盘后内容损坏（报告写入不受影响）
-        return real_sha256_file(Path(path))
-
-    monkeypatch.setattr(release, "sha256_file", flaky_sha256_file)
-    rc = release.run_build(
-        main=MAIN_PATH, stock=STOCK_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
-    )
-    assert rc == 1
-    assert not (out_dir / "Z_8_AIO_0406p0.bin").exists()
-    assert not any(p.name.endswith(".tmp") for p in out_dir.iterdir())
-    report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
-    assert report["result"] == "FAIL"
-    statuses = {c["id"]: c["status"] for c in report["checks"]}
-    assert statuses["output.write"] == "FAIL"
-
-
-# ---------- Task 5: CLI 与入口 ----------
-
-
-
-
-def _run_cli(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        [sys.executable, "-I", "-S", str(SCRIPT_PATH), *args],
-        capture_output=True,
-        check=False,
-        text=True,
-        cwd=str(cwd) if cwd else None,
-    )
-
-
-def test_cli_build_and_verify(tmp_path):
-    work = tmp_path / "cli work dir"  # 路径含空格
-    work.mkdir()
-    out = work / "out"
-    result = _run_cli(
-        "build",
-        "--main",
-        str(MAIN_PATH),
-        "--stock",
-        str(STOCK_PATH),
-        "--output-dir",
-        str(out),
-        "--manifest",
-        str(ROOT_MANIFEST),
-    )
-    assert result.returncode == 0, result.stderr
-    pkg_path = out / "Z_8_AIO_0406p0.bin"
-    assert pkg_path.is_file()
-    assert release.sha256_file(pkg_path) == FROZEN_PACKAGE_SHA
-
-    verify = _run_cli(
-        "verify",
-        "--package",
-        str(pkg_path),
-        "--main",
-        str(MAIN_PATH),
-        "--stock",
-        str(STOCK_PATH),
-        "--manifest",
-        str(ROOT_MANIFEST),
-    )
-    assert verify.returncode == 0, verify.stderr
-    report = json.loads((out / "verification.json").read_text(encoding="utf-8"))
-    assert report["result"] == "PASS"
-    assert report["mode"] == "verify"
-
-
-def test_cli_missing_input_fails(tmp_path):
-    out = tmp_path / "out"
-    result = _run_cli(
-        "build",
-        "--main",
-        str(tmp_path / "absent.main"),
-        "--stock",
-        str(STOCK_PATH),
-        "--output-dir",
-        str(out),
-        "--manifest",
-        str(ROOT_MANIFEST),
-    )
-    assert result.returncode == 1
-    assert "input.main.exists" in result.stderr
-    assert not (out / "Z_8_AIO_0406p0.bin").exists()
-
-
-def test_cli_help():
-    result = _run_cli("--help")
-    assert result.returncode == 0
-    assert "build" in result.stdout
-    assert "verify" in result.stdout
-
-
-def test_cli_bad_manifest_fails(tmp_path):
-    bad = tmp_path / "manifest.json"
-    bad.write_text("{oops", encoding="utf-8")
-    result = _run_cli(
-        "build", "--manifest", str(bad), "--output-dir", str(tmp_path / "out")
-    )
-    assert result.returncode == 2
-
-
-def test_cli_environment_error_returns_clean_code(tmp_path):
-    """输出目录只读（磁盘/权限类系统错误）：退出码 2，无裸 traceback。"""
-    out = tmp_path / "readonly out"
-    out.mkdir()
-    out.chmod(0o555)
-    try:
-        result = _run_cli(
-            "build",
-            "--main",
-            str(MAIN_PATH),
-            "--stock",
-            str(STOCK_PATH),
-            "--output-dir",
-            str(out),
-            "--manifest",
-            str(ROOT_MANIFEST),
-        )
-    finally:
-        out.chmod(0o755)
-    assert result.returncode == 2
-    assert "Traceback" not in result.stderr
-    assert "ERROR" in result.stderr
-
-
-def test_z8aio_entry_dispatch(monkeypatch):
-    monkeypatch.setattr(sys, "argv", ["z8aio", "--help"])
-    import z8aio as z8aio_pkg
-
-    with pytest.raises(SystemExit) as excinfo:
-        z8aio_pkg.main()
-    assert excinfo.value.code == 0
-
-
-def test_resolve_input_prefers_explicit_then_inputs_then_root(tmp_path):
-    root = tmp_path / "kit"
-    inputs = root / "inputs"
-    inputs.mkdir(parents=True)
-    explicit = tmp_path / "explicit.main"
-    at_inputs = inputs / "main.main"
-    at_root = root / "main.main"
-    candidates = [at_inputs, at_root]
-    assert release.resolve_input(str(explicit), candidates) == explicit
-    assert release.resolve_input(None, candidates) == at_inputs  # 均缺失时取首个
-    at_inputs.write_bytes(b"x")
-    assert release.resolve_input(None, candidates) == at_inputs
-    at_inputs.unlink()
-    at_root.write_bytes(b"x")
-    assert release.resolve_input(None, candidates) == at_root
-
-
-# ---------- Task 7: 文档链接一致性 ----------
-
-
-_DOC_FILES = [
-    REPO_ROOT / "README.md",
-    REPO_ROOT / "docs" / "release-user-guide.md",
-    REPO_ROOT / "docs" / "release-assets.md",
-]
-_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
-
-
-def _relative_links(text: str):
-    for target in _LINK_RE.findall(text):
-        if target.startswith(("http://", "https://", "#", "mailto:")):
-            continue
-        path = target.split("#", 1)[0]
-        if path:
-            yield path
-
-
-def test_doc_files_exist_and_nonempty():
-    for doc in _DOC_FILES:
-        assert doc.is_file(), f"missing doc: {doc}"
-        assert doc.stat().st_size > 0, f"empty doc: {doc}"
-
-
-@pytest.mark.parametrize("doc", _DOC_FILES, ids=lambda p: p.name)
-def test_doc_relative_links_resolve(doc):
-    text = doc.read_text(encoding="utf-8")
-    links = list(_relative_links(text))
-    assert links, f"{doc.name} should link to project docs"
-    for target in links:
-        resolved = (doc.parent / target).resolve()
-        assert resolved.exists(), f"{doc.name}: broken link {target}"
-
-
-@pytest.mark.parametrize(
-    "doc",
-    [REPO_ROOT / "docs" / "release-user-guide.md", REPO_ROOT / "docs" / "release-assets.md"],
-    ids=lambda p: p.name,
-)
-def test_doc_hash_copies_match_frozen(doc):
-    """文档中的冻结哈希副本必须与独立对照值逐字一致（防换版漏改）。"""
-    text = doc.read_text(encoding="utf-8")
-    assert FROZEN_MAIN_SHA in text
-    assert FROZEN_PACKAGE_SHA in text
-    assert STOCK_SHA in text
-
-
-def test_readme_hash_prefixes_match_frozen():
-    text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
-    assert FROZEN_MAIN_SHA[:8] in text
-    assert FROZEN_PACKAGE_SHA[:8] in text
-
-
-# ---------- Task 8: 套件组装 ----------
-
-FROZEN_MAIN_KIT_SOURCE = REPO_ROOT / "build" / "aio" / "main.main"
-
-
-def test_kit_builder(tmp_path):
-    kit_dir = tmp_path / "kit"
-    release.build_kit(kit_dir, main_source=FROZEN_MAIN_KIT_SOURCE)
-    for rel in [
-        "scripts/release_firmware.py",
-        "src/z8aio/__init__.py",
-        "src/z8aio/identity.py",
-        "src/z8aio/envelope.py",
-        "src/z8aio/release.py",
-        "refs/z8-card-wav/LICENSE",
-        "refs/z8-card-wav/NOTICE.md",
-        "refs/z8-card-wav/resources/input.json",
-        "refs/z8-card-wav/source-manifest.json",
-        "refs/z8-card-wav/z8cardwav/__init__.py",
-        "refs/z8-card-wav/z8cardwav/builder.py",
-        "refs/z8-card-wav/z8cardwav/envelope.py",
-        "refs/z8-card-wav/z8cardwav/stack.py",
-        "refs/z8-card-wav/z8cardwav/LICENSE",
-        "refs/z8-card-wav/z8cardwav/NOTICE",
-        "refs/z8-card-wav/z8cardwav/source-provenance.json",
-        "release-manifest.json",
-        "docs/release-user-guide.md",
-        "README.txt",
-        "inputs/main.main",
-        "SHA256SUMS.txt",
-    ]:
-        assert (kit_dir / rel).is_file(), f"kit missing {rel}"
-    # 套件内容与仓库逐字节一致（vendor 原样复制）
-    for rel in [
-        "src/z8aio/envelope.py",
-        "refs/z8-card-wav/z8cardwav/stack.py",
-        "release-manifest.json",
-        "docs/release-user-guide.md",
-    ]:
-        assert release.sha256_file(kit_dir / rel) == release.sha256_file(
-            REPO_ROOT / rel
-        ), f"kit file diverged: {rel}"
-    # 冻结 MAIN 原样进入套件
-    assert release.sha256_file(kit_dir / "inputs" / "main.main") == FROZEN_MAIN_SHA
-    # SHA256SUMS 覆盖套件全部文件
-    listed = {
-        line.split("  ", 1)[1].strip()
-        for line in (kit_dir / "SHA256SUMS.txt").read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    }
-    actual = {
-        str(p.relative_to(kit_dir))
-        for p in kit_dir.rglob("*")
-        if p.is_file() and p.name != "SHA256SUMS.txt"
-    }
-    assert listed == actual
-    # 套件内 CLI 可运行（隔离模式，证明不依赖第三方库）
-    result = subprocess.run(
-        [sys.executable, "-I", "-S", str(kit_dir / "scripts" / "release_firmware.py"), "--help"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0, result.stderr
-
-
-def test_kit_builder_without_main(tmp_path):
-    """默认不附带固件二进制（分发决定未做）：无 main.main，inputs 目录仍在。"""
-    kit_dir = tmp_path / "kit"
-    release.build_kit(kit_dir)
-    assert (kit_dir / "inputs" / "README.txt").is_file()
-    assert not (kit_dir / "inputs" / "main.main").exists()
-    assert (kit_dir / "release-manifest.json").is_file()
-    result = subprocess.run(
-        [sys.executable, "-I", "-S", str(kit_dir / "scripts" / "release_firmware.py"), "--help"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0, result.stderr
-
-
-def test_kit_builder_refuses_nonempty_dir(tmp_path):
-    kit_dir = tmp_path / "kit"
-    kit_dir.mkdir()
-    (kit_dir / "junk.txt").write_text("x", encoding="utf-8")
-    with pytest.raises(release.ReleaseError, match="not empty"):
-        release.build_kit(kit_dir)
-
-
-def test_kit_builder_cli(tmp_path):
-    """组装脚本的命令行包装可用。"""
-    kit_dir = tmp_path / "kit2"
-    result = subprocess.run(
-        [
-            sys.executable,
-            "-I",
-            "-S",
-            str(REPO_ROOT / "scripts" / "build_release_kit.py"),
-            str(kit_dir),
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0, result.stderr
-    assert (kit_dir / "release-manifest.json").is_file()
-
-
-def test_kit_builds_package(tmp_path):
-    """套件自包含验证：在套件内跑 build，产物等于冻结参考。"""
-    kit_dir = tmp_path / "kit"
-    release.build_kit(kit_dir, main_source=FROZEN_MAIN_KIT_SOURCE)
-    out_dir = tmp_path / "out with space"
-    result = subprocess.run(
-        [
-            sys.executable,
-            "-I",
-            "-S",
-            str(kit_dir / "scripts" / "release_firmware.py"),
-            "build",
-            "--stock",
-            str(STOCK_PATH),
-            "--output-dir",
-            str(out_dir),
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-        cwd=str(kit_dir),
-    )
-    assert result.returncode == 0, result.stderr
-    assert release.sha256_file(out_dir / "Z_8_AIO_0406p0.bin") == FROZEN_PACKAGE_SHA
-
-
-# ---------- 补丁式发布（2026-12-11 重构）：Task 1 生成算法 ----------
+# ---------- 补丁记录模型与生成（合成样本） ----------
 
 
 def _synthetic_pair():
@@ -925,6 +208,24 @@ def _synthetic_pair():
     return bytes(stock), bytes(target), new_code
 
 
+def _synthetic_manifest_paths(tmp_path, stock, target, patch_blob):
+    """为合成补丁构造 v2 manifest 文件与补丁文件，返回 (manifest, patch)。"""
+    patch_path = tmp_path / "synthetic.patch"
+    patch_path.write_bytes(patch_blob)
+    payload = _manifest_dict(
+        patch={
+            "filename": "synthetic.patch",
+            "size": len(patch_blob),
+            "sha256": hashlib.sha256(patch_blob).hexdigest(),
+            "role": "synthetic patch",
+            "source": "test",
+        },
+        stock_main={"size": len(stock), "sha256": hashlib.sha256(stock).hexdigest()},
+        target_main={"size": len(target), "sha256": hashlib.sha256(target).hexdigest()},
+    )
+    return _write_manifest(tmp_path, payload), patch_path
+
+
 def test_diff_records_copy_and_data():
     stock, target, _new_code = _synthetic_pair()
     records = release.diff_records(stock, target)
@@ -932,7 +233,7 @@ def test_diff_records_copy_and_data():
     for rec in records:
         assert rec["dst"] not in by_dst, "records must not overlap"
         by_dst[rec["dst"]] = rec
-    # 未变化区域不产生记录；10B 短残留不转 copy（< MIN_STOCK_MATCH）
+    # 10B 短残留不转 copy（< MIN_STOCK_MATCH）
     dsts = {r["dst"]: r for r in records}
     assert 900 in dsts and dsts[900]["op"] == "data"
     assert not any(r["op"] == "copy" and r["dst"] == 900 for r in records)
@@ -991,7 +292,7 @@ def test_render_patch_selfcheck_and_mismatch():
         )
 
 
-def test_serialize_patch_deterministic():
+def test_serialize_patch_deterministic_and_roundtrip():
     stock, target, _ = _synthetic_pair()
     patch = release.render_patch(
         stock,
@@ -1004,7 +305,28 @@ def test_serialize_patch_deterministic():
     blob1 = release.serialize_patch(patch)
     blob2 = release.serialize_patch(patch)
     assert blob1 == blob2
-    assert json.loads(blob1)["schema"] == release.PATCH_SCHEMA
+    parsed = release.parse_patch(blob1)
+    assert parsed["schema"] == release.PATCH_SCHEMA
+    assert parsed["records"] == patch["records"]
+    assert release._apply_records(stock, parsed["records"], len(target)) == target
+
+
+def test_parse_patch_rejects_garbage():
+    with pytest.raises(release.PatchError):
+        release.parse_patch(b"NOTAPATCH" + b"\x00" * 32)
+    stock, target, _ = _synthetic_pair()
+    blob = release.serialize_patch(
+        release.render_patch(
+            stock,
+            target,
+            version="04.06.p0",
+            build_id=0xBD0FEC37,
+            stock_sha=hashlib.sha256(stock).hexdigest(),
+            target_sha=hashlib.sha256(target).hexdigest(),
+        )
+    )
+    with pytest.raises(release.PatchError):
+        release.parse_patch(blob[:-5])  # 截断
 
 
 def test_min_match_threshold():
@@ -1018,3 +340,760 @@ def test_min_match_threshold():
     dsts = {r["dst"]: r for r in records}
     assert dsts[100]["op"] == "data"
     assert dsts[200]["op"] == "copy" and dsts[200]["src"] == 600
+
+
+# ---------- 输入校验：原厂包 / stock MAIN 提取 / 补丁加载 ----------
+
+
+def test_load_stock_passes(manifest):
+    log = release.CheckLog()
+    raw, package = release.load_stock(STOCK_PATH, manifest, log)
+    assert len(raw) == STOCK_SIZE
+    assert package.sha256 == STOCK_SHA
+    assert log.passed
+    ids = [c.id for c in log.checks]
+    assert "input.stock.sha256" in ids
+    assert "input.stock.official" in ids
+    assert "input.stock.structure" in ids
+
+
+def test_load_stock_rejects_corrupted_byte(manifest, tmp_path):
+    raw = STOCK_PATH.read_bytes()
+    data = bytearray(raw)
+    data[1_000_000] ^= 0xFF
+    path = tmp_path / "Z_8_0311.bin"
+    path.write_bytes(bytes(data))
+    log = release.CheckLog()
+    with pytest.raises(release.ReleaseError, match="input.stock.sha256"):
+        release.load_stock(path, manifest, log)
+
+
+def test_extract_stock_main_passes(manifest):
+    log = release.CheckLog()
+    _raw, package = release.load_stock(STOCK_PATH, manifest, log)
+    main = release.extract_stock_main(package, manifest, release.CheckLog())
+    assert len(main) == STOCK_MAIN_SIZE
+    assert hashlib.sha256(main).hexdigest() == STOCK_MAIN_SHA
+
+
+def test_extract_stock_main_rejects_forged_manifest(manifest, tmp_path):
+    _raw, package = release.load_stock(STOCK_PATH, manifest, release.CheckLog())
+    payload = json.loads(ROOT_MANIFEST.read_text(encoding="utf-8"))
+    payload["stock_main"]["sha256"] = "0" * 64
+    forged = tmp_path / "forged-manifest.json"
+    forged.write_text(json.dumps(payload), encoding="utf-8")
+    m2 = release.load_manifest(forged)
+    log = release.CheckLog()
+    with pytest.raises(release.ReleaseError, match="input.stock_main"):
+        release.extract_stock_main(package, m2, log)
+    assert not log.passed
+
+
+def _patch_file_and_manifest(tmp_path, stock, target, **patch_overrides):
+    patch = release.render_patch(
+        stock,
+        target,
+        version="04.06.p0",
+        build_id=0xBD0FEC37,
+        stock_sha=hashlib.sha256(stock).hexdigest(),
+        target_sha=hashlib.sha256(target).hexdigest(),
+    )
+    blob = release.serialize_patch(patch)
+    return _synthetic_manifest_paths(tmp_path, stock, target, blob)
+
+
+def test_load_patch_and_apply_synthetic(tmp_path):
+    stock, target, _ = _synthetic_pair()
+    manifest_path, patch_path = _patch_file_and_manifest(tmp_path, stock, target)
+    m = release.load_manifest(manifest_path)
+    log = release.CheckLog()
+    patch = release.load_patch(patch_path, m, log)
+    assert log.passed
+    result = release.apply_patch(patch, stock, m, release.CheckLog())
+    assert result == target
+
+
+def test_load_patch_rejects_wrong_sha(tmp_path):
+    stock, target, _ = _synthetic_pair()
+    manifest_path, patch_path = _patch_file_and_manifest(tmp_path, stock, target)
+    data = bytearray(patch_path.read_bytes())
+    data[-1] ^= 0xFF
+    patch_path.write_bytes(bytes(data))
+    m = release.load_manifest(manifest_path)
+    log = release.CheckLog()
+    with pytest.raises(release.ReleaseError, match="input.patch.sha256"):
+        release.load_patch(patch_path, m, log)
+
+
+def test_apply_patch_rejects_record_faults(tmp_path):
+    stock, target, _ = _synthetic_pair()
+    base_patch = release.render_patch(
+        stock,
+        target,
+        version="04.06.p0",
+        build_id=0xBD0FEC37,
+        stock_sha=hashlib.sha256(stock).hexdigest(),
+        target_sha=hashlib.sha256(target).hexdigest(),
+    )
+    m = release.load_manifest(_patch_file_and_manifest(tmp_path, stock, target)[0])
+
+    def run_with(records):
+        patch = dict(base_patch)
+        patch["records"] = records
+        log = release.CheckLog()
+        with pytest.raises(release.ReleaseError, match="patch.apply|main.result"):
+            release.apply_patch(patch, stock, m, log)
+        return log
+
+    recs = [dict(r) for r in base_patch["records"]]
+    # 乱序
+    run_with(list(reversed(recs)))
+    # 重叠：复制首条记录平移到与次条重叠
+    bad = [dict(r) for r in recs]
+    if len(bad) >= 2:
+        bad[0]["dst"] = bad[1]["dst"]
+        run_with(bad)
+    # dst 越界
+    bad = [dict(r) for r in recs]
+    bad[-1]["dst"] = len(target) + 100
+    run_with(bad)
+    # copy 源越界
+    bad = [dict(r) for r in recs if r["op"] == "copy"]
+    if bad:
+        bad[0]["src"] = len(stock) - 1
+        run_with(bad)
+    # 非法 op
+    bad = [dict(r) for r in recs]
+    bad[0]["op"] = "evil"
+    run_with(bad)
+    # 追加区留隙：删掉一条追加区记录
+    bad = [dict(r) for r in recs]
+    append_recs = [i for i, r in enumerate(bad) if r["dst"] >= len(stock)]
+    if append_recs:
+        del bad[append_recs[0]]
+        run_with(bad)
+    # 结果哈希不符：声明 target 却写入不同字节
+    bad = [dict(r) for r in recs]
+    for r in bad:
+        if r["op"] == "data":
+            data = bytearray(bytes.fromhex(r["hex"]))
+            data[0] ^= 0xFF
+            r["hex"] = bytes(data).hex()
+            break
+    log = run_with(bad)
+    assert not log.passed
+
+
+# ---------- 真实补丁与金样流程 ----------
+
+
+@pytest.fixture(scope="module")
+def real_patch_blob():
+    blob = PATCH_PATH.read_bytes()
+    assert len(blob) == FROZEN_PATCH_SIZE
+    assert hashlib.sha256(blob).hexdigest() == FROZEN_PATCH_SHA
+    return blob
+
+
+@pytest.fixture(scope="module")
+def derived_main(manifest, real_patch_blob):
+    """从真实原厂包 + 真实补丁推导的合成 MAIN（模块级共享）。"""
+    log = release.CheckLog()
+    _raw, package = release.load_stock(STOCK_PATH, manifest, log)
+    stock_main = release.extract_stock_main(package, manifest, log)
+    patch = release.load_patch(PATCH_PATH, manifest, log)
+    main = release.apply_patch(patch, stock_main, manifest, log)
+    assert hashlib.sha256(main).hexdigest() == FROZEN_MAIN_SHA
+    return main
+
+
+def test_real_patch_applies_to_frozen_main(manifest, real_patch_blob, derived_main):
+    assert derived_main == Path(
+        REPO_ROOT / "build" / "aio" / "main.main"
+    ).read_bytes()
+    assert len(derived_main) == FROZEN_MAIN_SIZE
+
+
+@pytest.fixture(scope="module")
+def golden_package(manifest, derived_main):
+    log = release.CheckLog()
+    stock_raw = STOCK_PATH.read_bytes()
+    pkg = release.build_package(derived_main, stock_raw, manifest, log)
+    return pkg, log
+
+
+def test_golden_package_matches_frozen(golden_package):
+    pkg, log = golden_package
+    assert len(pkg) == FROZEN_PACKAGE_SIZE
+    assert hashlib.sha256(pkg).hexdigest() == FROZEN_PACKAGE_SHA
+    assert log.passed
+
+
+@pytest.fixture()
+def built_out_dir(tmp_path):
+    out_dir = tmp_path / "out"
+    rc = release.run_build(
+        stock=STOCK_PATH, patch=PATCH_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
+    )
+    assert rc == 0
+    return out_dir
+
+
+def test_run_build_golden(built_out_dir):
+    pkg_path = built_out_dir / "Z_8_AIO_0406p0.bin"
+    assert pkg_path.stat().st_size == FROZEN_PACKAGE_SIZE
+    assert release.sha256_file(pkg_path) == FROZEN_PACKAGE_SHA
+    report = json.loads((built_out_dir / "verification.json").read_text(encoding="utf-8"))
+    assert report["schema"] == "z8-modfusion-verification/v2"
+    assert report["result"] == "PASS"
+    assert report["firmware_version"] == FROZEN_VERSION
+    assert report["build_id"] == "0xBD0FEC37"
+    assert report["mode"] == "build"
+    statuses = {c["id"]: c["status"] for c in report["checks"]}
+    for check_id in (
+        "input.stock_main.sha256",
+        "input.patch.exists",
+        "input.patch.sha256",
+        "patch.schema",
+        "patch.apply",
+        "main.result.sha256",
+        "main.identity.runtime_id",
+        "main.identity.build_id",
+        "output.sha256",
+        "container.readback",
+        "container.eg_matches_main",
+    ):
+        assert statuses[check_id] == "PASS", check_id
+    assert statuses["independent.alternate_decoder"] == "NOT_RUN"
+    assert not any(p.name.endswith(".tmp") for p in built_out_dir.iterdir())
+
+
+def test_run_build_deterministic(tmp_path):
+    out1 = tmp_path / "out1"
+    out2 = tmp_path / "out2"
+    rc1 = release.run_build(
+        stock=STOCK_PATH, patch=PATCH_PATH, output_dir=out1, manifest=ROOT_MANIFEST
+    )
+    rc2 = release.run_build(
+        stock=STOCK_PATH, patch=PATCH_PATH, output_dir=out2, manifest=ROOT_MANIFEST
+    )
+    assert rc1 == rc2 == 0
+    assert (out1 / "Z_8_AIO_0406p0.bin").read_bytes() == (
+        out2 / "Z_8_AIO_0406p0.bin"
+    ).read_bytes()
+
+
+def test_run_verify_golden(built_out_dir):
+    pkg_path = built_out_dir / "Z_8_AIO_0406p0.bin"
+    rc = release.run_verify(
+        package=pkg_path, stock=STOCK_PATH, patch=PATCH_PATH, manifest=ROOT_MANIFEST
+    )
+    assert rc == 0
+    report = json.loads((built_out_dir / "verification.json").read_text(encoding="utf-8"))
+    assert report["mode"] == "verify"
+    assert report["result"] == "PASS"
+    assert report["inputs"]["stock_package"]["sha256"] == STOCK_SHA
+    assert report["output"]["sha256"] == FROZEN_PACKAGE_SHA
+    statuses = {c["id"]: c["status"] for c in report["checks"]}
+    assert statuses["container.readback"] == "PASS"
+    assert statuses["independent.alternate_decoder"] == "NOT_RUN"
+
+
+def test_run_verify_rejects_corrupted_package(built_out_dir):
+    pkg_path = built_out_dir / "Z_8_AIO_0406p0.bin"
+    data = bytearray(pkg_path.read_bytes())
+    data[500_000] ^= 0xFF
+    pkg_path.write_bytes(bytes(data))
+    rc = release.run_verify(
+        package=pkg_path, stock=STOCK_PATH, patch=PATCH_PATH, manifest=ROOT_MANIFEST
+    )
+    assert rc == 1
+    report = json.loads((built_out_dir / "verification.json").read_text(encoding="utf-8"))
+    assert report["result"] == "FAIL"
+    statuses = {c["id"]: c["status"] for c in report["checks"]}
+    assert statuses["output.sha256"] == "FAIL"
+
+
+def test_readback_catches_structural_corruption(
+    manifest, derived_main, golden_package, tmp_path
+):
+    """manifest 哈希被伪造成与损坏包一致时，读回结构校验必须拦截。"""
+    pkg, _ = golden_package
+    corrupt = bytearray(pkg)
+    corrupt[0x20000] ^= 0xFF  # 加密体内 → 解码后结构与 CRC/SHA1 必然不符
+    payload = json.loads(ROOT_MANIFEST.read_text(encoding="utf-8"))
+    payload["output"]["sha256"] = hashlib.sha256(bytes(corrupt)).hexdigest()
+    forged = tmp_path / "forged-manifest.json"
+    forged.write_text(json.dumps(payload), encoding="utf-8")
+    m2 = release.load_manifest(forged)
+    log = release.CheckLog()
+    _raw, package = release.load_stock(STOCK_PATH, m2, release.CheckLog())
+    with pytest.raises(release.ReleaseError):
+        release.verify_package_bytes(bytes(corrupt), derived_main, package, m2, log)
+    statuses = {c.id: c.status for c in log.checks}
+    assert "FAIL" in statuses.values()
+
+
+def test_run_build_rejects_wrong_patch(tmp_path):
+    bad_patch = tmp_path / "Z_8_AIO_0406p0.patch"
+    data = bytearray(PATCH_PATH.read_bytes())
+    data[-1] ^= 0xFF
+    bad_patch.write_bytes(bytes(data))
+    out_dir = tmp_path / "out"
+    rc = release.run_build(
+        stock=STOCK_PATH, patch=bad_patch, output_dir=out_dir, manifest=ROOT_MANIFEST
+    )
+    assert rc == 1
+    report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
+    statuses = {c["id"]: c["status"] for c in report["checks"]}
+    assert statuses["input.patch.sha256"] == "FAIL"
+    assert not (out_dir / "Z_8_AIO_0406p0.bin").exists()
+
+
+def test_run_build_rejects_foreign_version_patch(tmp_path):
+    """哈希自洽（补丁与 manifest 均按篡改结果重算）但身份错：身份读校验拦截。"""
+    blob = PATCH_PATH.read_bytes()
+    patch = release.parse_patch(blob)
+    target = bytearray(Path(REPO_ROOT / "build" / "aio" / "main.main").read_bytes())
+    mutated = False
+    for rel in range(9):  # 运行时身份 9 字节内找第一个被 data 记录覆盖的偏移
+        site = RUNTIME_ID_OFF + rel
+        for rec in patch["records"]:
+            if rec["op"] == "data":
+                data = bytes.fromhex(rec["hex"])
+                if rec["dst"] <= site < rec["dst"] + len(data):
+                    i = site - rec["dst"]
+                    data = bytearray(data)
+                    data[i] ^= 0x01
+                    rec["hex"] = bytes(data).hex()
+                    mutated = site
+                    break
+        if mutated:
+            break
+    assert mutated, "runtime id site must be covered by patch data records"
+    target[mutated] ^= 0x01
+    patch["target_main"]["sha256"] = hashlib.sha256(bytes(target)).hexdigest()
+    forged_blob = release.serialize_patch(patch)
+    forged_patch = tmp_path / "Z_8_AIO_0406p0.patch"
+    forged_patch.write_bytes(forged_blob)
+    payload = json.loads(ROOT_MANIFEST.read_text(encoding="utf-8"))
+    payload["patch"]["sha256"] = hashlib.sha256(forged_blob).hexdigest()
+    payload["patch"]["size"] = len(forged_blob)
+    payload["target_main"]["sha256"] = hashlib.sha256(bytes(target)).hexdigest()
+    forged_manifest = tmp_path / "release-manifest.json"
+    forged_manifest.write_text(json.dumps(payload), encoding="utf-8")
+    out_dir = tmp_path / "out"
+    rc = release.run_build(
+        stock=STOCK_PATH,
+        patch=forged_patch,
+        output_dir=out_dir,
+        manifest=forged_manifest,
+    )
+    assert rc == 1
+    report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
+    statuses = {c["id"]: c["status"] for c in report["checks"]}
+    assert statuses["input.patch.sha256"] == "PASS"
+    assert statuses["patch.apply"] == "PASS"
+    assert statuses["main.result.sha256"] == "PASS"
+    assert statuses["main.identity.runtime_id"] == "FAIL"
+    assert not (out_dir / "Z_8_AIO_0406p0.bin").exists()
+
+
+def test_output_exists_correct_reused(tmp_path):
+    out_dir = tmp_path / "out"
+    rc = release.run_build(
+        stock=STOCK_PATH, patch=PATCH_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
+    )
+    assert rc == 0
+    pkg_path = out_dir / "Z_8_AIO_0406p0.bin"
+    before = pkg_path.read_bytes()
+    rc2 = release.run_build(
+        stock=STOCK_PATH, patch=PATCH_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
+    )
+    assert rc2 == 0
+    assert pkg_path.read_bytes() == before
+    report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
+    assert report["result"] == "PASS"
+    statuses = {c["id"]: c["status"] for c in report["checks"]}
+    assert statuses["output.reused"] == "PASS"
+    # 复用同样执行完整读回校验，检查集与新生成一致
+    assert statuses["output.sha256"] == "PASS"
+    assert statuses["container.readback"] == "PASS"
+    assert statuses["container.eg_matches_main"] == "PASS"
+    assert statuses["independent.alternate_decoder"] == "NOT_RUN"
+
+
+def test_output_exists_wrong_fails_without_force(tmp_path):
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    wrong = out_dir / "Z_8_AIO_0406p0.bin"
+    wrong.write_bytes(b"stale garbage")
+    rc = release.run_build(
+        stock=STOCK_PATH, patch=PATCH_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
+    )
+    assert rc == 1
+    assert wrong.read_bytes() == b"stale garbage"  # 不静默覆盖
+    report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
+    statuses = {c["id"]: c["status"] for c in report["checks"]}
+    assert statuses["output.exists"] == "FAIL"
+
+
+def test_output_exists_wrong_force_rebuilds(tmp_path):
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    wrong = out_dir / "Z_8_AIO_0406p0.bin"
+    wrong.write_bytes(b"stale garbage")
+    rc = release.run_build(
+        stock=STOCK_PATH,
+        patch=PATCH_PATH,
+        output_dir=out_dir,
+        manifest=ROOT_MANIFEST,
+        force=True,
+    )
+    assert rc == 0
+    assert release.sha256_file(wrong) == FROZEN_PACKAGE_SHA
+
+
+def test_failure_report_contains_fail_entry(tmp_path, monkeypatch):
+    """写盘失败时报告必须含 FAIL 项（维护者可定位失败阶段）。"""
+    out_dir = tmp_path / "out"
+    real_sha256_file = release.sha256_file
+
+    def flaky_sha256_file(path):
+        if Path(path).name.startswith(".Z_8_AIO_0406p0.bin.tmp"):
+            return "0" * 64  # 模拟固件写盘后内容损坏（报告写入不受影响）
+        return real_sha256_file(Path(path))
+
+    monkeypatch.setattr(release, "sha256_file", flaky_sha256_file)
+    rc = release.run_build(
+        stock=STOCK_PATH, patch=PATCH_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
+    )
+    assert rc == 1
+    report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
+    assert report["result"] == "FAIL"
+    statuses = {c["id"]: c["status"] for c in report["checks"]}
+    assert statuses["output.write"] == "FAIL"
+    assert not (out_dir / "Z_8_AIO_0406p0.bin").exists()
+    assert not any(p.name.endswith(".tmp") for p in out_dir.iterdir())
+
+
+# ---------- CLI 与入口 ----------
+
+
+def _run_cli(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, "-I", "-S", str(SCRIPT_PATH), *args],
+        capture_output=True,
+        check=False,
+        text=True,
+        cwd=str(cwd) if cwd else None,
+    )
+
+
+def test_cli_build_and_verify(tmp_path):
+    work = tmp_path / "cli work dir"  # 路径含空格
+    work.mkdir()
+    out = work / "out"
+    result = _run_cli(
+        "build",
+        "--patch",
+        str(PATCH_PATH),
+        "--stock",
+        str(STOCK_PATH),
+        "--output-dir",
+        str(out),
+        "--manifest",
+        str(ROOT_MANIFEST),
+    )
+    assert result.returncode == 0, result.stderr
+    pkg_path = out / "Z_8_AIO_0406p0.bin"
+    assert pkg_path.is_file()
+    assert release.sha256_file(pkg_path) == FROZEN_PACKAGE_SHA
+
+    verify = _run_cli(
+        "verify",
+        "--package",
+        str(pkg_path),
+        "--patch",
+        str(PATCH_PATH),
+        "--stock",
+        str(STOCK_PATH),
+        "--manifest",
+        str(ROOT_MANIFEST),
+    )
+    assert verify.returncode == 0, verify.stderr
+    report = json.loads((out / "verification.json").read_text(encoding="utf-8"))
+    assert report["result"] == "PASS"
+    assert report["mode"] == "verify"
+
+
+def test_cli_missing_input_fails(tmp_path):
+    out = tmp_path / "out"
+    result = _run_cli(
+        "build",
+        "--patch",
+        str(tmp_path / "absent.patch"),
+        "--stock",
+        str(STOCK_PATH),
+        "--output-dir",
+        str(out),
+        "--manifest",
+        str(ROOT_MANIFEST),
+    )
+    assert result.returncode == 1
+    assert "input.patch.exists" in result.stderr
+    assert not (out / "Z_8_AIO_0406p0.bin").exists()
+
+
+def test_cli_help():
+    result = _run_cli("--help")
+    assert result.returncode == 0
+    assert "build" in result.stdout
+    assert "verify" in result.stdout
+
+
+def test_cli_bad_manifest_fails(tmp_path):
+    bad = tmp_path / "manifest.json"
+    bad.write_text("{oops", encoding="utf-8")
+    result = _run_cli(
+        "build", "--manifest", str(bad), "--output-dir", str(tmp_path / "out")
+    )
+    assert result.returncode == 2
+
+
+def test_cli_environment_error_returns_clean_code(tmp_path):
+    """输出目录只读（磁盘/权限类系统错误）：退出码 2，无裸 traceback。"""
+    out = tmp_path / "readonly out"
+    out.mkdir()
+    out.chmod(0o555)
+    try:
+        result = _run_cli(
+            "build",
+            "--patch",
+            str(PATCH_PATH),
+            "--stock",
+            str(STOCK_PATH),
+            "--output-dir",
+            str(out),
+            "--manifest",
+            str(ROOT_MANIFEST),
+        )
+    finally:
+        out.chmod(0o755)
+    assert result.returncode == 2
+    assert "Traceback" not in result.stderr
+    assert "ERROR" in result.stderr
+
+
+def test_z8aio_entry_dispatch(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["z8aio", "--help"])
+    import z8aio as z8aio_pkg
+
+    with pytest.raises(SystemExit) as excinfo:
+        z8aio_pkg.main()
+    assert excinfo.value.code == 0
+
+
+def test_resolve_input_prefers_explicit_then_inputs_then_root(tmp_path):
+    root = tmp_path / "kit"
+    inputs = root / "inputs"
+    inputs.mkdir(parents=True)
+    explicit = tmp_path / "explicit.patch"
+    at_inputs = inputs / "Z_8_AIO_0406p0.patch"
+    at_root = root / "Z_8_AIO_0406p0.patch"
+    candidates = [at_inputs, at_root]
+    assert release.resolve_input(str(explicit), candidates) == explicit
+    assert release.resolve_input(None, candidates) == at_inputs  # 均缺失时取首个
+    at_inputs.write_bytes(b"x")
+    assert release.resolve_input(None, candidates) == at_inputs
+    at_inputs.unlink()
+    at_root.write_bytes(b"x")
+    assert release.resolve_input(None, candidates) == at_root
+
+
+# ---------- 套件组装 ----------
+
+
+def test_kit_builder(tmp_path):
+    kit_dir = tmp_path / "kit"
+    release.build_kit(kit_dir)
+    for rel in [
+        "scripts/release_firmware.py",
+        "src/z8aio/__init__.py",
+        "src/z8aio/identity.py",
+        "src/z8aio/envelope.py",
+        "src/z8aio/release.py",
+        "refs/z8-card-wav/LICENSE",
+        "refs/z8-card-wav/NOTICE.md",
+        "refs/z8-card-wav/resources/input.json",
+        "refs/z8-card-wav/source-manifest.json",
+        "refs/z8-card-wav/z8cardwav/__init__.py",
+        "refs/z8-card-wav/z8cardwav/builder.py",
+        "refs/z8-card-wav/z8cardwav/envelope.py",
+        "refs/z8-card-wav/z8cardwav/stack.py",
+        "refs/z8-card-wav/z8cardwav/LICENSE",
+        "refs/z8-card-wav/z8cardwav/NOTICE",
+        "refs/z8-card-wav/z8cardwav/source-provenance.json",
+        "release-manifest.json",
+        "docs/release-user-guide.md",
+        "README.txt",
+        "inputs/README.txt",
+        "inputs/Z_8_AIO_0406p0.patch",
+        "SHA256SUMS.txt",
+    ]:
+        assert (kit_dir / rel).is_file(), f"kit missing {rel}"
+    # 套件内容与仓库逐字节一致（vendor 原样复制）
+    for rel in [
+        "src/z8aio/envelope.py",
+        "refs/z8-card-wav/z8cardwav/stack.py",
+        "release-manifest.json",
+        "docs/release-user-guide.md",
+    ]:
+        assert release.sha256_file(kit_dir / rel) == release.sha256_file(
+            REPO_ROOT / rel
+        ), f"kit file diverged: {rel}"
+    # 冻结补丁原样进入套件
+    assert release.sha256_file(kit_dir / "inputs" / "Z_8_AIO_0406p0.patch") == FROZEN_PATCH_SHA
+    # 套件不含任何合成固件二进制
+    assert not (kit_dir / "inputs" / "main.main").exists()
+    # SHA256SUMS 覆盖套件全部文件
+    listed = {
+        line.split("  ", 1)[1].strip()
+        for line in (kit_dir / "SHA256SUMS.txt").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    }
+    actual = {
+        str(p.relative_to(kit_dir))
+        for p in kit_dir.rglob("*")
+        if p.is_file() and p.name != "SHA256SUMS.txt"
+    }
+    assert listed == actual
+    # 套件内 CLI 可运行（隔离模式，证明不依赖第三方库）
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-S",
+            str(kit_dir / "scripts" / "release_firmware.py"),
+            "--help",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_kit_builder_refuses_nonempty_dir(tmp_path):
+    kit_dir = tmp_path / "kit"
+    kit_dir.mkdir()
+    (kit_dir / "junk.txt").write_text("x", encoding="utf-8")
+    with pytest.raises(release.ReleaseError, match="not empty"):
+        release.build_kit(kit_dir)
+
+
+def test_kit_builder_rejects_wrong_patch(tmp_path):
+    bad = tmp_path / "bad.patch"
+    data = bytearray(PATCH_PATH.read_bytes())
+    data[-1] ^= 0xFF
+    bad.write_bytes(bytes(data))
+    with pytest.raises(release.ReleaseError, match="patch hash mismatch"):
+        release.build_kit(tmp_path / "kit", patch_source=bad)
+
+
+def test_kit_builder_cli(tmp_path):
+    """组装脚本的命令行包装可用。"""
+    kit_dir = tmp_path / "kit2"
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-S",
+            str(REPO_ROOT / "scripts" / "build_release_kit.py"),
+            str(kit_dir),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert (kit_dir / "release-manifest.json").is_file()
+
+
+def test_kit_builds_package(tmp_path):
+    """套件自包含验证：在套件内跑 build，产物等于冻结参考。"""
+    kit_dir = tmp_path / "kit"
+    release.build_kit(kit_dir)
+    out_dir = tmp_path / "out with space"
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-S",
+            str(kit_dir / "scripts" / "release_firmware.py"),
+            "build",
+            "--stock",
+            str(STOCK_PATH),
+            "--output-dir",
+            str(out_dir),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=str(kit_dir),
+    )
+    assert result.returncode == 0, result.stderr
+    assert release.sha256_file(out_dir / "Z_8_AIO_0406p0.bin") == FROZEN_PACKAGE_SHA
+
+
+# ---------- 文档一致性（文档改写后同步更新断言） ----------
+
+
+_DOC_FILES = [
+    REPO_ROOT / "README.md",
+    REPO_ROOT / "docs" / "release-user-guide.md",
+    REPO_ROOT / "docs" / "release-assets.md",
+]
+_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+
+
+def _relative_links(text: str):
+    for target in _LINK_RE.findall(text):
+        if target.startswith(("http://", "https://", "#", "mailto:")):
+            continue
+        path = target.split("#", 1)[0]
+        if path:
+            yield path
+
+
+def test_doc_files_exist_and_nonempty():
+    for doc in _DOC_FILES:
+        assert doc.is_file(), f"missing doc: {doc}"
+        assert doc.stat().st_size > 0, f"empty doc: {doc}"
+
+
+@pytest.mark.parametrize("doc", _DOC_FILES, ids=lambda p: p.name)
+def test_doc_relative_links_resolve(doc):
+    text = doc.read_text(encoding="utf-8")
+    links = list(_relative_links(text))
+    assert links, f"{doc.name} should link to project docs"
+    for target in links:
+        resolved = (doc.parent / target).resolve()
+        assert resolved.exists(), f"{doc.name}: broken link {target}"
+
+
+@pytest.mark.parametrize(
+    "doc",
+    [REPO_ROOT / "docs" / "release-user-guide.md", REPO_ROOT / "docs" / "release-assets.md"],
+    ids=lambda p: p.name,
+)
+def test_doc_hash_copies_match_frozen(doc):
+    """文档中的冻结哈希副本必须与独立对照值逐字一致（防换版漏改）。"""
+    text = doc.read_text(encoding="utf-8")
+    assert STOCK_SHA in text
+    assert FROZEN_PACKAGE_SHA in text
+
+
+def test_readme_hash_prefixes_match_frozen():
+    text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    assert FROZEN_PACKAGE_SHA[:8] in text

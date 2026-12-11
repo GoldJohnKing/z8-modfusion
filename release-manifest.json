@@ -1,20 +1,30 @@
 {
-  "schema": "z8-modfusion-release/v1",
+  "schema": "z8-modfusion-release/v2",
   "firmware_version": "04.06.p0",
   "build_id": "0xBD0FEC37",
-  "main": {
-    "filename": "main.main",
-    "size": 81856277,
-    "sha256": "727d82e880c97f449208f1409858944620bbd3f5db9ac520c9807afe6d4f463b",
-    "role": "预编译合成 MAIN（冻结版，包内模块 2/EG 的载荷）",
-    "source": "本仓库 GitHub Release 资产（开发者已完成的编译与整合产物）"
+  "patch": {
+    "filename": "Z_8_AIO_0406p0.patch",
+    "size": 2001443,
+    "sha256": "1a0c58ea68f7ad2cf12986359083331c5916c2be9e96fa6fd09a1d712c50dc88",
+    "role": "预编译补丁：对原厂 MAIN 的 copy/data 修改记录（copy = 从原厂指定偏移复制，≥16 字节原厂子串一律编码为复制指令，不携带原厂固件内容）",
+    "source": "本仓库 Release 资产（开发侧从冻结产物生成的补丁，套件默认附带）"
   },
   "stock_package": {
     "filename": "Z_8_0311.bin",
     "size": 99051117,
     "sha256": "d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96",
-    "role": "Nikon 原厂 C 3.11 升级包（封包骨架：XOR 密钥表恢复、头部骨架与四个不替换模块）",
+    "role": "Nikon 原厂 C 3.11 升级包（封包骨架与 stock MAIN 来源：XOR 密钥表恢复、头部骨架、四个不替换模块与 EG 模块）",
     "source": "Nikon 官方下载中心，用户自行取得，不随本项目分发"
+  },
+  "stock_main": {
+    "size": 81807709,
+    "sha256": "2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853",
+    "role": "从原厂包 EG 模块提取的 stock MAIN（补丁的基底，按 BASELINE.md 基准）"
+  },
+  "target_main": {
+    "size": 81856277,
+    "sha256": "727d82e880c97f449208f1409858944620bbd3f5db9ac520c9807afe6d4f463b",
+    "role": "补丁应用后的合成 MAIN（冻结值）"
   },
   "output": {
     "filename": "Z_8_AIO_0406p0.bin",

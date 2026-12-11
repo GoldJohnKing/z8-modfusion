@@ -24,17 +24,14 @@ def main(argv: list | None = None) -> int:
     )
     parser.add_argument("out_dir", type=Path, help="套件输出目录（须为空或不存在）")
     parser.add_argument(
-        "--main",
+        "--patch",
         type=Path,
         default=None,
-        help=(
-            "附带冻结 MAIN 进套件（默认不附带：二进制分发决定未做，"
-            "见 docs/release-assets.md 人工确认 1；确认分发后传 build/aio/main.main）"
-        ),
+        help="预编译补丁路径（默认 build/aio/<manifest 补丁文件名>，须与 manifest 哈希一致）",
     )
     args = parser.parse_args(argv)
     try:
-        build_kit(args.out_dir, main_source=args.main)
+        build_kit(args.out_dir, patch_source=args.patch)
     except (ManifestError, ReleaseError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
