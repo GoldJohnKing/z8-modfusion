@@ -53,7 +53,7 @@
 | tkinter 手工主题 | 未采用。现代感有限。 |
 | PySide6 | 未采用。体积多 50 MB 以上，许可和打包都更重。 |
 
-拖拽：tkinterdnd2（MIT 许可）。Nuitka 单文件模式下它的 tkdnd 二进制默认不会被打进程序，构建脚本要显式加入数据目录（Nuitka issue 1562）。
+拖拽：tkinterdnd2 0.7.0（PyPI 上的版本，Eliav2 维护，MIT 许可，wheel 约 820 KB）。Nuitka 单文件模式下它的 tkdnd 二进制默认不会被打进程序，构建脚本要显式加入数据目录（Nuitka issue 1562）。
 
 界面布局：在单栏卡片、左右分栏、三步向导三版里采用向导，并按维护者要求把校验和完成并成一步。拷卡提示放在完成弹窗里，不占主界面。
 
@@ -67,7 +67,7 @@
 - 第一步：一个「选择原厂固件」按钮，点击后弹出 Windows 的选择文件对话框。整个窗口是拖放区域。已选文件用一行显示文件名，以及「SHA-256 与期望值一致」或「SHA-256 不匹配」。
 - 第一步底部：「生成并校验」按钮，没有有效文件时禁用。
 - 第二步：进度条、当前步骤文字（例如 `[4/6] 应用预编译补丁`）、结果块（文件名、字节数、实际 SHA-256、期望 SHA-256、「打开输出文件夹」、「复制哈希」）、「重新选择固件」。
-- 主题：sv_ttk，跟随系统浅色或深色。
+- 主题：sv_ttk，跟随系统浅色或深色。启动时读取系统设置，窗口获得焦点时再读一次，有变化就切换。
 - 不显示固件版本。文件名里带的版本号除外。
 
 弹窗三个：
@@ -91,6 +91,7 @@
 边界情况：
 
 - `out` 是同名文件而不是目录：报错，不删除。
+- 删除用 `shutil.rmtree`。目录里有只读文件时要能继续删除，否则给出明确错误。
 - 程序所在目录不可写：提示用户把程序放到可写位置，例如桌面或下载文件夹。
 - 生成期间按钮禁用，不提供取消。
 
@@ -99,11 +100,13 @@
 ## 八、打包
 
 - Nuitka 单文件，Windows x64，关闭控制台窗口。
-- 内嵌资源保持仓库的相对布局。`src/z8aio/envelope.py` 里的 `CARDWAV` 按这个布局找到 `refs/z8-card-wav`，运行时用 `sys.path` 注入再导入。
-- 内嵌内容：`src/z8aio` 的四个模块（`__init__.py`、`identity.py`、`envelope.py`、`release.py`）、`refs/z8-card-wav` 的文件、`release-manifest.json`、补丁、六个 FENESTRA 卡文件、fenestra 的三个许可文本、仓库的 LICENSE。
+- 启动时由资源定位模块算出内嵌资源根目录，把 `z8aio.envelope.CARDWAV` 指向其中的 `refs/z8-card-wav`。不要依赖 `envelope.py` 自己按 `__file__` 算出的 `REPO_ROOT`，冻结后的模块路径不一定保持仓库布局。
+- `refs/z8-card-wav` 按仓库原样内嵌，文件清单用 `release.py` 里的 `KIT_CARDWAV_FILES`（11 个文件）。布局必须是 `<资源根>/refs/z8-card-wav/resources/input.json` 和 `<资源根>/refs/z8-card-wav/z8cardwav/*.py`：`z8cardwav/envelope.py` 按自己的 `__file__` 找 `resources/input.json`，`z8cardwav/stack.py` 还会导入 `builder`。这套代码只用标准库。
+- 内嵌内容：`src/z8aio` 的四个模块（`__init__.py`、`identity.py`、`envelope.py`、`release.py`）、`refs/z8-card-wav` 的文件、`release-manifest.json`、补丁、六个 FENESTRA 卡文件、fenestra 的三个许可文本、仓库的 LICENSE、sv_ttk 的 `.tcl` 主题文件、tkinterdnd2 的 `tkdnd` 目录（含 `pkgIndex.tcl`）。
 - 原始程序路径用 `sys.argv[0]` 解析。Nuitka 单文件模式下 `__file__` 指向临时解压目录，不能用它定位 `out`。
 - 体积预计 20 到 25 MB，其中补丁 7.5 MB。每个固件版本要重新构建一次程序。
 - 不做代码签名。下载页说明 Windows 的 SmartScreen 提示属正常，zip 套件保留作为后备。
+- 构建完成后在 Windows 上验证三件事：主题加载成功，拖拽可用，`z8cardwav` 导入成功。
 
 ## 九、哈希与验证
 
@@ -117,6 +120,7 @@
 - 帮助窗口列出上游项目、功能、许可证和仓库地址，并写明 FENESTRA 卡文件仅限非商业使用。
 - `out` 里只放六个卡文件，不放许可文本，保持卡上布局干净。许可文本随程序分发，在帮助窗口里可以查看。
 - 独立的 `fenestra-card-files.zip` 资产保持不变，命令行用户仍然用它。
+- GitHub 图标用 GitHub 的标志图形，只用于链接到本项目仓库，不改色不改形。
 - 程序内嵌 04.06.p1 补丁，补丁携带 expeed7-models 的权重字节。该仓库没有 LICENSE 文件，`docs/release-assets.md` 已记录维护者知悉并接受这一分发风险。程序沿用同一决定。
 
 帮助窗口里的上游清单：
@@ -148,9 +152,10 @@
 - 弹窗文案定稿。
 - 构建脚本的细节：复制哪些源码到 Windows 临时目录、Nuitka 的参数、产物放回哪里。
 - 测试：控制器用 pytest；界面在 Windows 上人工冒烟一次。
-- 构建前要在 worktree 里初始化子模块（`refs/fenestra-z8`、`refs/z8-card-wav`），补丁从 `build/aio/Z_8_AIO_0406p1.patch` 取。六个卡文件的哈希见用户指南。
+- 构建前要在 worktree 里初始化子模块（`refs/fenestra-z8`、`refs/z8-card-wav`）。补丁取自 `build/aio/Z_8_AIO_0406p1.patch`，这个目录不在版本库里；构建脚本要先确认补丁存在且哈希与清单一致，缺失时给出明确提示。六个卡文件的哈希见用户指南。
 
 ## 十四、待确认
 
 - 用户指南里改名说明的实测条件：哪一版固件、卡上放了哪些文件。
 - 发布页是否列出程序文件的 SHA-256。
+- 完成弹窗里是否加一句刷写风险提示（04.06.p1 已过仿真冒烟，尚未上机验证）。
