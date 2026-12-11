@@ -1,33 +1,35 @@
-"""两步向导界面：选择固件、生成并校验。视图按批准的演示稿搭建。"""
+"""两步向导的主窗口和流程接线。视图按批准的演示稿搭建，流程在 controller 里。
+
+后台任务跑在 QThread 里，结果用信号送回主线程；Qt 对象只在主线程碰。
+"""
 
 from __future__ import annotations
 
-import gc
-import os
-import queue
-import threading
-import tkinter as tk
-import webbrowser
+import html
+import re
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
-from tkinter import font as tkfont
 
-import sv_ttk
-from tkinterdnd2 import DND_FILES
+from PySide6.QtCore import Qt, QThread, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QIcon, QPainter, QPixmap
+from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialog,
+    QFileDialog,
+    QHBoxLayout,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QStackedWidget,
+    QTextBrowser,
+    QVBoxLayout,
+    QWidget,
+)
 
 from . import APP_AUTHOR, APP_NAME, APP_VERSION, REPO_URL, controller, theme
 from .resources import Resources
-from .widgets import (
-    MONO_PREFERENCE,
-    SANS_PREFERENCE,
-    Card,
-    Dot,
-    DropZone,
-    ProgressBar,
-    StepIndicator,
-    pick_family,
-    pixel_font,
-)
+from .theme import Palette, font
+from .widgets import Card, Dot, DropZone, LinkButton, ProgressBar, StepIndicator
 
 STEP_ONE = "选择固件"
 STEP_TWO = "生成并校验"
@@ -39,7 +41,7 @@ HELP_LABEL = "帮助"
 GITHUB_FALLBACK_LABEL = "GitHub"
 OPEN_LABEL = "打开输出文件夹"
 COPY_LABEL = "复制哈希"
-RESELECT_LABEL = "重新选择固件"
+RESELECT_LABEL = "重新选择固件 ›"
 CHECKING_TEXT = "正在校验…"
 PREPARING_TEXT = "准备生成…"
 COMPARE_HINT = "请与发布页公布的 SHA-256 核对。"
@@ -49,69 +51,169 @@ COMPLETION_TEXT = (
     "然后在相机上执行固件升级。"
 )
 CLOSE_CONFIRM_TEXT = "正在生成，确定退出？\n退出后未完成的产物会在下次生成时删除。"
-WINDOW_WIDTH = 432
-ICON_TARGET_PX = 16
-POLL_MS = 50
+QT_NOTICE = "本程序用 Qt for Python（PySide6）构建，Qt 和 PySide6 采用 LGPLv3。"
+WINDOW_WIDTH = 648
+ICON_PX = 20
 STEP_TOTAL = len(controller.STEP_LABELS)
 
-UPSTREAM_LINES = (
-    "FENESTRA 扩展（胶片模拟等，存储卡加载六个组件文件）：fenestra-z8，CC BY-NC-SA 4.0",
-    "单点被摄体侦测：z8-single-point-subject-detection，GPL-3.0",
-    "存储卡自定义快门音：z8-card-wav，GPL-3.0-only",
-    "主体识别模型优化：expeed7-models，上游仓库没有 LICENSE 文件",
-    "N-RAW 画质行为修复、Live 录音保护：本项目，AGPL-3.0",
+UPSTREAM_ROWS = (
+    ("FENESTRA 扩展（胶片模拟等，存储卡加载六个组件文件）", "fenestra-z8", "CC BY-NC-SA 4.0"),
+    ("单点被摄体侦测", "z8-single-point-subject-detection", "GPL-3.0"),
+    ("存储卡自定义快门音", "z8-card-wav", "GPL-3.0-only"),
+    ("主体识别模型优化", "expeed7-models", "上游仓库没有 LICENSE 文件"),
+    ("N-RAW 画质行为修复、Live 录音保护", "本项目", "AGPL-3.0"),
 )
 
 
-class App:
-    """主窗口。视图分两步；流程在 controller 里，这里只负责显示和转发命令。"""
+def help_html(resources: Resources, palette: Palette) -> str:
+    """帮助窗口的内容：使用方法、上游项目和功能、许可全文，带排版。"""
+    esc = html.escape
+    rows = "".join(
+        f"<tr><td>{esc(feature)}</td><td>{esc(source)}</td><td>{esc(license)}</td></tr>"
+        for feature, source, license in UPSTREAM_ROWS
+    )
+    licenses = ""
+    for name in sorted(resources.licenses):
+        text = resources.licenses[name].read_text(encoding="utf-8")
+        licenses += f"<h3>{esc(name)}</h3><pre>{esc(text)}</pre>"
+    css = f"""
+body {{ font-family: "Segoe UI Variable Text", "Segoe UI"; font-size: 14pt;
+       color: {palette.text}; }}
+h1 {{ font-size: 22pt; margin: 0 0 2pt 0; }}
+p.sub {{ color: {palette.secondary}; font-size: 11pt; margin: 0 0 18pt 0; }}
+h2 {{ font-size: 15pt; margin: 20pt 0 8pt 0; }}
+h3 {{ font-size: 12pt; margin: 14pt 0 4pt 0; }}
+ol {{ margin: 0 0 0 20pt; padding: 0; }}
+li {{ margin: 0 0 6pt 0; }}
+table {{ border-collapse: collapse; margin-top: 4pt; }}
+th, td {{ border: 1px solid {palette.border}; padding: 5pt 10pt; }}
+th {{ background: {palette.panel}; }}
+p.note {{ background: {palette.panel}; border: 1px solid {palette.border};
+          padding: 8pt 10pt; margin: 12pt 0 0 0; }}
+a {{ color: {palette.link}; }}
+pre {{ font-family: "Cascadia Mono", "Consolas"; font-size: 10pt;
+       background: {palette.panel}; border: 1px solid {palette.border};
+       padding: 8pt 10pt; margin: 2pt 0 10pt 0; }}
+"""
+    return f"""<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>{css}</style></head><body>
+<h1>{esc(APP_NAME)}</h1>
+<p class="sub">{esc(APP_VERSION)} · 帮助</p>
+<h2>使用方法</h2>
+<ol>
+<li>点「{esc(SELECT_LABEL)}」，选中 Nikon 官方 Z8 原厂升级包 Z_8_0311.bin；
+也可以把它拖进窗口。</li>
+<li>状态行显示「SHA-256 与期望值一致」后，点「{esc(GENERATE_LABEL)}」。</li>
+<li>生成完成后，把 out 文件夹里的所有文件拷贝到存储卡根目录，
+然后在相机上执行固件升级。</li>
+</ol>
+<h2>包含的上游项目和功能</h2>
+<table><tr><th>功能</th><th>来源</th><th>许可证</th></tr>{rows}</table>
+<p class="note">FENESTRA 卡文件仅限非商业使用。{esc(QT_NOTICE)}</p>
+<p>项目仓库：<a href="{esc(REPO_URL)}">{esc(REPO_URL)}</a></p>
+<h2>许可全文</h2>
+{licenses}
+</body></html>"""
+
+
+class HelpWindow(QDialog):
+    """帮助窗口。内容是带样式的 HTML，随主题换色。"""
 
     def __init__(
         self,
-        root: tk.Tk,
+        resources: Resources,
+        palette: Palette,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._resources = resources
+        self.palette = palette
+        self._html = ""
+        self.setWindowTitle(f"{APP_NAME} 帮助")
+        self.resize(800, 680)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        self._browser = QTextBrowser(self)
+        self._browser.setOpenExternalLinks(True)
+        self._browser.document().setDocumentMargin(36)
+        outer.addWidget(self._browser)
+        self.set_palette(palette)
+
+    def set_palette(self, palette: Palette) -> None:
+        self.palette = palette
+        self._html = help_html(self._resources, palette)
+        self._browser.setHtml(self._html)
+
+    def html(self) -> str:
+        return self._html
+
+
+class _Failed:
+    """把后台任务抛出的异常带回主线程。"""
+
+    __slots__ = ("exc",)
+
+    def __init__(self, exc: BaseException) -> None:
+        self.exc = exc
+
+
+class _Worker(QThread):
+    """在独立线程里跑一个纯 Python 函数，结果用信号送回主线程。"""
+
+    progressed = Signal(str)
+    delivered = Signal(object)
+
+    def __init__(self, function, with_progress: bool) -> None:
+        super().__init__()
+        self._function = function
+        self._with_progress = with_progress
+
+    def run(self) -> None:
+        try:
+            if self._with_progress:
+                result = self._function(self.progressed.emit)
+            else:
+                result = self._function()
+        except Exception as exc:  # noqa: BLE001
+            self.delivered.emit(_Failed(exc))
+        else:
+            self.delivered.emit(result)
+
+
+class App(QWidget):
+    """主窗口。两步向导；流程在 controller 里，这里只负责显示和转发命令。"""
+
+    def __init__(
+        self,
         resources: Resources,
         out_dir: Path,
-        dnd: object | None = None,
+        parent: QWidget | None = None,
     ) -> None:
-        self._root = root
+        super().__init__(parent)
         self._resources = resources
         self._out_dir = Path(out_dir)
-        self._dnd = dnd
-        self._queue: queue.Queue = queue.Queue()
-        self._icons: list[tk.PhotoImage] = []
-        self._theme: str | None = None
         self._selected_path: Path | None = None
         self._result_sha256: str | None = None
         self._generating = False
+        self._checking = False
         self._step_count = 0
-        self._after_id: str | None = None
-        self._workers = 0
-        self._gc_was_enabled: bool | None = None
-        self._status_kind: str | None = None
-        self._help_window: tk.Toplevel | None = None
-        self._help_text_widget: tk.Text | None = None
-        self._colored: list[tuple[tk.Widget, str]] = []
-        self._custom: list[tuple[tk.Widget, str]] = []
-        self._scale = max(1.0, root.winfo_fpixels("1i") / 96.0)
-        self._fonts = self._make_fonts()
-        self.palette = theme.palette_for(theme.system_theme())
+        self._status_color: str | None = None
+        self._card_kind: str | None = None
+        self._workers: list[_Worker] = []
+        self._help_window: HelpWindow | None = None
+        self._mode = theme.system_theme()
+        self.palette = theme.palette_for(self._mode)
+        self.setWindowTitle(APP_NAME)
+        self.setAcceptDrops(True)
+        self.setFixedWidth(WINDOW_WIDTH)
         self._build()
-        # sv_ttk 换主题时会在类绑定里用 tk_setPalette 改所有控件的底色，而实例绑定排在
-        # 类绑定前面，所以推到空闲时再把自己的配色涂一遍。必须在第一次套主题之前登记。
-        root.bind(
-            "<<ThemeChanged>>",
-            lambda _event: root.after_idle(self._apply_palette),
-            add="+",
+        self._apply_theme(self._mode)
+        QApplication.styleHints().colorSchemeChanged.connect(
+            self.on_color_scheme_changed
         )
-        self._apply_theme()
-        self._register_drop_targets()
-        self._center()
-        root.bind("<FocusIn>", lambda _event: self._apply_theme())
-        root.protocol("WM_DELETE_WINDOW", self._on_close)
-        root.bind("<Destroy>", self._on_destroy)
-        self._poll()
+        self._relayout()
 
-    # ---------- 给测试和自检看的只读信息 ----------
+    # ---------- 只读信息 ----------
 
     @property
     def current_step(self) -> int:
@@ -125,442 +227,467 @@ class App:
     def progress_fraction(self) -> float:
         return self._progress.fraction
 
-    def step_titles(self) -> tuple[str, str]:
-        return self._stepper._titles
+    @property
+    def is_generating(self) -> bool:
+        return self._generating
 
-    def step_text(self) -> str:
-        return str(self._step_label.cget("text"))
+    @property
+    def is_checking(self) -> bool:
+        return self._checking
+
+    def step_titles(self) -> tuple[str, str]:
+        return self._stepper.titles
 
     def status_text(self) -> str:
-        name = str(self._status_name.cget("text"))
-        message = str(self._status_message.cget("text"))
+        name = self._status_name.text()
+        message = self._status_message.text()
         if name and message:
             return f"{name} · {message}"
         return name or message
 
+    def status_message_color(self) -> str | None:
+        return self._status_color
+
+    def step_text(self) -> str:
+        return self._step_label.text()
+
     def result_text(self) -> str:
-        labels = (
-            self._result_title,
-            self._result_file,
-            self._result_actual,
-            self._result_expected,
-            self._result_hint,
-        )
         return "\n".join(
-            str(label.cget("text")) for label in labels if str(label.cget("text"))
+            label.text() for label in self._result_labels() if label.text()
         )
 
-    # ---------- 界面搭建 ----------
+    def github_button_icon(self) -> QIcon:
+        return self._github_button.icon()
 
-    def _px(self, value: float) -> int:
-        return max(1, round(value * self._scale))
+    # ---------- 搭建 ----------
 
-    def _make_fonts(self) -> dict[str, tkfont.Font]:
-        px = self._px
-        sans = pick_family(self._root, SANS_PREFERENCE)
-        mono = pick_family(self._root, MONO_PREFERENCE)
-        return {
-            "title": pixel_font(px(14), sans, "bold"),
-            "author": pixel_font(px(10), sans),
-            "body": pixel_font(px(12), sans),
-            "body_bold": pixel_font(px(12), sans, "bold"),
-            "small": pixel_font(px(10), sans),
-            "status": pixel_font(px(11), sans),
-            "step": pixel_font(px(10), sans),
-            "step_num": pixel_font(px(10), sans),
-            "card_title": pixel_font(px(12), sans, "bold"),
-            "card_body": pixel_font(px(11), sans),
-            "mono": pixel_font(px(9), mono),
-            "link": pixel_font(px(10), sans),
-        }
-
-    def _frame(self, parent: tk.Misc, role: str = "window") -> tk.Frame:
-        frame = tk.Frame(parent, bd=0, highlightthickness=0)
-        self._colored.append((frame, role))
-        return frame
-
-    def _label(self, parent: tk.Misc, text: str, font: str, role: str, **kw) -> tk.Label:
-        label = tk.Label(parent, text=text, font=self._fonts[font], bd=0, padx=0, pady=0, **kw)
-        self._colored.append((label, role))
+    def _label(self, text: str, role: str, name: str = "") -> QLabel:
+        label = QLabel(text)
+        label.setFont(font(role))
+        if name:
+            label.setObjectName(name)
         return label
 
+    @staticmethod
+    def _row() -> QWidget:
+        widget = QWidget()
+        widget.setObjectName("row")
+        return widget
+
     def _build(self) -> None:
-        root = self._root
-        px = self._px
-        root.title(APP_NAME)
-        root.resizable(False, False)
-        self._colored.append((root, "window"))
+        root = QVBoxLayout(self)
+        root.setContentsMargins(24, 22, 24, 22)
+        root.setSpacing(0)
 
-        style = ttk.Style(root)
-        style.configure("TButton", padding=(px(12), px(4)), font=self._fonts["body"])
-        style.configure(
-            "Accent.TButton", padding=(px(14), px(5)), font=self._fonts["body_bold"]
-        )
-        style.configure("Icon.TButton", padding=px(5))
+        header = self._row()
+        header_layout = QHBoxLayout(header)
+        header_layout.setContentsMargins(0, 0, 0, 0)
+        title_box = self._row()
+        title_layout = QVBoxLayout(title_box)
+        title_layout.setContentsMargins(0, 0, 0, 0)
+        title_layout.setSpacing(2)
+        title_layout.addWidget(self._label(APP_NAME, "title"))
+        title_layout.addWidget(self._label(f"{APP_AUTHOR} · {APP_VERSION}", "author", "secondary"))
+        header_layout.addWidget(title_box)
+        header_layout.addStretch(1)
+        help_button = QPushButton(HELP_LABEL)
+        help_button.clicked.connect(self.show_help)
+        header_layout.addWidget(help_button)
+        self._github_button = QPushButton(GITHUB_FALLBACK_LABEL)
+        self._github_button.setObjectName("icon")
+        self._github_button.setToolTip(REPO_URL)
+        self._github_button.clicked.connect(self.open_github)
+        header_layout.addWidget(self._github_button)
+        root.addWidget(header)
 
-        outer = self._frame(root)
-        outer.pack(fill="both", expand=True, padx=px(16), pady=px(14))
+        self._stepper = StepIndicator(STEP_TITLES, self.palette)
+        root.addWidget(self._stepper)
+        root.addSpacing(18)
 
-        header = self._frame(outer)
-        header.pack(fill="x")
-        title_box = self._frame(header)
-        title_box.pack(side="left")
-        self._label(title_box, APP_NAME, "title", "text").pack(anchor="w")
-        self._label(
-            title_box, f"{APP_AUTHOR} · {APP_VERSION}", "author", "secondary"
-        ).pack(anchor="w")
-        buttons = self._frame(header)
-        buttons.pack(side="right")
-        self._github_button = self._make_github_button(buttons)
-        self._github_button.pack(side="right")
-        ttk.Button(buttons, text=HELP_LABEL, command=self._on_help).pack(
-            side="right", padx=(0, px(6))
-        )
+        self._pages = QStackedWidget()
+        self._pages.setObjectName("row")
+        root.addWidget(self._pages)
 
-        self._stepper = StepIndicator(outer, STEP_TITLES, self._fonts)
-        self._custom.append((self._stepper, "window"))
-        self._stepper.pack(fill="x", pady=(px(12), 0))
+        page_one = self._row()
+        one = QVBoxLayout(page_one)
+        one.setContentsMargins(0, 0, 0, 0)
+        one.setSpacing(0)
+        zone = DropZone()
+        select_button = QPushButton(SELECT_LABEL)
+        select_button.clicked.connect(self.select_firmware)
+        zone.layout.addWidget(select_button, 0, Qt.AlignmentFlag.AlignCenter)
+        zone.layout.addSpacing(8)
+        zone.layout.addWidget(self._label(DROP_HINT, "small", "hint"), 0, Qt.AlignmentFlag.AlignCenter)
+        one.addWidget(zone)
+        self._status_row = self._row()
+        status_layout = QHBoxLayout(self._status_row)
+        status_layout.setContentsMargins(0, 14, 0, 0)
+        status_layout.setSpacing(9)
+        self._status_dot = Dot(self.palette.window)
+        status_layout.addWidget(self._status_dot, 0, Qt.AlignmentFlag.AlignVCenter)
+        self._status_name = self._label("", "status")
+        status_layout.addWidget(self._status_name)
+        self._status_message = self._label("", "status")
+        status_layout.addWidget(self._status_message)
+        status_layout.addStretch(1)
+        one.addWidget(self._status_row)
+        self._status_row.hide()
+        footer = self._row()
+        footer_layout = QHBoxLayout(footer)
+        footer_layout.setContentsMargins(0, 18, 0, 0)
+        footer_layout.addStretch(1)
+        self._generate_button = QPushButton(GENERATE_LABEL)
+        self._generate_button.setObjectName("primary")
+        self._generate_button.clicked.connect(self.generate)
+        self._generate_button.setEnabled(False)
+        footer_layout.addWidget(self._generate_button)
+        one.addWidget(footer)
+        self._pages.addWidget(page_one)
 
-        self._step_one = self._frame(outer)
-        self._step_one.pack(fill="x", pady=(px(12), 0))
-        self._drop = DropZone(self._step_one, px(92))
-        self._custom.append((self._drop, "window"))
-        self._drop.pack(fill="x")
-        ttk.Button(self._drop.inner, text=SELECT_LABEL, command=self._on_select).pack()
-        self._label(self._drop.inner, DROP_HINT, "small", "drop_hint").pack(
-            pady=(px(6), 0)
-        )
+        page_two = self._row()
+        two = QVBoxLayout(page_two)
+        two.setContentsMargins(0, 0, 0, 0)
+        two.setSpacing(0)
+        self._progress = ProgressBar()
+        two.addWidget(self._progress)
+        self._step_label = self._label("", "small", "secondary")
+        self._step_label.setContentsMargins(0, 10, 0, 0)
+        two.addWidget(self._step_label)
+        two.addSpacing(16)
+        self._placeholder = self._row()
+        two.addWidget(self._placeholder)
+        self._card = Card()
+        two.addWidget(self._card)
+        self._card.hide()
+        self._build_card()
+        bottom = self._row()
+        bottom_layout = QHBoxLayout(bottom)
+        bottom_layout.setContentsMargins(0, 14, 0, 0)
+        bottom_layout.addStretch(1)
+        reselect_button = LinkButton(RESELECT_LABEL)
+        reselect_button.clicked.connect(self.reselect)
+        bottom_layout.addWidget(reselect_button)
+        two.addWidget(bottom)
+        self._pages.addWidget(page_two)
+        self._pages.setCurrentIndex(0)
 
-        self._status_row = self._frame(self._step_one)
-        self._status_dot = Dot(self._status_row, px(10))
-        self._custom.append((self._status_dot, "window"))
-        self._status_dot.pack(side="left", padx=(0, px(6)))
-        self._status_name = self._label(
-            self._status_row, "", "status", "text", wraplength=px(250)
-        )
-        self._status_name.pack(side="left")
-        self._status_message = self._label(self._status_row, "", "status", "text")
-        self._status_message.pack(side="left", padx=(px(8), 0))
+    def _build_card(self) -> None:
+        title_row = self._row()
+        title_layout = QHBoxLayout(title_row)
+        title_layout.setContentsMargins(0, 0, 0, 0)
+        title_layout.setSpacing(9)
+        self._result_dot = Dot(self.palette.panel)
+        title_layout.addWidget(self._result_dot, 0, Qt.AlignmentFlag.AlignVCenter)
+        self._result_title = self._label("", "card_title")
+        title_layout.addWidget(self._result_title)
+        title_layout.addStretch(1)
+        self._card.body.addWidget(title_row)
 
-        self._footer = self._frame(self._step_one)
-        self._footer.pack(fill="x", pady=(px(14), 0))
-        self._generate_button = ttk.Button(
-            self._footer, text=GENERATE_LABEL, style="Accent.TButton", command=self._on_generate
-        )
-        self._generate_button.pack(side="right")
-        self._generate_button.state(["disabled"])
-
-        self._step_two = self._frame(outer)
-        self._progress = ProgressBar(self._step_two)
-        self._custom.append((self._progress, "window"))
-        self._progress.pack(fill="x", pady=(px(4), 0))
-        self._step_label = self._label(self._step_two, "", "small", "secondary")
-        self._step_label.pack(anchor="w", pady=(px(6), 0))
-        # 生成期间先占住卡片的位置，窗口高度不会先缩后涨。
-        self._spacer = self._frame(self._step_two)
-        self._spacer.configure(height=px(120), width=1)
-        self._spacer.pack(fill="x", pady=(px(12), 0))
-
-        self._card = Card(self._step_two, px(10))
-        self._custom.append((self._card, "panel"))
-        title_row = self._frame(self._card.body, "card")
-        self._result_dot = Dot(title_row, px(10))
-        self._custom.append((self._result_dot, "panel"))
-        self._result_dot.pack(side="left", padx=(0, px(6)))
-        self._result_title = self._label(title_row, "", "card_title", "card_text")
-        self._result_title.pack(side="left")
-        title_row.pack(fill="x")
-        self._result_file = self._label(self._card.body, "", "card_body", "card_secondary")
-        hash_width = px(352)
-        self._result_actual = self._label(
-            self._card.body, "", "mono", "card_secondary", wraplength=hash_width, justify="left"
-        )
-        self._result_expected = self._label(
-            self._card.body, "", "mono", "card_secondary", wraplength=hash_width, justify="left"
-        )
-        self._result_hint = self._label(self._card.body, "", "small", "card_secondary")
-        # 明细行有内容才排进去；失败时卡片里不留空行。
-        self._result_details = [
-            (self._result_file, px(4)),
-            (self._result_actual, px(3)),
-            (self._result_expected, px(3)),
-            (self._result_hint, px(4)),
+        # 明细行一直留在布局里，有内容才显示；间距挂在各自的边距上，隐藏时不占位。
+        gaps = (8, 5, 2, 7)
+        labels = [
+            self._label("", "card_body"),
+            self._label("", "mono"),
+            self._label("", "mono"),
+            self._label("", "small", "secondary"),
         ]
-        result_buttons = self._frame(self._card.body, "card")
-        ttk.Button(result_buttons, text=OPEN_LABEL, command=self._on_open_out).pack(
-            side="left"
-        )
-        self._copy_button = ttk.Button(
-            result_buttons, text=COPY_LABEL, command=self._on_copy_hash
-        )
-        self._copy_button.pack(side="left", padx=(px(6), 0))
-        self._result_buttons = result_buttons
-        result_buttons.pack(fill="x", pady=(px(8), 0))
+        self._result_file, self._result_actual, self._result_expected, self._result_hint = labels
+        self._result_details = list(labels)
+        for label, gap in zip(labels, gaps, strict=True):
+            label.setContentsMargins(0, gap, 0, 0)
+            label.hide()
+            self._card.body.addWidget(label)
+        for label in (self._result_actual, self._result_expected):
+            label.setTextInteractionFlags(
+                Qt.TextInteractionFlag.TextSelectableByMouse
+            )
 
-        self._more = self._label(
-            self._step_two, f"{RESELECT_LABEL} ›", "link", "link", cursor="hand2"
-        )
-        self._more.bind("<Button-1>", lambda _event: self._on_reselect())
-        self._more.pack(anchor="e", pady=(px(8), 0))
+        buttons = self._row()
+        buttons_layout = QHBoxLayout(buttons)
+        buttons_layout.setContentsMargins(0, 14, 0, 0)
+        buttons_layout.setSpacing(8)
+        open_button = QPushButton(OPEN_LABEL)
+        open_button.clicked.connect(self.open_out_dir)
+        buttons_layout.addWidget(open_button)
+        self._copy_button = QPushButton(COPY_LABEL)
+        self._copy_button.clicked.connect(self.copy_hash)
+        buttons_layout.addWidget(self._copy_button)
+        self._result_buttons = buttons
+        self._card.body.addWidget(buttons)
 
-    def _make_github_button(self, parent: tk.Misc) -> ttk.Button:
-        icon_path = self._resources.root / "github.png"
-        if icon_path.is_file():
-            image = tk.PhotoImage(file=str(icon_path))
-            factor = max(1, round(image.width() / self._px(ICON_TARGET_PX)))
-            if factor > 1:
-                image = image.subsample(factor)
-            self._icons.append(image)
-            return ttk.Button(parent, image=image, style="Icon.TButton", command=self._on_github)
-        return ttk.Button(parent, text=GITHUB_FALLBACK_LABEL, command=self._on_github)
+        # 用真实的产物信息量出卡片高度，生成期间放同样高度的占位块，窗口不会先缩后涨。
+        manifest = self._resources.manifest
+        lines = [
+            f"{manifest.output.filename} · {manifest.output.size} 字节",
+            f"实际 {manifest.output.sha256}",
+            f"期望 {manifest.output.sha256}",
+            COMPARE_HINT,
+        ]
+        height = 16 + 16 + self._result_title.sizeHint().height()
+        for label, gap, text in zip(labels, gaps, lines, strict=True):
+            label.setText(text)
+            height += gap + label.sizeHint().height()
+            label.setText("")
+        height += 14 + buttons.sizeHint().height()
+        self._placeholder.setFixedHeight(height)
 
-    def _apply_theme(self) -> None:
-        mode = theme.system_theme()
-        if mode == self._theme:
-            return
-        self._theme = mode
-        sv_ttk.set_theme(mode)
-        theme.apply_titlebar(self._root, mode == "dark")
+    def _result_labels(self) -> list[QLabel]:
+        return [self._result_title, *self._result_details]
+
+    # ---------- 主题 ----------
+
+    def _apply_theme(self, mode: str) -> None:
+        self._mode = mode
         self.palette = theme.palette_for(mode)
-        self._apply_palette()
-
-    def _apply_palette(self) -> None:
+        theme.apply_palette(QApplication.instance(), mode)
         palette = self.palette
-        backgrounds = {
-            "window": palette.window,
-            "panel": palette.panel,
-            "card": palette.panel,
-            "drop": palette.drop,
-            "drop_hint": palette.drop,
-        }
-        foregrounds = {
-            "text": palette.text,
-            "secondary": palette.secondary,
-            "hint": palette.hint,
-            "link": palette.link,
-            "card_text": palette.text,
-            "card_secondary": palette.secondary,
-            "drop_hint": palette.hint,
-        }
-        for widget, role in self._colored:
-            options = {"background": backgrounds.get(role, palette.window)}
-            if role in foregrounds:
-                options["foreground"] = foregrounds[role]
-            widget.configure(**options)
-        for widget, where in self._custom:
-            widget.set_palette(palette, backgrounds[where])
+        self._stepper.set_palette(palette)
+        self._status_dot.set_background(palette.window)
+        self._result_dot.set_background(palette.panel)
         self._recolor_status()
-        self._recolor_help()
+        self._recolor_card()
+        self._github_button.setIcon(self._github_icon() or QIcon())
+        if self._github_button.icon().isNull():
+            self._github_button.setText(GITHUB_FALLBACK_LABEL)
+        else:
+            self._github_button.setText("")
+        if self._help_window is not None:
+            self._help_window.set_palette(palette)
 
-    def _recolor_status(self) -> None:
-        palette = self.palette
-        color = {"ok": palette.ok, "bad": palette.bad, "hint": palette.hint}.get(
-            self._status_kind
+    def on_color_scheme_changed(self, scheme: Qt.ColorScheme) -> None:
+        mode = "dark" if scheme == Qt.ColorScheme.Dark else "light"
+        self._apply_theme(mode)
+
+    def _github_icon(self) -> QIcon | None:
+        """把数据目录里的 github.svg 按当前配色填色，渲染成图标。"""
+        svg_path = self._resources.root / "github.svg"
+        if not svg_path.is_file():
+            return None
+        try:
+            source = svg_path.read_text(encoding="utf-8")
+            source = re.sub(r'fill="[^"]*"', f'fill="{self.palette.text}"', source, count=1)
+            renderer = QSvgRenderer(source.encode("utf-8"))
+            if not renderer.isValid():
+                return None
+            icon = QIcon()
+            for scale in (1, 2):
+                side = ICON_PX * scale
+                pixmap = QPixmap(side, side)
+                pixmap.fill(Qt.GlobalColor.transparent)
+                painter = QPainter(pixmap)
+                painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+                renderer.render(painter)
+                painter.end()
+                pixmap.setDevicePixelRatio(scale)
+                icon.addPixmap(pixmap)
+            return icon
+        except (OSError, ValueError):
+            return None
+
+    # ---------- 布局 ----------
+
+    def _relayout(self) -> None:
+        self.adjustSize()
+        screen = self.screen()
+        if screen is not None:
+            center = screen.availableGeometry().center()
+            self.move(center.x() - self.width() // 2, center.y() - self.height() // 2 - 40)
+
+    # ---------- 第一步：选文件 ----------
+
+    def select_firmware(self) -> None:
+        path, _chosen_filter = QFileDialog.getOpenFileName(
+            self, SELECT_LABEL, "", "固件包 (*.bin)"
         )
-        self._status_dot.set_color(color)
-        if color is not None:
-            self._status_message.configure(foreground=color)
+        if path:
+            self._start_check(Path(path))
 
-    def _register_drop_targets(self) -> None:
-        if self._dnd is None:
+    def handle_drop(self, urls) -> None:
+        """拖进来多个文件时取第一个本地文件；不是本地文件的（比如链接）忽略。"""
+        for url in urls:
+            if url.isLocalFile():
+                self._start_check(Path(url.toLocalFile()))
+                return
+
+    def dragEnterEvent(self, event) -> None:
+        if self._generating or self._checking or not self._first_local_path(event.mimeData()):
+            event.ignore()
             return
-        stack = [self._root]
-        while stack:
-            widget = stack.pop()
-            self._dnd.bindtarget(widget, DND_FILES, self._on_drop)
-            stack.extend(widget.winfo_children())
+        event.acceptProposedAction()
 
-    def _center(self) -> None:
-        root = self._root
-        root.update_idletasks()
-        width = self._px(WINDOW_WIDTH)
-        height = max(1, root.winfo_reqheight())
-        screen_w, screen_h = root.winfo_screenwidth(), root.winfo_screenheight()
-        x = max(0, (screen_w - width) // 2)
-        y = max(0, (screen_h - height) // 2 - 40)
-        root.geometry(f"{width}x{height}+{x}+{y}")
+    def dropEvent(self, event) -> None:
+        path = self._first_local_path(event.mimeData())
+        if path is None:
+            event.ignore()
+            return
+        event.acceptProposedAction()
+        self._start_check(path)
 
-    def _show_step_one(self) -> None:
-        self._step_two.pack_forget()
-        self._step_one.pack(fill="x", pady=(self._px(12), 0))
-        self._center()
-
-    def _show_step_two(self) -> None:
-        self._step_one.pack_forget()
-        self._step_two.pack(fill="x", pady=(self._px(12), 0))
-        self._center()
-
-    # ---------- 第一步 ----------
-
-    def _on_select(self) -> None:
-        chosen = filedialog.askopenfilename(
-            title=SELECT_LABEL, filetypes=[("固件包", "*.bin")]
-        )
-        if chosen:
-            self._start_check(Path(chosen))
-
-    def _on_drop(self, event) -> None:
-        path = controller.first_dropped_path(self._root.tk.splitlist(event.data))
-        if path is not None:
-            self._start_check(path)
+    @staticmethod
+    def _first_local_path(mime_data) -> Path | None:
+        if not mime_data.hasUrls():
+            return None
+        for url in mime_data.urls():
+            if url.isLocalFile():
+                return Path(url.toLocalFile())
+        return None
 
     def _start_check(self, path: Path) -> None:
+        if self._generating or self._checking:
+            return
+        self._checking = True
         self._set_status(CHECKING_TEXT, "", "hint")
-        self._start_worker(self._check_worker, path)
+        manifest = self._resources.manifest
 
-    def _check_worker(self, path: Path) -> None:
-        status = controller.check_input(path, self._resources.manifest)
-        self._queue.put(("input", status))
+        def done(payload) -> None:
+            self._checking = False
+            if isinstance(payload, _Failed):
+                QMessageBox.critical(self, "无法校验", f"读取文件时出错：{payload.exc}")
+                self._set_status("", "", None)
+                return
+            self._show_input(payload)
+
+        self._start_worker(lambda: controller.check_input(path, manifest), False, done)
 
     def _set_status(self, name: str, message: str, kind: str | None) -> None:
-        self._status_kind = kind
-        self._status_name.configure(text=name)
-        self._status_message.configure(text=message)
+        self._status_name.setText(name)
+        self._status_message.setText(message)
+        self._status_color = {
+            "ok": self.palette.ok,
+            "bad": self.palette.bad,
+            "hint": self.palette.hint,
+        }.get(kind)
         self._recolor_status()
         if name or message:
-            if not self._status_row.winfo_manager():
-                self._status_row.pack(
-                    fill="x", pady=(self._px(10), 0), before=self._footer
-                )
+            self._status_row.show()
         else:
-            self._status_row.pack_forget()
-        self._center()
+            self._status_row.hide()
+        self._relayout()
 
-    def _poll(self) -> None:
-        while True:
-            try:
-                kind, payload = self._queue.get_nowait()
-            except queue.Empty:
-                break
-            if kind == "input":
-                self._show_input(payload)
-            elif kind == "step":
-                self._show_step(payload)
-            elif kind == "done":
-                self._show_result(payload)
-            elif kind == "error":
-                self._show_error(payload)
-            elif kind == "worker-done":
-                self._workers -= 1
-                if self._workers <= 0:
-                    self._finish_workers()
-        self._after_id = self._root.after(POLL_MS, self._poll)
-
-    def _start_worker(self, target, *args) -> None:
-        """在工作线程里跑纯 Python 的活。
-
-        tkinter 不允许别的线程碰 Tk 对象，连垃圾回收都不行：工作线程里触发的回收
-        可能把主线程丢下的 Tk 对象析构掉。所以开工前先在主线程回收一次并暂停自动
-        回收，等结果回到主线程、工作线程都结束后再回收并恢复。
-        """
-        gc.collect()
-        if self._workers == 0:
-            self._gc_was_enabled = gc.isenabled()
-            gc.disable()
-        self._workers += 1
-        threading.Thread(
-            target=self._worker_wrapper, args=(target, *args), daemon=True
-        ).start()
-
-    def _worker_wrapper(self, target, *args) -> None:
-        try:
-            target(*args)
-        finally:
-            self._queue.put(("worker-done", None))
-
-    def _finish_workers(self) -> None:
-        gc.collect()
-        if self._gc_was_enabled:
-            gc.enable()
-        self._workers = 0
-        self._gc_was_enabled = None
-
-    def _on_destroy(self, event) -> None:
-        if event.widget is not self._root:
-            return
-        if self._after_id is not None:
-            self._root.after_cancel(self._after_id)
-            self._after_id = None
-        self._finish_workers()
+    def _recolor_status(self) -> None:
+        color = self._status_color
+        self._status_dot.set_color(color)
+        self._status_message.setStyleSheet(
+            f"color: {color or self.palette.text}; background: transparent;"
+        )
+        if self._status_name.text() == CHECKING_TEXT:
+            self._status_name.setStyleSheet(
+                f"color: {self.palette.secondary}; background: transparent;"
+            )
+        else:
+            self._status_name.setStyleSheet("background: transparent;")
 
     def _show_input(self, status) -> None:
         kind = "ok" if status.matches else "bad"
         self._set_status(status.name, status.message, kind)
         self._selected_path = status.path if status.matches else None
-        if status.matches:
-            self._generate_button.state(["!disabled"])
-        else:
-            self._generate_button.state(["disabled"])
+        self._generate_button.setEnabled(status.matches)
 
-    # ---------- 第二步 ----------
+    # ---------- 第二步：生成 ----------
 
-    def _on_generate(self) -> None:
-        if self._generating or self._selected_path is None:
+    def generate(self) -> None:
+        if self._generating or self._checking or self._selected_path is None:
             return
         state = controller.inspect_out(self._out_dir)
         if state.exists and not state.is_dir:
-            messagebox.showerror("无法生成", f"{self._out_dir} 是文件，不是文件夹。")
+            QMessageBox.critical(self, "无法生成", f"{self._out_dir} 是文件，不是文件夹。")
             return
         if state.exists:
-            confirmed = messagebox.askyesno(
+            answer = QMessageBox.question(
+                self,
                 "确认删除 out 文件夹",
                 f"{self._out_dir} 已存在，里面有 {state.file_count} 个文件。\n"
                 "开始生成会删除整个文件夹。",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
             )
-            if not confirmed:
+            if answer != QMessageBox.StandardButton.Yes:
                 return
             try:
                 controller.delete_out(self._out_dir)
             except controller.OutError as exc:
-                messagebox.showerror("无法删除 out 文件夹", str(exc))
+                QMessageBox.critical(self, "无法删除 out 文件夹", str(exc))
                 return
-        self._start_generation()
-
-    def _start_generation(self) -> None:
         self._generating = True
         self._enter_step_two()
-        self._start_worker(self._generate_worker)
+        stock, resources, out_dir = self._selected_path, self._resources, self._out_dir
+        worker = _Worker(
+            lambda on_step: controller.generate(
+                stock=stock, resources=resources, out_dir=out_dir, on_step=on_step
+            ),
+            True,
+        )
+        worker.delivered.connect(self._on_generated)
+        worker.progressed.connect(self._show_step)
+        self._workers.append(worker)
+        worker.start()
+
+    def _start_worker(self, function, with_progress: bool, on_done) -> None:
+        worker = _Worker(function, with_progress)
+
+        def deliver(payload) -> None:
+            self._retire(worker)
+            on_done(payload)
+
+        worker.delivered.connect(deliver)
+        self._workers.append(worker)
+        worker.start()
+
+    def _retire(self, worker: _Worker) -> None:
+        worker.wait(5000)
+        if worker in self._workers:
+            self._workers.remove(worker)
+
+    def _on_generated(self, payload) -> None:
+        self._generating = False
+        for worker in list(self._workers):
+            self._retire(worker)
+        if isinstance(payload, _Failed):
+            message = f"生成过程中出错：{payload.exc}"
+            self._show_failure(message)
+            QMessageBox.critical(self, "生成出错", message)
+            return
+        if payload.result == "PASS":
+            self._result_sha256 = payload.output_sha256
+            self._copy_button.setEnabled(True)
+            self._fill_card(
+                payload.message,
+                "ok",
+                file_line=f"{payload.output_name} · {payload.output_size} 字节",
+                actual=f"实际 {payload.output_sha256}",
+                expected=f"期望 {payload.expected_sha256}",
+                hint=COMPARE_HINT,
+            )
+            QMessageBox.information(self, "生成完成", COMPLETION_TEXT)
+            return
+        self._show_failure(payload.message)
+
+    def _show_step(self, label: str) -> None:
+        self._step_count += 1
+        self._step_label.setText(label)
+        self._progress.set_fraction(self._step_count / STEP_TOTAL)
 
     def _enter_step_two(self) -> None:
         self._step_count = 0
         self._result_sha256 = None
         self._progress.set_fraction(0.0)
-        self._step_label.configure(text=PREPARING_TEXT)
+        self._step_label.setText(PREPARING_TEXT)
         self._clear_card()
-        self._generate_button.state(["disabled"])
+        self._generate_button.setEnabled(False)
         self._stepper.set_state(2, True)
-        self._show_step_two()
-
-    def _generate_worker(self) -> None:
-        try:
-            result = controller.generate(
-                stock=self._selected_path,
-                resources=self._resources,
-                out_dir=self._out_dir,
-                on_step=self._queue_step,
-            )
-        except Exception as exc:  # noqa: BLE001
-            self._queue.put(("error", exc))
-        else:
-            self._queue.put(("done", result))
-
-    def _queue_step(self, label: str) -> None:
-        self._queue.put(("step", label))
-
-    def _show_step(self, label: str) -> None:
-        self._step_count += 1
-        self._step_label.configure(text=label)
-        self._progress.set_fraction(self._step_count / STEP_TOTAL)
+        self._pages.setCurrentIndex(1)
+        self._relayout()
 
     def _clear_card(self) -> None:
-        self._card.pack_forget()
-        for label, _pad in self._result_details:
-            label.pack_forget()
-            label.configure(text="")
-        self._result_title.configure(text="")
+        self._card_kind = None
+        self._card.hide()
+        self._placeholder.show()
+        self._result_title.setText("")
+        for label in self._result_details:
+            label.setText("")
+            label.hide()
         self._result_dot.set_color(None)
-        if not self._spacer.winfo_manager():
-            self._spacer.pack(fill="x", pady=(self._px(12), 0), before=self._more)
+        self._copy_button.setEnabled(False)
 
     def _fill_card(
         self,
@@ -571,151 +698,90 @@ class App:
         expected: str = "",
         hint: str = "",
     ) -> None:
-        self._result_title.configure(text=title)
-        self._result_dot.set_color(self.palette.ok if kind == "ok" else self.palette.bad)
+        self._card_kind = kind
+        self._result_title.setText(title)
         lines = (file_line, actual, expected, hint)
-        for (label, pad), text in zip(self._result_details, lines, strict=True):
-            label.configure(text=text)
-            if text:
-                if not label.winfo_manager():
-                    label.pack(anchor="w", pady=(pad, 0), before=self._result_buttons)
-            else:
-                label.pack_forget()
-        self._spacer.pack_forget()
-        if not self._card.winfo_manager():
-            self._card.pack(fill="x", pady=(self._px(12), 0), before=self._more)
-        self._center()
+        for label, text in zip(self._result_details, lines, strict=True):
+            label.setText(text)
+            label.setVisible(bool(text))
+        self._recolor_card()
+        self._placeholder.hide()
+        self._card.show()
+        self._relayout()
 
-    def _show_result(self, result) -> None:
-        self._generating = False
-        if result.result != "PASS":
-            self._show_failure(result.message)
-            return
-        self._result_sha256 = result.output_sha256
-        self._copy_button.state(["!disabled"])
-        self._fill_card(
-            result.message,
-            "ok",
-            file_line=f"{result.output_name} · {result.output_size} 字节",
-            actual=f"实际 {result.output_sha256}",
-            expected=f"期望 {result.expected_sha256}",
-            hint=COMPARE_HINT,
+    def _recolor_card(self) -> None:
+        color = {
+            "ok": self.palette.ok,
+            "bad": self.palette.bad,
+        }.get(self._card_kind or "")
+        self._result_dot.set_color(color)
+        self._result_title.setStyleSheet(
+            f"color: {color or self.palette.text}; background: transparent;"
         )
-        messagebox.showinfo("生成完成", COMPLETION_TEXT)
 
     def _show_failure(self, message: str) -> None:
         self._result_sha256 = None
-        self._copy_button.state(["disabled"])
         self._fill_card(message, "bad")
 
-    def _show_error(self, exc: Exception) -> None:
-        self._generating = False
-        message = f"生成过程中出错：{exc}"
-        self._show_failure(message)
-        messagebox.showerror("生成出错", message)
+    # ---------- 结果页的按钮 ----------
 
-    def _on_reselect(self) -> None:
+    def reselect(self) -> None:
         self._selected_path = None
         self._result_sha256 = None
-        self._generate_button.state(["disabled"])
+        self._generate_button.setEnabled(False)
         self._set_status("", "", None)
         self._stepper.set_state(1, False)
         self._progress.set_fraction(0.0)
-        self._step_label.configure(text="")
+        self._step_label.setText("")
         self._clear_card()
-        self._show_step_one()
+        self._pages.setCurrentIndex(0)
+        self._relayout()
 
-    def _on_open_out(self) -> None:
-        opener = getattr(os, "startfile", None)
-        if opener is None:
-            return
-        try:
-            opener(str(self._out_dir))
-        except OSError as exc:
-            messagebox.showerror("无法打开文件夹", str(exc))
+    def open_out_dir(self) -> None:
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(self._out_dir)))
 
-    def _on_copy_hash(self) -> None:
+    def copy_hash(self) -> None:
         if self._result_sha256:
-            self._root.clipboard_append(self._result_sha256)
-
-    def _on_close(self) -> None:
-        if self._generating and not messagebox.askyesno("正在生成", CLOSE_CONFIRM_TEXT):
-            return
-        self._root.destroy()
+            QApplication.clipboard().setText(self._result_sha256)
 
     # ---------- 右上角按钮 ----------
 
-    def _on_github(self) -> None:
-        webbrowser.open(REPO_URL)
+    def open_github(self) -> None:
+        QDesktopServices.openUrl(QUrl(REPO_URL))
 
-    def _on_help(self) -> tk.Toplevel:
-        window = self._help_window
-        if window is not None and window.winfo_exists():
-            window.lift()
-            return window
-        window = tk.Toplevel(self._root)
-        window.title(f"{APP_NAME} 帮助")
-        window.transient(self._root)
-        text = tk.Text(
-            window,
-            wrap="word",
-            width=76,
-            height=26,
-            bd=0,
-            padx=14,
-            pady=14,
-            font=self._fonts["body"],
-            spacing1=2,
-            spacing3=4,
-        )
-        scrollbar = ttk.Scrollbar(window, orient="vertical", command=text.yview)
-        text.configure(yscrollcommand=scrollbar.set)
-        text.pack(side="left", fill="both", expand=True)
-        scrollbar.pack(side="right", fill="y")
-        text.insert("1.0", self._help_text())
-        text.configure(state="disabled")
-        self._help_window = window
-        self._help_text_widget = text
-        self._recolor_help()
-        return window
+    def show_help(self) -> HelpWindow:
+        if self._help_window is not None:
+            self._help_window.show()
+            self._help_window.raise_()
+            return self._help_window
+        self._help_window = HelpWindow(self._resources, self.palette, self)
+        self._help_window.finished.connect(self._forget_help)
+        self._help_window.show()
+        return self._help_window
 
-    def _recolor_help(self) -> None:
-        window = self._help_window
-        if window is None or not window.winfo_exists():
-            return
-        palette = self.palette
-        window.configure(background=palette.window)
-        self._help_text_widget.configure(
-            background=palette.panel,
-            foreground=palette.text,
-            highlightthickness=1,
-            highlightbackground=palette.border,
-        )
+    def _forget_help(self, _result: int) -> None:
+        self._help_window = None
 
-    def _help_text(self) -> str:
-        lines = [
-            f"{APP_NAME} {APP_VERSION}",
-            "",
-            "使用方法",
-            (
-                "1. 点「选择原厂固件…」，选中 Nikon 官方 Z8 原厂升级包 Z_8_0311.bin；"
-                "也可以把它拖进窗口。"
-            ),
-            "2. 状态行显示「SHA-256 与期望值一致」后，点「生成并校验」。",
-            (
-                "3. 生成完成后，把 out 文件夹里的所有文件拷贝到存储卡根目录，"
-                "然后在相机上执行固件升级。"
-            ),
-            "",
-            "包含的上游项目和功能",
-            *UPSTREAM_LINES,
-            "",
-            "FENESTRA 卡文件仅限非商业使用。",
-            f"项目仓库：{REPO_URL}",
-            "",
-            "许可全文",
-        ]
-        for name in sorted(self._resources.licenses):
-            lines.append(f"===== {name} =====")
-            lines.append(self._resources.licenses[name].read_text(encoding="utf-8"))
-        return "\n".join(lines)
+    # ---------- 关闭 ----------
+
+    def closeEvent(self, event) -> None:
+        if self._generating:
+            answer = QMessageBox.question(
+                self,
+                "正在生成",
+                CLOSE_CONFIRM_TEXT,
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                event.ignore()
+                return
+            self._quit_after_workers()
+        event.accept()
+
+    def _quit_after_workers(self) -> None:
+        """用户确认在生成期间退出：等后台任务结束后再退出，免得线程还在跑。"""
+        app = QApplication.instance()
+        app.setQuitOnLastWindowClosed(False)
+        for worker in list(self._workers):
+            worker.finished.connect(app.quit)

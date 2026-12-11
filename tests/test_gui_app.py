@@ -11,6 +11,8 @@ import hashlib
 import json
 import os
 import sys
+import threading
+import time
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -19,20 +21,34 @@ import pytest
 
 pytest.importorskip("PySide6.QtWidgets", reason="需要 PySide6（构建环境依赖）")
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QColor, QFontDatabase, QPalette
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QWidget,
+)
 
 # 这份测试在构建环境里跑，那个环境没有安装仓库本身，所以把 src 加进搜索路径。
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
 from z8aio_gui import (
+    APP_AUTHOR,
+    APP_NAME,
+    APP_VERSION,
     FENESTRA_FILES,
+    REPO_URL,
+    controller,
     theme,
     widgets,
 )
-from z8aio_gui.resources import LICENSE_NAMES
+from z8aio_gui import (
+    app as gui_app,
+)
+from z8aio_gui.resources import LICENSE_NAMES, load_resources
 
 
 @pytest.fixture(scope="session")
@@ -242,3 +258,489 @@ def test_zone_and_card_have_rounded_antialiased_borders(qapp):
 
 def test_link_button_is_marked_for_the_stylesheet(qapp):
     assert widgets.LinkButton("重新选择固件 ›").objectName() == "link"
+
+
+# ---------- 主窗口 ----------
+
+
+class _FakeMessageBox:
+    """记录弹窗调用；question 的返回值可以改。"""
+
+    StandardButton = QMessageBox.StandardButton
+
+    def __init__(self, yes=True):
+        self.info = []
+        self.errors = []
+        self.warnings = []
+        self.questions = []
+        self.yes = yes
+
+    def information(self, _parent, title, text, *_args):
+        self.info.append((title, text))
+
+    def critical(self, _parent, title, text, *_args):
+        self.errors.append((title, text))
+
+    def warning(self, _parent, title, text, *_args):
+        self.warnings.append((title, text))
+
+    def question(self, _parent, title, text, *_args):
+        self.questions.append((title, text))
+        if self.yes:
+            return QMessageBox.StandardButton.Yes
+        return QMessageBox.StandardButton.No
+
+
+class _FakeDesktop:
+    def __init__(self):
+        self.urls = []
+
+    def openUrl(self, url):
+        self.urls.append(url)
+        return True
+
+
+def _labels(widget):
+    return [label.text() for label in widget.findChildren(QLabel)]
+
+
+def _buttons(widget):
+    return [button for button in widget.findChildren(QPushButton)]
+
+
+def _button(widget, text):
+    return next(button for button in _buttons(widget) if button.text() == text)
+
+
+def _wait_until(predicate, timeout=5.0):
+    app = QApplication.instance()
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        app.processEvents()
+        if predicate():
+            return
+        time.sleep(0.01)
+    raise AssertionError("等待界面更新超时")
+
+
+def _select(window, path, monkeypatch):
+    class _Dialog:
+        @staticmethod
+        def getOpenFileName(*_args, **_kwargs):
+            return str(path), ""
+
+    monkeypatch.setattr(gui_app, "QFileDialog", _Dialog)
+    window.select_firmware()
+    _wait_until(
+        lambda: path.name in window.status_text()
+        and not window.is_checking
+        and "正在校验" not in window.status_text()
+    )
+
+
+def _pass_result(manifest):
+    return controller.GenerationResult(
+        exit_code=0,
+        steps=tuple(controller.STEP_LABELS.values()),
+        result="PASS",
+        output_name=manifest.output.filename,
+        output_size=manifest.output.size,
+        output_sha256=manifest.output.sha256,
+        expected_sha256=manifest.output.sha256,
+        message="生成完成，全部校验通过",
+    )
+
+
+def _fake_generate(result, *, steps=True, on_call=None, block=None):
+    def generate(stock, resources, out_dir, on_step=None):
+        if on_call is not None:
+            on_call(out_dir)
+        if block is not None:
+            block.wait(timeout=5)
+        if steps and on_step is not None:
+            for label in controller.STEP_LABELS.values():
+                on_step(label)
+        return result
+
+    return generate
+
+
+def test_window_builds_without_being_shown(tmp_path, qapp):
+    data, _stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+
+    texts = _labels(window)
+    assert window.minimumWidth() == window.maximumWidth() == 648
+    assert window.step_titles() == ("选择固件", "生成并校验")
+    assert APP_NAME in texts
+    assert f"{APP_AUTHOR} · {APP_VERSION}" in texts
+    assert "选择原厂固件…" in [button.text() for button in _buttons(window)]
+    assert "帮助" in [button.text() for button in _buttons(window)]
+    assert "04.06.p1" not in " ".join(texts)
+    assert window.current_step == 1
+    assert window.status_text() == ""
+
+
+def test_select_firmware_accepts_the_stock_package(tmp_path, qapp, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+
+    _select(window, stock, monkeypatch)
+
+    assert "SHA-256 与期望值一致" in window.status_text()
+    assert _button(window, "生成并校验").isEnabled()
+    assert window.status_message_color() == theme.LIGHT.ok
+
+
+def test_select_firmware_rejects_a_wrong_file(tmp_path, qapp, monkeypatch):
+    data, _stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    wrong = tmp_path / "wrong.bin"
+    wrong.write_bytes(b"not the stock package")
+
+    _select(window, wrong, monkeypatch)
+
+    assert "SHA-256 不匹配" in window.status_text()
+    assert not _button(window, "生成并校验").isEnabled()
+    assert window.status_message_color() == theme.LIGHT.bad
+
+
+def test_drop_takes_the_first_local_file(tmp_path, qapp):
+    data, stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    other = tmp_path / "other.bin"
+    other.write_bytes(b"other")
+
+    window.handle_drop([QUrl.fromLocalFile(str(stock)), QUrl.fromLocalFile(str(other))])
+    _wait_until(lambda: stock.name in window.status_text() and not window.is_checking)
+
+    assert "SHA-256 与期望值一致" in window.status_text()
+    assert other.name not in window.status_text()
+
+
+def test_drop_ignores_non_local_urls(tmp_path, qapp, monkeypatch):
+    data, _stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    box = _FakeMessageBox()
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+
+    window.handle_drop([QUrl("https://example.com/a.bin")])
+
+    assert window.status_text() == ""
+    assert not box.errors and not box.warnings
+
+
+def test_drop_of_a_folder_is_rejected(tmp_path, qapp):
+    data, _stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    folder = tmp_path / "某个文件夹"
+    folder.mkdir()
+
+    window.handle_drop([QUrl.fromLocalFile(str(folder))])
+    _wait_until(lambda: not window.is_checking and window.status_text())
+
+    assert folder.name in window.status_text()
+    assert "一致" not in window.status_text()
+    assert not _button(window, "生成并校验").isEnabled()
+
+
+def test_generate_shows_steps_result_and_completion(tmp_path, qapp, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    box = _FakeMessageBox()
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+    monkeypatch.setattr(
+        gui_app.controller, "generate", _fake_generate(_pass_result(resources.manifest))
+    )
+    window = gui_app.App(resources, tmp_path / "out")
+    _select(window, stock, monkeypatch)
+
+    window.generate()
+    _wait_until(lambda: bool(box.info))
+
+    assert window.current_step == 2 and window.step_one_done
+    assert window.progress_fraction == 1.0
+    assert window.step_text() == "读回校验"
+    result_text = window.result_text()
+    assert "Z_8_AIO_0406p1.bin" in result_text
+    assert resources.manifest.output.sha256 in result_text
+    assert "实际" in result_text and "期望" in result_text
+    assert any("存储卡" in text for _title, text in box.info)
+    assert not window.is_generating
+
+
+def test_generate_deletes_out_after_confirm(tmp_path, qapp, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "old.bin").write_bytes(b"old")
+    box = _FakeMessageBox(yes=True)
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+    seen = {}
+    monkeypatch.setattr(
+        gui_app.controller,
+        "generate",
+        _fake_generate(
+            _pass_result(resources.manifest),
+            on_call=lambda out_dir: seen.setdefault("exists", out_dir.exists()),
+        ),
+    )
+    window = gui_app.App(resources, out)
+    _select(window, stock, monkeypatch)
+
+    window.generate()
+    _wait_until(lambda: bool(box.info))
+
+    assert box.questions and str(out) in box.questions[0][1]
+    assert "1" in box.questions[0][1]
+    assert seen["exists"] is False
+
+
+def test_generate_keeps_out_when_declined(tmp_path, qapp, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "old.bin").write_bytes(b"old")
+    box = _FakeMessageBox(yes=False)
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+    called = []
+    monkeypatch.setattr(
+        gui_app.controller, "generate", lambda *a, **k: called.append(1)
+    )
+    window = gui_app.App(resources, out)
+    _select(window, stock, monkeypatch)
+
+    window.generate()
+    qapp.processEvents()
+
+    assert box.questions and not called
+    assert (out / "old.bin").is_file()
+    assert window.current_step == 1
+
+
+def test_generate_shows_error_when_out_is_file(tmp_path, qapp, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    out = tmp_path / "out"
+    out.write_text("x", encoding="utf-8")
+    box = _FakeMessageBox()
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+    called = []
+    monkeypatch.setattr(
+        gui_app.controller, "generate", lambda *a, **k: called.append(1)
+    )
+    window = gui_app.App(resources, out)
+    _select(window, stock, monkeypatch)
+
+    window.generate()
+
+    assert box.errors and not called
+    assert out.is_file()
+
+
+def test_generate_failure_shows_only_the_error(tmp_path, qapp, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    box = _FakeMessageBox()
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+    failed = controller.GenerationResult(
+        exit_code=1,
+        steps=(),
+        result="FAIL",
+        output_name=None,
+        output_size=None,
+        output_sha256=None,
+        expected_sha256=resources.manifest.output.sha256,
+        message="生成失败，请查看 out/verification.json",
+    )
+    monkeypatch.setattr(
+        gui_app.controller, "generate", _fake_generate(failed, steps=False)
+    )
+    window = gui_app.App(resources, tmp_path / "out")
+    _select(window, stock, monkeypatch)
+
+    window.generate()
+    _wait_until(lambda: bool(window.result_text()))
+
+    assert window.result_text() == "生成失败，请查看 out/verification.json"
+    assert not box.info
+    assert not _button(window, "复制哈希").isEnabled()
+
+
+def test_generate_error_code_two_does_not_point_at_a_report(tmp_path, qapp, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    box = _FakeMessageBox()
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+    blocked = controller.GenerationResult(
+        exit_code=2,
+        steps=(),
+        result="ERROR",
+        output_name=None,
+        output_size=None,
+        output_sha256=None,
+        expected_sha256=resources.manifest.output.sha256,
+        message="输出目录不可用或清单无法读取，请把程序放到可写位置后重试",
+    )
+    monkeypatch.setattr(
+        gui_app.controller, "generate", _fake_generate(blocked, steps=False)
+    )
+    window = gui_app.App(resources, tmp_path / "out")
+    _select(window, stock, monkeypatch)
+
+    window.generate()
+    _wait_until(lambda: bool(window.result_text()))
+
+    assert "verification.json" not in window.result_text()
+    assert window.progress_fraction == 0.0
+
+
+def test_generate_reports_worker_exceptions(tmp_path, qapp, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    box = _FakeMessageBox()
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("磁盘读不出来")
+
+    monkeypatch.setattr(gui_app.controller, "generate", boom)
+    window = gui_app.App(resources, tmp_path / "out")
+    _select(window, stock, monkeypatch)
+
+    window.generate()
+    _wait_until(lambda: bool(box.errors))
+
+    assert "磁盘读不出来" in box.errors[0][1]
+    assert not window.is_generating
+    window.reselect()
+    assert window.current_step == 1
+
+
+def test_reselect_returns_to_first_step(tmp_path, qapp, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    box = _FakeMessageBox()
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+    monkeypatch.setattr(
+        gui_app.controller, "generate", _fake_generate(_pass_result(resources.manifest))
+    )
+    window = gui_app.App(resources, tmp_path / "out")
+    _select(window, stock, monkeypatch)
+    window.generate()
+    _wait_until(lambda: bool(box.info))
+
+    window.reselect()
+
+    assert window.current_step == 1 and not window.step_one_done
+    assert window.status_text() == ""
+    assert window.result_text() == ""
+    assert window.progress_fraction == 0.0
+    assert not _button(window, "生成并校验").isEnabled()
+
+
+def test_result_buttons_copy_hash_and_open_folder(tmp_path, qapp, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    box = _FakeMessageBox()
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+    monkeypatch.setattr(
+        gui_app.controller, "generate", _fake_generate(_pass_result(resources.manifest))
+    )
+    desktop = _FakeDesktop()
+    monkeypatch.setattr(gui_app, "QDesktopServices", desktop)
+    window = gui_app.App(resources, tmp_path / "out")
+    _select(window, stock, monkeypatch)
+    window.generate()
+    _wait_until(lambda: bool(box.info))
+
+    window.copy_hash()
+    window.open_out_dir()
+
+    assert qapp.clipboard().text() == resources.manifest.output.sha256
+    assert [url.toLocalFile() for url in desktop.urls] == [str(tmp_path / "out")]
+
+
+def test_help_window_has_structured_html(tmp_path, qapp):
+    data, _stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+
+    help_window = window.show_help()
+    html = help_window.html()
+
+    assert "fenestra-z8" in html
+    assert REPO_URL in html
+    assert "LICENSE 许可全文" in html
+    assert "仅限非商业使用" in html
+    # 有排版：标题、列表和表格，不是一整块纯文本
+    assert "<h1" in html and "<h2" in html
+    assert "<table" in html
+    assert window.show_help() is help_window
+    help_window.close()
+
+
+def test_github_button_opens_the_repo(tmp_path, qapp, monkeypatch):
+    data, _stock = _fake_data(tmp_path)
+    desktop = _FakeDesktop()
+    monkeypatch.setattr(gui_app, "QDesktopServices", desktop)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+
+    window.open_github()
+
+    assert [url.toString() for url in desktop.urls] == [REPO_URL]
+
+
+def test_github_icon_is_rendered_from_svg(tmp_path, qapp):
+    data, _stock = _fake_data(tmp_path)
+    (data / "github.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" '
+        'fill="#000000"><path d="M8 0C3.58 0 0 3.58 0 8s3.58 8 8 8 8-3.58 8-8-3.58-8-8-8z"/></svg>',
+        encoding="utf-8",
+    )
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+
+    assert not window.github_button_icon().isNull()
+
+
+def test_theme_change_recolors_window_and_help(tmp_path, qapp):
+    data, _stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    help_window = window.show_help()
+
+    window.on_color_scheme_changed(Qt.ColorScheme.Dark)
+
+    assert window.palette is theme.DARK
+    assert help_window.palette is theme.DARK
+
+    window.on_color_scheme_changed(Qt.ColorScheme.Light)
+
+    assert window.palette is theme.LIGHT
+    help_window.close()
+
+
+def test_close_during_generation_asks_for_confirmation(tmp_path, qapp, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    release = threading.Event()
+    monkeypatch.setattr(
+        gui_app.controller,
+        "generate",
+        _fake_generate(
+            _pass_result(resources.manifest), steps=False, block=release
+        ),
+    )
+    box = _FakeMessageBox(yes=False)
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+    window = gui_app.App(resources, tmp_path / "out")
+    _select(window, stock, monkeypatch)
+
+    window.generate()
+    _wait_until(lambda: window.is_generating)
+    assert window.close() is False
+    assert box.questions and "正在生成" in box.questions[0][1]
+
+    box.yes = True
+    assert window.close() is True
+    release.set()
