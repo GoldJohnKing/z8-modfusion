@@ -9,6 +9,7 @@
 真实的 tkdnd 由 Windows 上的构建验证覆盖。
 """
 
+import gc
 import hashlib
 import json
 import os
@@ -151,7 +152,7 @@ def _pump_until(root, predicate, timeout=5.0):
 
 
 def _status_line(instance):
-    return str(instance._status.cget("text"))
+    return instance.status_text()
 
 
 # ---------- 主题 ----------
@@ -186,16 +187,15 @@ def test_apply_titlebar_is_noop_without_windows(root):
 
 def test_app_constructs_with_withdrawn_root(tmp_path, root):
     data, _stock = _fake_data(tmp_path)
-    app.App(root, load_resources(data), tmp_path / "out")
+    instance = app.App(root, load_resources(data), tmp_path / "out")
     root.update()
 
     texts = _texts(root)
     assert APP_NAME in texts
     assert f"{APP_AUTHOR} · {APP_VERSION}" in texts
-    assert "选择固件" in texts
-    assert "生成并校验" in texts
     assert "选择原厂固件…" in texts
     assert "帮助" in texts
+    assert instance.step_titles() == ("选择固件", "生成并校验")
     assert "04.06.p1" not in " ".join(texts)
 
 
@@ -431,6 +431,156 @@ def test_verify_bundle_fails_when_drag_drop_cannot_load(tmp_path, monkeypatch):
     assert "拖拽: FAIL" in report.read_text(encoding="utf-8")
 
 
+# ---------- 视图：按批准的演示稿 ----------
+
+
+def test_window_is_fixed_width(tmp_path, root):
+    data, _stock = _fake_data(tmp_path)
+    app.App(root, load_resources(data), tmp_path / "out")
+    root.update()
+
+    assert (root.resizable(), app.WINDOW_WIDTH) == ((False, False), 432)
+    assert root.geometry().split("+")[0].startswith("432x")
+
+
+def test_step_state_and_progress_follow_the_flow(tmp_path, root, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    box = _FakeMessagebox()
+    monkeypatch.setattr(app, "messagebox", box)
+    monkeypatch.setattr(
+        app.controller, "generate", _fake_generate(_pass_result(resources.manifest))
+    )
+    instance = app.App(root, resources, tmp_path / "out")
+    assert (instance.current_step, instance.step_one_done) == (1, False)
+    assert instance.progress_fraction == 0.0
+
+    _select(root, instance, stock, monkeypatch)
+    instance._on_generate()
+    _pump_until(root, lambda: bool(box.info))
+    assert (instance.current_step, instance.step_one_done) == (2, True)
+    assert instance.progress_fraction == 1.0
+
+    instance._on_reselect()
+    assert (instance.current_step, instance.step_one_done) == (1, False)
+    assert instance.progress_fraction == 0.0
+
+
+def test_palette_follows_system_theme(tmp_path, monkeypatch):
+    data, _stock = _fake_data(tmp_path)
+    for mode, palette in (("light", theme.LIGHT), ("dark", theme.DARK)):
+        window = _skip_without_display()
+        window.withdraw()
+        monkeypatch.setattr(theme, "system_theme", lambda mode=mode: mode)
+
+        instance = app.App(window, load_resources(data), tmp_path / "out", None)
+        window.update()
+
+        assert instance.palette is palette
+        assert str(window.cget("background")) == palette.window
+        window.destroy()
+
+
+def test_status_message_is_colored_by_match(tmp_path, root, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    instance = app.App(root, load_resources(data), tmp_path / "out")
+    wrong = tmp_path / "wrong.bin"
+    wrong.write_bytes(b"not the stock package")
+
+    _select(root, instance, stock, monkeypatch)
+    assert str(instance._status_message.cget("foreground")) == instance.palette.ok
+    assert "SHA-256 与期望值一致" in instance.status_text()
+
+    _select(root, instance, wrong, monkeypatch)
+    assert str(instance._status_message.cget("foreground")) == instance.palette.bad
+    assert "SHA-256 不匹配" in instance.status_text()
+
+
+def test_enter_step_two_resets_the_view(tmp_path, root, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    box = _FakeMessagebox()
+    monkeypatch.setattr(app, "messagebox", box)
+    monkeypatch.setattr(
+        app.controller, "generate", _fake_generate(_pass_result(resources.manifest))
+    )
+    instance = app.App(root, resources, tmp_path / "out")
+    _select(root, instance, stock, monkeypatch)
+    instance._on_generate()
+    _pump_until(root, lambda: bool(box.info))
+    assert instance.result_text()
+
+    instance._enter_step_two()
+
+    assert instance.progress_fraction == 0.0
+    assert instance.result_text() == ""
+    assert instance.step_text() == app.PREPARING_TEXT
+    # 生成期间留出卡片的位置，窗口高度不会先缩后涨
+    assert instance._spacer.winfo_manager()
+
+
+def test_failure_card_hides_empty_detail_lines(tmp_path, root, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    box = _FakeMessagebox()
+    monkeypatch.setattr(app, "messagebox", box)
+    failed = controller.GenerationResult(
+        exit_code=1,
+        steps=(),
+        result="FAIL",
+        output_name=None,
+        output_size=None,
+        output_sha256=None,
+        expected_sha256=resources.manifest.output.sha256,
+        message="生成失败，请查看 out/verification.json",
+    )
+    monkeypatch.setattr(
+        app.controller, "generate", _fake_generate(failed, steps=False)
+    )
+    instance = app.App(root, resources, tmp_path / "out")
+    _select(root, instance, stock, monkeypatch)
+
+    instance._on_generate()
+    _pump_until(root, lambda: bool(instance.result_text()))
+
+    assert instance.result_text() == "生成失败，请查看 out/verification.json"
+    assert all(not label.winfo_manager() for label, _pad in instance._result_details)
+    assert not instance._spacer.winfo_manager()
+
+def test_workers_run_with_automatic_gc_paused(tmp_path, root, monkeypatch):
+    """tkinter 不允许别的线程碰 Tk 对象，连垃圾回收都不行：工作线程运行期间自动回收必须暂停。"""
+    data, stock = _fake_data(tmp_path)
+    instance = app.App(root, load_resources(data), tmp_path / "out")
+    seen = {}
+    real_check = controller.check_input
+
+    def spy(path, manifest):
+        seen["gc_enabled_in_worker"] = gc.isenabled()
+        return real_check(path, manifest)
+
+    monkeypatch.setattr(app.controller, "check_input", spy)
+
+    _select(root, instance, stock, monkeypatch)
+
+    assert seen["gc_enabled_in_worker"] is False
+    assert gc.isenabled() is True
+
+
+def test_fonts_use_a_family_that_exists(root):
+    """字体族必须是系统上确实有的名字：Tk 不会对候选元组逐个回退，而是落到宋体。"""
+    from tkinter import font as tkfont
+
+    from z8aio_gui import widgets
+
+    assert widgets.pick_family(root, ("No Such Family 12345",)) is None
+    existing = min(tkfont.families(root))
+    assert widgets.pick_family(root, ("No Such Family 12345", existing)) == existing
+    assert (
+        widgets.pixel_font(12, None).actual("family")
+        == tkfont.nametofont("TkDefaultFont").actual("family")
+    )
+
+
 def test_startup_failure_writes_report(tmp_path, monkeypatch):
     report = tmp_path / "report.txt"
     monkeypatch.setattr(sys, "argv", ["app.exe", "--verify-bundle", str(report)])
@@ -514,8 +664,8 @@ def test_generate_shows_steps_result_and_completion(tmp_path, root, monkeypatch)
     instance._on_generate()
     _pump_until(root, lambda: bool(box.info))
 
-    assert str(instance._step_label.cget("text")) == "读回校验"
-    result_text = str(instance._result_label.cget("text"))
+    assert instance.step_text() == "读回校验"
+    result_text = instance.result_text()
     assert "Z_8_AIO_0406p1.bin" in result_text
     assert resources.manifest.output.sha256 in result_text
     assert "实际" in result_text
@@ -623,7 +773,7 @@ def test_reselect_returns_to_first_step(tmp_path, root, monkeypatch):
     instance._on_reselect()
     root.update()
 
-    assert _status_line(instance) == ""
+    assert instance.status_text() == ""
     assert "disabled" in instance._generate_button.state()
 
 
