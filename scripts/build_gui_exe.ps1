@@ -91,10 +91,27 @@ $nuitkaArgs = @(
     "--nofollow-import-to=numpy",
     "--include-data-dir=$stage\z8aio_gui_data=z8aio_gui_data",
     "--include-data-files=$stage\refs\z8-card-wav\resources\input.json=resources/input.json",
-    # Qt 只带界面用到的插件；软件 OpenGL 渲染器压缩后还有 8 MB，纯窗口程序用不到。
+    # Qt 插件：Nuitka 默认带一整套，--include-qt-plugins 只会往上加，往下减要用
+    # --noinclude-qt-plugins（按类）和 --noinclude-dlls（按文件，匹配发布目录里的路径）。
+    # 界面用到的是 windows 平台、windows11 样式、SVG 图片格式和 SVG 图标引擎。
     "--include-qt-plugins=platforms,styles,imageformats,iconengines",
+    # tls 插件会把 Qt6Network.dll 带进来，程序不联网。
+    "--noinclude-qt-plugins=tls",
     "--noinclude-qt-translations",
+    # 软件 OpenGL 渲染器压缩后还有 8 MB，纯窗口程序用不到。
     "--noinclude-dlls=PySide6/opengl32sw.*",
+    # 多余的平台插件（只要 qwindows）和用不到的图片格式（只留 svg 和 ico）。
+    "--noinclude-dlls=PySide6/qt-plugins/platforms/qdirect2d.dll",
+    "--noinclude-dlls=PySide6/qt-plugins/platforms/qminimal.dll",
+    "--noinclude-dlls=PySide6/qt-plugins/platforms/qoffscreen.dll",
+    "--noinclude-dlls=PySide6/qt-plugins/imageformats/qpdf.dll",
+    "--noinclude-dlls=PySide6/qt-plugins/imageformats/qjpeg.dll",
+    "--noinclude-dlls=PySide6/qt-plugins/imageformats/qtiff.dll",
+    "--noinclude-dlls=PySide6/qt-plugins/imageformats/qwebp.dll",
+    "--noinclude-dlls=PySide6/qt-plugins/imageformats/qgif.dll",
+    "--noinclude-dlls=PySide6/qt-plugins/imageformats/qicns.dll",
+    "--noinclude-dlls=PySide6/qt-plugins/imageformats/qtga.dll",
+    "--noinclude-dlls=PySide6/qt-plugins/imageformats/qwbmp.dll",
     "--windows-icon-from-ico=$stage\assets\app.ico",
     "--company-name=GoldJohnKing",
     "--product-name=Z8 ModFusion",

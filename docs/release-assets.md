@@ -20,6 +20,7 @@ SHA-256 与分发许可状态。发布执行时按「组装步骤」操作，产
 | `z8-modfusion-kit-v04.06.p1.zip` | zip | 组装时生成 | 组装时生成 | 固件生成套件：脚本 + 预编译补丁 + vendor 封包代码 + manifest | 是（补丁不含原厂内容） |
 | `Z_8_AIO_0406p1.patch` | bin | 7,499,991 B | `46bf5addf00d11ba1c9697b833870f766b6c67b4003ab97fedeb6e2d3bb163c7` | 预编译补丁（套件内已附带；单独资产供重新下载） | 是 |
 | `fenestra-card-files.zip` | zip | 组装时生成 | 组装时生成 | FENESTRA 存储卡六文件 + 许可文本 | 是（CC BY-NC-SA 4.0 条件下） |
+| `z8-modfusion-gui-v0.0.1-win64.exe` | exe | 构建时生成，见 [gui-exe-build.md](analysis/gui-exe-build.md) | 构建时生成 | Windows 图形界面程序：内嵌预编译补丁、FENESTRA 卡文件和许可文本，界面用 PySide6，Nuitka 打包成单文件 | 是（不含原厂内容；内含的 FENESTRA 卡文件按 CC BY-NC-SA 4.0 条件） |
 | `SHA256SUMS.txt` | 文本 | 组装时生成 | — | 全部资产的 SHA-256 清单 | 是 |
 | `Z_8_AIO_0406p1.bin` | bin | 99,099,685 B | `2d923ca9b58f8779f67800c3fd5cab1c33a52ea5a4d3b9f6a48fc67f5fcf7511` | 用户本地生成的最终升级包（冻结校验目标） | 否：携带原厂内容，不作为资产分发 |
 
@@ -34,6 +35,7 @@ SHA-256 与分发许可状态。发布执行时按「组装步骤」操作，产
 | 套件自带 | `scripts/release_firmware.py`、`src/z8aio/{__init__,identity,envelope,release}.py`、`refs/z8-card-wav/` vendor 子集、`release-manifest.json`、`README.txt`、`inputs/README.txt` | 生成与验证工具本体。套件布局与仓库一致；套件内入口是 `python scripts/release_firmware.py`（`uv run z8aio` 入口只在仓库开发环境可用） |
 | 套件自带 | `refs/z8-card-wav/` vendor 子集：`z8cardwav/{__init__,builder,envelope,stack}.py`、`resources/input.json`、`LICENSE`、`NOTICE.md`、`source-manifest.json`、`z8cardwav/{LICENSE,NOTICE,source-provenance.json}` | 上游 GPL-3.0-only 代码原样复制，不修改。`builder.py` 仅因 `stack.py` 模块级导入而包含，其功能不被调用；组装时逐文件对照上游 `source-manifest.json` 核对哈希 |
 | 套件自带 | `inputs/Z_8_AIO_0406p1.patch` | 预编译补丁（copy/data 记录，二进制流 + zlib） |
+| 图形界面程序自带 | `src/z8aio_gui/`（界面、流程接线、资源定位）、`assets/github.svg`、PySide6-Essentials 6.12.1 的 QtCore、QtGui、QtWidgets、QtSvg 和四个插件、与套件相同的补丁、卡文件、许可文本 | 由 `scripts/build_gui_exe.ps1` 打包；补丁和卡文件与套件里的同一份 |
 | 用户自取 | `Z_8_0311.bin`（99,051,117 B，SHA-256 `d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96`） | 用户自行取得（必须恰好 C 3.11）。原厂固件不得随本项目分发；它既是封包骨架也是补丁基底，工具会按哈希与结构双重校验 |
 | 绝不分发 | `Z_6_0380.bin`、`Z7_2_0170.bin`、`Z_50_0260.bin`、`build/inputs/key.json`、`build/inputs/stock_main.bi`、`build/aio/main.main`、`build/` 全部中间产物、卡镜像 | 密钥恢复与开发流水线专用；用户流程不需要 |
 
@@ -82,6 +84,8 @@ v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
 | `refs/z8-card-wav` vendor 子集 | GPL-3.0-only（整体；个别文件 GPL-3.0-or-later） | 套件包含其代码，套件作为组合作品须保持 GPL-3.0 相容分发；原样复制并保留 LICENSE、NOTICE 与逐文件来源声明，不得换成更宽松许可 |
 | 预编译补丁中的修改字节 | 多来源混合 | data 记录的新字节是各层修改代码的机器码片段与主体识别模型权重（约 4.5 MB）：NFP v0.5.1 与 z8-card-wav v0.1.1 单元（GPL-3.0-only）、spaf v36-lite（GPL-3.0）、fenestra-z8 r17 贡献（CC BY-NC-SA 4.0）、本项目自有代码、expeed7-models 权重（见「主体识别模型权重」行）。对 C 3.11 的 ≥16 字节原厂子串为零（构造、生成器自检、自动化测试三重确认，见「补丁构成实测」）；GPL 部分对应源码公开可得（上游仓库钉版于 BASELINE.md + 本仓库）；fenestra 片段按 NC 条款须非商业分发、署名、保持其许可（免费 GitHub Release 满足） |
 | FENESTRA 卡文件 | CC BY-NC-SA 4.0（fenestra-z8，权利人 YCX81 2026） | 允许非商业、署名、相同方式共享的再分发。zip 内附 fenestra-z8 的 `LICENSE`、`LICENSE-Z8.md`、`NOTICE`。EXCEPTIONS.md 的商业摄影豁免不覆盖销售软件或有偿刷机/激活/更新服务 |
+| 图形界面程序用的 Qt 和 PySide6 | LGPLv3 | 程序动态链接 Qt，Qt 的 DLL 在程序里保持独立文件，用户可以替换。随程序带 Qt 和 PySide6 的许可声明，帮助窗口里写明。与项目的 AGPL-3.0 相容 |
+| GitHub 标志的矢量图（`assets/github.svg`） | Primer Octicons 的 `mark-github`，MIT；图形本身是 GitHub 的商标 | 只用来链接到本项目仓库，不改形 |
 | 本项目自有代码（`src/z8aio`、`scripts/`、`tests/` 等） | **AGPL-3.0**（2026-12-11 选定，见根目录 LICENSE） | 不覆盖子模块（各自保留原许可）与固件产物 |
 | 主体识别模型权重（expeed7-models，进入 p1 补丁 data 记录） | 无许可授予（该仓库无 LICENSE；权重派生自 Nikon 固件数据；来源仓库 YCX81/expeed7-models，其中 744_V3_CAL 与 750_CAL 两个文件由贡献者 RdWing 提交） | p1 补丁携带权重字节，分发即再分发该等派生数据；发布前须获得来源仓库权利人明确许可或由维护者显式接受风险（见下方决策记录）；钉版见 BASELINE.md，五个文件哈希见 docs/analysis/pcnnp-r17.md 与 src/z8aio/pcnnp.py 的 MODELS 表 |
 | `Z_8_0311.bin` | Nikon 版权 | 不分发，用户自备 |
@@ -187,10 +191,25 @@ Compress-Archive -Path kit -DestinationPath z8-modfusion-kit-v04.06.p1.zip
 复制上表六个文件与 `LICENSE`、`LICENSE-Z8.md`、`NOTICE` 到一个
 `fenestra-card-files/` 目录并压缩为 `fenestra-card-files.zip`。
 
-第五步，为全部资产生成 `SHA256SUMS.txt` 并人工核对每个值与
+第五步，构建图形界面程序（在 Windows 上做）：
+
+```sh
+uv run python scripts/build_gui_data.py
+```
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_gui_exe.ps1 -Mode onefile
+```
+
+脚本打印产物的大小和 SHA-256。把 `build/gui/` 里的 exe 复制到本地
+临时目录，运行 `z8-modfusion-gui-v0.0.1-win64.exe --verify-bundle <报告路径>`，
+确认报告里资源、界面、z8cardwav 三项都是 PASS。构建细节见
+[docs/analysis/gui-exe-build.md](analysis/gui-exe-build.md)。
+
+第六步，为全部资产生成 `SHA256SUMS.txt` 并人工核对每个值与
 `release-manifest.json`、上表一致。
 
-第六步，创建 Release：标签 `v04.06.p1`，发布说明引用
+第七步，创建 Release：标签 `v04.06.p1`，发布说明引用
 [docs/release-user-guide.md](release-user-guide.md) 与
 [BASELINE.md](../BASELINE.md)，上传上述资产（不含 `main.main` 与最终
 升级包）。发布说明中的哈希以 `SHA256SUMS.txt` 为准，并按人工确认 1

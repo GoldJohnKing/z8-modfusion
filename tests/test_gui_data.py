@@ -135,6 +135,18 @@ def _expected_for(script, card_bytes, monkeypatch):
 # ---------- 数据目录组装 ----------
 
 
+def test_docs_describe_the_gui_exe():
+    """发布说明和用户指南要写到图形界面程序，拷卡说明按维护者的验证结果写。"""
+    guide = (REPO_ROOT / "docs" / "release-user-guide.md").read_text(encoding="utf-8")
+    assets = (REPO_ROOT / "docs" / "release-assets.md").read_text(encoding="utf-8")
+    exe = "z8-modfusion-gui-v0.0.1-win64.exe"
+
+    assert exe in guide and exe in assets
+    assert "必须改名" not in guide
+    assert "只保留这一个" in guide
+    assert "LGPL" in assets and "PySide6" in assets
+
+
 def test_build_data_stages_manifest_patch_fenestra_and_licenses(
     tmp_path, script, monkeypatch
 ):
@@ -177,6 +189,10 @@ def test_build_script_uses_qt_not_tk():
     assert "--enable-plugin=pyside6" in script
     assert "--noinclude-dlls=PySide6/opengl32sw" in script
     assert "--include-qt-plugins=" in script
+    # Nuitka 的 include-qt-plugins 只会在默认集合上往上加，往下减要靠下面两个参数
+    assert "--noinclude-qt-plugins=tls" in script
+    for plugin in ("qpdf.dll", "qjpeg.dll", "qdirect2d.dll", "qminimal.dll", "qoffscreen.dll"):
+        assert plugin in script, plugin
     for leftover in ("tk-inter", "sv_ttk", "sv-ttk", "tkdnd", "tkinterdnd2"):
         assert leftover not in script, leftover
 
