@@ -45,7 +45,7 @@ C 3.11 不携带 ≥16 字节的原厂子串（生成侧构造保证加独立泄
 | 预编译补丁 | `Z_8_AIO_0406p1.patch`，7,499,991 字节，SHA-256 `46bf5add…`（随套件分发，不携带原厂内容：对 C 3.11 的 ≥16 字节原厂子串为零，构造与独立测量双保险） |
 | 补丁应用结果 | 81,856,277 字节，SHA-256 `1c0e9760…`（冻结值，哈希钉死） |
 | 升级包 | `Z_8_AIO_0406p1.bin`，99,099,685 字节，SHA-256 `2d923ca9…`（用户本地生成，哈希钉死） |
-| 验证状态 | 04.06.p1 整包未执行正式 z8-qemu 冒烟与真机验证，主体检测效果未上机；04.06.p0 为已真机验证版本（回退锚点，见 BASELINE.md） |
+| 验证状态 | 04.06.p1 已通过 z8-qemu 引导冒烟与链上执行探针（2026-12-11，208 项检查全过）；真机验证未执行，主体检测效果未上机；04.06.p0 为已真机验证版本（回退锚点，见 BASELINE.md） |
 
 完整冻结数据（哈希、子模块钉版、原厂输入）以 [BASELINE.md](BASELINE.md)
 和根目录 `release-manifest.json` 为权威来源，本表只做摘要。04.06.p0 的
@@ -142,9 +142,10 @@ precompiled patch instead of firmware binaries: users provide their own
 official C 3.11 package, and a zero-dependency Python tool extracts the
 stock main, applies the patch (copy/data records carrying no stock
 content), repacks, and verifies every step against frozen SHA-256
-references. Version 04.06.p1 has not yet passed the formal z8-qemu smoke
-gate or real-device verification, and the swapped detection models are
-unverified on a camera; version 04.06.p0 is the real-device-verified
-rollback anchor. This is an unofficial, unaffiliated third-party
+references. Version 04.06.p1 passed the formal z8-qemu boot-smoke and
+execution-probe gates on 2026-12-11; real-device verification is pending
+and the swapped detection models remain unverified on a camera; version
+04.06.p0 is the real-device-verified rollback anchor. This is an
+unofficial, unaffiliated third-party
 project; see the risk section. README.md is Chinese-first; the user
 guide is [docs/release-user-guide.md](docs/release-user-guide.md).

@@ -258,7 +258,7 @@ def test_compose_new_ids(composed):
 @pytest.mark.slow
 def test_compose_identity_and_chain_sites(composed):
     """链首字 = card-wav 桩入口；身份六处 = fenestra 形态 + 新 Build ID；
-    尾部横幅 = 04.06.p0；整镜像上游版本字样零残留（终审 C2）。"""
+    尾部横幅 = 04.06.p1；整镜像上游版本字样零残留（终审 C2）。"""
     main = composed["main"]
     base = reproduce_base().main.read_bytes()
     # 链首

@@ -20,7 +20,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from .writeset import Write
+from .writeset import Write, WriteSet
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SOURCE = "https://github.com/YCX81/expeed7-models"
@@ -98,8 +98,17 @@ def _submodule_head() -> str:
     return proc.stdout.strip()
 
 
+def _submodule_ready() -> bool:
+    return (SUBMODULE_DIR / ".git").exists()
+
+
 def assert_submodule_pin() -> None:
     """构建前钉版断言：子模块 HEAD 必须等于表所验证的提交。"""
+    if not _submodule_ready():
+        raise RuntimeError(
+            "refs/expeed7-models is not initialized; run "
+            "git submodule update --init refs/expeed7-models"
+        )
     head = _submodule_head()
     if head != SUBMODULE_PIN:
         raise RuntimeError(
@@ -170,12 +179,31 @@ def derive_pcnnp(
                 f"record header at {hex(spec.offset)} drifted from stock in "
                 f"current image (model {key}); an earlier layer wrote the model region"
             )
-        old = bytes(stock[spec.offset + spec.header : spec.offset + spec.header + spec.body])
         new = raw[0x40:]
+        if hashlib.sha256(new).hexdigest() != spec.body_sha256:
+            raise RuntimeError(
+                f"model file {spec.file} body sha256 mismatch "
+                f"(expected {spec.body_sha256}); MODELS entries are internally "
+                "inconsistent, re-sync the table from upstream"
+            )
+        old = bytes(stock[spec.offset + spec.header : spec.offset + spec.header + spec.body])
         writes.append(
             Write(spec.offset + spec.header, old, new, "z8aio/pcnnp", f"pcnnp:{key}")
         )
+    WriteSet(writes)  # 构造期强制：等长与集合内互斥（规格 3.2 的唯一写入通道）
     return writes
+
+
+def assert_all_applied(
+    applied: dict, idempotent: dict, skipped: dict, writes: list[Write]
+) -> None:
+    """5d 落地不变式：模型写入必须全部落地（applied 或 idempotent），不得 skip。"""
+    landed = len(applied.get("z8aio/pcnnp", [])) + len(idempotent.get("z8aio/pcnnp", []))
+    if landed != len(writes) or skipped.get("z8aio/pcnnp"):
+        raise RuntimeError(
+            f"pcnnp layer must land all {len(writes)} model writes, got {landed} "
+            "applied/idempotent with skipped entries (unconditional layer)"
+        )
 
 
 def pcnnp_report(writes: list[Write]) -> dict:

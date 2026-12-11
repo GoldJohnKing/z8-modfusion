@@ -55,7 +55,7 @@ from .identity import DEFAULT_VERSION, stamp_identity
 from .liveguard import PATCH_ORIG, PATCH_VA, apply_liveguard, derive_liveguard
 from .menus import derive_menu_dispositions, drop_menu_hooks
 from .nraw import apply_nraw, derive_nraw
-from .pcnnp import assert_submodule_pin, derive_pcnnp, pcnnp_report
+from .pcnnp import assert_all_applied, assert_submodule_pin, derive_pcnnp, pcnnp_report
 from .relocate import plan_relocation, relocate
 from .rules import (
     UncoveredConflict,
@@ -508,6 +508,7 @@ def compose(
             _register(idempotent, "z8aio/pcnnp", w)
         else:
             _register(applied, "z8aio/pcnnp", w)
+    assert_all_applied(applied, idempotent, skipped, pcnnp_writes)
 
     # ---------- 6) 身份终写（Build ID 最后盖）----------
     build_id = stamp_identity(image, version=version)

@@ -1,9 +1,10 @@
 """PCNNP 模型层测试：表完整性、写前校验（合成 fixture）、Write 生成与报告。
 
 合成 fixture 不依赖真实固件与子模块内容（monkeypatch MODELS 为两条小表）；
-真实输入的 slow 集成测试（compose 全流程金样）在 Task 2 追加。
+真实输入的 slow 集成测试走 compose 全流程金样。
 """
 
+import dataclasses
 import hashlib
 import struct
 from itertools import pairwise
@@ -199,12 +200,6 @@ def test_derive_pcnnp_preimage_is_stock_body(case):
 # ---- 子模块钉版与对账漂移 ----
 
 
-def test_submodule_pin_check(monkeypatch):
-    monkeypatch.setattr(pcnnp, "_submodule_head", lambda: "deadbeef")
-    with pytest.raises(RuntimeError, match="pinned"):
-        pcnnp.assert_submodule_pin()
-    monkeypatch.setattr(pcnnp, "_submodule_head", lambda: pcnnp.SUBMODULE_PIN)
-    assert pcnnp.assert_submodule_pin() is None
 
 
 
@@ -279,3 +274,75 @@ def test_compose_pcnnp_identity(composed):
     assert main[0x14EAA90 : 0x14EAA99] == b"04.06.p1\x00"
     assert main[0x4E04954 : 0x4E0495D] == b"04.06.p1\x00"
     assert main[0xEB29FC : 0xEB29FC + 12] == base[0xEB29FC : 0xEB29FC + 12]
+
+
+# ---- 评审 Minor 修复：构造期护栏 ----
+
+
+def test_derive_pcnnp_rejects_body_sha_mismatch(case, monkeypatch):
+    """表内 body_sha256 与文件不符（file_sha 一致）即表内部失配，构建失败。"""
+    specs = dict(case.models)
+    specs["700"] = dataclasses.replace(case.models["700"], body_sha256="0" * 64)
+    monkeypatch.setattr(pcnnp, "MODELS", specs)
+    with pytest.raises(RuntimeError, match="body sha256"):
+        pcnnp.derive_pcnnp(case.stock, case.image, case.models_dir)
+
+
+def test_derive_pcnnp_rejects_overlapping_models(tmp_path, monkeypatch):
+    """两条模型的 body 区间相交：WriteSet 构造期强制互斥（规格 3.2）。"""
+    stock = bytearray(0x30000)
+    models_dir = tmp_path / "models"
+    models_dir.mkdir()
+    specs = {}
+    # A 记录 0x10000（头 0x30、body 0x40），B 记录 0x10030（头 0x30、body 0x40）：
+    # B 的头落在 A 的 body 区内（无头校验冲突），B 的 body 起点 0x10060 < A 的 body 终点 0x10070。
+    for key, off in (("700", 0x10000), ("740", 0x10030)):
+        body = bytes(0x40)
+        _write_record(stock, off, 0x30, body, 4)
+        raw = b"Z8M1" + bytes(60) + b"\x5A" * 0x40
+        (models_dir / f"MODEL{key}.BIN").write_bytes(raw)
+        specs[key] = ModelSpec(
+            key=key, label=key, file=f"MODEL{key}.BIN",
+            offset=off, header=0x30, body=0x40, total=0x30 + 0x40 + 4,
+            header_sha256=_sha(bytes(stock[off : off + 0x30])),
+            file_sha256=_sha(raw), body_sha256=_sha(b"\x5A" * 0x40),
+        )
+    monkeypatch.setattr(pcnnp, "MODELS", specs)
+    image = bytearray(stock)  # 记录写入之后再拷贝（保持头一致）
+    with pytest.raises(ValueError, match="overlapping writes"):
+        pcnnp.derive_pcnnp(bytes(stock), image, models_dir)
+
+
+def test_derive_pcnnp_rejects_bounds(case):
+    """stock 或 image 过短（记录区间越界）即构建失败。
+
+    image 侧若无此检查，越界记录的空头像会退化成追加型写入（old 为空），
+    被 WriteSet 当作合法 append 放行——这正是边界检查存在的理由。
+    """
+    with pytest.raises(RuntimeError, match="exceeds image bounds"):
+        pcnnp.derive_pcnnp(case.stock[:0x15000], case.image, case.models_dir)
+    with pytest.raises(RuntimeError, match="exceeds image bounds"):
+        pcnnp.derive_pcnnp(case.stock, case.image[:0x15000], case.models_dir)
+
+
+def test_assert_all_applied(case):
+    """5d 落地不变式：全部 applied/idempotent，不得 skip 或缺数。"""
+    ws = pcnnp.derive_pcnnp(case.stock, case.image, case.models_dir)
+    pcnnp.assert_all_applied({"z8aio/pcnnp": ws}, {}, {}, ws)
+    pcnnp.assert_all_applied({}, {"z8aio/pcnnp": ws}, {}, ws)
+    with pytest.raises(RuntimeError, match="all 2 model writes"):
+        pcnnp.assert_all_applied({"z8aio/pcnnp": ws[:1]}, {}, {}, ws)
+    with pytest.raises(RuntimeError, match="model writes"):
+        pcnnp.assert_all_applied({"z8aio/pcnnp": ws}, {}, {"z8aio/pcnnp": ws[:1]}, ws)
+
+
+def test_submodule_pin_check(monkeypatch):
+    monkeypatch.setattr(pcnnp, "_submodule_ready", lambda: False)
+    with pytest.raises(RuntimeError, match="submodule update --init"):
+        pcnnp.assert_submodule_pin()
+    monkeypatch.setattr(pcnnp, "_submodule_ready", lambda: True)
+    monkeypatch.setattr(pcnnp, "_submodule_head", lambda: "deadbeef")
+    with pytest.raises(RuntimeError, match="pinned"):
+        pcnnp.assert_submodule_pin()
+    monkeypatch.setattr(pcnnp, "_submodule_head", lambda: pcnnp.SUBMODULE_PIN)
+    assert pcnnp.assert_submodule_pin() is None

@@ -35,7 +35,7 @@
 | 合成升级包 Z_8_AIO_0406p1.bin | 99,099,685 B | `2d923ca9b58f8779f67800c3fd5cab1c33a52ea5a4d3b9f6a48fc67f5fcf7511` |
 | Build ID | — | `0x7F71DFF6` |
 
-本版相对 04.06.p0 新增 PCNNP 主体检测模型层（expeed7-models 五模型等长 body 覆盖，compose 写序 5d、身份终写之前）。复现与证据见 `docs/analysis/pcnnp-r17.md`；双跑一致性由 `tests/test_compose.py` 门禁；发布侧冻结常量在 `release-manifest.json` 与 `tests/test_release_tool.py`。产物文件在 gitignored 的 `build/` 下。
+本版相对 04.06.p0 新增 PCNNP 主体检测模型层（expeed7-models 五模型等长 body 覆盖，compose 写序 5d、身份终写之前）。**本版（04.06.p1）已通过 z8-qemu 引导冒烟与链上执行探针（2026-12-11，tests/test_smoke.py 门禁：208 项检查全过、零 panic、拍摄就绪、链上五级执行证据）；真机验证未执行，检测效果未在相机上确认。** 复现与证据见 `docs/analysis/pcnnp-r17.md`；双跑一致性由 `tests/test_compose.py` 门禁；发布侧冻结常量在 `release-manifest.json` 与 `tests/test_release_tool.py`。产物文件在 gitignored 的 `build/` 下。
 
 ### 回退锚点：04.06.p0（已真机验证；对外发布统一延后，2026-12-11 维护者决定）
 
