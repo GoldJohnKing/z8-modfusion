@@ -29,8 +29,8 @@ MAIN，应用套件附带的预编译补丁，再重封为升级包并逐项校�
 |---|---|---|
 | `Z_8_0311.bin` | Nikon 官方 Z8 固件 C 3.11 升级包（99,051,117 字节） | 自行取得（见第三节），本项目不分发 |
 
-所有关键文件的哈希（套件内的 `release-manifest.json` 与
-`SHA256SUMS.txt` 也可查到）：
+所有关键文件的哈希（套件内的 [release-manifest.json](../release-manifest.json)
+与 `SHA256SUMS.txt` 也可查到）：
 
 | 文件 | 大小（字节） | SHA-256 |
 |---|---:|---|
