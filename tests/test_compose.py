@@ -88,7 +88,7 @@ def test_compose_audit_diff_decomposition(composed):
     #    card-wav 尾部横幅被 identity 终写覆盖）
     replay = bytearray(base)
     replay.extend(b"\x00" * (len(main) - len(base)))
-    owner_order = ("spaf", "z8aio/chain", "z8aio/nraw", "cardwav", "z8aio/liveguard", "z8aio/identity")
+    owner_order = ("spaf", "z8aio/chain", "z8aio/nraw", "cardwav", "z8aio/liveguard", "z8aio/pcnnp", "z8aio/identity")
     replayed = 0
     for owner in owner_order:
         for w in r.applied.get(owner, []):
@@ -159,6 +159,7 @@ def test_compose_audit_single_writer_and_coverage(composed):
         "z8aio/chain": r.applied.get("z8aio/chain", []),
         "z8aio/nraw": r.applied.get("z8aio/nraw", []),
         "z8aio/liveguard": r.applied.get("z8aio/liveguard", []),
+        "z8aio/pcnnp": r.applied.get("z8aio/pcnnp", []),
         "z8aio/identity": r.applied.get("z8aio/identity", []),
     }
     names = sorted(sets)
@@ -264,11 +265,12 @@ def test_compose_identity_and_chain_sites(composed):
     imm = head & 0x03FFFFFF
     tgt = CHAIN_VA + imm * 4
     assert tgt == 0x44F6D0F8  # card-wav 桩入口（Task 12 实测）
-    # 身份三处 = base 值（04.06.p0 终写幂等）
-    for off, n in ((0xEB29FC, 12), (0x14EAA90, 9), (0x4E04954, 9)):
-        assert main[off : off + n] == base[off : off + n]
+    # 身份三处：公共版本指令族（04.06）= base 值；运行时/尾身份 = 04.06.p1
+    assert main[0xEB29FC : 0xEB29FC + 12] == base[0xEB29FC : 0xEB29FC + 12]
+    assert main[0x14EAA90 : 0x14EAA90 + 9] == b"04.06.p1\x00"
+    assert main[0x4E04954 : 0x4E04954 + 9] == b"04.06.p1\x00"
     # 尾部横幅（终审 C2：card-wav 的 04.23 横幅被 identity 终写覆盖）
-    assert main[-13:] == b"Ver.04.06.p0\x00"
+    assert main[-13:] == b"Ver.04.06.p1\x00"
     # 整镜像上游版本字样零残留（5 字节串；终审：原检查只扫三处邻域）
     assert b"04.47" not in main
     assert b"04.23" not in main
@@ -316,12 +318,12 @@ def test_compose_independent_envelope_decode(composed, tmp_path):
     )
     assert proc.returncode == 0, f"decrypt failed:\n{proc.stderr[-2000:]}"
     assert "package CRC verified" in proc.stdout
-    assert "eg2070_0406p0.bi" in proc.stdout
+    assert "eg2070_0406p1.bi" in proc.stdout
 
     body = out_dec.read_bytes()[0x20:]
     assert struct.unpack_from(">4I", body, 0x20) == (5, 208, 0, 0)
     label, start, size, r0, r1 = struct.unpack_from(">16s4I", body, 0x30 + 2 * 32)
-    assert label.rstrip(b"\0") == b"eg2070_0406p0.bi"
+    assert label.rstrip(b"\0") == b"eg2070_0406p1.bi"
     assert (start, r0, r1) == (581844, 0, 0)
     eg = body[start : start + size]
     expected_eg = composed["main"] + binascii.crc_hqx(composed["main"], 0).to_bytes(
@@ -366,13 +368,13 @@ def test_compose_envelope_roundtrip(composed):
     package = z8env.Package(stock_pkg)
     pkt = composed["package"]
     main = composed["main"]
-    eg_back = z8stack.unpack(package, pkt, "eg2070_0406p0.bi")
+    eg_back = z8stack.unpack(package, pkt, "eg2070_0406p1.bi")
     expected_eg = main + binascii.crc_hqx(main, 0).to_bytes(2, "big")
     assert eg_back == expected_eg
     # 包体可回解且模块目录第 3 项（EG）长度 = eg 长度
     body = z8env.transform(pkt[32:], package.tables)
     label, start, size, r0, r1 = struct.unpack_from(">16s4I", body, 48 + 2 * 32)
-    assert label.rstrip(b"\0") == b"eg2070_0406p0.bi"
+    assert label.rstrip(b"\0") == b"eg2070_0406p1.bi"
     assert (start, size) == (581844, len(expected_eg))
     # 包头 20 字节 SHA1 与 AUTH_APPEND 校验由 unpack 内部完成
     # stock 包与合成包的前两个模块一致（pack 保留）
@@ -444,6 +446,7 @@ def test_compose_passes_real_write_sets_to_reconciliation(tmp_path, monkeypatch)
         "z8aio/chain",
         "z8aio/nraw",
         "z8aio/liveguard",
+        "z8aio/pcnnp",
         "z8aio/identity",
     }, f"unexpected owner set passed to audit: {sorted(owners)}"
     total = sum(len(v) for v in got["applied"].values())
@@ -568,12 +571,12 @@ def test_idempotent_bucket_contents(composed):
     ]
     assert cw_offs == [0x1CE130, 0xEB29FD, 0x14EAA91, 0x4E04955], [hex(x) for x in cw_offs]
     assert set(idem) == {"spaf", "cardwav"}
-    # 重分类不改登记总数：spaf 100（96 循环 + 2 单元 + 2 剔钩）+ cardwav 39 + 自有 11
+    # 重分类不改登记总数：spaf 100（96 循环 + 2 单元 + 2 剔钩）+ cardwav 39 + 自有 11 + pcnnp 5
     total = sum(
         sum(len(v) for v in d.values())
         for d in (r.applied, r.idempotent, r.skipped)
     )
-    assert total == 150
+    assert total == 155
     report = json.loads(r.report.read_text())
     assert set(report["idempotent"]) == {"spaf", "cardwav"}
     assert {o: len(v) for o, v in report["idempotent"].items()} == {"spaf": 6, "cardwav": 4}

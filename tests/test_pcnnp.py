@@ -196,6 +196,8 @@ def test_submodule_pin_check(monkeypatch):
     assert pcnnp.assert_submodule_pin() is None
 
 
+
+
 def test_decide_flags_body_drift(case):
     from z8aio.compose import _Reconciler
     from z8aio.rules import UncoveredConflict
@@ -207,3 +209,62 @@ def test_decide_flags_body_drift(case):
     reconciler = _Reconciler(entries=[], fen_ws=[])
     with pytest.raises(UncoveredConflict):
         reconciler.decide(drifted, w, "z8aio/pcnnp")
+
+
+# ---- Task 2：compose 集成（slow，真实金样输入） ----
+
+
+@pytest.fixture(scope="module")
+def composed(tmp_path_factory):
+    from z8aio.compose import compose
+
+    out = tmp_path_factory.mktemp("aio-pcnnp")
+    r = compose(out_dir=out)
+    return {"result": r, "main": r.main.read_bytes()}
+
+
+@pytest.mark.slow
+def test_compose_pcnnp_applied(composed):
+    """五条模型 Write 落地：记录头不变、body 等于模型文件 body。"""
+    from z8aio import fixtures
+
+    main = composed["main"]
+    r = composed["result"]
+    stock = fixtures.ensure_stock_main().read_bytes()
+    writes = r.applied.get("z8aio/pcnnp", [])
+    assert len(writes) == 5
+    assert {w.tag for w in writes} == {
+        "pcnnp:700", "pcnnp:740", "pcnnp:744", "pcnnp:750", "pcnnp:754"
+    }
+    for key, spec in pcnnp.MODELS.items():
+        assert main[spec.offset : spec.offset + spec.header] == stock[
+            spec.offset : spec.offset + spec.header
+        ]
+        body = main[spec.offset + spec.header : spec.offset + spec.header + spec.body]
+        assert hashlib.sha256(body).hexdigest() == spec.body_sha256
+
+
+@pytest.mark.slow
+def test_compose_pcnnp_report(composed):
+    """report.json 的 pcnnp 段：钉版、五模型 diff_bytes 金样（合计 4493794）。"""
+    import json
+
+    report = json.loads(composed["result"].report.read_text())["pcnnp"]
+    assert report["pinned_commit"] == pcnnp.SUBMODULE_PIN
+    assert report["applied"] is True
+    diff = {m["key"]: m["diff_bytes"] for m in report["models"]}
+    assert diff == {"700": 790811, "740": 768759, "744": 1140394, "750": 757023, "754": 1036807}
+    assert sum(diff.values()) == 4493794
+
+
+@pytest.mark.slow
+def test_compose_pcnnp_identity(composed):
+    """版本身份：p1 运行时/尾身份/横幅；公共版本指令族（04.06）不变。"""
+    from z8aio.base import reproduce_base
+
+    main = composed["main"]
+    base = reproduce_base().main.read_bytes()
+    assert main[-13:] == b"Ver.04.06.p1\x00"
+    assert main[0x14EAA90 : 0x14EAA99] == b"04.06.p1\x00"
+    assert main[0x4E04954 : 0x4E0495D] == b"04.06.p1\x00"
+    assert main[0xEB29FC : 0xEB29FC + 12] == base[0xEB29FC : 0xEB29FC + 12]

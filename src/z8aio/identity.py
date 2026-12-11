@@ -17,7 +17,7 @@ r17 底座镜像实测提取）：
   （断言不变，不写）。
 - 模块名（包容器 body[112:128]）与 CRC16（包尾）在封包层，由
   envelope（Task 15）落笔；module_name() 在此提供派生
-  （"04.06.p0" → "eg2070_0406p0.bi"）供其调用。
+  （"04.06.p1" → "eg2070_0406p1.bi"）供其调用。
 
 写序约束：Build ID 必须最后盖（它哈希的是含版本三处的整镜像）；
 六处只此模块写（对账表 R4：上游 spaf 04.47.l1 / card-wav 04.23.w0
@@ -41,7 +41,7 @@ BUILD_ID_OFF = 0x9E060  # VA 0x401FE060
 BUILD_ID_FLAG = 0x01000000  # fenestra 公式固定位
 TAIL_BANNER_LEN = 13  # "Ver." + 8 字符身份 + NUL（模块末尾、CRC 之前）
 
-DEFAULT_VERSION = "04.06.p0"
+DEFAULT_VERSION = "04.06.p1"
 
 
 def _tail_banner(version: str) -> bytes:
@@ -81,7 +81,7 @@ def pub_ver_words(public_version: str) -> bytes:
 def module_name(version: str = DEFAULT_VERSION) -> bytes:
     """版本 → 包容器模块名（body[112:128]，16 字节）。
 
-    fenestra 形态："04.06.p0" → "eg2070_0406p0.bi"（去点拼接）。
+    fenestra 形态："04.06.p1" → "eg2070_0406p1.bi"（去点拼接）。
     """
     compact = version.replace(".", "")
     name = f"eg2070_{compact}.bi".encode("ascii")

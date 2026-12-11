@@ -12,10 +12,12 @@
    追加区（表 + 单元）落位并增长镜像。随后做新 id 审计（H1）。
 5. Live 录音保护（H2）：card-wav 单元 m2_api 的一条指令换成跳板入口，跳板
    放在 spaf 窗内零区 0x40A37000（z8aio/liveguard）。
+5d. PCNNP 主体检测模型权重（z8aio/pcnnp）：五条 PCNNP 记录 body 等长覆盖，
+   走对账 decide 落地（写于身份终写之前）。
 6. 身份（Task 14）：stamp_identity 终写（Build ID 最后盖）。
 7. 构建期对账：单写者与对账覆盖（L3），启动拷贝终点不低于零区内的单元与
    跳板（L12），RAM 别名普查与自有代码落位检查（M5）。
-8. 重封：envelope.repack（变长模块、模块名 eg2070_0406p0.bi）。
+8. 重封：envelope.repack（变长模块、模块名 eg2070_0406p1.bi）。
 """
 
 from __future__ import annotations
@@ -53,6 +55,7 @@ from .identity import DEFAULT_VERSION, stamp_identity
 from .liveguard import PATCH_ORIG, PATCH_VA, apply_liveguard, derive_liveguard
 from .menus import derive_menu_dispositions, drop_menu_hooks
 from .nraw import apply_nraw, derive_nraw
+from .pcnnp import assert_submodule_pin, derive_pcnnp, pcnnp_report
 from .relocate import plan_relocation, relocate
 from .rules import (
     UncoveredConflict,
@@ -468,6 +471,21 @@ def compose(
         _register(applied, "z8aio/liveguard", w)
         reconciler.note_applied(w)
 
+    # ---------- 5d) PCNNP 主体检测模型权重（等长 body 覆盖；身份终写之前）----------
+    assert_submodule_pin()
+    pcnnp_writes = derive_pcnnp(stock, bytes(image))
+    for w in pcnnp_writes:
+        verdict = reconciler.decide(image, w, "z8aio/pcnnp")
+        if verdict == "skip":
+            _register(skipped, "z8aio/pcnnp", w)
+            continue
+        image[w.offset : w.offset + len(w.new)] = w.new
+        reconciler.note_applied(w)
+        if verdict == "idempotent":
+            _register(idempotent, "z8aio/pcnnp", w)
+        else:
+            _register(applied, "z8aio/pcnnp", w)
+
     # ---------- 6) 身份终写（Build ID 最后盖）----------
     build_id = stamp_identity(image, version=version)
     tail_lo = len(image) - 13
@@ -515,7 +533,7 @@ def compose(
     main_bytes = bytes(image)
     pkg_bytes = repack(main_bytes, stock_pkg, version=version)
     main_path = out_dir / "main.main"
-    pkg_path = out_dir / "Z_8_AIO_0406p0.bin"
+    pkg_path = out_dir / "Z_8_AIO_0406p1.bin"
     main_path.write_bytes(main_bytes)
     pkg_path.write_bytes(pkg_bytes)
 
@@ -555,6 +573,7 @@ def compose(
             "hook": hex(liveguard.hook_va),
             "shim": hex(liveguard.shim_va),
         },
+        "pcnnp": pcnnp_report(pcnnp_writes),
         "ram_alias": {
             "window": [hex(INIT_DATA_OFF), hex(INIT_DATA_END), hex(INIT_DATA_VA)],
             "window_bytes": alias.window_bytes,

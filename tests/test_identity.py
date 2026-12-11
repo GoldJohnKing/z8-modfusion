@@ -47,7 +47,7 @@ def test_pub_ver_encoding_formula():
 def test_stamp_identity_reproduces_base_values(base_main):
     """以 base 为前像（上游层身份全被覆盖）盖章 04.06.p0：三处等于 base 值。"""
     img = bytearray(base_main)
-    stamp_identity(img)
+    stamp_identity(img, version="04.06.p0")
     assert bytes(img[PUB_VER_OFF : PUB_VER_OFF + 12]) == base_main[
         PUB_VER_OFF : PUB_VER_OFF + 12
     ]
@@ -82,8 +82,8 @@ def test_stamp_identity_clears_upstream_versions(base_main):
     assert bytes(img[PUB_VER_OFF : PUB_VER_OFF + 12]) == bytes.fromhex(
         "08868652c805a672c9068052"
     )
-    assert bytes(img[RUNTIME_ID_OFF : RUNTIME_ID_OFF + 9]) == b"04.06.p0\x00"
-    assert bytes(img[TRAILER_ID_OFF : TRAILER_ID_OFF + 9]) == b"04.06.p0\x00"
+    assert bytes(img[RUNTIME_ID_OFF : RUNTIME_ID_OFF + 9]) == b"04.06.p1\x00"
+    assert bytes(img[TRAILER_ID_OFF : TRAILER_ID_OFF + 9]) == b"04.06.p1\x00"
     # 残留扫描：三处邻域内不得再出现 04.47 / 04.23 / l1 / w0 字样
     for off, n in (
         (PUB_VER_OFF, 12),
@@ -126,7 +126,7 @@ def test_stamp_identity_build_id_self_consistent(base_main):
 
 
 def test_stamp_identity_writes_tail_banner(base_main):
-    """变长模块尾部横幅（末 13 字节）由 identity 终写：Ver.04.06.p0\\0。
+    """变长模块尾部横幅（末 13 字节）由 identity 终写：Ver.04.06.p1\\0。
 
     终审发现：card-wav 收取把上游 04.23.w0 横幅随单元带进合成镜像——
     stock/base 的同位是其自身身份（Ver.03.11.b0 / Ver.04.06.p0），本仓
@@ -138,12 +138,12 @@ def test_stamp_identity_writes_tail_banner(base_main):
     # 模拟最坏前像：尾部是 card-wav 的横幅
     img[-TAIL_BANNER_LEN:] = b"Ver.04.23.w0\x00"
     stamp_identity(img)
-    assert bytes(img[-TAIL_BANNER_LEN:]) == b"Ver.04.06.p0\x00"
-    assert len(b"Ver.04.06.p0\x00") == TAIL_BANNER_LEN == 13
-    # 对 base 幂等（base 尾部本就是 04.06.p0 横幅）
+    assert bytes(img[-TAIL_BANNER_LEN:]) == b"Ver.04.06.p1\x00"
+    assert len(b"Ver.04.06.p1\x00") == TAIL_BANNER_LEN == 13
+    # 默认盖章写当前版本横幅（base 尾部是 04.06.p0，被覆盖为 p1）
     img2 = bytearray(base_main)
     stamp_identity(img2)
-    assert bytes(img2[-TAIL_BANNER_LEN:]) == b"Ver.04.06.p0\x00"
+    assert bytes(img2[-TAIL_BANNER_LEN:]) == b"Ver.04.06.p1\x00"
 
 
 def test_module_name():
