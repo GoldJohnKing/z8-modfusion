@@ -2,7 +2,7 @@
 
 金样测试需要真实冻结输入（仓库约定：缺文件即失败，不跳过）：
 - z8-qemu/.local/firmware/Z_8_0311.bin（原厂包，用户自备）
-- build/aio/Z_8_AIO_0406p0.patch（预编译补丁，gitignored 产物，
+- build/aio/Z_8_AIO_0406p1.patch（预编译补丁，gitignored 产物，
   由 scripts/build_release_patch.py 从 build/inputs/stock_main.bi 与
   build/aio/main.main 生成）
 """
@@ -23,19 +23,19 @@ from z8aio import release
 REPO_ROOT = Path(__file__).resolve().parents[1]
 ROOT_MANIFEST = REPO_ROOT / "release-manifest.json"
 STOCK_PATH = REPO_ROOT / "z8-qemu" / ".local" / "firmware" / "Z_8_0311.bin"
-PATCH_PATH = REPO_ROOT / "build" / "aio" / "Z_8_AIO_0406p0.patch"
+PATCH_PATH = REPO_ROOT / "build" / "aio" / "Z_8_AIO_0406p1.patch"
 SCRIPT_PATH = REPO_ROOT / "scripts" / "release_firmware.py"
 
 # BASELINE.md / docs/analysis/freeze-r17.md 冻结值（独立对照，不取自 manifest）
-FROZEN_VERSION = "04.06.p0"
-FROZEN_BUILD_ID = 0xBD0FEC37
+FROZEN_VERSION = "04.06.p1"
+FROZEN_BUILD_ID = 0x7F71DFF6
 FROZEN_MAIN_SIZE = 81_856_277
 FROZEN_MAIN_SHA = (
-    "727d82e880c97f449208f1409858944620bbd3f5db9ac520c9807afe6d4f463b"
+    "1c0e9760ae44a69f71f455ad72ebd5fc391bf2b28ef35fd6ea2911d1bf1bb831"
 )
 FROZEN_PACKAGE_SIZE = 99_099_685
 FROZEN_PACKAGE_SHA = (
-    "c38e412710b43bf71504a84a15c18a8c0b19f99b500ad5c16f8f1296e0d9bca2"
+    "2d923ca9b58f8779f67800c3fd5cab1c33a52ea5a4d3b9f6a48fc67f5fcf7511"
 )
 STOCK_SIZE = 99_051_117
 STOCK_SHA = (
@@ -45,9 +45,9 @@ STOCK_MAIN_SIZE = 81_807_709
 STOCK_MAIN_SHA = (
     "2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853"
 )
-FROZEN_PATCH_SIZE = 2_002_482
+FROZEN_PATCH_SIZE = 7_499_991
 FROZEN_PATCH_SHA = (
-    "577a41335463b87c4641315e0734de8f1e6520bfff46c773254280b9faaac8c6"
+    "46bf5addf00d11ba1c9697b833870f766b6c67b4003ab97fedeb6e2d3bb163c7"
 )
 
 RUNTIME_ID_OFF = 0x14EAA90  # VA 0x4164AA90（identity 运行时身份 9 字节）
@@ -57,9 +57,9 @@ def _manifest_dict(**overrides):
     base = {
         "schema": "z8-modfusion-release/v2",
         "firmware_version": FROZEN_VERSION,
-        "build_id": "0xBD0FEC37",
+        "build_id": "0x7F71DFF6",
         "patch": {
-            "filename": "Z_8_AIO_0406p0.patch",
+            "filename": "Z_8_AIO_0406p1.patch",
             "size": FROZEN_PATCH_SIZE,
             "sha256": FROZEN_PATCH_SHA,
             "role": "precompiled patch",
@@ -81,7 +81,7 @@ def _manifest_dict(**overrides):
             "sha256": FROZEN_MAIN_SHA,
         },
         "output": {
-            "filename": "Z_8_AIO_0406p0.bin",
+            "filename": "Z_8_AIO_0406p1.bin",
             "size": FROZEN_PACKAGE_SIZE,
             "sha256": FROZEN_PACKAGE_SHA,
             "role": "generated upgrade package",
@@ -110,13 +110,13 @@ def test_manifest_loads_and_matches_baseline():
     m = release.load_manifest(ROOT_MANIFEST)
     assert m.version == FROZEN_VERSION
     assert m.build_id == FROZEN_BUILD_ID
-    assert m.patch.filename == "Z_8_AIO_0406p0.patch"
+    assert m.patch.filename == "Z_8_AIO_0406p1.patch"
     assert (m.patch.size, m.patch.sha256) == (FROZEN_PATCH_SIZE, FROZEN_PATCH_SHA)
     assert m.stock.filename == "Z_8_0311.bin"
     assert (m.stock.size, m.stock.sha256) == (STOCK_SIZE, STOCK_SHA)
     assert (m.stock_main.size, m.stock_main.sha256) == (STOCK_MAIN_SIZE, STOCK_MAIN_SHA)
     assert (m.target_main.size, m.target_main.sha256) == (FROZEN_MAIN_SIZE, FROZEN_MAIN_SHA)
-    assert m.output.filename == "Z_8_AIO_0406p0.bin"
+    assert m.output.filename == "Z_8_AIO_0406p1.bin"
     assert (m.output.size, m.output.sha256) == (FROZEN_PACKAGE_SIZE, FROZEN_PACKAGE_SHA)
 
 
@@ -271,13 +271,13 @@ def test_render_patch_selfcheck_and_mismatch():
     patch = release.render_patch(
         stock,
         target,
-        version="04.06.p0",
+        version="04.06.p1",
         build_id=0xBD0FEC37,
         stock_sha=hashlib.sha256(stock).hexdigest(),
         target_sha=hashlib.sha256(target).hexdigest(),
     )
     assert patch["schema"] == release.PATCH_SCHEMA
-    assert patch["firmware_version"] == "04.06.p0"
+    assert patch["firmware_version"] == "04.06.p1"
     assert patch["build_id"] == "0xBD0FEC37"
     assert patch["stock_main"]["sha256"] == hashlib.sha256(stock).hexdigest()
     assert patch["target_main"]["sha256"] == hashlib.sha256(target).hexdigest()
@@ -286,7 +286,7 @@ def test_render_patch_selfcheck_and_mismatch():
         release.render_patch(
             stock,
             target,
-            version="04.06.p0",
+            version="04.06.p1",
             build_id=0xBD0FEC37,
             stock_sha=hashlib.sha256(stock).hexdigest(),
             target_sha="0" * 64,
@@ -298,7 +298,7 @@ def test_serialize_patch_deterministic_and_roundtrip():
     patch = release.render_patch(
         stock,
         target,
-        version="04.06.p0",
+        version="04.06.p1",
         build_id=0xBD0FEC37,
         stock_sha=hashlib.sha256(stock).hexdigest(),
         target_sha=hashlib.sha256(target).hexdigest(),
@@ -320,7 +320,7 @@ def test_parse_patch_rejects_garbage():
         release.render_patch(
             stock,
             target,
-            version="04.06.p0",
+            version="04.06.p1",
             build_id=0xBD0FEC37,
             stock_sha=hashlib.sha256(stock).hexdigest(),
             target_sha=hashlib.sha256(target).hexdigest(),
@@ -396,8 +396,8 @@ def test_load_patch_rejects_cross_check_mismatch(tmp_path):
     patch = release.render_patch(
         stock,
         target,
-        version="04.06.p0",
-        build_id=0xBD0FEC37,
+        version="04.06.p1",
+        build_id=0x7F71DFF6,
         stock_sha=hashlib.sha256(stock).hexdigest(),
         target_sha=hashlib.sha256(target).hexdigest(),
     )
@@ -456,7 +456,7 @@ def test_parse_patch_rejects_malformed_headers():
     good = release.serialize_patch(
         {
             "schema": release.PATCH_SCHEMA,
-            "firmware_version": "04.06.p0",
+            "firmware_version": "04.06.p1",
             "build_id": "0xBD0FEC37",
             "stock_main": {"size": 8, "sha256": "0" * 64},
             "target_main": {"size": 8, "sha256": "0" * 64},
@@ -522,8 +522,8 @@ def _patch_file_and_manifest(tmp_path, stock, target, **patch_overrides):
     patch = release.render_patch(
         stock,
         target,
-        version="04.06.p0",
-        build_id=0xBD0FEC37,
+        version="04.06.p1",
+        build_id=0x7F71DFF6,
         stock_sha=hashlib.sha256(stock).hexdigest(),
         target_sha=hashlib.sha256(target).hexdigest(),
     )
@@ -559,7 +559,7 @@ def test_apply_patch_rejects_record_faults(tmp_path):
     base_patch = release.render_patch(
         stock,
         target,
-        version="04.06.p0",
+        version="04.06.p1",
         build_id=0xBD0FEC37,
         stock_sha=hashlib.sha256(stock).hexdigest(),
         target_sha=hashlib.sha256(target).hexdigest(),
@@ -669,14 +669,14 @@ def built_out_dir(tmp_path):
 
 
 def test_run_build_golden(built_out_dir):
-    pkg_path = built_out_dir / "Z_8_AIO_0406p0.bin"
+    pkg_path = built_out_dir / "Z_8_AIO_0406p1.bin"
     assert pkg_path.stat().st_size == FROZEN_PACKAGE_SIZE
     assert release.sha256_file(pkg_path) == FROZEN_PACKAGE_SHA
     report = json.loads((built_out_dir / "verification.json").read_text(encoding="utf-8"))
     assert report["schema"] == "z8-modfusion-verification/v2"
     assert report["result"] == "PASS"
     assert report["firmware_version"] == FROZEN_VERSION
-    assert report["build_id"] == "0xBD0FEC37"
+    assert report["build_id"] == "0x7F71DFF6"
     assert report["mode"] == "build"
     statuses = {c["id"]: c["status"] for c in report["checks"]}
     for check_id in (
@@ -707,13 +707,13 @@ def test_run_build_deterministic(tmp_path):
         stock=STOCK_PATH, patch=PATCH_PATH, output_dir=out2, manifest=ROOT_MANIFEST
     )
     assert rc1 == rc2 == 0
-    assert (out1 / "Z_8_AIO_0406p0.bin").read_bytes() == (
-        out2 / "Z_8_AIO_0406p0.bin"
+    assert (out1 / "Z_8_AIO_0406p1.bin").read_bytes() == (
+        out2 / "Z_8_AIO_0406p1.bin"
     ).read_bytes()
 
 
 def test_run_verify_golden(built_out_dir):
-    pkg_path = built_out_dir / "Z_8_AIO_0406p0.bin"
+    pkg_path = built_out_dir / "Z_8_AIO_0406p1.bin"
     rc = release.run_verify(
         package=pkg_path, stock=STOCK_PATH, patch=PATCH_PATH, manifest=ROOT_MANIFEST
     )
@@ -729,7 +729,7 @@ def test_run_verify_golden(built_out_dir):
 
 
 def test_run_verify_rejects_corrupted_package(built_out_dir):
-    pkg_path = built_out_dir / "Z_8_AIO_0406p0.bin"
+    pkg_path = built_out_dir / "Z_8_AIO_0406p1.bin"
     data = bytearray(pkg_path.read_bytes())
     data[500_000] ^= 0xFF
     pkg_path.write_bytes(bytes(data))
@@ -764,7 +764,7 @@ def test_readback_catches_structural_corruption(
 
 
 def test_run_build_rejects_wrong_patch(tmp_path):
-    bad_patch = tmp_path / "Z_8_AIO_0406p0.patch"
+    bad_patch = tmp_path / "Z_8_AIO_0406p1.patch"
     data = bytearray(PATCH_PATH.read_bytes())
     data[-1] ^= 0xFF
     bad_patch.write_bytes(bytes(data))
@@ -776,7 +776,7 @@ def test_run_build_rejects_wrong_patch(tmp_path):
     report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
     statuses = {c["id"]: c["status"] for c in report["checks"]}
     assert statuses["input.patch.sha256"] == "FAIL"
-    assert not (out_dir / "Z_8_AIO_0406p0.bin").exists()
+    assert not (out_dir / "Z_8_AIO_0406p1.bin").exists()
 
 
 def test_run_build_rejects_foreign_version_patch(tmp_path):
@@ -803,7 +803,7 @@ def test_run_build_rejects_foreign_version_patch(tmp_path):
     target[mutated] ^= 0x01
     patch["target_main"]["sha256"] = hashlib.sha256(bytes(target)).hexdigest()
     forged_blob = release.serialize_patch(patch)
-    forged_patch = tmp_path / "Z_8_AIO_0406p0.patch"
+    forged_patch = tmp_path / "Z_8_AIO_0406p1.patch"
     forged_patch.write_bytes(forged_blob)
     payload = json.loads(ROOT_MANIFEST.read_text(encoding="utf-8"))
     payload["patch"]["sha256"] = hashlib.sha256(forged_blob).hexdigest()
@@ -825,7 +825,7 @@ def test_run_build_rejects_foreign_version_patch(tmp_path):
     assert statuses["patch.apply"] == "PASS"
     assert statuses["main.result.sha256"] == "PASS"
     assert statuses["main.identity.runtime_id"] == "FAIL"
-    assert not (out_dir / "Z_8_AIO_0406p0.bin").exists()
+    assert not (out_dir / "Z_8_AIO_0406p1.bin").exists()
 
 
 def test_output_exists_correct_reused(tmp_path):
@@ -834,7 +834,7 @@ def test_output_exists_correct_reused(tmp_path):
         stock=STOCK_PATH, patch=PATCH_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
     )
     assert rc == 0
-    pkg_path = out_dir / "Z_8_AIO_0406p0.bin"
+    pkg_path = out_dir / "Z_8_AIO_0406p1.bin"
     before = pkg_path.read_bytes()
     rc2 = release.run_build(
         stock=STOCK_PATH, patch=PATCH_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
@@ -855,7 +855,7 @@ def test_output_exists_correct_reused(tmp_path):
 def test_output_exists_wrong_fails_without_force(tmp_path):
     out_dir = tmp_path / "out"
     out_dir.mkdir()
-    wrong = out_dir / "Z_8_AIO_0406p0.bin"
+    wrong = out_dir / "Z_8_AIO_0406p1.bin"
     wrong.write_bytes(b"stale garbage")
     rc = release.run_build(
         stock=STOCK_PATH, patch=PATCH_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
@@ -870,7 +870,7 @@ def test_output_exists_wrong_fails_without_force(tmp_path):
 def test_output_exists_wrong_force_rebuilds(tmp_path):
     out_dir = tmp_path / "out"
     out_dir.mkdir()
-    wrong = out_dir / "Z_8_AIO_0406p0.bin"
+    wrong = out_dir / "Z_8_AIO_0406p1.bin"
     wrong.write_bytes(b"stale garbage")
     rc = release.run_build(
         stock=STOCK_PATH,
@@ -889,7 +889,7 @@ def test_failure_report_contains_fail_entry(tmp_path, monkeypatch):
     real_sha256_file = release.sha256_file
 
     def flaky_sha256_file(path):
-        if Path(path).name.startswith(".Z_8_AIO_0406p0.bin.tmp"):
+        if Path(path).name.startswith(".Z_8_AIO_0406p1.bin.tmp"):
             return "0" * 64  # 模拟固件写盘后内容损坏（报告写入不受影响）
         return real_sha256_file(Path(path))
 
@@ -902,7 +902,7 @@ def test_failure_report_contains_fail_entry(tmp_path, monkeypatch):
     assert report["result"] == "FAIL"
     statuses = {c["id"]: c["status"] for c in report["checks"]}
     assert statuses["output.write"] == "FAIL"
-    assert not (out_dir / "Z_8_AIO_0406p0.bin").exists()
+    assert not (out_dir / "Z_8_AIO_0406p1.bin").exists()
     assert not any(p.name.endswith(".tmp") for p in out_dir.iterdir())
 
 
@@ -935,7 +935,7 @@ def test_cli_build_and_verify(tmp_path):
         str(ROOT_MANIFEST),
     )
     assert result.returncode == 0, result.stderr
-    pkg_path = out / "Z_8_AIO_0406p0.bin"
+    pkg_path = out / "Z_8_AIO_0406p1.bin"
     assert pkg_path.is_file()
     assert release.sha256_file(pkg_path) == FROZEN_PACKAGE_SHA
 
@@ -971,7 +971,7 @@ def test_cli_missing_input_fails(tmp_path):
     )
     assert result.returncode == 1
     assert "input.patch.exists" in result.stderr
-    assert not (out / "Z_8_AIO_0406p0.bin").exists()
+    assert not (out / "Z_8_AIO_0406p1.bin").exists()
 
 
 def test_cli_help():
@@ -1028,8 +1028,8 @@ def test_resolve_input_prefers_explicit_then_inputs_then_root(tmp_path):
     inputs = root / "inputs"
     inputs.mkdir(parents=True)
     explicit = tmp_path / "explicit.patch"
-    at_inputs = inputs / "Z_8_AIO_0406p0.patch"
-    at_root = root / "Z_8_AIO_0406p0.patch"
+    at_inputs = inputs / "Z_8_AIO_0406p1.patch"
+    at_root = root / "Z_8_AIO_0406p1.patch"
     candidates = [at_inputs, at_root]
     assert release.resolve_input(str(explicit), candidates) == explicit
     assert release.resolve_input(None, candidates) == at_inputs  # 均缺失时取首个
@@ -1068,7 +1068,7 @@ def test_kit_builder(tmp_path):
         "docs/release-user-guide.md",
         "README.txt",
         "inputs/README.txt",
-        "inputs/Z_8_AIO_0406p0.patch",
+        "inputs/Z_8_AIO_0406p1.patch",
         "SHA256SUMS.txt",
     ]:
         assert (kit_dir / rel).is_file(), f"kit missing {rel}"
@@ -1083,7 +1083,7 @@ def test_kit_builder(tmp_path):
             REPO_ROOT / rel
         ), f"kit file diverged: {rel}"
     # 冻结补丁原样进入套件
-    assert release.sha256_file(kit_dir / "inputs" / "Z_8_AIO_0406p0.patch") == FROZEN_PATCH_SHA
+    assert release.sha256_file(kit_dir / "inputs" / "Z_8_AIO_0406p1.patch") == FROZEN_PATCH_SHA
     # 套件不含任何合成固件二进制
     assert not (kit_dir / "inputs" / "main.main").exists()
     # SHA256SUMS 覆盖套件全部文件
@@ -1173,7 +1173,7 @@ def test_kit_builds_package(tmp_path):
         cwd=str(kit_dir),
     )
     assert result.returncode == 0, result.stderr
-    assert release.sha256_file(out_dir / "Z_8_AIO_0406p0.bin") == FROZEN_PACKAGE_SHA
+    assert release.sha256_file(out_dir / "Z_8_AIO_0406p1.bin") == FROZEN_PACKAGE_SHA
 
 
 # ---------- 文档一致性（文档改写后同步更新断言） ----------

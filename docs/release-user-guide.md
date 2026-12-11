@@ -34,9 +34,9 @@ MAIN，应用套件附带的预编译补丁，再重封为升级包并逐项校�
 
 | 文件 | 大小（字节） | SHA-256 |
 |---|---:|---|
-| 预编译补丁 `Z_8_AIO_0406p0.patch`（已含在套件内） | 2,002,482 | `577a41335463b87c4641315e0734de8f1e6520bfff46c773254280b9faaac8c6` |
+| 预编译补丁 `Z_8_AIO_0406p0.patch`（已含在套件内） | 7,499,991 | `46bf5addf00d11ba1c9697b833870f766b6c67b4003ab97fedeb6e2d3bb163c7` |
 | `Z_8_0311.bin` | 99,051,117 | `d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96` |
-| 生成的 `Z_8_AIO_0406p0.bin`（校验目标） | 99,099,685 | `c38e412710b43bf71504a84a15c18a8c0b19f99b500ad5c16f8f1296e0d9bca2` |
+| 生成的 `Z_8_AIO_0406p0.bin`（校验目标） | 99,099,685 | `2d923ca9b58f8779f67800c3fd5cab1c33a52ea5a4d3b9f6a48fc67f5fcf7511` |
 
 `Z_8_0311.bin` 的作用有两个：封包骨架（脚本从它恢复 XOR 密钥表、
 复制头部骨架和四个不修改的模块）和补丁基底（原厂 MAIN 从它提取）。
@@ -158,7 +158,7 @@ out/
 
 ```sh
 sha256sum out/Z_8_AIO_0406p0.bin
-# 期望值：c38e412710b43bf71504a84a15c18a8c0b19f99b500ad5c16f8f1296e0d9bca2
+# 期望值：2d923ca9b58f8779f67800c3fd5cab1c33a52ea5a4d3b9f6a48fc67f5fcf7511
 ```
 
 Windows 用 `Get-FileHash .\out\Z_8_AIO_0406p0.bin -Algorithm SHA256`
@@ -210,7 +210,7 @@ wrote out/verification.json — result: PASS
 | `input.stock_main.sha256` | 从原厂包提取的 MAIN 与 BASELINE 基准哈希一致 |
 | `input.patch.*` / `patch.schema` / `patch.version` | 补丁存在、大小、SHA-256，格式与版本身份与 manifest 一致 |
 | `patch.apply` | 补丁记录全部通过结构校验（界内、不重叠、追加区全覆盖）并成功应用 |
-| `main.result.sha256` | 补丁应用结果逐字节等于冻结的合成 MAIN（`727d82e8…`） |
+| `main.result.sha256` | 补丁应用结果逐字节等于冻结的合成 MAIN（`1c0e9760…`） |
 | `main.identity.pub_ver` / `runtime_id` / `trailer_id` / `tail_banner` | 结果 MAIN 内四处版本标记：公共版本指令编码 `04.06`，运行时身份、尾部身份与尾部横幅写 `04.06.p0` |
 | `main.identity.crc16_hood` | 重封器管辖的 CRC16 邻域守恒 |
 | `main.identity.build_id` | Build ID 字段、公式重算值、manifest 三者一致（`0xBD0FEC37`） |
