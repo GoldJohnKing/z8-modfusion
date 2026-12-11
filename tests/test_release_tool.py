@@ -7,6 +7,7 @@
 
 import hashlib
 import json
+import random
 import re
 import struct
 import subprocess
@@ -903,3 +904,117 @@ def test_kit_builds_package(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     assert release.sha256_file(out_dir / "Z_8_AIO_0406p0.bin") == FROZEN_PACKAGE_SHA
+
+
+# ---------- 补丁式发布（2026-12-11 重构）：Task 1 生成算法 ----------
+
+
+def _synthetic_pair():
+    """合成 stock/target：改写、重定位复制、短残留、追加区混排。"""
+    rng = random.Random(42)
+    stock = bytes(rng.randrange(256) for _ in range(2048))
+    new_code = bytes(rng.randrange(256) for _ in range(300))
+    assert stock.find(new_code[:64]) < 0  # 新字节确保不在 stock 中
+    target = bytearray(stock)
+    target[100:130] = new_code[:30]  # 普通改写（data）
+    target[500:544] = stock[1500:1544]  # 重定位复制（44B ≥ 16 → copy）
+    target[900:910] = stock[1600:1610]  # 短残留（10B < 16 → 留在 data）
+    target[1200:1216] = b"\xAA" * 16  # 16B 新内容（边界长度）
+    appendix = new_code[30:130] + stock[0:64] + new_code[130:200]
+    target.extend(appendix)
+    return bytes(stock), bytes(target), new_code
+
+
+def test_diff_records_copy_and_data():
+    stock, target, _new_code = _synthetic_pair()
+    records = release.diff_records(stock, target)
+    by_dst = {}
+    for rec in records:
+        assert rec["dst"] not in by_dst, "records must not overlap"
+        by_dst[rec["dst"]] = rec
+    # 未变化区域不产生记录；10B 短残留不转 copy（< MIN_STOCK_MATCH）
+    dsts = {r["dst"]: r for r in records}
+    assert 900 in dsts and dsts[900]["op"] == "data"
+    assert not any(r["op"] == "copy" and r["dst"] == 900 for r in records)
+    # 16B 新内容（区域恰好等于阈值长度）为 data
+    assert 1200 in dsts and dsts[1200]["op"] == "data"
+    # 重定位复制被识别为 copy
+    copy_500 = [r for r in records if r.get("dst") == 500]
+    assert copy_500 and copy_500[0]["op"] == "copy" and copy_500[0]["src"] == 1500
+    # 追加区必须被全覆盖
+    covered = 0
+    for rec in records:
+        if rec["dst"] >= 2048:
+            covered += rec["len"] if rec["op"] == "copy" else len(bytes.fromhex(rec["hex"]))
+    assert covered == len(target) - 2048
+
+
+def test_diff_records_apply_reproduces_target():
+    stock, target, _ = _synthetic_pair()
+    records = release.diff_records(stock, target)
+    out = bytearray(stock) + bytearray(len(target) - len(stock))
+    for rec in records:
+        if rec["op"] == "copy":
+            out[rec["dst"] : rec["dst"] + rec["len"]] = stock[
+                rec["src"] : rec["src"] + rec["len"]
+            ]
+        else:
+            data = bytes.fromhex(rec["hex"])
+            out[rec["dst"] : rec["dst"] + len(data)] = data
+    assert bytes(out) == target
+
+
+def test_render_patch_selfcheck_and_mismatch():
+    stock, target, _ = _synthetic_pair()
+    patch = release.render_patch(
+        stock,
+        target,
+        version="04.06.p0",
+        build_id=0xBD0FEC37,
+        stock_sha=hashlib.sha256(stock).hexdigest(),
+        target_sha=hashlib.sha256(target).hexdigest(),
+    )
+    assert patch["schema"] == release.PATCH_SCHEMA
+    assert patch["firmware_version"] == "04.06.p0"
+    assert patch["build_id"] == "0xBD0FEC37"
+    assert patch["stock_main"]["sha256"] == hashlib.sha256(stock).hexdigest()
+    assert patch["target_main"]["sha256"] == hashlib.sha256(target).hexdigest()
+    assert patch["records"]
+    with pytest.raises(release.PatchError):
+        release.render_patch(
+            stock,
+            target,
+            version="04.06.p0",
+            build_id=0xBD0FEC37,
+            stock_sha=hashlib.sha256(stock).hexdigest(),
+            target_sha="0" * 64,
+        )
+
+
+def test_serialize_patch_deterministic():
+    stock, target, _ = _synthetic_pair()
+    patch = release.render_patch(
+        stock,
+        target,
+        version="04.06.p0",
+        build_id=0xBD0FEC37,
+        stock_sha=hashlib.sha256(stock).hexdigest(),
+        target_sha=hashlib.sha256(target).hexdigest(),
+    )
+    blob1 = release.serialize_patch(patch)
+    blob2 = release.serialize_patch(patch)
+    assert blob1 == blob2
+    assert json.loads(blob1)["schema"] == release.PATCH_SCHEMA
+
+
+def test_min_match_threshold():
+    """<16 字节的 stock 子串留在 data；≥16 字节成为 copy。"""
+    rng = random.Random(7)
+    stock = bytes(rng.randrange(256) for _ in range(1024))
+    target = bytearray(stock)
+    target[100:110] = stock[800:810]  # 10B：不转 copy
+    target[200:216] = stock[600:616]  # 16B：转 copy
+    records = release.diff_records(stock, bytes(target))
+    dsts = {r["dst"]: r for r in records}
+    assert dsts[100]["op"] == "data"
+    assert dsts[200]["op"] == "copy" and dsts[200]["src"] == 600

@@ -676,6 +676,192 @@ def run_verify(
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
+
+PATCH_SCHEMA = "z8-modfusion-patch/v1"
+MIN_STOCK_MATCH = 16
+
+
+class PatchError(ValueError):
+    """补丁文件损坏、与 manifest 不符或记录非法。"""
+
+
+def _changed_regions(stock: bytes, target: bytes) -> list:
+    """[0, len(stock)) 内 target 与 stock 不同的字节游程（块扫描加速）。"""
+    regions: list = []
+    n = len(stock)
+    chunk = 4096
+    base = 0
+    while base < n:
+        step = min(chunk, n - base)
+        if stock[base : base + step] == target[base : base + step]:
+            base += step
+            continue
+        j = base
+        end = base + step
+        while j < end:
+            if stock[j] != target[j]:
+                k = j + 1
+                while k < end and stock[k] != target[k]:
+                    k += 1
+                if regions and regions[-1][1] == j:
+                    regions[-1] = (regions[-1][0], k)
+                else:
+                    regions.append((j, k))
+                j = k
+            else:
+                j += 1
+        base = end
+    return regions
+
+
+def _gram_index(stock: bytes) -> tuple:
+    """stock 的 8 字节 gram 排序索引（numpy；开发侧专用，用户侧不导入）。
+
+    返回 (sorted_grams, order)：order[k] 是 sorted_grams[k] 的 stock 偏移。
+    """
+    import numpy as np
+
+    b = np.frombuffer(stock, dtype=np.uint8)
+    n = len(b)
+    grams = np.empty(n - 7, dtype="<u8")
+    for off in range(8):
+        cnt = (n - 8 - off) // 8 + 1
+        if cnt <= 0:
+            continue
+        slot = grams[off : n - 7 : 8]
+        assert len(slot) == cnt, f"gram slot mismatch at offset {off}"
+        slot[:] = b[off : off + cnt * 8].view("<u8")
+    order = np.argsort(grams, kind="stable")
+    return grams[order], order
+
+
+def _record_len(rec: dict) -> int:
+    return rec["len"] if rec["op"] == "copy" else len(bytes.fromhex(rec["hex"]))
+
+
+def diff_records(stock: bytes, target: bytes) -> list:
+    """生成补丁记录：变更区 + 追加区拆成 data/copy 段。
+
+    data 段携带新字节；copy 段表示「从原厂 MAIN 的 src 偏移复制 len 字节到
+    dst」，使补丁不携带原厂固件内容。未覆盖区域隐式等于原厂字节。
+    匹配策略：8 字节 gram 排序索引找种子（步长 1），验证 16 字节后向右
+    扩展到区域边界。区域末端不足 16 字节或候选验证失败的部分留在 data。
+    """
+    import numpy as np
+
+    if len(target) < len(stock):
+        raise PatchError(f"target shorter than stock: {len(target)} < {len(stock)}")
+    regions = _changed_regions(stock, target)
+    regions.append((len(stock), len(target)))  # 追加区
+    regions = [(s, e) for s, e in regions if e > s]
+    if not regions:
+        return []
+
+    positions = np.concatenate([np.arange(s, e) for s, e in regions])
+    positions = positions[positions <= len(target) - 8]  # 末尾 7 字节无 gram，留给 data
+    sorted_grams, order = _gram_index(stock)
+    t = np.frombuffer(target, dtype=np.uint8)
+    windows = np.lib.stride_tricks.sliding_window_view(t, 8)
+    qgrams = windows[positions].view("<u8").reshape(-1)
+    idx = np.searchsorted(sorted_grams, qgrams)
+    inside = idx < len(sorted_grams)
+    idx_safe = np.where(inside, idx, 0)
+    member = inside & (sorted_grams[idx_safe] == qgrams)
+    members = positions[member]
+    candidates = order[idx_safe][member]
+    stock_len = len(stock)
+
+    records: list = []
+    mi = 0
+    member_count = len(members)
+    for start, end in regions:
+        pos = start
+        while pos < end:
+            while mi < member_count and members[mi] < pos:
+                mi += 1
+            if mi >= member_count or members[mi] >= end:
+                if pos < end:
+                    records.append(
+                        {"op": "data", "dst": pos, "hex": target[pos:end].hex()}
+                    )
+                break
+            p = int(members[mi])
+            c = int(candidates[mi])
+            if (
+                p + MIN_STOCK_MATCH <= end
+                and c + MIN_STOCK_MATCH <= stock_len
+                and target[p : p + MIN_STOCK_MATCH] == stock[c : c + MIN_STOCK_MATCH]
+            ):
+                length = MIN_STOCK_MATCH
+                while (
+                    p + length < end
+                    and c + length < stock_len
+                    and target[p + length] == stock[c + length]
+                ):
+                    length += 1
+                if pos < p:
+                    records.append(
+                        {"op": "data", "dst": pos, "hex": target[pos:p].hex()}
+                    )
+                records.append({"op": "copy", "src": c, "dst": p, "len": length})
+                pos = p + length
+                while mi < member_count and members[mi] < pos:
+                    mi += 1
+            else:
+                mi += 1
+    return records
+
+
+def _apply_records(stock: bytes, records: list, target_len: int) -> bytes:
+    """按记录语义应用（无校验版本，供生成侧自检与 apply_patch 复用）。"""
+    out = bytearray(stock) + bytearray(target_len - len(stock))
+    for rec in records:
+        if rec["op"] == "copy":
+            out[rec["dst"] : rec["dst"] + rec["len"]] = stock[
+                rec["src"] : rec["src"] + rec["len"]
+            ]
+        else:
+            data = bytes.fromhex(rec["hex"])
+            out[rec["dst"] : rec["dst"] + len(data)] = data
+    return bytes(out)
+
+
+def render_patch(
+    stock: bytes,
+    target: bytes,
+    *,
+    version: str,
+    build_id: int,
+    stock_sha: str,
+    target_sha: str,
+) -> dict:
+    """生成补丁 dict 并自检（记录应用 == target）。"""
+    if hashlib.sha256(stock).hexdigest() != stock_sha:
+        raise PatchError("stock sha256 does not match declared value")
+    if hashlib.sha256(target).hexdigest() != target_sha:
+        raise PatchError("target sha256 does not match declared value")
+    records = diff_records(stock, target)
+    patch = {
+        "schema": PATCH_SCHEMA,
+        "firmware_version": version,
+        "build_id": f"0x{build_id:08X}",
+        "stock_main": {"size": len(stock), "sha256": stock_sha},
+        "target_main": {"size": len(target), "sha256": target_sha},
+        "records": records,
+    }
+    if _apply_records(stock, records, len(target)) != target:
+        raise PatchError("self-check failed: records do not reproduce target")
+    return patch
+
+
+def serialize_patch(patch: dict) -> bytes:
+    """确定性序列化（定序紧凑 JSON + 尾换行）。"""
+    return (
+        json.dumps(patch, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        + "\n"
+    ).encode("utf-8")
+
+
 def resolve_input(explicit: str | Path | None, candidates: list) -> Path:
     """解析输入路径：显式参数优先，其次按候选顺序取第一个存在的文件。
 
