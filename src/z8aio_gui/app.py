@@ -165,7 +165,7 @@ class App:
         stack = [self._root]
         while stack:
             widget = stack.pop()
-            self._dnd.bindtarget(widget, DND_FILES)
+            self._dnd.bindtarget(widget, DND_FILES, self._on_drop)
             stack.extend(widget.winfo_children())
 
     def _show_step_one(self) -> None:
