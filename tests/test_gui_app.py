@@ -10,6 +10,7 @@
 import hashlib
 import json
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -46,8 +47,9 @@ from z8aio_gui import (
     widgets,
 )
 from z8aio_gui import (
-    app as gui_app,
+    __main__ as gui_main,
 )
+from z8aio_gui import app as gui_app
 from z8aio_gui.resources import LICENSE_NAMES, load_resources
 
 
@@ -97,6 +99,12 @@ def _fake_data(tmp_path):
         (data / "FENESTRA" / name).write_bytes(name.encode())
     for name in LICENSE_NAMES:
         (data / "licenses" / name).write_text(f"{name} 许可全文", encoding="utf-8")
+    (data / "github.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" '
+        'height="16" fill="#000000">'
+        '<path d="M8 0a8 8 0 1 0 0 16A8 8 0 0 0 8 0z"/></svg>',
+        encoding="utf-8",
+    )
     stock = tmp_path / "Z_8_0311.bin"
     stock.write_bytes(stock_bytes)
     return data, stock
@@ -694,11 +702,6 @@ def test_github_button_opens_the_repo(tmp_path, qapp, monkeypatch):
 
 def test_github_icon_is_rendered_from_svg(tmp_path, qapp):
     data, _stock = _fake_data(tmp_path)
-    (data / "github.svg").write_text(
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" '
-        'fill="#000000"><path d="M8 0C3.58 0 0 3.58 0 8s3.58 8 8 8 8-3.58 8-8-3.58-8-8-8z"/></svg>',
-        encoding="utf-8",
-    )
     window = gui_app.App(load_resources(data), tmp_path / "out")
 
     assert not window.github_button_icon().isNull()
@@ -744,3 +747,150 @@ def test_close_during_generation_asks_for_confirmation(tmp_path, qapp, monkeypat
     box.yes = True
     assert window.close() is True
     release.set()
+
+
+# ---------- 入口和打包自检 ----------
+
+
+class _FakeApplication:
+    def __init__(self):
+        self.exec_calls = 0
+
+    def setPalette(self, _palette):
+        pass
+
+    def setStyleSheet(self, _sheet):
+        pass
+
+    def setStyle(self, _style):
+        pass
+
+    def exec(self):
+        self.exec_calls += 1
+        return 0
+
+
+def test_main_starts_the_window_with_out_next_to_exe(tmp_path, qapp, monkeypatch):
+    data, _stock = _fake_data(tmp_path)
+    monkeypatch.setenv("Z8AIO_GUI_DATA", str(data))
+    started = {}
+    fake_app = _FakeApplication()
+
+    class _FakeWindow:
+        def __init__(self, resources, out_dir):
+            started["out_dir"] = out_dir
+            started["resources"] = resources
+
+        def show(self):
+            started["shown"] = True
+
+    monkeypatch.setattr(gui_main.app, "App", _FakeWindow)
+    monkeypatch.setattr(gui_main, "_make_application", lambda: fake_app)
+    monkeypatch.setattr(gui_main, "exe_dir", lambda: tmp_path / "apps")
+
+    assert gui_main.main([]) == 0
+
+    assert started["out_dir"] == tmp_path / "apps" / "out"
+    assert started["resources"].root == data
+    assert started["shown"] is True
+    assert fake_app.exec_calls == 1
+
+
+def test_main_reports_missing_resources(tmp_path, monkeypatch):
+    monkeypatch.setenv("Z8AIO_GUI_DATA", str(tmp_path / "nope"))
+    shown = []
+
+    class _FakeMessageBox:
+        @staticmethod
+        def critical(_parent, title, message):
+            shown.append((title, message))
+
+    monkeypatch.setattr(gui_main, "QMessageBox", _FakeMessageBox)
+
+    assert gui_main.main([]) == 2
+    assert shown and "nope" in shown[0][1]
+
+
+def _verify(tmp_path, monkeypatch, report=None):
+    data, _stock = _fake_data(tmp_path)
+    monkeypatch.setenv("Z8AIO_GUI_DATA", str(data))
+    report = report or tmp_path / "report.txt"
+    code = gui_main.main(["--verify-bundle", str(report)])
+    return code, report.read_text(encoding="utf-8") if report.is_file() else ""
+
+
+def test_verify_bundle_writes_report(tmp_path, qapp, monkeypatch):
+    code, text = _verify(tmp_path, monkeypatch)
+
+    assert code == 0
+    assert "资源: PASS" in text
+    assert "界面: PASS" in text
+    assert "z8cardwav: PASS" in text
+    assert f"out: {Path(sys.argv[0]).resolve().parent / 'out'}" in text
+    assert "tkdnd" not in text
+
+
+def test_verify_bundle_fails_when_the_window_cannot_build(tmp_path, qapp, monkeypatch):
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("界面构造失败")
+
+    monkeypatch.setattr(gui_main.app, "App", broken)
+
+    code, text = _verify(tmp_path, monkeypatch)
+
+    assert code == 1
+    assert "界面: FAIL" in text
+    assert "界面构造失败" in text
+
+
+def test_verify_bundle_rejects_missing_report_dir(tmp_path, qapp, monkeypatch):
+    code, text = _verify(tmp_path, monkeypatch, tmp_path / "nope" / "report.txt")
+
+    assert code == 2
+    assert text == ""
+
+
+def test_verify_bundle_reports_missing_resources(tmp_path, qapp, monkeypatch):
+    data, _stock = _fake_data(tmp_path)
+    (data / "FENESTRA" / "lut.wlm").unlink()
+    monkeypatch.setenv("Z8AIO_GUI_DATA", str(data))
+    report = tmp_path / "report.txt"
+
+    code = gui_main.main(["--verify-bundle", str(report)])
+
+    assert code == 1
+    assert "资源: FAIL" in report.read_text(encoding="utf-8")
+
+
+def test_entry_runs_as_top_level_script(tmp_path):
+    """Nuitka 把 __main__.py 当顶层脚本编译，没有父包；相对导入在这种上下文里会失败。"""
+    data, _stock = _fake_data(tmp_path)
+    report = tmp_path / "report.txt"
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(REPO_ROOT / "src")
+    env["Z8AIO_GUI_DATA"] = str(data)
+    env["QT_QPA_PLATFORM"] = "offscreen"
+    entry = REPO_ROOT / "src" / "z8aio_gui" / "__main__.py"
+
+    proc = subprocess.run(
+        [sys.executable, str(entry), "--verify-bundle", str(report)],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+    assert proc.returncode == 0, proc.stderr
+    assert "界面: PASS" in report.read_text(encoding="utf-8")
+
+
+def test_startup_failure_writes_report(tmp_path, monkeypatch):
+    report = tmp_path / "report.txt"
+    monkeypatch.setattr(sys, "argv", ["app.exe", "--verify-bundle", str(report)])
+
+    gui_main._startup_failed(RuntimeError("boom"))
+
+    text = report.read_text(encoding="utf-8")
+    assert "启动失败" in text
+    assert "boom" in text

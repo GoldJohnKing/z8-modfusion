@@ -20,18 +20,16 @@ def _startup_failed(exc: BaseException) -> None:
             pass
         return
     try:
-        from tkinter import messagebox
+        from PySide6.QtWidgets import QApplication, QMessageBox
 
-        messagebox.showerror("程序无法启动", text)
+        (QApplication.instance() or QApplication([]))
+        QMessageBox.critical(None, "程序无法启动", text)
     except Exception:  # noqa: BLE001, S110 - 连错误框都弹不出来时没有别的去处
         pass
 
 
 try:
-    import tkinter as tk
-    from tkinter import messagebox
-
-    import sv_ttk
+    from PySide6.QtWidgets import QApplication, QMessageBox, QStyleFactory
 
     from z8aio import release
 
@@ -43,44 +41,21 @@ except BaseException as exc:
     raise
 
 
-class _TkDnd:
-    """把界面统一的登记调用翻成 tkinterdnd2 0.7.0 的接口。
-
-    0.7.0 没有 root.dnd：tkdnd 启用后，每个控件自己 drop_target_register 并 dnd_bind。
-    """
-
-    def __init__(self, root: tk.Tk) -> None:
-        self._root = root
-
-    def bindtarget(self, widget, sequence, handler) -> None:
-        widget.drop_target_register(sequence)
-        widget.dnd_bind("<<Drop>>", handler)
-
-
-def _make_root():
-    """建根窗口并挂上拖拽。返回 (root, dnd, error)；error 是拖拽加载失败的原因。
-
-    这里不弹框：自检模式要把原因写进报告，只有正常启动才由 main() 弹提示。
-    """
-    error = None
-    if sys.platform == "win32":
-        try:
-            from tkinterdnd2 import TkinterDnD
-
-            root = TkinterDnD.Tk()
-            return root, _TkDnd(root), None
-        except Exception as exc:  # noqa: BLE001
-            error = exc
-    return tk.Tk(), None, error
+def _make_application() -> QApplication:
+    application = QApplication.instance() or QApplication(sys.argv[:1])
+    styles = QStyleFactory.keys()
+    if sys.platform == "win32" and "windows11" in styles:
+        application.setStyle("windows11")
+    return application
 
 
 def _verify_bundle(report_path: Path) -> int:
-    """不开窗口，检查打包后的四项内容并写报告。"""
+    """不开窗口，检查打包后的三项内容并写报告。"""
     if not report_path.parent.is_dir():
         print(f"ERROR: 报告目录不存在：{report_path.parent}", file=sys.stderr)
         return 2
 
-    lines = []
+    lines: list[str] = []
     failed = False
     resources = None
     try:
@@ -90,43 +65,28 @@ def _verify_bundle(report_path: Path) -> int:
         lines.append(f"资源: FAIL ({exc})")
         failed = True
 
-    root, dnd, dnd_error = _make_root()
-    root.withdraw()
+    _make_application()
+    if resources is None:
+        lines.append("界面: SKIP (资源缺失)")
+    else:
+        try:
+            window = app.App(resources, exe_dir() / "out")
+            if window.github_button_icon().isNull():
+                raise RuntimeError("GitHub 图标没有加载")
+            lines.append("界面: PASS")
+        except Exception as exc:  # noqa: BLE001
+            lines.append(f"界面: FAIL ({exc})")
+            failed = True
+
     try:
-        try:
-            sv_ttk.set_theme(theme.system_theme())
-            lines.append("主题: PASS")
-        except Exception as exc:  # noqa: BLE001
-            lines.append(f"主题: FAIL ({exc})")
-            failed = True
-
-        if resources is None:
-            lines.append("拖拽: SKIP (资源缺失)")
-        elif sys.platform != "win32":
-            lines.append("拖拽: SKIP (当前平台没有 tkdnd)")
-        elif dnd is None:
-            lines.append(f"拖拽: FAIL ({dnd_error})")
-            failed = True
-        else:
-            try:
-                app.App(root, resources, exe_dir() / "out", dnd)
-                lines.append("拖拽: PASS")
-            except Exception as exc:  # noqa: BLE001
-                lines.append(f"拖拽: FAIL ({exc})")
-                failed = True
-
-        try:
-            release._z8cardwav()
-            lines.append("z8cardwav: PASS")
-        except Exception as exc:  # noqa: BLE001
-            lines.append(f"z8cardwav: FAIL ({exc})")
-            failed = True
-    finally:
-        root.destroy()
+        release._z8cardwav()
+        lines.append("z8cardwav: PASS")
+    except Exception as exc:  # noqa: BLE001
+        lines.append(f"z8cardwav: FAIL ({exc})")
+        failed = True
 
     lines.append(f"argv0: {sys.argv[0]}")
     lines.append(f"out: {exe_dir() / 'out'}")
-
     try:
         report_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     except OSError as exc:
@@ -146,17 +106,14 @@ def main(argv: list[str] | None = None) -> int:
     try:
         resources = load_resources()
     except ResourceError as exc:
-        messagebox.showerror("程序数据缺失", f"程序数据缺失：{exc}")
+        _make_application()
+        QMessageBox.critical(None, "程序数据缺失", f"程序数据缺失：{exc}")
         return 2
-    root, dnd, dnd_error = _make_root()
-    if dnd_error is not None:
-        messagebox.showwarning(
-            "拖拽不可用",
-            f"拖拽功能加载失败：{dnd_error}\n请用「选择原厂固件…」按钮。",
-        )
-    app.App(root, resources, exe_dir() / "out", dnd)
-    root.mainloop()
-    return 0
+    application = _make_application()
+    theme.apply_palette(application, theme.system_theme())
+    window = app.App(resources, exe_dir() / "out")
+    window.show()
+    return application.exec()
 
 
 if __name__ == "__main__":
