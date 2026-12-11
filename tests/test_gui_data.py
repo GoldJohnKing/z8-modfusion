@@ -147,6 +147,17 @@ def test_docs_describe_the_gui_exe():
     assert "LGPL" in assets and "PySide6" in assets
 
 
+def test_build_env_can_compress_the_onefile():
+    """Nuitka 的单文件模式没有 zstandard 就不压缩，产物会大一倍多。"""
+    pyproject = (REPO_ROOT / "tools-src" / "gui-build" / "pyproject.toml").read_text(
+        encoding="utf-8"
+    )
+    lock = (REPO_ROOT / "tools-src" / "gui-build" / "uv.lock").read_text(encoding="utf-8")
+
+    assert "nuitka[onefile]" in pyproject
+    assert 'name = "zstandard"' in lock
+
+
 def test_build_data_stages_manifest_patch_fenestra_and_licenses(
     tmp_path, script, monkeypatch
 ):
