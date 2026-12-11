@@ -1,8 +1,8 @@
 # 图形界面程序构建记录（v0.0.1，PySide6 版）
 
 日期：2026-12-11。被测产物：`z8-modfusion-gui-v0.0.1-win64.exe`，
-27,961,856 字节，SHA-256
-`556b201ae5c27a649b21257b77eb445af700b4468a15d183b56819800f258922`。
+27,963,904 字节，SHA-256
+`7e82e61dda5513965ec35b7363b1e51f9e9b044d44299975dc4cce21b2eb94f2`。
 程序内嵌的固件数据以 `release-manifest.json` 为准（04.06.p1，Build ID
 `0x7F71DFF6`），包括预编译补丁 `46bf5add…`、六个 FENESTRA 卡文件、八份
 许可与声明文本（项目 AGPL-3.0、FENESTRA、z8-card-wav，以及 Qt 与 PySide6
@@ -57,7 +57,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_gui_exe.ps1 -M
 
 ## 四、发布目录内容（standalone 构建实测）
 
-未压缩 75 MB，57 个文件。和界面有关的部分：
+未压缩 75 MB（78,457,621 字节），60 个文件。和界面有关的部分：
 
 - Qt 的 DLL：`qt6core`、`qt6gui`、`qt6widgets`、`qt6svg`，以及
   `qt6network`。`qt6network` 是 PySide6 的 QtGui 绑定模块自己依赖的，
@@ -134,7 +134,9 @@ LGPLv3 正文、原厂固件放在 `out` 里会被连着删掉、后台线程对
 
 ## 八、人工验收
 
-维护者已在 Windows 上完成双击验证（被测产物为当前构建 `556b201a…`）。
+维护者已在 Windows 上完成双击验证（被测产物 `556b201a…`）；第二轮独立评审
+修复后重编的最终产物 `7e82e61d…` 保持相同的界面布局，并再次通过全部自动化
+测试与四项 `--verify-bundle --stock` 自检。
 验收过程中提出的界面调整均已落实并重编：右上角两个按钮统一为 40 像素见方
 的图标按钮，帮助按钮换成带外圈的问号矢量图；固件生成期间去掉空白占位并同步
 刷新布局，窗口高度紧贴进度条与当前步骤文字；「重新选择固件」在生成期间
