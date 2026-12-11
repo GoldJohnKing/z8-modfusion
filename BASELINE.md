@@ -11,7 +11,7 @@
 | z8-single-point-subject-detection | https://github.com/South-Bridge/z8-single-point-subject-detection.git | tag v36-lite | `f1f6ac97fc7eff3b04bfbce72c23597a351f88f0` | 轻量 tag，即提交本身 |
 | z8-card-wav | https://github.com/PIPA12344/z8-card-wav.git | tag v0.1.1 | `2e3fdebc84fe3f2fdde0a2dd3d15cb4b41d526a6` | 轻量 tag，即提交本身 |
 | z8-qemu-ycx81 | https://github.com/YCX81/z8-qemu.git | main | `d371ead7b3804a90342a6b57bc5bc3d55124ab62` | fenestra from-stock 构建器伴生仓（--qemu-root）。钉 2026-12-08 的 main 头；其与 r17 构建器的兼容性由 P0 固定哈希复现作门禁，复现失败则回到本文件换钉 |
-| expeed7-models | https://github.com/YCX81/expeed7-models.git | main（钉 2026-12-11 头） | `a42d18480b2ddc098610d267b046e715d3601661` | 主体识别模型权重来源（无 tag 无 Release，按提交钉版）。权重无许可授予、派生自厂方固件数据，仅随构建管线使用，不另行分发；定位与证据见 docs/analysis/pcnnp-r17.md |
+| expeed7-models | https://github.com/YCX81/expeed7-models.git | main（钉 2026-12-11 上午抓取的头） | `a42d18480b2ddc098610d267b046e715d3601661` | 主体识别模型权重来源（无 tag 无 Release，按提交钉版）。权重无许可授予、派生自厂方固件数据；权重字节随 p1 预编译补丁携带，对外发布统一延后，分发须满足 docs/release-assets.md 的前置项；定位与证据见 docs/analysis/pcnnp-r17.md |
 | z8-qemu | https://github.com/GoldJohnKing/z8-qemu.git | 本地分支 feature/experimental-grown-main | `ac94090043fa64b06a1c5104ecad94be8a14d5c2` | **该提交未推送**（本地分支尖端，含变长 MAIN 加载支持，是变长包冒烟的硬前提）。`.local/build/qemu-system-aarch64`（SHA256 `0d388fde…`）即由此树构建。从 GitHub 重新克隆本子模块需要先推送该分支 |
 | nikon-fw-key-tool | https://github.com/mkx173/nikon-fw-key-tool.git | main | `33426e892afd329a3b366b73776bcf53b9ac4ee8` | MAIN 解密工具。密钥恢复需要 Z6/Z7II/Z50 三机型原厂包，见下 |
 

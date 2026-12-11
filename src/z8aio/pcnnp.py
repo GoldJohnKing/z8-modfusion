@@ -123,10 +123,14 @@ def derive_pcnnp(
     """校验并生成五条等长 body 覆盖 Write。
 
     校验链（任一不符即抛 RuntimeError，构建不产出半成品）：
-    1. 模型文件存在、长度等于 body+0x40（64 字节 Z8M1 头 + body）、整文件 SHA-256 等于表值；
-    2. stock 记录头：魔数 PCNNP、+0x18/+0x20/+0x28 三个 LE32 长度字段、
+    1. 模型文件存在、长度等于 body+0x40（64 字节 Z8M1 头 + body）、整文件
+       SHA-256 等于表值、body SHA-256 等于表值（防表内部失配）；
+    2. 记录区间不越界（stock 与 image 两侧；image 侧越界会退化成追加型写入）；
+    3. stock 记录头：魔数 PCNNP、+0x18/+0x20/+0x28 三个 LE32 长度字段、
        记录头 SHA-256（防基底被换）；
-    3. 当前镜像同位置记录头与 stock 逐字节一致（防先序层漂移）。
+    4. 当前镜像同位置记录头与 stock 逐字节一致（防先序层漂移）；
+    5. WriteSet 构造校验：等长与集合内互斥。
+    compose 侧落地后另有 assert_all_applied 不变式：五条必须全部落地、不得 skip。
 
     Write 前像取 stock body（等于当前镜像内容时 decide 裁决 applied；
     被其它层改动过则构建期对账拦截）。

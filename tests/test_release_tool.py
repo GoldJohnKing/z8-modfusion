@@ -26,7 +26,7 @@ STOCK_PATH = REPO_ROOT / "z8-qemu" / ".local" / "firmware" / "Z_8_0311.bin"
 PATCH_PATH = REPO_ROOT / "build" / "aio" / "Z_8_AIO_0406p1.patch"
 SCRIPT_PATH = REPO_ROOT / "scripts" / "release_firmware.py"
 
-# BASELINE.md / docs/analysis/freeze-r17.md 冻结值（独立对照，不取自 manifest）
+# BASELINE.md / docs/analysis/pcnnp-r17.md 冻结值（独立对照，不取自 manifest）
 FROZEN_VERSION = "04.06.p1"
 FROZEN_BUILD_ID = 0x7F71DFF6
 FROZEN_MAIN_SIZE = 81_856_277
@@ -272,13 +272,13 @@ def test_render_patch_selfcheck_and_mismatch():
         stock,
         target,
         version="04.06.p1",
-        build_id=0xBD0FEC37,
+        build_id=0x7F71DFF6,
         stock_sha=hashlib.sha256(stock).hexdigest(),
         target_sha=hashlib.sha256(target).hexdigest(),
     )
     assert patch["schema"] == release.PATCH_SCHEMA
     assert patch["firmware_version"] == "04.06.p1"
-    assert patch["build_id"] == "0xBD0FEC37"
+    assert patch["build_id"] == "0x7F71DFF6"
     assert patch["stock_main"]["sha256"] == hashlib.sha256(stock).hexdigest()
     assert patch["target_main"]["sha256"] == hashlib.sha256(target).hexdigest()
     assert patch["records"]
@@ -287,7 +287,7 @@ def test_render_patch_selfcheck_and_mismatch():
             stock,
             target,
             version="04.06.p1",
-            build_id=0xBD0FEC37,
+            build_id=0x7F71DFF6,
             stock_sha=hashlib.sha256(stock).hexdigest(),
             target_sha="0" * 64,
         )
@@ -299,7 +299,7 @@ def test_serialize_patch_deterministic_and_roundtrip():
         stock,
         target,
         version="04.06.p1",
-        build_id=0xBD0FEC37,
+        build_id=0x7F71DFF6,
         stock_sha=hashlib.sha256(stock).hexdigest(),
         target_sha=hashlib.sha256(target).hexdigest(),
     )
@@ -321,7 +321,7 @@ def test_parse_patch_rejects_garbage():
             stock,
             target,
             version="04.06.p1",
-            build_id=0xBD0FEC37,
+            build_id=0x7F71DFF6,
             stock_sha=hashlib.sha256(stock).hexdigest(),
             target_sha=hashlib.sha256(target).hexdigest(),
         )
@@ -457,7 +457,7 @@ def test_parse_patch_rejects_malformed_headers():
         {
             "schema": release.PATCH_SCHEMA,
             "firmware_version": "04.06.p1",
-            "build_id": "0xBD0FEC37",
+            "build_id": "0x7F71DFF6",
             "stock_main": {"size": 8, "sha256": "0" * 64},
             "target_main": {"size": 8, "sha256": "0" * 64},
             "records": [],
@@ -560,7 +560,7 @@ def test_apply_patch_rejects_record_faults(tmp_path):
         stock,
         target,
         version="04.06.p1",
-        build_id=0xBD0FEC37,
+        build_id=0x7F71DFF6,
         stock_sha=hashlib.sha256(stock).hexdigest(),
         target_sha=hashlib.sha256(target).hexdigest(),
     )
