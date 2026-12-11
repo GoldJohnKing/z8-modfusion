@@ -11,10 +11,13 @@
 
 import hashlib
 import json
+import os
+import subprocess
 import sys
 import threading
 import time
 import types
+from pathlib import Path
 
 import pytest
 
@@ -38,6 +41,8 @@ from z8aio_gui import (
 from z8aio_gui import __main__ as gui_main
 from z8aio_gui.resources import LICENSE_NAMES, load_resources
 
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
 
 def _skip_without_display():
     """没有显示环境时跳过（tk.Tk() 会抛 TclError）。"""
@@ -56,13 +61,13 @@ def root():
 
 
 class _FakeDnd:
-    """记录 bindtarget 调用，代替 tkinterdnd2 的 dnd 对象。"""
+    """记录 bindtarget 调用，代替 tkinterdnd2 的登记对象。"""
 
     def __init__(self):
         self.targets = []
 
-    def bindtarget(self, widget, sequence):
-        self.targets.append((widget, sequence))
+    def bindtarget(self, widget, sequence, handler):
+        self.targets.append((widget, sequence, handler))
 
 
 def _fake_data(tmp_path):
@@ -198,10 +203,11 @@ def test_app_registers_every_widget_as_drop_target(tmp_path, root):
     data, _stock = _fake_data(tmp_path)
     dnd = _FakeDnd()
 
-    app.App(root, load_resources(data), tmp_path / "out", dnd)
+    instance = app.App(root, load_resources(data), tmp_path / "out", dnd)
 
-    registered = {id(widget) for widget, _sequence in dnd.targets}
-    assert all(sequence == DND_FILES for _widget, sequence in dnd.targets)
+    registered = {id(widget) for widget, _sequence, _handler in dnd.targets}
+    assert all(sequence == DND_FILES for _w, sequence, _h in dnd.targets)
+    assert all(handler == instance._on_drop for _w, _s, handler in dnd.targets)
     assert len(registered) > 5
     stack = [root]
     while stack:
@@ -300,7 +306,7 @@ def test_main_starts_app_with_out_next_to_exe(tmp_path, root, monkeypatch):
             started["resources"] = resources
 
     monkeypatch.setattr(gui_main.app, "App", _FakeApp)
-    monkeypatch.setattr(gui_main, "_make_root", lambda: (root, None))
+    monkeypatch.setattr(gui_main, "_make_root", lambda: (root, None, None))
     monkeypatch.setattr(gui_main, "exe_dir", lambda: tmp_path / "apps")
     monkeypatch.setattr(root, "mainloop", lambda: started.setdefault("loop", True))
 
@@ -320,6 +326,120 @@ def test_main_reports_missing_resources(tmp_path, root, monkeypatch):
     assert gui_main.main([]) == 2
     assert shown and "nope" in shown[0]
 
+
+# ---------- 打包自检 ----------
+
+
+def _require_display():
+    if sys.platform != "win32" and not os.environ.get("DISPLAY"):
+        pytest.skip("no display")
+
+
+def test_verify_bundle_writes_report(tmp_path, monkeypatch):
+    _require_display()
+    monkeypatch.setattr(tk.Tk, "mainloop", lambda self: None)
+    data, _stock = _fake_data(tmp_path)
+    monkeypatch.setenv("Z8AIO_GUI_DATA", str(data))
+    report = tmp_path / "report.txt"
+
+    assert gui_main.main(["--verify-bundle", str(report)]) == 0
+
+    text = report.read_text(encoding="utf-8")
+    assert "资源: PASS" in text
+    assert "主题: PASS" in text
+    assert "z8cardwav: PASS" in text
+    assert "拖拽: SKIP" in text
+    assert f"out: {Path(sys.argv[0]).resolve().parent / 'out'}" in text
+
+
+def test_verify_bundle_rejects_missing_report_dir(tmp_path, monkeypatch):
+    _require_display()
+    monkeypatch.setattr(tk.Tk, "mainloop", lambda self: None)
+    data, _stock = _fake_data(tmp_path)
+    monkeypatch.setenv("Z8AIO_GUI_DATA", str(data))
+
+    assert gui_main.main(["--verify-bundle", str(tmp_path / "nope" / "report.txt")]) == 2
+
+
+def test_entry_runs_as_top_level_script(tmp_path):
+    """Nuitka 把 __main__.py 当顶层脚本编译，没有父包；相对导入在这种上下文里会失败。"""
+    _require_display()
+    data, _stock = _fake_data(tmp_path)
+    report = tmp_path / "report.txt"
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(REPO_ROOT / "src")
+    env["Z8AIO_GUI_DATA"] = str(data)
+    entry = REPO_ROOT / "src" / "z8aio_gui" / "__main__.py"
+
+    proc = subprocess.run(
+        [sys.executable, str(entry), "--verify-bundle", str(report)],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+    assert proc.returncode == 0, proc.stderr
+    assert "资源: PASS" in report.read_text(encoding="utf-8")
+
+
+def test_tk_dnd_adapter_uses_tkinterdnd2_api():
+    """tkinterdnd2 0.7.0：每个控件自己 drop_target_register 并 dnd_bind。"""
+    calls = []
+    widget = types.SimpleNamespace(
+        drop_target_register=lambda *dndtypes: calls.append(("register", dndtypes)),
+        dnd_bind=lambda sequence, func: calls.append(("bind", sequence, func)),
+    )
+
+    def handler(event):
+        pass
+
+    gui_main._TkDnd(None).bindtarget(widget, DND_FILES, handler)
+
+    assert calls == [("register", (DND_FILES,)), ("bind", "<<Drop>>", handler)]
+
+
+def test_main_warns_when_drag_drop_cannot_load(tmp_path, root, monkeypatch):
+    data, _stock = _fake_data(tmp_path)
+    monkeypatch.setenv("Z8AIO_GUI_DATA", str(data))
+    shown = []
+    monkeypatch.setattr(
+        gui_main.messagebox, "showwarning", lambda title, message: shown.append(message)
+    )
+    monkeypatch.setattr(
+        gui_main, "_make_root", lambda: (root, None, RuntimeError("no tkdnd"))
+    )
+    monkeypatch.setattr(gui_main.app, "App", lambda *a, **k: None)
+    monkeypatch.setattr(root, "mainloop", lambda: None)
+
+    assert gui_main.main([]) == 0
+    assert shown and "no tkdnd" in shown[0]
+
+
+def test_verify_bundle_fails_when_drag_drop_cannot_load(tmp_path, monkeypatch):
+    _require_display()
+    monkeypatch.setattr(tk.Tk, "mainloop", lambda self: None)
+    data, _stock = _fake_data(tmp_path)
+    monkeypatch.setenv("Z8AIO_GUI_DATA", str(data))
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setitem(sys.modules, "tkinterdnd2", None)
+    report = tmp_path / "report.txt"
+
+    assert gui_main.main(["--verify-bundle", str(report)]) == 1
+
+    assert "拖拽: FAIL" in report.read_text(encoding="utf-8")
+
+
+def test_startup_failure_writes_report(tmp_path, monkeypatch):
+    report = tmp_path / "report.txt"
+    monkeypatch.setattr(sys, "argv", ["app.exe", "--verify-bundle", str(report)])
+
+    gui_main._startup_failed(RuntimeError("boom"))
+
+    text = report.read_text(encoding="utf-8")
+    assert "启动失败" in text
+    assert "boom" in text
 # ---------- 第二步与生成流程 ----------
 
 
