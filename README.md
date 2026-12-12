@@ -9,19 +9,30 @@ Nikon Z8 第三方固件整合项目：把多个已公开的 Z8 固件修改整�
 
 ## 项目简介
 
-本项目以 Nikon Z8 官方固件 C 3.11 为基准，整合以下功能层：
+Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目，以官方固件 C 3.11 为基础，汇集多个公开的 Z8 功能扩展和优化补丁，将分散于不同社区项目中的功能整合到同一份固件中。
 
-| 功能 | 来源 | 说明 |
-|---|---|---|
-| FENESTRA 扩展 | [fenestra-z8](https://github.com/YCX81/fenestra-z8) v71.7-r17 | 胶片模拟等扩展拍摄功能，从存储卡 `FENESTRA/` 文件夹加载六个组件文件 |
-| 单点被摄体侦测 | [z8-single-point-subject-detection](https://github.com/South-Bridge/z8-single-point-subject-detection) v36-lite | 单点被摄体侦测相关选项 |
-| 存储卡自定义快门音 | [z8-card-wav](https://github.com/PIPA12344/z8-card-wav) v0.1.1 | 从存储卡加载自定义 WAV 快门音，保留原厂 A–E 音 |
-| N-RAW 画质行为修复 | 本项目 | 恢复被上游层覆盖的 N-RAW 画质快照值 |
-| Live 录音保护 | 本项目 | Live 视频录制期间的录音保护 |
-| 主体识别模型优化 | [expeed7-models](https://github.com/YCX81/expeed7-models)（YCX81；两个 CAL 文件为贡献者 RdWing 所作；钉提交 a42d184） | 人、动物、鸟、车辆、飞机五个 IPU 主体检测器优化权重等长覆盖；权重派生自厂方固件数据，检测效果未上机验证 |
+本项目目前整合的功能主要包括：
 
-整合方式是把各层编译结果按对账规则写入同一份 MAIN 镜像，重封为 Z8 升级
-包。所有层、子模块与输入都按哈希钉版，整合结果冻结。构成与复现细节见
+- **FENESTRA 扩展**：胶片颗粒模拟、高光柔焦 HDF、实况照片（Live Photo）、实时 3D LUT 调色、C64 Picture Control 滤镜槽、竖屏录像等。
+- **视频录制扩展**：N-RAW 3:2 / Open Gate、ProRes 画质选项、H.265 码率控制、变形宽银幕反挤压显示等。
+- **Log 色彩扩展**：N-Log、S-Log3、Log3G10 等 Log 曲线及色域选择。
+- **静态照片扩展**：SDR HEIF、4:3 / 2.39:1 / 65:24 照片画幅、机内 Pixel Shift 像素位移合成。
+- **RAW 预拍**：C15 / C30 RAW 预拍。
+- **对焦与主体识别扩展**：单点 AF 主体侦测，以及人物、动物、鸟类、车辆、飞机五类 EXPEED 7 主体检测器的优化权重。
+- **自定义快门音**：从存储卡加载用户自己的 WAV 文件作为快门声音。
+
+除上述上游功能外，ModFusion 还针对不同功能的整合与共存实现了必要的行为适配，并提供配套的 GUI 固件生成与验证工具。
+
+完整功能清单、具体功能说明及项目来源请参阅：
+
+**[Z8 ModFusion 功能清单](docs/feature-catalog.md)**
+
+本项目将持续关注各上游项目的更新，评估后续公开补丁的适配可能性，并在条件允许时将新的功能扩展整合到 ModFusion 中。
+
+## 整合方式
+
+把各层编译结果按对账规则写入同一份 MAIN 镜像，重封为 Z8 升级包。
+所有层、子模块与输入都按哈希钉版，整合结果冻结。构成与复现细节见
 [BASELINE.md](BASELINE.md) 与 [docs/analysis/freeze-r17.md](docs/analysis/freeze-r17.md)。
 
 发布时的固件内容以「预编译补丁」形式分发：补丁只包含修改指令（新字节，
