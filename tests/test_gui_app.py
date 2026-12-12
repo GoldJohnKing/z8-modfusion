@@ -162,9 +162,11 @@ def test_help_theme_tokens_and_selectors(qapp):
     assert theme.DARK.warn_border == "#6b582a"
     assert theme.LIGHT.code_bg == "#f6f6f6"
     assert theme.DARK.code_bg == "#232323"
+    sheets = {}
     for mode in ("light", "dark"):
         pal = theme.palette_for(mode)
         css = theme.stylesheet(pal)
+        sheets[mode] = css
         for token in (pal.rail, pal.accent_soft, pal.warn_bg, pal.warn_border, pal.code_bg):
             assert token in css
         for selector in (
@@ -178,6 +180,8 @@ def test_help_theme_tokens_and_selectors(qapp):
             "QPlainTextEdit#licenseText",
         ):
             assert selector in css
+        assert "QFrame#helpCodeBox" not in css
+        assert "QTextBrowser" not in css
     # 帮助页与许可弹窗新增的 QLabel 字号角色，Task 3/4 的真实 QLabel 会逐一用上
     assert theme.LABEL_FONT_PT["page_title"] == (16, "bold")
     assert theme.LABEL_FONT_PT["group_title"] == (13, "bold")
@@ -186,19 +190,19 @@ def test_help_theme_tokens_and_selectors(qapp):
     assert theme.LABEL_FONT_PT["help_note"] == (11.5, "normal")
     # 许可正文和目录示意用与 mono 角色一致的等宽字体栈与字号
     mono_pt = f'{theme.LABEL_FONT_PT["mono"][0]:g}'
-    css = theme.stylesheet(theme.LIGHT)
+    light_css = sheets["light"]
     for selector in ("QPlainTextEdit#licenseText", "QLabel#helpCode"):
-        rule = css.split(selector)[1].split("}")[0]
+        rule = light_css.split(selector)[1].split("}")[0]
         assert "monospace" in rule
         assert f"font-size: {mono_pt}pt" in rule
     # badgeNone 是「上游无 LICENSE」一类的虚线文字标签，不能钳死尺寸
-    badge_none_rule = css.split("QLabel#badgeNone")[1].split("}")[0]
+    badge_none_rule = light_css.split("QLabel#badgeNone")[1].split("}")[0]
     assert "dashed" in badge_none_rule
     assert "max-width" not in badge_none_rule
     assert "max-height" not in badge_none_rule
     previous_sheet = qapp.styleSheet()
     try:
-        qapp.setStyleSheet(theme.stylesheet(theme.LIGHT))
+        qapp.setStyleSheet(light_css)
         tag = QLabel("上游无 LICENSE")
         tag.setObjectName("badgeNone")
         tag.ensurePolished()
@@ -2516,3 +2520,17 @@ def test_license_dialog_follows_palette_changes(tmp_path, qapp):
     assert dialog.palette is theme.LIGHT
     assert theme.LIGHT.window in dialog.styleSheet()
     dialog.close()
+
+
+def test_help_window_open_license_rejects_unknown_component(tmp_path, qapp):
+    data, _stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    hw = window.show_help()
+
+    with pytest.raises(ValueError, match="未知组件"):
+        hw.open_license("does-not-exist")
+    assert hw.license_dialog() is None
+
+    models_group = next(g for g in gui_help.FEATURE_GROUPS if g.key == "models")
+    assert models_group.source_label == "expeed7-models，YCX81 / RdWing"
+    window.close()

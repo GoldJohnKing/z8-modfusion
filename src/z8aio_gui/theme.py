@@ -269,7 +269,7 @@ QFrame#helpWarn {{
     border: 1px solid {p.warn_border};
     border-radius: 8px;
 }}
-QFrame#helpCodeBox, QLabel#helpCode {{
+QLabel#helpCode {{
     background: {p.code_bg};
     border: 1px solid {p.border};
     border-radius: 6px;
@@ -371,7 +371,7 @@ QProgressBar {{
     max-height: 6px;
 }}
 QProgressBar::chunk {{ background: {p.accent}; border-radius: 3px; }}
-QTextBrowser, QDialog {{ background: {p.window}; }}
+QDialog {{ background: {p.window}; }}
 QScrollBar:vertical {{ background: transparent; width: 10px; margin: 0; }}
 QScrollBar::handle:vertical {{ background: {p.border}; border-radius: 5px; min-height: 32px; }}
 QScrollBar::handle:vertical:hover {{ background: {p.hint}; }}

@@ -301,7 +301,7 @@ FEATURE_GROUPS: tuple[FeatureGroup, ...] = (
         key="models",
         filter_label="主体识别模型",
         title="主体识别模型优化",
-        source_label="expeed7-models · YCX81 / RdWing",
+        source_label="expeed7-models，YCX81 / RdWing",
         url="https://github.com/YCX81/expeed7-models",
         items=(
             FeatureItem(
@@ -1339,12 +1339,12 @@ class HelpWindow(QDialog):
         return len(visible)
 
     def open_license(self, component_key: str, doc_index: int = 0) -> LicenseDialog:
-        """打开（或复用）单一许可弹窗并定位到指定组件与文档。"""
+        """打开（或复用）单一许可弹窗并定位到指定组件与文档；未知组件键抛出 ValueError。"""
         component = next(
             (comp for comp in COMPONENTS if comp.key == component_key), None
         )
         if component is None:
-            raise KeyError(f"未知组件：{component_key}")
+            raise ValueError(f"未知组件：{component_key}")
         dialog = self._license_dialog
         if dialog is None:
             dialog = LicenseDialog(
