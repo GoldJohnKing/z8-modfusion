@@ -80,6 +80,8 @@ def _verify_bundle(report_path: Path, stock: Path | None = None) -> int:
     else:
         window = None
         try:
+            # 字体文件完整性已在 build_gui_data.py 按 SHA-256 校验，
+            # 且 Windows offscreen 平台无字体数据库，此处只通过 App 初始化验证界面装配。
             window = app.App(resources, exe_dir() / "out")
             if window.github_button_icon().isNull():
                 raise RuntimeError("GitHub 图标没有加载")

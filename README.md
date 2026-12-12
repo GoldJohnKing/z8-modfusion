@@ -29,7 +29,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 1. 打开本仓库的 GitHub Releases 页面，下载 `z8-modfusion-gui-v1.0.0-win64.exe` 和 `SHA256SUMS.txt`，并核对下载文件的 SHA-256。
 2. 自行取得官方 `Z_8_0311.bin`。文件必须恰好是 C 3.11，其他版本会被程序拒绝。
 3. 双击运行图形界面程序，选择官方 `Z_8_0311.bin`，然后点击“生成并校验”。
-4. 校验通过后，把 `out` 文件夹中的全部内容复制到存储卡根目录。卡上只保留一个用于升级的 `.bin` 文件。
+4. 校验通过后，把 `out` 文件夹里的 `.bin` 升级包和 `FENESTRA` 文件夹复制到存储卡根目录。卡上只保留一个用于升级的 `.bin` 文件。
 5. 在相机中进入“设定菜单 → 固件版本 → 升级”，按屏幕提示完成升级，然后确认版本显示为 05.00.p1。
 
 固件版本号仅作为版本标识，无实际意义，不影响功能和刷机流程。Nikon Z8 允许任意升级和回退，不受版本号影响。
@@ -64,7 +64,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 图形界面程序内嵌预编译补丁和 FENESTRA 存储卡文件。用户提供官方 C 3.11 固件后，程序在本地应用补丁、生成升级包并校验结果。本项目不直接分发完整的升级包，也不分发 Nikon 原厂固件。当前升级包的 SHA-256 前缀为 `12290f9f…`，补丁格式和完整冻结哈希见 [release-manifest.json](release-manifest.json) 与 [Release 资产清单](docs/release-assets.md)。
 
-本项目自有代码采用 AGPL-3.0 许可证，见 [LICENSE](LICENSE)。各子模块保留原许可证，包括 fenestra-z8 的 CC BY-NC-SA 4.0、z8-card-wav 的 GPL-3.0-only、spaf 的 GPL-3.0、NikonFirmwarePatch 的 GPL-3.0-only 和 z8-qemu 的 GPL-2.0-or-later。expeed7-models 的权重没有许可授予，并且派生自厂方固件数据，分发约束见 [Release 资产清单](docs/release-assets.md)。图形界面程序使用的 Qt 和 PySide6 采用 LGPLv3，界面图标使用的 Primer Octicons 采用 MIT 许可证。
+本项目自有代码采用 AGPL-3.0 许可证，见 [LICENSE](LICENSE)。各子模块保留原许可证，包括 fenestra-z8 的 CC BY-NC-SA 4.0、z8-card-wav 的 GPL-3.0-only、spaf 的 GPL-3.0、NikonFirmwarePatch 的 GPL-3.0-only 和 z8-qemu 的 GPL-2.0-or-later。expeed7-models 的权重没有许可授予，并且派生自厂方固件数据，分发约束见 [Release 资产清单](docs/release-assets.md)。图形界面程序使用的 Qt 和 PySide6 采用 LGPLv3，界面图标使用的 Primer Octicons 采用 MIT 许可证，内嵌界面字体 Sarasa UI SC（Sarasa Gothic）采用 SIL OFL 1.1 许可证。
 
 ## 文档导航
 

@@ -43,7 +43,7 @@
 | 功能 | 截图 | 项目来源 |
 |---|---|---|
 | **单点 AF 主体侦测**：使 Nikon Z8 在照片拍摄单点 AF 模式下也能使用现有的拍摄对象侦测引擎，在单点 AF 区域内识别拍摄对象。 | — | [z8-single-point-subject-detection](https://github.com/South-Bridge/z8-single-point-subject-detection/tree/f1f6ac97fc7eff3b04bfbce72c23597a351f88f0) |
-| **单点 AF 双框显示**：同时显示单点 AF 对焦框和主体识别框，两个框可以共存。 | — | [z8-single-point-subject-detection](https://github.com/South-Bridge/z8-single-point-subject-detection/tree/f1f6ac97fc7eff3b04b04f1b6c1f5f6) |
+| **单点 AF 双框显示**：同时显示单点 AF 对焦框和主体识别框，两个框可以共存。 | — | [z8-single-point-subject-detection](https://github.com/South-Bridge/z8-single-point-subject-detection/tree/f1f6ac97fc7eff3b04bfbce72c23597a351f88f0) |
 | **主体侦测选项与状态持久化**：增加活动拍摄对象侦测选项菜单，切换选项后立即刷新显示，并在关机、重新开机及待机恢复后保留设置。 | — | [z8-single-point-subject-detection](https://github.com/South-Bridge/z8-single-point-subject-detection/tree/f1f6ac97fc7eff3b04bfbce72c23597a351f88f0) |
 
 #### 3.2 存储卡自定义 WAV 快门音
