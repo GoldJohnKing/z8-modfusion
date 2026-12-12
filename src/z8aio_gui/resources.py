@@ -9,7 +9,7 @@ from pathlib import Path
 
 from z8aio.release import Manifest, load_manifest
 
-from . import FENESTRA_FILES, FONT_FILES, LICENSE_NAMES
+from . import FENESTRA_FILES, FONT_FILES, ICON_FILES, LICENSE_NAMES
 
 DATA_ENV = "Z8AIO_GUI_DATA"
 DATA_DIR_NAME = "z8aio_gui_data"
@@ -48,9 +48,18 @@ def data_root() -> Path:
 
 
 def exe_dir(argv0: str | None = None) -> Path:
-    """原始程序所在目录。冻结程序里 sys.argv[0] 是原始 exe，__file__ 不是。"""
+    """原始程序所在目录。冻结程序里 sys.argv[0] 是原始 exe，__file__ 不是。
+
+    源码模式下通过 python -m z8aio_gui 运行时，sys.argv[0] 指向 src/z8aio_gui/__main__.py，
+    此时回落到仓库根目录，避免在源码包目录里写出 out/。
+    """
     raw = argv0 if argv0 is not None else sys.argv[0]
-    return Path(raw).resolve().parent
+    resolved = Path(raw).resolve()
+    if argv0 is None and "__compiled__" not in globals():
+        here = Path(__file__).resolve()
+        if resolved.is_relative_to(here.parent):
+            return here.parents[2]
+    return resolved.parent
 
 
 def load_resources(root: Path | None = None) -> Resources:
@@ -68,7 +77,11 @@ def load_resources(root: Path | None = None) -> Resources:
     fenestra_dir = root / "FENESTRA"
     licenses = {name: root / "licenses" / name for name in LICENSE_NAMES}
     fonts = tuple(root / "fonts" / name for name in FONT_FILES)
-    required = [patch, *(fenestra_dir / name for name in FENESTRA_FILES)]
+    required = [
+        patch,
+        *(fenestra_dir / name for name in FENESTRA_FILES),
+        *(root / name for name in ICON_FILES),
+    ]
     required.extend(licenses.values())
     required.extend(fonts)
     missing = [path for path in required if not path.is_file()]

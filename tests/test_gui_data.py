@@ -9,7 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from z8aio_gui import EXE_NAME
+import z8aio_gui
+from z8aio.release import KIT_CARDWAV_FILES, KIT_SRC_MODULES, ReleaseError
+from z8aio_gui import APP_AUTHOR, APP_NAME, APP_VERSION, EXE_NAME
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_PATH = REPO_ROOT / "scripts" / "build_gui_data.py"
@@ -152,6 +154,61 @@ def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
     return repo, patch, card_bytes
 
 
+def _fake_stage_repo(tmp_path: Path):
+    """带源码、z8-card-wav vendor、app.ico 与开发期额外模块的假仓库。"""
+    repo, patch, card_bytes = _fake_repo(tmp_path)
+    (repo / "assets" / "app.ico").write_bytes(b"fake ico bytes")
+
+    aio_dir = repo / "src" / "z8aio"
+    aio_dir.mkdir(parents=True)
+    for name in KIT_SRC_MODULES:
+        (aio_dir / name).write_text(f"# {name}\n", encoding="utf-8")
+    # 故意放入开发侧模块与缓存，验证白名单暂存不会带进去
+    (aio_dir / "compose.py").write_text("# dev only\n", encoding="utf-8")
+    (aio_dir / "pcnnp.py").write_text("# dev only\n", encoding="utf-8")
+    (aio_dir / "audit").mkdir()
+    (aio_dir / "audit" / "report.py").write_text("# dev only\n", encoding="utf-8")
+    (aio_dir / "__pycache__").mkdir()
+    (aio_dir / "__pycache__" / "release.cpython-312.pyc").write_bytes(b"pyc")
+
+    gui_dir = repo / "src" / "z8aio_gui"
+    gui_dir.mkdir(parents=True)
+    for name in (
+        "__init__.py",
+        "__main__.py",
+        "app.py",
+        "controller.py",
+        "help_window.py",
+        "resources.py",
+        "theme.py",
+        "widgets.py",
+    ):
+        (gui_dir / name).write_text(f"# {name}\n", encoding="utf-8")
+    (gui_dir / "__pycache__").mkdir()
+    (gui_dir / "__pycache__" / "app.cpython-312.pyc").write_bytes(b"pyc")
+
+    cw_dir = repo / "refs" / "z8-card-wav"
+    upstream_files: dict[str, str] = {}
+    for rel in KIT_CARDWAV_FILES:
+        if rel == "source-manifest.json":
+            continue
+        target = cw_dir / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if not target.exists():
+            target.write_text(f"# {rel}\n", encoding="utf-8")
+        upstream_files[rel] = _sha(target.read_bytes())
+    (cw_dir / "source-manifest.json").write_text(
+        json.dumps({"files": upstream_files}), encoding="utf-8"
+    )
+    # 故意放入不在 KIT_CARDWAV_FILES 中的文件与缓存
+    (cw_dir / "tools").mkdir()
+    (cw_dir / "tools" / "extra.py").write_text("# extra\n", encoding="utf-8")
+    (cw_dir / "z8cardwav" / "__pycache__").mkdir(parents=True, exist_ok=True)
+    (cw_dir / "z8cardwav" / "__pycache__" / "stack.cpython-312.pyc").write_bytes(b"pyc")
+
+    return repo, patch, card_bytes
+
+
 def _expected_for(script, card_bytes, monkeypatch):
     monkeypatch.setattr(
         script, "FENESTRA_EXPECTED", {n: _sha(b) for n, b in card_bytes.items()}
@@ -175,7 +232,13 @@ def test_docs_describe_the_gui_exe():
     )
 
     assert EXE_NAME in guide and EXE_NAME in assets
-    assert f'$ExeName = "{EXE_NAME}"' in script_ps1
+    assert "--prepare-stage" in script_ps1
+    assert "[switch]$KeepStage" in script_ps1
+    assert EXE_NAME not in script_ps1
+    assert "--company-name=GoldJohnKing" not in script_ps1
+    assert "--product-name=Z8 ModFusion" not in script_ps1
+    assert "--file-version=0.0.1.0" not in script_ps1
+    assert "--product-version=0.0.1.0" not in script_ps1
     assert "必须改名" not in guide
     assert "只保留这一个" in guide
     assert "LGPL" in assets and "PySide6" in assets
@@ -210,8 +273,6 @@ def test_bundled_license_texts_are_the_real_ones():
 
 
 def test_license_manifest_is_single_sourced(script, resources_mod):
-    import z8aio_gui
-
     assert len(z8aio_gui.LICENSE_SOURCES) == 12
     assert z8aio_gui.LICENSE_NAMES == tuple(
         staged for _rel, staged in z8aio_gui.LICENSE_SOURCES
@@ -219,6 +280,11 @@ def test_license_manifest_is_single_sourced(script, resources_mod):
     assert resources_mod.LICENSE_NAMES == z8aio_gui.LICENSE_NAMES
     assert dict(z8aio_gui.LICENSE_SOURCES) == script.LICENSE_SOURCES
     assert z8aio_gui.FONT_FILES == FONT_NAMES
+    assert z8aio_gui.APP_FILE_VERSION == "0.0.1.0"
+    assert z8aio_gui.EXE_NAME == f"z8-modfusion-gui-{z8aio_gui.APP_VERSION}-win64.exe"
+    assert z8aio_gui.ICON_FILES == ("github.svg", "help.svg")
+    assert resources_mod.ICON_FILES == z8aio_gui.ICON_FILES
+    assert script.ICON_FILES == z8aio_gui.ICON_FILES
     for name in (
         "fenestra-EXCEPTIONS.md",
         "nfp-NOTICE.md",
@@ -264,14 +330,21 @@ def test_build_data_rejects_missing_icon(tmp_path, script, monkeypatch):
 
 
 def test_build_script_uses_qt_not_tk():
-    """构建脚本的 Nuitka 参数跟着界面技术走：带 Qt 的，去掉 Tcl/Tk 的。"""
-    script = (REPO_ROOT / "scripts" / "build_gui_exe.ps1").read_text(encoding="utf-8-sig")
+    """构建脚本的 Nuitka 参数跟着界面技术走：带 Qt 的，去掉 Tcl/Tk 的，且只走白名单暂存。"""
+    ps1_path = REPO_ROOT / "scripts" / "build_gui_exe.ps1"
+    assert ps1_path.read_bytes().startswith(b"\xef\xbb\xbf")
+    script = ps1_path.read_text(encoding="utf-8-sig")
 
     assert "--enable-plugin=pyside6" in script
     assert "--noinclude-dlls=PySide6/opengl32sw" in script
     assert "--include-qt-plugins=" in script
     # Nuitka 的 include-qt-plugins 只会在默认集合上往上加，往下减要靠下面两个参数
     assert "--noinclude-qt-plugins=tls" in script
+    assert "--prepare-stage" in script
+    assert "[switch]$KeepStage" in script
+    assert 'Copy-Item (Join-Path $RepoRoot "src")' not in script
+    assert 'Copy-Item (Join-Path $RepoRoot "refs\\z8-card-wav")' not in script
+    assert 'Copy-Item (Join-Path $RepoRoot "assets")' not in script
     for plugin in ("qpdf.dll", "qjpeg.dll", "qdirect2d.dll", "qminimal.dll", "qoffscreen.dll"):
         assert plugin in script, plugin
     for leftover in ("tk-inter", "sv_ttk", "sv-ttk", "tkdnd", "tkinterdnd2"):
@@ -406,8 +479,9 @@ def test_help_icon_is_staged_with_the_data():
     svg = (REPO_ROOT / "assets" / "help.svg").read_text(encoding="utf-8")
 
     assert "<svg" in svg
+    assert "help.svg" in z8aio_gui.ICON_FILES
     script = (REPO_ROOT / "scripts" / "build_gui_exe.ps1").read_text(encoding="utf-8-sig")
-    assert "help.svg" in script, "构建脚本要确认数据目录里有帮助图标"
+    assert "--prepare-stage" in script, "构建脚本通过 --prepare-stage 校验数据目录图标"
 
 
 def test_build_data_stages_svg_icons(tmp_path, script, monkeypatch):
@@ -419,6 +493,35 @@ def test_build_data_stages_svg_icons(tmp_path, script, monkeypatch):
 
     assert (out / "github.svg").read_text(encoding="utf-8") == "<svg/>"
     assert (out / "help.svg").read_text(encoding="utf-8") == "<svg/>"
+
+
+def test_load_resources_rejects_missing_svg_icon(
+    tmp_path, script, resources_mod, monkeypatch
+):
+    repo, patch, card_bytes = _fake_repo(tmp_path)
+    _expected_for(script, card_bytes, monkeypatch)
+    out = tmp_path / "data"
+    script.build_data(repo, out, patch)
+
+    (out / "help.svg").unlink()
+    with pytest.raises(resources_mod.ResourceError, match="help.svg"):
+        resources_mod.load_resources(out)
+
+    (out / "help.svg").write_text("<svg/>", encoding="utf-8")
+    (out / "github.svg").unlink()
+    with pytest.raises(resources_mod.ResourceError, match="github.svg"):
+        resources_mod.load_resources(out)
+
+
+def test_exe_dir_in_source_mode_avoids_src_package_dir(monkeypatch, resources_mod):
+    pkg_main = REPO_ROOT / "src" / "z8aio_gui" / "__main__.py"
+    monkeypatch.setattr(sys, "argv", [str(pkg_main)])
+
+    assert resources_mod.exe_dir() == REPO_ROOT
+    assert resources_mod.exe_dir(str(pkg_main)) == pkg_main.resolve().parent
+
+    monkeypatch.setitem(resources_mod.__dict__, "__compiled__", object())
+    assert resources_mod.exe_dir() == pkg_main.resolve().parent
 
 
 def test_load_resources_wraps_manifest_oserror_as_resource_error(
@@ -436,3 +539,175 @@ def test_load_resources_wraps_manifest_oserror_as_resource_error(
 
     with pytest.raises(resources_mod.ResourceError, match="无法读取"):
         resources_mod.load_resources(out)
+
+
+# ---------- Nuitka 白名单暂存与一致性校验 ----------
+
+
+def test_prepare_nuitka_stage_copies_only_whitelist_and_returns_metadata(
+    tmp_path, script, monkeypatch
+):
+    repo, patch, card_bytes = _fake_stage_repo(tmp_path)
+    _expected_for(script, card_bytes, monkeypatch)
+    data_dir = tmp_path / "data"
+    script.build_data(repo, data_dir, patch)
+
+    stage_dir = tmp_path / "stage"
+    # 模拟 build_gui_exe.ps1 预先放好的 tools-src/gui-build，暂存不得清空它
+    preset_lock = stage_dir / "tools-src" / "gui-build" / "uv.lock"
+    preset_lock.parent.mkdir(parents=True)
+    preset_lock.write_text("keep-me", encoding="utf-8")
+    # 模拟遗留的旧模块，暂存时应清理掉
+    stale = stage_dir / "src" / "z8aio" / "stale.py"
+    stale.parent.mkdir(parents=True)
+    stale.write_text("# stale", encoding="utf-8")
+
+    meta = script.prepare_nuitka_stage(repo, data_dir, stage_dir)
+
+    assert meta == {
+        "app_name": APP_NAME,
+        "app_author": APP_AUTHOR,
+        "app_version": APP_VERSION,
+        "file_version": z8aio_gui.APP_FILE_VERSION,
+        "exe_name": EXE_NAME,
+    }
+    assert preset_lock.read_text(encoding="utf-8") == "keep-me"
+
+    staged_aio = sorted(
+        p.relative_to(stage_dir / "src" / "z8aio").as_posix()
+        for p in (stage_dir / "src" / "z8aio").rglob("*")
+        if p.is_file()
+    )
+    assert staged_aio == sorted(KIT_SRC_MODULES)
+    assert not (stage_dir / "src" / "z8aio" / "compose.py").exists()
+    assert not (stage_dir / "src" / "z8aio" / "pcnnp.py").exists()
+    assert not (stage_dir / "src" / "z8aio" / "audit").exists()
+    assert not stale.exists()
+
+    staged_gui = sorted(
+        p.relative_to(stage_dir / "src" / "z8aio_gui").as_posix()
+        for p in (stage_dir / "src" / "z8aio_gui").rglob("*")
+        if p.is_file()
+    )
+    assert "help_window.py" in staged_gui
+    assert all(name.endswith(".py") for name in staged_gui)
+    assert not (stage_dir / "src" / "z8aio_gui" / "__pycache__").exists()
+
+    staged_cw = sorted(
+        p.relative_to(stage_dir / "refs" / "z8-card-wav").as_posix()
+        for p in (stage_dir / "refs" / "z8-card-wav").rglob("*")
+        if p.is_file()
+    )
+    assert staged_cw == sorted(KIT_CARDWAV_FILES)
+    assert not (stage_dir / "refs" / "z8-card-wav" / "tools").exists()
+
+    staged_assets = sorted(p.name for p in (stage_dir / "assets").rglob("*") if p.is_file())
+    assert staged_assets == ["app.ico"]
+    assert (stage_dir / "z8aio_gui_data" / "release-manifest.json").is_file()
+    assert sorted(p.name for p in (stage_dir / "z8aio_gui_data" / "licenses").iterdir()) == (
+        STAGED_LICENSES
+    )
+    assert sorted(p.name for p in (stage_dir / "z8aio_gui_data" / "fonts").iterdir()) == sorted(
+        FONT_NAMES
+    )
+
+
+def test_prepare_nuitka_stage_cli_prints_single_line_json(
+    tmp_path, script, monkeypatch, capsys
+):
+    repo, patch, card_bytes = _fake_stage_repo(tmp_path)
+    _expected_for(script, card_bytes, monkeypatch)
+    data_dir = tmp_path / "data"
+    script.build_data(repo, data_dir, patch)
+    stage_dir = tmp_path / "stage"
+
+    rc = script.main(
+        [
+            "--repo-root",
+            str(repo),
+            "--data-dir",
+            str(data_dir),
+            "--prepare-stage",
+            str(stage_dir),
+        ]
+    )
+
+    assert rc == 0
+    captured = capsys.readouterr()
+    lines = captured.out.splitlines()
+    assert len(lines) == 1
+    meta = json.loads(lines[0])
+    assert meta["exe_name"] == EXE_NAME
+    assert meta["app_name"] == APP_NAME
+    assert meta["app_author"] == APP_AUTHOR
+    assert meta["app_version"] == APP_VERSION
+    assert meta["file_version"] == z8aio_gui.APP_FILE_VERSION
+
+
+def test_prepare_nuitka_stage_rejects_stale_manifest_or_tampered_cardwav(
+    tmp_path, script, monkeypatch
+):
+    # 1. data_dir/release-manifest.json 与仓库根目录不一致（过期）
+    repo, patch, card_bytes = _fake_stage_repo(tmp_path / "case1")
+    _expected_for(script, card_bytes, monkeypatch)
+    data_dir = tmp_path / "case1" / "data"
+    script.build_data(repo, data_dir, patch)
+    (data_dir / "release-manifest.json").write_text(
+        (data_dir / "release-manifest.json").read_text(encoding="utf-8") + "\n",
+        encoding="utf-8",
+    )
+    stage_dir = tmp_path / "case1" / "stage"
+    with pytest.raises(RuntimeError, match="清单"):
+        script.prepare_nuitka_stage(repo, data_dir, stage_dir)
+    assert not stage_dir.exists()
+
+    # 2. refs/z8-card-wav/z8cardwav/stack.py 被篡改
+    repo2, patch2, card_bytes2 = _fake_stage_repo(tmp_path / "case2")
+    _expected_for(script, card_bytes2, monkeypatch)
+    data_dir2 = tmp_path / "case2" / "data"
+    script.build_data(repo2, data_dir2, patch2)
+    (repo2 / "refs" / "z8-card-wav" / "z8cardwav" / "stack.py").write_text(
+        "# tampered\n", encoding="utf-8"
+    )
+    stage_dir2 = tmp_path / "case2" / "stage"
+    with pytest.raises(ReleaseError, match="stack.py"):
+        script.prepare_nuitka_stage(repo2, data_dir2, stage_dir2)
+    assert not stage_dir2.exists()
+
+
+@pytest.mark.parametrize(
+    ("mutator", "match"),
+    [
+        ("patch", "补丁"),
+        ("fenestra", "lut.wlm"),
+        ("font", "SarasaUiSC-Bold.ttf"),
+        ("license", "LICENSE"),
+        ("icon", "help.svg"),
+        ("app_ico", "app.ico"),
+    ],
+)
+def test_prepare_nuitka_stage_rejects_stale_or_missing_assets(
+    tmp_path, script, monkeypatch, mutator, match
+):
+    repo, patch, card_bytes = _fake_stage_repo(tmp_path)
+    _expected_for(script, card_bytes, monkeypatch)
+    data_dir = tmp_path / "data"
+    script.build_data(repo, data_dir, patch)
+    stage_dir = tmp_path / "stage"
+
+    if mutator == "patch":
+        (data_dir / "fake.patch").write_bytes(b"corrupted patch")
+    elif mutator == "fenestra":
+        (data_dir / "FENESTRA" / "lut.wlm").write_bytes(b"tampered card")
+    elif mutator == "font":
+        (data_dir / "fonts" / "SarasaUiSC-Bold.ttf").write_bytes(b"tampered font")
+    elif mutator == "license":
+        (data_dir / "licenses" / "LICENSE").write_text("stale license", encoding="utf-8")
+    elif mutator == "icon":
+        (data_dir / "help.svg").write_text("<svg>stale</svg>", encoding="utf-8")
+    elif mutator == "app_ico":
+        (repo / "assets" / "app.ico").unlink()
+
+    with pytest.raises(RuntimeError, match=match):
+        script.prepare_nuitka_stage(repo, data_dir, stage_dir)
+    assert not stage_dir.exists()

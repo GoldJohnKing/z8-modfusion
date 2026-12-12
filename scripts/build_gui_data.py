@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-"""组装图形界面工具的内嵌数据目录（开发目录与冻结目录布局相同）。
+"""组装图形界面工具的内嵌数据目录，并为 Nuitka 构建准备最小白名单暂存目录。
 
     python scripts/build_gui_data.py [--repo-root .] [--out build/gui-data]
                                      [--patch build/aio/<清单里的补丁文件名>]
+    python scripts/build_gui_data.py --repo-root . --data-dir build/gui-data \
+                                     --prepare-stage <TEMP>/z8modfusion-gui-build
 
-逐项校验补丁和六个 FENESTRA 卡文件的 SHA-256，再复制清单、补丁、卡文件、
-许可文本和界面图标。任一项缺失或不符就报错，不留输出目录。
+逐项校验补丁、六个 FENESTRA 卡文件、两份内嵌字体、十二份许可文本和两个界面图标；
+使用 --prepare-stage 时额外核验数据目录与仓库根目录一致及 refs/z8-card-wav 上游哈希，
+按白名单复制到暂存目录并在标准输出打印单行 JSON 元数据。
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import shutil
 import sys
 from pathlib import Path
@@ -18,8 +22,23 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from z8aio.release import load_manifest, sha256_file
-from z8aio_gui import FENESTRA_FILES, FONT_FILES
+from z8aio.release import (
+    KIT_CARDWAV_FILES,
+    KIT_SRC_MODULES,
+    load_manifest,
+    sha256_file,
+    verify_cardwav_vendor,
+)
+from z8aio_gui import (
+    APP_AUTHOR,
+    APP_FILE_VERSION,
+    APP_NAME,
+    APP_VERSION,
+    EXE_NAME,
+    FENESTRA_FILES,
+    FONT_FILES,
+    ICON_FILES,
+)
 from z8aio_gui import LICENSE_SOURCES as _LICENSE_SOURCES
 
 FENESTRA_REL = Path(
@@ -35,13 +54,13 @@ FENESTRA_EXPECTED = {
     "portrait.wlm": "857a234dcafeec087bdcd01d6020f52e8638121e7513ee2b2cc6b78ec52d26b0",
     "slotcard.wlm": "299a90e8706495d2bb47ba2431de980e93cdc9fa84f7c51d992f3b9176bc5d9f",
 }
-# 十一份许可文本的来源与暂存名，与 resources.py 共用 z8aio_gui 里的同一份清单。
 FONT_REL = Path("build/inputs/fonts")
 # 上游 be5invis/Sarasa-Gothic v1.0.44（SarasaUiSC-TTF-1.0.44.7z）中的常规与粗体哈希。
 FONT_EXPECTED = {
     "SarasaUiSC-Regular.ttf": "d353d39e948f6f826a9db6cf86ee93a68c435fc7133c33fbf29ff9d0e2edd2c0",
     "SarasaUiSC-Bold.ttf": "c147f2e5b512ea864b3b011e2e97c35d38e084c5800a48428340327bbd7f55fc",
 }
+# 十二份许可文本的来源与暂存名，与 resources.py 共用 z8aio_gui 里的同一份清单。
 LICENSE_SOURCES = dict(_LICENSE_SOURCES)
 
 
@@ -91,8 +110,7 @@ def build_data(
         if not (repo_root / rel).is_file():
             raise RuntimeError(f"许可文本不存在：{rel}")
 
-    icons = ("github.svg", "help.svg")
-    for name in icons:
+    for name in ICON_FILES:
         if not (repo_root / "assets" / name).is_file():
             raise RuntimeError(f"界面图标不存在：assets/{name}")
 
@@ -113,9 +131,142 @@ def build_data(
     lic_dst.mkdir()
     for rel, staged in LICENSE_SOURCES.items():
         shutil.copy2(repo_root / rel, lic_dst / staged)
-    for name in icons:
+    for name in ICON_FILES:
         shutil.copy2(repo_root / "assets" / name, out_dir / name)
     return out_dir
+
+
+def _replace_dir(path: Path) -> None:
+    if path.exists():
+        shutil.rmtree(path)
+
+
+def prepare_nuitka_stage(
+    repo_root: Path, data_dir: Path, stage_dir: Path
+) -> dict[str, str]:
+    """校验数据目录与上游源码一致性，按白名单准备 Nuitka 暂存目录并返回元数据。
+
+    只清理并重建 stage_dir 内的 src、refs/z8-card-wav、assets、z8aio_gui_data，
+    保留构建脚本预先准备好的环境目录（如 tools-src/gui-build）。
+    """
+    repo_root = Path(repo_root)
+    data_dir = Path(data_dir)
+    stage_dir = Path(stage_dir)
+
+    repo_manifest_path = repo_root / "release-manifest.json"
+    manifest = load_manifest(repo_manifest_path)
+
+    data_manifest_path = data_dir / "release-manifest.json"
+    if not data_manifest_path.is_file():
+        raise RuntimeError(f"数据目录缺少清单：{data_manifest_path}")
+    if data_manifest_path.read_bytes() != repo_manifest_path.read_bytes():
+        raise RuntimeError(
+            "数据目录清单与仓库根目录不一致，请重新运行 build_gui_data.py："
+            f"{data_manifest_path}"
+        )
+
+    patch_path = data_dir / manifest.patch.filename
+    if not patch_path.is_file():
+        raise RuntimeError(f"数据目录缺少补丁：{patch_path}")
+    if (
+        patch_path.stat().st_size != manifest.patch.size
+        or sha256_file(patch_path) != manifest.patch.sha256
+    ):
+        raise RuntimeError(f"数据目录补丁与清单不符：{patch_path}")
+
+    for name in FENESTRA_FILES:
+        card_path = data_dir / "FENESTRA" / name
+        if not card_path.is_file():
+            raise RuntimeError(f"数据目录缺少卡文件：{card_path}")
+        if sha256_file(card_path) != FENESTRA_EXPECTED[name]:
+            raise RuntimeError(f"数据目录卡文件与期望哈希不符：{name}")
+
+    for name in FONT_FILES:
+        font_path = data_dir / "fonts" / name
+        if not font_path.is_file():
+            raise RuntimeError(f"数据目录缺少内嵌字体：{font_path}")
+        if sha256_file(font_path) != FONT_EXPECTED[name]:
+            raise RuntimeError(f"数据目录内嵌字体与期望哈希不符：{name}")
+
+    for rel, staged in LICENSE_SOURCES.items():
+        repo_lic = repo_root / rel
+        if not repo_lic.is_file():
+            raise RuntimeError(f"许可文本不存在：{rel}")
+        staged_lic = data_dir / "licenses" / staged
+        if not staged_lic.is_file():
+            raise RuntimeError(f"数据目录缺少许可文本：{staged_lic}")
+        if staged_lic.read_bytes() != repo_lic.read_bytes():
+            raise RuntimeError(f"数据目录许可文本与仓库源文件不一致：{staged}")
+
+    for name in ICON_FILES:
+        repo_icon = repo_root / "assets" / name
+        if not repo_icon.is_file():
+            raise RuntimeError(f"界面图标不存在：assets/{name}")
+        staged_icon = data_dir / name
+        if not staged_icon.is_file():
+            raise RuntimeError(f"数据目录缺少界面图标：{staged_icon}")
+        if staged_icon.read_bytes() != repo_icon.read_bytes():
+            raise RuntimeError(f"数据目录界面图标与仓库源文件不一致：{name}")
+
+    app_ico = repo_root / "assets" / "app.ico"
+    if not app_ico.is_file():
+        raise RuntimeError(f"缺少程序图标：{app_ico}")
+
+    cardwav_dir = repo_root / "refs" / "z8-card-wav"
+    verify_cardwav_vendor(cardwav_dir)
+
+    aio_src = repo_root / "src" / "z8aio"
+    for name in KIT_SRC_MODULES:
+        if not (aio_src / name).is_file():
+            raise RuntimeError(f"用户侧模块缺失：src/z8aio/{name}")
+
+    gui_src = repo_root / "src" / "z8aio_gui"
+    if not gui_src.is_dir():
+        raise RuntimeError(f"图形界面源码目录不存在：{gui_src}")
+    gui_py_files = sorted(
+        p for p in gui_src.iterdir() if p.is_file() and p.suffix == ".py"
+    )
+    if not gui_py_files:
+        raise RuntimeError(f"图形界面源码目录缺少 Python 文件：{gui_src}")
+
+    dst_src = stage_dir / "src"
+    dst_cardwav = stage_dir / "refs" / "z8-card-wav"
+    dst_assets = stage_dir / "assets"
+    dst_data = stage_dir / "z8aio_gui_data"
+    if data_dir.resolve() == dst_data.resolve():
+        raise RuntimeError(f"数据目录不能与暂存目标重合：{data_dir}")
+
+    stage_dir.mkdir(parents=True, exist_ok=True)
+    for target in (dst_src, dst_cardwav, dst_assets, dst_data):
+        _replace_dir(target)
+
+    dst_aio = dst_src / "z8aio"
+    dst_aio.mkdir(parents=True)
+    for name in KIT_SRC_MODULES:
+        shutil.copy2(aio_src / name, dst_aio / name)
+
+    dst_gui = dst_src / "z8aio_gui"
+    dst_gui.mkdir(parents=True)
+    for py_file in gui_py_files:
+        shutil.copy2(py_file, dst_gui / py_file.name)
+
+    for rel in KIT_CARDWAV_FILES:
+        dst_file = dst_cardwav / rel
+        dst_file.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(cardwav_dir / rel, dst_file)
+
+    dst_assets.mkdir(parents=True)
+    shutil.copy2(app_ico, dst_assets / "app.ico")
+
+    shutil.copytree(data_dir, dst_data)
+
+    return {
+        "app_name": APP_NAME,
+        "app_author": APP_AUTHOR,
+        "app_version": APP_VERSION,
+        "file_version": APP_FILE_VERSION,
+        "exe_name": EXE_NAME,
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -134,8 +285,29 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="内嵌字体目录（默认 build/inputs/fonts）",
     )
+    parser.add_argument(
+        "--prepare-stage",
+        type=Path,
+        default=None,
+        help="校验数据目录并按白名单准备 Nuitka 暂存目录，成功时输出单行 JSON 元数据",
+    )
+    parser.add_argument(
+        "--data-dir",
+        type=Path,
+        default=None,
+        help="与 --prepare-stage 配合使用的数据目录（默认 <repo-root>/build/gui-data）",
+    )
     args = parser.parse_args(argv)
     try:
+        if args.prepare_stage is not None:
+            data_dir = (
+                args.data_dir
+                if args.data_dir is not None
+                else args.repo_root / "build" / "gui-data"
+            )
+            meta = prepare_nuitka_stage(args.repo_root, data_dir, args.prepare_stage)
+            print(json.dumps(meta))
+            return 0
         patch = args.patch
         if patch is None:
             manifest = load_manifest(args.repo_root / "release-manifest.json")
