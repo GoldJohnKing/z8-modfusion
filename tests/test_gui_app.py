@@ -75,8 +75,12 @@ def qapp():
     yield app
 
 
-def _fake_data(tmp_path):
-    """最小数据目录：清单、补丁、六个卡文件、两份字体、十二份许可文本，外加一个匹配的原厂包。"""
+def _fake_data(tmp_path, version="05.00.p1"):
+    """最小数据目录：清单、补丁、六个卡文件、两份字体、十二份许可文本，外加一个匹配的原厂包。
+
+    version 用于构造假清单的固件身份串，供「界面版本行随清单动态派生」的用例
+    传入非默认版本，防止界面把短版本硬编码。
+    """
     data = tmp_path / "data"
     (data / "FENESTRA").mkdir(parents=True)
     (data / "fonts").mkdir()
@@ -84,7 +88,7 @@ def _fake_data(tmp_path):
     stock_bytes = b"stock bytes"
     manifest = {
         "schema": "z8-modfusion-release/v2",
-        "firmware_version": "05.00.p1",
+        "firmware_version": version,
         "build_id": "0xD5E590E5",
         "patch": {
             "filename": "fake.patch",
@@ -501,6 +505,24 @@ def test_window_builds_without_being_shown(tmp_path, qapp):
     assert "内嵌 5.00 版本固件补丁" in " ".join(texts)
     assert window.current_step == 1
     assert window.status_text() == ""
+
+
+def test_embedded_firmware_line_follows_manifest_version(tmp_path, qapp):
+    """内嵌固件补丁版本行随清单版本动态派生，不硬编码任何版本号。"""
+    data, _stock = _fake_data(tmp_path, version="06.12.p9")
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+
+    texts = " ".join(_labels(window))
+    assert "内嵌 6.12 版本固件补丁" in texts
+    assert "内嵌 5.00 版本固件补丁" not in texts
+    assert "06.12.p9" not in texts
+
+    help_window = window.show_help()
+    help_texts = " ".join(_labels(help_window))
+    assert "内嵌 6.12 版本固件补丁" in help_texts
+    assert "内嵌 5.00 版本固件补丁" not in help_texts
+    help_window.close()
+    window.close()
 
 
 def test_select_firmware_accepts_the_stock_package(tmp_path, qapp, monkeypatch):

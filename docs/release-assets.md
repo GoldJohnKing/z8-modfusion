@@ -154,8 +154,9 @@ v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
    expeed7-models 权重字节（700、740、754 由 YCX81 提供，两个 CAL
    文件由贡献者 RdWing 提供）：发布前须获得来源仓库权利人明确许可，
    或由维护者显式接受再分发风险（见第三节维护者决策记录）。
-7. **真机验证声明（已完成）**。05.00.p1（内容与 04.06.p1 相同）和五类主体识别模型
-   均已通过真机验证。发布说明与 README 须按这个最新结论表述，不再把真机验证列为待办。
+7. **真机验证声明（沿用 04.06.p1 结论）**。04.06.p1 和五类主体识别模型均已通过
+   真机验证；05.00.p1 内容与 04.06.p1 相同（仅版本标识不同），并已通过 z8-qemu 冒烟
+   （2026-12-12，208 项检查）。发布说明与 README 须按这个口径表述，不把真机验证列为待办。
 8. **12/8 字节级 gram 残留重测（已完成，2026-12-12）**。已按
    `stock_leak_stats` 相同的连续窗口合并规则，对 p1 补丁全部 data 记录
    （6,875,066 B）对照 C 3.11 stock MAIN 完成重测。16 字节重合为 0 段 / 0 B，
@@ -165,7 +166,7 @@ v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
    `_kit_readme` 仍保留旧的未验证结论。发布前须同步模板与
    `tests/test_release_tool.py::test_kit_readme_attributes_model_weights`，重新组装套件并检查，
    避免套件 README 与用户指南互相矛盾。
-10. **GUI 许可清单与构建记录同步**（代码重编与自检已完成，待桌面人工验收）。
+10. **GUI 许可清单与构建记录同步**（v1.0.0 待在 Windows 侧重编、自检与桌面人工验收）。
     版本号升为 v1.0.0 后，须在 Windows 侧重编 `z8-modfusion-gui-v1.0.0-win64.exe`
     （`scripts/build_gui_exe.ps1`），重跑隔离 `--verify-bundle --stock` 四项自检并更新
     `docs/analysis/gui-exe-build.md`（其中 v0.0.1 的历史构建记录保留原文）。

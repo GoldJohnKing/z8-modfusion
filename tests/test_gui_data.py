@@ -845,3 +845,11 @@ def test_prepare_stage_cli_returns_nonzero_and_prints_error_on_failure(
     assert rc == 1
     assert captured.out == ""
     assert captured.err.startswith("ERROR:")
+
+
+def test_firmware_short_version_derivation(resources_mod):
+    """固件身份串（NN.NN.xx）转对外短版本的派生规则（GUI 版本行的数据源）。"""
+    assert resources_mod.firmware_short_version("05.00.p1") == "5.00"
+    assert resources_mod.firmware_short_version("10.02.p1") == "10.02"
+    assert resources_mod.firmware_short_version("05.00.p0") == "5.00"
+    assert resources_mod.firmware_short_version("00.01.a0") == "0.01"
