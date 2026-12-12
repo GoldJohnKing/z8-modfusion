@@ -17,10 +17,10 @@ SHA-256 与分发许可状态。发布执行时按「组装步骤」操作，产
 
 | 资产名称 | 格式 | 大小 | SHA-256 | 用途 | 是否公开分发 |
 |---|---|---:|---|---|---|
-| `z8-modfusion-kit-v04.06.p1.zip` | zip | 组装时生成 | 组装时生成 | 固件生成套件：脚本 + 预编译补丁 + vendor 封包代码 + manifest | 是（补丁不含原厂内容） |
+| `z8-modfusion-gui-v0.0.1-win64.exe` | exe | 构建时生成，见 [gui-exe-build.md](analysis/gui-exe-build.md) | 构建时生成 | 普通用户推荐的 Windows 图形界面程序：内嵌预编译补丁、FENESTRA 卡文件和许可文本，界面用 PySide6，Nuitka 打包成单文件 | 是（不含原厂内容；内含的 FENESTRA 卡文件按 CC BY-NC-SA 4.0 条件） |
+| `z8-modfusion-kit-v04.06.p1.zip` | zip | 组装时生成 | 组装时生成 | 高级用户备用的命令行固件生成套件：脚本 + 预编译补丁 + vendor 封包代码 + manifest | 是（补丁不含原厂内容） |
 | `Z_8_AIO_0406p1.patch` | bin | 7,499,991 B | `46bf5addf00d11ba1c9697b833870f766b6c67b4003ab97fedeb6e2d3bb163c7` | 预编译补丁（套件内已附带；单独资产供重新下载） | 是 |
-| `fenestra-card-files.zip` | zip | 组装时生成 | 组装时生成 | FENESTRA 存储卡六文件 + 许可文本 | 是（CC BY-NC-SA 4.0 条件下） |
-| `z8-modfusion-gui-v0.0.1-win64.exe` | exe | 构建时生成，见 [gui-exe-build.md](analysis/gui-exe-build.md) | 构建时生成 | Windows 图形界面程序：内嵌预编译补丁、FENESTRA 卡文件和许可文本，界面用 PySide6，Nuitka 打包成单文件 | 是（不含原厂内容；内含的 FENESTRA 卡文件按 CC BY-NC-SA 4.0 条件） |
+| `fenestra-card-files.zip` | zip | 组装时生成 | 组装时生成 | 命令行方式使用的 FENESTRA 存储卡六文件 + 许可文本 | 是（CC BY-NC-SA 4.0 条件下） |
 | `SHA256SUMS.txt` | 文本 | 组装时生成 | — | 全部资产的 SHA-256 清单 | 是 |
 | `Z_8_AIO_0406p1.bin` | bin | 99,099,685 B | `2d923ca9b58f8779f67800c3fd5cab1c33a52ea5a4d3b9f6a48fc67f5fcf7511` | 用户本地生成的最终升级包（冻结校验目标） | 否：携带原厂内容，不作为资产分发 |
 
@@ -101,10 +101,11 @@ v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
 由维护者知悉并接受——p1 的预编译补丁 data 记录携带 expeed7-models 权重字节（700、740、754 由 YCX81 提供，两个 CAL 文件由贡献者 RdWing 提供）
 （换权差异约 4.5 MB），分发 p1 补丁即再分发该等派生自厂方固件数据的
 权重。当前决定：p0 与 p1 的对外发布统一延后；换权探针的引导冒烟结果
-仅作内部记录（docs/analysis/pcnnp-r17.md），不对外引用；p1 发布的强制
-前置项为——权利人条目入档（上表「主体识别模型权重」一行）、发布说明与 README 声明检测
-效果未上机验证、12/8 字节级 gram 残留重测。后续如 YCX81 作出明确许可
-声明，以新声明为准。
+仅作内部记录（docs/analysis/pcnnp-r17.md），不对外引用。当时列出的 p1 发布
+前置项包括权利人条目入档、真机验证状态声明和 12/8 字节级 gram 残留重测。
+2026-12-12 状态更新：04.06.p1 和五类主体识别模型均已通过真机验证，发布说明
+与 README 改为声明这个结论。其他发布决定不因真机验证完成而自动改变。
+后续如 YCX81 作出明确许可声明，以新声明为准。
 
 ## 四、发布前人工确认清单
 
@@ -145,8 +146,8 @@ v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
    expeed7-models 权重字节（700、740、754 由 YCX81 提供，两个 CAL
    文件由贡献者 RdWing 提供）：发布前须获得来源仓库权利人明确许可，
    或由维护者显式接受再分发风险（见第三节维护者决策记录）。
-7. **检测效果未上机声明**（p1 新增）。发布说明与 README 须声明主体
-   识别模型检测效果未在相机上验证、04.06.p1 未做真机验证。
+7. **真机验证声明（已完成）**。04.06.p1 和五类主体识别模型均已通过真机验证。
+   发布说明与 README 须按这个最新结论表述，不再把真机验证列为待办。
 8. **12/8 字节级 gram 残留重测**（p1 新增）。p0 时代的残留测量值
    不适用于 p1 补丁，发布前须重测并记录（见「补丁构成实测」）。
 
