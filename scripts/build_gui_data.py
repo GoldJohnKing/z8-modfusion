@@ -141,6 +141,10 @@ def _replace_dir(path: Path) -> None:
         shutil.rmtree(path)
 
 
+def _paths_overlap(a: Path, b: Path) -> bool:
+    return a == b or a.is_relative_to(b) or b.is_relative_to(a)
+
+
 def prepare_nuitka_stage(
     repo_root: Path, data_dir: Path, stage_dir: Path
 ) -> dict[str, str]:
@@ -152,6 +156,43 @@ def prepare_nuitka_stage(
     repo_root = Path(repo_root)
     data_dir = Path(data_dir)
     stage_dir = Path(stage_dir)
+
+    repo_resolved = repo_root.resolve()
+    stage_resolved = stage_dir.resolve()
+    if stage_resolved == repo_resolved:
+        raise RuntimeError(f"暂存目录不能与仓库根目录重合：{stage_dir}")
+
+    cardwav_dir = repo_root / "refs" / "z8-card-wav"
+    aio_src = repo_root / "src" / "z8aio"
+    gui_src = repo_root / "src" / "z8aio_gui"
+    app_ico = repo_root / "assets" / "app.ico"
+
+    dst_src = stage_dir / "src"
+    dst_cardwav = stage_dir / "refs" / "z8-card-wav"
+    dst_assets = stage_dir / "assets"
+    dst_data = stage_dir / "z8aio_gui_data"
+    managed_targets = (dst_src, dst_cardwav, dst_assets, dst_data)
+    protected_sources = tuple(
+        src.resolve()
+        for src in (
+            repo_root / "src",
+            aio_src,
+            gui_src,
+            repo_root / "refs",
+            cardwav_dir,
+            app_ico.parent,
+            data_dir,
+        )
+    )
+    for target in managed_targets:
+        target_resolved = target.resolve()
+        if repo_resolved.is_relative_to(target_resolved):
+            raise RuntimeError(f"暂存目标目录包含仓库根目录：{target}")
+        for src_resolved in protected_sources:
+            if _paths_overlap(target_resolved, src_resolved):
+                raise RuntimeError(
+                    f"暂存目标目录与源目录重合或存在包含关系：{target} <-> {src_resolved}"
+                )
 
     repo_manifest_path = repo_root / "release-manifest.json"
     manifest = load_manifest(repo_manifest_path)
@@ -208,19 +249,15 @@ def prepare_nuitka_stage(
         if staged_icon.read_bytes() != repo_icon.read_bytes():
             raise RuntimeError(f"数据目录界面图标与仓库源文件不一致：{name}")
 
-    app_ico = repo_root / "assets" / "app.ico"
     if not app_ico.is_file():
         raise RuntimeError(f"缺少程序图标：{app_ico}")
 
-    cardwav_dir = repo_root / "refs" / "z8-card-wav"
     verify_cardwav_vendor(cardwav_dir)
 
-    aio_src = repo_root / "src" / "z8aio"
     for name in KIT_SRC_MODULES:
         if not (aio_src / name).is_file():
             raise RuntimeError(f"用户侧模块缺失：src/z8aio/{name}")
 
-    gui_src = repo_root / "src" / "z8aio_gui"
     if not gui_src.is_dir():
         raise RuntimeError(f"图形界面源码目录不存在：{gui_src}")
     gui_py_files = sorted(
@@ -229,15 +266,8 @@ def prepare_nuitka_stage(
     if not gui_py_files:
         raise RuntimeError(f"图形界面源码目录缺少 Python 文件：{gui_src}")
 
-    dst_src = stage_dir / "src"
-    dst_cardwav = stage_dir / "refs" / "z8-card-wav"
-    dst_assets = stage_dir / "assets"
-    dst_data = stage_dir / "z8aio_gui_data"
-    if data_dir.resolve() == dst_data.resolve():
-        raise RuntimeError(f"数据目录不能与暂存目标重合：{data_dir}")
-
     stage_dir.mkdir(parents=True, exist_ok=True)
-    for target in (dst_src, dst_cardwav, dst_assets, dst_data):
+    for target in managed_targets:
         _replace_dir(target)
 
     dst_aio = dst_src / "z8aio"
@@ -258,7 +288,18 @@ def prepare_nuitka_stage(
     dst_assets.mkdir(parents=True)
     shutil.copy2(app_ico, dst_assets / "app.ico")
 
-    shutil.copytree(data_dir, dst_data)
+    staged_data_files = (
+        Path("release-manifest.json"),
+        Path(manifest.patch.filename),
+        *(Path("FENESTRA") / name for name in FENESTRA_FILES),
+        *(Path("fonts") / name for name in FONT_FILES),
+        *(Path("licenses") / staged for staged in LICENSE_SOURCES.values()),
+        *(Path(name) for name in ICON_FILES),
+    )
+    for rel in staged_data_files:
+        dst_file = dst_data / rel
+        dst_file.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(data_dir / rel, dst_file)
 
     return {
         "app_name": APP_NAME,

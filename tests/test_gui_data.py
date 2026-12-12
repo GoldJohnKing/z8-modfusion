@@ -711,3 +711,101 @@ def test_prepare_nuitka_stage_rejects_stale_or_missing_assets(
     with pytest.raises(RuntimeError, match=match):
         script.prepare_nuitka_stage(repo, data_dir, stage_dir)
     assert not stage_dir.exists()
+
+
+def test_prepare_nuitka_stage_rejects_overlapping_repo_or_source_paths(
+    tmp_path, script, monkeypatch
+):
+    repo, patch, card_bytes = _fake_stage_repo(tmp_path / "normal")
+    _expected_for(script, card_bytes, monkeypatch)
+    data_dir = tmp_path / "normal" / "data"
+    script.build_data(repo, data_dir, patch)
+
+    # 1. --prepare-stage .（与仓库根目录重合）不得删除仓库源码和资源
+    with pytest.raises(RuntimeError, match="仓库根目录"):
+        script.prepare_nuitka_stage(repo, data_dir, repo)
+    assert (repo / "src" / "z8aio" / "release.py").is_file()
+    assert (repo / "src" / "z8aio_gui" / "app.py").is_file()
+    assert (repo / "refs" / "z8-card-wav" / "z8cardwav" / "stack.py").is_file()
+    assert (repo / "assets" / "app.ico").is_file()
+
+    # 2. stage_dir 与 data_dir 重合或在其内部
+    for bad_stage in (data_dir, data_dir / "sub", repo / "src" / "stage"):
+        with pytest.raises(RuntimeError, match="重合|包含"):
+            script.prepare_nuitka_stage(repo, data_dir, bad_stage)
+    assert (data_dir / "release-manifest.json").is_file()
+    assert (repo / "src" / "z8aio" / "release.py").is_file()
+
+    # 3. 待清理目标目录 dst_data 是 data_dir 的祖先目录
+    parent_stage = tmp_path / "ancestor_case"
+    nested_data = parent_stage / "z8aio_gui_data" / "nested"
+    script.build_data(repo, nested_data, patch)
+    with pytest.raises(RuntimeError, match="重合|包含"):
+        script.prepare_nuitka_stage(repo, nested_data, parent_stage)
+    assert (nested_data / "release-manifest.json").is_file()
+
+    # 4. 待清理目标目录 dst_assets 与 repo_root 重合（repo 恰好名为 assets）
+    wrapper = tmp_path / "wrapper"
+    assets_named_repo = wrapper / "assets"
+    repo_src, patch2, card_bytes2 = _fake_stage_repo(tmp_path / "src_for_rename")
+    _expected_for(script, card_bytes2, monkeypatch)
+    wrapper.mkdir()
+    repo_src.rename(assets_named_repo)
+    data_dir2 = tmp_path / "data2"
+    script.build_data(assets_named_repo, data_dir2, patch2)
+    with pytest.raises(RuntimeError, match="包含仓库根目录|重合"):
+        script.prepare_nuitka_stage(assets_named_repo, data_dir2, wrapper)
+    assert (assets_named_repo / "release-manifest.json").is_file()
+    assert (assets_named_repo / "src" / "z8aio" / "release.py").is_file()
+
+    # 5. 合法子目录（如 repo/build/stage，不与任何源目录或 data_dir 重合）允许暂存
+    safe_stage = repo / "build" / "stage"
+    _expected_for(script, card_bytes, monkeypatch)
+    meta = script.prepare_nuitka_stage(repo, data_dir, safe_stage)
+    assert meta["exe_name"] == EXE_NAME
+
+
+def test_prepare_nuitka_stage_copies_only_whitelisted_data_files(
+    tmp_path, script, monkeypatch
+):
+    repo, patch, card_bytes = _fake_stage_repo(tmp_path)
+    _expected_for(script, card_bytes, monkeypatch)
+    data_dir = tmp_path / "data"
+    script.build_data(repo, data_dir, patch)
+
+    # 在 data_dir 中混入旧补丁、系统缓存、多余卡文件/字体/许可和调试目录
+    (data_dir / "Z_8_AIO_old.patch").write_bytes(b"stale patch")
+    (data_dir / "Thumbs.db").write_bytes(b"thumb")
+    (data_dir / "FENESTRA" / "extra.wlm").write_bytes(b"extra card")
+    (data_dir / "fonts" / "extra.ttf").write_bytes(b"extra font")
+    (data_dir / "licenses" / "EXTRA.txt").write_text("extra lic", encoding="utf-8")
+    (data_dir / "debug").mkdir()
+    (data_dir / "debug" / "notes.txt").write_text("debug", encoding="utf-8")
+
+    stage_dir = tmp_path / "stage"
+    script.prepare_nuitka_stage(repo, data_dir, stage_dir)
+
+    staged_data = sorted(
+        p.relative_to(stage_dir / "z8aio_gui_data").as_posix()
+        for p in (stage_dir / "z8aio_gui_data").rglob("*")
+        if p.is_file()
+    )
+    expected_data = sorted(
+        [
+            "release-manifest.json",
+            "fake.patch",
+            *(f"FENESTRA/{name}" for name in FENESTRA_NAMES),
+            *(f"fonts/{name}" for name in FONT_NAMES),
+            *(f"licenses/{name}" for name in STAGED_LICENSES),
+            "github.svg",
+            "help.svg",
+        ]
+    )
+    assert len(staged_data) == 24
+    assert staged_data == expected_data
+    assert not (stage_dir / "z8aio_gui_data" / "Z_8_AIO_old.patch").exists()
+    assert not (stage_dir / "z8aio_gui_data" / "Thumbs.db").exists()
+    assert not (stage_dir / "z8aio_gui_data" / "FENESTRA" / "extra.wlm").exists()
+    assert not (stage_dir / "z8aio_gui_data" / "fonts" / "extra.ttf").exists()
+    assert not (stage_dir / "z8aio_gui_data" / "licenses" / "EXTRA.txt").exists()
+    assert not (stage_dir / "z8aio_gui_data" / "debug").exists()
