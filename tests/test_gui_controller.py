@@ -8,6 +8,7 @@
 import hashlib
 import importlib.util
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -25,6 +26,7 @@ PATCH_PATH = REPO_ROOT / "build" / "aio" / "Z_8_AIO_0406p1.patch"
 FROZEN_PACKAGE_SHA = (
     "2d923ca9b58f8779f67800c3fd5cab1c33a52ea5a4d3b9f6a48fc67f5fcf7511"
 )
+RUN_BUILD_STEP_KEYS = ("manifest", "stock", "extract", "patch", "repack", "verify")
 
 
 def _manifest(tmp_path, *, stock_sha, stock_size, output_sha="d" * 64):
@@ -75,7 +77,15 @@ def _resources(tmp_path):
     )
 
 
-def _write_report(output_dir, manifest, *, sha=None, result="PASS"):
+def _write_report(
+    output_dir,
+    manifest,
+    *,
+    sha=None,
+    result="PASS",
+    size=None,
+    checks=None,
+):
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     report = {
@@ -84,13 +94,23 @@ def _write_report(output_dir, manifest, *, sha=None, result="PASS"):
         "result": result,
         "output": {
             "path": str(output_dir / manifest.output.filename),
-            "size": manifest.output.size,
+            "size": manifest.output.size if size is None else size,
             "sha256": sha or manifest.output.sha256,
         },
     }
+    if checks is not None:
+        report["checks"] = checks
     (output_dir / "verification.json").write_text(
         json.dumps(report), encoding="utf-8"
     )
+
+
+def _emit_build_steps(on_step):
+    if on_step is None:
+        return
+    total = len(RUN_BUILD_STEP_KEYS)
+    for index, key in enumerate(RUN_BUILD_STEP_KEYS, start=1):
+        on_step(index, total, key)
 
 
 # ---------- 输入校验 ----------
@@ -113,11 +133,78 @@ def test_check_input_match_and_mismatch(tmp_path):
     assert ok.expected_sha256 == manifest.stock.sha256
 
     other = tmp_path / "other.bin"
-    other.write_bytes(b"different bytes")
+    other.write_bytes(b"other bytes")
     bad = controller.check_input(other, manifest)
     assert bad.matches is False
     assert bad.message == "SHA-256 不匹配"
     assert bad.name == "other.bin"
+
+
+def test_check_input_rejects_wrong_size_without_hashing(tmp_path, monkeypatch):
+    data = b"stock bytes"
+    manifest = _manifest(
+        tmp_path, stock_sha=hashlib.sha256(data).hexdigest(), stock_size=len(data)
+    )
+    wrong_size = tmp_path / "wrong-size.bin"
+    wrong_size.write_bytes(b"short")
+
+    def boom(_path):
+        raise AssertionError("大小不匹配时不应该调用 sha256_file")
+
+    monkeypatch.setattr(controller, "sha256_file", boom)
+
+    status = controller.check_input(wrong_size, manifest)
+
+    assert status.matches is False
+    assert status.size == 5
+    assert status.sha256 == ""
+    assert "大小" in status.message
+
+    same_size = tmp_path / "same-size.bin"
+    same_size.write_bytes(b"other bytes")
+    hashed = []
+
+    def spy_sha256(path):
+        hashed.append(path)
+        return release.sha256_file(path)
+
+    monkeypatch.setattr(controller, "sha256_file", spy_sha256)
+
+    bad = controller.check_input(same_size, manifest)
+
+    assert hashed == [same_size]
+    assert bad.matches is False
+    assert bad.message == "SHA-256 不匹配"
+
+
+def test_check_input_handles_oserror(tmp_path):
+    data = b"stock bytes"
+    manifest = _manifest(
+        tmp_path, stock_sha=hashlib.sha256(data).hexdigest(), stock_size=len(data)
+    )
+    unreadable = tmp_path / "unreadable.bin"
+    unreadable.write_bytes(data)
+    unreadable.chmod(0o000)
+    try:
+        status = controller.check_input(unreadable, manifest)
+    finally:
+        unreadable.chmod(0o600)
+
+    assert status.matches is False
+    assert "无法读取" in status.message
+
+    locked_dir = tmp_path / "locked"
+    locked_dir.mkdir()
+    nested = locked_dir / "stock.bin"
+    nested.write_bytes(data)
+    locked_dir.chmod(0o000)
+    try:
+        nested_status = controller.check_input(nested, manifest)
+    finally:
+        locked_dir.chmod(0o700)
+
+    assert nested_status.matches is False
+    assert "无法读取" in nested_status.message
 
 
 def test_check_input_missing_file(tmp_path):
@@ -141,18 +228,43 @@ def test_inspect_out_counts_files(tmp_path):
         False,
         0,
     )
+    assert missing.unreadable_dirs == 0
 
     out.mkdir()
     for name in ("a", "b", "c"):
         (out / name).write_text("x", encoding="utf-8")
     (out / "sub").mkdir()
     present = controller.inspect_out(out)
-    assert (present.exists, present.is_dir, present.file_count) == (True, True, 3)
+    assert (
+        present.exists,
+        present.is_dir,
+        present.file_count,
+        present.unreadable_dirs,
+    ) == (True, True, 3, 0)
 
     as_file = tmp_path / "out-file"
     as_file.write_text("x", encoding="utf-8")
     state = controller.inspect_out(as_file)
-    assert (state.exists, state.is_dir) == (True, False)
+    assert (state.exists, state.is_dir, state.unreadable_dirs) == (True, False, 0)
+
+
+def test_inspect_out_reports_unreadable_subdir(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "visible.bin").write_bytes(b"1")
+    secret = out / "secret"
+    secret.mkdir()
+    (secret / "hidden.bin").write_bytes(b"2")
+    secret.chmod(0o000)
+    try:
+        state = controller.inspect_out(out)
+    finally:
+        secret.chmod(0o700)
+
+    assert state.exists is True
+    assert state.is_dir is True
+    assert state.file_count == 1
+    assert state.unreadable_dirs == 1
 
 
 def test_delete_out_removes_tree_and_readonly(tmp_path):
@@ -165,6 +277,29 @@ def test_delete_out_removes_tree_and_readonly(tmp_path):
     controller.delete_out(out)
 
     assert not out.exists()
+
+
+def test_delete_out_force_remove_does_not_chmod_parent(tmp_path, monkeypatch):
+    parent = tmp_path / "parent"
+    out = parent / "out"
+    out.mkdir(parents=True)
+    real_chmod = os.chmod
+    chmod_targets = []
+
+    def spy_chmod(path, mode, *args, **kwargs):
+        chmod_targets.append(Path(path).resolve())
+        return real_chmod(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr(controller.os, "chmod", spy_chmod)
+    real_chmod(parent, 0o500)
+    try:
+        with pytest.raises(controller.OutError):
+            controller.delete_out(out)
+        assert parent.resolve() not in chmod_targets
+        assert out.resolve() in chmod_targets
+        assert (parent.stat().st_mode & 0o777) == 0o500
+    finally:
+        real_chmod(parent, 0o700)
 
 
 def test_delete_out_refuses_regular_file(tmp_path):
@@ -204,6 +339,23 @@ def test_write_fenestra_copies_six_files(tmp_path):
     assert not (dest / "extra.txt").exists()
 
 
+def test_write_fenestra_rejects_existing_destination(tmp_path):
+    src = tmp_path / "src"
+    src.mkdir()
+    for name in FENESTRA_FILES:
+        (src / name).write_bytes(name.encode())
+    dest = tmp_path / "out" / "FENESTRA"
+    dest.mkdir(parents=True)
+    marker = dest / "existing.txt"
+    marker.write_text("keep", encoding="utf-8")
+
+    with pytest.raises(FileExistsError):
+        controller.write_fenestra(dest, src)
+
+    assert marker.read_text(encoding="utf-8") == "keep"
+    assert list(dest.parent.iterdir()) == [dest]
+
+
 # ---------- 生成流程 ----------
 
 
@@ -212,11 +364,10 @@ def test_generate_pass_writes_fenestra_and_reports(tmp_path, monkeypatch):
     out = tmp_path / "out"
     seen = []
 
-    def fake_run_build(*, stock, patch, output_dir, manifest, force=False):
-        print("z8aio-release 1.0.0 — firmware 04.06.p1 (0x7F71DFF6)")
-        for step in controller.STEP_LABELS:
-            print(f"{step} something /full/path/to/thing")
-        print("ERROR: noise on stderr", file=sys.stderr)
+    def fake_run_build(
+        *, stock, patch, output_dir, manifest, force=False, on_step=None
+    ):
+        _emit_build_steps(on_step)
         assert manifest == res.manifest.path
         _write_report(output_dir, res.manifest)
         return 0
@@ -228,6 +379,7 @@ def test_generate_pass_writes_fenestra_and_reports(tmp_path, monkeypatch):
     assert result.result == "PASS"
     assert result.exit_code == 0
     assert result.message == "生成完成，全部校验通过"
+    assert tuple(controller.STEP_LABELS) == (*RUN_BUILD_STEP_KEYS, "fenestra")
     assert result.steps == tuple(controller.STEP_LABELS.values())
     assert seen == list(controller.STEP_LABELS.values())
     assert all("04.06" not in label for label in seen)
@@ -240,13 +392,38 @@ def test_generate_pass_writes_fenestra_and_reports(tmp_path, monkeypatch):
     )
 
 
+def test_generate_does_not_mutate_global_stdio(tmp_path, monkeypatch):
+    res = _resources(tmp_path)
+    out = tmp_path / "out"
+    orig_out, orig_err = sys.stdout, sys.stderr
+    observed = []
+
+    def fake_run_build(
+        *, stock, patch, output_dir, manifest, force=False, on_step=None
+    ):
+        observed.append((sys.stdout is orig_out, sys.stderr is orig_err))
+        _emit_build_steps(on_step)
+        _write_report(output_dir, res.manifest)
+        return 0
+
+    monkeypatch.setattr(controller, "run_build", fake_run_build)
+
+    result = controller.generate(tmp_path / "stock.bin", res, out)
+
+    assert result.result == "PASS"
+    assert observed == [(True, True)]
+    assert sys.stdout is orig_out
+    assert sys.stderr is orig_err
+
+
 def test_generate_fail_leaves_no_fenestra(tmp_path, monkeypatch):
     res = _resources(tmp_path)
     out = tmp_path / "out"
 
-    def fake_run_build(*, stock, patch, output_dir, manifest, force=False):
+    def fake_run_build(
+        *, stock, patch, output_dir, manifest, force=False, on_step=None
+    ):
         output_dir.mkdir(parents=True, exist_ok=True)
-        print("ERROR: release check failed: input.stock_package.sha256", file=sys.stderr)
         _write_report(output_dir, res.manifest, result="FAIL")
         return 1
 
@@ -261,11 +438,120 @@ def test_generate_fail_leaves_no_fenestra(tmp_path, monkeypatch):
     assert not (out / "FENESTRA").exists()
 
 
+@pytest.mark.parametrize(
+    ("check_id", "expected_snippet"),
+    [
+        ("input.stock.sha256", "原厂固件 SHA-256 不匹配"),
+        ("output.write", "写入输出文件失败"),
+        ("output.collision", "冲突"),
+        ("patch.apply", "补丁"),
+        ("main.identity.build_id", "身份校验失败"),
+        ("custom.unknown.check", "custom.unknown.check"),
+    ],
+)
+def test_generate_surfaces_first_failed_check_reason(
+    tmp_path, monkeypatch, check_id, expected_snippet
+):
+    res = _resources(tmp_path)
+    out = tmp_path / "out"
+
+    def fake_run_build(
+        *, stock, patch, output_dir, manifest, force=False, on_step=None
+    ):
+        _write_report(
+            output_dir,
+            res.manifest,
+            result="FAIL",
+            checks=[
+                {"id": "input.stock.exists", "status": "PASS", "detail": "ok"},
+                {"id": check_id, "status": "FAIL", "detail": "mismatch detail"},
+                {"id": "container.readback", "status": "FAIL", "detail": "later"},
+            ],
+        )
+        return 1
+
+    monkeypatch.setattr(controller, "run_build", fake_run_build)
+
+    result = controller.generate(tmp_path / "stock.bin", res, out)
+
+    assert result.result == "FAIL"
+    assert result.exit_code == 1
+    assert expected_snippet in result.message
+    assert "verification.json" in result.message
+    assert not (out / "FENESTRA").exists()
+
+
+def test_generate_cleans_up_partial_out_when_write_fenestra_fails(
+    tmp_path, monkeypatch
+):
+    res = _resources(tmp_path)
+    out = tmp_path / "out"
+    seen = []
+
+    def fake_run_build(
+        *, stock, patch, output_dir, manifest, force=False, on_step=None
+    ):
+        _emit_build_steps(on_step)
+        output_dir.mkdir(parents=True, exist_ok=True)
+        (output_dir / res.manifest.output.filename).write_bytes(b"fake package")
+        _write_report(output_dir, res.manifest, result="PASS")
+        return 0
+
+    def fail_fenestra(_dest, _src):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(controller, "run_build", fake_run_build)
+    monkeypatch.setattr(controller, "write_fenestra", fail_fenestra)
+
+    result = controller.generate(tmp_path / "stock.bin", res, out, on_step=seen.append)
+
+    assert result.result == "ERROR"
+    assert result.exit_code == 2
+    assert result.output_name is None
+    assert result.output_size is None
+    assert result.output_sha256 is None
+    assert "FENESTRA" in result.message
+    assert "No space left on device" in result.message
+    assert seen == list(controller.STEP_LABELS.values())
+    assert not (out / res.manifest.output.filename).exists()
+    assert not (out / "verification.json").exists()
+    assert not out.exists()
+
+
+def test_generate_cleans_up_partial_out_when_fenestra_already_exists(
+    tmp_path, monkeypatch
+):
+    res = _resources(tmp_path)
+    out = tmp_path / "out"
+    existing_fenestra = out / "FENESTRA"
+    existing_fenestra.mkdir(parents=True)
+    marker = existing_fenestra / "existing.txt"
+    marker.write_text("keep", encoding="utf-8")
+
+    def fake_run_build(
+        *, stock, patch, output_dir, manifest, force=False, on_step=None
+    ):
+        _emit_build_steps(on_step)
+        (output_dir / res.manifest.output.filename).write_bytes(b"fake package")
+        _write_report(output_dir, res.manifest, result="PASS")
+        return 0
+
+    monkeypatch.setattr(controller, "run_build", fake_run_build)
+
+    result = controller.generate(tmp_path / "stock.bin", res, out)
+
+    assert result.result == "ERROR"
+    assert result.exit_code == 2
+    assert "FENESTRA" in result.message
+    assert not (out / res.manifest.output.filename).exists()
+    assert not (out / "verification.json").exists()
+    assert marker.read_text(encoding="utf-8") == "keep"
+
+
 def test_generate_error_code_two(tmp_path, monkeypatch):
     res = _resources(tmp_path)
 
     def fake_run_build(**kwargs):
-        print("ERROR: cannot create output directory", file=sys.stderr)
         return 2
 
     monkeypatch.setattr(controller, "run_build", fake_run_build)
@@ -293,7 +579,9 @@ def test_generate_rejects_report_hash_mismatch(tmp_path, monkeypatch):
     res = _resources(tmp_path)
     out = tmp_path / "out"
 
-    def fake_run_build(*, stock, patch, output_dir, manifest, force=False):
+    def fake_run_build(
+        *, stock, patch, output_dir, manifest, force=False, on_step=None
+    ):
         _write_report(output_dir, res.manifest, sha="f" * 64)
         return 0
 
@@ -303,6 +591,25 @@ def test_generate_rejects_report_hash_mismatch(tmp_path, monkeypatch):
 
     assert result.result == "FAIL"
     assert result.output_sha256 == "f" * 64
+    assert not (out / "FENESTRA").exists()
+
+
+def test_generate_rejects_bool_size_in_report(tmp_path, monkeypatch):
+    res = _resources(tmp_path)
+    out = tmp_path / "out"
+
+    def fake_run_build(
+        *, stock, patch, output_dir, manifest, force=False, on_step=None
+    ):
+        _write_report(output_dir, res.manifest, size=True)
+        return 0
+
+    monkeypatch.setattr(controller, "run_build", fake_run_build)
+
+    result = controller.generate(tmp_path / "stock.bin", res, out)
+
+    assert result.result == "FAIL"
+    assert result.output_size is None
     assert not (out / "FENESTRA").exists()
 
 
@@ -319,6 +626,7 @@ def test_generate_with_real_inputs(tmp_path):
     result = controller.generate(STOCK_PATH, res, out)
 
     assert result.result == "PASS"
+    assert result.steps == tuple(controller.STEP_LABELS.values())
     assert result.output_sha256 == FROZEN_PACKAGE_SHA
     assert (out / "Z_8_AIO_0406p1.bin").is_file()
     assert sorted(p.name for p in (out / "FENESTRA").iterdir()) == sorted(

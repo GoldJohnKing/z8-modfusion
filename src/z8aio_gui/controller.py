@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import sys
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -16,14 +15,60 @@ from z8aio.release import Manifest, run_build, sha256_file
 from . import FENESTRA_FILES
 from .resources import Resources
 
-STEP_LABELS = {
-    "[1/6]": "读取清单",
-    "[2/6]": "校验原厂包",
-    "[3/6]": "提取原厂 MAIN",
-    "[4/6]": "应用预编译补丁",
-    "[5/6]": "重封升级包",
-    "[6/6]": "读回校验",
+STEP_LABELS: dict[str, str] = {
+    "manifest": "读取清单",
+    "stock": "校验原厂包",
+    "extract": "提取原厂 MAIN",
+    "patch": "应用预编译补丁",
+    "repack": "重封升级包",
+    "verify": "读回校验",
+    "fenestra": "写入 FENESTRA 卡文件",
 }
+
+_FAILURE_REASONS: dict[str, str] = {
+    "input.stock.exists": "原厂固件文件不存在",
+    "input.stock.read": "无法读取原厂固件文件",
+    "input.stock.size": "原厂固件文件大小不匹配",
+    "input.stock.sha256": "原厂固件 SHA-256 不匹配",
+    "input.stock.official": "原厂固件不是官方 C 3.11 固件包",
+    "input.stock.structure": "原厂固件包结构损坏或无法解析",
+    "input.stock_main.size": "提取的原厂 MAIN 大小不匹配",
+    "input.stock_main.sha256": "提取的原厂 MAIN 校验不匹配",
+    "input.patch.exists": "内嵌补丁文件不存在",
+    "input.patch.read": "无法读取内嵌补丁文件",
+    "input.patch.size": "内嵌补丁文件大小不匹配",
+    "input.patch.sha256": "内嵌补丁 SHA-256 不匹配",
+    "patch.schema": "补丁格式不受支持",
+    "patch.version": "补丁版本与清单不一致",
+    "patch.build_id": "补丁 Build ID 与清单不一致",
+    "patch.stock_main": "补丁原厂基准与清单不一致",
+    "patch.target_main": "补丁目标校验与清单不一致",
+    "patch.parse": "补丁文件损坏或无法解析",
+    "patch.records": "补丁记录格式无效",
+    "patch.apply": "应用补丁失败",
+    "main.result.sha256": "合成固件 SHA-256 与清单不一致",
+    "output.collision": "输出路径与输入文件冲突",
+    "output.exists": "输出文件已存在且内容不匹配",
+    "output.read": "无法读取已有输出文件",
+    "output.write": "写入输出文件失败（请检查磁盘空间或文件占用）",
+    "output.size": "生成升级包大小与清单不一致",
+    "output.sha256": "生成升级包 SHA-256 与清单不一致",
+    "output.ondisk": "升级包写盘后校验不一致",
+    "build.package": "重封升级包失败",
+    "container.eg_crc16": "升级包模块校验码异常",
+    "container.readback": "升级包读回校验失败",
+    "container.eg_matches_main": "升级包读回内容与合成固件不一致",
+}
+
+_FAILURE_PREFIX_REASONS: tuple[tuple[str, str], ...] = (
+    ("main.identity.", "合成固件身份校验失败"),
+    ("input.stock.", "原厂固件校验失败"),
+    ("input.stock_main.", "原厂 MAIN 提取校验失败"),
+    ("input.patch.", "补丁文件校验失败"),
+    ("patch.", "补丁校验或应用失败"),
+    ("output.", "输出文件写入或校验失败"),
+    ("container.", "升级包容器校验失败"),
+)
 
 
 class OutError(RuntimeError):
@@ -47,13 +92,36 @@ class OutState:
     exists: bool
     is_dir: bool
     file_count: int
+    unreadable_dirs: int = 0
 
 
 def check_input(path: Path, manifest: Manifest) -> InputStatus:
-    """算输入文件的 SHA-256 并与清单里原厂包的期望值比对。"""
+    """先按文件大小快速校验，大小一致再算 SHA-256 并与清单里原厂包的期望值比对。"""
     path = Path(path)
     expected = manifest.stock.sha256
-    if path.is_dir():
+    try:
+        if path.is_dir():
+            return InputStatus(
+                path=path,
+                name=path.name,
+                size=0,
+                sha256="",
+                expected_sha256=expected,
+                matches=False,
+                message="请选择文件，不是文件夹",
+            )
+        if not path.is_file():
+            return InputStatus(
+                path=path,
+                name=path.name,
+                size=0,
+                sha256="",
+                expected_sha256=expected,
+                matches=False,
+                message="文件不存在",
+            )
+        size = path.stat().st_size
+    except OSError as exc:
         return InputStatus(
             path=path,
             name=path.name,
@@ -61,20 +129,30 @@ def check_input(path: Path, manifest: Manifest) -> InputStatus:
             sha256="",
             expected_sha256=expected,
             matches=False,
-            message="请选择文件，不是文件夹",
+            message=f"无法读取文件：{exc}",
         )
-    if not path.is_file():
+    if size != manifest.stock.size:
         return InputStatus(
             path=path,
             name=path.name,
-            size=0,
+            size=size,
             sha256="",
             expected_sha256=expected,
             matches=False,
-            message="文件不存在",
+            message=f"文件大小不匹配（应为 {manifest.stock.size:,} 字节）",
         )
-    size = path.stat().st_size
-    sha = sha256_file(path)
+    try:
+        sha = sha256_file(path)
+    except OSError as exc:
+        return InputStatus(
+            path=path,
+            name=path.name,
+            size=size,
+            sha256="",
+            expected_sha256=expected,
+            matches=False,
+            message=f"无法读取文件：{exc}",
+        )
     matches = sha == expected
     return InputStatus(
         path=path,
@@ -88,28 +166,58 @@ def check_input(path: Path, manifest: Manifest) -> InputStatus:
 
 
 def inspect_out(out_dir: Path) -> OutState:
-    """看 out 路径的状态；文件数量按递归统计，只数文件。"""
+    """看 out 路径的状态；文件数量按递归统计，只数文件，并记录不可读子目录数。"""
     out_dir = Path(out_dir)
     if not out_dir.exists():
         return OutState(path=out_dir, exists=False, is_dir=False, file_count=0)
     if not out_dir.is_dir():
         return OutState(path=out_dir, exists=True, is_dir=False, file_count=0)
-    count = sum(1 for path in out_dir.rglob("*") if path.is_file())
-    return OutState(path=out_dir, exists=True, is_dir=True, file_count=count)
+    count = 0
+    unreadable = 0
+
+    def _on_walk_error(_exc: OSError) -> None:
+        nonlocal unreadable
+        unreadable += 1
+
+    for root, _dirs, filenames in os.walk(out_dir, onerror=_on_walk_error):
+        root_path = Path(root)
+        for name in filenames:
+            if os.path.isfile(root_path / name):
+                count += 1
+    return OutState(
+        path=out_dir,
+        exists=True,
+        is_dir=True,
+        file_count=count,
+        unreadable_dirs=unreadable,
+    )
 
 
-def _force_remove(func, path, _exc):
-    """rmtree 失败时清掉只读位再试一次；仍失败就报 OutError。"""
-    target = Path(path)
-    for candidate in (target, target.parent):
+def _make_force_remove(out_dir: Path):
+    """构造 rmtree 的 onexc 回调：只修改 out_dir 自身及内部权限，不碰父目录。"""
+    out_resolved = out_dir.resolve()
+    out_parent_resolved = out_resolved.parent
+
+    def _force_remove(func, path, _exc):
+        target = Path(path)
+        for candidate in (target.parent, target):
+            try:
+                if candidate.is_symlink():
+                    continue
+                resolved = candidate.resolve()
+                if resolved == out_parent_resolved or not resolved.is_relative_to(
+                    out_resolved
+                ):
+                    continue
+                os.chmod(candidate, 0o700)
+            except OSError:
+                pass
         try:
-            os.chmod(candidate, 0o700)
-        except OSError:
-            pass
-    try:
-        func(path)
-    except OSError as retry_exc:
-        raise OutError(f"无法删除 {path}：{retry_exc}") from retry_exc
+            func(path)
+        except OSError as retry_exc:
+            raise OutError(f"无法删除 {path}：{retry_exc}") from retry_exc
+
+    return _force_remove
 
 
 def delete_out(out_dir: Path) -> None:
@@ -120,7 +228,7 @@ def delete_out(out_dir: Path) -> None:
     if not out_dir.is_dir():
         raise OutError(f"{out_dir} 是文件，不是文件夹")
     try:
-        shutil.rmtree(out_dir, onexc=_force_remove)
+        shutil.rmtree(out_dir, onexc=_make_force_remove(out_dir))
     except OutError:
         raise
     except OSError as exc:
@@ -128,9 +236,11 @@ def delete_out(out_dir: Path) -> None:
 
 
 def write_fenestra(dest: Path, src: Path) -> list[Path]:
-    """把六个卡文件复制到 dest；缺任何一个都先报错，复制中途失败也不留半成品。"""
+    """把六个卡文件复制到 dest；目标已存在或缺任何一个都先报错，复制中途失败也不留半成品。"""
     dest = Path(dest)
     src = Path(src)
+    if dest.exists() or dest.is_symlink():
+        raise FileExistsError(f"目标目录已存在：{dest}")
     sources = [src / name for name in FENESTRA_FILES]
     missing = [path for path in sources if not path.is_file()]
     if missing:
@@ -150,6 +260,7 @@ def write_fenestra(dest: Path, src: Path) -> list[Path]:
         raise
     return [dest / source.name for source in sources]
 
+
 @dataclass(frozen=True)
 class GenerationResult:
     exit_code: int
@@ -162,44 +273,56 @@ class GenerationResult:
     message: str
 
 
-def _step_label(line: str) -> str | None:
-    text = line.lstrip()
-    for prefix, label in STEP_LABELS.items():
-        if text.startswith(prefix):
-            return label
-    return None
+def _read_report(out_dir: Path) -> dict | None:
+    try:
+        payload = json.loads(
+            (out_dir / "verification.json").read_text(encoding="utf-8")
+        )
+    except (OSError, ValueError):
+        return None
+    return payload if isinstance(payload, dict) else None
 
 
-class _StreamCollector:
-    """同时接管 stdout 和 stderr，只把 [n/6] 步骤行翻成中文标签。
+def _failure_summary(report: dict | None) -> str:
+    """从 verification.json 提取首个 FAIL 检查项的中文原因；无记录时返回空串。"""
+    if not isinstance(report, dict):
+        return ""
+    checks = report.get("checks")
+    if not isinstance(checks, list):
+        return ""
+    for item in checks:
+        if not isinstance(item, dict) or item.get("status") != "FAIL":
+            continue
+        check_id = item.get("id")
+        if not isinstance(check_id, str) or not check_id:
+            continue
+        reason = _FAILURE_REASONS.get(check_id)
+        if reason is not None:
+            return reason
+        for prefix, fallback in _FAILURE_PREFIX_REASONS:
+            if check_id.startswith(prefix):
+                return fallback
+        return f"校验项 {check_id} 未通过"
+    return ""
 
-    原始输出不保留：首行带固件版本和 Build ID，步骤行带完整路径。
-    """
 
-    def __init__(self, on_step: Callable[[str], None] | None) -> None:
-        self._on_step = on_step
-        self._buffer = ""
-        self.steps: list[str] = []
+def _format_failure_message(reason: str) -> str:
+    if reason:
+        return f"生成失败（{reason}），请查看 out/verification.json"
+    return "生成失败，请查看 out/verification.json"
 
-    def write(self, text: str) -> int:
-        self._buffer += text
-        while "\n" in self._buffer:
-            line, self._buffer = self._buffer.split("\n", 1)
-            self._handle(line)
-        return len(text)
 
-    def flush(self) -> None:
-        if self._buffer:
-            line, self._buffer = self._buffer, ""
-            self._handle(line)
-
-    def _handle(self, line: str) -> None:
-        label = _step_label(line)
-        if label is None:
-            return
-        self.steps.append(label)
-        if self._on_step is not None:
-            self._on_step(label)
+def _cleanup_partial_out(out_dir: Path, output_filename: str) -> None:
+    """write_fenestra 失败时清理已写出的升级包与报告；若 out_dir 已空则一并删除。"""
+    for artifact in (out_dir / output_filename, out_dir / "verification.json"):
+        try:
+            artifact.unlink(missing_ok=True)
+        except OSError:
+            pass
+    try:
+        out_dir.rmdir()
+    except OSError:
+        pass
 
 
 def generate(
@@ -208,40 +331,47 @@ def generate(
     out_dir: Path,
     on_step: Callable[[str], None] | None = None,
 ) -> GenerationResult:
-    """跑一次生成：调用 run_build，映射进度，按结果写 FENESTRA 或给出提示。"""
+    """跑一次生成：调用 run_build，转发进度回调，按结果写 FENESTRA 或清理半成品并给出提示。"""
     out_dir = Path(out_dir)
     manifest = resources.manifest
     expected = manifest.output.sha256
-    collector = _StreamCollector(on_step)
-    saved_out, saved_err = sys.stdout, sys.stderr
-    sys.stdout = sys.stderr = collector
-    try:
-        exit_code = run_build(
-            stock=Path(stock),
-            patch=resources.patch,
-            output_dir=out_dir,
-            manifest=manifest.path,
-        )
-    finally:
-        collector.flush()
-        sys.stdout, sys.stderr = saved_out, saved_err
+    steps: list[str] = []
 
-    steps = tuple(collector.steps)
+    def _record_step(key: str) -> None:
+        label = STEP_LABELS.get(key)
+        if label is None:
+            return
+        steps.append(label)
+        if on_step is not None:
+            on_step(label)
+
+    def _forward_step(_index: int, _total: int, key: str) -> None:
+        _record_step(key)
+
+    exit_code = run_build(
+        stock=Path(stock),
+        patch=resources.patch,
+        output_dir=out_dir,
+        manifest=manifest.path,
+        on_step=_forward_step,
+    )
+
     if exit_code == 1:
+        reason = _failure_summary(_read_report(out_dir))
         return GenerationResult(
             exit_code=exit_code,
-            steps=steps,
+            steps=tuple(steps),
             result="FAIL",
             output_name=None,
             output_size=None,
             output_sha256=None,
             expected_sha256=expected,
-            message="生成失败，请查看 out/verification.json",
+            message=_format_failure_message(reason),
         )
     if exit_code != 0:
         return GenerationResult(
             exit_code=exit_code,
-            steps=steps,
+            steps=tuple(steps),
             result="ERROR",
             output_name=None,
             output_size=None,
@@ -250,34 +380,48 @@ def generate(
             message="输出目录不可用或清单无法读取，请把程序放到可写位置后重试",
         )
 
-    try:
-        report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        report = None
+    report = _read_report(out_dir)
     output = report.get("output") if isinstance(report, dict) else None
     sha = output.get("sha256") if isinstance(output, dict) else None
     size = output.get("size") if isinstance(output, dict) else None
+    valid_size = isinstance(size, int) and not isinstance(size, bool)
     if (
         not isinstance(report, dict)
         or not isinstance(sha, str)
-        or not isinstance(size, int)
+        or not valid_size
         or sha != expected
         or report.get("result") != "PASS"
     ):
+        reason = _failure_summary(report)
         return GenerationResult(
             exit_code=exit_code,
-            steps=steps,
+            steps=tuple(steps),
             result="FAIL",
             output_name=None,
-            output_size=size if isinstance(size, int) else None,
+            output_size=size if valid_size else None,
             output_sha256=sha if isinstance(sha, str) else None,
             expected_sha256=expected,
-            message="生成失败，请查看 out/verification.json",
+            message=_format_failure_message(reason),
         )
-    write_fenestra(out_dir / "FENESTRA", resources.fenestra_dir)
+
+    _record_step("fenestra")
+    try:
+        write_fenestra(out_dir / "FENESTRA", resources.fenestra_dir)
+    except OSError as exc:
+        _cleanup_partial_out(out_dir, manifest.output.filename)
+        return GenerationResult(
+            exit_code=2,
+            steps=tuple(steps),
+            result="ERROR",
+            output_name=None,
+            output_size=None,
+            output_sha256=None,
+            expected_sha256=expected,
+            message=f"写入 FENESTRA 卡文件失败：{exc}",
+        )
     return GenerationResult(
         exit_code=exit_code,
-        steps=steps,
+        steps=tuple(steps),
         result="PASS",
         output_name=manifest.output.filename,
         output_size=size,
@@ -285,4 +429,3 @@ def generate(
         expected_sha256=expected,
         message="生成完成，全部校验通过",
     )
-
