@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QScrollBar,
+    QSizePolicy,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -457,6 +458,18 @@ _READ_ERROR_TEXT = (
     "读取许可原文失败：{error}\n\n可关闭后重试，或到组件仓库页查看许可原文。"
 )
 
+
+def _no_dialog_default(button: QPushButton) -> QPushButton:
+    """摘掉 QDialog 中按钮的回车默认态，返回原按钮。
+
+    QDialog 里的 QPushButton 默认 autoDefault=True，第一个加入的按钮会被
+    当成默认按钮；在搜索框按回车时，returnPressed 之外还会点到这个默认
+    按钮，误覆盖剪贴板或误切页面。两个对话框里的每个按钮都要过本函数。
+    """
+    button.setAutoDefault(False)
+    button.setDefault(False)
+    return button
+
 # ---- 四页帮助窗口（规格 5.1 与 5.2）----
 RAIL_WIDTH_PX = 200
 PAGE_MARGIN_H_PX = 26
@@ -522,34 +535,46 @@ class LicenseDialog(QDialog):
         header_text.addWidget(self._header_doc)
         header.addLayout(header_text)
         header.addStretch(1)
-        self._copy_button = QPushButton(COPY_LABEL)
+        self._copy_button = _no_dialog_default(QPushButton(COPY_LABEL))
         self._copy_button.clicked.connect(self.copy_text)
-        self._close_button = QPushButton(CLOSE_LABEL)
+        self._close_button = _no_dialog_default(QPushButton(CLOSE_LABEL))
         self._close_button.clicked.connect(self.close)
         header.addWidget(self._copy_button)
         header.addWidget(self._close_button)
         outer.addLayout(header)
 
-        self._doc_row = QWidget()
-        doc_bar = QHBoxLayout(self._doc_row)
-        doc_bar.setContentsMargins(0, 0, 0, 0)
-        doc_bar.setSpacing(6)
-        outer.addWidget(self._doc_row)
+        # 胶囊行用可折行的 FlowLayout，并且直接 addLayout 进外层布局：
+        # 由父布局驱动几何（与功能页筛选胶囊一致）。挂在中间 QWidget 上时，
+        # Windows 平台不会随窗口缩放重排胶囊，导致折行失效、横向裁切。
+        self._doc_bar = FlowLayout(spacing=6)
+        self._doc_bar.setContentsMargins(0, 0, 0, 0)
+        outer.addLayout(self._doc_bar)
 
         find_bar = QHBoxLayout()
         find_bar.setSpacing(6)
         self._search_edit = QLineEdit()
         self._search_edit.setObjectName("helpSearch")
         self._search_edit.setPlaceholderText(SEARCH_PLACEHOLDER)
-        self._search_edit.setFixedWidth(220)
+        # 搜索框不再钳死 220 像素：最窄时收小到 160，宽窗最多放宽到 260
+        self._search_edit.setMinimumWidth(160)
+        self._search_edit.setMaximumWidth(260)
         self._search_edit.returnPressed.connect(self._find_forward)
-        self._prev_button = QPushButton(PREV_LABEL)
+        self._prev_button = _no_dialog_default(QPushButton(PREV_LABEL))
+        # Maximum 策略让查找按钮保持自然窄宽，把空间留给状态提示
+        self._prev_button.setSizePolicy(
+            QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed
+        )
         self._prev_button.clicked.connect(self._find_backward)
-        self._next_button = QPushButton(NEXT_LABEL)
+        self._next_button = _no_dialog_default(QPushButton(NEXT_LABEL))
+        self._next_button.setSizePolicy(
+            QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed
+        )
         self._next_button.clicked.connect(self._find_forward)
         self._search_status = QLabel("")
         self._search_status.setProperty("role", "help_note")
         self._search_status.setProperty("tone", "hint")
+        # 最窄宽度放不下整句提示时折行，而不是横向裁切
+        self._search_status.setWordWrap(True)
         find_bar.addWidget(self._search_edit)
         find_bar.addWidget(self._prev_button)
         find_bar.addWidget(self._next_button)
@@ -569,12 +594,14 @@ class LicenseDialog(QDialog):
         self._copy_timer.setSingleShot(True)
         self._copy_timer.setInterval(COPY_RESTORE_MS)
         self._copy_timer.timeout.connect(self._restore_copy_label)
+        # Esc/reject 这类不走 closeEvent 的关闭路径也要立即停掉定时器
+        self.finished.connect(lambda _result: self._copy_timer.stop())
 
     def _rebuild_doc_bar(self) -> None:
         for button in self._doc_group.buttons():
             self._doc_group.removeButton(button)
         self._doc_buttons = []
-        bar = self._doc_row.layout()
+        bar = self._doc_bar
         while (item := bar.takeAt(0)) is not None:
             widget = item.widget()
             if widget is not None:
@@ -583,9 +610,8 @@ class LicenseDialog(QDialog):
                 widget.deleteLater()
         licenses = self._component.licenses
         if not licenses:
-            self._doc_row.hide()
+            # 没有许可文档：清空后的布局为零项，外层布局自动收起这一行
             return
-        self._doc_row.show()
         if len(licenses) == 1:
             label = QLabel(f"{licenses[0].label} 原文")
             label.setProperty("role", "small")
@@ -596,10 +622,11 @@ class LicenseDialog(QDialog):
             button = QPushButton(doc.label)
             button.setObjectName("licenseBtn")
             button.setCheckable(True)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            _no_dialog_default(button)
             self._doc_group.addButton(button, index)
             bar.addWidget(button)
             self._doc_buttons.append(button)
-        bar.addStretch(1)
 
     # ---------- 内容 ----------
 
@@ -828,7 +855,7 @@ class HelpWindow(QDialog):
     """四页帮助窗口：左侧导航栏加右侧滚动卡片页。
 
     外链经 QDesktopServices 在系统浏览器打开；许可按钮弹出（并复用）
-    单一 LicenseDialog。切页、切分类时目标页滚动条回到顶部。
+    单一 LicenseDialog。切页、切分类或改关键词时目标页滚动条回到顶部。
     """
 
     PAGE_KEYS = ("features", "usage", "flash", "licenses")
@@ -872,6 +899,9 @@ class HelpWindow(QDialog):
         self._build_flash_page()
         self._build_licenses_page()
 
+        # Esc/reject 关掉帮助窗时，许可弹窗一并收尾（closeEvent 之外的路径）
+        self.finished.connect(self._close_license_dialog_on_finish)
+
         self.set_palette(palette)
         self.show_page(self.PAGE_KEYS[0])
         self.filter_features()
@@ -900,6 +930,7 @@ class HelpWindow(QDialog):
             button.setObjectName("helpNav")
             button.setCheckable(True)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
+            _no_dialog_default(button)
             button.clicked.connect(lambda _checked=False, k=key: self.show_page(k))
             self._nav_group.addButton(button)
             layout.addWidget(button)
@@ -956,6 +987,7 @@ class HelpWindow(QDialog):
             button.setObjectName("filterPill")
             button.setCheckable(True)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
+            _no_dialog_default(button)
             button.clicked.connect(
                 lambda _checked=False, k=key: self.filter_features(category=k)
             )
@@ -1201,6 +1233,7 @@ class HelpWindow(QDialog):
                 button = QPushButton(doc.label)
                 button.setObjectName("licenseBtn")
                 button.setCursor(Qt.CursorShape.PointingHandCursor)
+                _no_dialog_default(button)
                 button.clicked.connect(
                     lambda _checked=False, k=comp.key, i=doc_index: self.open_license(
                         k, i
@@ -1244,6 +1277,7 @@ class HelpWindow(QDialog):
         button = QPushButton(f"{text} ↗")
         button.setObjectName("linkBtn")
         button.setCursor(Qt.CursorShape.PointingHandCursor)
+        _no_dialog_default(button)
         button.clicked.connect(lambda _checked=False, u=url: self._open_url(u))
         self._external_urls.add(url)
         return button
@@ -1270,9 +1304,11 @@ class HelpWindow(QDialog):
 
         分类与关键词同时生效（关键词忽略前后空格、大小写不敏感，
         匹配功能标题、说明与分组名）；无匹配时显示空态提示并隐藏
-        空分组；切换分类时功能列表页滚动条回到顶部。
+        空分组；切换分类或关键词变化时功能列表页滚动条回到顶部。
         """
-        reset_scroll = category is not None and category != self._filter_category
+        category_changed = category is not None and category != self._filter_category
+        query_changed = query is not None and query.strip() != self._search_query
+        reset_scroll = category_changed or query_changed
         if category is not None:
             self._filter_category = category
             for key, button in self._filter_buttons.items():
@@ -1283,12 +1319,12 @@ class HelpWindow(QDialog):
         visible: list[str] = []
         for group, block, cards in self._group_blocks:
             in_category = self._filter_category in (ALL_FILTER_KEY, group.key)
-            group_haystack = (group.title + group.filter_label).casefold()
+            group_haystack = (group.title + " " + group.filter_label).casefold()
             shown: list[str] = []
             for item, card in cards:
                 matched = in_category and (
                     not needle
-                    or needle in (item.title + item.description).casefold()
+                    or needle in (item.title + " " + item.description).casefold()
                     or needle in group_haystack
                 )
                 card.setVisible(matched)
@@ -1326,6 +1362,12 @@ class HelpWindow(QDialog):
 
     def _forget_license(self, _result: int) -> None:
         self._license_dialog = None
+
+    def _close_license_dialog_on_finish(self, _result: int) -> None:
+        """帮助窗被 reject（Esc 键）关掉时也把许可弹窗一并关闭。"""
+        dialog = self._license_dialog
+        if dialog is not None:
+            dialog.close()
 
     def set_palette(self, palette: Palette) -> None:
         """换配色并转发给已打开的许可弹窗；当前页滚动位置保持不变。"""

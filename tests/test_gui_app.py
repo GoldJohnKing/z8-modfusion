@@ -33,9 +33,11 @@ from PySide6.QtGui import (
     QFontDatabase,
     QPalette,
 )
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QApplication,
     QLabel,
+    QLineEdit,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
@@ -72,7 +74,7 @@ def qapp():
 
 
 def _fake_data(tmp_path):
-    """最小数据目录：清单、补丁、六个卡文件、八个许可文本，外加一个匹配的原厂包。"""
+    """最小数据目录：清单、补丁、六个卡文件、十一个许可文本，外加一个匹配的原厂包。"""
     data = tmp_path / "data"
     (data / "FENESTRA").mkdir(parents=True)
     (data / "licenses").mkdir()
@@ -194,12 +196,17 @@ def test_help_theme_tokens_and_selectors(qapp):
     assert "dashed" in badge_none_rule
     assert "max-width" not in badge_none_rule
     assert "max-height" not in badge_none_rule
-    qapp.setStyleSheet(theme.stylesheet(theme.LIGHT))
-    tag = QLabel("上游无 LICENSE")
-    tag.setObjectName("badgeNone")
-    tag.ensurePolished()
-    # 16777215 是 Qt 的 QWIDGETSIZE_MAX：QSS 不设 max-width 时控件不受宽度钳制
-    assert tag.maximumWidth() == 16777215
+    previous_sheet = qapp.styleSheet()
+    try:
+        qapp.setStyleSheet(theme.stylesheet(theme.LIGHT))
+        tag = QLabel("上游无 LICENSE")
+        tag.setObjectName("badgeNone")
+        tag.ensurePolished()
+        # 16777215 是 Qt 的 QWIDGETSIZE_MAX：QSS 不设 max-width 时控件不受宽度钳制
+        assert tag.maximumWidth() == 16777215
+    finally:
+        # 样式表是会话级共享状态，别的测试不跟着换肤
+        qapp.setStyleSheet(previous_sheet)
 
 
 def test_system_theme_matches_qt(qapp):
@@ -832,6 +839,14 @@ def test_help_features_page_filter_and_search(tmp_path, qapp):
         "FENESTRA 扩展菜单与插件管理器",
         "实时 3D LUT 调色",
     ]
+
+    # 关键词变化同样把滚动条拉回顶部：命中整个分组时内容仍比视口高，
+    # 滚动条还有行程，断言因此不是「行程被清零」的假通过
+    assert help_window.filter_features(query="") == 30
+    bar.setValue(80)
+    assert help_window.filter_features(query="NikonFirmwarePatch") == 10
+    assert bar.maximum() > 0, "选中分组名要留下能滚动的内容量"
+    assert bar.value() == 0, "输入关键词后滚动条要回到顶部"
 
     # 零匹配空态：温和提示可见，空分组标题不残留
     assert help_window.filter_features(query="完全不存在的关键词") == 0
@@ -2055,7 +2070,7 @@ def test_help_window_keeps_scroll_position_on_theme_change(tmp_path, qapp):
     data, _stock = _fake_data(tmp_path)
     window = gui_app.App(load_resources(data), tmp_path / "out")
     hw = window.show_help()
-    hw.resize(800, 300)
+    hw.resize(800, 520)
     qapp.processEvents()
     bar = hw.current_scroll_bar()
     assert bar.maximum() >= 100
@@ -2322,6 +2337,168 @@ def test_license_dialog_search_literal_wrap_and_no_match(tmp_path, qapp):
     assert dialog.search_text("") is False
     assert dialog.search_status_text() == ""
     dialog.close()
+
+
+def test_all_dialog_pushbuttons_have_no_enter_default(tmp_path, qapp):
+    """两个 QDialog 里的每个按钮都摘掉回车默认态，搜索框回车才不会误触发。"""
+    data, _stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    dialog = gui_help.LicenseDialog(resources, theme.LIGHT, _component("fenestra"))
+    help_window = gui_help.HelpWindow(resources, theme.LIGHT)
+
+    for widget in (dialog, help_window):
+        buttons = widget.findChildren(QPushButton)
+        assert buttons, f"{type(widget).__name__} 里要找得到按钮"
+        for button in buttons:
+            assert not button.autoDefault(), button.text()
+            assert not button.isDefault(), button.text()
+
+    help_window.close()
+    dialog.close()
+
+
+def test_license_dialog_enter_in_search_does_not_click_copy_button(tmp_path, qapp):
+    """搜索框里按回车只前进查找；剪贴板、按钮文案和定时器都不许被默认按钮碰。"""
+    data, _stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    dialog = gui_help.LicenseDialog(resources, theme.LIGHT, _component("z8modfusion"))
+    dialog.show()
+    qapp.processEvents()
+    sentinel = "剪贴板哨兵，不许被覆盖"
+    qapp.clipboard().setText(sentinel)
+    body = _license_body(dialog)
+
+    # keyClicks 只支持拉丁字符；正文的「LICENSE 许可全文」正好有 ASCII 关键词
+    QTest.keyClicks(dialog._search_edit, "LICENSE")
+    QTest.keyClick(dialog._search_edit, Qt.Key.Key_Return)
+    qapp.processEvents()
+
+    assert _selection(body) == (0, "LICENSE"), "回车要前进到匹配处"
+    assert qapp.clipboard().text() == sentinel
+    assert _button(dialog, "复制全文").text() == "复制全文"
+    assert not dialog._copy_timer.isActive()
+    dialog.close()
+
+
+def test_help_window_enter_in_search_keeps_current_page(tmp_path, qapp):
+    """功能搜索框里按回车不许误触发第一个导航按钮去切页。"""
+    data, _stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    help_window = window.show_help()
+    help_window.show()
+    qapp.processEvents()
+    help_window.show_page("licenses")
+    search = help_window.findChild(QLineEdit, "helpSearch")
+    assert search is not None
+
+    QTest.keyClicks(search, "LUT")
+    QTest.keyClick(search, Qt.Key.Key_Return)
+    qapp.processEvents()
+
+    assert help_window.current_page == "licenses", "回车不能把页面切回功能列表"
+    assert help_window.visible_feature_titles() == [
+        "FENESTRA 扩展菜单与插件管理器",
+        "实时 3D LUT 调色",
+    ]
+    help_window.close()
+    window.close()
+
+
+def test_license_dialog_reject_stops_copy_timer(tmp_path, qapp):
+    """不带 WA_DeleteOnClose 的独立弹窗用 Esc 关闭时，也要停掉还原定时器。"""
+    data, _stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    dialog = gui_help.LicenseDialog(resources, theme.LIGHT, _component("z8modfusion"))
+    dialog.show()
+    qapp.processEvents()
+    copy_button = _button(dialog, "复制全文")
+
+    copy_button.click()
+    assert dialog._copy_timer.isActive()
+
+    QTest.keyClick(dialog, Qt.Key.Key_Escape)
+    qapp.processEvents()
+
+    assert not dialog.isVisible()
+    assert not dialog._copy_timer.isActive()
+    assert copy_button.text() == "已复制"
+
+
+def test_help_window_reject_closes_open_license_dialog(tmp_path, qapp):
+    """Esc 关掉帮助窗时，打开中的许可弹窗要一并关闭并清引用。"""
+    data, _stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    help_window = window.show_help()
+    dialog = help_window.open_license("fenestra")
+    qapp.processEvents()
+    assert dialog.isVisible()
+
+    QTest.keyClick(help_window, Qt.Key.Key_Escape)
+    # reject 与 finished 的处理是同步的：弹窗此刻已隐藏，删除还在队列里
+    assert not dialog.isVisible()
+    qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    qapp.processEvents()
+    assert window._help_window is None
+
+
+def test_license_dialog_at_min_size_keeps_pills_and_status_visible(tmp_path, qapp):
+    """520x380 最小尺寸下文档胶囊可折行、查找状态不裁切、布局最小宽不超标。"""
+    data, _stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    dialog = gui_help.LicenseDialog(resources, theme.LIGHT, _component("fenestra"))
+    dialog.resize(520, 380)
+    dialog.show()
+    qapp.processEvents()
+
+    assert dialog.minimumSizeHint().width() <= 520
+    assert dialog.search_text("不存在的词") is False
+    qapp.processEvents()
+
+    # 胶囊的直接父控件是弹窗本身（FlowLayout 直接挂在弹窗布局上），
+    # 几何坐标即弹窗坐标：横向不出内容区，折行不压到下面的查找行
+    find_top = dialog._search_edit.geometry().y()
+    for button in dialog._doc_buttons:
+        geo = button.geometry()
+        assert geo.right() < dialog.width() - 20, "文档胶囊不许横向溢出内容区"
+        assert geo.bottom() < find_top, "折行后的胶囊不许压到查找行"
+    status = dialog._search_status
+    assert status.height() >= status.heightForWidth(status.width())
+    assert status.geometry().right() <= dialog.width() - 20, "查找状态不许越出右边距"
+
+    # 700x520 的正常尺寸：断言与字体度量无关——加宽后折行数不增（布局
+    # 真的随窗口宽度重排，而不是冻结在上一次的几何上），且仍然不裁切。
+    # offscreen 平台的字体比真实 Windows 宽得多，胶囊确实可能两行。
+    rows_520 = {button.geometry().y() for button in dialog._doc_buttons}
+    dialog.resize(700, 520)
+    qapp.processEvents()
+    rows_700 = {button.geometry().y() for button in dialog._doc_buttons}
+    assert len(rows_700) <= len(rows_520), "加宽窗口后胶囊折行数不能变多"
+    find_top = dialog._search_edit.geometry().y()
+    for button in dialog._doc_buttons:
+        geo = button.geometry()
+        assert geo.right() < dialog.width() - 20, "文档胶囊不许横向溢出内容区"
+        assert geo.bottom() < find_top, "折行后的胶囊不许压到查找行"
+    assert status.height() >= status.heightForWidth(status.width())
+    assert status.geometry().right() <= dialog.width() - 20
+    dialog.close()
+
+
+def test_help_window_at_min_size_has_no_horizontal_scrollbars(tmp_path, qapp):
+    """740x520 最小窗口下，四个页面都不允许出现横向滚动条。"""
+    data, _stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    help_window = gui_help.HelpWindow(resources, theme.LIGHT)
+    help_window.resize(740, 520)
+    help_window.show()
+    qapp.processEvents()
+
+    for page in gui_help.HelpWindow.PAGE_KEYS:
+        help_window.show_page(page)
+        qapp.processEvents()
+        hbar = help_window._pages[page].horizontalScrollBar()
+        assert hbar.maximum() == 0, f"{page} 页在 740x520 出现了横向滚动"
+
+    help_window.close()
 
 
 def test_license_dialog_follows_palette_changes(tmp_path, qapp):
