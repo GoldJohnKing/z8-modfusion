@@ -9,21 +9,10 @@ from pathlib import Path
 
 from z8aio.release import Manifest, load_manifest
 
-from . import FENESTRA_FILES
+from . import FENESTRA_FILES, LICENSE_NAMES
 
 DATA_ENV = "Z8AIO_GUI_DATA"
 DATA_DIR_NAME = "z8aio_gui_data"
-
-LICENSE_NAMES = (
-    "LICENSE",
-    "z8-card-wav-LICENSE",
-    "z8-card-wav-NOTICE",
-    "fenestra-LICENSE",
-    "fenestra-LICENSE-Z8.md",
-    "fenestra-NOTICE",
-    "GPL-3.0.txt",
-    "LGPL-3.0.txt",
-)
 
 
 class ResourceError(RuntimeError):

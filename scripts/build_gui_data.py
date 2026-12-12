@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from z8aio.release import load_manifest, sha256_file
 from z8aio_gui import FENESTRA_FILES
+from z8aio_gui import LICENSE_SOURCES as _LICENSE_SOURCES
 
 FENESTRA_REL = Path(
     "refs/fenestra-z8/research/z8-live/nfp-builder/z8livefilmsim/FENESTRA"
@@ -34,17 +35,8 @@ FENESTRA_EXPECTED = {
     "portrait.wlm": "857a234dcafeec087bdcd01d6020f52e8638121e7513ee2b2cc6b78ec52d26b0",
     "slotcard.wlm": "299a90e8706495d2bb47ba2431de980e93cdc9fa84f7c51d992f3b9176bc5d9f",
 }
-LICENSE_SOURCES = {
-    "LICENSE": "LICENSE",
-    "refs/z8-card-wav/LICENSE": "z8-card-wav-LICENSE",
-    "refs/z8-card-wav/NOTICE.md": "z8-card-wav-NOTICE",
-    "refs/fenestra-z8/LICENSE": "fenestra-LICENSE",
-    "refs/fenestra-z8/LICENSE-Z8.md": "fenestra-LICENSE-Z8.md",
-    "refs/fenestra-z8/NOTICE": "fenestra-NOTICE",
-    # 程序用到 Qt 和 PySide6（LGPLv3），随程序带 LGPLv3 和它引用的 GPLv3 正文。
-    "assets/LICENSE-LGPL-3.0.txt": "LGPL-3.0.txt",
-    "assets/LICENSE-GPL-3.0.txt": "GPL-3.0.txt",
-}
+# 十一份许可文本的来源与暂存名，与 resources.py 共用 z8aio_gui 里的同一份清单。
+LICENSE_SOURCES = dict(_LICENSE_SOURCES)
 
 
 def build_data(repo_root: Path, out_dir: Path, patch: Path) -> Path:

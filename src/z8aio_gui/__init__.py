@@ -18,3 +18,22 @@ FENESTRA_FILES = (
     "portrait.wlm",
     "slotcard.wlm",
 )
+
+# 十一份随程序分发的许可与声明文本：(仓库相对路径, 暂存文件名)。
+# resources.py 与 scripts/build_gui_data.py 都从这里取，不再各自维护清单。
+# 其中 LGPLv3 与 GPLv3 正文是因为程序用到 Qt 和 PySide6（LGPLv3）；
+# Octicons MIT 是两个界面图标的来源许可。
+LICENSE_SOURCES = (
+    ("LICENSE", "LICENSE"),
+    ("refs/z8-card-wav/LICENSE", "z8-card-wav-LICENSE"),
+    ("refs/z8-card-wav/NOTICE.md", "z8-card-wav-NOTICE"),
+    ("refs/fenestra-z8/LICENSE", "fenestra-LICENSE"),
+    ("refs/fenestra-z8/LICENSE-Z8.md", "fenestra-LICENSE-Z8.md"),
+    ("refs/fenestra-z8/EXCEPTIONS.md", "fenestra-EXCEPTIONS.md"),
+    ("refs/fenestra-z8/NOTICE", "fenestra-NOTICE"),
+    ("refs/NikonFirmwarePatch/NOTICE.md", "nfp-NOTICE.md"),
+    ("assets/LICENSE-LGPL-3.0.txt", "LGPL-3.0.txt"),
+    ("assets/LICENSE-GPL-3.0.txt", "GPL-3.0.txt"),
+    ("assets/LICENSE-Octicons-MIT.txt", "Octicons-MIT.txt"),
+)
+LICENSE_NAMES = tuple(staged for _rel, staged in LICENSE_SOURCES)

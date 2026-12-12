@@ -8,6 +8,7 @@
 | `help.svg` | 带外圈的问号，图形来自 Primer Octicons 的 `question-16`（MIT 许可） | 界面右上角的帮助按钮图标 |
 | `app.ico` | 本项目生成：蓝色圆角方块加白色 `Z8`，含 16、32、48、64、256 五个尺寸 | 程序图标 |
 | `LICENSE-LGPL-3.0.txt`、`LICENSE-GPL-3.0.txt` | GNU 官方的 LGPLv3 和 GPLv3 正文 | 程序用到 Qt 和 PySide6，随程序带上这两份正文 |
+| `LICENSE-Octicons-MIT.txt` | Primer Octicons 仓库的 MIT 许可正文（原样复制） | 两个 SVG 图标的图形来自 Octicons，随程序带上来源许可 |
 
 两个 SVG 的根节点带 `fill="#000000"`。程序运行时把第一个 `fill` 换成当前主题的文字颜色，所以浅色主题下是深色，深色主题下是浅色。
 

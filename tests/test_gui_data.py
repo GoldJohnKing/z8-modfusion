@@ -38,17 +38,23 @@ LICENSE_SOURCES = {
     "refs/z8-card-wav/NOTICE.md": "cardwav notice",
     "refs/fenestra-z8/LICENSE": "fenestra license",
     "refs/fenestra-z8/LICENSE-Z8.md": "fenestra license z8",
+    "refs/fenestra-z8/EXCEPTIONS.md": "fenestra exceptions",
     "refs/fenestra-z8/NOTICE": "fenestra notice",
+    "refs/NikonFirmwarePatch/NOTICE.md": "nfp notice",
     "assets/LICENSE-LGPL-3.0.txt": "lgpl text",
     "assets/LICENSE-GPL-3.0.txt": "gpl text",
+    "assets/LICENSE-Octicons-MIT.txt": "octicons mit text",
 }
 STAGED_LICENSES = [
     "GPL-3.0.txt",
     "LGPL-3.0.txt",
     "LICENSE",
+    "Octicons-MIT.txt",
+    "fenestra-EXCEPTIONS.md",
     "fenestra-LICENSE",
     "fenestra-LICENSE-Z8.md",
     "fenestra-NOTICE",
+    "nfp-NOTICE.md",
     "z8-card-wav-LICENSE",
     "z8-card-wav-NOTICE",
 ]
@@ -75,7 +81,7 @@ def resources_mod():
 
 
 def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
-    """假仓库：合法清单、补丁、六个卡文件、八个许可文本和两个 SVG 图标。"""
+    """假仓库：合法清单、补丁、六个卡文件、十一份许可文本和两个 SVG 图标。"""
     repo = tmp_path / "repo"
     fen_dir = (
         repo
@@ -180,6 +186,23 @@ def test_bundled_license_texts_are_the_real_ones():
     assert "Version 3, 29 June 2007" in lgpl
     assert gpl.lstrip().startswith("GNU GENERAL PUBLIC LICENSE")
     assert "Version 3, 29 June 2007" in gpl
+    octicons = (REPO_ROOT / "assets" / "LICENSE-Octicons-MIT.txt").read_text(encoding="utf-8")
+    assert "MIT License" in octicons and "GitHub" in octicons
+    assert (REPO_ROOT / "refs" / "fenestra-z8" / "EXCEPTIONS.md").is_file()
+    assert (REPO_ROOT / "refs" / "NikonFirmwarePatch" / "NOTICE.md").is_file()
+
+
+def test_license_manifest_is_single_sourced(script, resources_mod):
+    import z8aio_gui
+
+    assert len(z8aio_gui.LICENSE_SOURCES) == 11
+    assert z8aio_gui.LICENSE_NAMES == tuple(
+        staged for _rel, staged in z8aio_gui.LICENSE_SOURCES
+    )
+    assert resources_mod.LICENSE_NAMES == z8aio_gui.LICENSE_NAMES
+    assert dict(z8aio_gui.LICENSE_SOURCES) == script.LICENSE_SOURCES
+    for name in ("fenestra-EXCEPTIONS.md", "nfp-NOTICE.md", "Octicons-MIT.txt"):
+        assert name in z8aio_gui.LICENSE_NAMES
 
 
 def test_build_data_stages_manifest_patch_fenestra_and_licenses(
