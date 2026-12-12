@@ -471,6 +471,66 @@ def test_parse_patch_rejects_malformed_headers():
     with pytest.raises(release.PatchError, match="range"):
         release.parse_patch(b"Z8MODPT1" + (9999).to_bytes(4, "big") + b"{}")
 
+
+# ---------- 补丁安全解析：解压上限 / varuint / record_count（问题 5） ----------
+
+
+def test_parse_patch_enforces_size_cap_before_flush(monkeypatch):
+    """flush() 不得在解压超限被拒绝之前把剩余输入全部解入内存。"""
+    monkeypatch.setattr(release, "_MAX_PATCH_STREAM", 1024)
+
+    produced: list[int] = []
+
+    class SpyDecompressor:
+        """decompressobj 替身：记录 decompress/flush 实际产出的字节数。"""
+
+        def __init__(self):
+            self._obj = zlib.decompressobj()
+
+        def decompress(self, data, max_length=0):
+            out = self._obj.decompress(data, max_length)
+            produced.append(len(out))
+            return out
+
+        def flush(self):
+            out = self._obj.flush()
+            produced.append(len(out))
+            return out
+
+        def __getattr__(self, name):
+            return getattr(self._obj, name)
+
+    class SpyZlib:
+        error = zlib.error
+        decompressobj = SpyDecompressor
+
+    monkeypatch.setattr(release, "zlib", SpyZlib)
+    hdr = json.dumps({"schema": release.PATCH_SCHEMA, "record_count": 0}).encode()
+    # 压缩 4096 个零字节，远小于 1024 B，但解压后超过 1024 B；
+    # 必须在 flush() 把全部字节解入内存之前即按 size limit 拒绝。
+    blob = b"Z8MODPT1" + len(hdr).to_bytes(4, "big") + hdr + zlib.compress(b"\x00" * 4096)
+    with pytest.raises(release.PatchError, match="exceeds size limit"):
+        release.parse_patch(blob)
+    assert sum(produced) <= 1025, f"decompressed beyond cap before rejection: {produced}"
+
+
+def test_decode_varuint_rejects_overflow():
+    with pytest.raises(release.PatchError, match="overflow"):
+        release._decode_varuint(b"\x80" * 10 + b"\x01", 0)
+
+
+def test_parse_patch_requires_record_count():
+    hdr = json.dumps({"schema": release.PATCH_SCHEMA}).encode()
+    blob = b"Z8MODPT1" + len(hdr).to_bytes(4, "big") + hdr + zlib.compress(b"")
+    with pytest.raises(release.PatchError, match="record_count"):
+        release.parse_patch(blob)
+
+
+def test_gram_index_rejects_short_stock():
+    with pytest.raises(release.PatchError, match="16"):
+        release._gram_index(b"short")
+
+
 # ---------- 输入校验：原厂包 / stock MAIN 提取 / 补丁加载 ----------
 
 
@@ -613,6 +673,98 @@ def test_apply_patch_rejects_record_faults(tmp_path):
     assert not log.passed
 
 
+# ---------- 流式补丁：load_patch_stream / apply_patch_stream（问题 7 前半） ----------
+
+
+def test_load_and_apply_patch_stream_synthetic_and_faults(tmp_path):
+    stock, target, _ = _synthetic_pair()
+    m_path, patch_path = _patch_file_and_manifest(tmp_path, stock, target)
+    m = release.load_manifest(m_path)
+    log = release.CheckLog()
+    ps = release.load_patch_stream(patch_path, m, log)
+    assert isinstance(ps, release.PatchStream)
+    assert ps.record_count == len(release.parse_patch(patch_path.read_bytes())["records"])
+    statuses = {c.id: c.status for c in log.checks}
+    for check_id in (
+        "input.patch.sha256",
+        "patch.schema",
+        "patch.version",
+        "patch.build_id",
+        "patch.stock_main",
+        "patch.target_main",
+        "patch.records",
+    ):
+        assert statuses[check_id] == "PASS", check_id
+    out = release.apply_patch_stream(ps, stock, m, log)
+    assert out == target
+    assert log.passed
+    # 篡改 record_count 必须被 apply_patch_stream 拒绝
+    bad_ps = release.PatchStream(ps.header, ps.stream, ps.record_count + 1)
+    with pytest.raises(release.ReleaseError, match="patch.apply"):
+        release.apply_patch_stream(bad_ps, stock, m, release.CheckLog())
+
+
+def test_apply_patch_stream_rejects_record_faults(tmp_path):
+    """流式应用必须拒绝与 apply_patch 同类的非法记录（问题 5、7 前半）。
+
+    记录流的 dst 编码为相对前一条记录末尾的非负增量，乱序与重叠在该
+    编码下无法表达（apply_patch_stream 仍保留该防御检查）；其余非法
+    形态逐一构造验证。
+    """
+    stock, target, _ = _synthetic_pair()
+    m_path, _patch_path = _patch_file_and_manifest(tmp_path, stock, target)
+    m = release.load_manifest(m_path)
+    stock_len = len(stock)
+    target_len = len(target)
+    header = {"schema": release.PATCH_SCHEMA, "firmware_version": "04.06.p1"}
+
+    def run_stream(stream, count):
+        log = release.CheckLog()
+        ps = release.PatchStream(header, stream, count)
+        with pytest.raises(release.ReleaseError, match="patch.apply"):
+            release.apply_patch_stream(ps, stock, m, log)
+        assert not log.passed
+
+    def run_records(records):
+        run_stream(release._encode_records(records), len(records))
+
+    # 零长度记录
+    run_records([{"op": "copy", "src": 0, "dst": 100, "len": 0}])
+    # copy 源越界
+    run_records([{"op": "copy", "src": stock_len - 8, "dst": 100, "len": 16}])
+    # target 越界
+    run_records([{"op": "data", "dst": target_len - 4, "hex": "00" * 8}])
+    # 记录跨 stock/append 边界
+    run_records([{"op": "data", "dst": stock_len - 8, "hex": "00" * 16}])
+    # 追加区空洞：合法记录集删去一条追加区记录
+    patch = release.render_patch(
+        stock,
+        target,
+        version="04.06.p1",
+        build_id=0x7F71DFF6,
+        stock_sha=hashlib.sha256(stock).hexdigest(),
+        target_sha=hashlib.sha256(target).hexdigest(),
+    )
+    recs = [dict(r) for r in patch["records"]]
+    append_idx = [i for i, r in enumerate(recs) if r["dst"] >= stock_len]
+    assert append_idx
+    bad = [dict(r) for r in recs]
+    del bad[append_idx[0]]
+    run_records(bad)
+    # 截断的数据记录
+    stream = (
+        bytes([0])
+        + release._encode_varuint(8)
+        + release._encode_varuint(stock_len)
+        + b"\xAA\xBB\xCC\xDD\xEE\xFF\x00\x11"
+    )
+    run_stream(stream[:-2], 1)
+    # 未知记录 tag
+    run_stream(bytes([7, 0, 0, 0]), 1)
+    # 流内超长 varuint
+    run_stream(bytes([1]) + b"\x80" * 10 + b"\x01", 1)
+
+
 # ---------- 真实补丁与金样流程 ----------
 
 
@@ -656,6 +808,22 @@ def test_golden_package_matches_frozen(golden_package):
     assert len(pkg) == FROZEN_PACKAGE_SIZE
     assert hashlib.sha256(pkg).hexdigest() == FROZEN_PACKAGE_SHA
     assert log.passed
+
+
+def test_repack_package_reuses_parsed_package(manifest, derived_main):
+    """repack_package 复用已解析 Package；输出与 repack 逐字节一致（问题 7 前半）。"""
+    from z8aio.envelope import repack, repack_package
+
+    stock_raw, stock_pkg = release.load_stock(STOCK_PATH, manifest, release.CheckLog())
+    pkg_reused = repack_package(derived_main, stock_pkg)
+    assert len(pkg_reused) == FROZEN_PACKAGE_SIZE
+    assert hashlib.sha256(pkg_reused).hexdigest() == FROZEN_PACKAGE_SHA
+    assert pkg_reused == repack(derived_main, stock_raw)
+    # 复用不改变 Package 状态：再次封包结果一致
+    assert repack_package(derived_main, stock_pkg) == pkg_reused
+    # 不长于 stock MAIN 的合成 MAIN 拒绝封包
+    with pytest.raises(ValueError, match="too short"):
+        repack_package(b"\x00" * 64, stock_pkg)
 
 
 @pytest.fixture()

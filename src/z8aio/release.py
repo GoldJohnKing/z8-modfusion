@@ -151,7 +151,7 @@ def load_manifest(path: Path) -> Manifest:
     build_id = payload.get("build_id")
     if not isinstance(build_id, str) or not _BUILD_ID_RE.fullmatch(build_id):
         raise ManifestError(f"{path}: invalid build_id {build_id!r}, expected 0xXXXXXXXX")
-    main = _require_file_section(payload, "patch", path)
+    patch = _require_file_section(payload, "patch", path)
     stock = _require_file_section(payload, "stock_package", path)
     stock_main = _require_hash_ref(payload, "stock_main", path)
     target_main = _require_hash_ref(payload, "target_main", path)
@@ -163,7 +163,7 @@ def load_manifest(path: Path) -> Manifest:
     return Manifest(
         version=version,
         build_id=int(build_id, 16),
-        patch=main,
+        patch=patch,
         stock=stock,
         stock_main=stock_main,
         target_main=target_main,
@@ -314,8 +314,8 @@ def extract_stock_main(package: object, manifest: Manifest, log: CheckLog) -> by
     return main
 
 
-def load_patch(path: Path, manifest: Manifest, log: CheckLog) -> dict:
-    """校验补丁文件（存在/大小/SHA-256），解析并与 manifest 交叉核对。"""
+def _load_patch_blob(path: Path, manifest: Manifest, log: CheckLog) -> bytes:
+    """补丁文件的存在、大小与 SHA-256 校验（load_patch / load_patch_stream 共用）。"""
     path = Path(path)
     spec = manifest.patch
     if not path.is_file():
@@ -335,24 +335,27 @@ def load_patch(path: Path, manifest: Manifest, log: CheckLog) -> dict:
         log.fail("input.patch.sha256", f"{sha} != expected {spec.sha256}")
         raise ReleaseError("input.patch.sha256")
     log.ok("input.patch.sha256", sha)
+    return blob
 
-    try:
-        patch = parse_patch(blob)
-    except PatchError as exc:
-        log.fail("patch.parse", str(exc))
-        raise ReleaseError("patch.parse") from exc
-    if patch.get("schema") != PATCH_SCHEMA:
-        log.fail("patch.schema", f"unsupported patch schema {patch.get('schema')!r}")
+
+def _validate_patch_header(header: dict, manifest: Manifest, log: CheckLog) -> None:
+    """补丁头与 manifest 的交叉核对（load_patch / load_patch_stream 共用）。
+
+    schema、版本、Build ID 与 stock/target MAIN 参照任一不符即记录对应
+    FAIL 检查项并抛 ReleaseError。
+    """
+    if header.get("schema") != PATCH_SCHEMA:
+        log.fail("patch.schema", f"unsupported patch schema {header.get('schema')!r}")
         raise ReleaseError("patch.schema")
     log.ok("patch.schema", PATCH_SCHEMA)
-    if patch.get("firmware_version") != manifest.version:
+    if header.get("firmware_version") != manifest.version:
         log.fail(
             "patch.version",
-            f"{patch.get('firmware_version')!r} != {manifest.version!r}",
+            f"{header.get('firmware_version')!r} != {manifest.version!r}",
         )
         raise ReleaseError("patch.version")
     log.ok("patch.version", manifest.version)
-    bid = patch.get("build_id")
+    bid = header.get("build_id")
     if bid != f"0x{manifest.build_id:08X}":
         log.fail("patch.build_id", f"{bid!r} != 0x{manifest.build_id:08X}")
         raise ReleaseError("patch.build_id")
@@ -361,7 +364,7 @@ def load_patch(path: Path, manifest: Manifest, log: CheckLog) -> dict:
         ("stock_main", manifest.stock_main),
         ("target_main", manifest.target_main),
     ):
-        section = patch.get(key)
+        section = header.get(key)
         if (
             not isinstance(section, dict)
             or section.get("size") != ref.size
@@ -370,11 +373,41 @@ def load_patch(path: Path, manifest: Manifest, log: CheckLog) -> dict:
             log.fail(f"patch.{key}", f"patch {key} reference differs from manifest")
             raise ReleaseError(f"patch.{key}")
         log.ok(f"patch.{key}", ref.sha256)
+
+
+def load_patch(path: Path, manifest: Manifest, log: CheckLog) -> dict:
+    """校验补丁文件（存在/大小/SHA-256），解析并与 manifest 交叉核对。"""
+    blob = _load_patch_blob(path, manifest, log)
+
+    try:
+        patch = parse_patch(blob)
+    except PatchError as exc:
+        log.fail("patch.parse", str(exc))
+        raise ReleaseError("patch.parse") from exc
+    _validate_patch_header(patch, manifest, log)
     if not isinstance(patch.get("records"), list):
         log.fail("patch.records", "records must be a list")
         raise ReleaseError("patch.records")
     log.ok("patch.records", f"{len(patch['records'])} records loaded")
     return patch
+
+
+def load_patch_stream(path: Path, manifest: Manifest, log: CheckLog) -> PatchStream:
+    """校验补丁文件与头交叉核对，返回未展开的二进制记录流。
+
+    与 load_patch 相同的存在/大小/SHA-256 与头交叉核对，但不把记录
+    展开为字典列表（数百万条记录的双份内存展开是旧路径的峰值来源）；
+    记录级校验由 apply_patch_stream 在单遍扫描中完成。
+    """
+    blob = _load_patch_blob(path, manifest, log)
+    try:
+        header, stream, record_count = _parse_patch_raw(blob)
+    except PatchError as exc:
+        log.fail("patch.parse", str(exc))
+        raise ReleaseError("patch.parse") from exc
+    _validate_patch_header(header, manifest, log)
+    log.ok("patch.records", f"{record_count} records loaded")
+    return PatchStream(header=header, stream=stream, record_count=record_count)
 
 
 def apply_patch(patch: dict, stock_main: bytes, manifest: Manifest, log: CheckLog) -> bytes:
@@ -469,6 +502,83 @@ def apply_patch(patch: dict, stock_main: bytes, manifest: Manifest, log: CheckLo
         f" {len(validated) - copies} data), result main verified",
     )
     return result
+
+
+def apply_patch_stream(
+    patch: PatchStream, stock_main: bytes, manifest: Manifest, log: CheckLog
+) -> bytes:
+    """流式单遍校验并应用补丁记录流，返回合成 MAIN。
+
+    与 apply_patch 拒绝同一组非法记录：长度为正、dst 升序不重叠（二
+    进制流的 dst 增量编码使乱序与重叠无法表达，仍保留防御检查）、copy
+    源界内、不越 target 边界、不跨 stock/append 边界、追加区无间隙全
+    覆盖、流结构完整（截断/未知 tag/超长 varuint）、记录总数等于
+    record_count；应用后结果 SHA-256 必须等于 manifest.target_main。
+    单遍扫描中直接写入本地 out bytearray，任一失败即抛 ReleaseError，
+    不产出半成品。
+    """
+
+    def bad(message: str) -> None:
+        log.fail("patch.apply", message)
+        raise ReleaseError("patch.apply")
+
+    stock_len = len(stock_main)
+    target_len = manifest.target_main.size
+    if stock_len != manifest.stock_main.size:
+        bad(f"stock main length {stock_len} != manifest {manifest.stock_main.size}")
+    if target_len < stock_len:
+        bad(f"target main shorter than stock main: {target_len} < {stock_len}")
+    out = bytearray(stock_main) + bytearray(target_len - stock_len)
+    covered = stock_len
+    prev_end = -1
+    count = 0
+    copies = 0
+    try:
+        for op, dst, src, length, data in _iter_record_stream(patch.stream):
+            count += 1
+            if length <= 0:
+                bad(f"non-positive record length at dst {dst}")
+            if dst < prev_end:
+                bad(f"records not sorted or overlapping at dst {dst}")
+            if dst + length > target_len:
+                bad(f"record out of target bounds at dst {dst}")
+            if dst < stock_len and dst + length > stock_len:
+                bad(f"record straddles stock/append boundary at dst {dst}")
+            if op == "copy":
+                if src + length > stock_len:
+                    bad(f"copy source out of bounds: src {src} len {length}")
+                out[dst : dst + length] = stock_main[src : src + length]
+                copies += 1
+            else:
+                out[dst : dst + length] = data
+            if dst >= stock_len:
+                if dst != covered:
+                    bad(f"append region gap or disorder at dst {dst}")
+                covered = dst + length
+            prev_end = dst + length
+    except PatchError as exc:
+        bad(f"malformed record stream: {exc}")
+    if count != patch.record_count:
+        bad(f"record count mismatch: stream {count} != header {patch.record_count}")
+    if covered != target_len:
+        bad("append region not fully covered")
+    result = bytes(out)
+    sha = hashlib.sha256(result).hexdigest()
+    if sha != manifest.target_main.sha256:
+        log.fail(
+            "main.result.sha256",
+            f"{sha} != expected {manifest.target_main.sha256}",
+        )
+        raise ReleaseError("main.result.sha256")
+    log.ok("main.result.sha256", sha)
+    log.ok(
+        "patch.apply",
+        f"{count} records applied ({copies} copy /"
+        f" {count - copies} data), result main verified",
+    )
+    return result
+
+
 def load_stock(path: Path, manifest: Manifest, log: CheckLog) -> tuple[bytes, object]:
     """校验并解析原厂包：存在、大小、SHA-256、官方输入、容器结构。
 
@@ -519,7 +629,7 @@ def verify_package_bytes(
 
     读回用 z8cardwav.stack.unpack（独立解析：SHA1、包 CRC16、模块目录、
     逐模块 CRC、模块名、未选模块与原厂逐字节一致、总长），再比对读回
-    EG 与「预编译 MAIN + CRC16 尾巴」逐字节一致。
+    EG 与「补丁结果 MAIN + CRC16 尾巴」逐字节一致。
     """
     import binascii
 
@@ -555,12 +665,12 @@ def verify_package_bytes(
     if bytes(eg_read) != eg_expected:
         log.fail(
             "container.eg_matches_main",
-            "readback EG differs from pre-compiled main + CRC16 trailer",
+            "readback EG differs from patched main + CRC16 trailer",
         )
         raise ReleaseError("container.eg_matches_main")
     log.ok(
         "container.eg_matches_main",
-        f"{len(eg_read)} bytes identical to manifest main + CRC16 trailer",
+        f"{len(eg_read)} bytes identical to patched main + CRC16 trailer",
     )
 
     log.not_run(
@@ -917,7 +1027,12 @@ def _gram_index(stock: bytes) -> tuple:
     16 字节 gram 在位置 i 表示为 8 字节 gram 对 (g[i], g[i+8])。返回
     (sorted_pairs, order)：order[k] 是 sorted_pairs[k] 的 stock 偏移。
     结构化字段序 (a, b) 与 lexsort 主次键一致，searchsorted 可用。
+    stock 短于 MIN_STOCK_MATCH 时无法建索引，抛 PatchError。
     """
+    if len(stock) < MIN_STOCK_MATCH:
+        raise PatchError(
+            f"stock too short for gram index: {len(stock)} < {MIN_STOCK_MATCH}"
+        )
     import numpy as np
 
     b = np.frombuffer(stock, dtype=np.uint8)
@@ -996,9 +1111,6 @@ def stock_leak_stats(stock: bytes, records: list, index: tuple | None = None) ->
         "leak_bytes": int(seg_lengths.sum()),
         "data_bytes": data_bytes,
     }
-
-def _record_len(rec: dict) -> int:
-    return rec["len"] if rec["op"] == "copy" else len(bytes.fromhex(rec["hex"]))
 
 
 def diff_records(stock: bytes, target: bytes, index: tuple | None = None) -> list:
@@ -1081,7 +1193,7 @@ def diff_records(stock: bytes, target: bytes, index: tuple | None = None) -> lis
 
 
 def _apply_records(stock: bytes, records: list, target_len: int) -> bytes:
-    """按记录语义应用（无校验版本，供生成侧自检与 apply_patch 复用）。"""
+    """按记录语义应用（无校验版本，仅供 render_patch 生成侧自检使用）。"""
     out = bytearray(stock) + bytearray(target_len - len(stock))
     for rec in records:
         if rec["op"] == "copy":
@@ -1157,12 +1269,26 @@ def serialize_patch(patch: dict) -> bytes:
     )
 
 
-def parse_patch(blob: bytes) -> dict:
-    """解析 serialize_patch 的产物，还原为 render_patch 同构的 dict。
+@dataclass(frozen=True)
+class PatchStream:
+    """已安全解析但未展开的补丁：头段 + 解压后的记录流 + 记录数。
 
-    头段类型、record_count 类型、zlib 流的完整性（拒绝尾随字节）与
-    解压大小上限都做校验；补丁文件本体先经 SHA-256 钉死（load_patch），
-    此处的健壮性针对 manifest 与补丁同时被替换的情形。
+    apply_patch_stream 直接在该二进制记录流上单遍校验与应用，避免把
+    数百万条记录展开为字典列表（问题 7 的内存峰值来源）。
+    """
+
+    header: dict
+    stream: bytes
+    record_count: int
+
+
+def _parse_patch_raw(blob: bytes) -> tuple[dict, bytes, int]:
+    """解析补丁文件骨架，返回 (头段 dict, 解压记录流, record_count)。
+
+    头段强制含 record_count（非负 int，排除 bool，缺失即拒绝）；zlib
+    解压受 _MAX_PATCH_STREAM 硬性约束：decompress 以上限 + 1 请求，超
+    限或尚有未消费输入时立即拒绝，绝不先调 flush()——无限制的 flush()
+    会把 unconsumed_tail 的全部剩余输入解入内存，绕过大小上限。
     """
     if not blob.startswith(b"Z8MODPT1"):
         raise PatchError("bad patch file magic")
@@ -1177,24 +1303,87 @@ def parse_patch(blob: bytes) -> dict:
         raise PatchError(f"patch header parse error: {exc}") from exc
     if not isinstance(header, dict):
         raise PatchError("patch header must be a JSON object")
-    expected = header.pop("record_count", None)
-    if expected is not None and (not isinstance(expected, int) or isinstance(expected, bool)):
-        raise PatchError("patch record_count must be an integer")
+    record_count = header.pop("record_count", None)
+    if (
+        not isinstance(record_count, int)
+        or isinstance(record_count, bool)
+        or record_count < 0
+    ):
+        raise PatchError("patch record_count must be a non-negative integer")
     try:
         decompressor = zlib.decompressobj()
-        stream = decompressor.decompress(blob[12 + header_len :], _MAX_PATCH_STREAM)
+        stream = decompressor.decompress(blob[12 + header_len :], _MAX_PATCH_STREAM + 1)
+    except zlib.error as exc:
+        raise PatchError(f"patch payload decompress error: {exc}") from exc
+    if len(stream) > _MAX_PATCH_STREAM or decompressor.unconsumed_tail:
+        raise PatchError("patch payload exceeds size limit")
+    try:
         stream += decompressor.flush()
     except zlib.error as exc:
         raise PatchError(f"patch payload decompress error: {exc}") from exc
+    if len(stream) > _MAX_PATCH_STREAM:
+        raise PatchError("patch payload exceeds size limit")
     if not decompressor.eof:
         raise PatchError("patch payload truncated (zlib stream incomplete)")
     if decompressor.unused_data:
         raise PatchError("patch payload has trailing bytes after zlib stream")
-    if len(stream) > _MAX_PATCH_STREAM:
-        raise PatchError("patch payload exceeds size limit")
-    records = _decode_records(stream)
-    if expected is not None and expected != len(records):
-        raise PatchError(f"record count mismatch: header {expected} != {len(records)}")
+    return header, stream, record_count
+
+
+def _iter_record_stream(stream: bytes):
+    """按序解码二进制记录流，逐条产出 (op, dst, src, length, data)。
+
+    基于 memoryview 零拷贝切片：data 记录的字节段是流的只读视图，不
+    做 hex 编解码、不分配字典；copy 记录的 data 为 None。流结构损坏
+    （截断 varuint、截断数据、未知 tag、超长 varuint）抛 PatchError。
+    """
+    view = memoryview(stream)
+    total = len(view)
+    pos = 0
+    prev_end = 0
+    while pos < total:
+        tag = view[pos]
+        pos += 1
+        if tag == 1:
+            length, pos = _decode_varuint(view, pos)
+            delta, pos = _decode_varuint(view, pos)
+            src, pos = _decode_varuint(view, pos)
+            dst = prev_end + delta
+            prev_end = dst + length
+            yield "copy", dst, src, length, None
+        elif tag == 0:
+            length, pos = _decode_varuint(view, pos)
+            delta, pos = _decode_varuint(view, pos)
+            dst = prev_end + delta
+            if pos + length > total:
+                raise PatchError("truncated data record")
+            data = view[pos : pos + length]
+            pos += length
+            prev_end = dst + length
+            yield "data", dst, None, length, data
+        else:
+            raise PatchError(f"unknown record tag {tag}")
+
+
+def parse_patch(blob: bytes) -> dict:
+    """解析 serialize_patch 的产物，还原为 render_patch 同构的 dict。
+
+    头段类型、必填 record_count、zlib 流的完整性（拒绝尾随字节）与
+    解压大小上限都做校验；补丁文件本体先经 SHA-256 钉死（load_patch /
+    load_patch_stream），此处的健壮性针对 manifest 与补丁同时被替换
+    的情形。
+    """
+    header, stream, record_count = _parse_patch_raw(blob)
+    records = []
+    for op, dst, src, length, data in _iter_record_stream(stream):
+        if op == "copy":
+            records.append({"op": "copy", "src": src, "dst": dst, "len": length})
+        else:
+            records.append({"op": "data", "dst": dst, "hex": bytes(data).hex()})
+    if len(records) != record_count:
+        raise PatchError(
+            f"record count mismatch: header {record_count} != {len(records)}"
+        )
     patch = dict(header)
     patch["records"] = records
     return patch
@@ -1209,7 +1398,7 @@ def _encode_varuint(value: int) -> bytes:
     return bytes(out)
 
 
-def _decode_varuint(data: bytes, pos: int) -> tuple:
+def _decode_varuint(data: bytes | memoryview, pos: int) -> tuple:
     result = 0
     shift = 0
     while True:
@@ -1221,6 +1410,8 @@ def _decode_varuint(data: bytes, pos: int) -> tuple:
         if byte < 0x80:
             return result, pos
         shift += 7
+        if shift > 63:
+            raise PatchError("varuint overflow in record stream")
 
 
 def _encode_records(records: list) -> bytes:
@@ -1241,39 +1432,6 @@ def _encode_records(records: list) -> bytes:
             out += data
             prev_end = rec["dst"] + len(data)
     return bytes(out)
-
-
-def _decode_records(stream: bytes) -> list:
-    records = []
-    pos = 0
-    prev_end = 0
-    total = len(stream)
-    while pos < total:
-        tag = stream[pos]
-        pos += 1
-        if tag == 1:
-            length, pos = _decode_varuint(stream, pos)
-            delta, pos = _decode_varuint(stream, pos)
-            src, pos = _decode_varuint(stream, pos)
-            dst = prev_end + delta
-            records.append({"op": "copy", "src": src, "dst": dst, "len": length})
-            prev_end = dst + length
-        elif tag == 0:
-            length, pos = _decode_varuint(stream, pos)
-            delta, pos = _decode_varuint(stream, pos)
-            dst = prev_end + delta
-            if pos + length > total:
-                raise PatchError("truncated data record")
-            records.append({
-                "op": "data",
-                "dst": dst,
-                "hex": stream[pos : pos + length].hex(),
-            })
-            pos += length
-            prev_end = dst + length
-        else:
-            raise PatchError(f"unknown record tag {tag}")
-    return records
 
 
 def resolve_input(explicit: str | Path | None, candidates: list) -> Path:
