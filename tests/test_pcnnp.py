@@ -7,6 +7,7 @@
 import dataclasses
 import hashlib
 import struct
+import zlib
 from itertools import pairwise
 from pathlib import Path
 from types import SimpleNamespace
@@ -22,15 +23,23 @@ def _sha(b: bytes) -> str:
 
 
 def _write_record(img: bytearray, offset: int, header: int, body: bytes, pad: int) -> None:
-    """写入一条合成 PCNNP 记录：头（魔数 + 三长度字段）+ body + 零填充尾。"""
+    """写入一条合成 PCNNP 记录：头（魔数 + 三个 LE64 长度字段）+ body + 零填充尾。"""
     total = header + len(body) + pad
     img[offset : offset + 8] = b"PCNNP\x00\x00\x00"
-    struct.pack_into("<I", img, offset + 0x18, header)
-    struct.pack_into("<I", img, offset + 0x1C, 0)
-    struct.pack_into("<I", img, offset + 0x20, len(body))
-    struct.pack_into("<I", img, offset + 0x24, 0)
-    struct.pack_into("<I", img, offset + 0x28, total)
+    struct.pack_into("<Q", img, offset + 0x18, header)
+    struct.pack_into("<Q", img, offset + 0x20, len(body))
+    struct.pack_into("<Q", img, offset + 0x28, total)
     img[offset + header : offset + header + len(body)] = body
+
+
+def _wrap_z8m1(body: bytes) -> bytes:
+    """构造合法 64 字节 Z8M1 包装头（魔数、长度与双 CRC-32）+ body。"""
+    hdr = bytearray(0x40)
+    hdr[:4] = b"Z8M1"
+    struct.pack_into("<I", hdr, 0x10, len(body))
+    struct.pack_into("<I", hdr, 0x14, zlib.crc32(body) & 0xFFFFFFFF)
+    struct.pack_into("<I", hdr, 0x3C, zlib.crc32(hdr[:0x3C]) & 0xFFFFFFFF)
+    return bytes(hdr) + body
 
 
 def _make_case(tmp_path: Path):
@@ -49,7 +58,7 @@ def _make_case(tmp_path: Path):
         ("700", "人 People", 0x10000, 0xF0, 0x40, 4),
         ("740", "动物 Animal", 0x20000, 0xB0, 0x30, 12),
     ):
-        raw = b"Z8M1" + bytes(60) + new[key]  # 64 字节伪私有头 + body
+        raw = _wrap_z8m1(new[key])
         (models_dir / f"MODEL{key}.BIN").write_bytes(raw)
         specs[key] = ModelSpec(
             key=key,
@@ -299,7 +308,7 @@ def test_derive_pcnnp_rejects_overlapping_models(tmp_path, monkeypatch):
     for key, off in (("700", 0x10000), ("740", 0x10030)):
         body = bytes(0x40)
         _write_record(stock, off, 0x30, body, 4)
-        raw = b"Z8M1" + bytes(60) + b"\x5A" * 0x40
+        raw = _wrap_z8m1(b"\x5A" * 0x40)
         (models_dir / f"MODEL{key}.BIN").write_bytes(raw)
         specs[key] = ModelSpec(
             key=key, label=key, file=f"MODEL{key}.BIN",
@@ -346,3 +355,77 @@ def test_submodule_pin_check(monkeypatch):
         pcnnp.assert_submodule_pin()
     monkeypatch.setattr(pcnnp, "_submodule_head", lambda: pcnnp.SUBMODULE_PIN)
     assert pcnnp.assert_submodule_pin() is None
+
+
+def test_derive_pcnnp_rejects_bad_z8m1_magic(case, monkeypatch):
+    """Z8M1 魔数不符时即使文件哈希与表一致也必须拒绝。"""
+    body = case.new["700"]
+    hdr = bytearray(0x40)
+    hdr[:4] = b"BAD!"
+    struct.pack_into("<I", hdr, 0x10, len(body))
+    struct.pack_into("<I", hdr, 0x14, zlib.crc32(body) & 0xFFFFFFFF)
+    struct.pack_into("<I", hdr, 0x3C, zlib.crc32(hdr[:0x3C]) & 0xFFFFFFFF)
+    raw = bytes(hdr) + body
+    (case.models_dir / "MODEL700.BIN").write_bytes(raw)
+    specs = dict(case.models)
+    specs["700"] = dataclasses.replace(case.models["700"], file_sha256=_sha(raw))
+    monkeypatch.setattr(pcnnp, "MODELS", specs)
+    with pytest.raises(RuntimeError, match="Z8M1"):
+        pcnnp.derive_pcnnp(case.stock, case.image, case.models_dir)
+
+
+def test_derive_pcnnp_rejects_bad_z8m1_length_and_crc(case, monkeypatch):
+    """Z8M1 头长度字段、body CRC-32 或 header CRC-32 任一不符均必须拒绝。"""
+    body = case.new["700"]
+    base_raw = _wrap_z8m1(body)
+
+    # 1) +0x10 body 长度不符（header CRC-32 重算为合法，仅长度字段出错）
+    bad_len = bytearray(base_raw)
+    struct.pack_into("<I", bad_len, 0x10, len(body) + 1)
+    struct.pack_into("<I", bad_len, 0x3C, zlib.crc32(bad_len[:0x3C]) & 0xFFFFFFFF)
+
+    # 2) +0x14 body CRC-32 不符（header CRC-32 重算为合法，仅 body CRC 出错）
+    bad_body_crc = bytearray(base_raw)
+    struct.pack_into("<I", bad_body_crc, 0x14, (zlib.crc32(body) ^ 1) & 0xFFFFFFFF)
+    struct.pack_into("<I", bad_body_crc, 0x3C, zlib.crc32(bad_body_crc[:0x3C]) & 0xFFFFFFFF)
+
+    # 3) +0x3C header CRC-32 不符（魔数、长度、body CRC 均合法，仅 header CRC 出错）
+    bad_hdr_crc = bytearray(base_raw)
+    orig_hdr_crc = struct.unpack_from("<I", bad_hdr_crc, 0x3C)[0]
+    struct.pack_into("<I", bad_hdr_crc, 0x3C, (orig_hdr_crc ^ 1) & 0xFFFFFFFF)
+
+    for variant, pattern in (
+        (bytes(bad_len), "Z8M1 body length"),
+        (bytes(bad_body_crc), "Z8M1 body crc32"),
+        (bytes(bad_hdr_crc), "Z8M1 header crc32"),
+    ):
+        (case.models_dir / "MODEL700.BIN").write_bytes(variant)
+        specs = dict(case.models)
+        specs["700"] = dataclasses.replace(case.models["700"], file_sha256=_sha(variant))
+        monkeypatch.setattr(pcnnp, "MODELS", specs)
+        with pytest.raises(RuntimeError, match=pattern):
+            pcnnp.derive_pcnnp(case.stock, case.image, case.models_dir)
+
+
+def test_derive_pcnnp_rejects_nonzero_high32_record_length(case, monkeypatch):
+    """PCNNP 记录头三个 LE64 长度字段任一高 32 位非零时必须按长度不符拒绝。"""
+    for hi_off in (0x1C, 0x24, 0x2C):
+        stock = bytearray(case.stock)
+        struct.pack_into("<I", stock, 0x10000 + hi_off, 1)
+        image = bytearray(stock)
+        specs = dict(case.models)
+        specs["700"] = dataclasses.replace(
+            case.models["700"], header_sha256=_sha(bytes(stock[0x10000 : 0x10000 + 0xF0]))
+        )
+        monkeypatch.setattr(pcnnp, "MODELS", specs)
+        with pytest.raises(RuntimeError, match="length"):
+            pcnnp.derive_pcnnp(bytes(stock), image, case.models_dir)
+
+
+def test_derive_pcnnp_rejects_image_missing_tail_padding(case):
+    """image 截断在 body 末位或缺少记录尾零填充字节时必须按越界拒绝。"""
+    spec = case.models["740"]  # offset=0x20000, header=0xB0, body=0x30, pad=12
+    assert spec.total > spec.header + spec.body
+    for cutoff in (spec.offset + spec.header + spec.body, spec.offset + spec.total - 1):
+        with pytest.raises(RuntimeError, match="exceeds image bounds"):
+            pcnnp.derive_pcnnp(case.stock, case.image[:cutoff], case.models_dir)

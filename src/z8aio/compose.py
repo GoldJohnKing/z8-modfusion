@@ -557,7 +557,7 @@ def compose(
     main_bytes = bytes(image)
     pkg_bytes = repack(main_bytes, stock_pkg, version=version)
     main_path = out_dir / "main.main"
-    pkg_path = out_dir / "Z_8_AIO_0406p1.bin"
+    pkg_path = out_dir / f"Z_8_AIO_{version.replace('.', '')}.bin"
     main_path.write_bytes(main_bytes)
     pkg_path.write_bytes(pkg_bytes)
 

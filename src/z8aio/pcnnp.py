@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import struct
 import subprocess
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -124,9 +125,12 @@ def derive_pcnnp(
 
     校验链（任一不符即抛 RuntimeError，构建不产出半成品）：
     1. 模型文件存在、长度等于 body+0x40（64 字节 Z8M1 头 + body）、整文件
-       SHA-256 等于表值、body SHA-256 等于表值（防表内部失配）；
-    2. 记录区间不越界（stock 与 image 两侧；image 侧越界会退化成追加型写入）；
-    3. stock 记录头：魔数 PCNNP、+0x18/+0x20/+0x28 三个 LE32 长度字段、
+       SHA-256 等于表值、64 字节 Z8M1 头合法（魔数 Z8M1、+0x10 长度等于 body、
+       +0x3C 头 CRC-32 与 +0x14 body CRC-32 匹配）、body SHA-256 等于表值
+       （防表内部失配）；
+    2. 记录区间不越界（stock 与 image 两侧按 offset + total 校验；image 侧越界
+       会退化成追加型写入或缺少记录尾零填充）；
+    3. stock 记录头：魔数 PCNNP、+0x18/+0x20/+0x28 三个 LE64 长度字段、
        记录头 SHA-256（防基底被换）；
     4. 当前镜像同位置记录头与 stock 逐字节一致（防先序层漂移）；
     5. WriteSet 构造校验：等长与集合内互斥。
@@ -152,7 +156,30 @@ def derive_pcnnp(
                 f"model file {spec.file} sha256 mismatch "
                 f"(expected {spec.file_sha256}); re-sync from {SOURCE}"
             )
-        if spec.offset + spec.total > len(stock) or spec.offset + spec.header + spec.body > len(image):
+        if raw[:4] != b"Z8M1":
+            raise RuntimeError(
+                f"model file {spec.file} invalid Z8M1 magic: got {raw[:4]!r}"
+            )
+        hdr_body_len = struct.unpack_from("<I", raw, 0x10)[0]
+        if hdr_body_len != spec.body:
+            raise RuntimeError(
+                f"model file {spec.file} Z8M1 body length {hdr_body_len} != expected {spec.body}"
+            )
+        hdr_crc = struct.unpack_from("<I", raw, 0x3C)[0]
+        calc_hdr_crc = zlib.crc32(memoryview(raw)[:0x3C]) & 0xFFFFFFFF
+        if hdr_crc != calc_hdr_crc:
+            raise RuntimeError(
+                f"model file {spec.file} Z8M1 header crc32 mismatch: "
+                f"header {hdr_crc:#010x} != actual {calc_hdr_crc:#010x}"
+            )
+        body_crc = struct.unpack_from("<I", raw, 0x14)[0]
+        calc_body_crc = zlib.crc32(memoryview(raw)[0x40:]) & 0xFFFFFFFF
+        if body_crc != calc_body_crc:
+            raise RuntimeError(
+                f"model file {spec.file} Z8M1 body crc32 mismatch: "
+                f"header {body_crc:#010x} != actual {calc_body_crc:#010x}"
+            )
+        if spec.offset + spec.total > len(stock) or spec.offset + spec.total > len(image):
             raise RuntimeError(
                 f"model {key} record [{hex(spec.offset)}, {hex(spec.offset + spec.total)}) "
                 "exceeds image bounds"
@@ -163,9 +190,9 @@ def derive_pcnnp(
                 f"no PCNNP record at {hex(spec.offset)} (model {key})"
             )
         got = (
-            struct.unpack_from("<I", hdr, 0x18)[0],
-            struct.unpack_from("<I", hdr, 0x20)[0],
-            struct.unpack_from("<I", hdr, 0x28)[0],
+            struct.unpack_from("<Q", hdr, 0x18)[0],
+            struct.unpack_from("<Q", hdr, 0x20)[0],
+            struct.unpack_from("<Q", hdr, 0x28)[0],
         )
         if got != (spec.header, spec.body, spec.total):
             raise RuntimeError(

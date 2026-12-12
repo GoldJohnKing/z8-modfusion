@@ -7,7 +7,7 @@
 固件内的 PCNNP 资源记录按两源交叉定位，两源同值：
 
 1. refs/z8-qemu-ycx81 远端分支 codex/e7-neural-research 的 research/e7/docs/resource-identities.json：九条 PCNNP 资源表（700/710/720/740/744/750/754/760/770），含 main_offset 与 body_bytes。
-2. 本仓实测：build/inputs/stock_main.bi（SHA-256 2b43a31c…，BASELINE 钉值）直接读取每条记录的魔数、+0x18/+0x20/+0x28 三个 LE32 长度字段并计算记录头 SHA-256。
+2. 本仓实测：build/inputs/stock_main.bi（SHA-256 2b43a31c…，BASELINE 钉值）直接读取每条记录的魔数、+0x18/+0x20/+0x28 三个 LE64 长度字段并计算记录头 SHA-256。
 
 坐标系：记录偏移即 MAIN 文件偏移；VA = 文件偏移 + 0x40160000（如 700 在 0x42030000）；EG 模块 = MAIN + 2 字节 CRC。资源查找表（区间表 0x4B1E258、资源 ID 表 0x4B1E330）不动，固件资源加载不受影响。
 

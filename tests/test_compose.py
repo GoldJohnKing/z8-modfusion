@@ -9,7 +9,6 @@ import pytest
 from z8aio.base import reproduce_base
 from z8aio.chain import CARDWAV_ID_DELTA, CARDWAV_ID_FIRST, CARDWAV_ID_LAST_EXCL
 from z8aio.compose import SPAF_NEW_ID, compose
-from z8aio.identity import DEFAULT_VERSION
 from z8aio.writeset import Write, diff_images
 
 VA_BASE = 0x40160000
@@ -66,8 +65,6 @@ def test_compose_deterministic(tmp_path_factory, composed):
 @pytest.mark.slow
 def test_compose_audit_diff_decomposition(composed):
     """合成 main 对底座的 diff 恰等于已登记写入（spaf/cardwav/链/身份）。"""
-    from z8aio import fixtures
-
     main = composed["main"]
     base = reproduce_base().main.read_bytes()
     r = composed["result"]
@@ -317,7 +314,7 @@ def test_compose_independent_envelope_decode(composed, tmp_path):
         [sys.executable, str(repo / "nikon-fw-key-tool" / "decrypt_firmware.py"),
          "--key", str(key), "--firmware", str(composed["result"].package),
          "--out", str(out_dec), "--force"],
-        capture_output=True, text=True, timeout=300,
+        check=False, capture_output=True, text=True, timeout=300,
     )
     assert proc.returncode == 0, f"decrypt failed:\n{proc.stderr[-2000:]}"
     assert "package CRC verified" in proc.stdout
@@ -340,7 +337,7 @@ def test_compose_independent_envelope_decode(composed, tmp_path):
         [sys.executable, str(repo / "nikon-fw-key-tool" / "decrypt_firmware.py"),
          "--key", str(key), "--firmware", str(fixtures.STOCK_PACKAGE),
          "--out", str(stock_dec), "--force"],
-        capture_output=True, text=True, timeout=300,
+        check=False, capture_output=True, text=True, timeout=300,
     )
     assert proc2.returncode == 0
     stock_body = stock_dec.read_bytes()[0x20:]
@@ -363,7 +360,8 @@ def test_compose_envelope_roundtrip(composed):
     CARDWAV = Path(__file__).resolve().parents[1] / "refs" / "z8-card-wav"
     sys.path.insert(0, str(CARDWAV))
     try:
-        from z8cardwav import envelope as z8env, stack as z8stack
+        from z8cardwav import envelope as z8env
+        from z8cardwav import stack as z8stack
     finally:
         sys.path.remove(str(CARDWAV))
 
@@ -376,7 +374,7 @@ def test_compose_envelope_roundtrip(composed):
     assert eg_back == expected_eg
     # 包体可回解且模块目录第 3 项（EG）长度 = eg 长度
     body = z8env.transform(pkt[32:], package.tables)
-    label, start, size, r0, r1 = struct.unpack_from(">16s4I", body, 48 + 2 * 32)
+    label, start, size, _r0, _r1 = struct.unpack_from(">16s4I", body, 48 + 2 * 32)
     assert label.rstrip(b"\0") == b"eg2070_0406p1.bi"
     assert (start, size) == (581844, len(expected_eg))
     # 包头 20 字节 SHA1 与 AUTH_APPEND 校验由 unpack 内部完成
