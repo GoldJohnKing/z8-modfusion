@@ -1,10 +1,11 @@
 # 图形界面程序构建记录（v0.0.1，PySide6 版）
 
-日期：2026-12-11，2026-12-12 帮助窗口改版并内嵌 Sarasa UI SC 字体后重编。
-被测产物：`z8-modfusion-gui-v0.0.1-win64.exe`，47,416,320 字节，SHA-256
-`d68920bf17225895198053a1f90365946e4fe2abed3c13c4a9a328a8176f15d7`。
+日期：2026-12-11，2026-12-12 帮助窗口改版、内嵌 Sarasa UI SC 字体并完成全面评审修复后重编。
+被测产物：`z8-modfusion-gui-v0.0.1-win64.exe`，46,974,976 字节，SHA-256
+`e26754faefed86ada9507c678169217548acee0c9ce2859661d7d7fff4b0c1fd`。
 同日历史产物依次为 `7d516852…`（首次改版，28,039,680 字节）、`83f883c1…`
-（最终修复波，28,040,704 字节）与 `75d8e096…`（次要项清理，28,040,704 字节）。
+（最终修复波，28,040,704 字节）、`75d8e096…`（次要项清理，28,040,704 字节）与
+`d68920bf…`（内嵌 Sarasa UI SC 字体后，47,416,320 字节）。
 2026-12-11 的旧产物为 27,961,344 字节，SHA-256
 `140d1596d400c5846d0d60aaeb6efa77419a51121bdc14f891e9e1e19488f63d`。
 程序内嵌的固件数据以 `release-manifest.json` 为准（04.06.p1，Build ID
@@ -38,8 +39,23 @@ uv run python scripts/build_gui_data.py
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_gui_exe.ps1 -Mode onefile
 ```
 
-脚本先把 `src/`、`assets/`、`refs/z8-card-wav/`、数据目录和构建环境
-定义复制到 Windows 临时目录，再在那里编译，产物复制到 `build/gui/`。
+脚本先把 `tools-src/gui-build/` 下的 `pyproject.toml` 和 `uv.lock` 复制到
+Windows 临时目录 `%TEMP%\z8modfusion-gui-build`，再用 `uv sync --locked`
+创建构建环境。随后脚本调用 `scripts/build_gui_data.py --prepare-stage` 核对
+`build/gui-data/`，核对内容如下：
+
+- 数据目录里的 `release-manifest.json` 与仓库根目录的同名文件逐字节相同。
+- 补丁的大小和 SHA-256 等于清单里的值。六个 FENESTRA 卡文件和两份字体的 SHA-256
+  等于脚本里记录的期望值。
+- 十二份许可文本和两个 SVG 图标与仓库里的源文件逐字节相同。
+- `refs/z8-card-wav/` 里要复制的文件，哈希与上游 `source-manifest.json` 一致。
+
+校验通过后，脚本只按白名单把文件复制到暂存目录，并从 `z8aio_gui` 读取程序名称、
+作者、版本号和输出文件名。暂存内容是 `KIT_SRC_MODULES` 的四个用户侧模块
+（`src/z8aio/` 下的 `__init__.py`、`identity.py`、`envelope.py`、`release.py`）、
+`src/z8aio_gui/` 的全部 `.py` 文件、`KIT_CARDWAV_FILES` 列出的文件、`assets/app.ico`
+和数据目录（暂存名 `z8aio_gui_data/`）。编译结束后产物复制到 `build/gui/`，脚本默认
+自动删除临时暂存目录。需要排查编译产物时可以传 `-KeepStage` 保留暂存目录。
 `-Mode standalone` 生成一个目录，用来核对程序里带了哪些文件。
 
 ## 三、Nuitka 参数
@@ -47,9 +63,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_gui_exe.ps1 -M
 | 参数 | 作用 |
 |---|---|
 | `--enable-plugin=pyside6` | 让 Nuitka 处理 Qt 的 DLL 和插件 |
-| `--include-package=z8aio`、`z8aio_gui`、`z8cardwav` | 把三个包编译进程序 |
+| `--include-package=z8aio`、`z8aio_gui`、`z8cardwav` | 把三个包编译进程序（暂存目录的 `z8aio` 仅含 4 个用户侧模块） |
 | `--nofollow-import-to=numpy` | `release.py` 里开发侧才用的 numpy 不进程序 |
-| `--include-data-dir=<数据目录>=z8aio_gui_data` | 清单、补丁、卡文件、许可文本、GitHub 图标、帮助图标 |
+| `--include-data-dir=<数据目录>=z8aio_gui_data` | 清单、补丁、卡文件、界面字体、许可文本、GitHub 图标、帮助图标 |
 | `--include-data-files=<input.json>=resources/input.json` | `z8cardwav` 按 `__file__` 的上一级找这个文件 |
 | `--noinclude-qt-plugins=tls` | 不带 tls 插件和它依赖的联网支持 |
 | `--noinclude-dlls=...` | 去掉软件 OpenGL 渲染器、三个多余的平台插件、八个用不到的图片格式插件 |
@@ -62,28 +78,45 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_gui_exe.ps1 -M
   `--noinclude-qt-plugins`（按类）和 `--noinclude-dlls`（按文件，匹配发布
   目录里的路径）。
 - 构建环境里没有 `zstandard` 时，单文件不压缩。第一次构建因此得到
-  78,576,128 字节的产物；加上 `nuitka[onefile]` 后不到 28 MB。
+  78,576,128 字节的产物；加上 `nuitka[onefile]` 后不到 28 MB。内嵌两份 Sarasa UI SC
+  字体后，2026-12-12 全面评审修复的重编产物为 46,974,976 字节。
 
 ## 四、发布目录内容（standalone 构建实测）
 
-未压缩 75 MB（78,457,621 字节），60 个文件。和界面有关的部分：
+2026-12-12 全面评审修复后重编的 standalone 目录未压缩 119.3 MiB（125,092,389 字节），
+共 66 个文件。内嵌字体之前的构建是 60 个文件（78,457,621 字节）。多出的 6 个文件是两份
+Sarasa UI SC 字体（共 47,946,252 字节）和四份新增许可文本。
 
+用 `-Mode standalone -KeepStage` 检查 `%TEMP%\z8modfusion-gui-build\dist\z8aio_gui.build`
+可见，Nuitka 共编译并链接 29 个 C 文件进入主程序
+`z8aio_gui.dist\z8-modfusion-gui-v0.0.1-win64.exe`（6,949,888 字节）。发布目录里没有
+单独的 `z8aio_gui.dll`。其中 `module.z8aio*.c` 共 12 个文件，属于 `z8aio` 包的只有
+`module.z8aio.c`、`module.z8aio.envelope.c`、`module.z8aio.identity.c` 和
+`module.z8aio.release.c` 这 4 个文件。其余 8 个都属于 `z8aio_gui` 包。开发期使用的
+`compose`、`pcnnp`、`smoke`、`audit`、`harvest` 等模块没有进入暂存目录，也没有被编译。
+全面评审（`docs/review/2026-12-12-comprehensive-review.md` 问题 3）记录的旧构建把 24 个
+开发侧 `z8aio` 模块编进了 `z8aio_gui.dll`（8,275,456 字节）。
+
+发布目录中和界面有关的部分：
+
+- 主程序：`z8-modfusion-gui-v0.0.1-win64.exe`（6,949,888 字节）。
 - Qt 的 DLL：`qt6core`、`qt6gui`、`qt6widgets`、`qt6svg`，以及
   `qt6network`。`qt6network` 是 PySide6 的 QtGui 绑定模块自己依赖的，
   程序不联网。
 - Qt 插件五个：`platforms/qwindows`、`styles/qmodernwindowsstyle`、
   `imageformats/qsvg`、`imageformats/qico`、`iconengines/qsvgicon`。
 - Python 运行时：`python313.dll`、`libcrypto-3-x64.dll`（算 SHA-256 要用）、
-  几个标准库扩展模块。
-- 数据目录 `z8aio_gui_data/` 和 `resources/input.json`。
+  几个标准库扩展模块和 VC++ 运行库。
+- 数据目录 `z8aio_gui_data/`（24 个文件，含两份字体和十二份许可文本）和 `resources/input.json`。
 
 没有带进去的：`opengl32sw.dll`、tls 插件、QML、翻译文件、Tcl/Tk。
 
 ## 五、自检结果
 
 把 exe 复制到本地临时目录后运行
-`z8-modfusion-gui-v0.0.1-win64.exe --verify-bundle <报告路径> --stock <Z_8_031.bin 的路径>`，
-11 秒完成（包含单文件的解压和一次真实的生成），退出码 0：
+`z8-modfusion-gui-v0.0.1-win64.exe --verify-bundle <报告路径> --stock <Z_8_0311.bin 的路径>`，
+早期版本 11 秒完成，2026-12-12 重编的产物实测 7.13 秒（包含单文件的解压和一次真实的
+生成），退出码 0：
 
 ```text
 资源: PASS (<解压目录>\z8aio_gui_data)
@@ -96,13 +129,13 @@ out: <exe 所在目录>\out
 
 各项的含义：
 
-- 资源：清单能正常解析，补丁、六个 FENESTRA 卡文件和十一份许可文本都在。
-  补丁和六个卡文件的 SHA-256 在 `scripts/build_gui_data.py` 组装数据目录时
-  逐项校验；带 `--stock` 运行生成时，`run_build` 会再次校验补丁和输出包哈希。
+- 资源：清单能正常解析，补丁、六个 FENESTRA 卡文件、两份字体、十二份许可文本和两个图标都在。
+  补丁、六个卡文件和两份字体的 SHA-256 在 `scripts/build_gui_data.py` 组装数据目录与暂存时
+  逐项校验，带 `--stock` 运行生成时，`run_build` 会再次校验补丁和输出包哈希。
 - 界面：构造主窗口并加载 SVG 图标，不开窗口。
 - z8cardwav：封包代码能导入，并且真的读到它运行时要用的 `input.json`。
-- 生成：用这个 exe 把生成流程跑了一遍，输出包的 SHA-256 等于清单里的
-  冻结值。自检用的临时输出目录用完即删，exe 旁边不留 `out`。
+- 生成：用这个 exe 把生成流程跑了一遍，核对输出包的 SHA-256 等于清单里的
+  冻结值，并核对临时输出目录的 `FENESTRA/` 里六个卡文件齐全。临时目录用完即删，exe 旁边不留 `out`。
 
 不带 `--stock` 时只做前三项，3 秒左右。编译之前先在 Windows 上用 Python
 直接跑过同样的自检。
@@ -114,6 +147,45 @@ z8cardwav、生成四项都是 PASS，生成的输出包 SHA-256 仍等于冻结
 隔离目录里没有留下 `out`，验收完整个目录删除。最终修复波重编后的产物
 （`83f883c1…`）重复同样的隔离自检，结果相同：退出码 0，四项全 PASS，
 输出包 SHA-256 等于冻结值，隔离目录删除。
+
+2026-12-12 全面评审修复重编后的产物（`e26754fa…`，46,974,976 字节）在隔离
+环境中完成了两项复验。验证时把新 exe 和原厂 `Z_8_0311.bin` 复制到全新的
+`%TEMP%\z8-task8-clean-*` 目录，并在与 exe 不同的工作目录运行程序。环境变量方面，
+验证把 `PATH` 裁剪到只剩系统目录，移除 `PYTHONPATH`，并注入指向伪造清单的干扰
+`Z8AIO_GUI_DATA`。两项复验结果如下：
+
+- 全路径执行 `--verify-bundle <报告> --stock <Z_8_0311.bin>`，耗时 7.13 秒，退出码 0。
+  资源、界面、z8cardwav、生成四项全部 PASS，资源路径指向单文件解压目录，干扰
+  `Z8AIO_GUI_DATA` 被忽略。输出升级包 SHA-256 为
+  `2d923ca9b58f8779f67800c3fd5cab1c33a52ea5a4d3b9f6a48fc67f5fcf7511`，`FENESTRA` 六个
+  卡文件核验通过。exe 同目录没有残留 `out`。
+- 在只含 exe 目录与系统目录的最小 `PATH` 下，从不同工作目录以裸文件名执行
+  `--verify-bundle <报告>`，耗时 3.05 秒，退出码 0。资源、界面、z8cardwav 三项全部
+  PASS，干扰环境变量被忽略。报告中的 `out` 指向 exe 所在目录的 `out`。
+
+验收完成后临时目录全部删除。另外确认默认不带 `-KeepStage` 执行
+`scripts/build_gui_exe.ps1 -Mode onefile` 后，`%TEMP%\z8modfusion-gui-build`
+已自动清理。
+
+### 用户侧生成内存与耗时复测
+
+全面评审在 `d3744fa` 基线上实测 `release.run_build()` 处理真实 `04.06.p1`
+补丁（2,038,504 条记录）与原厂 `Z_8_0311.bin` 时，峰值常驻内存（`ru_maxrss`）
+达到 1,748.0 MB，耗时 7.26 秒，`z8cardwav.envelope.Package` 共构造 3 次。
+
+2026-12-12 改为流式补丁应用（`load_patch_stream` 与 `apply_patch_stream`）并
+复用已解析的 `stock_pkg` 后，在不修改上游 `refs/z8-card-wav` 且不删除其对象属性
+的前提下，于 WSL 独立 Python 子进程连续两轮复测同一输入：
+
+- `z8cardwav.envelope.Package` 全程只构造 1 次。
+- 流式应用 204 万条补丁记录期间不构造字典列表和十六进制字符串，`ru_maxrss` 维持在
+  `load_stock` 后的 513.7 MiB 没有上升。
+- 全流程峰值 RSS 降至 759.6 MiB（777,852 KiB，较基线下降 56.5%，低于 850 MB 目标），
+  两轮耗时分别为 4.440 秒与 4.436 秒（较基线缩短 38.8%）。
+- 生成的升级包仍为 99,099,685 字节，SHA-256 为
+  `2d923ca9b58f8779f67800c3fd5cab1c33a52ea5a4d3b9f6a48fc67f5fcf7511`。
+
+修复前后的两组数字来自两次独立的测量，测量脚本和运行时刻都不同，耗时的变化只作参考。
 
 ## 六、界面核对
 
@@ -202,4 +274,9 @@ Cascadia Mono 等宽不变；修正左下角仓库链接左对齐、组件描述
 功能列表标题行右侧「查看详情」按钮）均已通过全部自动化测试（WSL 33 项
 数据与控制器测试、`ruff check` 零告警，Windows 97 项界面测试加 1 项已知
 offscreen 跳过）、真实 Windows 平台字体与几何校验以及四项
-`--verify-bundle --stock` 隔离自检。真实桌面双击交互核验待用户人工确认。
+`--verify-bundle --stock` 隔离自检。
+
+2026-12-12 全面评审三批次修复后的重编产物（`e26754fa…`，46,974,976 字节）已完成
+全量回归。改动 Python 文件通过 `ruff check` 且零告警，WSL 核心测试 192 项全过。
+Windows 界面测试 102 项通过并有 1 项已知 offscreen 跳过，standalone 核查确认只编译
+4 个 `z8aio` 模块，两项干净隔离环境自检全过。真实桌面双击交互核验仍待用户人工确认。
