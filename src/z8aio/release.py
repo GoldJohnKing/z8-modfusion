@@ -28,8 +28,10 @@ import re
 import shutil
 import struct
 import sys
+import tempfile
 import time
 import zlib
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -129,10 +131,18 @@ def _require_hash_ref(payload: dict, key: str, manifest_path: Path) -> HashRef:
 def load_manifest(path: Path) -> Manifest:
     """加载并校验版本 manifest（发布输入的唯一哈希权威源）。"""
     path = Path(path)
-    if not path.is_file():
+    try:
+        is_file = path.is_file()
+    except OSError as exc:
+        raise ManifestError(f"cannot access manifest {path}: {exc}") from exc
+    if not is_file:
         raise ManifestError(f"manifest file not found: {path}")
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ManifestError(f"cannot read manifest {path}: {exc}") from exc
+    try:
+        payload = json.loads(text)
     except json.JSONDecodeError as exc:
         raise ManifestError(f"manifest JSON parse error in {path}: {exc}") from exc
     if not isinstance(payload, dict):
@@ -318,18 +328,31 @@ def _load_patch_blob(path: Path, manifest: Manifest, log: CheckLog) -> bytes:
     """补丁文件的存在、大小与 SHA-256 校验（load_patch / load_patch_stream 共用）。"""
     path = Path(path)
     spec = manifest.patch
-    if not path.is_file():
+    try:
+        is_file = path.is_file()
+    except OSError as exc:
+        log.fail("input.patch.read", f"cannot access {path}: {exc}")
+        raise ReleaseError("input.patch.read") from exc
+    if not is_file:
         log.fail("input.patch.exists", f"file not found: {path}")
         raise ReleaseError("input.patch.exists")
     log.ok("input.patch.exists", str(path))
 
-    size = path.stat().st_size
+    try:
+        size = path.stat().st_size
+    except OSError as exc:
+        log.fail("input.patch.read", f"cannot stat {path}: {exc}")
+        raise ReleaseError("input.patch.read") from exc
     if size != spec.size:
         log.fail("input.patch.size", f"{size} != expected {spec.size}")
         raise ReleaseError("input.patch.size")
     log.ok("input.patch.size", str(size))
 
-    blob = path.read_bytes()
+    try:
+        blob = path.read_bytes()
+    except OSError as exc:
+        log.fail("input.patch.read", f"cannot read {path}: {exc}")
+        raise ReleaseError("input.patch.read") from exc
     sha = hashlib.sha256(blob).hexdigest()
     if sha != spec.sha256:
         log.fail("input.patch.sha256", f"{sha} != expected {spec.sha256}")
@@ -528,34 +551,36 @@ def apply_patch_stream(
         bad(f"stock main length {stock_len} != manifest {manifest.stock_main.size}")
     if target_len < stock_len:
         bad(f"target main shorter than stock main: {target_len} < {stock_len}")
-    out = bytearray(stock_main) + bytearray(target_len - stock_len)
+    out = bytearray(target_len)
+    out[:stock_len] = stock_main
     covered = stock_len
     prev_end = -1
     count = 0
     copies = 0
     try:
-        for op, dst, src, length, data in _iter_record_stream(patch.stream):
-            count += 1
-            if length <= 0:
-                bad(f"non-positive record length at dst {dst}")
-            if dst < prev_end:
-                bad(f"records not sorted or overlapping at dst {dst}")
-            if dst + length > target_len:
-                bad(f"record out of target bounds at dst {dst}")
-            if dst < stock_len and dst + length > stock_len:
-                bad(f"record straddles stock/append boundary at dst {dst}")
-            if op == "copy":
-                if src + length > stock_len:
-                    bad(f"copy source out of bounds: src {src} len {length}")
-                out[dst : dst + length] = stock_main[src : src + length]
-                copies += 1
-            else:
-                out[dst : dst + length] = data
-            if dst >= stock_len:
-                if dst != covered:
-                    bad(f"append region gap or disorder at dst {dst}")
-                covered = dst + length
-            prev_end = dst + length
+        with memoryview(stock_main) as stock_view:
+            for op, dst, src, length, data in _iter_record_stream(patch.stream):
+                count += 1
+                if length <= 0:
+                    bad(f"non-positive record length at dst {dst}")
+                if dst < prev_end:
+                    bad(f"records not sorted or overlapping at dst {dst}")
+                if dst + length > target_len:
+                    bad(f"record out of target bounds at dst {dst}")
+                if dst < stock_len and dst + length > stock_len:
+                    bad(f"record straddles stock/append boundary at dst {dst}")
+                if op == "copy":
+                    if src + length > stock_len:
+                        bad(f"copy source out of bounds: src {src} len {length}")
+                    out[dst : dst + length] = stock_view[src : src + length]
+                    copies += 1
+                else:
+                    out[dst : dst + length] = data
+                if dst >= stock_len:
+                    if dst != covered:
+                        bad(f"append region gap or disorder at dst {dst}")
+                    covered = dst + length
+                prev_end = dst + length
     except PatchError as exc:
         bad(f"malformed record stream: {exc}")
     if count != patch.record_count:
@@ -563,6 +588,7 @@ def apply_patch_stream(
     if covered != target_len:
         bad("append region not fully covered")
     result = bytes(out)
+    del out
     sha = hashlib.sha256(result).hexdigest()
     if sha != manifest.target_main.sha256:
         log.fail(
@@ -587,18 +613,31 @@ def load_stock(path: Path, manifest: Manifest, log: CheckLog) -> tuple[bytes, ob
     """
     path = Path(path)
     spec = manifest.stock
-    if not path.is_file():
+    try:
+        is_file = path.is_file()
+    except OSError as exc:
+        log.fail("input.stock.read", f"cannot access {path}: {exc}")
+        raise ReleaseError("input.stock.read") from exc
+    if not is_file:
         log.fail("input.stock.exists", f"file not found: {path}")
         raise ReleaseError("input.stock.exists")
     log.ok("input.stock.exists", str(path))
 
-    size = path.stat().st_size
+    try:
+        size = path.stat().st_size
+    except OSError as exc:
+        log.fail("input.stock.read", f"cannot stat {path}: {exc}")
+        raise ReleaseError("input.stock.read") from exc
     if size != spec.size:
         log.fail("input.stock.size", f"{size} != expected {spec.size}")
         raise ReleaseError("input.stock.size")
     log.ok("input.stock.size", str(size))
 
-    raw = path.read_bytes()
+    try:
+        raw = path.read_bytes()
+    except OSError as exc:
+        log.fail("input.stock.read", f"cannot read {path}: {exc}")
+        raise ReleaseError("input.stock.read") from exc
     sha = hashlib.sha256(raw).hexdigest()
     if sha != spec.sha256:
         log.fail("input.stock.sha256", f"{sha} != expected {spec.sha256}")
@@ -645,8 +684,9 @@ def verify_package_bytes(
         raise ReleaseError("output.sha256")
     log.ok("output.sha256", sha)
 
-    eg_expected = main + binascii.crc_hqx(main, 0).to_bytes(2, "big")
-    if binascii.crc_hqx(eg_expected, 0) != 0:
+    crc_val = binascii.crc_hqx(main, 0)
+    crc_bytes = crc_val.to_bytes(2, "big")
+    if binascii.crc_hqx(crc_bytes, crc_val) != 0:
         log.fail("container.eg_crc16", "EG CRC16 trailer does not zero the module CRC")
         raise ReleaseError("container.eg_crc16")
 
@@ -662,7 +702,13 @@ def verify_package_bytes(
         " module names, unselected modules unchanged",
     )
 
-    if bytes(eg_read) != eg_expected:
+    with memoryview(eg_read) as eg_view, memoryview(main) as main_view:
+        eg_matches = (
+            len(eg_view) == len(main_view) + 2
+            and eg_view[:-2] == main_view
+            and eg_view[-2:] == crc_bytes
+        )
+    if not eg_matches:
         log.fail(
             "container.eg_matches_main",
             "readback EG differs from patched main + CRC16 trailer",
@@ -680,23 +726,36 @@ def verify_package_bytes(
     )
 
 
-def build_package(main: bytes, stock: bytes, manifest: Manifest, log: CheckLog) -> bytes:
-    """封包：复用 z8aio.envelope.repack（与 compose() 第 7 步同一代码路径）。
+def build_package(
+    main: bytes,
+    stock: bytes,
+    manifest: Manifest,
+    log: CheckLog,
+    *,
+    stock_pkg: object | None = None,
+) -> bytes:
+    """封包：复用 z8aio.envelope.repack_package（与 compose() 第 7 步同源）。
 
-    repack 内部以原厂包为骨架重封变长模块；随后立即做读回验证。
+    调用方已持有解包后的 stock_pkg（如 load_stock 返回值）时直接复用，
+    重封与读回共享同一实例；未传入时仅构造一次 z8cardwav.envelope.Package。
     """
-    from .envelope import repack
+    from .envelope import repack_package
 
-    z8env, _, _ = _z8cardwav()
-    pkg = repack(main, stock, version=manifest.version)
-    stock_pkg = z8env.Package(stock)  # 读回验证的原厂参照（输入已在 load_stock 验过）
+    if stock_pkg is None:
+        z8env, _, _ = _z8cardwav()
+        stock_pkg = z8env.Package(stock)
+    pkg = repack_package(main, stock_pkg, version=manifest.version)
     verify_package_bytes(pkg, main, stock_pkg, manifest, log)
     return pkg
 
 
-
-
-def _atomic_write_bytes(path: Path, data: bytes, *, attempts: int = 3) -> None:
+def _atomic_write_bytes(
+    path: Path,
+    data: bytes,
+    *,
+    attempts: int = 3,
+    expected_sha256: str | None = None,
+) -> None:
     """临时文件写盘、盘上哈希复核、原子替换；失败不留残迹。
 
     磁盘满、目录只读、Windows 上目标被占用等系统错误统一转为
@@ -709,13 +768,37 @@ def _atomic_write_bytes(path: Path, data: bytes, *, attempts: int = 3) -> None:
         raise ReleaseError(
             f"cannot create output directory {path.parent}: {exc}"
         ) from exc
-    tmp = path.parent / f".{path.name}.tmp"
+    tmp: Path | None = None
     try:
         try:
-            tmp.write_bytes(data)
+            with tempfile.NamedTemporaryFile(
+                mode="wb",
+                dir=path.parent,
+                prefix=f".{path.name}.",
+                suffix=".tmp",
+                delete=False,
+            ) as handle:
+                tmp = Path(handle.name)
+                handle.write(data)
+                handle.flush()
+                os.fsync(handle.fileno())
         except OSError as exc:
-            raise ReleaseError(f"cannot write temporary file {tmp}: {exc}") from exc
-        if sha256_file(tmp) != hashlib.sha256(data).hexdigest():
+            target = tmp if tmp is not None else path.parent
+            raise ReleaseError(
+                f"cannot write temporary file {target}: {exc}"
+            ) from exc
+        target_sha = (
+            expected_sha256
+            if expected_sha256 is not None
+            else hashlib.sha256(data).hexdigest()
+        )
+        try:
+            actual_sha = sha256_file(tmp)
+        except OSError as exc:
+            raise ReleaseError(
+                f"cannot verify temporary file {tmp}: {exc}"
+            ) from exc
+        if actual_sha != target_sha:
             raise ReleaseError(f"on-disk verification of temporary file failed: {tmp}")
         for attempt in range(attempts):
             try:
@@ -726,7 +809,11 @@ def _atomic_write_bytes(path: Path, data: bytes, *, attempts: int = 3) -> None:
                     raise ReleaseError(f"cannot replace {path}: {exc}") from exc
                 time.sleep(0.2)  # Windows 目标文件被占用时短暂重试
     finally:
-        tmp.unlink(missing_ok=True)
+        if tmp is not None:
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 def write_report(
@@ -768,13 +855,28 @@ def write_report(
 
 def _observed(path: Path) -> dict:
     path = Path(path)
-    if path.is_file():
+    try:
+        if not path.is_file():
+            return {"path": str(path), "size": None, "sha256": None}
         return {
             "path": str(path),
             "size": path.stat().st_size,
             "sha256": sha256_file(path),
         }
-    return {"path": str(path), "size": None, "sha256": None}
+    except OSError as exc:
+        return {
+            "path": str(path),
+            "size": None,
+            "sha256": None,
+            "error": str(exc),
+        }
+
+
+def _logged_pass_detail(log: CheckLog, check_id: str) -> str | None:
+    for check in reversed(log.checks):
+        if check.id == check_id and check.status == "PASS":
+            return check.detail
+    return None
 
 
 def _report_path(output_dir: Path) -> Path:
@@ -788,6 +890,7 @@ def run_build(
     output_dir: Path,
     manifest: Path,
     force: bool = False,
+    on_step: Callable[[int, int, str], None] | None = None,
 ) -> int:
     """build 子命令主体：验原厂包 → 提取 stock MAIN → 应用补丁 → 重封 → 报告。"""
     output_dir = Path(output_dir)
@@ -802,36 +905,103 @@ def run_build(
     except ManifestError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
+
+    def _emit_step(index: int, key: str) -> None:
+        if on_step is not None:
+            on_step(index, 6, key)
+
     print(f"z8aio-release {TOOL_VERSION} — firmware {m.version} (0x{m.build_id:08X})")
     print(f"[1/6] load manifest: {m.path}", flush=True)
+    _emit_step(1, "manifest")
+    stock_path = Path(stock)
+    patch_path = Path(patch)
     out_path = output_dir / m.output.filename
-    inputs = {
+    inputs: dict[str, object] = {
         "manifest": str(m.path),
-        "stock_package": _observed(stock),
-        "patch": _observed(patch),
+        "stock_package": None,
+        "patch": None,
     }
     try:
-        print(f"[2/6] verify stock package: {Path(stock)}", flush=True)
-        stock_raw, stock_pkg = load_stock(Path(stock), m, log)
+        print(f"[2/6] verify stock package: {stock_path}", flush=True)
+        _emit_step(2, "stock")
+        stock_raw, stock_pkg = load_stock(stock_path, m, log)
+        stock_sha = _logged_pass_detail(log, "input.stock.sha256")
+        if stock_sha is None:
+            pkg_sha = getattr(stock_pkg, "sha256", None)
+            stock_sha = (
+                pkg_sha
+                if isinstance(pkg_sha, str)
+                else hashlib.sha256(stock_raw).hexdigest()
+            )
+        inputs["stock_package"] = {
+            "path": str(stock_path),
+            "size": len(stock_raw),
+            "sha256": stock_sha,
+        }
+        del stock_raw
+
         print("[3/6] extract stock main from stock package", flush=True)
+        _emit_step(3, "extract")
         stock_main = extract_stock_main(stock_pkg, m, log)
-        print(f"[4/6] apply precompiled patch: {Path(patch)}", flush=True)
-        patch_dict = load_patch(Path(patch), m, log)
-        main_bytes = apply_patch(patch_dict, stock_main, m, log)
+
+        print(f"[4/6] apply precompiled patch: {patch_path}", flush=True)
+        _emit_step(4, "patch")
+        patch_stream = load_patch_stream(patch_path, m, log)
+        patch_sha = _logged_pass_detail(log, "input.patch.sha256")
+        patch_size = _logged_pass_detail(log, "input.patch.size")
+        if patch_sha is not None and patch_size is not None and patch_size.isdigit():
+            inputs["patch"] = {
+                "path": str(patch_path),
+                "size": int(patch_size),
+                "sha256": patch_sha,
+            }
+        else:
+            inputs["patch"] = _observed(patch_path)
+        main_bytes = apply_patch_stream(patch_stream, stock_main, m, log)
+        del patch_stream, stock_main
         verify_main_identity(main_bytes, m, log)
-        if out_path.exists() and not out_path.is_file():
+
+        try:
+            resolved_out = out_path.resolve()
+            protected = (
+                ("stock", stock_path.resolve()),
+                ("patch", patch_path.resolve()),
+                ("manifest", m.path.resolve()),
+            )
+        except OSError as exc:
+            log.fail("output.collision", f"cannot resolve output path: {exc}")
+            raise ReleaseError("output.collision") from exc
+        for label, protected_path in protected:
+            if resolved_out == protected_path:
+                log.fail(
+                    "output.collision",
+                    f"output path {out_path} collides with {label} input {protected_path}",
+                )
+                raise ReleaseError("output.collision")
+
+        try:
+            out_exists = out_path.exists()
+            out_is_file = out_path.is_file()
+        except OSError as exc:
+            log.fail("output.exists", f"cannot inspect {out_path}: {exc}")
+            raise ReleaseError("output.exists") from exc
+        if out_exists and not out_is_file:
             log.fail("output.exists", f"{out_path} exists and is not a regular file")
             raise ReleaseError("output.exists")
         reused = False
-        if out_path.is_file():
-            existing_sha = sha256_file(out_path)
-            if existing_sha == m.output.sha256 and not force:
+        if out_is_file and not force:
+            try:
+                existing_sha = sha256_file(out_path)
+            except OSError as exc:
+                log.fail("output.exists", f"cannot read existing {out_path}: {exc}")
+                raise ReleaseError("output.exists") from exc
+            if existing_sha == m.output.sha256:
                 reused = True
                 log.ok(
                     "output.reused",
                     f"existing {out_path} matches manifest; not rebuilt",
                 )
-            elif existing_sha != m.output.sha256 and not force:
+            else:
                 log.fail(
                     "output.exists",
                     f"{out_path} exists with sha256 {existing_sha},"
@@ -840,24 +1010,36 @@ def run_build(
                 raise ReleaseError("output.exists")
         if reused:
             print(f"[5/6] existing output matches manifest, reuse: {out_path}")
+            _emit_step(5, "repack")
             # 复用同样执行完整读回校验，报告的检查集与新生成一致
-            verify_package_bytes(out_path.read_bytes(), main_bytes, stock_pkg, m, log)
+            try:
+                existing_pkg = out_path.read_bytes()
+            except OSError as exc:
+                log.fail("output.read", f"cannot read {out_path}: {exc}")
+                raise ReleaseError("output.read") from exc
+            verify_package_bytes(existing_pkg, main_bytes, stock_pkg, m, log)
+            del existing_pkg, main_bytes, stock_pkg
             print(f"[6/6] readback verification: {'PASS' if log.passed else 'FAIL'}")
+            _emit_step(6, "verify")
         else:
             print("[5/6] repack upgrade package from patched main", flush=True)
+            _emit_step(5, "repack")
             try:
-                pkg = build_package(main_bytes, stock_raw, m, log)
+                pkg = build_package(main_bytes, b"", m, log, stock_pkg=stock_pkg)
             except ReleaseError:
                 raise
             except (ValueError, RuntimeError) as exc:
                 log.fail("build.package", f"{type(exc).__name__}: {exc}")
                 raise ReleaseError("build.package") from exc
+            del main_bytes, stock_pkg
             try:
-                _atomic_write_bytes(out_path, pkg)
+                _atomic_write_bytes(out_path, pkg, expected_sha256=m.output.sha256)
             except ReleaseError as exc:
                 log.fail("output.write", f"atomic write of {out_path} failed: {exc}")
                 raise
+            del pkg
             print(f"[6/6] readback verification: {'PASS' if log.passed else 'FAIL'}")
+            _emit_step(6, "verify")
         observed = _observed(out_path)
         if observed["sha256"] != m.output.sha256:
             log.fail(
@@ -865,28 +1047,16 @@ def run_build(
                 f"{out_path} on-disk sha256 {observed['sha256']}"
                 f" != expected {m.output.sha256}",
             )
-            out_path.unlink(missing_ok=True)  # 不留下看似有效实则错误的产物
-        result = "PASS" if log.passed else "FAIL"
-        write_report(
-            _report_path(output_dir),
-            mode="build",
-            manifest=m,
-            inputs=inputs,
-            checks=log.checks,
-            output=observed,
-            result=result,
-        )
-        if result == "PASS" and observed["sha256"] == m.output.sha256:
-            print(f"wrote {out_path}")
-        else:
-            print(f"output NOT written or removed: {out_path} (see verification.json)")
-        print(f"wrote {_report_path(output_dir)} — result: {result}", flush=True)
-        if result != "PASS":
-            print("ERROR: verification failed, see verification.json", file=sys.stderr)
-            return 1
-        return 0
+            try:
+                out_path.unlink(missing_ok=True)  # 不留下看似有效实则错误的产物
+            except OSError:
+                pass
     except ReleaseError as exc:
         print(f"ERROR: release check failed: {exc}", file=sys.stderr)
+        if inputs["stock_package"] is None:
+            inputs["stock_package"] = _observed(stock_path)
+        if inputs["patch"] is None:
+            inputs["patch"] = _observed(patch_path)
         try:
             write_report(
                 _report_path(output_dir),
@@ -901,6 +1071,30 @@ def run_build(
             print(f"ERROR: cannot write verification report: {report_exc}", file=sys.stderr)
             return 2
         return 1
+
+    result = "PASS" if log.passed else "FAIL"
+    try:
+        write_report(
+            _report_path(output_dir),
+            mode="build",
+            manifest=m,
+            inputs=inputs,
+            checks=log.checks,
+            output=observed,
+            result=result,
+        )
+    except (OSError, ReleaseError) as report_exc:
+        print(f"ERROR: cannot write verification report: {report_exc}", file=sys.stderr)
+        return 2
+    if result == "PASS" and observed["sha256"] == m.output.sha256:
+        print(f"wrote {out_path}")
+    else:
+        print(f"output NOT written or removed: {out_path} (see verification.json)")
+    print(f"wrote {_report_path(output_dir)} — result: {result}", flush=True)
+    if result != "PASS":
+        print("ERROR: verification failed, see verification.json", file=sys.stderr)
+        return 1
+    return 0
 
 
 def run_verify(
@@ -930,29 +1124,102 @@ def run_verify(
         return 2
     print(f"z8aio-release {TOOL_VERSION} — firmware {m.version} (0x{m.build_id:08X})")
     print(f"[1/5] load manifest: {m.path}", flush=True)
-    inputs = {
+    stock_path = Path(stock)
+    patch_path = Path(patch)
+    inputs: dict[str, object] = {
         "manifest": str(m.path),
-        "stock_package": _observed(stock),
-        "patch": _observed(patch),
+        "stock_package": None,
+        "patch": None,
     }
     try:
-        print(f"[2/5] verify stock package: {Path(stock)}", flush=True)
-        _stock_raw, stock_pkg = load_stock(Path(stock), m, log)
-        print(f"[3/5] extract stock main and apply patch: {Path(patch)}", flush=True)
+        print(f"[2/5] verify stock package: {stock_path}", flush=True)
+        stock_raw, stock_pkg = load_stock(stock_path, m, log)
+        stock_sha = _logged_pass_detail(log, "input.stock.sha256")
+        if stock_sha is None:
+            pkg_sha = getattr(stock_pkg, "sha256", None)
+            stock_sha = (
+                pkg_sha
+                if isinstance(pkg_sha, str)
+                else hashlib.sha256(stock_raw).hexdigest()
+            )
+        inputs["stock_package"] = {
+            "path": str(stock_path),
+            "size": len(stock_raw),
+            "sha256": stock_sha,
+        }
+        del stock_raw
+
+        print(f"[3/5] extract stock main and apply patch: {patch_path}", flush=True)
         stock_main = extract_stock_main(stock_pkg, m, log)
-        patch_dict = load_patch(Path(patch), m, log)
-        main_bytes = apply_patch(patch_dict, stock_main, m, log)
+        patch_stream = load_patch_stream(patch_path, m, log)
+        patch_sha = _logged_pass_detail(log, "input.patch.sha256")
+        patch_size = _logged_pass_detail(log, "input.patch.size")
+        if patch_sha is not None and patch_size is not None and patch_size.isdigit():
+            inputs["patch"] = {
+                "path": str(patch_path),
+                "size": int(patch_size),
+                "sha256": patch_sha,
+            }
+        else:
+            inputs["patch"] = _observed(patch_path)
+        main_bytes = apply_patch_stream(patch_stream, stock_main, m, log)
+        del patch_stream, stock_main
         verify_main_identity(main_bytes, m, log)
+
         print(f"[4/5] verify package: {package}", flush=True)
-        if not package.is_file():
+        try:
+            pkg_is_file = package.is_file()
+        except OSError as exc:
+            log.fail("output.read", f"cannot access {package}: {exc}")
+            raise ReleaseError("output.read") from exc
+        if not pkg_is_file:
             log.fail("output.exists", f"package not found: {package}")
             raise ReleaseError("output.exists")
         log.ok("output.exists", str(package))
-        pkg = package.read_bytes()
+        try:
+            pkg = package.read_bytes()
+        except OSError as exc:
+            log.fail("output.read", f"cannot read {package}: {exc}")
+            raise ReleaseError("output.read") from exc
         print("[5/5] readback verification", flush=True)
         verify_package_bytes(pkg, main_bytes, stock_pkg, m, log)
-        observed = _observed(package)
-        result = "PASS" if log.passed else "FAIL"
+        pkg_sha = _logged_pass_detail(log, "output.sha256")
+        if pkg_sha is not None:
+            observed = {
+                "path": str(package),
+                "size": len(pkg),
+                "sha256": pkg_sha,
+            }
+        else:
+            observed = _observed(package)
+        del pkg, main_bytes, stock_pkg
+    except ReleaseError as exc:
+        print(f"ERROR: release check failed: {exc}", file=sys.stderr)
+        if inputs["stock_package"] is None:
+            inputs["stock_package"] = _observed(stock_path)
+        if inputs["patch"] is None:
+            inputs["patch"] = _observed(patch_path)
+        obs_pkg = _observed(package)
+        fail_output = (
+            obs_pkg if (obs_pkg["size"] is not None or "error" in obs_pkg) else None
+        )
+        try:
+            write_report(
+                _report_path(report_dir),
+                mode="verify",
+                manifest=m,
+                inputs=inputs,
+                checks=log.checks,
+                output=fail_output,
+                result="FAIL",
+            )
+        except (OSError, ReleaseError) as report_exc:
+            print(f"ERROR: cannot write verification report: {report_exc}", file=sys.stderr)
+            return 2
+        return 1
+
+    result = "PASS" if log.passed else "FAIL"
+    try:
         write_report(
             _report_path(report_dir),
             mode="verify",
@@ -962,27 +1229,14 @@ def run_verify(
             output=observed,
             result=result,
         )
-        print(f"wrote {_report_path(report_dir)} — result: {result}")
-        if result != "PASS":
-            print("ERROR: verification failed, see verification.json", file=sys.stderr)
-            return 1
-        return 0
-    except ReleaseError as exc:
-        print(f"ERROR: release check failed: {exc}", file=sys.stderr)
-        try:
-            write_report(
-                _report_path(report_dir),
-                mode="verify",
-                manifest=m,
-                inputs=inputs,
-                checks=log.checks,
-                output=_observed(package) if package.is_file() else None,
-                result="FAIL",
-            )
-        except (OSError, ReleaseError) as report_exc:
-            print(f"ERROR: cannot write verification report: {report_exc}", file=sys.stderr)
-            return 2
+    except (OSError, ReleaseError) as report_exc:
+        print(f"ERROR: cannot write verification report: {report_exc}", file=sys.stderr)
+        return 2
+    print(f"wrote {_report_path(report_dir)} — result: {result}")
+    if result != "PASS":
+        print("ERROR: verification failed, see verification.json", file=sys.stderr)
         return 1
+    return 0
 PATCH_SCHEMA = "z8-modfusion-patch/v1"
 MIN_STOCK_MATCH = 16
 _MAX_PATCH_STREAM = 256 * 1024 * 1024  # 解压上限：真实记录流约 12MB，超限即异常
@@ -1561,7 +1815,7 @@ def _kit_readme(m: Manifest) -> str:
         "主体识别模型权重说明：本补丁含 expeed7-models 的主体检测\n"
         "优化权重（https://github.com/YCX81/expeed7-models；700、740、\n"
         "754 由 YCX81 提供，两个 CAL 文件由贡献者 RdWing 提供），权重\n"
-        "派生自厂方固件数据，检测效果未在相机上验证；本版本（04.06.p1）\n"
+        f"派生自厂方固件数据，检测效果未在相机上验证；本版本（{m.version}）\n"
         "尚未做真机验证。\n"
         "\n"
         "输出（out 文件夹）：\n"
@@ -1605,26 +1859,48 @@ def build_kit(out_dir: Path, *, patch_source: Path | None = None) -> Path:
         raise
 
 
+def verify_cardwav_vendor(cardwav_dir: Path) -> None:
+    """对照上游 source-manifest.json 逐文件核验 KIT_CARDWAV_FILES 哈希。"""
+    cardwav_dir = Path(cardwav_dir)
+    manifest_path = cardwav_dir / "source-manifest.json"
+    try:
+        upstream = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ReleaseError(
+            f"cannot read upstream source-manifest.json at {manifest_path}: {exc}"
+        ) from exc
+    files = upstream.get("files") if isinstance(upstream, dict) else None
+    if not isinstance(files, dict):
+        raise ReleaseError(
+            f"invalid upstream source-manifest.json at {manifest_path}: missing 'files'"
+        )
+    for name in KIT_CARDWAV_FILES:
+        if name == "source-manifest.json":
+            continue  # 清单文件自身不在清单内
+        expected = files.get(name)
+        if expected is None:
+            raise ReleaseError(f"vendor file not listed upstream: refs/z8-card-wav/{name}")
+        target = cardwav_dir / name
+        if not target.is_file():
+            raise ReleaseError(f"vendor file missing: {target}")
+        try:
+            actual = sha256_file(target)
+        except OSError as exc:
+            raise ReleaseError(f"cannot read vendor file {target}: {exc}") from exc
+        if actual != expected:
+            raise ReleaseError(
+                f"vendor file diverges from upstream source-manifest.json:"
+                f" refs/z8-card-wav/{name}"
+            )
+
+
 def _build_kit_inner(out_dir: Path, patch_source: Path | None) -> Path:
     """实际组装（由 build_kit 包裹失败清理）。"""
     m = load_manifest(REPO_ROOT / "release-manifest.json")
 
     from .envelope import CARDWAV
 
-    upstream = json.loads(
-        (CARDWAV / "source-manifest.json").read_text(encoding="utf-8")
-    )
-    for name in KIT_CARDWAV_FILES:
-        if name == "source-manifest.json":
-            continue  # 清单文件自身不在清单内
-        expected = upstream["files"].get(name)
-        if expected is None:
-            raise ReleaseError(f"vendor file not listed upstream: refs/z8-card-wav/{name}")
-        if sha256_file(CARDWAV / name) != expected:
-            raise ReleaseError(
-                f"vendor file diverges from upstream source-manifest.json:"
-                f" refs/z8-card-wav/{name}"
-            )
+    verify_cardwav_vendor(CARDWAV)
 
     copies: list[tuple[Path, Path]] = [
         (

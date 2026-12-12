@@ -7,10 +7,13 @@
   build/aio/main.main 生成）
 """
 
+import dataclasses
 import hashlib
 import json
+import os
 import random
 import re
+import shutil
 import subprocess
 import sys
 import zlib
@@ -1057,7 +1060,8 @@ def test_failure_report_contains_fail_entry(tmp_path, monkeypatch):
     real_sha256_file = release.sha256_file
 
     def flaky_sha256_file(path):
-        if Path(path).name.startswith(".Z_8_AIO_0406p1.bin.tmp"):
+        name = Path(path).name
+        if name.startswith(".Z_8_AIO_0406p1.bin.") and name.endswith(".tmp"):
             return "0" * 64  # 模拟固件写盘后内容损坏（报告写入不受影响）
         return real_sha256_file(Path(path))
 
@@ -1408,3 +1412,326 @@ def test_kit_readme_attributes_model_weights():
     assert "https://github.com/YCX81/expeed7-models" in text
     assert "派生自厂方固件数据" in text
     assert "未在相机上验证" in text
+
+# ---------- 流程加固、stock_pkg 复用、on_step 与 vendor 校验（问题 6、7、9、11、12） ----------
+
+
+def test_load_manifest_and_run_build_handle_unreadable_files(tmp_path, monkeypatch):
+    bad_man = tmp_path / "m.json"
+    bad_man.write_text("{}", encoding="utf-8")
+    bad_man.chmod(0)
+    try:
+        with pytest.raises(release.ManifestError):
+            release.load_manifest(bad_man)
+    finally:
+        bad_man.chmod(0o600)
+
+    stock = tmp_path / "Z_8_0311.bin"
+    stock.write_bytes(b"x")
+    stock.chmod(0)
+    try:
+        rc = release.run_build(
+            stock=stock,
+            patch=tmp_path / "missing.patch",
+            output_dir=tmp_path / "out",
+            manifest=ROOT_MANIFEST,
+        )
+        assert rc == 1
+        rep = json.loads((tmp_path / "out" / "verification.json").read_text(encoding="utf-8"))
+        assert rep["result"] == "FAIL"
+        assert "error" in rep["inputs"]["stock_package"]
+    finally:
+        stock.chmod(0o600)
+
+    # 大小匹配但不可读时，load_stock / load_patch / load_patch_stream 均应转成 ReleaseError
+    m_dict = _manifest_dict()
+    m_dict["stock_package"]["size"] = 1
+    m_dict["patch"]["size"] = 1
+    m_small = release.load_manifest(_write_manifest(tmp_path, m_dict))
+    unreadable = tmp_path / "unreadable.bin"
+    unreadable.write_bytes(b"x")
+    unreadable.chmod(0)
+    try:
+        log_s = release.CheckLog()
+        with pytest.raises(release.ReleaseError, match="input.stock.read"):
+            release.load_stock(unreadable, m_small, log_s)
+        assert any(c.id == "input.stock.read" and c.status == "FAIL" for c in log_s.checks)
+
+        log_p = release.CheckLog()
+        with pytest.raises(release.ReleaseError, match="input.patch.read"):
+            release.load_patch(unreadable, m_small, log_p)
+        assert any(c.id == "input.patch.read" and c.status == "FAIL" for c in log_p.checks)
+
+        log_ps = release.CheckLog()
+        with pytest.raises(release.ReleaseError, match="input.patch.read"):
+            release.load_patch_stream(unreadable, m_small, log_ps)
+        assert any(c.id == "input.patch.read" and c.status == "FAIL" for c in log_ps.checks)
+
+        # run_verify 读取不可读待验证包时也应返回 1 并写 FAIL 报告
+        monkeypatch.setattr(release, "load_stock", lambda p, m, log: (b"s", object()))
+        monkeypatch.setattr(release, "extract_stock_main", lambda pkg, m, log: b"sm")
+        monkeypatch.setattr(
+            release, "load_patch_stream", lambda p, m, log: release.PatchStream({}, b"", 0)
+        )
+        monkeypatch.setattr(release, "apply_patch_stream", lambda ps, sm, m, log: b"tm")
+        monkeypatch.setattr(release, "verify_main_identity", lambda main, m, log: None)
+        v_out = tmp_path / "v_out"
+        rc_v = release.run_verify(
+            package=unreadable,
+            stock=tmp_path / "s.bin",
+            patch=tmp_path / "p.patch",
+            manifest=ROOT_MANIFEST,
+            output_dir=v_out,
+        )
+        assert rc_v == 1
+        v_rep = json.loads((v_out / "verification.json").read_text(encoding="utf-8"))
+        assert v_rep["result"] == "FAIL"
+        assert any(c["id"] == "output.read" and c["status"] == "FAIL" for c in v_rep["checks"])
+    finally:
+        unreadable.chmod(0o600)
+
+
+def test_run_build_report_write_failure_does_not_emit_fail_report(tmp_path, monkeypatch):
+    out_dir = tmp_path / "out"
+    pkg_bytes = b"fake-package"
+    pkg_sha = hashlib.sha256(pkg_bytes).hexdigest()
+    m_dict = _manifest_dict()
+    m_dict["output"]["size"] = len(pkg_bytes)
+    m_dict["output"]["sha256"] = pkg_sha
+    m_path = _write_manifest(tmp_path, m_dict)
+    stock = tmp_path / "Z_8_0311.bin"
+    patch = tmp_path / "p.patch"
+    stock.write_bytes(b"s")
+    patch.write_bytes(b"p")
+    monkeypatch.setattr(release, "load_stock", lambda p, m, log: (b"s", object()))
+    monkeypatch.setattr(release, "extract_stock_main", lambda pkg, m, log: b"sm")
+    monkeypatch.setattr(
+        release, "load_patch_stream", lambda p, m, log: release.PatchStream({}, b"", 0)
+    )
+    monkeypatch.setattr(release, "apply_patch_stream", lambda ps, sm, m, log: b"tm")
+    monkeypatch.setattr(release, "verify_main_identity", lambda main, m, log: None)
+    monkeypatch.setattr(
+        release, "build_package", lambda main, st, m, log, *, stock_pkg=None: pkg_bytes
+    )
+    calls = []
+
+    def flaky_write_report(*args, **kwargs):
+        calls.append(kwargs.get("result"))
+        raise release.ReleaseError("disk full on report")
+
+    monkeypatch.setattr(release, "write_report", flaky_write_report)
+    rc = release.run_build(stock=stock, patch=patch, output_dir=out_dir, manifest=m_path)
+    assert rc == 2
+    assert calls == ["PASS"]
+
+
+def test_run_verify_report_write_failure_does_not_emit_fail_report(tmp_path, monkeypatch):
+    out_dir = tmp_path / "out"
+    pkg_path = tmp_path / "pkg.bin"
+    pkg_path.write_bytes(b"fake-package")
+    stock = tmp_path / "Z_8_0311.bin"
+    patch = tmp_path / "p.patch"
+    stock.write_bytes(b"s")
+    patch.write_bytes(b"p")
+    monkeypatch.setattr(release, "load_stock", lambda p, m, log: (b"s", object()))
+    monkeypatch.setattr(release, "extract_stock_main", lambda pkg, m, log: b"sm")
+    monkeypatch.setattr(
+        release, "load_patch_stream", lambda p, m, log: release.PatchStream({}, b"", 0)
+    )
+    monkeypatch.setattr(release, "apply_patch_stream", lambda ps, sm, m, log: b"tm")
+    monkeypatch.setattr(release, "verify_main_identity", lambda main, m, log: None)
+    monkeypatch.setattr(release, "verify_package_bytes", lambda pkg, main, sp, m, log: None)
+    calls = []
+
+    def flaky_write_report(*args, **kwargs):
+        calls.append(kwargs.get("result"))
+        raise release.ReleaseError("disk full on verify report")
+
+    monkeypatch.setattr(release, "write_report", flaky_write_report)
+    rc = release.run_verify(
+        package=pkg_path,
+        stock=stock,
+        patch=patch,
+        manifest=ROOT_MANIFEST,
+        output_dir=out_dir,
+    )
+    assert rc == 2
+    assert calls == ["PASS"]
+
+
+def test_run_build_refuses_output_colliding_with_stock_even_with_force(tmp_path, monkeypatch):
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    m = release.load_manifest(ROOT_MANIFEST)
+    colliding = out_dir / m.output.filename
+    colliding.write_bytes(b"precious-stock")
+    patch = tmp_path / "p.patch"
+    patch.write_bytes(b"p")
+    monkeypatch.setattr(release, "load_stock", lambda p, m, log: (b"precious-stock", object()))
+    monkeypatch.setattr(release, "extract_stock_main", lambda pkg, m, log: b"sm")
+    monkeypatch.setattr(
+        release, "load_patch_stream", lambda p, m, log: release.PatchStream({}, b"", 0)
+    )
+    monkeypatch.setattr(release, "apply_patch_stream", lambda ps, sm, m, log: b"tm")
+    monkeypatch.setattr(release, "verify_main_identity", lambda main, m, log: None)
+
+    rc = release.run_build(
+        stock=colliding, patch=patch, output_dir=out_dir, manifest=ROOT_MANIFEST, force=True
+    )
+    assert rc == 1
+    assert colliding.read_bytes() == b"precious-stock"
+    rep = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
+    statuses = {c["id"]: c["status"] for c in rep["checks"]}
+    assert statuses["output.collision"] == "FAIL"
+
+    # 输出路径与 patch 或 manifest 重合时同样拒绝覆盖
+    other_stock = tmp_path / "stock.bin"
+    other_stock.write_bytes(b"s")
+    rc_patch = release.run_build(
+        stock=other_stock, patch=colliding, output_dir=out_dir, manifest=ROOT_MANIFEST, force=True
+    )
+    assert rc_patch == 1
+    assert colliding.read_bytes() == b"precious-stock"
+
+    man_colliding = out_dir / m.output.filename
+    man_text = ROOT_MANIFEST.read_text(encoding="utf-8")
+    man_colliding.write_text(man_text, encoding="utf-8")
+    rc_man = release.run_build(
+        stock=other_stock, patch=patch, output_dir=out_dir, manifest=man_colliding, force=True
+    )
+    assert rc_man == 1
+    assert man_colliding.read_text(encoding="utf-8") == man_text
+
+
+def test_atomic_write_bytes_uses_unique_temp_and_fsync(tmp_path, monkeypatch):
+    target = tmp_path / "out.bin"
+    payload = b"atomic-payload-data"
+    expected_sha = hashlib.sha256(payload).hexdigest()
+    fsync_fds: list[int] = []
+    replaced_srcs: list[str] = []
+
+    real_fsync = os.fsync
+    real_replace = os.replace
+
+    def spy_fsync(fd):
+        fsync_fds.append(fd)
+        return real_fsync(fd)
+
+    def spy_replace(src, dst):
+        replaced_srcs.append(Path(src).name)
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(os, "fsync", spy_fsync)
+    monkeypatch.setattr(os, "replace", spy_replace)
+
+    release._atomic_write_bytes(target, payload, expected_sha256=expected_sha)
+    assert target.read_bytes() == payload
+    assert len(fsync_fds) == 1
+    assert len(replaced_srcs) == 1
+    tmp_name = replaced_srcs[0]
+    assert tmp_name.startswith(f".{target.name}.") and tmp_name.endswith(".tmp")
+    assert tmp_name != f".{target.name}.tmp"
+    assert not any(p.name.endswith(".tmp") for p in tmp_path.iterdir())
+
+
+def test_build_package_accepts_stock_pkg_without_reconstructing(
+    manifest, derived_main, monkeypatch
+):
+    stock_raw, stock_pkg = release.load_stock(STOCK_PATH, manifest, release.CheckLog())
+    z8env, _, _ = release._z8cardwav()
+    orig_init = z8env.Package.__init__
+    pkg_inits = 0
+
+    def counting_init(self, raw):
+        nonlocal pkg_inits
+        pkg_inits += 1
+        return orig_init(self, raw)
+
+    monkeypatch.setattr(z8env.Package, "__init__", counting_init)
+
+    log1 = release.CheckLog()
+    pkg1 = release.build_package(derived_main, b"", manifest, log1, stock_pkg=stock_pkg)
+    assert pkg_inits == 0
+    assert log1.passed
+    assert hashlib.sha256(pkg1).hexdigest() == FROZEN_PACKAGE_SHA
+
+    log2 = release.CheckLog()
+    pkg2 = release.build_package(derived_main, stock_raw, manifest, log2)
+    assert pkg_inits == 1
+    assert log2.passed
+    assert pkg2 == pkg1
+
+
+def test_run_build_reuses_single_package_and_emits_on_step(tmp_path, monkeypatch):
+    z8env, _, _ = release._z8cardwav()
+    orig_init = z8env.Package.__init__
+    pkg_inits = 0
+
+    def counting_init(self, raw):
+        nonlocal pkg_inits
+        pkg_inits += 1
+        return orig_init(self, raw)
+
+    monkeypatch.setattr(z8env.Package, "__init__", counting_init)
+
+    steps: list[tuple[int, int, str]] = []
+    out_dir = tmp_path / "out"
+    rc = release.run_build(
+        stock=STOCK_PATH,
+        patch=PATCH_PATH,
+        output_dir=out_dir,
+        manifest=ROOT_MANIFEST,
+        on_step=lambda idx, total, key: steps.append((idx, total, key)),
+    )
+    assert rc == 0
+    assert pkg_inits == 1
+    expected_steps = [
+        (1, 6, "manifest"),
+        (2, 6, "stock"),
+        (3, 6, "extract"),
+        (4, 6, "patch"),
+        (5, 6, "repack"),
+        (6, 6, "verify"),
+    ]
+    assert steps == expected_steps
+    assert release.sha256_file(out_dir / "Z_8_AIO_0406p1.bin") == FROZEN_PACKAGE_SHA
+
+    # 复用已有正确输出路径同样触发 6 步回调且仅构造 1 次 Package
+    pkg_inits = 0
+    steps.clear()
+    rc2 = release.run_build(
+        stock=STOCK_PATH,
+        patch=PATCH_PATH,
+        output_dir=out_dir,
+        manifest=ROOT_MANIFEST,
+        on_step=lambda idx, total, key: steps.append((idx, total, key)),
+    )
+    assert rc2 == 0
+    assert pkg_inits == 1
+    assert steps == expected_steps
+
+
+def test_kit_readme_uses_manifest_version_dynamically():
+    m = release.load_manifest(ROOT_MANIFEST)
+    m2 = dataclasses.replace(m, version="04.06.p9")
+    text = release._kit_readme(m2)
+    assert "04.06.p9" in text
+    assert "04.06.p1" not in text
+
+
+def test_verify_cardwav_vendor_detects_tampered_file(tmp_path):
+    cw = tmp_path / "z8-card-wav"
+    shutil.copytree(
+        REPO_ROOT / "refs" / "z8-card-wav",
+        cw,
+        ignore=shutil.ignore_patterns(".git", "__pycache__"),
+    )
+    release.verify_cardwav_vendor(cw)
+    (cw / "z8cardwav" / "stack.py").write_bytes(b"# tampered\n")
+    with pytest.raises(release.ReleaseError, match="diverges"):
+        release.verify_cardwav_vendor(cw)
+
+    # 缺少 vendor 文件也应抛 ReleaseError
+    (cw / "z8cardwav" / "stack.py").unlink()
+    with pytest.raises(release.ReleaseError):
+        release.verify_cardwav_vendor(cw)
