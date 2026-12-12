@@ -37,6 +37,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QLabel,
     QMessageBox,
+    QPlainTextEdit,
     QPushButton,
     QWidget,
 )
@@ -59,6 +60,7 @@ from z8aio_gui import (
     __main__ as gui_main,
 )
 from z8aio_gui import app as gui_app
+from z8aio_gui import help_window as gui_help
 from z8aio_gui import resources as gui_resources
 from z8aio_gui.resources import LICENSE_NAMES, load_resources
 
@@ -1842,3 +1844,251 @@ def test_help_window_keeps_scroll_position_on_theme_change(tmp_path, qapp):
 
     assert bar.value() == 100, "切换主题后帮助页不能把滚动条拉回顶部"
     window.close()
+
+
+# ---------- 帮助内容目录与许可查看弹窗 ----------
+
+
+def _component(key):
+    return next(comp for comp in gui_help.COMPONENTS if comp.key == key)
+
+
+def _license_body(dialog):
+    return dialog.findChild(QPlainTextEdit, "licenseText")
+
+
+def _selection(edit):
+    cursor = edit.textCursor()
+    return cursor.selectionStart(), cursor.selectedText()
+
+
+def _catalog_text():
+    parts = []
+    for group in gui_help.FEATURE_GROUPS:
+        parts.extend((group.title, group.filter_label, group.source_label, group.note))
+        for item in group.items:
+            parts.append(item.title)
+            parts.append(item.description)
+    for comp in gui_help.COMPONENTS:
+        parts.append(comp.name)
+        parts.append(comp.description)
+        parts.extend(doc.label for doc in comp.licenses)
+    return "\n".join(parts)
+
+
+def test_help_catalog_matches_spec_counts_and_licenses():
+    assert len(gui_help.FEATURE_GROUPS) == 6
+    assert [len(group.items) for group in gui_help.FEATURE_GROUPS] == [8, 10, 3, 2, 5, 2]
+    assert sum(len(group.items) for group in gui_help.FEATURE_GROUPS) == 30
+    assert [group.key for group in gui_help.FEATURE_GROUPS] == [
+        "fenestra",
+        "nfp",
+        "spaf",
+        "wav",
+        "models",
+        "compat",
+    ]
+    assert len(gui_help.COMPONENTS) == 8
+    assert [comp.key for comp in gui_help.COMPONENTS] == [
+        "z8modfusion",
+        "fenestra",
+        "nfp",
+        "spaf",
+        "cardwav",
+        "models",
+        "qt",
+        "octicons",
+    ]
+    resource_keys = {
+        doc.resource_key for comp in gui_help.COMPONENTS for doc in comp.licenses
+    }
+    assert resource_keys == set(LICENSE_NAMES)
+
+    catalog = _catalog_text()
+    for banned in (
+        "派生自厂方",
+        "尚未在真机上验证",
+        "menus-r17.md",
+        "pcnnp-r17.md",
+        "LLVM",
+        "QEMU",
+        "GUI 一键",
+    ):
+        assert banned not in catalog
+
+
+def test_license_dialog_displays_all_bundled_docs_and_switches_tabs(tmp_path, qapp):
+    data, _stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    dialog = gui_help.LicenseDialog(resources, theme.LIGHT, _component("fenestra"))
+
+    assert dialog.current_component_key == "fenestra"
+    assert dialog.current_doc_label == "CC BY-NC-SA 4.0"
+    assert dialog.current_resource_key == "fenestra-LICENSE"
+    assert dialog.body_text() == "fenestra-LICENSE 许可全文"
+    assert dialog.windowTitle() == "fenestra-z8 · CC BY-NC-SA 4.0"
+    assert "fenestra-z8" in dialog.header_texts()
+    assert "CC BY-NC-SA 4.0" in dialog.header_texts()
+
+    pills = [b for b in _buttons(dialog) if b.objectName() == "licenseBtn"]
+    assert [b.text() for b in pills] == [
+        "CC BY-NC-SA 4.0",
+        "LICENSE-Z8",
+        "商业摄影豁免",
+        "NOTICE",
+    ]
+    pills[1].click()
+    assert dialog.current_resource_key == "fenestra-LICENSE-Z8.md"
+    assert dialog.body_text() == "fenestra-LICENSE-Z8.md 许可全文"
+    pills[3].click()
+    assert dialog.current_doc_label == "NOTICE"
+    assert dialog.body_text() == "fenestra-NOTICE 许可全文"
+    dialog.select_doc(2)
+    assert dialog.current_resource_key == "fenestra-EXCEPTIONS.md"
+    assert dialog.windowTitle() == "fenestra-z8 · 商业摄影豁免"
+
+    # 头部与窗口标题都不暴露内部暂存文件名
+    shown = dialog.header_texts() + "\n" + dialog.windowTitle()
+    for raw_name in (
+        "fenestra-LICENSE-Z8.md",
+        "fenestra-EXCEPTIONS.md",
+        "nfp-NOTICE.md",
+        "z8-card-wav-LICENSE",
+        "LGPL-3.0.txt",
+    ):
+        assert raw_name not in shown
+
+    # 其它多文档组件：换组件、切第二份文档、读对应全文
+    dialog.load_component(_component("nfp"))
+    assert dialog.current_resource_key == "GPL-3.0.txt"
+    dialog.select_doc(1)
+    assert dialog.current_doc_label == "NOTICE"
+    assert dialog.current_resource_key == "nfp-NOTICE.md"
+    assert dialog.body_text() == "nfp-NOTICE.md 许可全文"
+    assert dialog.windowTitle() == "NikonFirmwarePatch · NOTICE"
+
+    dialog.load_component(_component("cardwav"))
+    dialog.select_doc(1)
+    assert dialog.current_resource_key == "z8-card-wav-NOTICE"
+    assert dialog.body_text() == "z8-card-wav-NOTICE 许可全文"
+
+    dialog.load_component(_component("qt"))
+    assert dialog.current_doc_label == "LGPL-3.0"
+    dialog.select_doc(1)
+    assert dialog.current_doc_label == "GPL-3.0"
+    assert dialog.body_text() == "GPL-3.0.txt 许可全文"
+
+    # 单文档组件：没有胶囊按钮，只有「{label} 原文」简洁标签
+    dialog.load_component(_component("z8modfusion"))
+    assert not [b for b in _buttons(dialog) if b.objectName() == "licenseBtn"]
+    assert "AGPL-3.0 原文" in _labels(dialog)
+    assert dialog.body_text() == "LICENSE 许可全文"
+    assert dialog.windowTitle() == "Z8 ModFusion · AGPL-3.0"
+    dialog.close()
+
+
+def test_license_dialog_handles_unreadable_file_gracefully(tmp_path, qapp, monkeypatch):
+    data, _stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+
+    def broken_read_text(self, *args, **kwargs):
+        raise OSError("permission denied")
+
+    monkeypatch.setattr(Path, "read_text", broken_read_text)
+    dialog = gui_help.LicenseDialog(resources, theme.LIGHT, _component("fenestra"))
+
+    body = dialog.body_text()
+    assert "读取" in body
+    assert "permission denied" in body
+    assert "Traceback" not in body
+    assert "许可全文" not in body
+
+    dialog.select_doc(2)  # 切换文档同样不崩溃，仍给出可读错误
+    assert dialog.current_resource_key == "fenestra-EXCEPTIONS.md"
+    assert "permission denied" in dialog.body_text()
+    dialog.close()
+
+
+def test_license_dialog_copy_and_early_close_stops_timer(tmp_path, qapp):
+    data, _stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    dialog = gui_help.LicenseDialog(resources, theme.LIGHT, _component("z8modfusion"))
+    full_text = dialog.body_text()
+    copy_button = _button(dialog, "复制全文")
+
+    copy_button.click()
+
+    assert qapp.clipboard().text() == full_text
+    assert copy_button.text() == "已复制"
+    assert dialog._copy_timer.isActive()
+    assert dialog._copy_timer.interval() == 1200
+    assert dialog._copy_timer.isSingleShot()
+
+    # 不等 1.2 秒，直接触发一次恢复回调验证文案能还原
+    dialog._copy_timer.timeout.emit()
+    assert copy_button.text() == "复制全文"
+
+    # 复制后 1.2 秒内关窗：定时器随关闭停住，恢复回调不再触发
+    copy_button.click()
+    assert copy_button.text() == "已复制"
+    dialog.close()
+    qapp.processEvents()
+    assert not dialog._copy_timer.isActive()
+    assert copy_button.text() == "已复制"
+
+    # 弹窗销毁后再跑一轮事件循环，恢复回调也不会触碰已销毁控件
+    dialog.deleteLater()
+    qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    qapp.processEvents()
+
+
+def test_license_dialog_search_literal_wrap_and_no_match(tmp_path, qapp):
+    data, _stock = _fake_data(tmp_path)
+    (data / "licenses" / "LICENSE").write_text(
+        "Copyright (C) [FC] 2026\nSecond (C) line", encoding="utf-8"
+    )
+    resources = load_resources(data)
+    dialog = gui_help.LicenseDialog(resources, theme.LIGHT, _component("z8modfusion"))
+    body = _license_body(dialog)
+    assert body is not None
+
+    # 大小写不敏感的纯文本查找：括号和点星都不当正则用
+    assert dialog.search_text("(c)") is True
+    first = _selection(body)
+    assert first == (10, "(C)")
+    assert dialog.search_text("(c)") is True  # 前进到下一处
+    second = _selection(body)
+    assert second == (31, "(C)")
+    assert dialog.search_text("(c)") is True  # 到末尾后回绕到第一处
+    assert _selection(body) == first
+    assert dialog.search_text("(c)", backwards=True) is True  # 向后回绕到最后一处
+    assert _selection(body) == second
+    assert dialog.search_status_text() == ""
+
+    assert dialog.search_text("[FC]") is True
+    assert _selection(body)[1] == "[FC]"
+    assert dialog.search_text(".*") is False
+
+    # 无匹配给出温和提示，空串清除提示
+    assert dialog.search_text("不存在的词") is False
+    assert "没有找到" in dialog.search_status_text()
+    assert dialog.search_text("") is False
+    assert dialog.search_status_text() == ""
+    dialog.close()
+
+
+def test_license_dialog_follows_palette_changes(tmp_path, qapp):
+    data, _stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    dialog = gui_help.LicenseDialog(resources, theme.LIGHT, _component("octicons"))
+
+    assert dialog.palette is theme.LIGHT
+
+    dialog.set_palette(theme.DARK)
+    assert dialog.palette is theme.DARK
+    assert theme.DARK.window in dialog.styleSheet()
+
+    dialog.set_palette(theme.LIGHT)
+    assert dialog.palette is theme.LIGHT
+    assert theme.LIGHT.window in dialog.styleSheet()
+    dialog.close()
