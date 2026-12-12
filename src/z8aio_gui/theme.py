@@ -40,6 +40,12 @@ class Palette:
     separator: str
     idle: str
     idle_text: str
+    # 帮助窗口与许可弹窗的语义色
+    rail: str
+    accent_soft: str
+    warn_bg: str
+    warn_border: str
+    code_bg: str
 
 
 LIGHT = Palette(
@@ -67,6 +73,11 @@ LIGHT = Palette(
     separator="#d6d6d6",
     idle="#d6d6d6",
     idle_text="#6a6a6a",
+    rail="#ebebeb",
+    accent_soft="#e4eff9",
+    warn_bg="#fff8e6",
+    warn_border="#e6c677",
+    code_bg="#f6f6f6",
 )
 DARK = Palette(
     window="#1f1f1f",
@@ -93,6 +104,11 @@ DARK = Palette(
     separator="#3d3d3d",
     idle="#3d3d3d",
     idle_text="#9a9a9a",
+    rail="#252525",
+    accent_soft="#263844",
+    warn_bg="#332c1c",
+    warn_border="#6b582a",
+    code_bg="#232323",
 )
 
 BODY_PT = 13
@@ -106,6 +122,12 @@ LABEL_FONT_PT: dict[str, tuple[float, str]] = {
     "card_title": (13, "bold"),
     "card_body": (12, "normal"),
     "mono": (9.5, "normal"),
+    # 帮助窗口与许可弹窗的 QLabel 角色
+    "page_title": (16, "bold"),
+    "group_title": (13, "bold"),
+    "step_badge": (11, "bold"),
+    "help_body": (11.5, "normal"),
+    "help_note": (11.5, "normal"),
 }
 PAINTER_FONT_PT: dict[str, tuple[float, str]] = {
     "step": (11, "normal"),
@@ -173,6 +195,7 @@ def stylesheet(p: Palette) -> str:
     family = body_family() or _default_family()
     mono = _available_family(FONT_FAMILIES["mono"])
     mono_css = ", ".join(f'"{name}"' for name in (mono, "monospace") if name)
+    mono_pt = f"{LABEL_FONT_PT['mono'][0]:g}"
     label_rules = "\n".join(
         f'QLabel[role="{role}"] {{ font-size: {points:g}pt;'
         f' font-weight: {QSS_WEIGHTS[weight]};'
@@ -226,6 +249,122 @@ QPushButton#primary:hover {{ background: {p.accent_hover}; }}
 QPushButton#primary:pressed {{ background: {p.accent}; }}
 QPushButton#primary:disabled {{ background: {p.accent_disabled}; color: {p.accent_disabled_text}; }}
 QPushButton#icon {{ padding: 0; }}
+
+/* 帮助窗口与许可弹窗 */
+QFrame#helpRail {{
+    background: {p.rail};
+    border-right: 1px solid {p.border};
+}}
+QFrame#helpDivider {{
+    background: transparent;
+    border-top: 1px solid {p.separator};
+}}
+QFrame#helpCard {{
+    background: {p.panel};
+    border: 1px solid {p.border};
+    border-radius: 8px;
+}}
+QFrame#helpWarn {{
+    background: {p.warn_bg};
+    border: 1px solid {p.warn_border};
+    border-radius: 8px;
+}}
+QFrame#helpCodeBox, QLabel#helpCode {{
+    background: {p.code_bg};
+    border: 1px solid {p.border};
+    border-radius: 6px;
+    font-family: {mono_css};
+    font-size: {mono_pt}pt;
+}}
+QLabel#stepBadge {{
+    background: {p.accent};
+    color: {p.accent_text};
+    border: none;
+    border-radius: 12px;
+    min-width: 24px;
+    max-width: 24px;
+    min-height: 24px;
+    max-height: 24px;
+}}
+QLabel#badgeNone {{
+    background: transparent;
+    color: {p.hint};
+    border: 1px dashed {p.border};
+    border-radius: 12px;
+    min-width: 22px;
+    max-width: 22px;
+    min-height: 22px;
+    max-height: 22px;
+}}
+QPushButton#helpNav {{
+    background: transparent;
+    color: {p.text};
+    border: none;
+    border-left: 3px solid transparent;
+    border-radius: 0;
+    padding: 8px 12px;
+    text-align: left;
+}}
+QPushButton#helpNav:hover {{ background: {p.accent_soft}; }}
+QPushButton#helpNav:checked {{
+    background: {p.panel};
+    border-left: 3px solid {p.accent};
+}}
+QPushButton#filterPill {{
+    background: transparent;
+    color: {p.text};
+    border: 1px solid {p.button_border};
+    border-radius: 12px;
+    padding: 4px 12px;
+}}
+QPushButton#filterPill:hover {{
+    background: {p.accent_soft};
+    border-color: {p.accent};
+}}
+QPushButton#filterPill:checked {{
+    background: {p.accent};
+    color: {p.accent_text};
+    border-color: {p.accent};
+}}
+QPushButton#licenseBtn {{
+    background: transparent;
+    color: {p.link};
+    border: 1px solid {p.button_border};
+    border-radius: 6px;
+    padding: 4px 10px;
+}}
+QPushButton#licenseBtn:hover {{ background: {p.accent_soft}; }}
+QPushButton#licenseBtn:checked {{
+    background: {p.accent};
+    color: {p.accent_text};
+    border-color: {p.accent};
+}}
+QPushButton#linkBtn {{
+    background: transparent;
+    color: {p.link};
+    border: none;
+    border-radius: 0;
+    padding: 0;
+}}
+QPushButton#linkBtn:hover {{ text-decoration: underline; }}
+QLineEdit#helpSearch {{
+    background: {p.panel};
+    border: 1px solid {p.button_border};
+    border-radius: 6px;
+    padding: 4px 8px;
+}}
+QLineEdit#helpSearch:focus {{ border-color: {p.accent}; }}
+QPlainTextEdit#licenseText {{
+    background: {p.panel};
+    border: 1px solid {p.border};
+    border-radius: 6px;
+    font-family: {mono_css};
+    font-size: {mono_pt}pt;
+}}
+QScrollArea#helpScroll {{
+    background: transparent;
+    border: none;
+}}
 
 QProgressBar {{
     background: {p.track};

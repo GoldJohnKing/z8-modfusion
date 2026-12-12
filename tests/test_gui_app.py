@@ -147,6 +147,47 @@ def test_stylesheet_uses_the_palette():
     assert theme.DARK.border in css.split("QScrollBar::handle:vertical")[1].split("}")[0]
 
 
+def test_help_theme_tokens_and_selectors():
+    assert theme.LIGHT.rail == "#ebebeb"
+    assert theme.DARK.rail == "#252525"
+    assert theme.LIGHT.accent_soft == "#e4eff9"
+    assert theme.DARK.accent_soft == "#263844"
+    assert theme.LIGHT.warn_bg == "#fff8e6"
+    assert theme.DARK.warn_bg == "#332c1c"
+    assert theme.LIGHT.warn_border == "#e6c677"
+    assert theme.DARK.warn_border == "#6b582a"
+    assert theme.LIGHT.code_bg == "#f6f6f6"
+    assert theme.DARK.code_bg == "#232323"
+    for mode in ("light", "dark"):
+        pal = theme.palette_for(mode)
+        css = theme.stylesheet(pal)
+        for token in (pal.rail, pal.accent_soft, pal.warn_bg, pal.warn_border, pal.code_bg):
+            assert token in css
+        for selector in (
+            "QFrame#helpRail",
+            "QPushButton#helpNav",
+            "QPushButton#filterPill",
+            "QPushButton#licenseBtn",
+            "QFrame#helpWarn",
+            "QLineEdit#helpSearch",
+            "QPlainTextEdit#licenseText",
+        ):
+            assert selector in css
+    # 帮助页与许可弹窗新增的 QLabel 字号角色，Task 3/4 的真实 QLabel 会逐一用上
+    assert theme.LABEL_FONT_PT["page_title"] == (16, "bold")
+    assert theme.LABEL_FONT_PT["group_title"] == (13, "bold")
+    assert theme.LABEL_FONT_PT["step_badge"] == (11, "bold")
+    assert theme.LABEL_FONT_PT["help_body"] == (11.5, "normal")
+    assert theme.LABEL_FONT_PT["help_note"] == (11.5, "normal")
+    # 许可正文和目录示意用与 mono 角色一致的等宽字体栈与字号
+    mono_pt = f'{theme.LABEL_FONT_PT["mono"][0]:g}'
+    css = theme.stylesheet(theme.LIGHT)
+    for selector in ("QPlainTextEdit#licenseText", "QLabel#helpCode"):
+        rule = css.split(selector)[1].split("}")[0]
+        assert "monospace" in rule
+        assert f"font-size: {mono_pt}pt" in rule
+
+
 def test_system_theme_matches_qt(qapp):
     expected = (
         "dark"
