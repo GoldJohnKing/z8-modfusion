@@ -147,7 +147,7 @@ def test_stylesheet_uses_the_palette():
     assert theme.DARK.border in css.split("QScrollBar::handle:vertical")[1].split("}")[0]
 
 
-def test_help_theme_tokens_and_selectors():
+def test_help_theme_tokens_and_selectors(qapp):
     assert theme.LIGHT.rail == "#ebebeb"
     assert theme.DARK.rail == "#252525"
     assert theme.LIGHT.accent_soft == "#e4eff9"
@@ -169,6 +169,7 @@ def test_help_theme_tokens_and_selectors():
             "QPushButton#filterPill",
             "QPushButton#licenseBtn",
             "QFrame#helpWarn",
+            "QLabel#badgeNone",
             "QLineEdit#helpSearch",
             "QPlainTextEdit#licenseText",
         ):
@@ -186,6 +187,17 @@ def test_help_theme_tokens_and_selectors():
         rule = css.split(selector)[1].split("}")[0]
         assert "monospace" in rule
         assert f"font-size: {mono_pt}pt" in rule
+    # badgeNone 是「上游无 LICENSE」一类的虚线文字标签，不能钳死尺寸
+    badge_none_rule = css.split("QLabel#badgeNone")[1].split("}")[0]
+    assert "dashed" in badge_none_rule
+    assert "max-width" not in badge_none_rule
+    assert "max-height" not in badge_none_rule
+    qapp.setStyleSheet(theme.stylesheet(theme.LIGHT))
+    tag = QLabel("上游无 LICENSE")
+    tag.setObjectName("badgeNone")
+    tag.ensurePolished()
+    # 16777215 是 Qt 的 QWIDGETSIZE_MAX：QSS 不设 max-width 时控件不受宽度钳制
+    assert tag.maximumWidth() == 16777215
 
 
 def test_system_theme_matches_qt(qapp):

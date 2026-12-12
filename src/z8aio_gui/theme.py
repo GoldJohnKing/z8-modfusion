@@ -290,11 +290,8 @@ QLabel#badgeNone {{
     background: transparent;
     color: {p.hint};
     border: 1px dashed {p.border};
-    border-radius: 12px;
-    min-width: 22px;
-    max-width: 22px;
-    min-height: 22px;
-    max-height: 22px;
+    border-radius: 5px;
+    padding: 3px 8px;
 }}
 QPushButton#helpNav {{
     background: transparent;
