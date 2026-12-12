@@ -168,11 +168,11 @@ v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
    口径（五类主体识别模型检测效果随 04.06.p1 通过真机验证；当前版本内容相同，仅版本标识不同），
    章节引用更新为用户指南第六、七节；套件已按 `build/z8-modfusion-kit-v1.0.0` 重新组装并核对
    （README 措辞与内附补丁哈希），`test_kit_readme_attributes_model_weights` 同步通过。
-10. **GUI 许可清单与构建记录同步**（v1.0.0 待在 Windows 侧重编、自检与桌面人工验收）。
-    版本号升为 v1.0.0 后，须在 Windows 侧重编 `z8-modfusion-gui-v1.0.0-win64.exe`
-    （`scripts/build_gui_exe.ps1`），重跑隔离 `--verify-bundle --stock` 四项自检并更新
-    `docs/analysis/gui-exe-build.md`（其中 v0.0.1 的历史构建记录保留原文）。
-    剩余发布前项为 Windows 真实桌面双击交互人工验收。
+10. **GUI 许可清单与构建记录同步（重编与自检已完成，2026-12-12；待桌面人工验收）**。
+    v1.0.0 exe 已重编（`z8-modfusion-gui-v1.0.0-win64.exe`，46,977,024 字节，SHA-256
+    `f1c68b1c…`），隔离 `--verify-bundle --stock` 四项自检全部 PASS（生成哈希等于
+    05.00.p1 冻结值 `12290f9f…`），`docs/analysis/gui-exe-build.md` 已补 v1.0.0 重编
+    记录（v0.0.1 历史记录保留原文）。剩余发布前项为 Windows 真实桌面双击交互人工验收。
 
 ## 五、组装步骤（发布执行时照做）
 

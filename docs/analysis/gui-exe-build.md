@@ -1,16 +1,17 @@
-# 图形界面程序构建记录（v0.0.1，PySide6 版）
+# 图形界面程序构建记录（v1.0.0，PySide6 版）
 
-日期：2026-12-11，2026-12-12 帮助窗口改版、内嵌 Sarasa UI SC 字体并完成全面评审及最终评审修复后重编。
-被测产物：`z8-modfusion-gui-v0.0.1-win64.exe`，46,974,976 字节，SHA-256
-`826ff9f31d0c3bdfbef4569681ae732de8c63901c55392ce5e6a19f05d0d3b0c`。
-同日历史产物依次为 `7d516852…`（首次改版，28,039,680 字节）、`83f883c1…`
+日期：2026-12-11，2026-12-12 帮助窗口改版、内嵌 Sarasa UI SC 字体并完成全面评审及最终评审修复后重编；同日晚间固件改版 05.00.p1、GUI 升版 v1.0.0 后再次重编。
+被测产物：`z8-modfusion-gui-v1.0.0-win64.exe`，46,977,024 字节，SHA-256
+`f1c68b1ca92ae36ce6cdbebaf6e43c96c21f2fc5171689d0fbc7fe279620feaf`。
+同日历史产物（v0.0.1）依次为 `7d516852…`（首次改版，28,039,680 字节）、`83f883c1…`
 （最终修复波，28,040,704 字节）、`75d8e096…`（次要项清理，28,040,704 字节）、
-`d68920bf…`（内嵌 Sarasa UI SC 字体后，47,416,320 字节）与 `e26754fa…`
-（全面评审三批次修复后，46,974,976 字节）。
+`d68920bf…`（内嵌 Sarasa UI SC 字体后，47,416,320 字节）、`e26754fa…`
+（全面评审三批次修复后，46,974,976 字节）与 `826ff9f3…`（最终评审修复重编，
+46,974,976 字节）。
 2026-12-11 的旧产物为 27,961,344 字节，SHA-256
 `140d1596d400c5846d0d60aaeb6efa77419a51121bdc14f891e9e1e19488f63d`。
-程序内嵌的固件数据以 `release-manifest.json` 为准（04.06.p1，Build ID
-`0x7F71DFF6`），包括预编译补丁 `46bf5add…`、六个 FENESTRA 卡文件、两份
+程序内嵌的固件数据以 `release-manifest.json` 为准（05.00.p1，Build ID
+`0xD5E590E5`），包括预编译补丁 `703ae5c2…`、六个 FENESTRA 卡文件、两份
 Sarasa UI SC 界面字体（`SarasaUiSC-Regular.ttf` 与 `SarasaUiSC-Bold.ttf`，
 来自 `be5invis/Sarasa-Gothic` v1.0.44，构建时由 `build/inputs/fonts/`
 按 SHA-256 校验后打入）和十二份许可与声明文本：项目 LICENSE（AGPL-3.0）、
@@ -305,3 +306,24 @@ Windows 界面测试 102 项通过并有 1 项已知 offscreen 跳过，standalo
 `ruff check` 且零告警，WSL 控制器、数据与发布工具非慢速测试 142 项全过。
 Windows 界面测试 105 项通过并有 1 项已知 offscreen 跳过，两项干净隔离环境
 自检全过。真实桌面双击交互核验仍待用户人工确认。
+
+## 六、v1.0.0 改版重编（2026-12-12）
+
+固件改版 05.00.p1 与 GUI 升版 v1.0.0（主窗口与帮助窗口新增内嵌固件补丁
+版本行，从 manifest 动态派生；评审 Minor 修复）后，按同一命令重编 onefile
+产物 `z8-modfusion-gui-v1.0.0-win64.exe`（46,977,024 字节，SHA-256
+`f1c68b1ca92ae36ce6cdbebaf6e43c96c21f2fc5171689d0fbc7fe279620feaf`）。
+Nuitka 打包与此前一致：onefile 压缩比 37.35%（125,098,023 到 46,730,256
+字节），刻意排除的 Qt 插件与 DLL（qoffscreen、qgif、qwebp、qjpeg、
+qdirect2d、qminimal、qpdf、qwbmp、qtiff、qicns、qtga）触发的
+missing-file 警告与旧构建相同，属预期。
+
+自检：从 WSL 以隔离工作目录直接执行 exe，报告写入临时目录，运行
+`--verify-bundle <报告> --stock <Z_8_0311.bin>`，退出码 0。控制台输出
+`z8aio-release 1.0.0 — firmware 05.00.p1 (0xD5E590E5)`，六步流程走到
+读回校验 PASS；报告内资源、界面、z8cardwav、生成四项全部 PASS，生成的
+升级包 SHA-256 为
+`12290f9faf699984e282fa3903cdcd58bc9bb435b1fbb3ff04c9882f8d2e5079`
+（05.00.p1 冻结值）。生成结果写入 Windows 临时目录并自动清理，exe 同目录
+（`build/gui/`）无 `out` 残留。剩余发布前项为 Windows 真实桌面双击交互
+人工验收。
