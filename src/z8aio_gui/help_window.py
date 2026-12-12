@@ -615,12 +615,18 @@ class LicenseDialog(QDialog):
             return
         try:
             text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            cause = "文件编码损坏，无法按 UTF-8 解析"
         except OSError as exc:
-            self._body.setPlainText(_READ_ERROR_TEXT.format(error=exc))
-            self._copy_button.setEnabled(False)
+            # 只取不含路径的简明原因；strerror 为 None 时用固定文案。
+            # 绝不把文件名或目录路径带进界面。
+            cause = exc.strerror or "文件读取失败"
+        else:
+            self._body.setPlainText(text)
+            self._copy_button.setEnabled(True)
             return
-        self._body.setPlainText(text)
-        self._copy_button.setEnabled(True)
+        self._body.setPlainText(_READ_ERROR_TEXT.format(error=cause))
+        self._copy_button.setEnabled(False)
 
     def _reset_after_doc_change(self) -> None:
         self._search_status.setText("")

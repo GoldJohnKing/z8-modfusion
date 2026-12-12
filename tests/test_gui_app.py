@@ -1989,23 +1989,47 @@ def test_license_dialog_displays_all_bundled_docs_and_switches_tabs(tmp_path, qa
 
 def test_license_dialog_handles_unreadable_file_gracefully(tmp_path, qapp, monkeypatch):
     data, _stock = _fake_data(tmp_path)
+    # 文件内容损坏：非法 UTF-8 字节让 read_text 抛 UnicodeDecodeError
+    (data / "licenses" / "Octicons-MIT.txt").write_bytes(b"\xff\xfe\x80")
     resources = load_resources(data)
 
-    def broken_read_text(self, *args, **kwargs):
-        raise OSError("permission denied")
-
-    monkeypatch.setattr(Path, "read_text", broken_read_text)
-    dialog = gui_help.LicenseDialog(resources, theme.LIGHT, _component("fenestra"))
-
+    dialog = gui_help.LicenseDialog(resources, theme.LIGHT, _component("octicons"))
     body = dialog.body_text()
     assert "读取" in body
-    assert "permission denied" in body
+    assert "编码损坏" in body
     assert "Traceback" not in body
     assert "许可全文" not in body
+    assert "Octicons-MIT.txt" not in body
+    assert not _button(dialog, "复制全文").isEnabled()
 
-    dialog.select_doc(2)  # 切换文档同样不崩溃，仍给出可读错误
-    assert dialog.current_resource_key == "fenestra-EXCEPTIONS.md"
-    assert "permission denied" in dialog.body_text()
+    # 权限被拒：真实 PermissionError 带完整路径，文案只保留不含路径的简明原因
+    denied_path = str(resources.licenses["LGPL-3.0.txt"])
+    failures = [PermissionError(13, "Permission denied", denied_path)]
+
+    def broken_read_text(self, *args, **kwargs):
+        raise failures[0]
+
+    monkeypatch.setattr(Path, "read_text", broken_read_text)
+    dialog.load_component(_component("qt"))
+    body = dialog.body_text()
+    assert "Permission denied" in body
+    assert "LGPL-3.0.txt" not in body
+    assert str(data) not in body
+    assert "Errno" not in body
+    assert "Traceback" not in body
+    assert not _button(dialog, "复制全文").isEnabled()
+
+    dialog.select_doc(1)  # 切换文档同样不崩溃，仍给出可读错误
+    assert dialog.current_resource_key == "GPL-3.0.txt"
+    assert "Permission denied" in dialog.body_text()
+
+    # strerror 为 None 的裸 OSError 走不含路径的简明回退文案
+    failures[0] = OSError("自定义错误")
+    dialog.select_doc(0)
+    body = dialog.body_text()
+    assert "文件读取失败" in body
+    assert "自定义错误" not in body
+    assert "Traceback" not in body
     dialog.close()
 
 
