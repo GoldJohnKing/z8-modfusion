@@ -131,6 +131,7 @@ spaf（GPL-3.0）、NikonFirmwarePatch（GPL-3.0-only）、nikon-fw-key-tool
 | [docs/plan-device-stages.md](docs/plan-device-stages.md) | 真机分阶段刷写方案与执行结果 |
 | [docs/analysis/freeze-r17.md](docs/analysis/freeze-r17.md) | r17 合成产物冻结记录 |
 | [docs/analysis/pcnnp-r17.md](docs/analysis/pcnnp-r17.md) | 主体识别模型层定位、证据与 p1 冻结记录 |
+| [docs/analysis/lut-page-frame.md](docs/analysis/lut-page-frame.md) | LUT 浏览器页黑色露边的实测几何、成因与归属 |
 | [docs/review/2026-12-10-third-party-adjudication.md](docs/review/2026-12-10-third-party-adjudication.md) | 第三方独立技术裁决与最终验收报告 |
 
 ## English summary
