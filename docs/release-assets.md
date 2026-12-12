@@ -154,10 +154,11 @@ v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
    `_kit_readme` 仍保留旧的未验证结论。发布前须同步模板与
    `tests/test_release_tool.py::test_kit_readme_attributes_model_weights`，重新组装套件并检查，
    避免套件 README 与用户指南互相矛盾。
-10. **GUI 许可清单与构建记录同步**（发布前待办）。当前源码内嵌十一份许可与声明文本，
-    `docs/analysis/gui-exe-build.md` 记录的 `140d1596…` 产物是八份许可文本的历史构建。
-    发布前须按当前源码重新构建 exe，重跑 `--verify-bundle --stock` 自检与人工验收，
-    并更新产物大小、SHA-256 和构建记录。
+10. **GUI 许可清单与构建记录同步**（代码重编与自检已完成，待桌面人工验收）。
+    已按十一份内嵌许可与新版帮助窗口源码重编 `z8-modfusion-gui-v0.0.1-win64.exe`
+    （28,040,704 字节，SHA-256 `75d8e096…`），通过隔离 `--verify-bundle --stock`
+    四项自检并更新 `docs/analysis/gui-exe-build.md`；剩余发布前项为 Windows 真实
+    桌面双击交互人工验收。
 
 ## 五、组装步骤（发布执行时照做）
 
