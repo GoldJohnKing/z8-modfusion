@@ -15,6 +15,7 @@ import subprocess
 import sys
 import threading
 import time
+import types
 import warnings
 import weakref
 from pathlib import Path
@@ -513,16 +514,31 @@ def test_select_firmware_accepts_the_stock_package(tmp_path, qapp, monkeypatch):
 
 
 def test_select_firmware_rejects_a_wrong_file(tmp_path, qapp, monkeypatch):
-    data, _stock = _fake_data(tmp_path)
+    data, stock = _fake_data(tmp_path)
     window = gui_app.App(load_resources(data), tmp_path / "out")
     wrong = tmp_path / "wrong.bin"
-    wrong.write_bytes(b"not the stock package")
+    wrong.write_bytes(b"x" * len(stock.read_bytes()))
 
     _select(window, wrong, monkeypatch)
 
     assert "SHA-256 不匹配" in window.status_text()
     assert not _button(window, "生成并校验").isEnabled()
     assert window.status_message_color() == theme.LIGHT.bad
+    window.close()
+
+
+def test_select_firmware_rejects_wrong_size_file(tmp_path, qapp, monkeypatch):
+    data, _stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    wrong = tmp_path / "wrong-size.bin"
+    wrong.write_bytes(b"not the stock package")
+
+    _select(window, wrong, monkeypatch)
+
+    assert "文件大小不匹配" in window.status_text()
+    assert not _button(window, "生成并校验").isEnabled()
+    assert window.status_message_color() == theme.LIGHT.bad
+    window.close()
 
 
 def test_drop_takes_the_first_local_file(tmp_path, qapp):
@@ -581,13 +597,20 @@ def test_generate_shows_steps_result_and_completion(tmp_path, qapp, monkeypatch)
 
     assert window.current_step == 2 and window.step_one_done
     assert window.progress_fraction == 1.0
-    assert window.step_text() == "读回校验"
+    assert window.step_text() == controller.STEP_LABELS["fenestra"]
     result_text = window.result_text()
     assert "Z_8_AIO_0406p1.bin" in result_text
     assert resources.manifest.output.sha256 in result_text
     assert "实际" in result_text and "期望" in result_text
-    assert any("存储卡" in text for _title, text in box.info)
+    assert len(box.info) == 1
+    completion_text = box.info[0][1]
+    assert "存储卡" in completion_text
+    assert "FENESTRA" in completion_text
+    assert ".bin" in completion_text
+    assert "verification.json" in completion_text
+    assert "风险" not in completion_text
     assert not window.is_generating
+    window.close()
 
 
 def test_generate_deletes_out_after_confirm(tmp_path, qapp, monkeypatch):
@@ -1094,6 +1117,8 @@ def test_close_during_generation_asks_for_confirmation(tmp_path, qapp, monkeypat
     _wait_until(lambda: window.is_generating)
     assert window.close() is False
     assert box.questions and "正在生成" in box.questions[0][1]
+    assert "后台" in box.questions[0][1]
+    assert "安全结束" in box.questions[0][1]
 
     box.yes = True
     assert window.close() is True
@@ -1137,6 +1162,16 @@ def test_main_starts_the_window_with_out_next_to_exe(tmp_path, qapp, monkeypatch
         def show(self):
             started["shown"] = True
 
+    palette_calls = []
+    font_calls = []
+    monkeypatch.setattr(
+        gui_main.theme, "apply_palette", lambda *a, **k: palette_calls.append((a, k))
+    )
+    monkeypatch.setattr(
+        gui_main.theme,
+        "load_embedded_fonts",
+        lambda fonts: font_calls.append(tuple(fonts)),
+    )
     monkeypatch.setattr(gui_main.app, "App", _FakeWindow)
     monkeypatch.setattr(gui_main, "_make_application", lambda: fake_app)
     monkeypatch.setattr(gui_main, "exe_dir", lambda: tmp_path / "apps")
@@ -1147,6 +1182,8 @@ def test_main_starts_the_window_with_out_next_to_exe(tmp_path, qapp, monkeypatch
     assert started["resources"].root == data
     assert started["shown"] is True
     assert fake_app.exec_calls == 1
+    assert font_calls == [started["resources"].fonts]
+    assert palette_calls == [], "主题应由 App.__init__ 统一套用，main() 不再重复调用"
 
 
 def test_main_reports_missing_resources(tmp_path, monkeypatch):
@@ -1846,36 +1883,56 @@ def test_verify_bundle_reads_the_packers_input_json(tmp_path, qapp, monkeypatch)
 
 
 def test_verify_bundle_can_run_a_generation(tmp_path, qapp, monkeypatch):
-    """给自检一个原厂包，它就把生成流程真跑一遍，编译后的 exe 靠这一步做端到端验证。"""
+    """给自检一个原厂包，它就把生成流程真跑一遍，并校验 FENESTRA 六个卡文件齐全。"""
     data, stock = _fake_data(tmp_path)
     monkeypatch.setenv("Z8AIO_GUI_DATA", str(data))
     manifest = load_resources(data).manifest
-    seen = {}
 
-    def fake_generate(stock, resources, out_dir, on_step=None):
-        seen["out_dir"] = out_dir
-        return controller.GenerationResult(
-            exit_code=0,
-            steps=(),
-            result="PASS",
-            output_name=manifest.output.filename,
-            output_size=manifest.output.size,
-            output_sha256=manifest.output.sha256,
-            expected_sha256=manifest.output.sha256,
-            message="ok",
-        )
+    def make_generate(omit: str | None = None):
+        seen = {}
 
-    monkeypatch.setattr(gui_main.controller, "generate", fake_generate)
-    report = tmp_path / "report.txt"
+        def fake_generate(stock_path, resources, out_dir, on_step=None):
+            seen["out_dir"] = out_dir
+            fenestra = out_dir / "FENESTRA"
+            fenestra.mkdir(parents=True, exist_ok=True)
+            for name in FENESTRA_FILES:
+                if name != omit:
+                    (fenestra / name).write_bytes(name.encode())
+            return controller.GenerationResult(
+                exit_code=0,
+                steps=(),
+                result="PASS",
+                output_name=manifest.output.filename,
+                output_size=manifest.output.size,
+                output_sha256=manifest.output.sha256,
+                expected_sha256=manifest.output.sha256,
+                message="ok",
+            )
 
-    code = gui_main.main(
-        ["--verify-bundle", str(report), "--stock", str(stock)]
-    )
+        return fake_generate, seen
+
+    gen_ok, seen_ok = make_generate()
+    monkeypatch.setattr(gui_main.controller, "generate", gen_ok)
+    report = tmp_path / "report-ok.txt"
+    code = gui_main.main(["--verify-bundle", str(report), "--stock", str(stock)])
     text = report.read_text(encoding="utf-8")
 
     assert code == 0
     assert "生成: PASS" in text
-    assert not Path(seen["out_dir"]).exists(), "自检用的输出目录用完要删掉"
+    assert not Path(seen_ok["out_dir"]).exists(), "自检用的输出目录用完要删掉"
+
+    for missing in FENESTRA_FILES:
+        gen_missing, seen_missing = make_generate(omit=missing)
+        monkeypatch.setattr(gui_main.controller, "generate", gen_missing)
+        fail_report = tmp_path / f"report-missing-{missing}.txt"
+        fail_code = gui_main.main(
+            ["--verify-bundle", str(fail_report), "--stock", str(stock)]
+        )
+        fail_text = fail_report.read_text(encoding="utf-8")
+        assert fail_code == 1
+        assert "生成: FAIL" in fail_text
+        assert missing in fail_text
+        assert not Path(seen_missing["out_dir"]).exists()
 
 
 # ---------- 右上角两个图标按钮 ----------
@@ -2650,3 +2707,179 @@ def test_help_features_header_has_details_button_on_right(tmp_path, qapp, monkey
     details_btn.click()
     assert [url.toString() for url in desktop.urls] == [gui_help.FEATURE_CATALOG_URL]
     window.close()
+
+
+# ---------- 2026-12-12 评审修复回归测试 ----------
+
+
+def test_drop_hint_follows_manifest_stock_filename(tmp_path, qapp):
+    data, _stock = _fake_data(tmp_path)
+    manifest_path = data / "release-manifest.json"
+    payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    payload["stock_package"]["filename"] = "CUSTOM.bin"
+    manifest_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    texts = _labels(window)
+
+    assert "或把 CUSTOM.bin 拖进窗口" in texts
+    assert "Z_8_0311.bin" not in " ".join(texts)
+    window.close()
+
+
+def test_close_confirm_race_does_not_stack_completion_dialog(
+    tmp_path, qapp, monkeypatch
+):
+    """后台生成在关闭确认框打开期间完成时：点「否」只弹一次完成框；点「是」静默退出。"""
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+
+    def run_case(*, confirm_yes: bool, fail_exc: Exception | None = None):
+        release = threading.Event()
+        started = threading.Event()
+
+        def slow_generate(stock, resources, out_dir, on_step=None):
+            started.set()
+            release.wait(timeout=5)
+            if fail_exc is not None:
+                raise fail_exc
+            return _pass_result(resources.manifest)
+
+        window = gui_app.App(
+            resources, tmp_path / f"out-{confirm_yes}-{fail_exc is not None}"
+        )
+        window.show()
+
+        class _RacingMessageBox(_FakeMessageBox):
+            def __init__(self):
+                super().__init__(yes=confirm_yes)
+                self.info_during_question = None
+                self.errors_during_question = None
+                self.result_during_question = None
+
+            def question(self, _parent, title, text, *_args):
+                self.questions.append((title, text))
+                # 模拟后台线程在关闭确认框模态等待期间刚好结束并投递信号。
+                release.set()
+                _wait_until(lambda: not window._workers)
+                self.info_during_question = list(self.info)
+                self.errors_during_question = list(self.errors)
+                self.result_during_question = window.result_text()
+                if self.yes:
+                    return QMessageBox.StandardButton.Yes
+                return QMessageBox.StandardButton.No
+
+        box = _RacingMessageBox()
+        monkeypatch.setattr(gui_app, "QMessageBox", box)
+        monkeypatch.setattr(gui_app.controller, "generate", slow_generate)
+        _select(window, stock, monkeypatch)
+
+        window.generate()
+        _wait_until(lambda: started.is_set() and window.is_generating)
+
+        closed = window.close()
+        return window, box, closed
+
+    # 情形 1：点「否」，确认框期间不叠加弹窗，关闭确认框后正常显示结果卡片与一次完成框。
+    window_no, box_no, closed_no = run_case(confirm_yes=False)
+    assert closed_no is False
+    assert box_no.info_during_question == []
+    assert box_no.result_during_question == ""
+    assert len(box_no.info) == 1
+    assert resources.manifest.output.filename in window_no.result_text()
+    assert resources.manifest.output.sha256 in window_no.result_text()
+    assert not window_no.is_generating
+    assert not window_no._workers
+    assert _button(window_no, "重新选择固件").isVisible()
+    assert _button(window_no, "重新选择固件").isEnabled()
+    window_no.close()
+
+    # 情形 2：点「是」，静默退出，不弹完成框也不残留退出配置。
+    window_yes, box_yes, closed_yes = run_case(confirm_yes=True)
+    assert closed_yes is True
+    assert box_yes.info_during_question == []
+    assert box_yes.info == []
+    assert not window_yes.isVisible()
+    assert not window_yes._workers
+    assert qapp.quitOnLastWindowClosed() is True
+
+    # 情形 3：后台异常在确认框期间到达，同样不叠加错误框；点「否」后正常弹出一次错误框。
+    window_err, box_err, closed_err = run_case(
+        confirm_yes=False, fail_exc=RuntimeError("disk full")
+    )
+    assert closed_err is False
+    assert box_err.errors_during_question == []
+    assert len(box_err.errors) == 1
+    assert "disk full" in box_err.errors[0][1]
+    assert "disk full" in window_err.result_text()
+    window_err.close()
+
+
+def test_close_disconnects_color_scheme_signal(tmp_path, qapp, monkeypatch):
+    data, _stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    calls = []
+    orig_apply = window._apply_theme
+    monkeypatch.setattr(
+        window,
+        "_apply_theme",
+        lambda mode: (calls.append(mode), orig_apply(mode)),
+    )
+
+    try:
+        qapp.styleHints().colorSchemeChanged.emit(Qt.ColorScheme.Dark)
+        assert calls == ["dark"]
+
+        calls.clear()
+        assert window.close() is True
+        assert window.close() is True
+
+        qapp.styleHints().colorSchemeChanged.emit(Qt.ColorScheme.Light)
+        assert calls == []
+    finally:
+        theme.apply_palette(qapp, theme.system_theme())
+
+
+def test_startup_failed_falls_back_to_win32_messagebox(monkeypatch):
+    calls = []
+    fake_ctypes = types.SimpleNamespace(
+        windll=types.SimpleNamespace(
+            user32=types.SimpleNamespace(
+                MessageBoxW=lambda hwnd, text, title, flags: calls.append(
+                    (hwnd, text, title, flags)
+                )
+            )
+        )
+    )
+    monkeypatch.setattr(sys, "argv", ["app.exe"])
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setitem(sys.modules, "PySide6.QtWidgets", None)
+    monkeypatch.setitem(sys.modules, "ctypes", fake_ctypes)
+
+    gui_main._startup_failed(ImportError("missing Qt6Widgets.dll"))
+
+    assert len(calls) == 1
+    hwnd, text, title, flags = calls[0]
+    assert hwnd == 0
+    assert title == "程序无法启动"
+    assert flags == 0x10
+    assert "启动失败" in text
+    assert "missing Qt6Widgets.dll" in text
+
+    # 非 Windows 平台不调用 Win32 MessageBoxW。
+    calls.clear()
+    monkeypatch.setattr(sys, "platform", "linux")
+    gui_main._startup_failed(ImportError("missing Qt6Widgets.dll"))
+    assert calls == []
+
+    # 极端环境连原生 MessageBoxW 都抛异常时，也不能让兜底崩溃。
+    monkeypatch.setattr(sys, "platform", "win32")
+    broken_ctypes = types.SimpleNamespace(
+        windll=types.SimpleNamespace(
+            user32=types.SimpleNamespace(
+                MessageBoxW=lambda *_args: (_ for _ in ()).throw(OSError("no desktop"))
+            )
+        )
+    )
+    monkeypatch.setitem(sys.modules, "ctypes", broken_ctypes)
+    gui_main._startup_failed(ImportError("missing Qt6Widgets.dll"))

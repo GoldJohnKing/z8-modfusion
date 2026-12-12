@@ -40,7 +40,8 @@ STEP_ONE = "选择固件"
 STEP_TWO = "生成并校验"
 STEP_TITLES = (STEP_ONE, STEP_TWO)
 SELECT_LABEL = "选择原厂固件…"
-DROP_HINT = "或把 Z_8_0311.bin 拖进窗口"
+DROP_HINT_TEMPLATE = "或把 {filename} 拖进窗口"
+DROP_HINT = DROP_HINT_TEMPLATE.format(filename="Z_8_0311.bin")
 GENERATE_LABEL = "生成并校验"
 HELP_LABEL = "帮助"
 GITHUB_FALLBACK_LABEL = "GitHub"
@@ -51,11 +52,15 @@ CHECKING_TEXT = "正在校验…"
 PREPARING_TEXT = "准备生成…"
 COMPARE_HINT = "请与发布页公布的 SHA-256 核对。"
 COMPLETION_TEXT = (
-    "把 out 文件夹里的所有文件拷贝到存储卡根目录。\n"
+    "把 out 文件夹里的升级包 .bin 文件和 FENESTRA 文件夹拷贝到存储卡根目录。\n"
     "卡上只保留这一个 .bin 文件，其它 .bin 文件先删掉。\n"
+    "verification.json 留在电脑核查即可。\n"
     "然后在相机上执行固件升级。"
 )
-CLOSE_CONFIRM_TEXT = "正在生成，确定退出？\n退出后未完成的产物会在下次生成时删除。"
+CLOSE_CONFIRM_TEXT = (
+    "正在生成，确定现在关闭窗口？\n"
+    "关闭后后台会等当前写入安全结束再退出，下次生成前会重新清理 out 文件夹。"
+)
 WINDOW_WIDTH = 648
 ICON_PX = 16
 # 右上角两个图标按钮一样大，都是正方形。
@@ -111,6 +116,9 @@ class App(QWidget):
         self._generating = False
         self._checking = False
         self._closing = False
+        self._confirming_close = False
+        self._pending_generated: object | None = None
+        self._color_scheme_connected = False
         self._step_count = 0
         self._status_kind: str | None = None
         self._card_kind: str | None = None
@@ -127,6 +135,7 @@ class App(QWidget):
         QApplication.styleHints().colorSchemeChanged.connect(
             self.on_color_scheme_changed
         )
+        self._color_scheme_connected = True
         self._relayout()
         self._center()
 
@@ -244,7 +253,12 @@ class App(QWidget):
         self._select_button = select_button
         zone.body.addWidget(select_button, 0, Qt.AlignmentFlag.AlignCenter)
         zone.body.addSpacing(8)
-        zone.body.addWidget(self._label(DROP_HINT, "small", "hint"), 0, Qt.AlignmentFlag.AlignCenter)
+        drop_hint = DROP_HINT_TEMPLATE.format(
+            filename=self._resources.manifest.stock.filename
+        )
+        zone.body.addWidget(
+            self._label(drop_hint, "small", "hint"), 0, Qt.AlignmentFlag.AlignCenter
+        )
         one.addWidget(zone)
         self._status_row = self._row()
         status_layout = QHBoxLayout(self._status_row)
@@ -634,9 +648,13 @@ class App(QWidget):
 
     def _on_generated(self, payload) -> None:
         self._generating = False
-        self._update_busy_controls()
         if self._closing:
+            self._update_busy_controls()
             return  # 窗口已经关了：不更新界面，也不弹完成框或错误框
+        if self._confirming_close:
+            self._pending_generated = payload
+            return
+        self._update_busy_controls()
         if isinstance(payload, _Failed):
             message = f"生成过程中出错：{payload.exc}"
             self._show_failure(message)
@@ -665,6 +683,7 @@ class App(QWidget):
     def _enter_step_two(self) -> None:
         self._step_count = 0
         self._result_sha256 = None
+        self._pending_generated = None
         self._update_busy_controls()
         self._progress.set_fraction(0.0)
         self._step_label.setText(PREPARING_TEXT)
@@ -766,18 +785,41 @@ class App(QWidget):
 
     # ---------- 关闭 ----------
 
+    def _disconnect_color_scheme(self) -> None:
+        if not self._color_scheme_connected:
+            return
+        self._color_scheme_connected = False
+        hints = QApplication.styleHints()
+        if hints is None:
+            return
+        try:
+            hints.colorSchemeChanged.disconnect(self.on_color_scheme_changed)
+        except RuntimeError:
+            pass
+
     def closeEvent(self, event) -> None:
+        if self._confirming_close:
+            event.ignore()
+            return
         if self._workers:
             if self._generating:
-                answer = QMessageBox.question(
-                    self,
-                    "正在生成",
-                    CLOSE_CONFIRM_TEXT,
-                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                    QMessageBox.StandardButton.No,
-                )
+                self._confirming_close = True
+                try:
+                    answer = QMessageBox.question(
+                        self,
+                        "正在生成",
+                        CLOSE_CONFIRM_TEXT,
+                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                        QMessageBox.StandardButton.No,
+                    )
+                finally:
+                    self._confirming_close = False
+                pending = self._pending_generated
+                self._pending_generated = None
                 if answer != QMessageBox.StandardButton.Yes:
                     event.ignore()
+                    if pending is not None:
+                        self._on_generated(pending)
                     return
             # 窗口马上关。后台任务还在跑，Qt 不允许在线程运行时销毁它，
             # 所以先关掉「最后一个窗口关了就退出」，等任务结束后再退出进程。
@@ -785,6 +827,7 @@ class App(QWidget):
             self._closing = True
             if self._workers:
                 QApplication.instance().setQuitOnLastWindowClosed(False)
+        self._disconnect_color_scheme()
         if self._help_window is not None:
             self._help_window.close()
         event.accept()

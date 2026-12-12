@@ -27,8 +27,14 @@ def _startup_failed(exc: BaseException) -> None:
 
         (QApplication.instance() or QApplication([]))
         QMessageBox.critical(None, "程序无法启动", text)
-    except Exception:  # noqa: BLE001, S110 - 连错误框都弹不出来时没有别的去处
-        pass
+    except Exception:  # noqa: BLE001
+        if sys.platform == "win32":
+            try:
+                import ctypes
+
+                ctypes.windll.user32.MessageBoxW(0, text, "程序无法启动", 0x10)
+            except Exception:  # noqa: BLE001, S110 - 连原生错误框都弹不出来时没有别的去处
+                pass
 
 
 try:
@@ -37,7 +43,7 @@ try:
     from z8aio import release
 
     # 保留绝对导入：直接运行 __main__.py 时没有父包，相对导入会失败；Nuitka 构建以包目录为入口。
-    from z8aio_gui import app, controller, theme
+    from z8aio_gui import FENESTRA_FILES, app, controller, theme
     from z8aio_gui.resources import ResourceError, exe_dir, load_resources
 except BaseException as exc:
     _startup_failed(exc)
@@ -104,10 +110,27 @@ def _verify_bundle(report_path: Path, stock: Path | None = None) -> int:
         scratch = Path(tempfile.mkdtemp(prefix="z8modfusion-verify-"))
         try:
             result = controller.generate(stock, resources, scratch)
-            if result.result == "PASS" and (
-                result.output_sha256 == resources.manifest.output.sha256
+            fenestra_dir = scratch / "FENESTRA"
+            missing_fenestra = [
+                name
+                for name in FENESTRA_FILES
+                if not (fenestra_dir / name).is_file()
+            ]
+            if (
+                result.result == "PASS"
+                and result.output_sha256 == resources.manifest.output.sha256
+                and not missing_fenestra
             ):
                 lines.append(f"生成: PASS ({result.output_sha256})")
+            elif (
+                result.result == "PASS"
+                and result.output_sha256 == resources.manifest.output.sha256
+                and missing_fenestra
+            ):
+                lines.append(
+                    f"生成: FAIL (缺少 FENESTRA 卡文件：{', '.join(missing_fenestra)})"
+                )
+                failed = True
             else:
                 lines.append(f"生成: FAIL ({result.message})")
                 failed = True
@@ -146,7 +169,6 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     application = _make_application()
     theme.load_embedded_fonts(resources.fonts)
-    theme.apply_palette(application, theme.system_theme())
     window = app.App(resources, exe_dir() / "out")
     window.show()
     return application.exec()
