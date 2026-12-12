@@ -274,7 +274,7 @@ def test_compose_pcnnp_report(composed):
 
 @pytest.mark.slow
 def test_compose_pcnnp_identity(composed):
-    """版本身份：p1 运行时/尾身份/横幅；公共版本指令族（05.00）不变。"""
+    """版本身份：运行时/尾身份/横幅与公共版本指令族均为 05.00.p1 终写值。"""
     from z8aio.identity import pub_ver_words
 
     main = composed["main"]

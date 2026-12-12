@@ -4,10 +4,11 @@
 SHA-256 与分发许可状态。发布执行时按「组装步骤」操作，产物哈希以组装
 输出为准。本文不创建 Release，只做发布准备。
 
-发布版本一致性约束：Release 标签（建议 `v1.0.0`）、发布说明、
-`release-manifest.json`、脚本内版本信息与产物文件名必须同源于冻结值
+发布版本一致性约束分两条来源：Release 标签与命令行套件名跟 GUI 工具版本
+（建议标签 `v1.0.0`，套件 `z8-modfusion-kit-v1.0.0.zip`）；发布说明、
+`release-manifest.json`、脚本内版本信息与产物文件名同源于固件冻结值
 （固件身份 `05.00.p1`，对外版本 5.00，Build ID `0xD5E590E5`，见 [BASELINE.md](../BASELINE.md)）。
-标签与命令行套件跟 GUI 工具版本 `v1.0.0`；固件版本号是内嵌内容线，在发布说明中单独写明。
+固件版本号是内嵌内容线，在发布说明中单独写明。
 
 **发布形态（2026-12-11 维护者决定）：只分发预编译补丁，不分发任何
 携带原厂固件内容的二进制。** 补丁的 copy/data 记录设计使原厂内容
@@ -136,9 +137,10 @@ v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
    z8-qemu GPL-2.0-or-later）、原厂固件、构建产物。AGPLv3 §13
    第二段允许把 AGPL 作品与 GPLv3 作品合并为单一组合作品并分发，
    因此与套件内 vendored z8cardwav 代码相容。
-3. **Release 标签与一致性**。标签建议 `v1.0.0`（跟 GUI 工具版本），发布说明、
-   `release-manifest.json`、脚本内版本与产物文件名同源；固件身份 05.00.p1
-   作为内嵌内容线在发布说明中单独写明。
+3. **Release 标签与一致性**。标签与命令行套件名跟 GUI 工具版本（建议标签
+   `v1.0.0`）；发布说明、`release-manifest.json`、脚本内版本与产物文件名
+   同源于固件冻结值（固件身份 05.00.p1），后者作为内嵌内容线在发布说明中
+   单独写明。
 4. **z8-qemu 子模块钉版提交未推送**（维护者确认暂不推送）。`z8-qemu`
    钉在本地分支 `feature/experimental-grown-main` 尖端（`ac94090`），
    未推送到 GitHub。全新克隆的开发者无法完整复现开发构建（用户套件
@@ -158,14 +160,14 @@ v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
    真机验证；05.00.p1 内容与 04.06.p1 相同（仅版本标识不同），并已通过 z8-qemu 冒烟
    （2026-12-12，208 项检查）。发布说明与 README 须按这个口径表述，不把真机验证列为待办。
 8. **12/8 字节级 gram 残留重测（已完成，2026-12-12）**。已按
-   `stock_leak_stats` 相同的连续窗口合并规则，对 p1 补丁全部 data 记录
+   `stock_leak_stats` 相同的连续窗口合并规则，对 05.00.p1 补丁全部 data 记录
    （6,875,066 B）对照 C 3.11 stock MAIN 完成重测。16 字节重合为 0 段 / 0 B，
    12 字节残留为 3,538 段 / 47,449 B，8 字节残留为 19,087 段 / 192,467 B
    （详见「补丁构成实测」）。本项不再属于发布待办。
-9. **套件 README 模板同步**（发布前待办）。`src/z8aio/release.py` 的
-   `_kit_readme` 仍保留旧的未验证结论。发布前须同步模板与
-   `tests/test_release_tool.py::test_kit_readme_attributes_model_weights`，重新组装套件并检查，
-   避免套件 README 与用户指南互相矛盾。
+9. **套件 README 模板同步（已完成，2026-12-12）**。`_kit_readme` 模板已改为真机验证完成
+   口径（五类主体识别模型检测效果随 04.06.p1 通过真机验证；当前版本内容相同，仅版本标识不同），
+   章节引用更新为用户指南第六、七节；套件已按 `build/z8-modfusion-kit-v1.0.0` 重新组装并核对
+   （README 措辞与内附补丁哈希），`test_kit_readme_attributes_model_weights` 同步通过。
 10. **GUI 许可清单与构建记录同步**（v1.0.0 待在 Windows 侧重编、自检与桌面人工验收）。
     版本号升为 v1.0.0 后，须在 Windows 侧重编 `z8-modfusion-gui-v1.0.0-win64.exe`
     （`scripts/build_gui_exe.ps1`），重跑隔离 `--verify-bundle --stock` 四项自检并更新

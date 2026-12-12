@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -62,8 +63,15 @@ def exe_dir(argv0: str | None = None) -> Path:
     return resolved.parent
 
 
+# 与 z8aio.release._VERSION_RE 同构：清单装载时已校验，这里再拦一次，
+# 避免这个公开辅助函数拿到畸形串时静默产出错值（例如 "05" → "5."）。
+_FW_VERSION_RE = re.compile(r"\d{2}\.\d{2}\.\w{2}")
+
+
 def firmware_short_version(version: str) -> str:
     """固件身份串（NN.NN.xx）转对外短版本：05.00.p1 → 5.00。"""
+    if _FW_VERSION_RE.fullmatch(version) is None:
+        raise ValueError(f"firmware version must be NN.NN.xx: {version!r}")
     return f"{int(version[:2])}.{version[3:5]}"
 
 

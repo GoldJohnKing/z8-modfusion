@@ -853,3 +853,9 @@ def test_firmware_short_version_derivation(resources_mod):
     assert resources_mod.firmware_short_version("10.02.p1") == "10.02"
     assert resources_mod.firmware_short_version("05.00.p0") == "5.00"
     assert resources_mod.firmware_short_version("00.01.a0") == "0.01"
+    with pytest.raises(ValueError):
+        resources_mod.firmware_short_version("05")
+    with pytest.raises(ValueError):
+        resources_mod.firmware_short_version("5.00.p1")
+    with pytest.raises(ValueError):
+        resources_mod.firmware_short_version("05.00.p01")

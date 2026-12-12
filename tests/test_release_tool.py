@@ -1460,7 +1460,9 @@ def test_kit_readme_attributes_model_weights():
     assert "expeed7-models" in text
     assert "https://github.com/YCX81/expeed7-models" in text
     assert "派生自厂方固件数据" in text
-    assert "未在相机上验证" in text
+    assert "已通过真机验证" in text
+    assert "未在相机上验证" not in text
+    assert "尚未做真机验证" not in text
 
 # ---------- 流程加固、stock_pkg 复用、on_step 与 vendor 校验（问题 6、7、9、11、12） ----------
 

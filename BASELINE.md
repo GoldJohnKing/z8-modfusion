@@ -11,7 +11,7 @@
 | z8-single-point-subject-detection | https://github.com/South-Bridge/z8-single-point-subject-detection.git | tag v36-lite | `f1f6ac97fc7eff3b04bfbce72c23597a351f88f0` | 轻量 tag，即提交本身 |
 | z8-card-wav | https://github.com/PIPA12344/z8-card-wav.git | tag v0.1.1 | `2e3fdebc84fe3f2fdde0a2dd3d15cb4b41d526a6` | 轻量 tag，即提交本身 |
 | z8-qemu-ycx81 | https://github.com/YCX81/z8-qemu.git | main | `d371ead7b3804a90342a6b57bc5bc3d55124ab62` | fenestra from-stock 构建器伴生仓（--qemu-root）。钉 2026-12-08 的 main 头；其与 r17 构建器的兼容性由 P0 固定哈希复现作门禁，复现失败则回到本文件换钉 |
-| expeed7-models | https://github.com/YCX81/expeed7-models.git | main（钉 2026-12-11 上午抓取的头） | `a42d18480b2ddc098610d267b046e715d3601661` | 主体识别模型权重来源（无 tag 无 Release，按提交钉版）。权重无许可授予、派生自厂方固件数据；权重字节随 p1 预编译补丁携带，对外发布统一延后，分发须满足 docs/release-assets.md 的前置项；定位与证据见 docs/analysis/pcnnp-r17.md |
+| expeed7-models | https://github.com/YCX81/expeed7-models.git | main（钉 2026-12-11 上午抓取的头） | `a42d18480b2ddc098610d267b046e715d3601661` | 主体识别模型权重来源（无 tag 无 Release，按提交钉版）。权重无许可授予、派生自厂方固件数据；权重字节随预编译补丁携带；2026-12-11 决定对外发布统一延后，分发须满足 docs/release-assets.md 的前置项；定位与证据见 docs/analysis/pcnnp-r17.md |
 | z8-qemu | https://github.com/GoldJohnKing/z8-qemu.git | 本地分支 feature/experimental-grown-main | `ac94090043fa64b06a1c5104ecad94be8a14d5c2` | **该提交未推送**（本地分支尖端，含变长 MAIN 加载支持，是变长包冒烟的硬前提）。`.local/build/qemu-system-aarch64`（SHA256 `0d388fde…`）即由此树构建。从 GitHub 重新克隆本子模块需要先推送该分支 |
 | nikon-fw-key-tool | https://github.com/mkx173/nikon-fw-key-tool.git | main | `33426e892afd329a3b366b73776bcf53b9ac4ee8` | MAIN 解密工具。密钥恢复需要 Z6/Z7II/Z50 三机型原厂包，见下 |
 
@@ -35,7 +35,7 @@
 | 合成升级包 Z_8_AIO_0500p1.bin | 99,099,685 B | `12290f9faf699984e282fa3903cdcd58bc9bb435b1fbb3ff04c9882f8d2e5079` |
 | Build ID | — | `0xD5E590E5` |
 
-本版为发布前版本标识改版：内容与 04.06.p1 相同，仅六处身份位点（公共版本指令族、运行时身份、尾身份、尾横幅、Build ID）由 identity.py 终写为 05.00.p1，包容器模块名随之变为 `eg2070_0500p1.bi`。本版（05.00.p1）已通过 z8-qemu 引导冒烟与链上执行探针（2026-12-12，tests/test_smoke.py 门禁：208 项检查全过、零 panic、拍摄就绪、链上五级执行证据）。真机验证与五类主体识别模型验证结论沿用 04.06.p1（内容相同）。复现与证据见 `docs/analysis/pcnnp-r17.md`；双跑一致性由 `tests/test_compose.py` 门禁；发布侧冻结常量在 `release-manifest.json` 与 `tests/test_release_tool.py`。产物文件在 gitignored 的 `build/` 下。
+本版为发布前版本标识改版：内容与 04.06.p1 相同，仅五处身份位点（公共版本指令族、运行时身份、尾身份、尾横幅、Build ID）由 identity.py 终写为 05.00.p1（CRC16 邻域只守恒断言、不写入），包容器模块名随之变为 `eg2070_0500p1.bi`。本版（05.00.p1）已通过 z8-qemu 引导冒烟与链上执行探针（2026-12-12，tests/test_smoke.py 门禁：208 项检查全过、零 panic、拍摄就绪、链上五级执行证据）。真机验证与五类主体识别模型验证结论沿用 04.06.p1（内容相同）。复现与证据见 `docs/analysis/pcnnp-r17.md`；双跑一致性由 `tests/test_compose.py` 门禁；发布侧冻结常量在 `release-manifest.json` 与 `tests/test_release_tool.py`。产物文件在 gitignored 的 `build/` 下。
 
 ### 前一冻结版本：04.06.p1（已真机验证）
 

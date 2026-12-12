@@ -928,6 +928,7 @@ class HelpWindow(QDialog):
         layout.addWidget(self._label(APP_NAME, "title"))
         layout.addSpacing(2)
         layout.addWidget(self._label(APP_VERSION, "author", "secondary"))
+        layout.addSpacing(2)
         # 内嵌固件补丁版本行：与主窗口同源，派生自 manifest，不硬编码。
         fw_label = self._label(
             f"内嵌 {firmware_short_version(self._resources.manifest.version)} 版本固件补丁",
