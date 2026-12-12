@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- 冻结值、行为、输出目录、删除确认、完成提示、不显示固件版本，都和原设计相同。`controller.py` 的接口一个字不改：`check_input`、`inspect_out`、`delete_out`、`generate`、`write_fenestra`、`first_dropped_path`、`GenerationResult`、`STEP_LABELS`。
+- 冻结值、行为、输出目录、删除确认、完成提示、不显示固件版本，都和原设计相同。`controller.py` 的接口一个字不改：`check_input`、`inspect_out`、`delete_out`、`generate`、`write_fenestra`、`first_dropped_path`（注：该函数已在后续评审清理中移除）、`GenerationResult`、`STEP_LABELS`。
 - 尺寸按演示稿的 1.5 倍：窗口宽 648 像素，标题 16.5 pt 粗体，正文和按钮 13 pt，辅助文字 11 pt，状态 12 pt，卡片标题 13 pt 粗体，等宽 10 pt。
 - 不改仓库的 `pyproject.toml` 和 `uv.lock`。构建环境是 `tools-src/gui-build/`，依赖只有 `nuitka` 和 `PySide6-Essentials==6.12.1`，开发组加 `pytest`。不再依赖 sv-ttk 和 tkinterdnd2。
 - 界面测试全程用 `QT_QPA_PLATFORM=offscreen`，任何平台都不弹窗口。测试文件在导入 PySide6 之前设置这个环境变量；PySide6 不可用时整份跳过。

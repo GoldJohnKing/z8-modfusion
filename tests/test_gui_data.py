@@ -224,13 +224,20 @@ def _expected_for(script, card_bytes, monkeypatch):
 
 
 def test_docs_describe_the_gui_exe():
-    """发布说明和用户指南要写到图形界面程序，拷卡说明按维护者的验证结果写。"""
+    """发布说明、README 和用户指南要写到图形界面程序与打包清单。"""
+    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
     guide = (REPO_ROOT / "docs" / "release-user-guide.md").read_text(encoding="utf-8")
     assets = (REPO_ROOT / "docs" / "release-assets.md").read_text(encoding="utf-8")
+    notes = (REPO_ROOT / "docs" / "release-notes-v04.06.p1-draft.md").read_text(
+        encoding="utf-8"
+    )
     script_ps1 = (REPO_ROOT / "scripts" / "build_gui_exe.ps1").read_text(
         encoding="utf-8-sig"
     )
 
+    assert EXE_NAME in readme and EXE_NAME in notes
+    assert "docs/analysis/gui-exe-build.md" in readme
+    assert "LGPL" in readme and "PySide6" in readme
     assert EXE_NAME in guide and EXE_NAME in assets
     assert "--prepare-stage" in script_ps1
     assert "[switch]$KeepStage" in script_ps1
@@ -242,6 +249,16 @@ def test_docs_describe_the_gui_exe():
     assert "必须改名" not in guide
     assert "只保留这一个" in guide
     assert "LGPL" in assets and "PySide6" in assets
+
+    gui_rows = [
+        line for line in assets.splitlines() if line.startswith("| 图形界面程序自带 |")
+    ]
+    assert len(gui_rows) == 1
+    gui_row = gui_rows[0]
+    assert "src/z8aio/{__init__,identity,envelope,release}.py" in gui_row
+    assert "refs/z8-card-wav" in gui_row
+    assert "z8cardwav" in gui_row
+    assert "resources/input.json" in gui_row
 
 
 def test_build_env_can_compress_the_onefile():
