@@ -150,6 +150,14 @@ v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
    发布说明与 README 须按这个最新结论表述，不再把真机验证列为待办。
 8. **12/8 字节级 gram 残留重测**（p1 新增）。p0 时代的残留测量值
    不适用于 p1 补丁，发布前须重测并记录（见「补丁构成实测」）。
+9. **套件 README 模板同步**（发布前待办）。`src/z8aio/release.py` 的
+   `_kit_readme` 仍保留旧的未验证结论。发布前须同步模板与
+   `tests/test_release_tool.py::test_kit_readme_attributes_model_weights`，重新组装套件并检查，
+   避免套件 README 与用户指南互相矛盾。
+10. **GUI 许可清单与构建记录同步**（发布前待办）。当前源码内嵌十一份许可与声明文本，
+    `docs/analysis/gui-exe-build.md` 记录的 `140d1596…` 产物是八份许可文本的历史构建。
+    发布前须按当前源码重新构建 exe，重跑 `--verify-bundle --stock` 自检与人工验收，
+    并更新产物大小、SHA-256 和构建记录。
 
 ## 五、组装步骤（发布执行时照做）
 

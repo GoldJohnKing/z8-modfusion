@@ -8,6 +8,13 @@
 许可与声明文本（项目 AGPL-3.0、FENESTRA、z8-card-wav，以及 Qt 与 PySide6
 的 LGPLv3 和 GPLv3 正文）。本文只记录构建和验证，不创建 Release。
 
+2026-12-12 当前状态补充：当前源码 `src/z8aio_gui/__init__.py` 的
+`LICENSE_SOURCES` 已扩为十一份许可与声明文本，新增
+`fenestra-EXCEPTIONS.md`、`nfp-NOTICE.md` 和 `Octicons-MIT.txt`。本文记录的
+`140d1596…` 产物是八份许可文本的历史构建，不再代表当前源码的发布候选。
+发布前须按当前源码重新构建 exe，重跑自检与人工验收，并更新产物哈希和本记录。
+本文后续的八份许可文本与验证结论均指这个历史产物。
+
 ## 一、构建环境
 
 | 项 | 版本 |
