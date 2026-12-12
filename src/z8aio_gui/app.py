@@ -116,6 +116,7 @@ class App(QWidget):
         self._card_kind: str | None = None
         self._workers: list[_Worker] = []
         self._help_window: HelpWindow | None = None
+        theme.load_embedded_fonts(resources.fonts)
         mode = theme.system_theme()
         self.palette = theme.palette_for(mode)
         self.setWindowTitle(APP_NAME)

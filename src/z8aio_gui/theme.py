@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt
@@ -139,8 +141,15 @@ WEIGHTS = {
     "normal": QFont.Weight.Normal,
     "bold": QFont.Weight.Bold,
 }
-BODY_FAMILY_PREFERENCE = ("Segoe UI Variable Text", "Segoe UI")
+BODY_FAMILY_PREFERENCE = (
+    "Sarasa UI SC",
+    "Microsoft YaHei UI",
+    "Microsoft YaHei",
+    "Segoe UI Variable Text",
+    "Segoe UI",
+)
 FONT_FAMILIES = {"mono": ("Cascadia Mono", "Consolas")}
+_LOADED_FONT_PATHS: set[Path] = set()
 
 
 def palette_for(mode: str) -> Palette:
@@ -171,8 +180,33 @@ def _available_family(preference: tuple[str, ...]) -> str | None:
     return None
 
 
+def load_embedded_fonts(font_paths: Sequence[Path]) -> tuple[str, ...]:
+    """把随程序分发的字体注册进 Qt 字体库；同一路径只注册一次，无效文件静默跳过。"""
+    if QGuiApplication.instance() is None:
+        return ()
+    registered: list[str] = []
+    for raw_path in font_paths:
+        path = Path(raw_path).resolve()
+        if path in _LOADED_FONT_PATHS or not path.is_file():
+            continue
+        font_id = QFontDatabase.addApplicationFont(str(path))
+        if font_id >= 0:
+            _LOADED_FONT_PATHS.add(path)
+            registered.extend(QFontDatabase.applicationFontFamilies(font_id))
+    return tuple(dict.fromkeys(registered))
+
+
+def body_families() -> tuple[str, ...]:
+    """按优先顺序返回当前系统或已加载字体库中可用的正文字体栈。"""
+    if QGuiApplication.instance() is None:
+        return ()
+    available = set(QFontDatabase.families())
+    return tuple(name for name in BODY_FAMILY_PREFERENCE if name in available)
+
+
 def body_family() -> str | None:
-    return _available_family(BODY_FAMILY_PREFERENCE)
+    families = body_families()
+    return families[0] if families else None
 
 
 def font(role: str) -> QFont:
@@ -180,19 +214,21 @@ def font(role: str) -> QFont:
     result = QFont()
     result.setPointSizeF(float(points))
     result.setWeight(WEIGHTS[weight])
-    family = (
-        _available_family(FONT_FAMILIES[role])
-        if role in FONT_FAMILIES
-        else body_family()
-    )
-    if family is not None:
-        result.setFamily(family)
+    if role in FONT_FAMILIES:
+        family = _available_family(FONT_FAMILIES[role])
+        if family is not None:
+            result.setFamily(family)
+    else:
+        families = body_families()
+        if families:
+            result.setFamilies(list(families))
     return result
 
 
 def stylesheet(p: Palette) -> str:
     """整套样式表。圆角统一由 Qt 抗锯齿绘制。"""
-    family = body_family() or _default_family()
+    families = body_families() or (_default_family(),)
+    body_css = ", ".join(f'"{name}"' for name in families)
     mono = _available_family(FONT_FAMILIES["mono"])
     mono_css = ", ".join(f'"{name}"' for name in (mono, "monospace") if name)
     mono_pt = f"{LABEL_FONT_PT['mono'][0]:g}"
@@ -211,7 +247,7 @@ def stylesheet(p: Palette) -> str:
 QWidget {{
     background: {p.window};
     color: {p.text};
-    font-family: "{family}";
+    font-family: {body_css};
     font-size: {BODY_PT}pt;
 }}
 QWidget#row {{ background: transparent; }}
@@ -342,6 +378,7 @@ QPushButton#linkBtn {{
     border: none;
     border-radius: 0;
     padding: 0;
+    text-align: left;
 }}
 QPushButton#linkBtn:hover {{ text-decoration: underline; }}
 QLineEdit#helpSearch {{

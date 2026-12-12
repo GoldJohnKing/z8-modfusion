@@ -9,7 +9,7 @@ from pathlib import Path
 
 from z8aio.release import Manifest, load_manifest
 
-from . import FENESTRA_FILES, LICENSE_NAMES
+from . import FENESTRA_FILES, FONT_FILES, LICENSE_NAMES
 
 DATA_ENV = "Z8AIO_GUI_DATA"
 DATA_DIR_NAME = "z8aio_gui_data"
@@ -26,6 +26,7 @@ class Resources:
     patch: Path
     fenestra_dir: Path
     licenses: dict[str, Path]
+    fonts: tuple[Path, ...] = ()
 
 
 def data_root() -> Path:
@@ -66,8 +67,10 @@ def load_resources(root: Path | None = None) -> Resources:
     patch = root / manifest.patch.filename
     fenestra_dir = root / "FENESTRA"
     licenses = {name: root / "licenses" / name for name in LICENSE_NAMES}
+    fonts = tuple(root / "fonts" / name for name in FONT_FILES)
     required = [patch, *(fenestra_dir / name for name in FENESTRA_FILES)]
     required.extend(licenses.values())
+    required.extend(fonts)
     missing = [path for path in required if not path.is_file()]
     if missing:
         raise ResourceError("内嵌数据缺失：" + "、".join(str(p) for p in missing))
@@ -77,4 +80,5 @@ def load_resources(root: Path | None = None) -> Resources:
         patch=patch,
         fenestra_dir=fenestra_dir,
         licenses=licenses,
+        fonts=fonts,
     )

@@ -53,6 +53,7 @@ from z8aio_gui import (
     APP_NAME,
     APP_VERSION,
     FENESTRA_FILES,
+    FONT_FILES,
     REPO_URL,
     controller,
     theme,
@@ -74,9 +75,10 @@ def qapp():
 
 
 def _fake_data(tmp_path):
-    """最小数据目录：清单、补丁、六个卡文件、十一个许可文本，外加一个匹配的原厂包。"""
+    """最小数据目录：清单、补丁、六个卡文件、两份字体、十二份许可文本，外加一个匹配的原厂包。"""
     data = tmp_path / "data"
     (data / "FENESTRA").mkdir(parents=True)
+    (data / "fonts").mkdir()
     (data / "licenses").mkdir()
     stock_bytes = b"stock bytes"
     manifest = {
@@ -111,6 +113,8 @@ def _fake_data(tmp_path):
     (data / "fake.patch").write_bytes(b"patch")
     for name in FENESTRA_FILES:
         (data / "FENESTRA" / name).write_bytes(name.encode())
+    for name in FONT_FILES:
+        (data / "fonts" / name).write_bytes(b"fake-ttf")
     for name in LICENSE_NAMES:
         (data / "licenses" / name).write_text(f"{name} 许可全文", encoding="utf-8")
     (data / "github.svg").write_text(
@@ -953,13 +957,13 @@ def test_help_licenses_page_maps_components_and_reuses_single_license_dialog(
         for _link_label, url in comp.links:
             assert url in urls
 
-    # 遍历全部许可按钮：单一弹窗实例复用，13 个按钮覆盖 11 份内嵌许可正文
+    # 遍历全部许可按钮：单一弹窗实例复用，14 个按钮覆盖 12 份内嵌许可正文
     buttons = [
         button
         for button in help_window.findChildren(QPushButton)
         if button.objectName() == "licenseBtn"
     ]
-    assert len(buttons) == 13
+    assert len(buttons) == 14
     expected = [(comp, doc) for comp in gui_help.COMPONENTS for doc in comp.licenses]
     dialog = None
     bodies = set()
@@ -2130,7 +2134,7 @@ def test_help_catalog_matches_spec_counts_and_licenses():
         "models",
         "compat",
     ]
-    assert len(gui_help.COMPONENTS) == 8
+    assert len(gui_help.COMPONENTS) == 9
     assert [comp.key for comp in gui_help.COMPONENTS] == [
         "z8modfusion",
         "fenestra",
@@ -2140,6 +2144,7 @@ def test_help_catalog_matches_spec_counts_and_licenses():
         "models",
         "qt",
         "octicons",
+        "sarasa",
     ]
     resource_keys = {
         doc.resource_key for comp in gui_help.COMPONENTS for doc in comp.licenses
@@ -2533,4 +2538,115 @@ def test_help_window_open_license_rejects_unknown_component(tmp_path, qapp):
 
     models_group = next(g for g in gui_help.FEATURE_GROUPS if g.key == "models")
     assert models_group.source_label == "expeed7-models，YCX81 / RdWing"
+    window.close()
+
+
+def test_body_font_prefers_sarasa_then_yahei_and_keeps_code_mono(tmp_path, qapp):
+    assert theme.BODY_FAMILY_PREFERENCE[:3] == (
+        "Sarasa UI SC",
+        "Microsoft YaHei UI",
+        "Microsoft YaHei",
+    )
+    bad_font = tmp_path / "broken.ttf"
+    bad_font.write_bytes(b"not a valid font")
+    assert theme.load_embedded_fonts((bad_font, tmp_path / "missing.ttf")) == ()
+
+    css = theme.stylesheet(theme.LIGHT)
+    code_rule = css.split("QLabel#helpCode")[1].split("}")[0]
+    assert "monospace" in code_rule
+    assert "Sarasa UI SC" not in code_rule
+
+
+def test_help_rail_repo_link_is_left_aligned(tmp_path, qapp):
+    data, _stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    hw = window.show_help()
+    hw.resize(860, 620)
+    qapp.processEvents()
+
+    rail = hw.findChild(QWidget, "helpRail")
+    assert rail is not None
+    home_label = next(
+        lbl for lbl in rail.findChildren(QLabel) if lbl.text() == gui_help.HOME_LABEL_TEXT
+    )
+    repo_btn = next(
+        btn
+        for btn in rail.findChildren(QPushButton)
+        if btn.text() == f"{gui_help.REPO_LINK_TEXT} ↗"
+    )
+    assert repo_btn.objectName() == "linkBtn"
+    assert abs(repo_btn.x() - home_label.x()) <= 2
+    assert repo_btn.width() <= repo_btn.sizeHint().width() + 2
+    link_rule = theme.stylesheet(theme.LIGHT).split("QPushButton#linkBtn")[1].split("}")[0]
+    assert "text-align: left" in link_rule
+    window.close()
+
+
+def test_help_component_descriptions_align_to_top(tmp_path, qapp):
+    data, _stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    hw = window.show_help()
+    hw.resize(860, 620)
+    hw.show_page("licenses")
+    qapp.processEvents()
+
+    fenestra = next(c for c in gui_help.COMPONENTS if c.key == "fenestra")
+    desc_label = next(
+        lbl for lbl in hw.findChildren(QLabel) if lbl.text() == fenestra.description
+    )
+    card = desc_label.parentWidget()
+    assert card is not None
+    repo_link = next(
+        btn for btn in card.findChildren(QPushButton) if btn.objectName() == "linkBtn"
+    )
+    assert bool(desc_label.alignment() & Qt.AlignmentFlag.AlignTop)
+    # 描述紧跟外链下方靠上排列，而不是被右侧四个许可按钮压到底部
+    gap_from_links = desc_label.y() - (repo_link.y() + repo_link.height())
+    assert 0 <= gap_from_links <= 16
+    assert desc_label.y() + desc_label.height() < card.height() - 16
+    window.close()
+
+
+def test_help_features_header_has_details_button_on_right(tmp_path, qapp, monkeypatch):
+    data, _stock = _fake_data(tmp_path)
+    desktop = _FakeDesktop()
+    monkeypatch.setattr(gui_help, "QDesktopServices", desktop)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    hw = window.show_help()
+    hw.resize(860, 620)
+    hw.show_page("features")
+    qapp.processEvents()
+
+    page = hw._pages["features"].widget()
+    assert page is not None
+    title_label = next(
+        lbl
+        for lbl in page.findChildren(QLabel)
+        if lbl.property("role") == "page_title" and lbl.text() == "功能列表"
+    )
+    details_btn = next(
+        btn
+        for btn in page.findChildren(QPushButton)
+        if btn.objectName() == "linkBtn"
+        and btn.text() == f"{gui_help.DETAILS_LINK_TEXT} ↗"
+    )
+    source_btn = next(
+        btn
+        for btn in page.findChildren(QPushButton)
+        if btn.objectName() == "linkBtn"
+        and btn.text() == f"{gui_help.SOURCE_LINK_TEXT} ↗"
+    )
+    assert details_btn.x() > title_label.x() + title_label.width()
+    # 与同行标题垂直对齐，且右边缘与「查看来源」一致靠齐最右侧
+    assert abs(
+        (details_btn.y() + details_btn.height() // 2)
+        - (title_label.y() + title_label.height() // 2)
+    ) <= 10
+    details_right = details_btn.mapTo(page, QPoint(0, 0)).x() + details_btn.width()
+    source_right = source_btn.mapTo(page, QPoint(0, 0)).x() + source_btn.width()
+    assert abs(details_right - source_right) <= 4
+    assert gui_help.FEATURE_CATALOG_URL in hw.external_urls()
+
+    details_btn.click()
+    assert [url.toString() for url in desktop.urls] == [gui_help.FEATURE_CATALOG_URL]
     window.close()

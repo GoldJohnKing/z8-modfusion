@@ -443,6 +443,13 @@ COMPONENTS: tuple[ComponentEntry, ...] = (
         links=(("仓库", "https://github.com/primer/octicons"),),
         licenses=(LicenseDoc(label="MIT", resource_key="Octicons-MIT.txt"),),
     ),
+    ComponentEntry(
+        key="sarasa",
+        name="Sarasa Gothic",
+        description="界面字体（内嵌 Sarasa UI SC，未加载时回退微软雅黑 UI）",
+        links=(("仓库", "https://github.com/be5invis/Sarasa-Gothic"),),
+        licenses=(LicenseDoc(label="SIL OFL 1.1", resource_key="Sarasa-OFL-1.1.txt"),),
+    ),
 )
 
 COPY_LABEL = "复制全文"
@@ -479,6 +486,8 @@ HELP_WINDOW_MIN_SIZE = (740, 520)
 FEATURES_SEARCH_PLACEHOLDER = "搜索功能关键词，例如 LUT、Open Gate、快门音…"
 ALL_FILTER_LABEL = "全部"
 EMPTY_FEATURES_TEXT = "没有找到匹配的功能"
+DETAILS_LINK_TEXT = "查看详情"
+FEATURE_CATALOG_URL = f"{REPO_URL}/blob/main/docs/feature-catalog.md"
 SOURCE_LINK_TEXT = "查看来源"
 HOME_LABEL_TEXT = "项目主页"
 REPO_LINK_TEXT = "GitHub 仓库"
@@ -941,7 +950,11 @@ class HelpWindow(QDialog):
         layout.addSpacing(10)
         layout.addWidget(self._label(HOME_LABEL_TEXT, "small", "hint"))
         layout.addSpacing(4)
-        layout.addWidget(self._link_button(REPO_LINK_TEXT, REPO_URL))
+        layout.addWidget(
+            self._link_button(REPO_LINK_TEXT, REPO_URL),
+            0,
+            Qt.AlignmentFlag.AlignLeft,
+        )
         return rail
 
     def _make_page(self, key: str) -> QVBoxLayout:
@@ -962,7 +975,14 @@ class HelpWindow(QDialog):
 
     def _build_features_page(self) -> None:
         layout = self._make_page("features")
-        layout.addWidget(self._page_title(self.NAV_TITLES[0]))
+        page_header = QHBoxLayout()
+        page_header.addWidget(self._page_title(self.NAV_TITLES[0]))
+        page_header.addSpacing(8)
+        page_header.addStretch(1)
+        page_header.addWidget(
+            self._link_button(DETAILS_LINK_TEXT, FEATURE_CATALOG_URL)
+        )
+        layout.addLayout(page_header)
         layout.addWidget(self._subtitle(FEATURES_SUBTITLE))
         layout.addSpacing(4)
 
@@ -1223,7 +1243,11 @@ class HelpWindow(QDialog):
         description = QLabel(comp.description)
         description.setProperty("role", "help_body")
         description.setWordWrap(True)
+        description.setAlignment(
+            Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft
+        )
         left.addWidget(description)
+        left.addStretch(1)
         row.addLayout(left, 1)
 
         if comp.licenses:
@@ -1240,6 +1264,7 @@ class HelpWindow(QDialog):
                     )
                 )
                 right.addWidget(button)
+            right.addStretch(1)
             row.addLayout(right)
         else:
             badge = QLabel(NO_LICENSE_BADGE_TEXT)
@@ -1277,6 +1302,7 @@ class HelpWindow(QDialog):
         button = QPushButton(f"{text} ↗")
         button.setObjectName("linkBtn")
         button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         _no_dialog_default(button)
         button.clicked.connect(lambda _checked=False, u=url: self._open_url(u))
         self._external_urls.add(url)

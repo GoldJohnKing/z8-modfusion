@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from z8aio.release import load_manifest, sha256_file
-from z8aio_gui import FENESTRA_FILES
+from z8aio_gui import FENESTRA_FILES, FONT_FILES
 from z8aio_gui import LICENSE_SOURCES as _LICENSE_SOURCES
 
 FENESTRA_REL = Path(
@@ -36,14 +36,27 @@ FENESTRA_EXPECTED = {
     "slotcard.wlm": "299a90e8706495d2bb47ba2431de980e93cdc9fa84f7c51d992f3b9176bc5d9f",
 }
 # 十一份许可文本的来源与暂存名，与 resources.py 共用 z8aio_gui 里的同一份清单。
+FONT_REL = Path("build/inputs/fonts")
+# 上游 be5invis/Sarasa-Gothic v1.0.44（SarasaUiSC-TTF-1.0.44.7z）中的常规与粗体哈希。
+FONT_EXPECTED = {
+    "SarasaUiSC-Regular.ttf": "d353d39e948f6f826a9db6cf86ee93a68c435fc7133c33fbf29ff9d0e2edd2c0",
+    "SarasaUiSC-Bold.ttf": "c147f2e5b512ea864b3b011e2e97c35d38e084c5800a48428340327bbd7f55fc",
+}
 LICENSE_SOURCES = dict(_LICENSE_SOURCES)
 
 
-def build_data(repo_root: Path, out_dir: Path, patch: Path) -> Path:
+def build_data(
+    repo_root: Path,
+    out_dir: Path,
+    patch: Path,
+    *,
+    fonts_dir: Path | None = None,
+) -> Path:
     """校验并组装数据目录，返回 out_dir。"""
     repo_root = Path(repo_root)
     out_dir = Path(out_dir)
     patch = Path(patch)
+    font_src = Path(fonts_dir) if fonts_dir is not None else repo_root / FONT_REL
     manifest = load_manifest(repo_root / "release-manifest.json")
 
     if out_dir.exists():
@@ -65,6 +78,15 @@ def build_data(repo_root: Path, out_dir: Path, patch: Path) -> Path:
         if sha256_file(src) != FENESTRA_EXPECTED[name]:
             raise RuntimeError(f"卡文件与期望哈希不符：{name}")
 
+    for name in FONT_FILES:
+        src = font_src / name
+        if not src.is_file():
+            raise RuntimeError(
+                f"内嵌字体不存在：{src}（请从 SarasaUiSC-TTF-1.0.44.7z 提取后放入 {FONT_REL}）"
+            )
+        if sha256_file(src) != FONT_EXPECTED[name]:
+            raise RuntimeError(f"内嵌字体与期望哈希不符：{name}")
+
     for rel in LICENSE_SOURCES:
         if not (repo_root / rel).is_file():
             raise RuntimeError(f"许可文本不存在：{rel}")
@@ -83,6 +105,10 @@ def build_data(repo_root: Path, out_dir: Path, patch: Path) -> Path:
     fen_dst.mkdir()
     for name in FENESTRA_FILES:
         shutil.copy2(fen_src / name, fen_dst / name)
+    font_dst = out_dir / "fonts"
+    font_dst.mkdir()
+    for name in FONT_FILES:
+        shutil.copy2(font_src / name, font_dst / name)
     lic_dst = out_dir / "licenses"
     lic_dst.mkdir()
     for rel, staged in LICENSE_SOURCES.items():
@@ -102,13 +128,19 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="预编译补丁路径（默认 build/aio/<清单里的补丁文件名>）",
     )
+    parser.add_argument(
+        "--fonts-dir",
+        type=Path,
+        default=None,
+        help="内嵌字体目录（默认 build/inputs/fonts）",
+    )
     args = parser.parse_args(argv)
     try:
         patch = args.patch
         if patch is None:
             manifest = load_manifest(args.repo_root / "release-manifest.json")
             patch = args.repo_root / "build" / "aio" / manifest.patch.filename
-        out = build_data(args.repo_root, args.out, patch)
+        out = build_data(args.repo_root, args.out, patch, fonts_dir=args.fonts_dir)
     except (OSError, ValueError, RuntimeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1

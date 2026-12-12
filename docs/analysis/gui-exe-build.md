@@ -1,21 +1,21 @@
 # 图形界面程序构建记录（v0.0.1，PySide6 版）
 
-日期：2026-12-11，2026-12-12 帮助窗口改版后重编并经评审修复与次要项清理。
-被测产物：`z8-modfusion-gui-v0.0.1-win64.exe`，28,040,704 字节，SHA-256
-`75d8e096520253c7cf7bea0494c6e642ca3c42e77aef47a58059c1c1d1639470`。
-同日历史产物依次为 `7d516852…`（首次改版，28,039,680 字节）与 `83f883c1…`
-（最终修复波，28,040,704 字节）。
+日期：2026-12-11，2026-12-12 帮助窗口改版并内嵌 Sarasa UI SC 字体后重编。
+被测产物：`z8-modfusion-gui-v0.0.1-win64.exe`，47,416,320 字节，SHA-256
+`d68920bf17225895198053a1f90365946e4fe2abed3c13c4a9a328a8176f15d7`。
+同日历史产物依次为 `7d516852…`（首次改版，28,039,680 字节）、`83f883c1…`
+（最终修复波，28,040,704 字节）与 `75d8e096…`（次要项清理，28,040,704 字节）。
 2026-12-11 的旧产物为 27,961,344 字节，SHA-256
 `140d1596d400c5846d0d60aaeb6efa77419a51121bdc14f891e9e1e19488f63d`。
 程序内嵌的固件数据以 `release-manifest.json` 为准（04.06.p1，Build ID
-`0x7F71DFF6`），包括预编译补丁 `46bf5add…`、六个 FENESTRA 卡文件和十一份
-许可与声明文本：项目 LICENSE（AGPL-3.0）、fenestra-z8 的 LICENSE、
-LICENSE-Z8.md、EXCEPTIONS.md 和 NOTICE，z8-card-wav 的 LICENSE 与 NOTICE，
-NikonFirmwarePatch 的 nfp-NOTICE.md，界面图标 Primer Octicons 的
-Octicons-MIT.txt，以及 Qt 与 PySide6 对应的 LGPL-3.0.txt 和 GPL-3.0.txt。
-相比 2026-12-11 的八份，新增三份：fenestra 的 EXCEPTIONS.md（商业摄影
-豁免）、NikonFirmwarePatch 的声明、Octicons 的 MIT 许可，都是帮助窗口
-许可弹窗要展示的原文。本文只记录构建和验证，不创建 Release。
+`0x7F71DFF6`），包括预编译补丁 `46bf5add…`、六个 FENESTRA 卡文件、两份
+Sarasa UI SC 界面字体（`SarasaUiSC-Regular.ttf` 与 `SarasaUiSC-Bold.ttf`，
+来自 `be5invis/Sarasa-Gothic` v1.0.44，构建时由 `build/inputs/fonts/`
+按 SHA-256 校验后打入）和十二份许可与声明文本：项目 LICENSE（AGPL-3.0）、
+fenestra-z8 的 LICENSE、LICENSE-Z8.md、EXCEPTIONS.md 和 NOTICE，z8-card-wav
+的 LICENSE 与 NOTICE，NikonFirmwarePatch 的 nfp-NOTICE.md，Primer Octicons
+的 Octicons-MIT.txt，Sarasa Gothic 的 Sarasa-OFL-1.1.txt，以及 Qt 与
+PySide6 对应的 LGPL-3.0.txt 和 GPL-3.0.txt。本文只记录构建和验证，不创建 Release。
 
 ## 一、构建环境
 
@@ -195,8 +195,11 @@ FlowLayout 折成两行且不出内容区，状态提示折行后高度足够、
 数据库的已知跳过）和四项 `--verify-bundle --stock` 隔离自检。帮助窗口
 改版后的真实桌面双击交互核验待用户人工确认。
 
-整分支评审最终修复波（`83f883c1…`）及随后的次要项清理重编产物（`75d8e096…`，
-28,040,704 字节）均已通过全部自动化测试（WSL 32 项数据与控制器测试、
-`ruff check` 零告警，Windows 93 项界面测试加 1 项已知 offscreen 跳过）
-以及四项 `--verify-bundle --stock` 隔离自检。真实桌面双击交互核验仍待用户
-人工确认。
+整分支评审最终修复波（`83f883c1…`）、次要项清理（`75d8e096…`）以及
+字体切换与帮助页排版微调后的重编产物（`d68920bf…`，47,416,320 字节，
+内嵌 Sarasa UI SC 常规与粗体两份字体及 SIL OFL 1.1 许可，代码块保持
+Cascadia Mono 等宽不变；修正左下角仓库链接左对齐、组件描述向上对齐及
+功能列表标题行右侧「查看详情」按钮）均已通过全部自动化测试（WSL 33 项
+数据与控制器测试、`ruff check` 零告警，Windows 97 项界面测试加 1 项已知
+offscreen 跳过）、真实 Windows 平台字体与几何校验以及四项
+`--verify-bundle --stock` 隔离自检。真实桌面双击交互核验待用户人工确认。

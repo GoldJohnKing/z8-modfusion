@@ -35,7 +35,7 @@ SHA-256 与分发许可状态。发布执行时按「组装步骤」操作，产
 | 套件自带 | `scripts/release_firmware.py`、`src/z8aio/{__init__,identity,envelope,release}.py`、`refs/z8-card-wav/` vendor 子集、`release-manifest.json`、`README.txt`、`inputs/README.txt` | 生成与验证工具本体。套件布局与仓库一致；套件内入口是 `python scripts/release_firmware.py`（`uv run z8aio` 入口只在仓库开发环境可用） |
 | 套件自带 | `refs/z8-card-wav/` vendor 子集：`z8cardwav/{__init__,builder,envelope,stack}.py`、`resources/input.json`、`LICENSE`、`NOTICE.md`、`source-manifest.json`、`z8cardwav/{LICENSE,NOTICE,source-provenance.json}` | 上游 GPL-3.0-only 代码原样复制，不修改。`builder.py` 仅因 `stack.py` 模块级导入而包含，其功能不被调用；组装时逐文件对照上游 `source-manifest.json` 核对哈希 |
 | 套件自带 | `inputs/Z_8_AIO_0406p1.patch` | 预编译补丁（copy/data 记录，二进制流 + zlib） |
-| 图形界面程序自带 | `src/z8aio_gui/`（界面、流程接线、资源定位）、`assets/app.ico`、`assets/github.svg`、`assets/help.svg`、PySide6-Essentials 6.12.1 运行时（DLL 与插件清单见 `docs/analysis/gui-exe-build.md` 第四节）、与套件相同的补丁、六个 FENESTRA 卡文件、十一份许可与声明文本（含 LGPLv3 与 GPLv3 正文） | 由 `scripts/build_gui_exe.ps1` 打包；补丁和卡文件与套件里的同一份。2026-12-12 帮助窗口改版时，内嵌许可从八份扩到十一份：补齐 fenestra 的商业摄影豁免原文（`fenestra-EXCEPTIONS.md`）、NikonFirmwarePatch 的声明（`nfp-NOTICE.md`）和界面图标用的 Primer Octicons MIT 许可（`Octicons-MIT.txt`）；其余八份不变。十一份原文都在帮助窗口的许可弹窗里查看 |
+| 图形界面程序自带 | `src/z8aio_gui/`（界面、流程接线、资源定位）、`assets/app.ico`、`assets/github.svg`、`assets/help.svg`、PySide6-Essentials 6.12.1 运行时（DLL 与插件清单见 `docs/analysis/gui-exe-build.md` 第四节）、与套件相同的补丁、六个 FENESTRA 卡文件、两份 Sarasa UI SC 界面字体（`SarasaUiSC-Regular.ttf` 与 `SarasaUiSC-Bold.ttf`）、十二份许可与声明文本（含 LGPLv3、GPLv3、MIT 与 SIL OFL 1.1 正文） | 由 `scripts/build_gui_exe.ps1` 打包；补丁和卡文件与套件里的同一份。2026-12-12 帮助窗口改版与字体嵌入后，内嵌许可扩到十二份：补齐 fenestra 的商业摄影豁免原文（`fenestra-EXCEPTIONS.md`）、NikonFirmwarePatch 的声明（`nfp-NOTICE.md`）、Primer Octicons MIT 许可（`Octicons-MIT.txt`）与 Sarasa Gothic 字体许可（`Sarasa-OFL-1.1.txt`）。十二份原文都在帮助窗口的许可弹窗里查看 |
 | 用户自取 | `Z_8_0311.bin`（99,051,117 B，SHA-256 `d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96`） | 用户自行取得（必须恰好 C 3.11）。原厂固件不得随本项目分发；它既是封包骨架也是补丁基底，工具会按哈希与结构双重校验 |
 | 绝不分发 | `Z_6_0380.bin`、`Z7_2_0170.bin`、`Z_50_0260.bin`、`build/inputs/key.json`、`build/inputs/stock_main.bi`、`build/aio/main.main`、`build/` 全部中间产物、卡镜像 | 密钥恢复与开发流水线专用；用户流程不需要 |
 
@@ -86,6 +86,7 @@ v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
 | FENESTRA 卡文件 | CC BY-NC-SA 4.0（fenestra-z8，权利人 YCX81 2026） | 允许非商业、署名、相同方式共享的再分发。zip 内附 fenestra-z8 的 `LICENSE`、`LICENSE-Z8.md`、`NOTICE`。EXCEPTIONS.md 的商业摄影豁免不覆盖销售软件或有偿刷机/激活/更新服务 |
 | 图形界面程序用的 Qt 和 PySide6 | LGPLv3 | 程序动态链接 Qt 和 PySide6。单文件 exe 启动时把 Qt 动态库解压到临时目录。随程序带 LGPLv3 和 GPLv3 正文（`assets/LICENSE-LGPL-3.0.txt`、`assets/LICENSE-GPL-3.0.txt`），帮助窗口里写明并给出 Qt 和 PySide6 的源码地址。本项目公开完整源码和构建脚本（含 `-Mode standalone` 目录形态），用户可用自行编译的 Qt 或 PySide6 替换后重新构建，也可以直接从源码运行，满足 LGPLv3 第 4 节要求。与项目的 AGPL-3.0 相容 |
 | 界面按钮矢量图标（`assets/github.svg`、`assets/help.svg`） | Primer Octicons 的 `mark-github-16` 与 `question-16`，MIT；GitHub 标志本身是 GitHub 的商标 | `github.svg` 只用来链接到本项目仓库且不改形；`help.svg` 用于打开帮助窗口 |
+| 内嵌界面字体（`SarasaUiSC-Regular.ttf`、`SarasaUiSC-Bold.ttf`，来自 `be5invis/Sarasa-Gothic` v1.0.44） | SIL OFL 1.1 | 随单文件 exe 分发并附带 `assets/LICENSE-Sarasa-OFL-1.1.txt` 正文，在帮助窗口「组件与许可」末项展示；未加载时回退微软雅黑 UI |
 | 本项目自有代码（`src/z8aio`、`src/z8aio_gui`、`scripts/`、`tests/` 等） | **AGPL-3.0**（2026-12-11 选定，见根目录 LICENSE） | 不覆盖子模块（各自保留原许可）与固件产物 |
 | 主体识别模型权重（expeed7-models，进入 p1 补丁 data 记录） | 无许可授予（该仓库无 LICENSE；权重派生自 Nikon 固件数据；来源仓库 YCX81/expeed7-models，其中 744_V3_CAL 与 750_CAL 两个文件由贡献者 RdWing 提交） | p1 补丁携带权重字节，分发即再分发该等派生数据；发布前须获得来源仓库权利人明确许可或由维护者显式接受风险（见下方决策记录）；钉版见 BASELINE.md，五个文件哈希见 docs/analysis/pcnnp-r17.md 与 src/z8aio/pcnnp.py 的 MODELS 表 |
 | `Z_8_0311.bin` | Nikon 版权 | 不分发，用户自备 |
@@ -155,10 +156,11 @@ v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
    `tests/test_release_tool.py::test_kit_readme_attributes_model_weights`，重新组装套件并检查，
    避免套件 README 与用户指南互相矛盾。
 10. **GUI 许可清单与构建记录同步**（代码重编与自检已完成，待桌面人工验收）。
-    已按十一份内嵌许可与新版帮助窗口源码重编 `z8-modfusion-gui-v0.0.1-win64.exe`
-    （28,040,704 字节，SHA-256 `75d8e096…`），通过隔离 `--verify-bundle --stock`
-    四项自检并更新 `docs/analysis/gui-exe-build.md`；剩余发布前项为 Windows 真实
-    桌面双击交互人工验收。
+    已按十二份内嵌许可、内嵌 Sarasa UI SC 字体与新版帮助窗口源码重编
+    `z8-modfusion-gui-v0.0.1-win64.exe`（47,416,320 字节，SHA-256
+    `d68920bf…`），通过隔离 `--verify-bundle --stock` 四项自检并更新
+    `docs/analysis/gui-exe-build.md`；剩余发布前项为 Windows 真实桌面双击
+    交互人工验收。
 
 ## 五、组装步骤（发布执行时照做）
 

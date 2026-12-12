@@ -32,6 +32,10 @@ FENESTRA_NAMES = (
     "portrait.wlm",
     "slotcard.wlm",
 )
+FONT_NAMES = (
+    "SarasaUiSC-Regular.ttf",
+    "SarasaUiSC-Bold.ttf",
+)
 LICENSE_SOURCES = {
     "LICENSE": "project license",
     "refs/z8-card-wav/LICENSE": "cardwav license",
@@ -44,12 +48,14 @@ LICENSE_SOURCES = {
     "assets/LICENSE-LGPL-3.0.txt": "lgpl text",
     "assets/LICENSE-GPL-3.0.txt": "gpl text",
     "assets/LICENSE-Octicons-MIT.txt": "octicons mit text",
+    "assets/LICENSE-Sarasa-OFL-1.1.txt": "sarasa ofl text",
 }
 STAGED_LICENSES = [
     "GPL-3.0.txt",
     "LGPL-3.0.txt",
     "LICENSE",
     "Octicons-MIT.txt",
+    "Sarasa-OFL-1.1.txt",
     "fenestra-EXCEPTIONS.md",
     "fenestra-LICENSE",
     "fenestra-LICENSE-Z8.md",
@@ -135,6 +141,10 @@ def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
         path = repo / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
+    font_dir = repo / "build" / "inputs" / "fonts"
+    font_dir.mkdir(parents=True)
+    for name in FONT_NAMES:
+        (font_dir / name).write_bytes(f"font {name}".encode())
     for icon in ("github.svg", "help.svg"):
         path = repo / "assets" / icon
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -145,6 +155,11 @@ def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
 def _expected_for(script, card_bytes, monkeypatch):
     monkeypatch.setattr(
         script, "FENESTRA_EXPECTED", {n: _sha(b) for n, b in card_bytes.items()}
+    )
+    monkeypatch.setattr(
+        script,
+        "FONT_EXPECTED",
+        {n: _sha(f"font {n}".encode()) for n in FONT_NAMES},
     )
 
 
@@ -188,6 +203,8 @@ def test_bundled_license_texts_are_the_real_ones():
     assert "Version 3, 29 June 2007" in gpl
     octicons = (REPO_ROOT / "assets" / "LICENSE-Octicons-MIT.txt").read_text(encoding="utf-8")
     assert "MIT License" in octicons and "GitHub" in octicons
+    sarasa = (REPO_ROOT / "assets" / "LICENSE-Sarasa-OFL-1.1.txt").read_text(encoding="utf-8")
+    assert "SIL Open Font License" in sarasa and "Belleve Invis" in sarasa
     assert (REPO_ROOT / "refs" / "fenestra-z8" / "EXCEPTIONS.md").is_file()
     assert (REPO_ROOT / "refs" / "NikonFirmwarePatch" / "NOTICE.md").is_file()
 
@@ -195,13 +212,19 @@ def test_bundled_license_texts_are_the_real_ones():
 def test_license_manifest_is_single_sourced(script, resources_mod):
     import z8aio_gui
 
-    assert len(z8aio_gui.LICENSE_SOURCES) == 11
+    assert len(z8aio_gui.LICENSE_SOURCES) == 12
     assert z8aio_gui.LICENSE_NAMES == tuple(
         staged for _rel, staged in z8aio_gui.LICENSE_SOURCES
     )
     assert resources_mod.LICENSE_NAMES == z8aio_gui.LICENSE_NAMES
     assert dict(z8aio_gui.LICENSE_SOURCES) == script.LICENSE_SOURCES
-    for name in ("fenestra-EXCEPTIONS.md", "nfp-NOTICE.md", "Octicons-MIT.txt"):
+    assert z8aio_gui.FONT_FILES == FONT_NAMES
+    for name in (
+        "fenestra-EXCEPTIONS.md",
+        "nfp-NOTICE.md",
+        "Octicons-MIT.txt",
+        "Sarasa-OFL-1.1.txt",
+    ):
         assert name in z8aio_gui.LICENSE_NAMES
 
 
@@ -221,6 +244,7 @@ def test_build_data_stages_manifest_patch_fenestra_and_licenses(
     for name, data in card_bytes.items():
         assert (out / "FENESTRA" / name).read_bytes() == data
     assert sorted(p.name for p in (out / "licenses").iterdir()) == STAGED_LICENSES
+    assert sorted(p.name for p in (out / "fonts").iterdir()) == sorted(FONT_NAMES)
     assert (out / "licenses" / "LICENSE").read_text(encoding="utf-8") == (
         "project license"
     )
@@ -260,6 +284,24 @@ def test_build_data_rejects_patch_mismatch(tmp_path, script, monkeypatch):
     out = tmp_path / "data"
 
     with pytest.raises(RuntimeError, match="补丁"):
+        script.build_data(repo, out, patch)
+
+    assert not out.exists()
+
+
+def test_build_data_rejects_missing_or_mismatched_font(tmp_path, script, monkeypatch):
+    repo, patch, card_bytes = _fake_repo(tmp_path)
+    _expected_for(script, card_bytes, monkeypatch)
+    script.FONT_EXPECTED["SarasaUiSC-Bold.ttf"] = "0" * 64
+    out = tmp_path / "data"
+
+    with pytest.raises(RuntimeError, match="SarasaUiSC-Bold.ttf"):
+        script.build_data(repo, out, patch)
+
+    assert not out.exists()
+
+    (repo / "build" / "inputs" / "fonts" / "SarasaUiSC-Regular.ttf").unlink()
+    with pytest.raises(RuntimeError, match="SarasaUiSC-Regular.ttf"):
         script.build_data(repo, out, patch)
 
     assert not out.exists()
@@ -314,6 +356,8 @@ def test_load_resources_resolves_patch_from_manifest(tmp_path, script, resources
     assert res.manifest.patch.filename == "fake.patch"
     assert sorted(res.licenses) == STAGED_LICENSES
     assert all(p.is_file() for p in res.licenses.values())
+    assert tuple(p.name for p in res.fonts) == FONT_NAMES
+    assert all(p.is_file() for p in res.fonts)
 
 
 def test_load_resources_reports_missing_file(tmp_path, script, resources_mod, monkeypatch):

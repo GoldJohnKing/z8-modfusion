@@ -145,6 +145,7 @@ def main(argv: list[str] | None = None) -> int:
         QMessageBox.critical(None, "程序数据缺失", f"程序数据缺失：{exc}")
         return 2
     application = _make_application()
+    theme.load_embedded_fonts(resources.fonts)
     theme.apply_palette(application, theme.system_theme())
     window = app.App(resources, exe_dir() / "out")
     window.show()
