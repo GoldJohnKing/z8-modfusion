@@ -250,17 +250,27 @@ def generate(
             message="输出目录不可用或清单无法读取，请把程序放到可写位置后重试",
         )
 
-    report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
-    output = report["output"]
-    sha = output["sha256"]
-    if sha != expected or report.get("result") != "PASS":
+    try:
+        report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        report = None
+    output = report.get("output") if isinstance(report, dict) else None
+    sha = output.get("sha256") if isinstance(output, dict) else None
+    size = output.get("size") if isinstance(output, dict) else None
+    if (
+        not isinstance(report, dict)
+        or not isinstance(sha, str)
+        or not isinstance(size, int)
+        or sha != expected
+        or report.get("result") != "PASS"
+    ):
         return GenerationResult(
             exit_code=exit_code,
             steps=steps,
             result="FAIL",
             output_name=None,
-            output_size=output["size"],
-            output_sha256=sha,
+            output_size=size if isinstance(size, int) else None,
+            output_sha256=sha if isinstance(sha, str) else None,
             expected_sha256=expected,
             message="生成失败，请查看 out/verification.json",
         )
@@ -270,7 +280,7 @@ def generate(
         steps=steps,
         result="PASS",
         output_name=manifest.output.filename,
-        output_size=output["size"],
+        output_size=size,
         output_sha256=sha,
         expected_sha256=expected,
         message="生成完成，全部校验通过",

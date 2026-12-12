@@ -352,3 +352,20 @@ def test_build_data_stages_svg_icons(tmp_path, script, monkeypatch):
 
     assert (out / "github.svg").read_text(encoding="utf-8") == "<svg/>"
     assert (out / "help.svg").read_text(encoding="utf-8") == "<svg/>"
+
+
+def test_load_resources_wraps_manifest_oserror_as_resource_error(
+    tmp_path, script, resources_mod, monkeypatch
+):
+    repo, patch, card_bytes = _fake_repo(tmp_path)
+    _expected_for(script, card_bytes, monkeypatch)
+    out = tmp_path / "data"
+    script.build_data(repo, out, patch)
+
+    def unreadable(_path):
+        raise PermissionError("permission denied")
+
+    monkeypatch.setattr(resources_mod, "load_manifest", unreadable)
+
+    with pytest.raises(resources_mod.ResourceError, match="无法读取"):
+        resources_mod.load_resources(out)

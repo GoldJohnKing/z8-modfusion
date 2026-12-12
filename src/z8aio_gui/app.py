@@ -161,7 +161,10 @@ class HelpWindow(QDialog):
     def set_palette(self, palette: Palette) -> None:
         self.palette = palette
         self._html = help_html(self._resources, palette)
+        bar = self._browser.verticalScrollBar()
+        scroll_pos = bar.value()
         self._browser.setHtml(self._html)
+        bar.setValue(min(scroll_pos, bar.maximum()))
 
     def html(self) -> str:
         return self._html

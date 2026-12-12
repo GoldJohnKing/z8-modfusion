@@ -1746,3 +1746,46 @@ def test_open_out_button_disabled_when_out_dir_missing(tmp_path, qapp, monkeypat
     assert not _button(window, "重新选择固件").isHidden()
     assert _button(window, "重新选择固件").isVisible()
     window.close()
+
+
+# ---------- 遗留次要项修复测试 ----------
+
+
+def _contrast_ratio(hex_a: str, hex_b: str) -> float:
+    def lum(code: str) -> float:
+        c = QColor(code)
+        ch = []
+        for v in (c.redF(), c.greenF(), c.blueF()):
+            ch.append(v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4)
+        return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]
+
+    la, lb = sorted((lum(hex_a), lum(hex_b)))
+    return (lb + 0.05) / (la + 0.05)
+
+
+def test_disabled_primary_button_has_readable_contrast():
+    for palette in (theme.LIGHT, theme.DARK):
+        qss = theme.stylesheet(palette)
+        assert (
+            f"QPushButton#primary:disabled {{ background: {palette.accent_disabled};"
+            f" color: {palette.accent_disabled_text}; }}"
+        ) in qss
+        assert _contrast_ratio(palette.accent_disabled, palette.accent_disabled_text) >= 3.5
+
+
+def test_help_window_keeps_scroll_position_on_theme_change(tmp_path, qapp):
+    data, _stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    hw = window.show_help()
+    hw.resize(800, 300)
+    qapp.processEvents()
+    bar = hw._browser.verticalScrollBar()
+    assert bar.maximum() >= 100
+    bar.setValue(100)
+    assert bar.value() == 100
+
+    window.on_color_scheme_changed(Qt.ColorScheme.Dark)
+    qapp.processEvents()
+
+    assert bar.value() == 100, "切换主题后帮助页不能把滚动条拉回顶部"
+    window.close()

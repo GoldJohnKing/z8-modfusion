@@ -350,3 +350,27 @@ def test_write_fenestra_leaves_nothing_behind_when_a_copy_fails(tmp_path, monkey
     # 升级包和写着 PASS 的报告已经在 out 里，不能再留一个缺文件的 FENESTRA
     assert not dest.exists()
     assert list(dest.parent.iterdir()) == []
+
+
+def test_generate_handles_malformed_or_null_output_report(tmp_path, monkeypatch):
+    res = _resources(tmp_path)
+    stock = tmp_path / "Z_8_0311.bin"
+    stock.write_bytes(b"1234")
+
+    for name, payload in (
+        ("null", '{"result": "PASS", "output": null}'),
+        ("bad", "{not-json"),
+    ):
+        out = tmp_path / f"out-{name}"
+
+        def fake_build(*, output_dir, _text=payload, **_kwargs):
+            output_dir.mkdir(parents=True, exist_ok=True)
+            (output_dir / "verification.json").write_text(_text, encoding="utf-8")
+            return 0
+
+        monkeypatch.setattr(controller, "run_build", fake_build)
+        result = controller.generate(stock=stock, resources=res, out_dir=out)
+
+        assert result.result == "FAIL"
+        assert "verification.json" in result.message
+        assert not (out / "FENESTRA").exists()

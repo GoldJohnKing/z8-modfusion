@@ -30,6 +30,7 @@ class Palette:
     accent_hover: str
     accent_text: str
     accent_disabled: str
+    accent_disabled_text: str
     drop: str
     drop_border: str
     track: str
@@ -56,6 +57,7 @@ LIGHT = Palette(
     accent_hover="#1f7cd0",
     accent_text="#ffffff",
     accent_disabled="#c6c6c6",
+    accent_disabled_text="#595959",
     drop="#fafafa",
     drop_border="#b4b4b4",
     track="#dedede",
@@ -81,6 +83,7 @@ DARK = Palette(
     accent_hover="#79d1ff",
     accent_text="#0a0a0a",
     accent_disabled="#3d4a55",
+    accent_disabled_text="#a8b6c2",
     drop="#252525",
     drop_border="#6c6c6c",
     track="#3a3a3a",
@@ -221,7 +224,7 @@ QPushButton#primary {{
 }}
 QPushButton#primary:hover {{ background: {p.accent_hover}; }}
 QPushButton#primary:pressed {{ background: {p.accent}; }}
-QPushButton#primary:disabled {{ background: {p.accent_disabled}; }}
+QPushButton#primary:disabled {{ background: {p.accent_disabled}; color: {p.accent_disabled_text}; }}
 QPushButton#icon {{ padding: 0; }}
 
 QProgressBar {{

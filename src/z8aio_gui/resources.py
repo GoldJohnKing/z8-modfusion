@@ -71,7 +71,7 @@ def load_resources(root: Path | None = None) -> Resources:
         raise ResourceError(f"清单文件不存在：{manifest_path}")
     try:
         manifest = load_manifest(manifest_path)
-    except ValueError as exc:
+    except (OSError, ValueError) as exc:
         raise ResourceError(f"清单无法读取：{exc}") from exc
 
     patch = root / manifest.patch.filename
