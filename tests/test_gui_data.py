@@ -107,8 +107,8 @@ def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
     patch.write_bytes(patch_bytes)
     manifest = {
         "schema": "z8-modfusion-release/v2",
-        "firmware_version": "04.06.p1",
-        "build_id": "0x7F71DFF6",
+        "firmware_version": "05.00.p1",
+        "build_id": "0xD5E590E5",
         "patch": {
             "filename": "fake.patch",
             "size": len(patch_bytes),
@@ -126,7 +126,7 @@ def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
         "stock_main": {"size": 10, "sha256": "b" * 64},
         "target_main": {"size": 10, "sha256": "c" * 64},
         "output": {
-            "filename": "Z_8_AIO_0406p1.bin",
+            "filename": "Z_8_AIO_0500p1.bin",
             "size": 20,
             "sha256": "d" * 64,
             "role": "generated package",
@@ -228,7 +228,7 @@ def test_docs_describe_the_gui_exe():
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
     guide = (REPO_ROOT / "docs" / "release-user-guide.md").read_text(encoding="utf-8")
     assets = (REPO_ROOT / "docs" / "release-assets.md").read_text(encoding="utf-8")
-    notes = (REPO_ROOT / "docs" / "release-notes-v04.06.p1-draft.md").read_text(
+    notes = (REPO_ROOT / "docs" / "release-notes-v1.0.0-draft.md").read_text(
         encoding="utf-8"
     )
     script_ps1 = (REPO_ROOT / "scripts" / "build_gui_exe.ps1").read_text(
@@ -297,7 +297,7 @@ def test_license_manifest_is_single_sourced(script, resources_mod):
     assert resources_mod.LICENSE_NAMES == z8aio_gui.LICENSE_NAMES
     assert dict(z8aio_gui.LICENSE_SOURCES) == script.LICENSE_SOURCES
     assert z8aio_gui.FONT_FILES == FONT_NAMES
-    assert z8aio_gui.APP_FILE_VERSION == "0.0.1.0"
+    assert z8aio_gui.APP_FILE_VERSION == "1.0.0.0"
     assert z8aio_gui.EXE_NAME == f"z8-modfusion-gui-{z8aio_gui.APP_VERSION}-win64.exe"
     assert z8aio_gui.ICON_FILES == ("github.svg", "help.svg")
     assert resources_mod.ICON_FILES == z8aio_gui.ICON_FILES

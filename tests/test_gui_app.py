@@ -84,8 +84,8 @@ def _fake_data(tmp_path):
     stock_bytes = b"stock bytes"
     manifest = {
         "schema": "z8-modfusion-release/v2",
-        "firmware_version": "04.06.p1",
-        "build_id": "0x7F71DFF6",
+        "firmware_version": "05.00.p1",
+        "build_id": "0xD5E590E5",
         "patch": {
             "filename": "fake.patch",
             "size": 5,
@@ -103,7 +103,7 @@ def _fake_data(tmp_path):
         "stock_main": {"size": 10, "sha256": "b" * 64},
         "target_main": {"size": 10, "sha256": "c" * 64},
         "output": {
-            "filename": "Z_8_AIO_0406p1.bin",
+            "filename": "Z_8_AIO_0500p1.bin",
             "size": 20,
             "sha256": "d" * 64,
             "role": "generated package",
@@ -497,7 +497,8 @@ def test_window_builds_without_being_shown(tmp_path, qapp):
     assert APP_NAME in texts
     assert f"{APP_AUTHOR} · {APP_VERSION}" in texts
     assert "选择原厂固件…" in [button.text() for button in _buttons(window)]
-    assert "04.06.p1" not in " ".join(texts)
+    assert "05.00.p1" not in " ".join(texts)
+    assert "内嵌 5.00 版本固件补丁" in " ".join(texts)
     assert window.current_step == 1
     assert window.status_text() == ""
 
@@ -599,7 +600,7 @@ def test_generate_shows_steps_result_and_completion(tmp_path, qapp, monkeypatch)
     assert window.progress_fraction == 1.0
     assert window.step_text() == controller.STEP_LABELS["fenestra"]
     result_text = window.result_text()
-    assert "Z_8_AIO_0406p1.bin" in result_text
+    assert "Z_8_AIO_0500p1.bin" in result_text
     assert resources.manifest.output.sha256 in result_text
     assert "实际" in result_text and "期望" in result_text
     assert len(box.info) == 1
@@ -913,6 +914,7 @@ def test_help_window_navigation_and_scroll_reset(tmp_path, qapp):
     help_window = window.show_help()
 
     assert help_window.nav_titles() == ("功能列表", "使用步骤", "刷机步骤", "组件与许可")
+    assert "内嵌 5.00 版本固件补丁" in " ".join(_labels(help_window))
     assert help_window.current_page == "features"
     bar = help_window.current_scroll_bar()
     help_window.resize(740, 520)
@@ -1033,7 +1035,7 @@ def test_help_usage_and_flash_pages_use_manifest_names_and_omit_excluded_jargon(
     assert "CUSTOM_OUTPUT_NAME.bin" in flash
     assert "CUSTOM_STOCK_NAME.bin" in flash
     assert "Z_8_0311.bin" not in flash
-    assert "Z_8_AIO_0406p1.bin" not in flash
+    assert "Z_8_AIO_0500p1.bin" not in flash
 
     for banned in (
         "SmartScreen",

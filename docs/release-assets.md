@@ -1,12 +1,13 @@
-# Release 资产清单（v04.06.p1，补丁式发布）
+# Release 资产清单（v1.0.0，补丁式发布）
 
 本文是 GitHub Release 的资产准备清单：每个文件的用途、来源、大小、
 SHA-256 与分发许可状态。发布执行时按「组装步骤」操作，产物哈希以组装
 输出为准。本文不创建 Release，只做发布准备。
 
-发布版本一致性约束：Release 标签（建议 `v04.06.p1`）、发布说明、
+发布版本一致性约束：Release 标签（建议 `v1.0.0`）、发布说明、
 `release-manifest.json`、脚本内版本信息与产物文件名必须同源于冻结值
-（版本 `04.06.p1`，Build ID `0x7F71DFF6`，见 [BASELINE.md](../BASELINE.md)）。
+（固件身份 `05.00.p1`，对外版本 5.00，Build ID `0xD5E590E5`，见 [BASELINE.md](../BASELINE.md)）。
+标签与命令行套件跟 GUI 工具版本 `v1.0.0`；固件版本号是内嵌内容线，在发布说明中单独写明。
 
 **发布形态（2026-12-11 维护者决定）：只分发预编译补丁，不分发任何
 携带原厂固件内容的二进制。** 补丁的 copy/data 记录设计使原厂内容
@@ -17,14 +18,14 @@ SHA-256 与分发许可状态。发布执行时按「组装步骤」操作，产
 
 | 资产名称 | 格式 | 大小 | SHA-256 | 用途 | 是否公开分发 |
 |---|---|---:|---|---|---|
-| `z8-modfusion-gui-v0.0.1-win64.exe` | exe | 构建时生成，见 [gui-exe-build.md](analysis/gui-exe-build.md) | 构建时生成 | 普通用户推荐的 Windows 图形界面程序：内嵌预编译补丁、FENESTRA 卡文件和许可文本，界面用 PySide6，Nuitka 打包成单文件 | 是（不含原厂内容；内含的 FENESTRA 卡文件按 CC BY-NC-SA 4.0 条件） |
-| `z8-modfusion-kit-v04.06.p1.zip` | zip | 组装时生成 | 组装时生成 | 高级用户备用的命令行固件生成套件：脚本 + 预编译补丁 + vendor 封包代码 + manifest | 是（补丁不含原厂内容） |
-| `Z_8_AIO_0406p1.patch` | bin | 7,499,991 B | `46bf5addf00d11ba1c9697b833870f766b6c67b4003ab97fedeb6e2d3bb163c7` | 预编译补丁（套件内已附带；单独资产供重新下载） | 是 |
+| `z8-modfusion-gui-v1.0.0-win64.exe` | exe | 构建时生成，见 [gui-exe-build.md](analysis/gui-exe-build.md) | 构建时生成 | 普通用户推荐的 Windows 图形界面程序：内嵌预编译补丁、FENESTRA 卡文件和许可文本，界面用 PySide6，Nuitka 打包成单文件 | 是（不含原厂内容；内含的 FENESTRA 卡文件按 CC BY-NC-SA 4.0 条件） |
+| `z8-modfusion-kit-v1.0.0.zip` | zip | 组装时生成 | 组装时生成 | 高级用户备用的命令行固件生成套件：脚本 + 预编译补丁 + vendor 封包代码 + manifest | 是（补丁不含原厂内容） |
+| `Z_8_AIO_0500p1.patch` | bin | 7,499,993 B | `703ae5c2311ac3c33a3dfdbacf991573554c540ad0d1823a25e4d0264c717627` | 预编译补丁（套件内已附带；单独资产供重新下载） | 是 |
 | `fenestra-card-files.zip` | zip | 组装时生成 | 组装时生成 | 命令行方式使用的 FENESTRA 存储卡六文件 + 许可文本 | 是（CC BY-NC-SA 4.0 条件下） |
 | `SHA256SUMS.txt` | 文本 | 组装时生成 | — | 全部资产的 SHA-256 清单 | 是 |
-| `Z_8_AIO_0406p1.bin` | bin | 99,099,685 B | `2d923ca9b58f8779f67800c3fd5cab1c33a52ea5a4d3b9f6a48fc67f5fcf7511` | 用户本地生成的最终升级包（冻结校验目标） | 否：携带原厂内容，不作为资产分发 |
+| `Z_8_AIO_0500p1.bin` | bin | 99,099,685 B | `12290f9faf699984e282fa3903cdcd58bc9bb435b1fbb3ff04c9882f8d2e5079` | 用户本地生成的最终升级包（冻结校验目标） | 否：携带原厂内容，不作为资产分发 |
 
-不提供直接下载的最终升级包 `Z_8_AIO_0406p1.bin`：它携带原厂固件内容
+不提供直接下载的最终升级包 `Z_8_AIO_0500p1.bin`：它携带原厂固件内容
 （四个原厂模块与大部分原厂 MAIN 字节），分发它就回到补丁式发布要
 规避的问题。用户按指南自行生成并验证。
 
@@ -34,21 +35,22 @@ SHA-256 与分发许可状态。发布执行时按「组装步骤」操作，产
 |---|---|---|
 | 套件自带 | `scripts/release_firmware.py`、`src/z8aio/{__init__,identity,envelope,release}.py`、`refs/z8-card-wav/` vendor 子集、`release-manifest.json`、`README.txt`、`inputs/README.txt` | 生成与验证工具本体。套件布局与仓库一致；套件内入口是 `python scripts/release_firmware.py`（`uv run z8aio` 入口只在仓库开发环境可用） |
 | 套件自带 | `refs/z8-card-wav/` vendor 子集：`z8cardwav/{__init__,builder,envelope,stack}.py`、`resources/input.json`、`LICENSE`、`NOTICE.md`、`source-manifest.json`、`z8cardwav/{LICENSE,NOTICE,source-provenance.json}` | 上游 GPL-3.0-only 代码原样复制，不修改。`builder.py` 仅因 `stack.py` 模块级导入而包含，其功能不被调用；组装时逐文件对照上游 `source-manifest.json` 核对哈希 |
-| 套件自带 | `inputs/Z_8_AIO_0406p1.patch` | 预编译补丁（copy/data 记录，二进制流 + zlib） |
+| 套件自带 | `inputs/Z_8_AIO_0500p1.patch` | 预编译补丁（copy/data 记录，二进制流 + zlib） |
 | 图形界面程序自带 | `src/z8aio_gui/`（界面、流程接线、资源定位）、`src/z8aio/{__init__,identity,envelope,release}.py`、`refs/z8-card-wav/` vendor 子集（`z8cardwav` 封包代码与 `resources/input.json`）、`assets/app.ico`、`assets/github.svg`、`assets/help.svg`、PySide6-Essentials 6.12.1 运行时（DLL 与插件清单见 `docs/analysis/gui-exe-build.md` 第四节）、与套件相同的补丁、六个 FENESTRA 卡文件、两份 Sarasa UI SC 界面字体（`SarasaUiSC-Regular.ttf` 与 `SarasaUiSC-Bold.ttf`）、十二份许可与声明文本（含 LGPLv3、GPLv3、MIT 与 SIL OFL 1.1 正文） | 由 `scripts/build_gui_exe.ps1` 经白名单暂存打包；补丁、用户侧模块、封包代码和卡文件都与套件里的同一份。2026-12-12 帮助窗口改版与字体嵌入后，内嵌许可扩到十二份：补齐 fenestra 的商业摄影豁免原文（`fenestra-EXCEPTIONS.md`）、NikonFirmwarePatch 的声明（`nfp-NOTICE.md`）、Primer Octicons MIT 许可（`Octicons-MIT.txt`）与 Sarasa Gothic 字体许可（`Sarasa-OFL-1.1.txt`）。十二份原文都在帮助窗口的许可弹窗里查看 |
 | 用户自取 | `Z_8_0311.bin`（99,051,117 B，SHA-256 `d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96`） | 用户自行取得（必须恰好 C 3.11）。原厂固件不得随本项目分发；它既是封包骨架也是补丁基底，工具会按哈希与结构双重校验 |
 | 绝不分发 | `Z_6_0380.bin`、`Z7_2_0170.bin`、`Z_50_0260.bin`、`build/inputs/key.json`、`build/inputs/stock_main.bi`、`build/aio/main.main`、`build/` 全部中间产物、卡镜像 | 密钥恢复与开发流水线专用；用户流程不需要 |
 
-补丁构成实测（2026-12-11 p1 生成）：共 2,038,504 条记录，data 记录
-携带新字节合计 6,875,066 B，copy 复制指令合计 96,821 B。相对 p0 补丁
+补丁构成实测（2026-12-12 05.00.p1 生成）：共 2,038,504 条记录，data 记录
+携带新字节合计 6,875,066 B，copy 复制指令合计 96,821 B（与 04.06.p1 补丁仅版本字节不同）。相对 p0 补丁
 （502,095 条记录、data 2,381,270 B）的增长来自主体识别模型 body：优化
 权重与原厂的差异呈散点状，产生大量短 data 记录。泄漏保障共三道：构造（copy
 指令化 ≥16 字节原厂子串）、生成器自检（`render_patch` 调 `stock_leak_stats`，
-命中即拒绝生成并写入补丁头的 `stock_leak_check` 字段；p1 生成实测 0 段）、
+命中即拒绝生成并写入补丁头的 `stock_leak_check` 字段；05.00.p1 生成实测 0 段）、
 自动化测试（对真实补丁断言零泄漏段）。**data 记录中 ≥16 字节的原厂子串为零（对 C 3.11
 stock MAIN，构造保证 + 生成器自检 + 自动化测试三重确认）。** 2026-12-12
-按 `stock_leak_stats` 相同的连续窗口合并规则，对 p1 补丁全部 data 记录
-（6,875,066 B）对照 C 3.11 stock MAIN 完成重测。结果显示 16 字节重合为
+按 `stock_leak_stats` 相同的连续窗口合并规则，对 05.00.p1 补丁全部 data 记录
+（6,875,066 B）对照 C 3.11 stock MAIN 完成重测，三档结果与 04.06.p1 补丁的
+实测逐项一致（两补丁仅版本字节不同）。结果显示 16 字节重合为
 0 段 / 0 B，12 字节 gram 残留为 3,538 段 / 47,449 B（占 data 总字节 0.69%），
 8 字节 gram 残留为 19,087 段 / 192,467 B（占 data 总字节 2.80%）。这些残留
 都是小于 16 字节短片段的巧合命中。
@@ -123,7 +125,7 @@ v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
    NC/署名/相同方式共享义务（Release 说明署名 fenestra-z8 与上游
    链）；上表所述 GPL 与 NC 同文件共存的定性问题由维护者确认接受；
    「对照范围如实说明」小节所述 04.47/04.48 镜像来源的核实。**不
-   提供** `main.main` 与最终升级包 `Z_8_AIO_0406p1.bin` 的直接下载
+   提供** `main.main` 与最终升级包 `Z_8_AIO_0500p1.bin` 的直接下载
    （它们携带原厂内容，分发即回到补丁式发布要规避的问题）。
 2. **项目 LICENSE：已选定 AGPL-3.0（2026-12-11，维护者确认）**。
    根目录已放置 `LICENSE`（GNU Affero General Public License v3）。
@@ -134,8 +136,9 @@ v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
    z8-qemu GPL-2.0-or-later）、原厂固件、构建产物。AGPLv3 §13
    第二段允许把 AGPL 作品与 GPLv3 作品合并为单一组合作品并分发，
    因此与套件内 vendored z8cardwav 代码相容。
-3. **Release 标签与一致性**。标签建议 `v04.06.p1`，发布说明、
-   `release-manifest.json`、脚本内版本与产物文件名同源。
+3. **Release 标签与一致性**。标签建议 `v1.0.0`（跟 GUI 工具版本），发布说明、
+   `release-manifest.json`、脚本内版本与产物文件名同源；固件身份 05.00.p1
+   作为内嵌内容线在发布说明中单独写明。
 4. **z8-qemu 子模块钉版提交未推送**（维护者确认暂不推送）。`z8-qemu`
    钉在本地分支 `feature/experimental-grown-main` 尖端（`ac94090`），
    未推送到 GitHub。全新克隆的开发者无法完整复现开发构建（用户套件
@@ -146,12 +149,13 @@ v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
    C 3.11 原包；工具按 SHA-256 与包结构双重校验，仅接受 C 3.11，任何
    其他版本被拒绝。发布说明如实写明官方页面下线事实与「必须恰好
    C 3.11」的约束。本项不再是发布阻挡项。
-6. **主体识别模型权重的再分发许可**（p1 新增）。p1 补丁携带
+6. **主体识别模型权重的再分发许可**（04.06.p1 新增）。当前预编译补丁（05.00.p1，
+   内容相同）携带
    expeed7-models 权重字节（700、740、754 由 YCX81 提供，两个 CAL
    文件由贡献者 RdWing 提供）：发布前须获得来源仓库权利人明确许可，
    或由维护者显式接受再分发风险（见第三节维护者决策记录）。
-7. **真机验证声明（已完成）**。04.06.p1 和五类主体识别模型均已通过真机验证。
-   发布说明与 README 须按这个最新结论表述，不再把真机验证列为待办。
+7. **真机验证声明（已完成）**。05.00.p1（内容与 04.06.p1 相同）和五类主体识别模型
+   均已通过真机验证。发布说明与 README 须按这个最新结论表述，不再把真机验证列为待办。
 8. **12/8 字节级 gram 残留重测（已完成，2026-12-12）**。已按
    `stock_leak_stats` 相同的连续窗口合并规则，对 p1 补丁全部 data 记录
    （6,875,066 B）对照 C 3.11 stock MAIN 完成重测。16 字节重合为 0 段 / 0 B，
@@ -162,11 +166,10 @@ v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
    `tests/test_release_tool.py::test_kit_readme_attributes_model_weights`，重新组装套件并检查，
    避免套件 README 与用户指南互相矛盾。
 10. **GUI 许可清单与构建记录同步**（代码重编与自检已完成，待桌面人工验收）。
-    已按十二份内嵌许可、内嵌 Sarasa UI SC 字体、新版帮助窗口、白名单暂存与全面评审
-    及最终评审修复源码重编 `z8-modfusion-gui-v0.0.1-win64.exe`（46,974,976 字节，SHA-256
-    `826ff9f3…`），通过 4 模块核查与隔离 `--verify-bundle --stock` 四项自检并更新
-    `docs/analysis/gui-exe-build.md`。剩余发布前项为 Windows 真实桌面双击
-    交互人工验收。
+    版本号升为 v1.0.0 后，须在 Windows 侧重编 `z8-modfusion-gui-v1.0.0-win64.exe`
+    （`scripts/build_gui_exe.ps1`），重跑隔离 `--verify-bundle --stock` 四项自检并更新
+    `docs/analysis/gui-exe-build.md`（其中 v0.0.1 的历史构建记录保留原文）。
+    剩余发布前项为 Windows 真实桌面双击交互人工验收。
 
 ## 五、组装步骤（发布执行时照做）
 
@@ -186,23 +189,23 @@ uv run python scripts/build_release_patch.py
 第二步，组装套件目录（含补丁、vendor 子集、脚本、manifest）：
 
 ```sh
-uv run python scripts/build_release_kit.py build/z8-modfusion-kit-v04.06.p1
+uv run python scripts/build_release_kit.py build/z8-modfusion-kit-v1.0.0
 ```
 
 脚本会逐文件对照上游 `source-manifest.json` 核对 vendor 文件哈希、
-校验复制一致性，附带 `inputs/Z_8_AIO_0406p1.patch`，并在
-`build/z8-modfusion-kit-v04.06.p1/` 生成 `SHA256SUMS.txt`（覆盖套件内全部文件）。
+校验复制一致性，附带 `inputs/Z_8_AIO_0500p1.patch`，并在
+`build/z8-modfusion-kit-v1.0.0/` 生成 `SHA256SUMS.txt`（覆盖套件内全部文件）。
 
-第三步，从 `build/z8-modfusion-kit-v04.06.p1` 生成 zip（带顶层目录，Linux 示例）：
+第三步，从 `build/z8-modfusion-kit-v1.0.0` 生成 zip（带顶层目录，Linux 示例）：
 
 ```sh
-cd build && zip -qr z8-modfusion-kit-v04.06.p1.zip z8-modfusion-kit-v04.06.p1
+cd build && zip -qr z8-modfusion-kit-v1.0.0.zip z8-modfusion-kit-v1.0.0
 ```
 
 Windows（PowerShell，在 `build` 内）：
 
 ```powershell
-Compress-Archive -Path z8-modfusion-kit-v04.06.p1 -DestinationPath z8-modfusion-kit-v04.06.p1.zip
+Compress-Archive -Path z8-modfusion-kit-v1.0.0 -DestinationPath z8-modfusion-kit-v1.0.0.zip
 ```
 
 第四步，准备 FENESTRA 卡文件包：从 `refs/fenestra-z8`（v71.7-r17 检出）
@@ -220,7 +223,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_gui_exe.ps1 -M
 ```
 
 脚本打印产物的大小和 SHA-256。把 `build/gui/` 里的 exe 复制到本地
-临时目录，运行 `z8-modfusion-gui-v0.0.1-win64.exe --verify-bundle <报告路径> --stock <Z_8_0311.bin 的路径>`，
+临时目录，运行 `z8-modfusion-gui-v1.0.0-win64.exe --verify-bundle <报告路径> --stock <Z_8_0311.bin 的路径>`，
 确认报告里资源、界面、z8cardwav、生成四项都是 PASS（带 `--stock` 会用
 编译后的程序把生成流程真跑一遍，核对输出的 SHA-256）。构建细节见
 [docs/analysis/gui-exe-build.md](analysis/gui-exe-build.md)。
@@ -228,7 +231,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_gui_exe.ps1 -M
 第六步，为全部资产生成 `SHA256SUMS.txt` 并人工核对每个值与
 `release-manifest.json`、上表一致。
 
-第七步，创建 Release：标签 `v04.06.p1`，发布说明引用
+第七步，创建 Release：标签 `v1.0.0`，发布说明引用
 [docs/release-user-guide.md](release-user-guide.md) 与
 [BASELINE.md](../BASELINE.md)，上传上述资产（不含 `main.main` 与最终
 升级包）。发布说明中的哈希以 `SHA256SUMS.txt` 为准，并按人工确认 1

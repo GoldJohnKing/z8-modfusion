@@ -4,7 +4,7 @@
 
 Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官方固件 C 3.11 为基础，把多个公开的功能扩展和优化补丁整合到同一个升级包中。
 
-当前版本为 04.06.p1，已在 Nikon Z8 上完成真机验证。人物、动物、鸟类、车辆和飞机五类主体识别模型也已通过真机验证。
+当前固件版本为 5.00，相机内显示为 05.00.p1。固件内容已通过真机验证，人物、动物、鸟类、车辆和飞机五类主体识别模型也已通过真机验证。
 
 本项目与 Nikon 没有任何关联，也未获得 Nikon 的认可或支持。这不是官方固件。
 
@@ -26,11 +26,13 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 普通用户使用 Windows 图形界面程序生成固件，不需要安装 Python，不需要克隆本仓库，也不需要执行命令行。
 
-1. 打开本仓库的 GitHub Releases 页面，下载 `z8-modfusion-gui-v0.0.1-win64.exe` 和 `SHA256SUMS.txt`，并核对下载文件的 SHA-256。
+1. 打开本仓库的 GitHub Releases 页面，下载 `z8-modfusion-gui-v1.0.0-win64.exe` 和 `SHA256SUMS.txt`，并核对下载文件的 SHA-256。
 2. 自行取得官方 `Z_8_0311.bin`。文件必须恰好是 C 3.11，其他版本会被程序拒绝。
 3. 双击运行图形界面程序，选择官方 `Z_8_0311.bin`，然后点击“生成并校验”。
 4. 校验通过后，把 `out` 文件夹中的全部内容复制到存储卡根目录。卡上只保留一个用于升级的 `.bin` 文件。
-5. 在相机中进入“设定菜单 → 固件版本 → 升级”，按屏幕提示完成升级，然后确认版本显示为 04.06.p1。
+5. 在相机中进入“设定菜单 → 固件版本 → 升级”，按屏幕提示完成升级，然后确认版本显示为 05.00.p1。
+
+固件版本号仅作为版本标识，无实际意义，不影响功能和刷机流程。Nikon Z8 允许任意升级和回退，不受版本号影响。
 
 图形界面程序会生成升级包、FENESTRA 存储卡文件和校验报告。原厂固件获取、文件哈希、Windows 安全提示、详细刷写步骤和故障处理见 [普通用户使用说明](docs/release-user-guide.md)。
 
@@ -47,7 +49,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 - 刷写第三方固件可能造成相机故障、数据丢失或无法开机。使用者自行承担由此产生的后果。
 - 本项目只支持 Nikon Z8 和官方 C 3.11 基线。不要把其他机型或其他版本的固件用于本项目。
-- 本升级包比原厂包长 48,568 字节。04.06.p1 的真机验证已确认该升级包可以按常规流程刷入，但 Nikon 官方文档没有确认这种变长包格式。
+- 本升级包比原厂包长 48,568 字节。真机验证已确认该升级包可以按常规流程刷入，但 Nikon 官方文档没有确认这种变长包格式。
 - 刷写前请备份存储卡内容，确保电池满电，并准备回退文件。回退方法见 [普通用户使用说明](docs/release-user-guide.md)，现有回退路径尚未全部经过真机测试。
 - 仿真和真机验证只代表本项目完成的测试，不构成对任何设备状态的承诺。
 - 本项目不提供保修、官方支持或任何形式的安全承诺。使用即表示你已理解并接受这些风险。
@@ -60,7 +62,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 ## 发布方式与许可证
 
-图形界面程序内嵌预编译补丁和 FENESTRA 存储卡文件。用户提供官方 C 3.11 固件后，程序在本地应用补丁、生成升级包并校验结果。本项目不直接分发完整的升级包，也不分发 Nikon 原厂固件。当前升级包的 SHA-256 前缀为 `2d923ca9…`，补丁格式和完整冻结哈希见 [release-manifest.json](release-manifest.json) 与 [Release 资产清单](docs/release-assets.md)。
+图形界面程序内嵌预编译补丁和 FENESTRA 存储卡文件。用户提供官方 C 3.11 固件后，程序在本地应用补丁、生成升级包并校验结果。本项目不直接分发完整的升级包，也不分发 Nikon 原厂固件。当前升级包的 SHA-256 前缀为 `12290f9f…`，补丁格式和完整冻结哈希见 [release-manifest.json](release-manifest.json) 与 [Release 资产清单](docs/release-assets.md)。
 
 本项目自有代码采用 AGPL-3.0 许可证，见 [LICENSE](LICENSE)。各子模块保留原许可证，包括 fenestra-z8 的 CC BY-NC-SA 4.0、z8-card-wav 的 GPL-3.0-only、spaf 的 GPL-3.0、NikonFirmwarePatch 的 GPL-3.0-only 和 z8-qemu 的 GPL-2.0-or-later。expeed7-models 的权重没有许可授予，并且派生自厂方固件数据，分发约束见 [Release 资产清单](docs/release-assets.md)。图形界面程序使用的 Qt 和 PySide6 采用 LGPLv3，界面图标使用的 Primer Octicons 采用 MIT 许可证。
 
@@ -79,8 +81,8 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 ## English summary
 
-Z8 ModFusion integrates several public firmware modifications for the Nikon Z8 on top of official firmware C 3.11. Version 04.06.p1 and all five subject-detection models are real-device verified on the Nikon Z8.
+Z8 ModFusion integrates several public firmware modifications for the Nikon Z8 on top of official firmware C 3.11. Firmware version 5.00 (shown as 05.00.p1 in the camera) and all five subject-detection models are real-device verified on the Nikon Z8.
 
-Windows users generate the upgrade package with `z8-modfusion-gui-v0.0.1-win64.exe`. The GUI includes the precompiled patch and the FENESTRA card files. Users provide their own official `Z_8_0311.bin`, and the program generates and verifies the package locally. Python, a source checkout, and command-line steps are not required.
+Windows users generate the upgrade package with `z8-modfusion-gui-v1.0.0-win64.exe`. The GUI includes the precompiled patch and the FENESTRA card files. Users provide their own official `Z_8_0311.bin`, and the program generates and verifies the package locally. Python, a source checkout, and command-line steps are not required.
 
 This project does not distribute the complete upgrade package or Nikon stock firmware. It is unofficial and unaffiliated with Nikon. Read the [user guide](docs/release-user-guide.md) for installation steps, known limitations, and rollback instructions.

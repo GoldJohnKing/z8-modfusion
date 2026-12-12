@@ -62,6 +62,11 @@ def exe_dir(argv0: str | None = None) -> Path:
     return resolved.parent
 
 
+def firmware_short_version(version: str) -> str:
+    """固件身份串（NN.NN.xx）转对外短版本：05.00.p1 → 5.00。"""
+    return f"{int(version[:2])}.{version[3:5]}"
+
+
 def load_resources(root: Path | None = None) -> Resources:
     """加载数据目录并校验必需文件齐全。"""
     root = Path(root) if root is not None else data_root()

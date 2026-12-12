@@ -5,8 +5,8 @@
 
 APP_NAME = "Z8 ModFusion"
 APP_AUTHOR = "GoldJohnKing"
-APP_VERSION = "v0.0.1"
-APP_FILE_VERSION = "0.0.1.0"
+APP_VERSION = "v1.0.0"
+APP_FILE_VERSION = "1.0.0.0"
 EXE_NAME = f"z8-modfusion-gui-{APP_VERSION}-win64.exe"
 REPO_URL = "https://github.com/GoldJohnKing/z8-modfusion"
 

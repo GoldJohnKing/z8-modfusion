@@ -35,7 +35,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import APP_NAME, APP_VERSION, REPO_URL
-from .resources import Resources
+from .resources import Resources, firmware_short_version
 from .theme import Palette, stylesheet
 
 QT_SOURCE_URL = "https://download.qt.io"
@@ -928,6 +928,14 @@ class HelpWindow(QDialog):
         layout.addWidget(self._label(APP_NAME, "title"))
         layout.addSpacing(2)
         layout.addWidget(self._label(APP_VERSION, "author", "secondary"))
+        # 内嵌固件补丁版本行：与主窗口同源，派生自 manifest，不硬编码。
+        fw_label = self._label(
+            f"内嵌 {firmware_short_version(self._resources.manifest.version)} 版本固件补丁",
+            "small",
+            "hint",
+        )
+        fw_label.setWordWrap(True)
+        layout.addWidget(fw_label)
         layout.addSpacing(12)
         layout.addWidget(self._divider())
         layout.addSpacing(12)

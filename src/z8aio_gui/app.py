@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
 
 from . import APP_AUTHOR, APP_NAME, APP_VERSION, REPO_URL, controller, theme
 from .help_window import HelpWindow
-from .resources import Resources
+from .resources import Resources, firmware_short_version
 from .widgets import (
     Card,
     Dot,
@@ -227,6 +227,10 @@ class App(QWidget):
         title_layout.setSpacing(2)
         title_layout.addWidget(self._label(APP_NAME, "title"))
         title_layout.addWidget(self._label(f"{APP_AUTHOR} · {APP_VERSION}", "author", "secondary"))
+        # 内嵌固件补丁的版本行：从数据目录的 manifest 派生，不硬编码，
+        # 多个版本的 exe 并存时，界面能对上各自内嵌的补丁。
+        fw_line = f"内嵌 {firmware_short_version(self._resources.manifest.version)} 版本固件补丁"
+        title_layout.addWidget(self._label(fw_line, "author", "secondary"))
         header_layout.addWidget(title_box)
         header_layout.addStretch(1)
         self._github_button = self._make_header_button(REPO_URL, self.open_github)

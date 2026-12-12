@@ -2,7 +2,7 @@
 
 慢测试需要真实冻结输入（仓库约定：缺文件即失败，不跳过）：
 - z8-qemu/.local/firmware/Z_8_0311.bin（原厂包）
-- build/aio/Z_8_AIO_0406p1.patch（预编译补丁）
+- build/aio/Z_8_AIO_0500p1.patch（预编译补丁）
 """
 
 import hashlib
@@ -22,9 +22,9 @@ from z8aio_gui.resources import Resources, load_resources
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_PATH = REPO_ROOT / "scripts" / "build_gui_data.py"
 STOCK_PATH = REPO_ROOT / "z8-qemu" / ".local" / "firmware" / "Z_8_0311.bin"
-PATCH_PATH = REPO_ROOT / "build" / "aio" / "Z_8_AIO_0406p1.patch"
+PATCH_PATH = REPO_ROOT / "build" / "aio" / "Z_8_AIO_0500p1.patch"
 FROZEN_PACKAGE_SHA = (
-    "2d923ca9b58f8779f67800c3fd5cab1c33a52ea5a4d3b9f6a48fc67f5fcf7511"
+    "12290f9faf699984e282fa3903cdcd58bc9bb435b1fbb3ff04c9882f8d2e5079"
 )
 RUN_BUILD_STEP_KEYS = ("manifest", "stock", "extract", "patch", "repack", "verify")
 _POSIX_CHMOD_GUARD = pytest.mark.skipif(
@@ -36,8 +36,8 @@ _POSIX_CHMOD_GUARD = pytest.mark.skipif(
 def _manifest(tmp_path, *, stock_sha, stock_size, output_sha="d" * 64):
     payload = {
         "schema": "z8-modfusion-release/v2",
-        "firmware_version": "04.06.p1",
-        "build_id": "0x7F71DFF6",
+        "firmware_version": "05.00.p1",
+        "build_id": "0xD5E590E5",
         "patch": {
             "filename": "fake.patch",
             "size": 4,
@@ -55,7 +55,7 @@ def _manifest(tmp_path, *, stock_sha, stock_size, output_sha="d" * 64):
         "stock_main": {"size": 10, "sha256": "b" * 64},
         "target_main": {"size": 10, "sha256": "c" * 64},
         "output": {
-            "filename": "Z_8_AIO_0406p1.bin",
+            "filename": "Z_8_AIO_0500p1.bin",
             "size": 20,
             "sha256": output_sha,
             "role": "generated package",
@@ -441,8 +441,8 @@ def test_generate_pass_writes_fenestra_and_reports(tmp_path, monkeypatch):
     assert tuple(controller.STEP_LABELS) == (*RUN_BUILD_STEP_KEYS, "fenestra")
     assert result.steps == tuple(controller.STEP_LABELS.values())
     assert seen == list(controller.STEP_LABELS.values())
-    assert all("04.06" not in label for label in seen)
-    assert result.output_name == "Z_8_AIO_0406p1.bin"
+    assert all("05.00" not in label for label in seen)
+    assert result.output_name == "Z_8_AIO_0500p1.bin"
     assert result.output_size == res.manifest.output.size
     assert result.output_sha256 == res.manifest.output.sha256
     assert result.expected_sha256 == res.manifest.output.sha256
@@ -687,7 +687,7 @@ def test_generate_with_real_inputs(tmp_path):
     assert result.result == "PASS"
     assert result.steps == tuple(controller.STEP_LABELS.values())
     assert result.output_sha256 == FROZEN_PACKAGE_SHA
-    assert (out / "Z_8_AIO_0406p1.bin").is_file()
+    assert (out / "Z_8_AIO_0500p1.bin").is_file()
     assert sorted(p.name for p in (out / "FENESTRA").iterdir()) == sorted(
         FENESTRA_FILES
     )

@@ -84,7 +84,7 @@ class Manifest:
 
     @property
     def module_name(self) -> str:
-        """版本身份派生的包容器模块名（如 eg2070_0406p1.bi）。"""
+        """版本身份派生的包容器模块名（如 eg2070_0500p1.bi）。"""
         return module_name(self.version).rstrip(b"\x00").decode("ascii")
 
 

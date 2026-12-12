@@ -9,6 +9,7 @@ import pytest
 from z8aio.base import reproduce_base
 from z8aio.chain import CARDWAV_ID_DELTA, CARDWAV_ID_FIRST, CARDWAV_ID_LAST_EXCL
 from z8aio.compose import SPAF_NEW_ID, compose
+from z8aio.identity import pub_ver_words
 from z8aio.writeset import Write, diff_images
 
 VA_BASE = 0x40160000
@@ -255,7 +256,7 @@ def test_compose_new_ids(composed):
 @pytest.mark.slow
 def test_compose_identity_and_chain_sites(composed):
     """链首字 = card-wav 桩入口；身份六处 = fenestra 形态 + 新 Build ID；
-    尾部横幅 = 04.06.p1；整镜像上游版本字样零残留（终审 C2）。"""
+    尾部横幅 = 05.00.p1；整镜像上游版本字样零残留（终审 C2）。"""
     main = composed["main"]
     base = reproduce_base().main.read_bytes()
     # 链首
@@ -265,12 +266,13 @@ def test_compose_identity_and_chain_sites(composed):
     imm = head & 0x03FFFFFF
     tgt = CHAIN_VA + imm * 4
     assert tgt == 0x44F6D0F8  # card-wav 桩入口（Task 12 实测）
-    # 身份三处：公共版本指令族（04.06）= base 值；运行时/尾身份 = 04.06.p1
-    assert main[0xEB29FC : 0xEB29FC + 12] == base[0xEB29FC : 0xEB29FC + 12]
-    assert main[0x14EAA90 : 0x14EAA90 + 9] == b"04.06.p1\x00"
-    assert main[0x4E04954 : 0x4E04954 + 9] == b"04.06.p1\x00"
+    # 身份三处：公共版本指令族（05.00）由 identity 终写（不再复用 base 的 04.06 编码）；运行时/尾身份 = 05.00.p1
+    assert main[0xEB29FC : 0xEB29FC + 12] == pub_ver_words("05.00")
+    assert main[0xEB29FC : 0xEB29FC + 12] != base[0xEB29FC : 0xEB29FC + 12]
+    assert main[0x14EAA90 : 0x14EAA90 + 9] == b"05.00.p1\x00"
+    assert main[0x4E04954 : 0x4E04954 + 9] == b"05.00.p1\x00"
     # 尾部横幅（终审 C2：card-wav 的 04.23 横幅被 identity 终写覆盖）
-    assert main[-13:] == b"Ver.04.06.p1\x00"
+    assert main[-13:] == b"Ver.05.00.p1\x00"
     # 整镜像上游版本字样零残留（5 字节串；终审：原检查只扫三处邻域）
     assert b"04.47" not in main
     assert b"04.23" not in main
@@ -318,12 +320,12 @@ def test_compose_independent_envelope_decode(composed, tmp_path):
     )
     assert proc.returncode == 0, f"decrypt failed:\n{proc.stderr[-2000:]}"
     assert "package CRC verified" in proc.stdout
-    assert "eg2070_0406p1.bi" in proc.stdout
+    assert "eg2070_0500p1.bi" in proc.stdout
 
     body = out_dec.read_bytes()[0x20:]
     assert struct.unpack_from(">4I", body, 0x20) == (5, 208, 0, 0)
     label, start, size, r0, r1 = struct.unpack_from(">16s4I", body, 0x30 + 2 * 32)
-    assert label.rstrip(b"\0") == b"eg2070_0406p1.bi"
+    assert label.rstrip(b"\0") == b"eg2070_0500p1.bi"
     assert (start, r0, r1) == (581844, 0, 0)
     eg = body[start : start + size]
     expected_eg = composed["main"] + binascii.crc_hqx(composed["main"], 0).to_bytes(
@@ -369,13 +371,13 @@ def test_compose_envelope_roundtrip(composed):
     package = z8env.Package(stock_pkg)
     pkt = composed["package"]
     main = composed["main"]
-    eg_back = z8stack.unpack(package, pkt, "eg2070_0406p1.bi")
+    eg_back = z8stack.unpack(package, pkt, "eg2070_0500p1.bi")
     expected_eg = main + binascii.crc_hqx(main, 0).to_bytes(2, "big")
     assert eg_back == expected_eg
     # 包体可回解且模块目录第 3 项（EG）长度 = eg 长度
     body = z8env.transform(pkt[32:], package.tables)
     label, start, size, _r0, _r1 = struct.unpack_from(">16s4I", body, 48 + 2 * 32)
-    assert label.rstrip(b"\0") == b"eg2070_0406p1.bi"
+    assert label.rstrip(b"\0") == b"eg2070_0500p1.bi"
     assert (start, size) == (581844, len(expected_eg))
     # 包头 20 字节 SHA1 与 AUTH_APPEND 校验由 unpack 内部完成
     # stock 包与合成包的前两个模块一致（pack 保留）

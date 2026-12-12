@@ -1,6 +1,6 @@
 # 基线钉版记录（BASELINE）
 
-日期：2026-12-08。2026-12-11 新增 expeed7-models 子模块并重冻结 04.06.p1，2026-12-12 更新真机验证状态。本文件记录整合输入的全部钉版事实。子模块一律按提交哈希固定。
+日期：2026-12-08。2026-12-11 新增 expeed7-models 子模块并重冻结 04.06.p1，2026-12-12 更新真机验证状态、并将固件身份改版为 05.00.p1（内容与 04.06.p1 相同）重冻结。本文件记录整合输入的全部钉版事实。子模块一律按提交哈希固定。
 
 ## 八个子模块
 
@@ -27,7 +27,17 @@
 
 `NikonFirmwarePatch-v0.5.1-toolkit.zip`：来自 GitHub Release v0.5.1（2026-11-22），以 Release 的 SHA256SUMS.txt 与 tag 内 resources/compiled.json 双重校验后使用（Task 7 下载入 build/inputs/）。
 
-## 合成产物冻结（2026-12-11 重冻结：04.06.p1）
+## 合成产物冻结（2026-12-12：05.00.p1，内容同 04.06.p1）
+
+| 产物 | 大小 | SHA-256 |
+|---|---|---|
+| 合成 MAIN | 81,856,277 B | `9df464f8682bd723cc19780184e5864907b7335f2816cb7a41a493a0fd6452b6` |
+| 合成升级包 Z_8_AIO_0500p1.bin | 99,099,685 B | `12290f9faf699984e282fa3903cdcd58bc9bb435b1fbb3ff04c9882f8d2e5079` |
+| Build ID | — | `0xD5E590E5` |
+
+本版为发布前版本标识改版：内容与 04.06.p1 相同，仅六处身份位点（公共版本指令族、运行时身份、尾身份、尾横幅、Build ID）由 identity.py 终写为 05.00.p1，包容器模块名随之变为 `eg2070_0500p1.bi`。本版（05.00.p1）已通过 z8-qemu 引导冒烟与链上执行探针（2026-12-12，tests/test_smoke.py 门禁：208 项检查全过、零 panic、拍摄就绪、链上五级执行证据）。真机验证与五类主体识别模型验证结论沿用 04.06.p1（内容相同）。复现与证据见 `docs/analysis/pcnnp-r17.md`；双跑一致性由 `tests/test_compose.py` 门禁；发布侧冻结常量在 `release-manifest.json` 与 `tests/test_release_tool.py`。产物文件在 gitignored 的 `build/` 下。
+
+### 前一冻结版本：04.06.p1（已真机验证）
 
 | 产物 | 大小 | SHA-256 |
 |---|---|---|
@@ -35,7 +45,7 @@
 | 合成升级包 Z_8_AIO_0406p1.bin | 99,099,685 B | `2d923ca9b58f8779f67800c3fd5cab1c33a52ea5a4d3b9f6a48fc67f5fcf7511` |
 | Build ID | — | `0x7F71DFF6` |
 
-本版相对 04.06.p0 新增 PCNNP 主体检测模型层（expeed7-models 五模型等长 body 覆盖，compose 写序 5d、身份终写之前）。本版（04.06.p1）已通过 z8-qemu 引导冒烟与链上执行探针（2026-12-11，tests/test_smoke.py 门禁：208 项检查全过、零 panic、拍摄就绪、链上五级执行证据），并已完成真机验证，五类主体识别模型也已通过真机验证。复现与证据见 `docs/analysis/pcnnp-r17.md`；双跑一致性由 `tests/test_compose.py` 门禁；发布侧冻结常量在 `release-manifest.json` 与 `tests/test_release_tool.py`。产物文件在 gitignored 的 `build/` 下。
+04.06.p1 相对 04.06.p0 新增 PCNNP 主体检测模型层（expeed7-models 五模型等长 body 覆盖，compose 写序 5d、身份终写之前），已通过 z8-qemu 引导冒烟与链上执行探针（2026-12-11，208 项检查全过、零 panic、拍摄就绪、链上五级执行证据），并已完成真机验证，五类主体识别模型也已通过真机验证。产物备份在 gitignored 的 `build/aio-0406p1-backup-20261212/`。
 
 ### 回退版本：04.06.p0（已真机验证；对外发布统一延后，2026-12-11 维护者决定）
 

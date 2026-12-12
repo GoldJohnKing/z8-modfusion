@@ -5,7 +5,7 @@ import，不修改上游）：
 - eg = main + CRC16（binascii.crc_hqx 大端 2 字节，eg 整体 CRC 为 0）；
 - pack 以 stock 包为骨架：模块 2（EG）替换为变长 eg，后续模块平移，
   模块目录重写，包尾 CRC16 与 SHA1 重算，XOR 包封（transform）。
-- 模块名 eg2070_0406p1.bi（identity.module_name 派生）。
+- 模块名 eg2070_0500p1.bi（identity.module_name 派生）。
 
 repack 接受原始包字节并自行构造 z8cardwav.envelope.Package；已持有
 解包结果（如 release.load_stock 返回值）的调用方直接用 repack_package

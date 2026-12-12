@@ -39,9 +39,9 @@
         "z8aio/identity"
       ],
       "rule": "R4",
-      "action": "身份 public version 指令族：上游全部跳过（spaf 04.47.l1、card-wav 04.23.w0），identity.py 终写 04.06.p1。",
+      "action": "身份 public version 指令族：上游全部跳过（spaf 04.47.l1、card-wav 04.23.w0），identity.py 终写 05.00.p1。",
       "expected": {
-        "final": "04.06.p1"
+        "final": "05.00.p1"
       }
     },
     {
@@ -53,9 +53,9 @@
         "z8aio/identity"
       ],
       "rule": "R4",
-      "action": "identity_runtime：上游全部跳过，identity.py 终写 04.06.p1。",
+      "action": "identity_runtime：上游全部跳过，identity.py 终写 05.00.p1。",
       "expected": {
-        "final": "04.06.p1"
+        "final": "05.00.p1"
       }
     },
     {
@@ -67,9 +67,9 @@
         "z8aio/identity"
       ],
       "rule": "R4",
-      "action": "identity_trailer：上游全部跳过，identity.py 终写 04.06.p1。",
+      "action": "identity_trailer：上游全部跳过，identity.py 终写 05.00.p1。",
       "expected": {
-        "final": "04.06.p1"
+        "final": "05.00.p1"
       }
     },
     {
@@ -230,10 +230,10 @@
         "z8aio/identity"
       ],
       "rule": "R4",
-      "action": "变长模块尾部横幅（13 字节，'Ver.'+身份+NUL，CRC 之前）：card-wav 收取的追加单元携带上游 Ver.04.23.w0 横幅；identity.py 终写 Ver.04.06.p1（stock/base 同位为其自身身份）。位置 = 合成镜像末 13 字节（0x4E10708 起，随增长长度定，本冻结形态钉死）。",
+      "action": "变长模块尾部横幅（13 字节，'Ver.'+身份+NUL，CRC 之前）：card-wav 收取的追加单元携带上游 Ver.04.23.w0 横幅；identity.py 终写 Ver.05.00.p1（stock/base 同位为其自身身份）。位置 = 合成镜像末 13 字节（0x4E10708 起，随增长长度定，本冻结形态钉死）。",
       "expected": {
         "upstream_banner": "Ver.04.23.w0\\x00",
-        "final": "Ver.04.06.p1\\x00",
+        "final": "Ver.05.00.p1\\x00",
         "len": 13
       }
     },

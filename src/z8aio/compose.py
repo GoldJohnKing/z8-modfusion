@@ -17,7 +17,7 @@
 6. 身份（Task 14）：stamp_identity 终写（Build ID 最后盖）。
 7. 构建期对账：单写者与对账覆盖（L3），启动拷贝终点不低于零区内的单元与
    跳板（L12），RAM 别名普查与自有代码落位检查（M5）。
-8. 重封：envelope.repack（变长模块、模块名 eg2070_0406p1.bi）。
+8. 重封：envelope.repack（变长模块、模块名 eg2070_0500p1.bi）。
 """
 
 from __future__ import annotations
