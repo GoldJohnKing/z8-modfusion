@@ -769,31 +769,252 @@ def test_result_buttons_copy_hash_and_open_folder(tmp_path, qapp, monkeypatch):
     assert [Path(url.toLocalFile()) for url in desktop.urls] == [tmp_path / "out"]
 
 
-def test_help_window_has_structured_html(tmp_path, qapp):
+def test_help_window_navigation_and_scroll_reset(tmp_path, qapp):
     data, _stock = _fake_data(tmp_path)
     window = gui_app.App(load_resources(data), tmp_path / "out")
 
     help_window = window.show_help()
-    html = help_window.html()
 
-    assert "fenestra-z8" in html
-    assert REPO_URL in html
-    assert "LICENSE 许可全文" in html
-    assert "LGPL-3.0.txt 许可全文" in html, "Qt 和 PySide6 的 LGPLv3 正文要在帮助里"
-    assert "GPL-3.0.txt 许可全文" in html
-    assert "在程序里是独立的 DLL" not in html, "单文件形态下不能声称 Qt 是可替换的独立 DLL"
-    assert "重新构建" in html or "从源码运行" in html
-    assert '<a href="https://download.qt.io">' in html
-    assert '<a href="https://code.qt.io/cgit/pyside/pyside-setup.git">' in html
-    assert "仅限非商业使用" in html
-    assert "卡上只保留这一个" in html, "帮助里的拷卡步骤要写明卡上只留一个 .bin 文件"
-    # 有排版：标题、列表和表格，不是一整块纯文本
-    assert "<h1" in html and "<h2" in html
-    assert "<table" in html
-    # 表格的列宽写死成比例，第一列不会窄到把一行字折成三行
-    assert 'width="42%"' in html and 'width="32%"' in html
+    assert help_window.nav_titles() == ("功能列表", "使用步骤", "刷机步骤", "组件与许可")
+    assert help_window.current_page == "features"
+    bar = help_window.current_scroll_bar()
+    help_window.resize(740, 520)
+    qapp.processEvents()
+    assert bar.maximum() >= 100, "功能列表页内容要高过视口，滚动条才有行程"
+    bar.setValue(100)
+
+    help_window.show_page("usage")
+    assert help_window.current_page == "usage"
+    help_window.show_page("features")
+
+    assert help_window.current_page == "features"
+    assert bar.value() == 0, "切回页面后垂直滚动条要回到顶部"
     assert window.show_help() is help_window
     help_window.close()
+    window.close()
+
+
+def test_help_features_page_filter_and_search(tmp_path, qapp):
+    data, _stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    help_window = window.show_help()
+    help_window.show()
+    qapp.processEvents()
+
+    text = help_window.page_text("features")
+    assert len(help_window.visible_feature_titles()) == 30
+    assert "WAV 格式要求为 48 kHz、双声道、16-bit PCM" in text
+    assert "以上五个模型的优化权重由 YCX81 与 RdWing 提供。" in text
+    for banned in (
+        "menus-r17.md",
+        "pcnnp-r17.md",
+        "LLVM",
+        "QEMU",
+        "派生自厂方",
+        "尚未在真机上验证",
+        "GUI 一键",
+    ):
+        assert banned not in text
+
+    # 分类筛选：只剩 NikonFirmwarePatch 的 10 项，切换分类时滚动条归零
+    bar = help_window.current_scroll_bar()
+    bar.setValue(80)
+    assert help_window.filter_features(category="nfp") == 10
+    assert help_window.visible_feature_titles() == [
+        item.title for item in gui_help.FEATURE_GROUPS[1].items
+    ]
+    assert bar.value() == 0
+
+    # 关键词搜索：前后空格忽略、大小写不敏感，与分类同时生效
+    assert help_window.filter_features(category=gui_help.ALL_FILTER_KEY) == 30
+    assert help_window.filter_features(query="  lut  ") == 2
+    assert help_window.visible_feature_titles() == [
+        "FENESTRA 扩展菜单与插件管理器",
+        "实时 3D LUT 调色",
+    ]
+
+    # 零匹配空态：温和提示可见，空分组标题不残留
+    assert help_window.filter_features(query="完全不存在的关键词") == 0
+    assert help_window.visible_feature_titles() == []
+    empty_labels = [
+        label
+        for label in help_window.findChildren(QLabel)
+        if label.text() == "没有找到匹配的功能"
+    ]
+    assert empty_labels and empty_labels[0].isVisible()
+    group_titles = [
+        label
+        for label in help_window.findChildren(QLabel)
+        if label.property("role") == "group_title"
+    ]
+    assert group_titles and not any(label.isVisible() for label in group_titles)
+
+    # 清空筛选恢复全部 30 项
+    assert help_window.filter_features(category=gui_help.ALL_FILTER_KEY, query="") == 30
+    assert len(help_window.visible_feature_titles()) == 30
+    help_window.close()
+    window.close()
+
+
+def test_help_usage_and_flash_pages_use_manifest_names_and_omit_excluded_jargon(
+    tmp_path, qapp
+):
+    data, _stock = _fake_data(tmp_path)
+    manifest = json.loads((data / "release-manifest.json").read_text(encoding="utf-8"))
+    manifest["stock_package"]["filename"] = "CUSTOM_STOCK_NAME.bin"
+    manifest["output"]["filename"] = "CUSTOM_OUTPUT_NAME.bin"
+    (data / "release-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    resources = load_resources(data)
+    help_window = gui_help.HelpWindow(resources, theme.LIGHT)
+    help_window.show()
+
+    # 使用步骤：三步带数字徽标，文件名来自清单而不是写死
+    usage = help_window.page_text("usage")
+    badges = [
+        label
+        for label in help_window.findChildren(QLabel)
+        if label.objectName() == "stepBadge"
+    ]
+    assert [label.text() for label in badges] == ["1", "2", "3"]
+    for step_title in ("选择官方原厂固件", "生成并校验", "核对并取出文件"):
+        assert step_title in usage
+    assert "CUSTOM_STOCK_NAME.bin" in usage
+    assert "Z_8_0311.bin" not in usage
+
+    # 刷机步骤：风险提醒、卡上单 .bin、动态文件名与目录示意
+    flash = help_window.page_text("flash")
+    assert "本固件为第三方修改固件，刷写存在风险" in flash
+    assert "卡上只保留这一个 .bin 文件" in flash
+    assert "CUSTOM_OUTPUT_NAME.bin" in flash
+    assert "CUSTOM_STOCK_NAME.bin" in flash
+    assert "Z_8_0311.bin" not in flash
+    assert "Z_8_AIO_0406p1.bin" not in flash
+
+    for banned in (
+        "SmartScreen",
+        "免安装 Python",
+        "压缩包",
+        "变长容器",
+        "48,568",
+        "基线",
+        "无需改名",
+        "verification.json",
+        "打开仓门",
+        "未实测",
+        "已知限制",
+        "如实说明",
+    ):
+        assert banned not in usage
+        assert banned not in flash
+
+    help_window.close()
+
+
+def test_help_licenses_page_maps_components_and_reuses_single_license_dialog(
+    tmp_path, qapp
+):
+    data, _stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    help_window = window.show_help()
+    help_window.show_page("licenses")
+
+    text = help_window.page_text("licenses")
+    for comp in gui_help.COMPONENTS:
+        assert comp.name in text
+    assert "上游无 LICENSE" in text
+    assert "仅限非商业使用" in text
+    assert "重新构建" in text or "从源码运行" in text
+    assert "LICENSE 许可全文" not in text
+    assert "LGPL-3.0.txt 许可全文" not in text
+    urls = help_window.external_urls()
+    assert REPO_URL in urls
+    assert "https://download.qt.io" in urls
+    assert "https://code.qt.io/cgit/pyside/pyside-setup.git" in urls
+    for comp in gui_help.COMPONENTS:
+        for _link_label, url in comp.links:
+            assert url in urls
+
+    # 遍历全部许可按钮：单一弹窗实例复用，13 个按钮覆盖 11 份内嵌许可正文
+    buttons = [
+        button
+        for button in help_window.findChildren(QPushButton)
+        if button.objectName() == "licenseBtn"
+    ]
+    assert len(buttons) == 13
+    expected = [(comp, doc) for comp in gui_help.COMPONENTS for doc in comp.licenses]
+    dialog = None
+    bodies = set()
+    for button, (comp, doc) in zip(buttons, expected, strict=True):
+        button.click()
+        opened = help_window.license_dialog()
+        assert opened is not None
+        if dialog is not None:
+            assert opened is dialog, "许可查看必须复用同一个弹窗，不能叠出多个"
+        dialog = opened
+        assert dialog.current_component_key == comp.key
+        assert dialog.current_doc_label == doc.label
+        assert dialog.current_resource_key == doc.resource_key
+        bodies.add(dialog.body_text())
+    assert bodies == {f"{name} 许可全文" for name in LICENSE_NAMES}
+    dialog.close()
+    help_window.close()
+    window.close()
+
+
+def test_help_external_links_open_via_desktop_services(tmp_path, qapp, monkeypatch):
+    data, _stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    help_window = window.show_help()
+    desktop = _FakeDesktop()
+    monkeypatch.setattr(gui_help, "QDesktopServices", desktop)
+
+    _button(help_window, "GitHub 仓库 ↗").click()
+    assert [url.toString() for url in desktop.urls] == [REPO_URL]
+
+    _button(help_window, "查看来源 ↗").click()
+    assert desktop.urls[-1].toString() == gui_help.FEATURE_GROUPS[0].url
+
+    _button(help_window, "Qt 源码 ↗").click()
+    assert desktop.urls[-1].toString() == "https://download.qt.io"
+
+    _button(help_window, "PySide6 源码 ↗").click()
+    assert desktop.urls[-1].toString() == (
+        "https://code.qt.io/cgit/pyside/pyside-setup.git"
+    )
+
+    # 组件卡上的第一个「仓库 ↗」是 Z8 ModFusion 自己的仓库链接
+    _button(help_window, "仓库 ↗").click()
+    assert desktop.urls[-1].toString() == REPO_URL
+
+    help_window.close()
+    window.close()
+
+
+def test_theme_change_and_app_close_propagate_to_help_and_license_dialog(
+    tmp_path, qapp
+):
+    data, _stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    help_window = window.show_help()
+    license_dialog = help_window.open_license("fenestra")
+
+    assert help_window.isVisible()
+    assert license_dialog.isVisible()
+
+    window.on_color_scheme_changed(Qt.ColorScheme.Dark)
+    qapp.processEvents()
+
+    assert window.palette is theme.DARK
+    assert help_window.palette is theme.DARK
+    assert license_dialog.palette is theme.DARK
+
+    window.close()
+
+    assert not help_window.isVisible()
+    assert not license_dialog.isVisible()
+    assert window._help_window is None
+    qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    qapp.processEvents()
 
 
 def test_github_button_opens_the_repo(tmp_path, qapp, monkeypatch):
@@ -1691,7 +1912,9 @@ def test_help_button_click_opens_help(tmp_path, qapp, monkeypatch):
     help_button.click()
 
     help_window = window.show_help()
-    assert "使用方法" in help_window.html()
+    assert help_window.isVisible()
+    assert help_window.current_page == "features"
+    assert "功能列表" in help_window.nav_titles()
     help_window.close()
     window.close()
 
@@ -1834,7 +2057,7 @@ def test_help_window_keeps_scroll_position_on_theme_change(tmp_path, qapp):
     hw = window.show_help()
     hw.resize(800, 300)
     qapp.processEvents()
-    bar = hw._browser.verticalScrollBar()
+    bar = hw.current_scroll_bar()
     assert bar.maximum() >= 100
     bar.setValue(100)
     assert bar.value() == 100

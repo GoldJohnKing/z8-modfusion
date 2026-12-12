@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import html
 import re
 from pathlib import Path
 
@@ -14,7 +13,6 @@ from PySide6.QtGui import QDesktopServices, QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QApplication,
-    QDialog,
     QFileDialog,
     QHBoxLayout,
     QLabel,
@@ -22,14 +20,13 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QSizePolicy,
-    QTextBrowser,
     QVBoxLayout,
     QWidget,
 )
 
 from . import APP_AUTHOR, APP_NAME, APP_VERSION, REPO_URL, controller, theme
+from .help_window import HelpWindow
 from .resources import Resources
-from .theme import Palette
 from .widgets import (
     Card,
     Dot,
@@ -59,116 +56,11 @@ COMPLETION_TEXT = (
     "然后在相机上执行固件升级。"
 )
 CLOSE_CONFIRM_TEXT = "正在生成，确定退出？\n退出后未完成的产物会在下次生成时删除。"
-QT_SOURCE_URL = "https://download.qt.io"
-PYSIDE_SOURCE_URL = "https://code.qt.io/cgit/pyside/pyside-setup.git"
-QT_NOTICE = (
-    "本程序动态链接 Qt for Python（PySide6），Qt 和 PySide6 采用 LGPLv3。"
-    "单文件 exe 启动时会把 Qt 动态库解压到临时目录。"
-    "本项目公开完整源码和构建脚本（含 standalone 目录形态），"
-    "你可以用自己编译的 Qt 或 PySide6 替换后重新构建，也可以直接从源码运行。"
-)
 WINDOW_WIDTH = 648
 ICON_PX = 16
 # 右上角两个图标按钮一样大，都是正方形。
 HEADER_BUTTON_PX = 40
 STEP_TOTAL = len(controller.STEP_LABELS)
-
-UPSTREAM_ROWS = (
-    ("FENESTRA 扩展（胶片模拟等，存储卡加载六个组件文件）", "fenestra-z8", "CC BY-NC-SA 4.0"),
-    ("单点被摄体侦测", "z8-single-point-subject-detection", "GPL-3.0"),
-    ("存储卡自定义快门音", "z8-card-wav", "GPL-3.0-only"),
-    ("主体识别模型优化", "expeed7-models", "上游仓库没有 LICENSE 文件"),
-    ("N-RAW 画质行为修复、Live 录音保护", "本项目", "AGPL-3.0"),
-)
-
-
-def help_html(resources: Resources, palette: Palette) -> str:
-    """帮助窗口的内容：使用方法、上游项目和功能、许可全文，带排版。"""
-    esc = html.escape
-    rows = "".join(
-        f"<tr><td>{esc(feature)}</td><td>{esc(source)}</td><td>{esc(license)}</td></tr>"
-        for feature, source, license in UPSTREAM_ROWS
-    )
-    licenses = ""
-    for name in sorted(resources.licenses):
-        text = resources.licenses[name].read_text(encoding="utf-8")
-        licenses += f"<h3>{esc(name)}</h3><pre>{esc(text)}</pre>"
-    css = f"""
-body {{ font-family: "Segoe UI Variable Text", "Segoe UI"; font-size: 14pt;
-       color: {palette.text}; }}
-h1 {{ font-size: 22pt; margin: 0 0 2pt 0; }}
-p.sub {{ color: {palette.secondary}; font-size: 11pt; margin: 0 0 18pt 0; }}
-h2 {{ font-size: 15pt; margin: 20pt 0 8pt 0; }}
-h3 {{ font-size: 12pt; margin: 14pt 0 4pt 0; }}
-ol {{ margin: 0 0 0 20pt; padding: 0; }}
-li {{ margin: 0 0 6pt 0; }}
-table {{ border-collapse: collapse; margin-top: 4pt; }}
-th, td {{ border: 1px solid {palette.border}; }}
-th {{ background: {palette.panel}; }}
-p.note {{ background: {palette.panel}; border: 1px solid {palette.border};
-          padding: 8pt 10pt; margin: 12pt 0 0 0; }}
-a {{ color: {palette.link}; }}
-pre {{ font-family: "Cascadia Mono", "Consolas"; font-size: 10pt;
-       background: {palette.panel}; border: 1px solid {palette.border};
-       padding: 8pt 10pt; margin: 2pt 0 10pt 0; white-space: pre-wrap; }}
-"""
-    return f"""<!DOCTYPE html>
-<html><head><meta charset="utf-8"><style>{css}</style></head><body>
-<h1>{esc(APP_NAME)}</h1>
-<p class="sub">{esc(APP_VERSION)} · 帮助</p>
-<h2>使用方法</h2>
-<ol>
-<li>点「{esc(SELECT_LABEL)}」，选中 Nikon 官方 Z8 原厂升级包 Z_8_0311.bin；
-也可以把它拖进窗口。</li>
-<li>状态行显示「SHA-256 与期望值一致」后，点「{esc(GENERATE_LABEL)}」。</li>
-<li>生成完成后，把 out 文件夹里的所有文件拷贝到存储卡根目录。
-卡上只保留这一个 <code>.bin</code> 文件：回退用的 <code>Z_8_0311.bin</code>
-等其它 <code>.bin</code> 文件先移走或删掉，否则相机可能识别到其中任意
-一个。然后在相机上执行固件升级。</li>
-</ol>
-<h2>包含的上游项目和功能</h2>
-<table cellspacing="0" cellpadding="6"><tr><th width="42%">功能</th><th width="32%">来源</th><th>许可证</th></tr>{rows}</table>
-<p class="note">FENESTRA 卡文件仅限非商业使用。{esc(QT_NOTICE)}获取 Qt 源码：<a href="{esc(QT_SOURCE_URL)}">{esc(QT_SOURCE_URL)}</a>；获取 PySide6 源码：<a href="{esc(PYSIDE_SOURCE_URL)}">{esc(PYSIDE_SOURCE_URL)}</a>。</p>
-<p>项目仓库：<a href="{esc(REPO_URL)}">{esc(REPO_URL)}</a></p>
-<h2>许可全文</h2>
-{licenses}
-</body></html>"""
-
-
-class HelpWindow(QDialog):
-    """帮助窗口。内容是带样式的 HTML，随主题换色。"""
-
-    def __init__(
-        self,
-        resources: Resources,
-        palette: Palette,
-        parent: QWidget | None = None,
-    ) -> None:
-        super().__init__(parent)
-        self._resources = resources
-        self.palette = palette
-        self._html = ""
-        self.setWindowTitle(f"{APP_NAME} 帮助")
-        self.resize(800, 680)
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        self._browser = QTextBrowser(self)
-        self._browser.setOpenExternalLinks(True)
-        self._browser.document().setDocumentMargin(36)
-        outer.addWidget(self._browser)
-        self.set_palette(palette)
-
-    def set_palette(self, palette: Palette) -> None:
-        self.palette = palette
-        self._html = help_html(self._resources, palette)
-        bar = self._browser.verticalScrollBar()
-        scroll_pos = bar.value()
-        self._browser.setHtml(self._html)
-        bar.setValue(min(scroll_pos, bar.maximum()))
-
-    def html(self) -> str:
-        return self._html
-
 
 class _Failed:
     """把后台任务抛出的异常带回主线程。"""

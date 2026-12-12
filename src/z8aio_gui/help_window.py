@@ -1,32 +1,39 @@
-"""帮助窗口的内容数据目录与独立许可查看弹窗。
+"""四页帮助窗口与独立许可查看弹窗。
 
 功能分组与组件许可映射集中在本模块，内容对照
-docs/superpowers/specs/2026-12-12-gui-help-redesign-design.md 的 5.2 节，
-供四页帮助窗口（随后在同一模块补齐）与 LicenseDialog 共用。
+docs/superpowers/specs/2026-12-12-gui-help-redesign-design.md 的 5.1 与 5.2 节。
+HelpWindow 是左侧导航加右侧滚动卡片页的四页结构（功能列表、使用步骤、
+刷机步骤、组件与许可），外链统一经 QDesktopServices 在系统浏览器打开。
 LicenseDialog 一次显示一个组件的内嵌许可原文，支持多文档切换、
-纯文本关键词查找与复制全文，随主题换色。
+纯文本关键词查找与复制全文，随主题换色、随 HelpWindow 关闭。
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-from PySide6.QtCore import QTimer
-from PySide6.QtGui import QCloseEvent, QTextCursor, QTextDocument
+from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer, QUrl
+from PySide6.QtGui import QCloseEvent, QDesktopServices, QTextCursor, QTextDocument
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
     QDialog,
+    QFrame,
     QHBoxLayout,
     QLabel,
+    QLayout,
+    QLayoutItem,
     QLineEdit,
     QPlainTextEdit,
     QPushButton,
+    QScrollArea,
+    QScrollBar,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
-from . import REPO_URL
+from . import APP_NAME, APP_VERSION, REPO_URL
 from .resources import Resources
 from .theme import Palette, stylesheet
 
@@ -450,6 +457,24 @@ _READ_ERROR_TEXT = (
     "读取许可原文失败：{error}\n\n可关闭后重试，或到组件仓库页查看许可原文。"
 )
 
+# ---- 四页帮助窗口（规格 5.1 与 5.2）----
+RAIL_WIDTH_PX = 200
+PAGE_MARGIN_H_PX = 26
+PAGE_MARGIN_V_PX = 22
+HELP_WINDOW_SIZE = (860, 620)
+HELP_WINDOW_MIN_SIZE = (740, 520)
+FEATURES_SEARCH_PLACEHOLDER = "搜索功能关键词，例如 LUT、Open Gate、快门音…"
+ALL_FILTER_LABEL = "全部"
+EMPTY_FEATURES_TEXT = "没有找到匹配的功能"
+SOURCE_LINK_TEXT = "查看来源"
+HOME_LABEL_TEXT = "项目主页"
+REPO_LINK_TEXT = "GitHub 仓库"
+NO_LICENSE_BADGE_TEXT = "上游无 LICENSE"
+FEATURES_SUBTITLE = "基于 Nikon Z8 官方固件 C 3.11，整合以下六类共 30 项功能。"
+USAGE_SUBTITLE = "按以下三步生成升级包和存储卡文件。"
+FLASH_SUBTITLE = "操作相机前请先完整阅读以下步骤。"
+LICENSES_SUBTITLE = "各组件与对应许可证如下，点击右侧按钮可查看内嵌许可原文。"
+
 
 class LicenseDialog(QDialog):
     """独立许可查看弹窗：一个组件的多份内嵌许可、查找与复制。
@@ -725,3 +750,623 @@ class LicenseDialog(QDialog):
         if 0 <= self._doc_index < len(licenses):
             return licenses[self._doc_index]
         return None
+
+
+class FlowLayout(QLayout):
+    """横向排满自动折行的布局：分类胶囊在窄窗口下折成多行，不横向溢出。"""
+
+    def __init__(self, parent: QWidget | None = None, spacing: int = 8) -> None:
+        super().__init__(parent)
+        self._items: list[QLayoutItem] = []
+        self._spacing = spacing
+
+    def addItem(self, item: QLayoutItem) -> None:
+        self._items.append(item)
+
+    def count(self) -> int:
+        return len(self._items)
+
+    def itemAt(self, index: int) -> QLayoutItem | None:
+        if 0 <= index < len(self._items):
+            return self._items[index]
+        return None
+
+    def takeAt(self, index: int) -> QLayoutItem | None:
+        if 0 <= index < len(self._items):
+            return self._items.pop(index)
+        return None
+
+    def expandingDirections(self) -> Qt.Orientations:
+        return Qt.Orientations(0)
+
+    def hasHeightForWidth(self) -> bool:
+        return True
+
+    def heightForWidth(self, width: int) -> int:
+        return self._do_layout(QRect(0, 0, width, 0), test_only=True)
+
+    def setGeometry(self, rect: QRect) -> None:
+        super().setGeometry(rect)
+        self._do_layout(rect, test_only=False)
+
+    def sizeHint(self) -> QSize:
+        return self.minimumSize()
+
+    def minimumSize(self) -> QSize:
+        size = QSize(0, 0)
+        for item in self._items:
+            size = size.expandedTo(item.minimumSize())
+        margins = self.contentsMargins()
+        extra = QSize(
+            margins.left() + margins.right(), margins.top() + margins.bottom()
+        )
+        return size + extra
+
+    def _do_layout(self, rect: QRect, *, test_only: bool) -> int:
+        margins = self.contentsMargins()
+        effective = rect.adjusted(
+            margins.left(), margins.top(), -margins.right(), -margins.bottom()
+        )
+        x, y = effective.x(), effective.y()
+        line_height = 0
+        for item in self._items:
+            hint = item.sizeHint()
+            next_x = x + hint.width() + self._spacing
+            if next_x - self._spacing > effective.right() and line_height > 0:
+                x = effective.x()
+                y += line_height + self._spacing
+                next_x = x + hint.width() + self._spacing
+                line_height = 0
+            if not test_only:
+                item.setGeometry(QRect(QPoint(x, y), hint))
+            x = next_x
+            line_height = max(line_height, hint.height())
+        return y + line_height - rect.y() + margins.bottom()
+
+
+class HelpWindow(QDialog):
+    """四页帮助窗口：左侧导航栏加右侧滚动卡片页。
+
+    外链经 QDesktopServices 在系统浏览器打开；许可按钮弹出（并复用）
+    单一 LicenseDialog。切页、切分类时目标页滚动条回到顶部。
+    """
+
+    PAGE_KEYS = ("features", "usage", "flash", "licenses")
+    NAV_TITLES = ("功能列表", "使用步骤", "刷机步骤", "组件与许可")
+
+    def __init__(
+        self,
+        resources: Resources,
+        palette: Palette,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._resources = resources
+        self.palette = palette
+        self._license_dialog: LicenseDialog | None = None
+        self._current_page = self.PAGE_KEYS[0]
+        self._filter_category = ALL_FILTER_KEY
+        self._search_query = ""
+        self._visible_feature_titles: list[str] = []
+        self._external_urls: set[str] = set()
+        self._nav_buttons: list[QPushButton] = []
+        self._filter_buttons: dict[str, QPushButton] = {}
+        # (分组, 分组容器, [(功能项, 功能卡片)])：筛选时按组整块显隐
+        self._group_blocks: list[
+            tuple[FeatureGroup, QWidget, list[tuple[FeatureItem, QWidget]]]
+        ] = []
+        self._pages: dict[str, QScrollArea] = {}
+
+        self.setWindowTitle(f"{APP_NAME} 帮助")
+        self.resize(*HELP_WINDOW_SIZE)
+        self.setMinimumSize(*HELP_WINDOW_MIN_SIZE)
+
+        outer = QHBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        outer.addWidget(self._build_rail())
+        self._stack = QStackedWidget()
+        outer.addWidget(self._stack, 1)
+        self._build_features_page()
+        self._build_usage_page()
+        self._build_flash_page()
+        self._build_licenses_page()
+
+        self.set_palette(palette)
+        self.show_page(self.PAGE_KEYS[0])
+        self.filter_features()
+
+    # ---------- 结构 ----------
+
+    def _build_rail(self) -> QFrame:
+        rail = QFrame()
+        rail.setObjectName("helpRail")
+        rail.setFixedWidth(RAIL_WIDTH_PX)
+        layout = QVBoxLayout(rail)
+        layout.setContentsMargins(14, 16, 14, 14)
+        layout.setSpacing(0)
+
+        layout.addWidget(self._label(APP_NAME, "title"))
+        layout.addSpacing(2)
+        layout.addWidget(self._label(APP_VERSION, "author", "secondary"))
+        layout.addSpacing(12)
+        layout.addWidget(self._divider())
+        layout.addSpacing(12)
+
+        self._nav_group = QButtonGroup(self)
+        self._nav_group.setExclusive(True)
+        for key, title in zip(self.PAGE_KEYS, self.NAV_TITLES, strict=True):
+            button = QPushButton(title)
+            button.setObjectName("helpNav")
+            button.setCheckable(True)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.clicked.connect(lambda _checked=False, k=key: self.show_page(k))
+            self._nav_group.addButton(button)
+            layout.addWidget(button)
+            self._nav_buttons.append(button)
+
+        layout.addStretch(1)
+        layout.addWidget(self._divider())
+        layout.addSpacing(10)
+        layout.addWidget(self._label(HOME_LABEL_TEXT, "small", "hint"))
+        layout.addSpacing(4)
+        layout.addWidget(self._link_button(REPO_LINK_TEXT, REPO_URL))
+        return rail
+
+    def _make_page(self, key: str) -> QVBoxLayout:
+        scroll = QScrollArea()
+        scroll.setObjectName("helpScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        content = QWidget()
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(
+            PAGE_MARGIN_H_PX, PAGE_MARGIN_V_PX, PAGE_MARGIN_H_PX, PAGE_MARGIN_V_PX
+        )
+        layout.setSpacing(10)
+        scroll.setWidget(content)
+        self._pages[key] = scroll
+        self._stack.addWidget(scroll)
+        return layout
+
+    def _build_features_page(self) -> None:
+        layout = self._make_page("features")
+        layout.addWidget(self._page_title(self.NAV_TITLES[0]))
+        layout.addWidget(self._subtitle(FEATURES_SUBTITLE))
+        layout.addSpacing(4)
+
+        self._search_edit = QLineEdit()
+        self._search_edit.setObjectName("helpSearch")
+        self._search_edit.setPlaceholderText(FEATURES_SEARCH_PLACEHOLDER)
+        self._search_edit.setClearButtonEnabled(True)
+        self._search_edit.textChanged.connect(
+            lambda text: self.filter_features(query=text)
+        )
+        layout.addWidget(self._search_edit)
+
+        pill_layout = FlowLayout()
+        self._filter_group = QButtonGroup(self)
+        self._filter_group.setExclusive(True)
+        categories: tuple[tuple[str, str], ...] = (
+            (ALL_FILTER_KEY, ALL_FILTER_LABEL),
+            *((group.key, group.filter_label) for group in FEATURE_GROUPS),
+        )
+        for key, label_text in categories:
+            button = QPushButton(label_text)
+            button.setObjectName("filterPill")
+            button.setCheckable(True)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.clicked.connect(
+                lambda _checked=False, k=key: self.filter_features(category=k)
+            )
+            self._filter_group.addButton(button)
+            pill_layout.addWidget(button)
+            self._filter_buttons[key] = button
+        self._filter_buttons[ALL_FILTER_KEY].setChecked(True)
+        layout.addLayout(pill_layout)
+        layout.addSpacing(6)
+
+        self._empty_label = self._label(EMPTY_FEATURES_TEXT, "help_note", "hint")
+        layout.addWidget(self._empty_label)
+
+        for group in FEATURE_GROUPS:
+            block = QWidget()
+            block_layout = QVBoxLayout(block)
+            block_layout.setContentsMargins(0, 6, 0, 6)
+            block_layout.setSpacing(8)
+            header = QHBoxLayout()
+            title_label = self._label(group.title, "group_title")
+            title_label.setWordWrap(True)
+            header.addWidget(title_label)
+            header.addSpacing(8)
+            header.addStretch(1)
+            header.addWidget(self._link_button(SOURCE_LINK_TEXT, group.url))
+            block_layout.addLayout(header)
+            source_label = self._label(group.source_label, "small", "secondary")
+            source_label.setWordWrap(True)
+            block_layout.addWidget(source_label)
+            cards: list[tuple[FeatureItem, QWidget]] = []
+            for item in group.items:
+                card = self._feature_card(item)
+                block_layout.addWidget(card)
+                cards.append((item, card))
+            if group.note:
+                note = self._label(group.note, "help_note", "hint")
+                note.setWordWrap(True)
+                block_layout.addWidget(note)
+            layout.addWidget(block)
+            self._group_blocks.append((group, block, cards))
+        layout.addStretch(1)
+
+    def _build_usage_page(self) -> None:
+        layout = self._make_page("usage")
+        stock_name = self._resources.manifest.stock.filename
+        layout.addWidget(self._page_title(self.NAV_TITLES[1]))
+        layout.addWidget(self._subtitle(USAGE_SUBTITLE))
+        layout.addSpacing(4)
+        steps: tuple[tuple[str, str, str], ...] = (
+            (
+                "1",
+                "选择官方原厂固件",
+                (
+                    "点击「选择原厂固件…」，或直接把官方 "
+                    f"{stock_name} 拖进窗口。程序会自动校验文件，"
+                    "只有官方 C 3.11 原厂包可以通过。"
+                ),
+            ),
+            (
+                "2",
+                "生成并校验",
+                (
+                    "状态行显示「SHA-256 与期望值一致」后，点击「生成并校验」。"
+                    "如果程序旁的 out 文件夹已存在，确认删除后再继续。"
+                ),
+            ),
+            (
+                "3",
+                "核对并取出文件",
+                (
+                    "生成完成后，可对照发布页公布的 SHA-256 核对结果，并点击"
+                    "「打开输出文件夹」取出生成的 .bin 升级包和 FENESTRA 文件夹。"
+                ),
+            ),
+        )
+        for badge, title, body in steps:
+            layout.addWidget(self._step_card(badge, title, body))
+        layout.addStretch(1)
+
+    def _build_flash_page(self) -> None:
+        layout = self._make_page("flash")
+        stock_name = self._resources.manifest.stock.filename
+        output_name = self._resources.manifest.output.filename
+        layout.addWidget(self._page_title(self.NAV_TITLES[2]))
+        layout.addWidget(self._subtitle(FLASH_SUBTITLE))
+        layout.addSpacing(4)
+
+        warn = QFrame()
+        warn.setObjectName("helpWarn")
+        warn_layout = QVBoxLayout(warn)
+        warn_layout.setContentsMargins(16, 12, 16, 14)
+        warn_text = QLabel(
+            "本固件为第三方修改固件，刷写存在风险，后果由使用者自行承担。"
+            f"刷写前请确保电池满电、备份卡内数据，并保留官方 {stock_name} 备用。"
+        )
+        warn_text.setProperty("role", "help_body")
+        warn_text.setWordWrap(True)
+        warn_layout.addWidget(warn_text)
+        layout.addWidget(warn)
+        layout.addSpacing(2)
+
+        steps: tuple[tuple[str, str, str], ...] = (
+            (
+                "1. 刷写前准备",
+                (
+                    "确认相机为 Nikon Z8，确保电池满电。备份存储卡上的重要资料，"
+                    "记下关键自定义设置，并准备一张相机可正常读写的存储卡。"
+                ),
+                "",
+            ),
+            (
+                "2. 拷贝文件到存储卡根目录",
+                (
+                    "把 out 文件夹里的升级包 .bin 文件和 FENESTRA 文件夹复制到存储卡"
+                    f"根目录。卡上只保留这一个 .bin 文件，其它 .bin 文件（例如 "
+                    f"{stock_name}）请先移走或删掉。"
+                ),
+                f"<存储卡根目录>/\n├── {output_name}\n└── FENESTRA/",
+            ),
+            (
+                "3. 在相机上执行升级",
+                (
+                    "将存储卡插入相机并开机，进入「设定菜单 → 固件版本 → 升级」，"
+                    "按屏幕提示确认。升级过程中屏幕可能黑屏较久，切勿断电。"
+                    "完成后相机自动重启，可在「固件版本」中确认升级结果。"
+                ),
+                "",
+            ),
+            (
+                "4. 如果出现异常",
+                (
+                    "升级出错或相机异常时请立即停止操作。可按相同拷卡流程刷回官方 "
+                    f"{stock_name} 恢复原厂固件，若相机无法正常启动，请联系 Nikon 售后。"
+                ),
+                "",
+            ),
+        )
+        for title, body, code in steps:
+            layout.addWidget(self._text_card(title, body, code))
+        layout.addStretch(1)
+
+    def _build_licenses_page(self) -> None:
+        layout = self._make_page("licenses")
+        layout.addWidget(self._page_title(self.NAV_TITLES[3]))
+        layout.addWidget(self._subtitle(LICENSES_SUBTITLE))
+        layout.addSpacing(4)
+        for comp in COMPONENTS:
+            layout.addWidget(self._component_card(comp))
+        layout.addStretch(1)
+
+    def _feature_card(self, item: FeatureItem) -> QFrame:
+        card = QFrame()
+        card.setObjectName("helpCard")
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(14, 10, 14, 12)
+        layout.setSpacing(4)
+        title = QLabel(item.title)
+        title.setProperty("role", "card_title")
+        title.setWordWrap(True)
+        description = QLabel(item.description)
+        description.setProperty("role", "help_body")
+        description.setWordWrap(True)
+        layout.addWidget(title)
+        layout.addWidget(description)
+        return card
+
+    def _step_card(self, badge: str, title: str, body: str) -> QFrame:
+        card = QFrame()
+        card.setObjectName("helpCard")
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(16, 12, 16, 14)
+        layout.setSpacing(6)
+        head = QHBoxLayout()
+        head.setSpacing(10)
+        badge_label = QLabel(badge)
+        badge_label.setObjectName("stepBadge")
+        badge_label.setProperty("role", "step_badge")
+        badge_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        head.addWidget(badge_label, 0, Qt.AlignmentFlag.AlignTop)
+        title_label = QLabel(title)
+        title_label.setProperty("role", "card_title")
+        title_label.setWordWrap(True)
+        head.addWidget(title_label, 1)
+        layout.addLayout(head)
+        body_label = QLabel(body)
+        body_label.setProperty("role", "help_body")
+        body_label.setWordWrap(True)
+        layout.addWidget(body_label)
+        return card
+
+    def _text_card(self, title: str, body: str, code: str = "") -> QFrame:
+        card = QFrame()
+        card.setObjectName("helpCard")
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(16, 12, 16, 14)
+        layout.setSpacing(6)
+        title_label = QLabel(title)
+        title_label.setProperty("role", "card_title")
+        title_label.setWordWrap(True)
+        layout.addWidget(title_label)
+        body_label = QLabel(body)
+        body_label.setProperty("role", "help_body")
+        body_label.setWordWrap(True)
+        layout.addWidget(body_label)
+        if code:
+            code_label = QLabel(code)
+            code_label.setObjectName("helpCode")
+            code_label.setContentsMargins(10, 8, 10, 8)
+            layout.addWidget(code_label)
+        return card
+
+    def _component_card(self, comp: ComponentEntry) -> QFrame:
+        card = QFrame()
+        card.setObjectName("helpCard")
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(16, 12, 16, 14)
+        card_layout.setSpacing(6)
+
+        name = QLabel(comp.name)
+        name.setProperty("role", "group_title")
+        name.setWordWrap(True)
+        card_layout.addWidget(name)
+
+        row = QHBoxLayout()
+        row.setSpacing(16)
+        left = QVBoxLayout()
+        left.setSpacing(4)
+        # 外链用可折行的流式布局：窄窗口下多链接组件不把卡片撑出横向滚动条。
+        links = FlowLayout()
+        for link_label, url in comp.links:
+            links.addWidget(self._link_button(link_label, url))
+        left.addLayout(links)
+        description = QLabel(comp.description)
+        description.setProperty("role", "help_body")
+        description.setWordWrap(True)
+        left.addWidget(description)
+        row.addLayout(left, 1)
+
+        if comp.licenses:
+            right = QVBoxLayout()
+            right.setSpacing(6)
+            for doc_index, doc in enumerate(comp.licenses):
+                button = QPushButton(doc.label)
+                button.setObjectName("licenseBtn")
+                button.setCursor(Qt.CursorShape.PointingHandCursor)
+                button.clicked.connect(
+                    lambda _checked=False, k=comp.key, i=doc_index: self.open_license(
+                        k, i
+                    )
+                )
+                right.addWidget(button)
+            row.addLayout(right)
+        else:
+            badge = QLabel(NO_LICENSE_BADGE_TEXT)
+            badge.setObjectName("badgeNone")
+            row.addWidget(badge, 0, Qt.AlignmentFlag.AlignTop)
+        card_layout.addLayout(row)
+        return card
+
+    @staticmethod
+    def _label(text: str, role: str, tone: str = "") -> QLabel:
+        label = QLabel(text)
+        label.setProperty("role", role)
+        if tone:
+            label.setProperty("tone", tone)
+        return label
+
+    def _page_title(self, text: str) -> QLabel:
+        title = self._label(text, "page_title")
+        title.setWordWrap(True)
+        return title
+
+    def _subtitle(self, text: str) -> QLabel:
+        subtitle = self._label(text, "help_note", "secondary")
+        subtitle.setWordWrap(True)
+        return subtitle
+
+    @staticmethod
+    def _divider() -> QFrame:
+        divider = QFrame()
+        divider.setObjectName("helpDivider")
+        divider.setFixedHeight(1)
+        return divider
+
+    def _link_button(self, text: str, url: str) -> QPushButton:
+        button = QPushButton(f"{text} ↗")
+        button.setObjectName("linkBtn")
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.clicked.connect(lambda _checked=False, u=url: self._open_url(u))
+        self._external_urls.add(url)
+        return button
+
+    @staticmethod
+    def _open_url(url: str) -> None:
+        QDesktopServices.openUrl(QUrl(url))
+
+    # ---------- 行为 ----------
+
+    def show_page(self, key: str) -> None:
+        """切换到指定页，目标页垂直滚动条回到顶部。"""
+        index = self.PAGE_KEYS.index(key)
+        self._current_page = key
+        for number, button in enumerate(self._nav_buttons):
+            button.setChecked(number == index)
+        self._stack.setCurrentIndex(index)
+        self._pages[key].verticalScrollBar().setValue(0)
+
+    def filter_features(
+        self, *, category: str | None = None, query: str | None = None
+    ) -> int:
+        """按分类与关键词过滤功能卡片，返回可见功能条数。
+
+        分类与关键词同时生效（关键词忽略前后空格、大小写不敏感，
+        匹配功能标题、说明与分组名）；无匹配时显示空态提示并隐藏
+        空分组；切换分类时功能列表页滚动条回到顶部。
+        """
+        reset_scroll = category is not None and category != self._filter_category
+        if category is not None:
+            self._filter_category = category
+            for key, button in self._filter_buttons.items():
+                button.setChecked(key == category)
+        if query is not None:
+            self._search_query = query.strip()
+        needle = self._search_query.casefold()
+        visible: list[str] = []
+        for group, block, cards in self._group_blocks:
+            in_category = self._filter_category in (ALL_FILTER_KEY, group.key)
+            group_haystack = (group.title + group.filter_label).casefold()
+            shown: list[str] = []
+            for item, card in cards:
+                matched = in_category and (
+                    not needle
+                    or needle in (item.title + item.description).casefold()
+                    or needle in group_haystack
+                )
+                card.setVisible(matched)
+                if matched:
+                    shown.append(item.title)
+            block.setVisible(bool(shown))
+            visible.extend(shown)
+        self._visible_feature_titles = visible
+        self._empty_label.setVisible(not visible)
+        if reset_scroll:
+            self._pages["features"].verticalScrollBar().setValue(0)
+        return len(visible)
+
+    def open_license(self, component_key: str, doc_index: int = 0) -> LicenseDialog:
+        """打开（或复用）单一许可弹窗并定位到指定组件与文档。"""
+        component = next(
+            (comp for comp in COMPONENTS if comp.key == component_key), None
+        )
+        if component is None:
+            raise KeyError(f"未知组件：{component_key}")
+        dialog = self._license_dialog
+        if dialog is None:
+            dialog = LicenseDialog(
+                self._resources, self.palette, component, doc_index, parent=self
+            )
+            dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+            dialog.finished.connect(self._forget_license)
+            self._license_dialog = dialog
+        else:
+            dialog.load_component(component, doc_index)
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+        return dialog
+
+    def _forget_license(self, _result: int) -> None:
+        self._license_dialog = None
+
+    def set_palette(self, palette: Palette) -> None:
+        """换配色并转发给已打开的许可弹窗；当前页滚动位置保持不变。"""
+        bar = self.current_scroll_bar()
+        position = bar.value()
+        self.palette = palette
+        self.setStyleSheet(stylesheet(palette))
+        if self._license_dialog is not None:
+            self._license_dialog.set_palette(palette)
+        bar.setValue(min(position, bar.maximum()))
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        # 帮助窗关闭时把许可弹窗一并关掉并清引用。
+        dialog = self._license_dialog
+        if dialog is not None:
+            dialog.close()
+        super().closeEvent(event)
+
+    # ---------- 只读信息（供测试使用） ----------
+
+    @property
+    def current_page(self) -> str:
+        return self._current_page
+
+    def nav_titles(self) -> tuple[str, ...]:
+        return tuple(button.text() for button in self._nav_buttons)
+
+    def current_scroll_bar(self) -> QScrollBar:
+        return self._pages[self._current_page].verticalScrollBar()
+
+    def page_text(self, key: str) -> str:
+        page = self._pages[key]
+        parts = [label.text() for label in page.findChildren(QLabel)]
+        parts.extend(button.text() for button in page.findChildren(QPushButton))
+        return "\n".join(parts)
+
+    def visible_feature_titles(self) -> list[str]:
+        return list(self._visible_feature_titles)
+
+    def license_dialog(self) -> LicenseDialog | None:
+        return self._license_dialog
+
+    def external_urls(self) -> set[str]:
+        return set(self._external_urls)
