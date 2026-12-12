@@ -89,7 +89,7 @@ def resources_mod():
 
 
 def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
-    """假仓库：合法清单、补丁、六个卡文件、十一份许可文本和两个 SVG 图标。"""
+    """假仓库：合法清单、补丁、六个卡文件、十二份许可文本和两个 SVG 图标。"""
     repo = tmp_path / "repo"
     fen_dir = (
         repo

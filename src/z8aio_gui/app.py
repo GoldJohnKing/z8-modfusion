@@ -579,14 +579,28 @@ class App(QWidget):
             return
         state = controller.inspect_out(self._out_dir)
         if state.exists and not state.is_dir:
-            QMessageBox.critical(self, "无法生成", f"{self._out_dir} 是文件，不是文件夹。")
+            if self._out_dir.is_symlink():
+                detail = f"{self._out_dir} 是符号链接，不是普通文件夹。"
+            else:
+                detail = f"{self._out_dir} 是文件，不是文件夹。"
+            QMessageBox.critical(self, "无法生成", detail)
             return
         if state.exists:
+            if state.unreadable_dirs > 0:
+                prompt = (
+                    f"{self._out_dir} 已存在，里面有至少 {state.file_count} 个文件"
+                    f"（另有 {state.unreadable_dirs} 个目录无法读取，实际文件数可能更多）。\n"
+                    "开始生成会删除整个文件夹。"
+                )
+            else:
+                prompt = (
+                    f"{self._out_dir} 已存在，里面有 {state.file_count} 个文件。\n"
+                    "开始生成会删除整个文件夹。"
+                )
             answer = QMessageBox.question(
                 self,
                 "确认删除 out 文件夹",
-                f"{self._out_dir} 已存在，里面有 {state.file_count} 个文件。\n"
-                "开始生成会删除整个文件夹。",
+                prompt,
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
             )
@@ -649,7 +663,6 @@ class App(QWidget):
     def _on_generated(self, payload) -> None:
         self._generating = False
         if self._closing:
-            self._update_busy_controls()
             return  # 窗口已经关了：不更新界面，也不弹完成框或错误框
         if self._confirming_close:
             self._pending_generated = payload

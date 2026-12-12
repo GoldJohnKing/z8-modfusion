@@ -680,8 +680,107 @@ def test_generate_shows_error_when_out_is_file(tmp_path, qapp, monkeypatch):
 
     window.generate()
 
-    assert box.errors and not called
+    assert box.errors and "是文件" in box.errors[0][1] and not called
     assert out.is_file()
+
+
+def test_generate_shows_error_when_out_is_symlink(tmp_path, qapp, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    out = tmp_path / "out"
+    box = _FakeMessageBox(yes=True)
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+    monkeypatch.setattr(
+        gui_app.controller,
+        "inspect_out",
+        lambda path: controller.OutState(
+            path=Path(path), exists=True, is_dir=False, file_count=0
+        ),
+    )
+    real_is_symlink = Path.is_symlink
+    monkeypatch.setattr(
+        Path,
+        "is_symlink",
+        lambda self: True if self == out else real_is_symlink(self),
+    )
+    deleted = []
+    called = []
+    monkeypatch.setattr(
+        gui_app.controller, "delete_out", lambda *a, **k: deleted.append(1)
+    )
+    monkeypatch.setattr(
+        gui_app.controller, "generate", lambda *a, **k: called.append(1)
+    )
+    window = gui_app.App(resources, out)
+    _select(window, stock, monkeypatch)
+
+    window.generate()
+
+    assert box.errors and "符号链接" in box.errors[0][1]
+    assert not box.questions and not deleted and not called
+    window.close()
+
+
+def test_generate_warns_about_unreadable_dirs_in_out(tmp_path, qapp, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    out = tmp_path / "out"
+    out.mkdir()
+    box = _FakeMessageBox(yes=False)
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+    monkeypatch.setattr(
+        gui_app.controller,
+        "inspect_out",
+        lambda path: controller.OutState(
+            path=Path(path),
+            exists=True,
+            is_dir=True,
+            file_count=0,
+            unreadable_dirs=2,
+        ),
+    )
+    deleted = []
+    called = []
+    monkeypatch.setattr(
+        gui_app.controller, "delete_out", lambda *a, **k: deleted.append(1)
+    )
+    monkeypatch.setattr(
+        gui_app.controller, "generate", lambda *a, **k: called.append(1)
+    )
+    window = gui_app.App(resources, out)
+    _select(window, stock, monkeypatch)
+
+    window.generate()
+
+    assert box.questions
+    prompt = box.questions[0][1]
+    assert str(out) in prompt
+    assert "至少 0 个文件" in prompt
+    assert "2 个目录无法读取" in prompt
+    assert "无法读取" in prompt
+    assert not deleted and not called
+    assert window.current_step == 1
+    window.close()
+
+
+def test_on_generated_while_closing_does_not_touch_controls(
+    tmp_path, qapp, monkeypatch
+):
+    data, _stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    window = gui_app.App(resources, tmp_path / "out")
+    window._generating = True
+    window._closing = True
+    busy_calls = []
+    monkeypatch.setattr(
+        window, "_update_busy_controls", lambda: busy_calls.append(1)
+    )
+
+    window._on_generated(_pass_result(resources.manifest))
+
+    assert not window.is_generating
+    assert busy_calls == []
+    window.close()
 
 
 def test_generate_failure_shows_only_the_error(tmp_path, qapp, monkeypatch):

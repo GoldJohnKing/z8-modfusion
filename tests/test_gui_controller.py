@@ -312,6 +312,58 @@ def test_delete_out_refuses_regular_file(tmp_path):
     assert as_file.is_file()
 
 
+def test_out_rejects_symlink_to_directory(tmp_path):
+    target = tmp_path / "real-dir"
+    target.mkdir()
+    keep = target / "keep.bin"
+    keep.write_bytes(b"important")
+    out_link = tmp_path / "out"
+    out_link.symlink_to(target, target_is_directory=True)
+
+    state = controller.inspect_out(out_link)
+    assert (state.exists, state.is_dir, state.file_count, state.unreadable_dirs) == (
+        True,
+        False,
+        0,
+        0,
+    )
+
+    with pytest.raises(controller.OutError, match="符号链接"):
+        controller.delete_out(out_link)
+
+    assert out_link.is_symlink()
+    assert target.is_dir()
+    assert keep.read_bytes() == b"important"
+
+    # 即使 rmtree 回调直接收到 os.path.islink，也不能把 islink 当作重试函数而静默吞掉
+    with pytest.raises(controller.OutError, match="符号链接"):
+        shutil.rmtree(out_link, onexc=controller._make_force_remove(out_link))
+
+    assert out_link.is_symlink()
+    assert target.is_dir()
+    assert keep.read_bytes() == b"important"
+
+
+def test_out_rejects_broken_symlink(tmp_path):
+    out_link = tmp_path / "out"
+    out_link.symlink_to(tmp_path / "missing-target")
+    assert out_link.is_symlink()
+    assert not out_link.exists()
+
+    state = controller.inspect_out(out_link)
+    assert (state.exists, state.is_dir, state.file_count, state.unreadable_dirs) == (
+        True,
+        False,
+        0,
+        0,
+    )
+
+    with pytest.raises(controller.OutError, match="符号链接"):
+        controller.delete_out(out_link)
+
+    assert out_link.is_symlink()
+
+
 def test_check_input_reports_directory_distinctly(tmp_path):
     manifest = _manifest(tmp_path, stock_sha="a" * 64, stock_size=4)
     folder = tmp_path / "某个文件夹"

@@ -168,6 +168,8 @@ def check_input(path: Path, manifest: Manifest) -> InputStatus:
 def inspect_out(out_dir: Path) -> OutState:
     """看 out 路径的状态；文件数量按递归统计，只数文件，并记录不可读子目录数。"""
     out_dir = Path(out_dir)
+    if out_dir.is_symlink():
+        return OutState(path=out_dir, exists=True, is_dir=False, file_count=0)
     if not out_dir.exists():
         return OutState(path=out_dir, exists=False, is_dir=False, file_count=0)
     if not out_dir.is_dir():
@@ -198,7 +200,9 @@ def _make_force_remove(out_dir: Path):
     out_resolved = out_dir.resolve()
     out_parent_resolved = out_resolved.parent
 
-    def _force_remove(func, path, _exc):
+    def _force_remove(func, path, exc):
+        if func is os.path.islink:
+            raise OutError(f"无法删除符号链接 {path}：{exc}") from exc
         target = Path(path)
         for candidate in (target.parent, target):
             try:
@@ -221,8 +225,10 @@ def _make_force_remove(out_dir: Path):
 
 
 def delete_out(out_dir: Path) -> None:
-    """整个删除 out 文件夹。路径是普通文件时不动它并报错。"""
+    """整个删除 out 文件夹。路径是普通文件或符号链接时不动它并报错。"""
     out_dir = Path(out_dir)
+    if out_dir.is_symlink():
+        raise OutError(f"{out_dir} 是符号链接，不是普通文件夹")
     if not out_dir.exists():
         return
     if not out_dir.is_dir():
