@@ -69,6 +69,8 @@ tkinter 版的实际界面后决定更换，原因有三条：Tk 的画布不做
 
 ## 六、界面
 
+2026-12-12 修订：帮助窗口改为四页左侧导航卡片布局加独立许可弹窗，内嵌许可扩展为 11 份，详见 `docs/superpowers/specs/2026-12-12-gui-help-redesign-design.md`。本节其余内容是 2026-12-11 的原始设计记录。
+
 主窗口：
 
 - 左上角：项目名 Z8 ModFusion、作者 GoldJohnKing、版本 v0.0.1（占位）。
@@ -134,6 +136,8 @@ tkinter 版的实际界面后决定更换，原因有三条：Tk 的画布不做
 - 程序自身的哈希不校验。发布页列出程序文件的 SHA-256，界面不涉及。
 
 ## 十、许可与署名
+
+2026-12-12 修订：帮助窗口改为四页左侧导航卡片布局加独立许可弹窗，内嵌许可扩展为 11 份，详见 `docs/superpowers/specs/2026-12-12-gui-help-redesign-design.md`。本节其余内容是 2026-12-11 的原始设计记录。
 
 - 程序内带八份许可与声明文本：仓库 LICENSE（AGPL-3.0）、z8-card-wav 的 LICENSE 与 NOTICE、fenestra 的 LICENSE、LICENSE-Z8.md 与 NOTICE，以及 Qt/PySide6 对应的 LGPLv3 和 GPLv3 正文。
 - 帮助窗口列出上游项目、功能、许可证和仓库地址，并写明 FENESTRA 卡文件仅限非商业使用。
