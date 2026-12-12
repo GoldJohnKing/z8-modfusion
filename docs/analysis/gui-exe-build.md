@@ -86,7 +86,8 @@ Windows 临时目录 `%TEMP%\z8modfusion-gui-build`，再用 `uv sync --locked`
 
 2026-12-12 全面评审修复后重编的 standalone 目录未压缩 119.3 MiB（125,092,389 字节），
 共 66 个文件。内嵌字体之前的构建是 60 个文件（78,457,621 字节）。多出的 6 个文件是两份
-Sarasa UI SC 字体（共 47,946,252 字节）和四份新增许可文本。
+Sarasa UI SC 字体（共 47,946,252 字节）和四份新增许可文本，同时移除 24 个开发侧
+`z8aio` 模块使编译产物缩小约 1.3 MB，部分抵消了字体体积增量。
 
 用 `-Mode standalone -KeepStage` 检查 `%TEMP%\z8modfusion-gui-build\dist\z8aio_gui.build`
 可见，Nuitka 共编译并链接 29 个 C 文件进入主程序

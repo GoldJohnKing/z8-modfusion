@@ -162,8 +162,8 @@ v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
    `tests/test_release_tool.py::test_kit_readme_attributes_model_weights`，重新组装套件并检查，
    避免套件 README 与用户指南互相矛盾。
 10. **GUI 许可清单与构建记录同步**（代码重编与自检已完成，待桌面人工验收）。
-    已按十二份内嵌许可、内嵌 Sarasa UI SC 字体、白名单暂存与全面评审及最终评审
-    修复源码重编 `z8-modfusion-gui-v0.0.1-win64.exe`（46,974,976 字节，SHA-256
+    已按十二份内嵌许可、内嵌 Sarasa UI SC 字体、新版帮助窗口、白名单暂存与全面评审
+    及最终评审修复源码重编 `z8-modfusion-gui-v0.0.1-win64.exe`（46,974,976 字节，SHA-256
     `826ff9f3…`），通过 4 模块核查与隔离 `--verify-bundle --stock` 四项自检并更新
     `docs/analysis/gui-exe-build.md`。剩余发布前项为 Windows 真实桌面双击
     交互人工验收。

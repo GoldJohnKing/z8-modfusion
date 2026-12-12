@@ -27,6 +27,10 @@ FROZEN_PACKAGE_SHA = (
     "2d923ca9b58f8779f67800c3fd5cab1c33a52ea5a4d3b9f6a48fc67f5fcf7511"
 )
 RUN_BUILD_STEP_KEYS = ("manifest", "stock", "extract", "patch", "repack", "verify")
+_POSIX_CHMOD_GUARD = pytest.mark.skipif(
+    sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+    reason="POSIX chmod 权限测试需要非 root POSIX 环境",
+)
 
 
 def _manifest(tmp_path, *, stock_sha, stock_size, output_sha="d" * 64):
@@ -177,6 +181,7 @@ def test_check_input_rejects_wrong_size_without_hashing(tmp_path, monkeypatch):
     assert bad.message == "SHA-256 不匹配"
 
 
+@_POSIX_CHMOD_GUARD
 def test_check_input_handles_oserror(tmp_path):
     data = b"stock bytes"
     manifest = _manifest(
@@ -248,6 +253,7 @@ def test_inspect_out_counts_files(tmp_path):
     assert (state.exists, state.is_dir, state.unreadable_dirs) == (True, False, 0)
 
 
+@_POSIX_CHMOD_GUARD
 def test_inspect_out_reports_unreadable_subdir(tmp_path):
     out = tmp_path / "out"
     out.mkdir()
@@ -279,6 +285,7 @@ def test_delete_out_removes_tree_and_readonly(tmp_path):
     assert not out.exists()
 
 
+@_POSIX_CHMOD_GUARD
 def test_delete_out_force_remove_does_not_chmod_parent(tmp_path, monkeypatch):
     parent = tmp_path / "parent"
     out = parent / "out"

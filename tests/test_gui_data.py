@@ -826,3 +826,22 @@ def test_prepare_nuitka_stage_copies_only_whitelisted_data_files(
     assert not (stage_dir / "z8aio_gui_data" / "fonts" / "extra.ttf").exists()
     assert not (stage_dir / "z8aio_gui_data" / "licenses" / "EXTRA.txt").exists()
     assert not (stage_dir / "z8aio_gui_data" / "debug").exists()
+
+
+def test_prepare_stage_cli_returns_nonzero_and_prints_error_on_failure(
+    tmp_path, script, capsys
+):
+    rc = script.main(
+        [
+            "--repo-root",
+            str(tmp_path / "missing-repo"),
+            "--data-dir",
+            str(tmp_path / "missing-data"),
+            "--prepare-stage",
+            str(tmp_path / "stage"),
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc == 1
+    assert captured.out == ""
+    assert captured.err.startswith("ERROR:")

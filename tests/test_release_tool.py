@@ -523,10 +523,15 @@ def test_decode_varuint_rejects_overflow():
 
 
 def test_parse_patch_requires_record_count():
-    hdr = json.dumps({"schema": release.PATCH_SCHEMA}).encode()
-    blob = b"Z8MODPT1" + len(hdr).to_bytes(4, "big") + hdr + zlib.compress(b"")
-    with pytest.raises(release.PatchError, match="record_count"):
-        release.parse_patch(blob)
+    for bad_hdr in (
+        {"schema": release.PATCH_SCHEMA},
+        {"schema": release.PATCH_SCHEMA, "record_count": -1},
+        {"schema": release.PATCH_SCHEMA, "record_count": True},
+    ):
+        hdr = json.dumps(bad_hdr).encode()
+        blob = b"Z8MODPT1" + len(hdr).to_bytes(4, "big") + hdr + zlib.compress(b"")
+        with pytest.raises(release.PatchError, match="record_count"):
+            release.parse_patch(blob)
 
 
 def test_gram_index_rejects_short_stock():
@@ -766,6 +771,19 @@ def test_apply_patch_stream_rejects_record_faults(tmp_path):
     run_stream(bytes([7, 0, 0, 0]), 1)
     # 流内超长 varuint
     run_stream(bytes([1]) + b"\x80" * 10 + b"\x01", 1)
+    # 记录结构合法但产物哈希不符（main.result.sha256）
+    bad_m = dataclasses.replace(
+        m, target_main=release.HashRef(size=m.target_main.size, sha256="0" * 64)
+    )
+    bad_log = release.CheckLog()
+    with pytest.raises(release.ReleaseError, match="main.result.sha256"):
+        release.apply_patch_stream(
+            release.PatchStream(header, release._encode_records(recs), len(recs)),
+            stock,
+            bad_m,
+            bad_log,
+        )
+    assert any(c.id == "main.result.sha256" and c.status == "FAIL" for c in bad_log.checks)
 
 
 # ---------- 真实补丁与金样流程 ----------
@@ -1429,8 +1447,7 @@ def test_doc_release_assets_and_notes_align_kit_dir_and_p1_residuals():
         assert token in assets
 
     assert "12/8 字节级 gram 残留重测、模型权重" not in notes
-    assert "12/8 字节级 gram 残留重测" in notes
-    assert "已完成" in notes
+    assert "12/8 字节级 gram 残留重测均已完成" in notes
     for token in ("3,538", "47,449", "19,087", "192,467"):
         assert token in notes
 
@@ -1448,6 +1465,10 @@ def test_kit_readme_attributes_model_weights():
 # ---------- 流程加固、stock_pkg 复用、on_step 与 vendor 校验（问题 6、7、9、11、12） ----------
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+    reason="POSIX chmod 0 权限测试需要非 root POSIX 环境",
+)
 def test_load_manifest_and_run_build_handle_unreadable_files(tmp_path, monkeypatch):
     bad_man = tmp_path / "m.json"
     bad_man.write_text("{}", encoding="utf-8")
