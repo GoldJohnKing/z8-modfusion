@@ -4,8 +4,9 @@
 SHA-256 与分发许可状态。发布执行时按「组装步骤」操作，产物哈希以组装
 输出为准。本文不创建 Release，只做发布准备。
 
-发布版本一致性约束分两条来源：Release 标签与命令行套件名跟 GUI 工具版本
-（建议标签 `v1.0.0`，套件 `z8-modfusion-kit-v1.0.0.zip`）；发布说明、
+发布版本一致性约束分两条来源：Release 标签为 `v1.0.0/05.00p1`（GUI 工具
+版本与固件身份的复合形式），命令行套件名跟 GUI 工具版本
+（`z8-modfusion-kit-v1.0.0.zip`）；发布说明、
 `release-manifest.json`、脚本内版本信息与产物文件名同源于固件冻结值
 （固件身份 `05.00.p1`，对外版本 5.00，Build ID `0xD5E590E5`，见 [BASELINE.md](../BASELINE.md)）。
 固件版本号是内嵌内容线，在发布说明中单独写明。
@@ -137,10 +138,10 @@ v71.7-r17 的 `research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`）：
    z8-qemu GPL-2.0-or-later）、原厂固件、构建产物。AGPLv3 §13
    第二段允许把 AGPL 作品与 GPLv3 作品合并为单一组合作品并分发，
    因此与套件内 vendored z8cardwav 代码相容。
-3. **Release 标签与一致性**。标签与命令行套件名跟 GUI 工具版本（建议标签
-   `v1.0.0`）；发布说明、`release-manifest.json`、脚本内版本与产物文件名
-   同源于固件冻结值（固件身份 05.00.p1），后者作为内嵌内容线在发布说明中
-   单独写明。
+3. **Release 标签与一致性**。标签为 `v1.0.0/05.00p1`（工具版本与固件身份的
+   复合形式），命令行套件名跟 GUI 工具版本；发布说明、`release-manifest.json`、
+   脚本内版本与产物文件名同源于固件冻结值（固件身份 05.00.p1），后者作为内嵌
+   内容线在发布说明中单独写明。
 4. **z8-qemu 子模块钉版提交未推送**（维护者确认暂不推送）。`z8-qemu`
    钉在本地分支 `feature/experimental-grown-main` 尖端（`ac94090`），
    未推送到 GitHub。全新克隆的开发者无法完整复现开发构建（用户套件
@@ -234,7 +235,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_gui_exe.ps1 -M
 第六步，为全部资产生成 `SHA256SUMS.txt` 并人工核对每个值与
 `release-manifest.json`、上表一致。
 
-第七步，创建 Release：标签 `v1.0.0`，发布说明引用
+第七步，创建 Release：标签 `v1.0.0/05.00p1`，发布说明引用
 [docs/release-user-guide.md](release-user-guide.md) 与
 [BASELINE.md](../BASELINE.md)，上传上述资产（不含 `main.main` 与最终
 升级包）。发布说明中的哈希以 `SHA256SUMS.txt` 为准，并按人工确认 1

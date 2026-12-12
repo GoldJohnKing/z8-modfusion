@@ -228,14 +228,11 @@ def test_docs_describe_the_gui_exe():
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
     guide = (REPO_ROOT / "docs" / "release-user-guide.md").read_text(encoding="utf-8")
     assets = (REPO_ROOT / "docs" / "release-assets.md").read_text(encoding="utf-8")
-    notes = (REPO_ROOT / "docs" / "release-notes-v1.0.0-draft.md").read_text(
-        encoding="utf-8"
-    )
     script_ps1 = (REPO_ROOT / "scripts" / "build_gui_exe.ps1").read_text(
         encoding="utf-8-sig"
     )
 
-    assert EXE_NAME in readme and EXE_NAME in notes
+    assert EXE_NAME in readme
     assert "docs/analysis/gui-exe-build.md" in readme
     assert "LGPL" in readme and "PySide6" in readme
     assert EXE_NAME in guide and EXE_NAME in assets

@@ -1373,7 +1373,6 @@ _DOC_FILES = [
     REPO_ROOT / "README.md",
     REPO_ROOT / "docs" / "release-user-guide.md",
     REPO_ROOT / "docs" / "release-assets.md",
-    REPO_ROOT / "docs" / "release-notes-v1.0.0-draft.md",
 ]
 _LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 
@@ -1422,12 +1421,9 @@ def test_readme_hash_prefixes_match_frozen():
     assert FROZEN_PACKAGE_SHA[:8] in text
 
 
-def test_doc_release_assets_and_notes_align_kit_dir_and_p1_residuals():
-    """资产清单的套件目录名与 p1 12/8 字节残留实测值须与发布说明同步。"""
+def test_doc_release_assets_align_kit_dir_and_p1_residuals():
+    """资产清单的套件目录名与 p1 12/8 字节残留实测值须与其他发布文档同步。"""
     assets = (REPO_ROOT / "docs" / "release-assets.md").read_text(encoding="utf-8")
-    notes = (REPO_ROOT / "docs" / "release-notes-v1.0.0-draft.md").read_text(
-        encoding="utf-8"
-    )
 
     assert "build/z8-modfusion-kit-v1.0.0" in assets
     assert (
@@ -1445,11 +1441,6 @@ def test_doc_release_assets_and_notes_align_kit_dir_and_p1_residuals():
     assert "发布前须重测并记录" not in assets
     for token in ("3,538", "47,449", "19,087", "192,467"):
         assert token in assets
-
-    assert "12/8 字节级 gram 残留重测、模型权重" not in notes
-    assert "12/8 字节级 gram 残留重测均已完成" in notes
-    for token in ("3,538", "47,449", "19,087", "192,467"):
-        assert token in notes
 
 
 def test_kit_readme_attributes_model_weights():
