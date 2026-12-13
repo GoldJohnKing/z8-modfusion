@@ -163,7 +163,9 @@ def _movz_w(rd: int, imm16: int) -> int:
 
 
 def _movk_w(rd: int, imm16: int, lsl: int) -> int:
-    return 0x72A00000 | ((lsl // 16) << 21) | ((imm16 & 0xFFFF) << 5) | rd
+    if lsl not in (0, 16):
+        raise ValueError(f"movk w-register shift must be 0 or 16, got {lsl}")
+    return 0x72800000 | ((lsl // 16) << 21) | ((imm16 & 0xFFFF) << 5) | rd
 
 
 def _cmp_w_reg(rn: int, rm: int) -> int:
@@ -175,18 +177,22 @@ def _orr_w_reg(rd: int, rn: int, rm: int) -> int:
     return 0x2A000000 | (rm << 16) | (rn << 5) | rd
 
 
+def _imm19(delta: int, what: str) -> int:
+    if delta % 4:
+        raise ValueError(f"{what} delta not multiple of 4: {delta}")
+    off = delta // 4
+    if not (-0x40000 <= off < 0x40000):
+        raise ValueError(f"{what} delta out of signed 19-bit range: {delta}")
+    return off & 0x7FFFF
+
+
 def _b_cond(cond: int, delta: int) -> int:
     """b.cond pc+delta"""
-    if delta % 4:
-        raise ValueError("branch delta not multiple of 4")
-    imm19 = (delta // 4) & 0x7FFFF
-    return 0x54000000 | (imm19 << 5) | cond
+    return 0x54000000 | (_imm19(delta, "b.cond") << 5) | cond
 
 
 def _cbnz_w(rt: int, delta: int) -> int:
-    if delta % 4 or not (delta // 4) & 0x7FFFF == (delta // 4):
-        raise ValueError("cbnz delta out of range")
-    return 0x35000000 | (((delta // 4) & 0x7FFFF) << 5) | rt
+    return 0x35000000 | (_imm19(delta, "cbnz") << 5) | rt
 
 
 def _b(pc: int, target: int) -> int:

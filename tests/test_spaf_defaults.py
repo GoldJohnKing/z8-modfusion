@@ -464,3 +464,35 @@ def test_spaf_defaults_composed_integration(composed):
     r_tog = _run_entry(main, 2, (0, 0, 0), page_id=0x1B1)
     assert r_tog["words"] == (INIT_MAGIC, DEFAULT_PHOTO_MASK, DEFAULT_VIDEO_MASK)
     assert r_tog["z_flag"] == 0
+
+def test_encoder_helpers_movk_and_branch_bounds():
+    """私有编码辅助函数边界：_movk_w(lsl=0) 与 _b_cond/_cbnz_w 的有符号 19 位范围校验。"""
+    from z8aio.spaf_defaults import _b_cond, _cbnz_w, _movk_w
+
+    md = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_LITTLE_ENDIAN)
+
+    # _movk_w: lsl=0 不得带 lsl #16；lsl=16 带 lsl #16；非法 lsl 报 ValueError
+    w0 = _movk_w(1, 0x1234, 0)
+    ins0 = next(md.disasm(struct.pack("<I", w0), 0x40000000))
+    assert ins0.mnemonic == "movk" and ins0.op_str == "w1, #0x1234"
+    w16 = _movk_w(1, 0x1234, 16)
+    ins16 = next(md.disasm(struct.pack("<I", w16), 0x40000000))
+    assert ins16.mnemonic == "movk" and ins16.op_str == "w1, #0x1234, lsl #16"
+    for bad_lsl in (-16, 8, 32):
+        with pytest.raises(ValueError):
+            _movk_w(1, 0x1234, bad_lsl)
+
+    # _cbnz_w 与 _b_cond：合法负偏移 -4 通过；有符号 19 位越界（±1 MiB 边界外）抛 ValueError
+    cbnz_neg = _cbnz_w(9, -4)
+    ins_cbnz = next(md.disasm(struct.pack("<I", cbnz_neg), 0x40000004))
+    assert ins_cbnz.mnemonic == "cbnz" and ins_cbnz.op_str == "w9, #0x40000000"
+
+    bcond_neg = _b_cond(0, -4)
+    ins_bcond = next(md.disasm(struct.pack("<I", bcond_neg), 0x40000004))
+    assert ins_bcond.mnemonic == "b.eq" and ins_bcond.op_str == "#0x40000000"
+
+    for bad_delta in (0x100000, -0x100004, 2):
+        with pytest.raises(ValueError):
+            _cbnz_w(9, bad_delta)
+        with pytest.raises(ValueError):
+            _b_cond(0, bad_delta)
