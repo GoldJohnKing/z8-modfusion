@@ -49,10 +49,12 @@
 
 | 产物 | 大小 | SHA-256 |
 |---|---|---|
-| 合成 MAIN | 81,856,277 B | `9e4f65daa4268375e9b93fb586c48cedf000eb572aa7ea01ca76f550016bb013` |
-| 合成升级包 Z_8_AIO_0501p1.bin | 99,099,685 B | `060f580eea0f2790facf5836661f456708f10ea2769560ad03416c016cafe760` |
-| 预编译补丁 Z_8_AIO_0501p1.patch | 7,420,825 B | `53cd67e5d9cee0744444aca7cd1f9e761b3c1c459247ed63ce263fbcd4a16987` |
-| Build ID | 无 | `0x35236C7C` |
+| 基础 MAIN（不含 5 段 PCNNP 模型） | 81,856,277 B | `66336c0c048af1a51a74f253e675472ffce4cc75d5726e3f01ca52449ed11d1f` |
+| 默认推荐组合合成 MAIN（含 `PCNNP744_V4`） | 81,856,277 B | `bc0dc1ee85c398923ee7b68dc18e523e3e73f4ce9cfee03f0d2f0658810fc714` |
+| 默认推荐组合升级包 Z_8_AIO_0501p1.bin | 99,099,685 B | `7496c16805e1b97f6bb9f74daf41779dc958d4cdfd02d9a4b0beeb1b28964d35` |
+| 预编译基础补丁 Z_8_AIO_0501p1.patch | 1,922,835 B | `d1eb47b6aecade909057bd6e8d4e52a896c649a16c00f580f189039e98b2a957` |
+| 120 组合校验表 pcnnp-combinations.json | 37,389 B | `e94a2f79952c681bee78a690a28922b15b8ad96457f6efec8ecec8be610119de` |
+| 默认推荐组合 Build ID / 基础 Build ID | 无 | `0x97FB20DB` / `0x95543D2B` |
 
 本版把底座从 V71.7-r17 换成 V71.7-r31，固件内部身份是 05.01.p1，相机「固件版本」页实测显示 `05.01`。包容器模块名随之变为 `eg2070_0501p1.bi`。四个叠加层（主体检测 spaf、卡上快门音 card-wav、N-RAW 画质重映射、五类主体识别模型）、Live 录音保护与 spaf 默认全开跳板都按 r31 的新布局适配。上一冻结构建（Build ID `0x1F84ADA1`）已于 2026-12-13 完成真机分阶段验证 D1 到 D7；合入 spaf 默认全开跳板并重冻结为 `0x35236C7C` 后，已于 2026-12-14 完成 z8-qemu 人工核验与真机复验，`release-manifest.json` 的 `device_verified` 已更新为 `true`。
 

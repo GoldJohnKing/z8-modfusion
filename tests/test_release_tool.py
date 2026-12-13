@@ -1047,7 +1047,12 @@ def test_run_build_rejects_foreign_version_patch(tmp_path):
     blob = PATCH_PATH.read_bytes()
     patch = release.parse_patch(blob)
     from z8aio.identity import BUILD_ID_OFF, compute_build_id
-    from z8aio.pcnnp import MODELS_DIR, combination_key, derive_pcnnp, normalize_selection
+    from z8aio.pcnnp import (
+        MODELS_DIR,
+        combination_key,
+        derive_pcnnp,
+        normalize_selection,
+    )
 
     # 先从原厂包 + 真实基础补丁得到 base_main，再篡改运行时身份位点
     m_real = release.load_manifest(ROOT_MANIFEST)

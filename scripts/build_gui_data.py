@@ -85,11 +85,15 @@ def build_data(
     font_src = Path(fonts_dir) if fonts_dir is not None else repo_root / FONT_REL
     model_src = Path(models_dir) if models_dir is not None else repo_root / MODELS_REL
     manifest = load_manifest(repo_root / "release-manifest.json")
-    combos_src = (
-        Path(combinations)
-        if combinations is not None
-        else patch.parent / manifest.combinations.filename
-    )
+    if combinations is not None:
+        combos_src = Path(combinations)
+    else:
+        candidate = patch.parent / manifest.combinations.filename
+        combos_src = (
+            candidate
+            if candidate.is_file()
+            else repo_root / manifest.combinations.filename
+        )
 
     if not patch.is_file():
         raise RuntimeError(f"补丁文件不存在：{patch}")

@@ -759,6 +759,7 @@ class ModelSelectorCard(Card):
         combo.setCurrentIndex(index)
 
     def reset_defaults(self) -> None:
+        self.popover.dismiss()
         for key, default_var in DEFAULT_SELECTION.items():
             combo = self._combos[key]
             idx = combo.findData(default_var)

@@ -8,10 +8,10 @@ SHA-256 与分发许可状态。发布执行时按「组装步骤」操作，产
 版本与固件身份的复合形式），命令行套件名跟 GUI 工具版本
 （`z8-modfusion-kit-v1.1.0.zip`）；发布说明、
 `release-manifest.json`、脚本内版本信息与产物文件名同源于固件冻结值
-（固件身份 `05.01.p1`，对外版本 5.01，Build ID `0x35236C7C`，见 [BASELINE.md](../BASELINE.md)）。
+（固件身份 `05.01.p1`，对外版本 5.01，默认推荐组合 Build ID `0x97FB20DB`，基础补丁 Build ID `0x95543D2B`，见 [BASELINE.md](../BASELINE.md)）。
 固件版本号是内嵌内容线，在发布说明中单独写明。
 
-当前状态（2026-12-14）：05.01.p1 以 fenestra-z8 V71.7-r31 为底座，相机「固件版本」页显示 `05.01`（内部身份 `05.01.p1`，Build ID `0x35236C7C`）。上一冻结构建（`0x1F84ADA1`）已于 2026-12-13 完成 z8-qemu 与真机 D1 到 D7 验证；2026-12-14 合入 `spaf` 默认全开并重冻结为 `0x35236C7C` 后，已完成 z8-qemu 自动化冒烟探针、拍摄就绪模式人工核验与真机复验，`release-manifest.json` 的 `device_verified` 已更新为 `true`，命令行套件已重建，Windows GUI 程序待在 Windows 侧随新补丁重新构建。
+当前状态（2026-12-14）：05.01.p1 以 fenestra-z8 V71.7-r31 为底座，相机「固件版本」页显示 `05.01`（内部身份 `05.01.p1`）。v4 清单将预编译补丁拆分为不含 5 段 PCNNP 模型的基础补丁（1,922,835 B）与 9 个独立 IPU 模型，并通过 `pcnnp-combinations.json` 预置全部 120 种组合的强校验哈希，默认推荐组合为 `700:opt|740:opt|744:v4|750:cal|754:opt`（鸟类默认升级为 `PCNNP744_V4`，Build ID `0x97FB20DB`）。Windows GUI 程序待在 Windows 侧随 v4 基础补丁与 9 个模型重新构建。
 
 发布形态（2026-12-11 维护者决定）：只分发预编译补丁，不分发任何携带原厂固件内容的二进制。补丁的 copy/data 记录设计使原厂内容不出现在补丁中（≥16 字节的原厂子串一律编码为「从用户原厂文件复制」的指令）。用户自备官方 C 3.11 原厂包，在本地应用补丁生成升级包。
 
@@ -19,11 +19,12 @@ SHA-256 与分发许可状态。发布执行时按「组装步骤」操作，产
 
 | 资产名称 | 格式 | 大小 | SHA-256 | 用途 | 是否公开分发 |
 |---|---|---:|---|---|---|
-| `z8-modfusion-gui-v1.1.0-win64.exe` | exe | 待 Windows 侧随 `53cd67e5…` 重建后填入（见 [gui-exe-build.md](analysis/gui-exe-build.md)） | 待 Windows 侧随 `53cd67e5…` 重建后填入 | 普通用户推荐的 Windows 图形界面程序：内嵌预编译补丁和许可文本，生成后会在输出目录建一个空的 `FENESTRA` 目录，界面用 PySide6，Nuitka 打包成单文件 | 是（不含原厂内容） |
-| `z8-modfusion-kit-v1.1.0.zip` | zip | 组装时生成 | 组装时生成 | 高级用户备用的命令行固件生成套件：脚本 + 预编译补丁 + vendor 封包代码 + manifest | 是（补丁不含原厂内容） |
-| `Z_8_AIO_0501p1.patch` | bin | 7,420,825 B | `53cd67e5d9cee0744444aca7cd1f9e761b3c1c459247ed63ce263fbcd4a16987` | 预编译补丁（套件内已附带；单独资产供重新下载） | 是 |
+| `z8-modfusion-gui-v1.1.0-win64.exe` | exe | 46,848,000 B（见 [gui-exe-build.md](analysis/gui-exe-build.md)） | `516f4af83fd521cc9afe378297cd6795ebfac18f7ab13d3707a8c013ed36bd3e` | 普通用户推荐的 Windows 图形界面程序：内嵌预编译基础补丁、9 个主体识别模型、120 组合校验表和许可文本，生成后会在输出目录建一个空的 `FENESTRA` 目录，界面用 PySide6，Nuitka 打包成单文件 | 是（不含原厂内容） |
+| `z8-modfusion-kit-v1.1.0.zip` | zip | 组装时生成 | 组装时生成 | 高级用户备用的命令行固件生成套件：脚本 + 基础补丁 + 9 个主体识别模型 + `pcnnp-combinations.json` + vendor 封包代码 + manifest | 是（补丁不含原厂内容） |
+| `Z_8_AIO_0501p1.patch` | bin | 1,922,835 B | `d1eb47b6aecade909057bd6e8d4e52a896c649a16c00f580f189039e98b2a957` | 预编译基础补丁（不含 5 段 PCNNP 模型，套件内已附带；单独资产供重新下载） | 是 |
+| `pcnnp-combinations.json` | json | 37,389 B | `e94a2f79952c681bee78a690a28922b15b8ad96457f6efec8ecec8be610119de` | 全部 120 种 PCNNP 模型组合的 Build ID、合成 MAIN 与升级包 SHA-256 预置映射表 | 是 |
 | `SHA256SUMS.txt` | 文本 | 组装时生成 | 无 | 全部资产的 SHA-256 清单 | 是 |
-| `Z_8_AIO_0501p1.bin` | bin | 99,099,685 B | `060f580eea0f2790facf5836661f456708f10ea2769560ad03416c016cafe760` | 用户本地生成的最终升级包（冻结校验目标） | 否：携带原厂内容，不作为资产分发 |
+| `Z_8_AIO_0501p1.bin` | bin | 99,099,685 B | `7496c16805e1b97f6bb9f74daf41779dc958d4cdfd02d9a4b0beeb1b28964d35` | 默认推荐模型组合本地生成的最终升级包（冻结校验目标） | 否：携带原厂内容，不作为资产分发 |
 
 不提供直接下载的最终升级包 `Z_8_AIO_0501p1.bin`：它携带原厂固件内容
 （四个原厂模块与大部分原厂 MAIN 字节），分发它就回到补丁式发布要
