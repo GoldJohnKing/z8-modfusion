@@ -261,15 +261,15 @@ def test_compose_pcnnp_applied(composed):
 
 @pytest.mark.slow
 def test_compose_pcnnp_report(composed):
-    """report.json 的 pcnnp 段：钉版、五模型 diff_bytes 金样（合计 4493794）。"""
+    """report.json 的 pcnnp 段：钉版、五模型 diff_bytes 金样（默认 744=V4，合计 4494063）。"""
     import json
 
     report = json.loads(composed["result"].report.read_text())["pcnnp"]
     assert report["pinned_commit"] == pcnnp.SUBMODULE_PIN
     assert report["applied"] is True
     diff = {m["key"]: m["diff_bytes"] for m in report["models"]}
-    assert diff == {"700": 790811, "740": 768759, "744": 1140394, "750": 757023, "754": 1036807}
-    assert sum(diff.values()) == 4493794
+    assert diff == {"700": 790811, "740": 768759, "744": 1140663, "750": 757023, "754": 1036807}
+    assert sum(diff.values()) == 4494063
 
 
 @pytest.mark.slow
@@ -428,3 +428,155 @@ def test_derive_pcnnp_rejects_image_missing_tail_padding(case):
     for cutoff in (spec.offset + spec.header + spec.body, spec.offset + spec.total - 1):
         with pytest.raises(RuntimeError, match="exceeds image bounds"):
             pcnnp.derive_pcnnp(case.stock, case.image[:cutoff], case.models_dir)
+
+
+# ---- 多版本注册表与组合选择（Task 1） ----
+
+
+def test_categories_table_integrity():
+    from z8aio.compose import MAIN_STOCK_LEN
+
+    assert set(pcnnp.CATEGORIES) == {"700", "740", "744", "750", "754"}
+    assert pcnnp.DEFAULT_SELECTION == {
+        "700": "opt",
+        "740": "opt",
+        "744": "v4",
+        "750": "cal",
+        "754": "opt",
+    }
+    hexchars = set("0123456789abcdef")
+    non_stock_count = 0
+    for key, cat in pcnnp.CATEGORIES.items():
+        assert cat.key == key
+        assert len(cat.header_sha256) == 64 and set(cat.header_sha256) <= hexchars
+        assert 0 <= cat.total - cat.header - cat.body < 16
+        assert cat.offset + cat.total <= MAIN_STOCK_LEN
+        assert "stock" in cat.variants
+        assert cat.default_variant == pcnnp.DEFAULT_SELECTION[key]
+        assert cat.default_variant in cat.variants
+        stock_var = cat.variants["stock"]
+        assert stock_var.variant == "stock"
+        assert stock_var.file is None
+        assert stock_var.file_sha256 is None
+        assert stock_var.body_sha256 is None
+        for vkey, var in cat.variants.items():
+            assert var.variant == vkey
+            if vkey != "stock":
+                non_stock_count += 1
+                assert var.file is not None
+                assert var.file_sha256 is not None
+                assert var.body_sha256 is not None
+                for h in (var.file_sha256, var.body_sha256):
+                    assert len(h) == 64 and set(h) <= hexchars
+    assert non_stock_count == 9
+    spans = sorted(pcnnp.CATEGORIES.values(), key=lambda c: c.offset)
+    for prev, cur in pairwise(spans):
+        assert prev.offset + prev.total <= cur.offset
+
+
+def test_iter_all_selections_has_120_unique_entries():
+    selections = list(pcnnp.iter_all_selections())
+    assert len(selections) == 120
+    keys = [pcnnp.combination_key(sel) for sel in selections]
+    assert len(set(keys)) == 120
+    assert pcnnp.DEFAULT_SELECTION in selections
+    all_stock = {k: "stock" for k in pcnnp.CATEGORIES}
+    assert all_stock in selections
+
+
+def test_combination_key_default_and_custom():
+    assert pcnnp.combination_key(None) == "700:opt|740:opt|744:v4|750:cal|754:opt"
+    assert (
+        pcnnp.combination_key({"744": "v3_cal", "750": "stock"})
+        == "700:opt|740:opt|744:v3_cal|750:stock|754:opt"
+    )
+
+
+def test_normalize_selection_rejects_unknown_variant_or_category():
+    with pytest.raises(ValueError):
+        pcnnp.normalize_selection({"744": "bad"})
+    with pytest.raises(ValueError):
+        pcnnp.normalize_selection({"999": "opt"})
+    assert pcnnp.normalize_selection(None) == pcnnp.DEFAULT_SELECTION
+    assert pcnnp.normalize_selection({"744": "v2"}) == {
+        "700": "opt",
+        "740": "opt",
+        "744": "v2",
+        "750": "cal",
+        "754": "opt",
+    }
+
+
+def test_derive_pcnnp_all_stock_and_single_variant(tmp_path, monkeypatch):
+    stock = bytearray(0x40000)
+    _write_record(stock, 0x10000, 0xF0, b"\x00" * 0x40, 4)
+    _write_record(stock, 0x20000, 0xB0, b"\x00" * 0x30, 12)
+    _write_record(stock, 0x30000, 0xB0, b"\x00" * 0x50, 2)
+    models_dir = tmp_path / "models"
+    models_dir.mkdir()
+    body_744_v4 = b"\x5A" * 0x50
+    raw_744_v4 = _wrap_z8m1(body_744_v4)
+    (models_dir / "PCNNP744_V4.BIN").write_bytes(raw_744_v4)
+
+    cats = {
+        "700": pcnnp.ModelCategory(
+            key="700",
+            label="人物",
+            offset=0x10000,
+            header=0xF0,
+            body=0x40,
+            total=0xF0 + 0x40 + 4,
+            header_sha256=_sha(bytes(stock[0x10000 : 0x10000 + 0xF0])),
+            default_variant="stock",
+            variants={"stock": pcnnp.ModelVariant("stock", "原厂", None, None, None)},
+        ),
+        "740": pcnnp.ModelCategory(
+            key="740",
+            label="动物",
+            offset=0x20000,
+            header=0xB0,
+            body=0x30,
+            total=0xB0 + 0x30 + 12,
+            header_sha256=_sha(bytes(stock[0x20000 : 0x20000 + 0xB0])),
+            default_variant="stock",
+            variants={"stock": pcnnp.ModelVariant("stock", "原厂", None, None, None)},
+        ),
+        "744": pcnnp.ModelCategory(
+            key="744",
+            label="鸟类",
+            offset=0x30000,
+            header=0xB0,
+            body=0x50,
+            total=0xB0 + 0x50 + 2,
+            header_sha256=_sha(bytes(stock[0x30000 : 0x30000 + 0xB0])),
+            default_variant="v4",
+            variants={
+                "stock": pcnnp.ModelVariant("stock", "原厂", None, None, None),
+                "v4": pcnnp.ModelVariant(
+                    "v4",
+                    "V4（推荐）",
+                    "PCNNP744_V4.BIN",
+                    _sha(raw_744_v4),
+                    _sha(body_744_v4),
+                ),
+            },
+        ),
+    }
+    monkeypatch.setattr(pcnnp, "CATEGORIES", cats)
+    image = bytearray(stock)
+
+    # All stock -> empty list
+    all_stock = {"700": "stock", "740": "stock", "744": "stock"}
+    assert pcnnp.derive_pcnnp(bytes(stock), image, models_dir, selection=all_stock) == []
+
+    # Single variant 744=v4 -> 1 equal-length Write
+    only_744 = {"700": "stock", "740": "stock", "744": "v4"}
+    writes = pcnnp.derive_pcnnp(bytes(stock), image, models_dir, selection=only_744)
+    assert len(writes) == 1
+    w = writes[0]
+    assert w.tag == "pcnnp:744"
+    assert w.owner == "z8aio/pcnnp"
+    assert w.offset == 0x30000 + 0xB0
+    assert len(w.old) == len(w.new) == 0x50
+    assert w.old == bytes(stock[0x30000 + 0xB0 : 0x30000 + 0xB0 + 0x50])
+    assert w.new == body_744_v4
