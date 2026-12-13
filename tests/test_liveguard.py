@@ -526,6 +526,33 @@ def test_has_const_load_clears_clobbered_register():
     assert liveguard._has_const_load(clobbered_ldr, start_va, start_va + 16, target) is False
 
 
+@pytest.mark.parametrize(
+    "terminator",
+    [
+        pytest.param(0x14000002, id="b"),
+        pytest.param(0xD61F0200, id="br"),
+        pytest.param(0xD65F03C0, id="ret"),
+        pytest.param(0xD69F03E0, id="eret"),
+    ],
+)
+def test_has_const_load_rejects_split_across_unconditional_terminator(terminator):
+    """movz 与 movk 被无条件控制流终结符隔开时属于不同基本块，不得拼出伪常数。"""
+    target = 0xA03BD062C
+    start_va = liveguard.VA_BASE + 0x100
+
+    # movz x9,#0x62c; <终结符>; movk x9,#0x3bd,lsl#16; movk x9,#0xa,lsl#32
+    # 终结符之后的 movk 不在 movz 的顺序执行路径上，x9 不会得到 target。
+    split = bytearray(0x200)
+    struct.pack_into("<4I", split, 0x100, 0xD280C589, terminator, 0xF2A077A9, 0xF2C00149)
+    assert liveguard._has_const_load(split, start_va, start_va + 16, target) is False
+
+    # 对照：条件分支（b.ne .+8）不结束基本块，顺序执行路径上 x9 保持 movz 的值，
+    # 后两条 movk 仍然拼出 target。
+    conditional = bytearray(0x200)
+    struct.pack_into("<4I", conditional, 0x100, 0xD280C589, 0x54000041, 0xF2A077A9, 0xF2C00149)
+    assert liveguard._has_const_load(conditional, start_va, start_va + 16, target) is True
+
+
 def test_liveguard_execution_unpatched_r31_preinit(liveguard_inputs):
     """在最小 r31 镜像上直接运行未打桩的真实 runtime -> 0x401EC150 -> wanted 路径。
 

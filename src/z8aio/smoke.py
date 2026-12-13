@@ -137,6 +137,21 @@ def _validate_buttons(buttons: Sequence[str]) -> tuple[str, ...]:
     return seq
 
 
+def _validate_main_out_dir(main: Path, out_dir: Path) -> None:
+    """校验合成 MAIN 镜像与输出目录路径。
+
+    必须在 boot_smoke 与 menu_walk_smoke 里早于工具存在性检查与 shutil.rmtree(out_dir)
+    执行：main 缺失或 out_dir 路径含逗号时直接拒绝，不清空已有的 out_dir。逗号的限制
+    来自 run_native.py，它把输出路径拼进逗号分隔的 EX 串口文件后端参数
+    （-chardev file,id=...,path=...）。
+    """
+    if not main.is_file():
+        raise ValueError(f"main image does not exist or is not a regular file: {main}")
+    resolved = out_dir.resolve()
+    if "," in str(resolved):
+        raise ValueError(f"out_dir path cannot contain a comma: {resolved}")
+
+
 def _require_native_tools() -> None:
     for path, what in (
         (VENV_PY, "z8-qemu venv python"),
@@ -231,6 +246,7 @@ def boot_smoke(
     card_path = _validate_card(card) if card is not None else None
     main = Path(main)
     out_dir = Path(out_dir)
+    _validate_main_out_dir(main, out_dir)
     _require_native_tools()
     if out_dir.exists():
         shutil.rmtree(out_dir)
@@ -368,6 +384,7 @@ def menu_walk_smoke(
 
     main = Path(main)
     out_dir = Path(out_dir)
+    _validate_main_out_dir(main, out_dir)
     _require_native_tools()
     if out_dir.exists():
         shutil.rmtree(out_dir)

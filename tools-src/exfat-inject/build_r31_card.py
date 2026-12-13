@@ -8,6 +8,8 @@
    flags = 0x01 且不分配数据簇（符合 exFAT 规范 7.6.6 节，避免 fsck.exfat 报错）。
 2. 目标目录已存在时（例如 blank-card.raw 自带 CUSTOM_SOUND/）：直接合并进既有
    目录簇，不重复追加同名根目录项。
+3. 同一次调用收到的目录项里，两个名字 upper() 之后相同（例如 sub 与 SUB）即拒绝
+   写入并抛 ValueError，不再静默合并。
 
 每张生成的虚拟卡均经两项硬门禁验收：
 - 提取 MBR 首分区执行 fsck.exfat -v，必须返回退出码 0；
@@ -212,7 +214,11 @@ def _scan_dir_entries(buf: bytes) -> tuple[dict[str, dict], int]:
 
 
 def exfat_put_tree(card_path: Path, top_dirname: str, tree: TreeDict) -> dict:
-    """向整盘 MBR+exFAT 虚拟卡写入目录树（支持空目录、0 字节文件与既有目录合并）。"""
+    """向整盘 MBR+exFAT 虚拟卡写入目录树。
+
+    支持空目录、0 字节文件与既有目录合并；同一次调用内名字 upper() 之后相同的目录项
+    视为重复，抛 ValueError。
+    """
     card_path = Path(card_path)
     with card_path.open("r+b") as f:
         f.seek(0)
@@ -277,8 +283,18 @@ def exfat_put_tree(card_path: Path, top_dirname: str, tree: TreeDict) -> dict:
             entries: TreeDict,
             prefix: str,
         ) -> None:
+            # exFAT 目录名不区分大小写。同一次调用收到的 entries 里，两个名字 upper()
+            # 之后相同就是重复。盘上已有的目录（例如 CUSTOM_SOUND）记在 existing 里，
+            # 不算重复，合并进既有目录仍然允许。
+            seen_in_batch: set[str] = set()
             for name, val in entries.items():
                 key = name.upper()
+                if key in seen_in_batch:
+                    raise ValueError(
+                        f"duplicate entry {prefix}/{name}: another entry in the same batch "
+                        f"has the same name after upper()"
+                    )
+                seen_in_batch.add(key)
                 if isinstance(val, dict):
                     if key in existing:
                         info = existing[key]

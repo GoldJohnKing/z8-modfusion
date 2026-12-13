@@ -91,7 +91,11 @@ def _reg_index(name: str) -> int | None:
 
 
 def _has_const_load(img: bytes | bytearray, start_va: int, end_va: int, target: int) -> bool:
-    """扫描 [start_va, end_va) 的 64 位 movz/movk 序列，判断是否存在加载 target 的寄存器。"""
+    """扫描 [start_va, end_va) 的 64 位 movz/movk 序列，判断是否存在加载 target 的寄存器。
+
+    遇到无条件控制流终结符（b、br、ret、eret）清空跟踪值：线性扫描在这里越过基本块
+    边界，movz 与 movk 两半不得跨块拼接。
+    """
     import capstone
 
     md = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_LITTLE_ENDIAN)
@@ -117,6 +121,9 @@ def _has_const_load(img: bytes | bytearray, start_va: int, end_va: int, target: 
             continue
         ins = next(md.disasm(struct.pack("<I", w), va), None)
         if ins is None:
+            regs.clear()
+            continue
+        if ins.mnemonic in ("b", "br", "ret", "eret"):
             regs.clear()
             continue
         if ins.mnemonic in ("bl", "blr"):

@@ -80,11 +80,14 @@ def _resources(tmp_path):
 def _symlink_or_skip(
     link: Path, target: Path, *, target_is_directory: bool = False
 ) -> None:
-    """创建符号链接；Windows 无开发者模式或管理员权限（如 WinError 1314）时跳过测试。"""
+    """创建符号链接；只在 Windows 缺少符号链接权限（WinError 1314）时跳过测试。
+
+    其余 OSError 原样抛出，不被跳过掩盖。
+    """
     try:
         link.symlink_to(target, target_is_directory=target_is_directory)
     except OSError as exc:
-        if os.name == "nt":
+        if os.name == "nt" and getattr(exc, "winerror", None) == 1314:
             pytest.skip(f"Windows 符号链接测试需要开发者模式或管理员权限：{exc}")
         raise
 

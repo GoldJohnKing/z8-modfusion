@@ -40,7 +40,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 ## 已知限制
 
-- 颗粒功能不在验证范围内，所需的 `ZF_GRAIN.BIN` 不由本项目提供。
+- 颗粒功能需要用户自备 `ZF_GRAIN.BIN`，本项目不分发这个文件。目前没有公开的 `ZF_GRAIN.BIN` 获取方法和途径，所以这项功能没有在真机上验证。
 - A/B 设置银行切换后，单点主体侦测的勾选状态可能丢失。
 - “重设全部设置”对单点主体侦测选项的影响尚未测试。
 - Live Photo 录制期间不播放自定义 WAV 快门音，关闭 Live Photo 后恢复。
@@ -100,7 +100,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 ## English summary
 
-Z8 ModFusion integrates several public firmware modifications for the Nikon Z8 on top of official firmware C 3.11. Firmware 5.01 (internal identity 05.01.p1) uses fenestra-z8 V71.7-r31 as its base. The camera Firmware Version screen displays 05.01. This version passed z8-qemu checks and real-device verification (stages D1 to D7) on a Nikon Z8 on 2026-12-13. That verification included the five subject-detection models and custom WAV shutter sounds.
+Z8 ModFusion integrates several public firmware modifications for the Nikon Z8 on top of official firmware C 3.11. Firmware 5.01 (internal identity 05.01.p1) uses fenestra-z8 V71.7-r31 as its base. The camera Firmware Version screen displays 05.01. This version passed z8-qemu checks and real-device verification (stages D1 to D7) on a Nikon Z8 on 2026-12-13. That verification included the five subject-detection models and custom WAV shutter sounds. The verification did not include dynamic Zf film grain. That feature needs a user-supplied `ZF_GRAIN.BIN`, and there is currently no public method or channel to obtain this file.
 
 Windows users generate the upgrade package with `z8-modfusion-gui-v1.1.0-win64.exe`. The GUI includes the precompiled patch and passed standalone bundle verification on Windows. It also creates an empty `FENESTRA` folder, which you copy to the memory card next to the upgrade package. Users provide their own official `Z_8_0311.bin`, and the program generates and checks the package locally. You do not need Python, a source checkout, or command-line steps.
 

@@ -295,7 +295,13 @@ def test_build_r31_card_sparse_copy_rejects_same_file(tmp_path):
     assert tpl.is_file() and tpl.read_bytes() == payload
 
     link = tmp_path / "alias.raw"
-    link.symlink_to(tpl)
+    try:
+        link.symlink_to(tpl)
+    except OSError as exc:
+        # 只在 Windows 缺少符号链接权限（WinError 1314）时跳过，其余 OSError 原样抛出
+        if os.name == "nt" and getattr(exc, "winerror", None) == 1314:
+            pytest.skip(f"Windows 符号链接测试需要开发者模式或管理员权限：{exc}")
+        raise
     with pytest.raises(ValueError, match="itself"):
         mod.sparse_copy_card(tpl, link)
     assert tpl.is_file() and tpl.read_bytes() == payload
@@ -312,6 +318,32 @@ def test_build_r31_card_write_children_rejects_case_collision(tmp_path):
     card2 = _make_minimal_exfat_card(tmp_path / "dup-mixed.raw")
     with pytest.raises(ValueError, match="cannot merge|duplicate"):
         mod.exfat_put_tree(card2, "FENESTRA", {"sub": b"1", "SUB": {"a.bin": b"2"}})
+
+
+def test_build_r31_card_write_children_rejects_same_batch_dir_case_collision(tmp_path):
+    """同批次两个目录名只差大小写（sub 与 SUB）必须抛 ValueError，不得静默合并。
+
+    合并到盘上已有的目录（例如 CUSTOM_SOUND）仍然允许，那是另一次调用，
+    不算同批次重复。
+    """
+    mod = _load_build_r31_card()
+
+    card = _make_minimal_exfat_card(tmp_path / "dup-dir.raw")
+    with pytest.raises(ValueError, match="duplicate"):
+        mod.exfat_put_tree(
+            card, "FENESTRA", {"sub": {"a.bin": b"1"}, "SUB": {"b.bin": b"2"}}
+        )
+
+    merge_card = _make_minimal_exfat_card(tmp_path / "merge-dir.raw")
+    mod.exfat_put_tree(merge_card, "CUSTOM_SOUND", {"a.wav": b"1"})
+    mod.exfat_put_tree(merge_card, "custom_sound", {"b.wav": b"2"})
+    # summary 记的是字节数：第三次调用只写入 c.wav（3 字节），前两次的文件不在其中
+    info = mod.exfat_put_tree(merge_card, "CUSTOM_SOUND", {"c.wav": b"333"})
+    assert info["files"] == {"CUSTOM_SOUND/c.wav": 3}
+    with merge_card.open("rb") as fh:
+        fh.seek(info["cluster_offset"])
+        entries, _ = mod._scan_dir_entries(fh.read(info["cluster_size"]))
+    assert sorted(entries) == ["A.WAV", "B.WAV", "C.WAV"]
 
 
 def test_build_r31_card_verify_fsck_falls_back_without_seek_data(tmp_path, monkeypatch):
@@ -515,6 +547,44 @@ def test_menu_walk_smoke_rejects_invalid_card_and_buttons(tmp_path, monkeypatch)
                 dummy_main, existing_out, card=valid_card, seconds=bad_seconds
             )
         assert marker.is_file()
+
+
+def test_smoke_rejects_missing_main_or_comma_out_dir_before_rmtree(tmp_path, monkeypatch):
+    """boot_smoke 与 menu_walk_smoke 在删除 out_dir 之前校验 main 与 out_dir。
+
+    main 缺失或 out_dir 路径含逗号时必须抛 ValueError，已有 out_dir 里的文件不得被删。
+    """
+    import z8aio.smoke as smoke_mod
+
+    monkeypatch.setattr(smoke_mod, "VENV_PY", tmp_path / "no-python")
+    monkeypatch.setattr(smoke_mod, "QEMU_BIN", tmp_path / "no-qemu")
+
+    dummy_main = tmp_path / "main.main"
+    dummy_main.write_bytes(b"\x00")
+    missing_main = tmp_path / "missing.main"
+    valid_card = _make_minimal_exfat_card(tmp_path / "valid.raw")
+
+    def _existing_out(name: str) -> tuple[Path, Path]:
+        out = tmp_path / name
+        out.mkdir()
+        marker = out / "keep.txt"
+        marker.write_text("do-not-delete", encoding="utf-8")
+        return out, marker
+
+    cases = (
+        ("boot_smoke", smoke_mod.boot_smoke, {}),
+        ("menu_walk_smoke", smoke_mod.menu_walk_smoke, {"card": valid_card}),
+    )
+    for label, fn, kwargs in cases:
+        existing_out, marker = _existing_out(f"{label}-missing-main")
+        with pytest.raises(ValueError, match="main image"):
+            fn(missing_main, existing_out, **kwargs)
+        assert marker.is_file(), f"{label}: missing main wiped existing out_dir"
+
+        comma_out, marker = _existing_out(f"{label},comma")
+        with pytest.raises(ValueError, match="out_dir.*comma"):
+            fn(dummy_main, comma_out, **kwargs)
+        assert marker.is_file(), f"{label}: comma out_dir wiped existing out_dir"
 
 
 @pytest.mark.slow
