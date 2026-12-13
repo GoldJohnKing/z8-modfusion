@@ -703,9 +703,9 @@ def menu_walk_smoke(
 
 # ---- 执行证据探针（六级链门禁 + 可选带卡控制态读取）----
 
-# 断点计数位点：链上六级（含 r31 处理器 0x401EC470）+ 三个事件驱动位。
+# 断点计数位点：链上六级（含 r31 处理器 0x401EC470）+ 四个事件驱动位。
 # 无卡旁路与带卡激活态下，0x4032E130 文本链均会执行到 0x401EC470；
-# nraw 跳板、liveguard 跳板、spaf arena 在静置流预期不命中，如实记录。
+# nraw 跳板、liveguard 跳板、spaf-defaults 跳板、spaf arena 在静置流预期不命中，如实记录。
 PROBE_SITES = {
     0x4032DB6C: "spaf-textquery-stub",
     0x4032E130: "chain-head",

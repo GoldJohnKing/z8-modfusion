@@ -403,6 +403,39 @@ def _emulate_composed_gate(main: bytes, *, mode: int, is_video: int, w10: int, w
     return got, uc.reg_read(arm64_const.UC_ARM64_REG_W11) & 0xFFFFFFFF
 
 
+def _emulate_composed_menu_populate(main: bytes, *, page_id: int, words: tuple[int, int, int]):
+    """在合成镜像上从 0x40F413AC（ldr x9, #0x40f414f8）起跑至 0x40F413E4，返回 (内存三字, w20)。"""
+    uc = unicorn.Uc(unicorn.UC_ARCH_ARM64, unicorn.UC_MODE_ARM)
+    uc.mem_map(0x40000000, 0x10000000)
+    uc.mem_map(0x0A03D49000, 0x2000)
+    uc.mem_map(0x0A04000000, 0x2000)
+    uc.mem_write(0x40160000, main[:81_807_709])
+    uc.mem_write(MASK_BASE_VA, struct.pack("<3I", *words))
+    uc.reg_write(arm64_const.UC_ARM64_REG_SP, 0x0A04001000)
+    uc.reg_write(arm64_const.UC_ARM64_REG_W8, page_id)
+    uc.emu_start(0x40F413AC, 0x40F413E4, count=200)
+    assert uc.reg_read(arm64_const.UC_ARM64_REG_PC) == 0x40F413E4
+    got = struct.unpack("<3I", uc.mem_read(MASK_BASE_VA, 12))
+    return got, uc.reg_read(arm64_const.UC_ARM64_REG_W20) & 0xFFFFFFFF
+
+
+def _emulate_composed_menu_toggle(main: bytes, *, page_id: int, row_idx: int, words: tuple[int, int, int]):
+    """在合成镜像上从 0x40F41464（ldr x21, #0x40f414f8）起跑至 0x40F414A4，返回 (内存三字, x21)。"""
+    uc = unicorn.Uc(unicorn.UC_ARCH_ARM64, unicorn.UC_MODE_ARM)
+    uc.mem_map(0x40000000, 0x10000000)
+    uc.mem_map(0x0A03D49000, 0x2000)
+    uc.mem_map(0x0A04000000, 0x2000)
+    uc.mem_write(0x40160000, main[:81_807_709])
+    uc.mem_write(MASK_BASE_VA, struct.pack("<3I", *words))
+    uc.reg_write(arm64_const.UC_ARM64_REG_SP, 0x0A04001000)
+    uc.reg_write(arm64_const.UC_ARM64_REG_W8, page_id)
+    uc.reg_write(arm64_const.UC_ARM64_REG_W20, row_idx)
+    uc.emu_start(0x40F41464, 0x40F414A4, count=200)
+    assert uc.reg_read(arm64_const.UC_ARM64_REG_PC) == 0x40F414A4
+    got = struct.unpack("<3I", uc.mem_read(MASK_BASE_VA, 12))
+    return got, uc.reg_read(arm64_const.UC_ARM64_REG_X21)
+
+
 @pytest.mark.slow
 def test_spaf_defaults_composed_integration(composed):
     """合成镜像里三处挂钩指向跳板、登记为 z8aio/spaf_defaults，且 AF 门控全路径按预期工作。"""
@@ -457,13 +490,23 @@ def test_spaf_defaults_composed_integration(composed):
     assert words == (INIT_MAGIC, 0, 0) and w11 == 0
     words, w11 = _emulate_composed_gate(main, mode=1, is_video=1, w10=3, words=(0, 0x5F1, 0))
     assert words == (INIT_MAGIC, 0x5F1, 0) and w11 == 0
-    # 5) 菜单绘制 0x40F41394 与菜单切换 0x40F4143C 经过各自跳板入口（首跳即触发初始化）
-    r_pop = _run_entry(main, 1, (0, 0, 0), page_id=0x1AB)
-    assert r_pop["words"] == (INIT_MAGIC, DEFAULT_PHOTO_MASK, DEFAULT_VIDEO_MASK)
-    assert r_pop["z_flag"] == 1
-    r_tog = _run_entry(main, 2, (0, 0, 0), page_id=0x1B1)
-    assert r_tog["words"] == (INIT_MAGIC, DEFAULT_PHOTO_MASK, DEFAULT_VIDEO_MASK)
-    assert r_tog["z_flag"] == 0
+    # 5) 菜单绘制（从 0x40F413AC 字面量加载起跑至 0x40F413E4，实测读取 0x40F414F8 与加载掩码到 w20）
+    pop_words, pop_w20 = _emulate_composed_menu_populate(main, page_id=0x1AB, words=(0, 0, 0))
+    assert pop_words == (INIT_MAGIC, DEFAULT_PHOTO_MASK, DEFAULT_VIDEO_MASK)
+    assert pop_w20 == DEFAULT_PHOTO_MASK
+    pop_words, pop_w20 = _emulate_composed_menu_populate(main, page_id=0x1B1, words=(0, 0, 0))
+    assert pop_words == (INIT_MAGIC, DEFAULT_PHOTO_MASK, DEFAULT_VIDEO_MASK)
+    assert pop_w20 == DEFAULT_VIDEO_MASK
+    pop_words, pop_w20 = _emulate_composed_menu_populate(main, page_id=0x1AB, words=(INIT_MAGIC, 0, 0))
+    assert pop_words == (INIT_MAGIC, 0, 0) and pop_w20 == 0
+
+    # 6) 菜单切换（从 0x40F41464 字面量加载起跑至 0x40F414A4，实测读取 0x40F414F8 并定位目标掩码指针 x21）
+    tog_words, tog_x21 = _emulate_composed_menu_toggle(main, page_id=0x1AB, row_idx=0, words=(0, 0, 0))
+    assert tog_words == (INIT_MAGIC, DEFAULT_PHOTO_MASK, DEFAULT_VIDEO_MASK)
+    assert tog_x21 == MASK_BASE_VA + 4
+    tog_words, tog_x21 = _emulate_composed_menu_toggle(main, page_id=0x1B1, row_idx=0, words=(0, 0, 0))
+    assert tog_words == (INIT_MAGIC, DEFAULT_PHOTO_MASK, DEFAULT_VIDEO_MASK)
+    assert tog_x21 == MASK_BASE_VA + 8
 
 def test_encoder_helpers_movk_and_branch_bounds():
     """私有编码辅助函数边界：_movk_w(lsl=0) 与 _b_cond/_cbnz_w 的有符号 19 位范围校验。"""
