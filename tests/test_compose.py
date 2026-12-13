@@ -834,3 +834,32 @@ def test_compose_failure_preserves_existing_out_dir(tmp_path, monkeypatch):
 
     assert out_dir.is_dir()
     assert sentinel.read_text() == "do not delete"
+
+@pytest.mark.slow
+def test_compose_include_pcnnp_false(tmp_path_factory):
+    """include_pcnnp=False 时 5 段 PCNNP body 与原厂逐字节一致，且 Build ID 合法。"""
+    from z8aio import fixtures
+    from z8aio.identity import BUILD_ID_OFF, compute_build_id
+    from z8aio.pcnnp import CATEGORIES
+
+    out = tmp_path_factory.mktemp("aio-compose-base")
+    r = compose(out_dir=out, include_pcnnp=False)
+    main = r.main.read_bytes()
+    stock = fixtures.ensure_stock_main().read_bytes()
+
+    assert len(main) == EXPECTED_MAIN_LEN
+    assert "z8aio/pcnnp" not in r.applied
+    assert "z8aio/pcnnp" not in r.skipped
+    assert "z8aio/pcnnp" not in r.idempotent
+
+    for cat in CATEGORIES.values():
+        body_start = cat.offset + cat.header
+        body_end = body_start + cat.body
+        assert main[body_start:body_end] == stock[body_start:body_end], (
+            f"PCNNP {cat.key} body modified when include_pcnnp=False"
+        )
+
+    expected_bid = compute_build_id(main)
+    actual_bid = struct.unpack_from("<I", main, BUILD_ID_OFF)[0]
+    assert r.build_id == expected_bid
+    assert actual_bid == expected_bid

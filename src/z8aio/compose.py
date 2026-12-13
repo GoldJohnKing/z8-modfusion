@@ -366,7 +366,9 @@ def _register(bucket: dict[str, list[Write]], owner: str, w: Write) -> None:
 
 
 def compose(
-    out_dir: Path = DEFAULT_OUT, version: str = DEFAULT_VERSION
+    out_dir: Path = DEFAULT_OUT,
+    version: str = DEFAULT_VERSION,
+    include_pcnnp: bool = True,
 ) -> ComposeResult:
     """全流水线合成；任何前像/裁决不变式不符即抛错（不产半成品包）。"""
     out_dir = Path(out_dir)
@@ -568,20 +570,22 @@ def compose(
         reconciler.note_applied(w)
 
     # ---------- 5d) PCNNP 主体检测模型权重（等长 body 覆盖；身份终写之前）----------
-    assert_submodule_pin()
-    pcnnp_writes = derive_pcnnp(stock, bytes(image))
-    for w in pcnnp_writes:
-        verdict = reconciler.decide(image, w, "z8aio/pcnnp")
-        if verdict == "skip":
-            _register(skipped, "z8aio/pcnnp", w)
-            continue
-        image[w.offset : w.offset + len(w.new)] = w.new
-        reconciler.note_applied(w)
-        if verdict == "idempotent":
-            _register(idempotent, "z8aio/pcnnp", w)
-        else:
-            _register(applied, "z8aio/pcnnp", w)
-    assert_all_applied(applied, idempotent, skipped, pcnnp_writes)
+    pcnnp_writes: list[Write] = []
+    if include_pcnnp:
+        assert_submodule_pin()
+        pcnnp_writes = derive_pcnnp(stock, bytes(image))
+        for w in pcnnp_writes:
+            verdict = reconciler.decide(image, w, "z8aio/pcnnp")
+            if verdict == "skip":
+                _register(skipped, "z8aio/pcnnp", w)
+                continue
+            image[w.offset : w.offset + len(w.new)] = w.new
+            reconciler.note_applied(w)
+            if verdict == "idempotent":
+                _register(idempotent, "z8aio/pcnnp", w)
+            else:
+                _register(applied, "z8aio/pcnnp", w)
+        assert_all_applied(applied, idempotent, skipped, pcnnp_writes)
 
     # ---------- 6) 身份终写（Build ID 最后盖）----------
     tail_lo = len(image) - 13
