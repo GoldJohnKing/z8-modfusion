@@ -1,121 +1,195 @@
 # 人工核验清单（z8-qemu 与真机通用）
 
-日期：2026-12-10（2026-12-09 首版，独立评审修复后修订）。被测产物：
-`build/aio/main.main` 与 `build/aio/Z_8_AIO_0406p0.bin`，SHA-256 与 Build ID 以
-`BASELINE.md` 的冻结表为准（本文不抄录哈希，避免重冻结后过期）。
+日期：2026-12-13。本文对应基于 fenestra-z8 V71.7-r31（No-Fenestra Pure EL1）底座整合的 05.01.p1 版本。被测产物为 `build/aio/main.main` 与 `build/aio/Z_8_AIO_0501p1.bin`，具体 SHA-256、文件大小与 Build ID 以 `BASELINE.md` 冻结表和 `release-manifest.json` 为准，本文不重复抄录。
 
-按本仓 AGENTS.md 规则：以下凡涉及菜单导航、按键、快门的验证，先由
-用户在 z8-qemu Web 控制端口人工操作，或确认固定按键序列后由代理
-执行。逐项记录「通过 / 异常（附现象）」。
+当前状态说明：05.01.p1 尚未完成真机验证，`release-manifest.json` 中的 `device_verified` 保持为 `false`。在完成本文 B 部分的全部 z8-qemu 交互核验并获得用户明确确认之前，不进入固件冻结与真机刷写阶段。
 
-## A. 机器侧前置（已自动完成，列作背景）
+按本仓 `AGENTS.md` 规定，所有涉及 z8-qemu 界面导航、按键操作或快门触发的核验，必须先把启动命令、按键步骤和预期画面提交给用户。获得用户明确确认后，由用户通过 Web 控制台操作，或按用户确认的按键步骤执行。
 
-| 项 | 结果 | 出处 |
+## 一、存储卡架构变化与老卡迁移规则
+
+V71.7-r31 彻底移除了旧版 Fenestra 用户态插件框架，改为纯内核态实现。存储卡准备方式有以下三项变化。
+
+1. 新卡激活：不再需要 `STARTUP-Z8.0` 和任何 `.wlm` 文件。只需在存储卡根目录建立空的 `FENESTRA` 目录，相机开机探测到该目录后就会自动启用全部扩展功能。如果卡上没有 `FENESTRA` 目录，扩展功能会进入安全旁路并保持休眠，不占用额外内存，但单点主体检测（spaf）与自定义快门音（card-wav）仍保持工作。
+2. 老卡迁移（从 05.00.p1 / r17 升级）：老卡 `FENESTRA` 目录中原有的双槽配置文件（`live-z8.0`、`FLMSIM0.CFG`、`FXLUT0.CFG`、`SLTCARD0.CFG`、`SCSEL0.CFG`、`PORTRAIT0.CFG` 等）会被 r31 自动读取并兼容。旧的 `STARTUP-Z8.0` 与五个 `.wlm` 文件会被自动忽略，不阻止激活，用户也可以自行删除以保持目录整洁。旧版的 r17 六文件清单与哈希表已废弃并移除。
+3. 物理安全旁路标志：旧版 `BOOT-Z8.FLAG` 已失效。需要临时关闭 r31 全部扩展功能进行排查时，在存储卡根目录或 `FENESTRA` 目录内放置非空文件 `SAFE.FLAG`（例如写入文本 `SAFE`）。相机开机检测到 `SAFE.FLAG` 后会强制进入安全旁路。恢复使用时，删除 `SAFE.FLAG` 并重启相机，或在扩展菜单安全旁路页选择删除后重启。
+
+## 二、机器侧自动化前置（V1 到 V4）
+
+在发起人工交互核验前，机器侧先完成静态检查、构建期机械校验以及 z8-qemu 自动化冒烟。全部模板卡均由 `tools-src/exfat-inject/build_r31_card.py` 生成，并经 `fsck.exfat -v` 退出码 0 与 `z8-qemu/tools/inspect_virtual_exfat.py` 双重验收。每次运行均先将模板卡稀疏复制到临时路径再挂载，不直接挂载 `build/cards/` 下的只读基准模板卡。
+
+| 编号 | 核验内容 | 虚拟卡输入（挂载临时副本） | 通过标准 |
+|---|---|---|---|
+| V1 | 无卡安全旁路引导冒烟 | 无卡 | 208 项检查全过，零 panic，零 Z8_UNKNOWN，干净退出并到达拍摄就绪 |
+| V2 | 无卡安全旁路六级文本链执行探针 | 无卡 | `0x4032DB6C`、`0x4032E130`、`0x44F6D0F8`、`0x40A32040`、`0x40A35000`、`0x401EC470` 六个链位点全部命中 |
+| V3 | 带空 `FENESTRA` 目录激活态冒烟与探针 | `build/cards/fen-empty-r31.raw` | 引导冒烟满足 V1，六级文本链全部命中，经 qtest 读取 `0xA1171B090` 确认 `magic = 0x31464E5A`、`boot_phase = 2`、`safe_bypass = 0`、`enabled_mask = 0x3F` |
+| V3b | 带 `FENESTRA/SAFE.FLAG` 负向安全旁路探针 | `build/cards/fen-safe-r31.raw` | 六级文本链全部命中，经 qtest 读取 `0xA1171B090` 确认 `magic = 0x31464E5A`、`boot_phase = 3`、`safe_bypass = 1`、`enabled_mask = 0` |
+| V3c | 老卡兼容探针（含旧 `STARTUP-Z8.0`、五个 `.wlm` 与既有 `*.CFG`，无 `SAFE.FLAG`） | `build/cards/fen-legacy-r17.raw` | 六级文本链全部命中，确认 r31 忽略旧插件文件并正常激活（`boot_phase = 2`、`safe_bypass = 0`、`enabled_mask = 0x3F`） |
+| V4 | 读卡区间证据 | `build/cards/fen-empty-r31.raw` | 使用 `tools/preadlog.so` 记录带卡 `boot_smoke` 的全部读偏移，确认读卡区间命中 `FENESTRA` 目录簇，证明退出安全旁路来自真实读卡 |
+
+此外，构建期与单元测试强制检查底座哈希复现、双菜单位点纯净、spaf 32 个直通桩钩子剔除、单写者与身份区边界、新字符串 ID 区间（`0xFAD` 与 `0xFAE` 到 `0xFC2`）以及 liveguard 与 N-RAW 跳板的 Unicorn 执行等价。
+
+## 三、z8-qemu 交互核验规程（V5 到 V10）
+
+以下两张只读模板卡保存在 `build/cards/` 目录，已经通过 `fsck.exfat -v` 退出码 0 验收。
+
+- `build/cards/v5-lut-r31.raw`：包含 `FENESTRA/WarmFilm.cube`（9 阶 3D LUT，19,768 B，满足 r31 2 MiB 上限与命名规范），用于 V5、V6、V8、V9、V10。
+- `build/cards/v7-wav-r31.raw`：包含空 `FENESTRA` 目录与 `CUSTOM_SOUND/test_shutter.wav`（48 kHz、立体声、16-bit PCM、48,044 B），用于 V7。
+- `build/cards/fen-safe-r31.raw`：包含 `FENESTRA/SAFE.FLAG`（内容 `SAFE\n`），用于可选补充检查安全旁路界面。
+
+### 1. 启动前准备与命令
+
+每次交互启动前，先用稀疏复制把模板卡复制到 `/tmp/opencode/` 临时路径，再把临时副本传给 `--card`。启动命令在仓库根目录执行，`<MAIN_SHA256>` 替换为 `sha256sum build/aio/main.main` 输出的 64 位十六进制哈希。
+
+会话甲（覆盖 V5、V6、V8、V9、V10）：
+
+```sh
+cp --sparse=always build/cards/v5-lut-r31.raw /tmp/opencode/v5-run.raw
+rm -rf /tmp/opencode/v5-ui-out
+z8-qemu/.local/venv/bin/python z8-qemu/tools/run_native.py \
+  --firmware build/aio/main.main \
+  --experimental-main-sha256 <MAIN_SHA256> \
+  --mcu z8-qemu/.local/firmware/EX.bi \
+  --qemu z8-qemu/.local/build/qemu-system-aarch64 \
+  --raw z8-qemu/.local/sensor-14bit.raw \
+  --card /tmp/opencode/v5-run.raw \
+  --output /tmp/opencode/v5-ui-out \
+  --port 8778 --native-controls --seconds 1800
+```
+
+会话乙（覆盖 V7 快门音与读卡证据）：
+
+```sh
+cp --sparse=always build/cards/v7-wav-r31.raw /tmp/opencode/v7-run.raw
+rm -rf /tmp/opencode/v7-ui-out /tmp/opencode/v7-pread.log
+PREAD_LOG=/tmp/opencode/v7-pread.log \
+LD_PRELOAD="$(pwd)/tools/preadlog.so" \
+z8-qemu/.local/venv/bin/python z8-qemu/tools/run_native.py \
+  --firmware build/aio/main.main \
+  --experimental-main-sha256 <MAIN_SHA256> \
+  --mcu z8-qemu/.local/firmware/EX.bi \
+  --qemu z8-qemu/.local/build/qemu-system-aarch64 \
+  --raw z8-qemu/.local/sensor-14bit.raw \
+  --card /tmp/opencode/v7-run.raw \
+  --output /tmp/opencode/v7-ui-out \
+  --port 8778 --native-controls --seconds 1800
+```
+
+可选会话丙（核对 `SAFE.FLAG` 安全旁路页面）：将上述会话甲命令中的模板卡替换为 `build/cards/fen-safe-r31.raw`，临时副本改为 `/tmp/opencode/safe-run.raw`，输出目录改为 `/tmp/opencode/safe-ui-out`。
+
+打开浏览器访问 `http://127.0.0.1:8778`，等待页面进入拍摄就绪状态后按下列步骤逐项核验，并逐项记录结果（通过或异常现象）。
+
+### 2. V5：扩展菜单入口、七个子页与版本信息
+
+按键步骤：
+
+1. 按 `menu` 打开主菜单，按 `left` 切到左侧标签栏，按 `down` 移到第 5 个标签（设置菜单），按 `right` 进入设置菜单。
+2. 观察第 0 行，按 `ok` 进入 `Z8 Extensions`（中文界面为 `Z8 扩展设置`，页面编号 `0x5D5`）。
+3. 在根页依次选定并进入 6 个子页（第 0 行实况照片、第 1 行胶片模拟与 HDF、第 2 行 3D LUT 调色、第 3 行 C64 滤镜槽、第 5 行慢与快动作 S&Q、第 6 行诊断与恢复默认），每次进入后观察内容再按 `left` 返回根页。
+4. 在根页移到第 4 行竖屏录像，按 `ok` 切换开关状态。
+5. 再次进入第 1 行胶片模拟与 HDF 子页，检查动态 Zf 颗粒设置项（胶片颗粒、颗粒强度、颗粒尺寸、颗粒锐度）与光学柔焦 HDF 设置项（强度档位与三风格选项）。
+6. 再次进入第 6 行诊断与恢复默认子页，核对第 1 行固件字样。
+7. 连续按 `left` 退回设置菜单第 0 行，按 1 次 `up` 绕回最底部的固件版本行，按 `ok` 打开相机固件版本页。
+
+预期画面与通过标准：
+
+- 设置菜单第 0 行显示 `Z8 Extensions`（或 `Z8 扩展设置`），共 45 行，原厂设置行顺序完整无错位。
+- `Page 0x5D5` 的七个视图（根页加六个子页）全部可正常进入与返回，无卡死、无花屏、无字符缺失。
+- 胶片模拟子页可见动态 Zf 颗粒参数以及光学柔焦 HDF 三风格（标准、黑柔、白柔）。
+- 诊断页第 1 行显示 `C 4.16 Pure EL1 +USB`。该字符串为上游 r31 固定文案，不读取整合层版本号。
+- 相机固件版本页显示整合版本 `05.01`（对应 `05.01.p1` 身份）。
+- 如执行可选会话丙（`SAFE.FLAG` 卡），进入 `Page 0x5D5` 后显示安全旁路状态（扩展已休眠，0 占用）与删除 `SAFE.FLAG` 后重启提示。
+
+### 3. V6：主体检测勾选页（覆盖菜单共存与标题独立性）
+
+按键步骤：
+
+1. 按 `left` 返回左侧标签栏，移到第 3 个标签（自定义设定菜单，铅笔图标），按 `right` 进入 `a` 对焦分组。
+2. 向下滚动到第 17 行（`Active subject detection options` 或对应主体侦测选项条目），按 `ok` 进入勾选页。
+3. 观察页面标题和文字显示，按 `ok` 切换任意一项侦测对象开关，观察页面刷新情况，然后按 `left` 返回。
+
+预期画面与通过标准：
+
+- custom96 第 17 行与原厂行正常共存，行间无空行、无乱码。
+- 勾选页标题显示 spaf 自身标题文本（字符串 ID `0xFAD`），未混入 r31 扩展菜单标题。
+- 切换勾选项后页面立即刷新，无需移动光标。
+
+### 4. V8：照片 LUT 选择页
+
+按键步骤：
+
+1. 返回左侧标签栏，移到第 1 个标签（照片拍摄菜单，相机图标），按 `right` 进入照片拍摄菜单。
+2. 按 `up` 快捷绕到底部或向下滚动到第 47 行（`Select LUT` / `选择 LUT`），按 `ok` 进入 `Page 0x5D6`。
+3. 在列表选中根目录 LUT 分类并按 `ok`，确认列表出现 `WarmFilm.cube`，可选中后按 `left` 退出。
+
+预期画面与通过标准：
+
+- 照片菜单第 47 行正常进入 `Page 0x5D6`，页标题显示 LUT 选择页自身标题（不串入 spaf 或其他菜单标题）。
+- 目录扫描列出 `WarmFilm.cube`，界面操作无报错或死机。
+
+### 5. V9：原生慢与快动作 S&Q 入口与快捷键绑定
+
+按键步骤：
+
+1. 返回左侧标签栏，移到第 2 个标签（视频拍摄菜单，摄影机图标），按 `right` 进入，滚到第 45 行进入慢与快动作 S&Q 页（`Page 0x551`），查看升格与降格模式选项后按 `left` 返回。
+2. 切换到自定义设定菜单的 `g` 视频分组，依次打开 `g2` 自定义控制（查看第 94 项）与 `g1` 自定义 i 菜单（查看第 39 项），尝试选择 S&Q 项并观察图标与标签。
+
+预期画面与通过标准：
+
+- 视频菜单第 45 行可进入 `Page 0x551`，12 项模式标签完整清晰。
+- `g2` 第 94 项与 `g1` 第 39 项可见、标签正常且可完成绑定，无崩溃。
+
+### 6. V10：N-RAW 画质标签
+
+按键步骤：
+
+1. 在视频拍摄菜单进入视频文件类型，选择 N-RAW 相关格式。
+2. 进入画质选项页，检查四个画质挡位标签。
+
+预期画面与通过标准：
+
+- 菜单中正常显示 High、Fine、Normal、Basic 四个标签。
+- 由于 z8-qemu 不具备完整录像落盘通路，Fine 映射为 High、Basic 映射为 Normal 的实际录像文件写盘值归入真机 D2 阶段验证。
+
+### 7. V7：自定义 WAV 快门音与读卡叠加（使用会话乙）
+
+按键步骤：
+
+1. 结束会话甲后，启动会话乙并打开 `http://127.0.0.1:8778`。
+2. 按 `menu` 进入主菜单，切到设置菜单，向下找到 `照相机声音`（`Camera sounds`）并按 `right` 进入。
+3. 选中 `快门音类型`（`Type`），核对原厂 A 到 E 五项以及 `Load WAV from card` 条目。
+4. 选中 `Load WAV from card` 并按 `ok`，在文件列表选择 `test_shutter.wav`，按 `ok` 确认并返回上一级查看标签。
+5. 在 Web 控制台关闭会话后，检查 `/tmp/opencode/v7-pread.log` 的读卡记录与 `CUSTOM_SOUND/test_shutter.wav` 的分区簇区间是否相交。
+
+预期画面与通过标准：
+
+- 快门音类型页完整显示 A 到 E 与 `Load WAV from card`，选中 `test_shutter.wav` 后外层类型显示 `CUS`。
+- 所有菜单与列表标签均显示 card-wav 自身文字（ID `0xFAE` 到 `0xFC2`），不出现 spaf 标题串扰。
+- `preadlog.so` 日志存在命中 `CUSTOM_SOUND/test_shutter.wav` 所在簇区间的 `pread64` 记录，证明 r31 激活态与 card-wav 读卡叠加正常。
+
+## 四、真机专项核验边界
+
+以下功能受限于 z8-qemu 硬件模型（缺少真实音频时序、IPU 主体识别模型、物理传感器和完整录像落盘），不能在仿真器里宣称通过，统一归入真机分阶段核验（详细步骤与回退规则见 `docs/plan-device-stages.md`）。
+
+| 阶段 | 真机核验项 | 说明 |
 |---|---|---|
-| 引导冒烟 208 项检查全过、零 panic、零 Z8_UNKNOWN、干净退出、拍摄就绪 | ✅ | smoke-r17.md 第一节 |
-| 链上五级执行证据（断点计数：span 桩/链首/card-wav 桩/spaf 入口/解栈跳板在整机流中全部命中） | ✅ | smoke-r17.md 第二节之甲 |
-| 双跑冻结、对账覆盖、单写者、3137 零残留、封包独立解包 | ✅ | freeze-r17.md、test_compose.py |
-| 0x4032E130 三方链执行级验证（命中/落空路径栈平衡） | ✅ | chain-0x4032e130.md |
-| N-RAW 快照重映射恢复（等价点跳板，五值映射执行级验证） | ✅ | menus-r17.md 第 7 条修订 |
-| 菜单双派发器回退等价（0x403AF53C 序言重放逐项相等）与行派发 | ✅ | menus-r17.md 第 8 条 |
-| 字符串 id 审计（spaf 0xFAD 在模块页序号 75；card-wav 0xFAE 到 0xFC2 在第 10 页；分类字节为 0） | ✅ 构建期强制 | compose.py、stringids.py |
-| 旧 id 零残留（3137、0xCB7、0xEBA..0xECE、0xC54..0xC68） | ✅ 测试强制（tests/test_compose.py，不是构建期） | test_compose.py |
-| Live 录音保护跳板执行级验证（桩情形三种，加 fenestra 真实谓词配合成运行时状态七种） | ✅ | test_liveguard.py |
-| 构建期对账（单写者、对账覆盖）、启动拷贝终点、RAM 别名普查与自有代码落位 | ✅ 构建期强制 | compose.py |
+| D1 | 变长升级包刷入 | 验证真机升级程序接受 05.01.p1 变长包 |
+| D2 | r31 核心功能与 N-RAW 落盘 | 实况照片录制与回放、光学柔焦三风格（标准 / 黑柔 / 白柔）、动态 Zf 颗粒实拍、原生 S&Q 录制、N-RAW 四档画质实际写盘值 |
+| D3 | 实况照片与自定义快门音协调及 AF-S 门控 | 实况开启期间自定义 WAV 由 r31 接管静音；专项观察三项边缘情况（Live 开启但 `wanted() == 0` 配自定义音、冷启动首张实况延迟、Cxx 连拍切实况后切音效无 `M2_BUSY` 锁死）；验证 `a2: AF-S 对焦优先` 下白框未合焦按下快门时 `EV_C0` 门控保持 LIVE 图标静止并在 500 ms 后静默丢弃 |
+| D4 | EXPEED 7 五类主体识别模型 | 人物、动物、鸟类、车辆、飞机五类优化权重实拍验证 |
+| D5 | 自定义快门音听感与卡上读写并发 | 实际播放音质、`M2SND0/1.CFG` 持久化及硬件 DMA 并发稳定性 |
+| D6 | S&Q 与主体检测录像共存 | 录像时同时开启 S&Q 与主体检测，观察稳定性 |
+| D7 | 待机唤醒与设置保持 | 休眠唤醒后各项配置与老卡配置迁移保持正常 |
 
-## B. z8-qemu 交互核验（用户操作或确认序列后代跑）
+## 五、核验记录表（待填）
 
-1. **fenestra 主菜单可达**：MENU 键进主菜单，中文菜单完整显示、
-   可导航、可退出（防我方编辑误伤底座功能）。
-2. **照片菜单行表共存**：照片菜单出现 spaf 行（「Active subject
-   detection options」类条目，custom96 表第 17 行）；行间无空行、无乱码
-   标题（行表直落的直接观察）。注意（终审核实）：spaf 修改的是
-   custom96 表（96 行 × 44 字节），fenestra 的照片菜单行 47 在其自建
-   的另一张表——两表分属不同消费方，「共存」按实际显示行为核验。
-3. **spaf 勾选页标题正常（3137 迁移点）**：选中 spaf 行进入勾选页，
-   页标题显示 spaf 自带标题文本（id 0xFAD 迁移后的解析）。标题若
-   显示为错误字符串或空白，即为 id 残留/迁移回归（构建期断言已挡
-   静态面，此处为运行期确认）。
-4. **spaf 勾选页文字可读**：勾选页文字用 fenestra 字形渲染。观察文字
-   是否可读、有无重叠或截断。（2026-12-10 更正：原条目把「spaf 自选
-   字形不参与」列为渲染降级风险，没有依据。spaf 的字体桩是直通，跳过
-   无损失，见 menus-r17.md 第 4 条。）
-5. **勾选即刷新**：切换任一侦测选项，页面立即反映（无需移动光标）。
-6. **断电保持**：勾选状态在关机/待机恢复后保持（spaf 掩码字的 DS
-   持久化：掩码字在 DS 组 0x0A 条目 0 的银行 1 存储里）。
-7. **单点 AF 框与侦测框共存**：单点 AF 模式下取景器出现 AF 点框 +
-   侦测列表框共存、无闪烁、无纯红框（spaf 核心功能）。
-8. **N-RAW 画质快照行为观察（终审修正：原「AF 模式行为观察」为功能误标）**：
-   N-RAW 画质选择行为正常——Fine 应显示/记录为 High、Basic 为 Normal
-   （快照归一化，已由 z8aio/nraw 等价点跳板恢复，见 menus-r17.md
-   第 7 条修订）。若 N-RAW 画质标签/记录异常，检查 0x40F3D814 跳板
-   与批量路径 0x40F38EA8。AF 行为另作常规观察（spaf blob 的 AF
-   重实现为上游自带功能）。
-9. **card-wav 快门音类型行**：设定菜单快门音类型行出现 Load WAV
-   项；选中后 CUS 标签正常显示（0x4032E130 链的 card-wav 分支，
-   含 id 迁移 0xFAE..0xFC2 的运行期确认）。
-10. **A–E 恢复**：快门音 A–E 各类型可选中且发声正常（card-wav 基线）。
-11. **卡上 M2SND 读写**：自定义快门音写入卡（M2SND0/1.CFG）并在
-    重启后可读回（card-wav 持久化）。
-12. **实况照片与自定义快门声**：已移到真机清单（plan-device-stages.md
-    第 4 阶段第 3 项）。原因是 2026-12-10 的独立评审确认两者在 Live 录音
-    期间本来就不能同时发声，整合件的做法是在 Live 开启期间让 fenestra 接管
-    （menus-r17.md 第 9 条）。
-13. **FENESTRA 卡文件落盘**：卡上 `FENESTRA/` 目录六个文件正常
-    读取（哈希见附录）；对应功能（胶片模拟/实况照片/LUT/人像/插槽卡）
-    可用。
-14. **HE 拍照与短录像（机器侧功能冒烟）**：确认
-    `docs/analysis/smoke-r17.md` 第二节的方案与按键序列后执行：
-    /capture 路线拍一张 + 原生 Movie 模式短录一段 + 回放正常。
-
-15. **模块选项页标题不受 spaf 影响（H1 回归）**：进入 FENESTRA 的五个模块，
-   逐个打开第 2 个控件的选项页（filmsim、livephoto、lut、slotcard 是选项类），
-   页标题必须显示该控件自己的标签，不能是 spaf 的标题。同时记录每次字符串
-   请求的 id 与调用方（z8-qemu 跟踪插件可记参数寄存器，不停机）：预期不再
-   出现对 0xCB7 的截走。
-16. **Live 录音保护跳板（H2 回归）**：选中自定义 WAV 后触发一次快门，
-   确认 0x40A37000 的跳板被执行到（断点计数或跟踪插件）；Live 关闭时
-   card-wav 的回调槽替换照常发生，Live 开启时请求带原厂回调 0x40F9D194 入队。
-17. **card-wav 堆余量（M2）**：导入并选中 3 个指定 WAV 后读 General 池余量，
-   通过标准是剩余大于 4 MiB；另做一张只放 20 个合成 WAV（各 1.5 秒、
-   288,000 字节数据、内容互不相同）的卡，全部导入后缓存计数等于 20、
-   没有分配失败，并记录池余量。
-18. **N-RAW 画质切换（Q7）**：切换 N-RAW 画质并拍摄，确认 0x40A36000 被执行，
-   快照槽（0xA03B988E8）的值符合映射（Fine 记为 High、Basic 记为 Normal）。
-
-带文件的虚拟卡按独立评审报告 9.7 的做法制作（exFAT 加固定 VHD 页脚，
-`wsl.exe --mount` 挂载后拷文件）。`/mnt/f/CUSTOM_SOUND` 下 3 个指定 WAV 的格式
-都符合 card-wav 要求；dudulu.wav 的数据长度不是 192 的整数倍，导入时是否被
-截齐要在验证时观察。
-
-## C. 真机核验（分阶段，先过第 0 步问询）
-
-见 `docs/plan-device-stages.md`。B 部全部通过前不启动真机阶段。
-
-## 附录：FENESTRA 卡文件哈希（部署校验用）
-
-| 文件 | 大小 | SHA-256 |
-|---|---|---|
-| STARTUP-Z8.0 | 64 B | `2ec2832aba51a344eda779c13c4bbab56dde6ac82e270df276de7990cd477636` |
-| filmsim.wlm | 32,540 B | `259f58db7f859e808829214675a76a37320e43b0b91706202abfe0eb1dd3817e` |
-| livephoto.wlm | 15,860 B | `65a92348b4a963641c21e6674f42347646595ee294007e05d2160f670ba855f8` |
-| lut.wlm | 15,624 B | `596e37ccfd957b595500206dd3a22a278c50210bdfd5d6493ac6c4e65eaecee2` |
-| portrait.wlm | 7,348 B | `857a234dcafeec087bdcd01d6020f52e8638121e7513ee2b2cc6b78ec52d26b0` |
-| slotcard.wlm | 56,552 B | `299a90e8706495d2bb47ba2431de980e93cdc9fa84f7c51d992f3b9176bc5d9f` |
-
-来源：`refs/fenestra-z8/research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`
-（钉版 tag v71.7-r17，提交 fe56c7e）。部署步骤：将六文件原样拷入卡上
-`FENESTRA/` 目录。`ZF_GRAIN.BIN` 不在范围（设计文档第 12 节第 8 条）。
-
-## 验证结果（终，2026-12-10）
-
-| 部分 | 方式 | 结果 |
-|---|---|---|
-| A 机器侧前置 | 自动化 | 全过（见 freeze-r17.md「机器侧验证状态」） |
-| B1–B8 | 用户经 z8-qemu Web 控制台人工核验 | 全过，无异常 |
-| B13 FENESTRA 卡文件 | 仿真自动化（读证据 + 插件写回标志）+ 真机 | 全过 |
-| B14 拍照/录像 | 仿真自动化（HE★ 审计全量解码 + 像素比对；录像为上游有界包络）+ 真机 | 全过 |
-| B11 及其余全部核验项 | 真机（用户决定无需仿真序列） | 全过 |
-
-结论：合成固件（MAIN `727d82e8…`、包 `c38e4127…`、Build ID
-`0xBD0FEC37`）的仿真与真机验证全部通过，本清单关闭。
+| 项目 | 方式 | 状态 | 备注 |
+|---|---|---|---|
+| V1 到 V4 自动化冒烟与读卡证据 | z8-qemu 自动化 | 已通过 | V1/V3 208/208 项全过，V2/V3/V3b/V3c 六级链全命中且控制态符合预期，V4 preadlog 命中根目录 FENESTRA 项（0x340200）及目录簇写回 SCSEL1.CFG（0x400000/0x420000） |
+| V5 扩展菜单与七个子页 | z8-qemu 交互 | 待用户确认后执行 | 需确认 `C 4.16 Pure EL1 +USB` 与 `05.01` |
+| V6 主体检测勾选页 | z8-qemu 交互 | 待用户确认后执行 | custom96 第 17 行与标题 |
+| V7 自定义 WAV 快门音与读卡 | z8-qemu 交互 + preadlog | 待用户确认后执行 | 含 `CUSTOM_SOUND/test_shutter.wav` 读证据 |
+| V8 照片 LUT 选择页 | z8-qemu 交互 | 待用户确认后执行 | 照片菜单第 47 行 `Page 0x5D6` |
+| V9 原生 S&Q 入口与绑定 | z8-qemu 交互 | 待用户确认后执行 | 视频第 45 行、`g2` 第 94 项、`g1` 第 39 项 |
+| V10 N-RAW 画质标签 | z8-qemu 交互 | 待用户确认后执行 | 菜单标签显示 |
+| D1 到 D7 真机分阶段验证 | 真机 | 未开始 | 须在 V5 到 V10 全部通过且用户确认后启动 |

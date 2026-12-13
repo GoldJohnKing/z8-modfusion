@@ -1,37 +1,80 @@
-"""z8-qemu 引导冒烟测试（slow）：最终变长合成 MAIN 的格式与引导门禁。"""
+"""z8-qemu 引导冒烟与带卡探针测试：最终变长合成 MAIN 的格式、卡校验与双态门禁。"""
+
+from __future__ import annotations
+
+import errno
+import os
+import shutil
+import struct
+from pathlib import Path
 
 import pytest
 
+REPO_ROOT = Path(__file__).resolve().parents[1]
+CARDS_DIR = REPO_ROOT / "build" / "cards"
 
-@pytest.mark.slow
-def test_boot_smoke_final_package(tmp_path):
-    """最终变长包整体引导：检查全过（≥200，参照 208）、零 panic、
-    零 Z8_UNKNOWN（由 no-unmodeled-MMIO 检查项承担）、干净退出、
-    拍摄就绪（liveview 管线在跑）。"""
-    from z8aio.compose import compose
-    from z8aio.smoke import boot_smoke
+CHAIN_GATES = (
+    "spaf-textquery-stub",
+    "chain-head",
+    "chain-cardwav-stub",
+    "chain-spaf-entry",
+    "chain-shim",
+    "chain-r31-handler",
+)
 
-    r = compose(out_dir=tmp_path / "aio")
-    smoke = boot_smoke(r.main, out_dir=tmp_path / "smoke", seconds=120)
+
+def _sparse_copy_card(src: Path, dst: Path) -> Path:
+    """稀疏复制模板虚拟卡到临时路径，禁止就地挂载修改基准卡。"""
+    with src.open("rb", buffering=0) as fsrc, dst.open("xb") as fdst:
+        size = src.stat().st_size
+        fdst.truncate(size)
+        if hasattr(os, "SEEK_DATA"):
+            pos = 0
+            try:
+                while pos < size:
+                    try:
+                        start = os.lseek(fsrc.fileno(), pos, os.SEEK_DATA)
+                    except OSError as exc:
+                        if exc.errno == errno.ENXIO:
+                            return dst
+                        raise
+                    end = min(size, os.lseek(fsrc.fileno(), start, os.SEEK_HOLE))
+                    fsrc.seek(start)
+                    fdst.seek(start)
+                    left = end - start
+                    while left:
+                        chunk = fsrc.read(min(left, 1 << 20))
+                        if not chunk:
+                            raise EOFError(f"short read copying card template: {src}")
+                        fdst.write(chunk)
+                        left -= len(chunk)
+                    pos = end
+                return dst
+            except OSError as exc:
+                if exc.errno not in (errno.EINVAL, errno.ENOTSUP):
+                    raise
+        fsrc.seek(0)
+        fdst.seek(0)
+        shutil.copyfileobj(fsrc, fdst, 1 << 20)
+    return dst
+
+
+def _assert_boot_smoke_ok(smoke) -> None:
     res = smoke.result
-
     checks = res["checks"]
     assert checks, "no checks recorded"
-    failed = [c["name"] for c in checks if not c["passed"]]
+    failed = [c["name"] for c in checks if not c.get("passed")]
     assert failed == [], f"failed checks: {failed}"
     assert len(checks) >= 200, f"check count dropped: {len(checks)} (reference 208)"
 
-    # 干净退出
     assert res["error"] is None, f"run error: {res['error']}"
     assert res["owned_qemu_stopped"] is True
     assert not res.get("unexpected_native_stop", False)
 
-    # 零 panic（stderr 与 EX 串口日志）
     assert "panic" not in smoke.stderr.lower()
     for log in smoke.out_dir.glob("ex-usart*-tx.log"):
         assert "panic" not in log.read_text(errors="replace").lower()
 
-    # 拍摄就绪：末样本 liveview/扫描输出/开关都有活动且未掉电
     samples = res["native_samples"]
     assert samples, "no native samples recorded"
     last = samples[-1]
@@ -41,22 +84,231 @@ def test_boot_smoke_final_package(tmp_path):
     assert last["powered_down"] is False
 
 
-@pytest.mark.slow
-def test_execution_probe_chain_sites(tmp_path):
-    """执行证据门禁（终审 #4）：链上五级在整机引导/菜单流中真实执行。"""
+@pytest.fixture(scope="module")
+def composed_main(tmp_path_factory: pytest.TempPathFactory) -> Path:
     from z8aio.compose import compose
+
+    out_dir = tmp_path_factory.mktemp("aio-smoke")
+    return compose(out_dir=out_dir).main
+
+
+def test_boot_smoke_rejects_missing_or_invalid_card(tmp_path):
+    """boot_smoke 与 execution_probe 入口首行拦截非法虚拟卡，且不删已有 out_dir。"""
+    from z8aio.smoke import boot_smoke, execution_probe
+
+    dummy_main = tmp_path / "main.main"
+    dummy_main.write_bytes(b"\x00")
+    existing_out = tmp_path / "existing-out"
+    existing_out.mkdir()
+    marker = existing_out / "keep.txt"
+    marker.write_text("do-not-delete", encoding="utf-8")
+
+    bad_card = tmp_path / "bad.raw"
+    bad_card.write_bytes(b"\x00" * 1024)
+
+    bare_exfat = bytearray(1024)
+    bare_exfat[3:11] = b"EXFAT   "
+    bare_exfat[510:512] = b"\x55\xaa"
+    bare_card = tmp_path / "bare-exfat.raw"
+    bare_card.write_bytes(bytes(bare_exfat))
+
+    mbr_non_exfat = bytearray(2048)
+    struct.pack_into("<I", mbr_non_exfat, 454, 1)
+    mbr_non_exfat[510:512] = b"\x55\xaa"
+    non_exfat_card = tmp_path / "non-exfat.raw"
+    non_exfat_card.write_bytes(bytes(mbr_non_exfat))
+
+    comma_card = tmp_path / "a,b.raw"
+    comma_card.write_bytes(b"\x00" * 1024)
+
+    for fn in (boot_smoke, execution_probe):
+        for card_path in (
+            tmp_path / "missing.raw",
+            bad_card,
+            bare_card,
+            non_exfat_card,
+            comma_card,
+        ):
+            with pytest.raises(ValueError, match="exFAT|MBR|LBA|comma|card"):
+                fn(dummy_main, existing_out, card=card_path)
+            assert marker.is_file()
+
+
+def test_read_nf_ctrl_via_qtest_read_bytes():
+    """read_nf_ctrl 只通过 qtest guest.read_bytes 读取 24 字节，禁止走 GDB rsp。"""
+    from z8aio.smoke import NF_CTRL_MAGIC, NF_CTRL_VA, NF_MOD_ALL, read_nf_ctrl
+
+    payload = struct.pack("<6I", NF_CTRL_MAGIC, 2, 0, 0, NF_MOD_ALL, 1)
+
+    class _FakeGuest:
+        def __init__(self, data: bytes):
+            self._data = data
+            self.calls: list[tuple[int, int]] = []
+
+        def read_bytes(self, addr: int, size: int) -> bytes:
+            self.calls.append((addr, size))
+            return self._data
+
+        def rsp(self, *args, **kwargs):
+            raise AssertionError("read_nf_ctrl must use qtest read_bytes, never gdb rsp")
+
+    g = _FakeGuest(payload)
+    ctrl = read_nf_ctrl(g)
+    assert g.calls == [(NF_CTRL_VA, 24)]
+    assert ctrl == {
+        "magic": NF_CTRL_MAGIC,
+        "boot_phase": 2,
+        "safe_bypass": 0,
+        "bypass_reason": 0,
+        "enabled_mask": NF_MOD_ALL,
+        "active_drive": 1,
+    }
+
+    short_guest = _FakeGuest(payload[:20])
+    with pytest.raises(RuntimeError, match="24|short|Z8NfControlState"):
+        read_nf_ctrl(short_guest)
+
+
+def test_validate_card_runs_before_tool_checks(tmp_path, monkeypatch):
+    """_validate_card 必须在工具存在性检查与 shutil.rmtree(out_dir) 之前执行。"""
+    import z8aio.smoke as smoke_mod
+
+    monkeypatch.setattr(smoke_mod, "VENV_PY", tmp_path / "no-python")
+    monkeypatch.setattr(smoke_mod, "QEMU_BIN", tmp_path / "no-qemu")
+
+    dummy_main = tmp_path / "main.main"
+    dummy_main.write_bytes(b"\x00")
+    existing_out = tmp_path / "existing-out"
+    existing_out.mkdir()
+    marker = existing_out / "keep.txt"
+    marker.write_text("keep", encoding="utf-8")
+
+    for fn in (smoke_mod.boot_smoke, smoke_mod.execution_probe):
+        with pytest.raises(ValueError, match="card"):
+            fn(dummy_main, existing_out, card=tmp_path / "missing.raw")
+        assert marker.is_file()
+
+
+def test_build_r31_card_zero_byte_entry_and_directory_size():
+    """build_r31_card 对 0 字节文件置 cluster=0、flags=0x01，对目录置簇全长。"""
+    import importlib.util
+
+    script = REPO_ROOT / "tools-src" / "exfat-inject" / "build_r31_card.py"
+    spec = importlib.util.spec_from_file_location("build_r31_card_mod", script)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    # 0 字节文件必须忽略非零簇参并强制 cluster=0, flags=0x01
+    es_zero = mod._exfat_entry_set("EMPTY.TXT", 0x20, 99, 0)
+    assert es_zero[0] == 0x85
+    assert es_zero[32] == 0xC0
+    assert es_zero[33] == 0x01
+    assert struct.unpack_from("<Q", es_zero, 40)[0] == 0
+    assert struct.unpack_from("<I", es_zero, 52)[0] == 0
+    assert struct.unpack_from("<Q", es_zero, 56)[0] == 0
+
+    # 目录条目必须写整簇长度与 flags=0x03
+    es_dir = mod._exfat_entry_set("FENESTRA", 0x10, 10, 131072)
+    assert es_dir[33] == 0x03
+    assert struct.unpack_from("<Q", es_dir, 40)[0] == 131072
+    assert struct.unpack_from("<I", es_dir, 52)[0] == 10
+    assert struct.unpack_from("<Q", es_dir, 56)[0] == 131072
+
+
+@pytest.mark.slow
+def test_boot_smoke_final_package(composed_main, tmp_path):
+    """V1 无卡安全旁路引导冒烟：检查全过（≥200，参照 208）、零 panic、干净退出、拍摄就绪。"""
+    from z8aio.smoke import boot_smoke
+
+    smoke = boot_smoke(composed_main, out_dir=tmp_path / "smoke-v1", seconds=120)
+    _assert_boot_smoke_ok(smoke)
+
+
+@pytest.mark.slow
+def test_execution_probe_chain_sites(composed_main, tmp_path):
+    """V2 无卡安全旁路执行证据门禁：链上六级含 chain-r31-handler 在整机流中真实执行。"""
     from z8aio.smoke import EVENT_DRIVEN, execution_probe
 
-    r = compose(out_dir=tmp_path / "aio")
-    result = execution_probe(r.main, out_dir=tmp_path / "probe")
-    # 链上五级全部命中（execution_probe 内部已门禁，此处复核载荷）
-    for name in (
-        "spaf-textquery-stub",
-        "chain-head",
-        "chain-cardwav-stub",
-        "chain-spaf-entry",
-        "chain-shim",
-    ):
+    result = execution_probe(composed_main, out_dir=tmp_path / "probe-v2")
+    for name in CHAIN_GATES:
         assert result["names_hit"].get(name, 0) >= 1
-    # 事件驱动位如实记录（nraw 跳板需 N-RAW 更新、arena 需 AF 活动）
     assert set(result["names_unhit"]) <= EVENT_DRIVEN
+
+
+@pytest.mark.slow
+def test_boot_smoke_and_probe_with_empty_fenestra_card(composed_main, tmp_path):
+    """V3 带空 FENESTRA/ 虚拟卡激活态：引导冒烟全过 + 六级链全命中 + Z8NfControlState 激活态。"""
+    from z8aio.smoke import (
+        EVENT_DRIVEN,
+        NF_CTRL_MAGIC,
+        NF_MOD_ALL,
+        boot_smoke,
+        execution_probe,
+    )
+
+    tpl = CARDS_DIR / "fen-empty-r31.raw"
+    assert tpl.is_file(), f"missing template card: {tpl}"
+    card_smoke = _sparse_copy_card(tpl, tmp_path / "v3-smoke.raw")
+    card_probe = _sparse_copy_card(tpl, tmp_path / "v3-probe.raw")
+
+    smoke = boot_smoke(
+        composed_main, out_dir=tmp_path / "smoke-v3", seconds=120, card=card_smoke
+    )
+    _assert_boot_smoke_ok(smoke)
+
+    result = execution_probe(
+        composed_main, out_dir=tmp_path / "probe-v3", card=card_probe
+    )
+    for name in CHAIN_GATES:
+        assert result["names_hit"].get(name, 0) >= 1
+    assert set(result["names_unhit"]) <= EVENT_DRIVEN
+    nf = result["nf_ctrl"]
+    assert nf["magic"] == NF_CTRL_MAGIC
+    assert nf["boot_phase"] == 2
+    assert nf["safe_bypass"] == 0
+    assert nf["enabled_mask"] == NF_MOD_ALL
+
+
+@pytest.mark.slow
+def test_execution_probe_with_safe_flag_enters_bypass(composed_main, tmp_path):
+    """V3b 带 FENESTRA/SAFE.FLAG 虚拟卡负向安全旁路：六级链全命中且 r31 进入旁路态。"""
+    from z8aio.smoke import EVENT_DRIVEN, NF_CTRL_MAGIC, execution_probe
+
+    tpl = CARDS_DIR / "fen-safe-r31.raw"
+    assert tpl.is_file(), f"missing template card: {tpl}"
+    card_probe = _sparse_copy_card(tpl, tmp_path / "v3b-probe.raw")
+
+    result = execution_probe(
+        composed_main, out_dir=tmp_path / "probe-v3b", card=card_probe
+    )
+    for name in CHAIN_GATES:
+        assert result["names_hit"].get(name, 0) >= 1
+    assert set(result["names_unhit"]) <= EVENT_DRIVEN
+    nf = result["nf_ctrl"]
+    assert nf["magic"] == NF_CTRL_MAGIC
+    assert nf["boot_phase"] == 3
+    assert nf["safe_bypass"] == 1
+    assert nf["enabled_mask"] == 0
+
+
+@pytest.mark.slow
+def test_execution_probe_with_legacy_r17_card_activates(composed_main, tmp_path):
+    """V3c 含 r17 老文件与既有 *.CFG（无 SAFE.FLAG）老卡兼容：六级链全命中且 r31 正常激活。"""
+    from z8aio.smoke import EVENT_DRIVEN, NF_CTRL_MAGIC, NF_MOD_ALL, execution_probe
+
+    tpl = CARDS_DIR / "fen-legacy-r17.raw"
+    assert tpl.is_file(), f"missing template card: {tpl}"
+    card_probe = _sparse_copy_card(tpl, tmp_path / "v3c-probe.raw")
+
+    result = execution_probe(
+        composed_main, out_dir=tmp_path / "probe-v3c", card=card_probe
+    )
+    for name in CHAIN_GATES:
+        assert result["names_hit"].get(name, 0) >= 1
+    assert set(result["names_unhit"]) <= EVENT_DRIVEN
+    nf = result["nf_ctrl"]
+    assert nf["magic"] == NF_CTRL_MAGIC
+    assert nf["boot_phase"] == 2
+    assert nf["safe_bypass"] == 0
+    assert nf["enabled_mask"] == NF_MOD_ALL

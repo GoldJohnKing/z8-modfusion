@@ -1,14 +1,14 @@
-"""z8-qemu 引导冒烟（头 less）：变长合成 MAIN 的格式与引导门禁。
+"""z8-qemu 引导冒烟与带卡探针（头 less）：变长合成 MAIN 的格式、卡校验与双态门禁。
 
-只调用 z8-qemu/tools/run_native.py（不修改上游）：
+只调用 z8-qemu/tools/run_native.py 与 full_guest/virtual_card（不修改上游）：
 
     run_native.py --firmware <合成 MAIN> --experimental-main-sha256 <sha>
         --mcu .local/firmware/EX.bi --qemu .local/build/qemu-system-aarch64
-        --raw .local/sensor-14bit.raw --output <fresh> --seconds N
+        --raw .local/sensor-14bit.raw --output <fresh> --seconds N [--card <副本>]
 
 不传 --port（头 less、无 Web 控制）。这符合本仓 AGENTS.md 的自主冒烟
 边界：启动与结束会话、读取和分析日志/状态/产物，无任何 UI 交互；
-菜单导航、按键序列与快门类验证留给用户确认后的核验（Task 17）。
+菜单导航、按键序列与快门类验证留给用户确认后的交互核验（V5 到 V10）。
 
 门禁条件（任一不满足即抛 RuntimeError）：
 - result.json 的 checks 全部通过，数量 ≥ 200（参照系 208，与
@@ -24,6 +24,7 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
+import struct
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -38,6 +39,11 @@ SENSOR_RAW = Z8Q / ".local" / "sensor-14bit.raw"
 
 MIN_CHECKS = 200  # 参照系 208（实测与 Nikon_Z8_RE 记录一致）
 
+# r31 No-Fenestra Pure-EL1 控制块（0xA1171B090，6 个小端 u32）
+NF_CTRL_VA = 0xA1171B090
+NF_CTRL_MAGIC = 0x31464E5A  # 'ZNF1'
+NF_MOD_ALL = 0x3F
+
 
 @dataclass
 class SmokeResult:
@@ -46,8 +52,67 @@ class SmokeResult:
     stderr: str
 
 
-def boot_smoke(main: Path, out_dir: Path, seconds: int = 120) -> SmokeResult:
-    """以最终变长合成 MAIN 为引导输入跑 z8-qemu 引导冒烟。"""
+def _validate_card(card: Path) -> Path:
+    """校验整盘 MBR + exFAT 虚拟卡镜像。
+
+    必须在 boot_smoke 与 execution_probe 入口首行执行（早于工具存在性检查与
+    shutil.rmtree），拒绝缺失文件、路径含逗号、缺 MBR 签名、无 MBR 的裸 exFAT
+    分区镜像（首分区起始 LBA < 1）以及首分区不是 exFAT 的镜像。
+    """
+    raw = Path(card)
+    if not raw.is_file():
+        raise ValueError(f"card image does not exist or is not a regular file: {raw}")
+    resolved = raw.resolve()
+    if "," in str(resolved):
+        raise ValueError(f"card image path cannot contain a comma: {resolved}")
+    with resolved.open("rb") as fh:
+        header = fh.read(512)
+        if len(header) != 512 or header[510:512] != b"\x55\xaa":
+            raise ValueError(f"card image missing MBR 0x55AA signature: {resolved}")
+        start_lba = struct.unpack_from("<I", header, 454)[0]
+        if start_lba < 1:
+            raise ValueError(
+                f"card image MBR partition 1 start LBA must be >= 1 (got {start_lba}): {resolved}"
+            )
+        fh.seek(start_lba * 512)
+        boot = fh.read(512)
+    if len(boot) != 512 or boot[3:11] != b"EXFAT   ":
+        raise ValueError(f"card image partition 1 is not exFAT: {resolved}")
+    return resolved
+
+
+def read_nf_ctrl(guest) -> dict:
+    """通过 qtest guest.read_bytes 读取并解包 Z8NfControlState 前 24 字节。
+
+    禁止使用 GDB rsp 的 m 命令读取，以免在 QMP 密集阶段触发 gdbstub 卡住。
+    """
+    raw = guest.read_bytes(NF_CTRL_VA, 24)
+    if len(raw) != 24:
+        raise RuntimeError(
+            f"short qtest read for Z8NfControlState @ {NF_CTRL_VA:#x}: "
+            f"got {len(raw)} bytes, expected 24"
+        )
+    magic, boot_phase, safe_bypass, bypass_reason, enabled_mask, active_drive = (
+        struct.unpack("<6I", raw)
+    )
+    return {
+        "magic": magic,
+        "boot_phase": boot_phase,
+        "safe_bypass": safe_bypass,
+        "bypass_reason": bypass_reason,
+        "enabled_mask": enabled_mask,
+        "active_drive": active_drive,
+    }
+
+
+def boot_smoke(
+    main: Path,
+    out_dir: Path,
+    seconds: int = 120,
+    card: Path | None = None,
+) -> SmokeResult:
+    """以最终变长合成 MAIN 为引导输入跑 z8-qemu 引导冒烟（可选挂载虚拟卡副本）。"""
+    card_path = _validate_card(card) if card is not None else None
     main = Path(main)
     out_dir = Path(out_dir)
     for path, what in (
@@ -65,29 +130,34 @@ def boot_smoke(main: Path, out_dir: Path, seconds: int = 120) -> SmokeResult:
 
     with main.open("rb") as fh:
         digest = hashlib.file_digest(fh, "sha256").hexdigest()
+    cmd = [
+        str(VENV_PY),
+        str(RUN_NATIVE),
+        "--firmware",
+        str(main.resolve()),
+        "--experimental-main-sha256",
+        digest,
+        "--mcu",
+        str(EX_BI.resolve()),
+        "--qemu",
+        str(QEMU_BIN.resolve()),
+        "--raw",
+        str(SENSOR_RAW.resolve()),
+        "--output",
+        str(out_dir.resolve()),
+        "--seconds",
+        str(seconds),
+    ]
+    if card_path is not None:
+        cmd += ["--card", str(card_path)]
+
     proc = subprocess.run(
-        [
-            str(VENV_PY),
-            str(RUN_NATIVE),
-            "--firmware",
-            str(main.resolve()),
-            "--experimental-main-sha256",
-            digest,
-            "--mcu",
-            str(EX_BI.resolve()),
-            "--qemu",
-            str(QEMU_BIN.resolve()),
-            "--raw",
-            str(SENSOR_RAW.resolve()),
-            "--output",
-            str(out_dir.resolve()),
-            "--seconds",
-            str(seconds),
-        ],
+        cmd,
         cwd=Z8Q,
         capture_output=True,
         text=True,
         timeout=seconds + 300,
+        check=False,
     )
     if proc.returncode != 0:
         raise RuntimeError(
@@ -139,42 +209,55 @@ def boot_smoke(main: Path, out_dir: Path, seconds: int = 120) -> SmokeResult:
     return smoke
 
 
-# ---- 执行证据探针（终审 #4）----
+# ---- 执行证据探针（六级链门禁 + 可选带卡控制态读取）----
 
-# 断点计数位点：链上五级 + 代表性 span 桩 + 事件驱动位（后者在静置
-# 冒烟中预期不命中，如实记录为「未执行」）。实测（2026-12-09）：
-# 前五位于 boot + stream（菜单渲染）流中全部命中——链在整机语境
-# 真实执行；nraw 跳板需 N-RAW 快照单项更新、liveguard 跳板需已选自定义 WAV
-# 的快门请求、arena 需 AF producer 活动方触发，静置流不命中，由 unicorn
-# 执行级测试与人工核验覆盖。
+# 断点计数位点：链上六级（含 r31 处理器 0x401EC470）+ 三个事件驱动位。
+# 无卡旁路与带卡激活态下，0x4032E130 文本链均会执行到 0x401EC470；
+# nraw 跳板、liveguard 跳板、spaf arena 在静置流预期不命中，如实记录。
 PROBE_SITES = {
     0x4032DB6C: "spaf-textquery-stub",
     0x4032E130: "chain-head",
     0x44F6D0F8: "chain-cardwav-stub",
     0x40A32040: "chain-spaf-entry",
     0x40A35000: "chain-shim",
+    0x401EC470: "chain-r31-handler",
     0x40A36000: "nraw-shim",
     0x40A37000: "liveguard-shim",
     0x40A33000: "spaf-arena",
 }
 # 事件驱动位（静置冒烟预期不命中，不作为门禁）
 EVENT_DRIVEN = {"nraw-shim", "liveguard-shim", "spaf-arena"}
+# 六级链门禁（无卡与带卡均强制全部命中）
+CHAIN_GATES = {
+    "spaf-textquery-stub",
+    "chain-head",
+    "chain-cardwav-stub",
+    "chain-spaf-entry",
+    "chain-shim",
+    "chain-r31-handler",
+}
 
 
-def execution_probe(main: Path, out_dir: Path, seconds: int = 150) -> dict:
-    """以断点计数证明合成新增代码在整机引导/菜单流中被执行。
+def execution_probe(
+    main: Path,
+    out_dir: Path,
+    seconds: int = 150,
+    card: Path | None = None,
+    expect_active: bool | None = None,
+) -> dict:
+    """以断点计数证明合成新增代码在整机引导/菜单流中被执行，并在带卡时读取控制态。
 
-    形态：z8-qemu tools/run.py 的非 native 冒烟（Guest + boot + 流式
-    运行，无 EX MCU、无 Web 控制、无逐帧识别）。引导后先装探针断点，
-    再以短窗重跑 stream：断点命中表现为 stream 的「Stopped outside
-    known peer observation」，捕获后读 PC 记录并摘除断点续跑。
-    门禁：链上五级（span 桩/链首/card-wav 桩/spaf 入口/解栈跳板）
-    全部至少命中一次。
+    无卡和带卡均将 0x401EC470 ("chain-r31-handler") 纳入 6 级链门禁。
+    当 card 不为 None 时，在 6 个链断点全部命中并摘除后，通过 qtest
+    read_nf_ctrl(g) 轮询等待 boot_phase in (2, 3) 终态（单次 stream_run
+    时长 35 秒墙钟，避免 10 秒切片反复重置 phase=0），校验 magic ==
+    0x31464E5A 后将 nf_ctrl 原样写入返回字典。
     """
     import re
     import sys
     import time as _time
 
+    card_path = _validate_card(card) if card is not None else None
     main = Path(main)
     out_dir = Path(out_dir)
     for path, what in ((VENV_PY, "z8-qemu venv python"), (QEMU_BIN, "qemu")):
@@ -189,10 +272,11 @@ def execution_probe(main: Path, out_dir: Path, seconds: int = 150) -> dict:
     tools = Z8Q / "tools"
     sys.path.insert(0, str(tools))
     try:
-        import full_guest  # noqa: PLC0415
-        import rom_inputs  # noqa: PLC0415
-        from boot_z8 import boot  # noqa: PLC0415
-        from stream import run as stream_run  # noqa: PLC0415
+        import full_guest
+        import rom_inputs
+        import virtual_card
+        from boot_z8 import boot
+        from stream import run as stream_run
 
         full_guest.MAIN_SHA = digest  # 补钉 MAIN 换钉（同 run_native 移交）
         g = full_guest.Guest(main, QEMU_BIN, SENSOR_RAW, out_dir)
@@ -203,8 +287,14 @@ def execution_probe(main: Path, out_dir: Path, seconds: int = 150) -> dict:
             "-device",
             f"loader,file={main.resolve()},addr=0x40160000,force-raw=on,cpu-num=0",
         ]
+        if card_path is not None:
+            virtual_card.attach(g, card_path, playback=False, native_mcu=False)
         rom_inputs.attach(g)
+
+        gate_vas = {va for va, name in PROBE_SITES.items() if name in CHAIN_GATES}
         hits: dict[int, int] = {}
+        nf_ctrl: dict | None = None
+
         with g:
             boot(g)
             g.qmp.command("stop")  # 停止态装断点（gdb 包要求）
@@ -212,13 +302,18 @@ def execution_probe(main: Path, out_dir: Path, seconds: int = 150) -> dict:
             for va in PROBE_SITES:
                 g.rsp(f"Z1,{va:x},4")
                 installed.add(va)
-            budget = 14
+
+            budget = 24
             t0 = _time.monotonic()
-            while installed and budget and _time.monotonic() - t0 < seconds:
+            while (gate_vas & installed) and budget and (_time.monotonic() - t0 < seconds):
                 budget -= 1
+                remaining = seconds - (_time.monotonic() - t0)
+                if remaining <= 0:
+                    break
+                slice_secs = min(35, max(1, int(remaining)))
                 g.qmp.command("stop")  # stream 的 Peer 构造需停止态
                 try:
-                    stream_run(g, 10, None)
+                    stream_run(g, slice_secs, None)
                 except RuntimeError as exc:
                     if "Stopped outside" not in str(exc):
                         raise
@@ -231,35 +326,73 @@ def execution_probe(main: Path, out_dir: Path, seconds: int = 150) -> dict:
                                 hits[pc] = hits.get(pc, 0) + 1
                                 g.rsp(f"z1,{pc:x},4")
                                 installed.discard(pc)
-                    g.qmp.command("cont")
+                    if gate_vas & installed:
+                        g.qmp.command("cont")
                 else:
-                    g.qmp.command("cont")
+                    if gate_vas & installed:
+                        g.qmp.command("cont")
+
             g.qmp.command("stop")
             # 先记下仍未命中的位点，再摘断点（摘除会清空 installed）
             names_unhit = {PROBE_SITES[va] for va in installed}
             for va in list(installed):
                 g.rsp(f"z1,{va:x},4")
                 installed.discard(va)
-        names_hit = {PROBE_SITES[va]: n for va, n in hits.items()}
-        # 门禁：链上五级必须全命中
-        chain_gates = {
-            "spaf-textquery-stub",
-            "chain-head",
-            "chain-cardwav-stub",
-            "chain-spaf-entry",
-            "chain-shim",
-        }
-        missing = chain_gates - set(names_hit)
-        if missing:
-            raise RuntimeError(
-                f"chain execution sites not hit in firmware flow: {sorted(missing)}"
-            )
-        return {
+
+            names_hit = {PROBE_SITES[va]: n for va, n in hits.items()}
+            missing = CHAIN_GATES - set(names_hit)
+            if missing:
+                raise RuntimeError(
+                    f"chain execution sites not hit in firmware flow: {sorted(missing)}"
+                )
+
+            if card_path is not None:
+                nf_ctrl = read_nf_ctrl(g)
+                while nf_ctrl["boot_phase"] not in (2, 3):
+                    remaining = seconds - (_time.monotonic() - t0)
+                    if remaining <= 0:
+                        break
+                    slice_secs = min(35, max(1, int(remaining)))
+                    g.qmp.command("stop")
+                    stream_run(g, slice_secs, None)
+                    g.qmp.command("stop")
+                    nf_ctrl = read_nf_ctrl(g)
+
+        result: dict = {
             "hits": {hex(va): n for va, n in hits.items()},
             "names_hit": names_hit,
             "names_unhit": sorted(names_unhit),
             "probe_seconds": seconds,
         }
+        if card_path is not None:
+            if nf_ctrl is None or nf_ctrl["boot_phase"] not in (2, 3):
+                raise RuntimeError(
+                    f"Z8NfControlState did not reach terminal boot_phase (2 or 3) "
+                    f"within {seconds}s: {nf_ctrl}"
+                )
+            if nf_ctrl["magic"] != NF_CTRL_MAGIC:
+                raise RuntimeError(
+                    f"Z8NfControlState magic mismatch: got {nf_ctrl['magic']:#x}, "
+                    f"expected {NF_CTRL_MAGIC:#x} ({nf_ctrl})"
+                )
+            if expect_active is True and not (
+                nf_ctrl["boot_phase"] == 2
+                and nf_ctrl["safe_bypass"] == 0
+                and nf_ctrl["enabled_mask"] == NF_MOD_ALL
+            ):
+                raise RuntimeError(
+                    f"expected active Z8NfControlState, got {nf_ctrl}"
+                )
+            if expect_active is False and not (
+                nf_ctrl["boot_phase"] == 3
+                and nf_ctrl["safe_bypass"] == 1
+                and nf_ctrl["enabled_mask"] == 0
+            ):
+                raise RuntimeError(
+                    f"expected bypass Z8NfControlState, got {nf_ctrl}"
+                )
+            result["nf_ctrl"] = nf_ctrl
+        return result
     finally:
         if sys.path and sys.path[0] == str(tools):
             sys.path.remove(str(tools))
