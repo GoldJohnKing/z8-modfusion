@@ -114,7 +114,7 @@ def test_manifest_loads_and_matches_baseline():
     m = release.load_manifest(ROOT_MANIFEST)
     assert m.version == FROZEN_VERSION
     assert m.build_id == FROZEN_BUILD_ID
-    assert m.device_verified is False
+    assert m.device_verified is True
     assert m.patch.filename == "Z_8_AIO_0501p1.patch"
     assert (m.patch.size, m.patch.sha256) == (FROZEN_PATCH_SIZE, FROZEN_PATCH_SHA)
     assert m.stock.filename == "Z_8_0311.bin"
@@ -1518,6 +1518,10 @@ def test_kit_readme_attributes_model_weights():
 def test_kit_readme_honest_when_unverified_and_verified():
     """真机验证表述随 device_verified 双向切换，未验证时不得残留旧结论。"""
     m = release.load_manifest(ROOT_MANIFEST)
+    assert m.device_verified is True
+    real_text = release._kit_readme(m)
+    assert "已通过真机验证" in real_text
+    assert "尚未完成真机验证" not in real_text
 
     unverified = dataclasses.replace(m, device_verified=False)
     text = release._kit_readme(unverified)

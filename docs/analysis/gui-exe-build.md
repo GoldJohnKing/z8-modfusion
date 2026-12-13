@@ -1,24 +1,10 @@
-# 图形界面程序构建记录（v1.0.0，PySide6 版）
+# 图形界面程序构建记录（v1.1.0，PySide6 版）
 
-日期：2026-12-11，2026-12-12 帮助窗口改版、内嵌 Sarasa UI SC 字体并完成全面评审及最终评审修复后重编；同日晚间固件改版 05.00.p1、GUI 升版 v1.0.0 后再次重编。
-被测产物：`z8-modfusion-gui-v1.0.0-win64.exe`，46,977,024 字节，SHA-256
-`f1c68b1ca92ae36ce6cdbebaf6e43c96c21f2fc5171689d0fbc7fe279620feaf`。
-同日历史产物（v0.0.1）依次为 `7d516852…`（首次改版，28,039,680 字节）、`83f883c1…`
-（最终修复波，28,040,704 字节）、`75d8e096…`（次要项清理，28,040,704 字节）、
-`d68920bf…`（内嵌 Sarasa UI SC 字体后，47,416,320 字节）、`e26754fa…`
-（全面评审三批次修复后，46,974,976 字节）与 `826ff9f3…`（最终评审修复重编，
-46,974,976 字节）。
-2026-12-11 的旧产物为 27,961,344 字节，SHA-256
-`140d1596d400c5846d0d60aaeb6efa77419a51121bdc14f891e9e1e19488f63d`。
-程序内嵌的固件数据以 `release-manifest.json` 为准（05.00.p1，Build ID
-`0xD5E590E5`），包括预编译补丁 `703ae5c2…`、六个 FENESTRA 卡文件、两份
-Sarasa UI SC 界面字体（`SarasaUiSC-Regular.ttf` 与 `SarasaUiSC-Bold.ttf`，
-来自 `be5invis/Sarasa-Gothic` v1.0.44，构建时由 `build/inputs/fonts/`
-按 SHA-256 校验后打入）和十二份许可与声明文本：项目 LICENSE（AGPL-3.0）、
-fenestra-z8 的 LICENSE、LICENSE-Z8.md、EXCEPTIONS.md 和 NOTICE，z8-card-wav
-的 LICENSE 与 NOTICE，NikonFirmwarePatch 的 nfp-NOTICE.md，Primer Octicons
-的 Octicons-MIT.txt，Sarasa Gothic 的 Sarasa-OFL-1.1.txt，以及 Qt 与
-PySide6 对应的 LGPL-3.0.txt 和 GPL-3.0.txt。本文只记录构建和验证，不创建 Release。
+日期：2026-12-11 首版，2026-12-12 完成帮助窗口改版、字体嵌入与 v1.0.0 改版重编，2026-12-13 升级底座至 fenestra-z8 V71.7-r31、固件改版 05.01.p1（真机验证完成）并升版 GUI 为 v1.1.0 后重编。
+当前被测产物：`z8-modfusion-gui-v1.1.0-win64.exe`，46,848,000 字节，SHA-256
+`516f4af83fd521cc9afe378297cd6795ebfac18f7ab13d3707a8c013ed36bd3e`。
+历史产物：2026-12-12 的 v1.0.0（05.00.p1）为 `f1c68b1ca92ae36ce6cdbebaf6e43c96c21f2fc5171689d0fbc7fe279620feaf`（46,977,024 字节）；同日 v0.0.1 依次为 `7d516852…`（首次改版，28,039,680 字节）、`83f883c1…`（最终修复波，28,040,704 字节）、`75d8e096…`（次要项清理，28,040,704 字节）、`d68920bf…`（内嵌 Sarasa UI SC 字体后，47,416,320 字节）、`e26754fa…`（全面评审三批次修复后，46,974,976 字节）与 `826ff9f3…`（最终评审修复重编，46,974,976 字节）；2026-12-11 首版为 27,961,344 字节（`140d1596d400c5846d0d60aaeb6efa77419a51121bdc14f891e9e1e19488f63d`）。
+当前程序内嵌的固件数据以 `release-manifest.json` 为准（05.01.p1，Build ID `0x1F84ADA1`，`device_verified: true`，相机「固件版本」页显示 `05.01`）。数据目录 `z8aio_gui_data/` 共 18 个白名单文件，不含旧版 r17 的六个 FENESTRA 卡文件（V71.7-r31 改为由程序在生成成功后于输出目录新建空 `FENESTRA` 目录）。这 18 个文件包括清单 `release-manifest.json`、预编译补丁 `Z_8_AIO_0501p1.patch`（`6c090afc…`，7,420,618 字节）、两份 Sarasa UI SC 界面字体（`SarasaUiSC-Regular.ttf` 与 `SarasaUiSC-Bold.ttf`，来自 `be5invis/Sarasa-Gothic` v1.0.44，构建时由 `build/inputs/fonts/` 按 SHA-256 校验后打入）、两个 SVG 图标（`github.svg`、`help.svg`）和十二份许可与声明文本：项目 LICENSE（AGPL-3.0）、fenestra-z8 的 LICENSE、LICENSE-Z8.md、EXCEPTIONS.md 和 NOTICE，z8-card-wav 的 LICENSE 与 NOTICE，NikonFirmwarePatch 的 nfp-NOTICE.md，Primer Octicons 的 Octicons-MIT.txt，Sarasa Gothic 的 Sarasa-OFL-1.1.txt，以及 Qt 与 PySide6 对应的 LGPL-3.0.txt 和 GPL-3.0.txt。本文只记录构建和验证，不创建 Release。
 
 ## 一、构建环境
 
@@ -47,8 +33,7 @@ Windows 临时目录 `%TEMP%\z8modfusion-gui-build`，再用 `uv sync --locked`
 `build/gui-data/`，核对内容如下：
 
 - 数据目录里的 `release-manifest.json` 与仓库根目录的同名文件逐字节相同。
-- 补丁的大小和 SHA-256 等于清单里的值。六个 FENESTRA 卡文件和两份字体的 SHA-256
-  等于脚本里记录的期望值。
+- 补丁的大小和 SHA-256 等于清单里的值。两份字体的 SHA-256 等于脚本里记录的期望值。数据目录不包含 `FENESTRA/` 卡文件目录，只按白名单复制 18 个文件。
 - 十二份许可文本和两个 SVG 图标与仓库里的源文件逐字节相同。
 - `refs/z8-card-wav/` 里要复制的文件，哈希与上游 `source-manifest.json` 一致。
 
@@ -67,7 +52,7 @@ Windows 临时目录 `%TEMP%\z8modfusion-gui-build`，再用 `uv sync --locked`
 | `--enable-plugin=pyside6` | 让 Nuitka 处理 Qt 的 DLL 和插件 |
 | `--include-package=z8aio`、`z8aio_gui`、`z8cardwav` | 把三个包编译进程序（暂存目录的 `z8aio` 仅含 4 个用户侧模块） |
 | `--nofollow-import-to=numpy` | `release.py` 里开发侧才用的 numpy 不进程序 |
-| `--include-data-dir=<数据目录>=z8aio_gui_data` | 清单、补丁、卡文件、界面字体、许可文本、GitHub 图标、帮助图标 |
+| `--include-data-dir=<数据目录>=z8aio_gui_data` | 清单、补丁、界面字体、许可文本、GitHub 图标、帮助图标（共 18 个白名单文件，不含 FENESTRA 卡文件） |
 | `--include-data-files=<input.json>=resources/input.json` | `z8cardwav` 按 `__file__` 的上一级找这个文件 |
 | `--noinclude-qt-plugins=tls` | 不带 tls 插件和它依赖的联网支持 |
 | `--noinclude-dlls=...` | 去掉软件 OpenGL 渲染器、三个多余的平台插件、八个用不到的图片格式插件 |
@@ -110,7 +95,7 @@ Sarasa UI SC 字体（共 47,946,252 字节）和四份新增许可文本，同�
   `imageformats/qsvg`、`imageformats/qico`、`iconengines/qsvgicon`。
 - Python 运行时：`python313.dll`、`libcrypto-3-x64.dll`（算 SHA-256 要用）、
   几个标准库扩展模块和 VC++ 运行库。
-- 数据目录 `z8aio_gui_data/`（24 个文件，含两份字体和十二份许可文本）和 `resources/input.json`。
+- 数据目录 `z8aio_gui_data/`（历史 v0.0.1 与 v1.0.0 含六个 r17 卡文件共 24 个文件；v1.1.0 移除六个卡文件后为 18 个文件，含清单、补丁、两份字体、十二份许可文本与两个图标）和 `resources/input.json`。
 
 没有带进去的：`opengl32sw.dll`、tls 插件、QML、翻译文件、Tcl/Tk。
 
@@ -132,13 +117,10 @@ out: <exe 所在目录>\out
 
 各项的含义：
 
-- 资源：清单能正常解析，补丁、六个 FENESTRA 卡文件、两份字体、十二份许可文本和两个图标都在。
-  补丁、六个卡文件和两份字体的 SHA-256 在 `scripts/build_gui_data.py` 组装数据目录与暂存时
-  逐项校验，带 `--stock` 运行生成时，`run_build` 会再次校验补丁和输出包哈希。
+- 资源：清单能正常解析，补丁、两份字体、十二份许可文本和两个图标都在（v1.1.0 共 18 个文件，不含旧版六个 r17 卡文件）。补丁和两份字体的 SHA-256 在 `scripts/build_gui_data.py` 组装数据目录与暂存时逐项校验，带 `--stock` 运行生成时，`run_build` 会再次校验补丁和输出包哈希。
 - 界面：构造主窗口并加载 SVG 图标，不开窗口。
 - z8cardwav：封包代码能导入，并且真的读到它运行时要用的 `input.json`。
-- 生成：用这个 exe 把生成流程跑了一遍，核对输出包的 SHA-256 等于清单里的
-  冻结值，并核对临时输出目录的 `FENESTRA/` 里六个卡文件齐全。临时目录用完即删，exe 旁边不留 `out`。
+- 生成：用这个 exe 把生成流程跑了一遍，核对输出包的 SHA-256 等于清单里的冻结值，并核对临时输出目录存在空的 `FENESTRA/` 目录（早期 v0.0.1 与 v1.0.0 核对六个 r17 卡文件）。临时目录用完即删，exe 旁边不留 `out`。
 
 不带 `--stock` 时只做前三项，3 秒左右。编译之前先在 Windows 上用 Python
 直接跑过同样的自检。
@@ -319,11 +301,36 @@ qdirect2d、qminimal、qpdf、qwbmp、qtiff、qicns、qtga）触发的
 missing-file 警告与旧构建相同，属预期。
 
 自检：从 WSL 以隔离工作目录直接执行 exe，报告写入临时目录，运行
-`--verify-bundle <报告> --stock <Z_8_0311.bin>`，退出码 0。控制台输出
-`z8aio-release 1.0.0 — firmware 05.00.p1 (0xD5E590E5)`，六步流程走到
-读回校验 PASS；报告内资源、界面、z8cardwav、生成四项全部 PASS，生成的
-升级包 SHA-256 为
-`12290f9faf699984e282fa3903cdcd58bc9bb435b1fbb3ff04c9882f8d2e5079`
-（05.00.p1 冻结值）。生成结果写入 Windows 临时目录并自动清理，exe 同目录
-（`build/gui/`）无 `out` 残留。剩余发布前项为 Windows 真实桌面双击交互
-人工验收。
+`--verify-bundle <报告> --stock <Z_8_0311.bin>`，退出码 0。控制台输出版本
+`z8aio-release 1.0.0` 与固件 `05.00.p1 (0xD5E590E5)`，六步流程走到读回校验 PASS。
+报告内资源、界面、z8cardwav、生成四项全部 PASS，生成的升级包 SHA-256 为
+`12290f9faf699984e282fa3903cdcd58bc9bb435b1fbb3ff04c9882f8d2e5079`（05.00.p1 冻结值）。
+生成结果写入 Windows 临时目录并自动清理，exe 同目录（`build/gui/`）无 `out` 残留。
+
+## 十、v1.1.0 改版重编与自检（2026-12-13）
+
+2026-12-13 整合 fenestra-z8 V71.7-r31 底座、完成 05.01.p1（Build ID `0x1F84ADA1`，相机「固件版本」页显示 `05.01`）真机分阶段验证 D1 到 D7 并将 `release-manifest.json` 中 `device_verified` 改为 `true` 后，重编 GUI v1.1.0 单文件产物。
+
+第一步，运行 `uv run python scripts/build_gui_data.py` 生成 `build/gui-data/`。数据目录包含 18 个白名单文件，不含旧版 r17 的六个卡文件和 `FENESTRA/` 目录，内嵌 `release-manifest.json` 的 `device_verified` 为 `true`。
+
+第二步，在 Windows 11 宿主机执行 `scripts/build_gui_exe.ps1 -Mode onefile`（MSVC 14.5、CPython 3.13.9、Nuitka 4.4.2、PySide6-Essentials 6.12.1、zstandard 0.26.0），总耗时 88.63 秒，退出码 0。构建日志显示 Nuitka 编译链接 29 个 C 文件（仍仅含 4 个 `z8aio` 用户侧模块），`z8aio_gui_data` 打入 18 个数据文件，onefile 负载从 124,892,223 字节压缩到 46,601,256 字节（压缩比 37.31%）。刻意排除的 Qt 插件与 DLL 触发的 missing-file 警告与旧构建相同，属预期行为。构建结束后，临时暂存目录 `%TEMP%\z8modfusion-gui-build` 已自动清理。
+
+产物核对：
+
+- 文件路径：`build/gui/z8-modfusion-gui-v1.1.0-win64.exe`
+- 大小：46,848,000 字节
+- SHA-256：`516f4af83fd521cc9afe378297cd6795ebfac18f7ab13d3707a8c013ed36bd3e`（已更新 `build/gui/SHA256SUMS.txt` 并经 `sha256sum -c` 验证通过）
+- PE 版本信息：`FileVersion = 1.1.0.0`、`ProductVersion = 1.1.0.0`、`CompanyName = GoldJohnKing`、`ProductName = Z8 ModFusion`
+
+独立隔离自检：在 Windows 本地新建临时目录 `%TEMP%\z8-v110-verify`，只复制 `z8-modfusion-gui-v1.1.0-win64.exe` 与原厂 `Z_8_0311.bin`，通过 PowerShell 脚本以 `Start-Process -Wait -PassThru` 运行 `.\z8-modfusion-gui-v1.1.0-win64.exe --verify-bundle .\verify-report.txt --stock .\Z_8_0311.bin`。实测耗时 8.11 秒，退出码 0，exe 所在目录没有残留 `out` 文件夹，验收结束后 `%TEMP%\z8-v110-verify` 已完整删除。完整自检报告如下：
+
+```text
+资源: PASS (C:\Users\GoldJohnKing\AppData\Local\Temp\onefile_8488_712920_XoTxqibvkNk\z8aio_gui_data)
+界面: PASS
+z8cardwav: PASS
+生成: PASS (2d596688ac79036ac9a8a0149fce9d8e9017b8a28282cb797c7d1078ec7a5b8c)
+argv0: C:\Users\GOLDJO~1\AppData\Local\Temp\z8-v110-verify\z8-modfusion-gui-v1.1.0-win64.exe
+out: C:\Users\GoldJohnKing\AppData\Local\Temp\z8-v110-verify\out
+```
+
+报告确认四项全部通过：18 个白名单数据文件与 `device_verified: true` 清单解析正常，主窗口装配与图标加载正常，`z8cardwav` 及其 `resources/input.json` 读取正常，真实生成的升级包 SHA-256 等于 05.01.p1 冻结值 `2d596688ac79036ac9a8a0149fce9d8e9017b8a28282cb797c7d1078ec7a5b8c`，且临时输出目录存在空的 `FENESTRA` 目录。剩余发布前人工项为 Windows 真实桌面双击交互验收。

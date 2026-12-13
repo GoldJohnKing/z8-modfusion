@@ -326,14 +326,14 @@ def _stop_process_group(
         except subprocess.TimeoutExpired:
             try:
                 os.killpg(proc.pid, signal.SIGTERM)
-            except ProcessLookupError:
+            except (ProcessLookupError, PermissionError):
                 pass
             try:
                 proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 try:
                     os.killpg(proc.pid, signal.SIGKILL)
-                except ProcessLookupError:
+                except (ProcessLookupError, PermissionError):
                     pass
                 try:
                     proc.wait(timeout=5)
@@ -342,7 +342,7 @@ def _stop_process_group(
     # 兜底清理整个私有进程组（防 launcher 退出后子 QEMU 残留）
     try:
         os.killpg(proc.pid, signal.SIGKILL)
-    except ProcessLookupError:
+    except (ProcessLookupError, PermissionError):
         pass
 
 
@@ -353,7 +353,10 @@ def menu_walk_smoke(
     buttons: Sequence[str] = V5_MENU_SEQUENCE,
     seconds: int = 240,
 ) -> SmokeResult:
-    """带卡启动原生控制回环会话，按顺序注入固定按键序列并验证无卡死且干净退出。"""
+    """带卡启动原生控制回环会话，按顺序注入固定按键序列并验证无卡死且干净退出。
+
+    `buttons` 中的每个按键都预期会触发一次显示帧刷新（`frame_version` 递增）。
+    """
     card_path = _validate_card(card)
     button_seq = _validate_buttons(buttons)
     if (
@@ -506,12 +509,22 @@ def menu_walk_smoke(
             post_last_display_frames = int(state.get("display_frames", 0))
             post_last_fv = int(state.get("frame_version", 0))
             for idx, btn in enumerate(button_seq, start=1):
-                _ensure_alive(f"before button {idx}/{len(button_seq)} ({btn})")
-                pre_state = _get_state()
-                if pre_state.get("powered_down"):
-                    raise RuntimeError(
-                        f"camera powered down before button {idx} ({btn}): {pre_state}"
-                    )
+                btn_deadline = min(deadline, time.monotonic() + 60.0)
+                while True:
+                    _ensure_alive(f"before button {idx}/{len(button_seq)} ({btn})")
+                    pre_state = _get_state()
+                    if pre_state.get("powered_down"):
+                        raise RuntimeError(
+                            f"camera powered down before button {idx} ({btn}): {pre_state}"
+                        )
+                    if pre_state.get("ready") is True:
+                        break
+                    if time.monotonic() >= btn_deadline:
+                        raise RuntimeError(
+                            f"timed out waiting for ready state before button "
+                            f"{idx}/{len(button_seq)} ({btn}): last_state={pre_state}"
+                        )
+                    time.sleep(0.2)
                 pre_fv = int(pre_state["frame_version"])
                 pre_vt = float(pre_state.get("virtual_seconds", 0.0))
 
@@ -532,8 +545,6 @@ def menu_walk_smoke(
                         f"unexpected queued counter for button {btn} (#{idx}): "
                         f"got {queued}, expected {idx}"
                     )
-
-                btn_deadline = min(deadline, time.monotonic() + 60.0)
                 while True:
                     _ensure_alive(f"waiting button {idx}/{len(button_seq)} ({btn})")
                     cur = _get_state()

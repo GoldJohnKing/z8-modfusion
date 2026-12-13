@@ -11,24 +11,18 @@ SHA-256 与分发许可状态。发布执行时按「组装步骤」操作，产
 （固件身份 `05.01.p1`，对外版本 5.01，Build ID `0x1F84ADA1`，见 [BASELINE.md](../BASELINE.md)）。
 固件版本号是内嵌内容线，在发布说明中单独写明。
 
-当前状态（2026-12-13）：05.01.p1 以 fenestra-z8 V71.7-r31 为底座，尚未
-完成真机验证，`release-manifest.json` 的 `device_verified` 是 `false`。
-真机分阶段验证全部通过之前，发布文档和套件 README 都不得把本版本写成
-已验证，也不得沿用 04.06.p1 与 05.00.p1 的真机结论。
+当前状态（2026-12-13）：05.01.p1 以 fenestra-z8 V71.7-r31 为底座，相机「固件版本」页显示 `05.01`（内部身份 `05.01.p1`）。本版本已于 2026-12-13 完成 z8-qemu 核验与真机分阶段验证 D1 到 D7（含 D4 五类主体识别模型与 D5 自定义快门音 V7），`release-manifest.json` 的 `device_verified` 已改为 `true`。发布文档、套件 README 与 GUI 程序内嵌清单均已同步。
 
-**发布形态（2026-12-11 维护者决定）：只分发预编译补丁，不分发任何
-携带原厂固件内容的二进制。** 补丁的 copy/data 记录设计使原厂内容
-不出现在补丁中（≥16 字节的原厂子串一律编码为「从用户原厂文件复制」
-的指令）。用户自备官方 C 3.11 原厂包，在本地应用补丁生成升级包。
+发布形态（2026-12-11 维护者决定）：只分发预编译补丁，不分发任何携带原厂固件内容的二进制。补丁的 copy/data 记录设计使原厂内容不出现在补丁中（≥16 字节的原厂子串一律编码为「从用户原厂文件复制」的指令）。用户自备官方 C 3.11 原厂包，在本地应用补丁生成升级包。
 
 ## 一、推荐资产
 
 | 资产名称 | 格式 | 大小 | SHA-256 | 用途 | 是否公开分发 |
 |---|---|---:|---|---|---|
-| `z8-modfusion-gui-v1.1.0-win64.exe` | exe | 构建时生成，见 [gui-exe-build.md](analysis/gui-exe-build.md) | 构建时生成 | 普通用户推荐的 Windows 图形界面程序：内嵌预编译补丁和许可文本，生成后会在输出目录建一个空的 `FENESTRA` 目录，界面用 PySide6，Nuitka 打包成单文件 | 是（不含原厂内容） |
+| `z8-modfusion-gui-v1.1.0-win64.exe` | exe | 46,848,000 B（见 [gui-exe-build.md](analysis/gui-exe-build.md)） | `516f4af83fd521cc9afe378297cd6795ebfac18f7ab13d3707a8c013ed36bd3e` | 普通用户推荐的 Windows 图形界面程序：内嵌预编译补丁和许可文本，生成后会在输出目录建一个空的 `FENESTRA` 目录，界面用 PySide6，Nuitka 打包成单文件 | 是（不含原厂内容） |
 | `z8-modfusion-kit-v1.1.0.zip` | zip | 组装时生成 | 组装时生成 | 高级用户备用的命令行固件生成套件：脚本 + 预编译补丁 + vendor 封包代码 + manifest | 是（补丁不含原厂内容） |
 | `Z_8_AIO_0501p1.patch` | bin | 7,420,618 B | `6c090afc9f5bcb71f767afff07135f1b5440f4dde455b9549225fb9af55028e1` | 预编译补丁（套件内已附带；单独资产供重新下载） | 是 |
-| `SHA256SUMS.txt` | 文本 | 组装时生成 | — | 全部资产的 SHA-256 清单 | 是 |
+| `SHA256SUMS.txt` | 文本 | 组装时生成 | 无 | 全部资产的 SHA-256 清单 | 是 |
 | `Z_8_AIO_0501p1.bin` | bin | 99,099,685 B | `2d596688ac79036ac9a8a0149fce9d8e9017b8a28282cb797c7d1078ec7a5b8c` | 用户本地生成的最终升级包（冻结校验目标） | 否：携带原厂内容，不作为资产分发 |
 
 不提供直接下载的最终升级包 `Z_8_AIO_0501p1.bin`：它携带原厂固件内容
@@ -59,10 +53,10 @@ stock MAIN，构造保证 + 生成器自检 + 自动化测试三重确认）。2
 都是小于 16 字节短片段的巧合命中。同一方法对 05.00.p1 补丁复算，得到
 3,538 段 / 47,449 B 与 19,087 段 / 192,467 B，和 2026-12-12 的记录逐项一致。
 
-**对照范围如实说明（2026-12-11 溯源，已解除发布阻挡）**：上述
+对照范围如实说明（2026-12-11 溯源，已解除发布阻挡）：上述
 「≥16 字节原厂子串为零」的对照物是 C 3.11 stock MAIN。本机
 `z8-qemu/.local/firmware/` 下的 `MAIN_0447n1.bi`、`MAIN_0448p0.bi`
-经溯源确认为**作者实验构建**（fenestra-z8 from-stock 构建器以
+经溯源确认为作者实验构建（fenestra-z8 from-stock 构建器以
 04.47.n1 / 04.48.p0 版本号产出的早期实验，非 Nikon 原厂）：身份
 串遵循项目家系命名（NN.NN.tag，与 spaf 04.47.l1、card-wav
 04.23.w0、fenestra 04.06.p0 同族）；Build ID 为零（未盖章）；
@@ -89,8 +83,8 @@ V71.7-r31 不再需要 FENESTRA 存储卡文件。存储卡根目录有一个空
 | 图形界面程序用的 Qt 和 PySide6 | LGPLv3 | 程序动态链接 Qt 和 PySide6。单文件 exe 启动时把 Qt 动态库解压到临时目录。随程序带 LGPLv3 和 GPLv3 正文（`assets/LICENSE-LGPL-3.0.txt`、`assets/LICENSE-GPL-3.0.txt`），帮助窗口里写明并给出 Qt 和 PySide6 的源码地址。本项目公开完整源码和构建脚本（含 `-Mode standalone` 目录形态），用户可用自行编译的 Qt 或 PySide6 替换后重新构建，也可以直接从源码运行，满足 LGPLv3 第 4 节要求。与项目的 AGPL-3.0 相容 |
 | 界面按钮矢量图标（`assets/github.svg`、`assets/help.svg`） | Primer Octicons 的 `mark-github-16` 与 `question-16`，MIT；GitHub 标志本身是 GitHub 的商标 | `github.svg` 只用来链接到本项目仓库且不改形；`help.svg` 用于打开帮助窗口 |
 | 内嵌界面字体（`SarasaUiSC-Regular.ttf`、`SarasaUiSC-Bold.ttf`，来自 `be5invis/Sarasa-Gothic` v1.0.44） | SIL OFL 1.1 | 随单文件 exe 分发并附带 `assets/LICENSE-Sarasa-OFL-1.1.txt` 正文，在帮助窗口「组件与许可」末项展示；未加载时回退微软雅黑 UI |
-| 本项目自有代码（`src/z8aio`、`src/z8aio_gui`、`scripts/`、`tests/` 等） | **AGPL-3.0**（2026-12-11 选定，见根目录 LICENSE） | 不覆盖子模块（各自保留原许可）与固件产物 |
-| 主体识别模型权重（expeed7-models，进入 p1 补丁 data 记录） | 无许可授予（该仓库无 LICENSE；权重派生自 Nikon 固件数据；来源仓库 YCX81/expeed7-models，其中 744_V3_CAL 与 750_CAL 两个文件由贡献者 RdWing 提交） | p1 补丁携带权重字节，分发即再分发该等派生数据；发布前须获得来源仓库权利人明确许可或由维护者显式接受风险（见下方决策记录）；钉版见 BASELINE.md，五个文件哈希见 docs/analysis/pcnnp-r17.md 与 src/z8aio/pcnnp.py 的 MODELS 表 |
+| 本项目自有代码（`src/z8aio`、`src/z8aio_gui`、`scripts/`、`tests/` 等） | AGPL-3.0（2026-12-11 选定，见根目录 LICENSE） | 不覆盖子模块（各自保留原许可）与固件产物 |
+| 主体识别模型权重（expeed7-models，进入 p1 补丁 data 记录） | 无许可授予（该仓库无 LICENSE；权重派生自 Nikon 固件数据；来源仓库 YCX81/expeed7-models，其中 744_V3_CAL 与 750_CAL 两个文件由贡献者 RdWing 提交） | p1 补丁携带权重字节，分发即再分发该等派生数据；发布前须获得来源仓库权利人明确许可或由维护者显式接受风险（见下方决策记录）；固定版本见 BASELINE.md，五个文件哈希见 docs/analysis/pcnnp-r17.md 与 src/z8aio/pcnnp.py 的 MODELS 表 |
 | `Z_8_0311.bin` | Nikon 版权 | 不分发，用户自备 |
 | spaf 子模块 `data/` | 上游 NOTICE 警告含 Nikon 衍生短字节序列 | 本发布不包含该目录；spaf 进入补丁的字节若为原厂子串会被 copy 指令化 |
 
@@ -100,18 +94,9 @@ V71.7-r31 不再需要 FENESTRA 存储卡文件。存储卡根目录有一个空
 非商业分发、全文署名、GPL 源码可得」执行，并把该定性问题如实列为
 人工确认 1 的评估内容。
 
-**维护者决策记录（2026-12-11，主体识别模型权重）**：主线烘焙方案已
-由维护者知悉并接受——p1 的预编译补丁 data 记录携带 expeed7-models 权重字节（700、740、754 由 YCX81 提供，两个 CAL 文件由贡献者 RdWing 提供）
-（换权差异约 4.5 MB），分发 p1 补丁即再分发该等派生自厂方固件数据的
-权重。当前决定：p0 与 p1 的对外发布统一延后；换权探针的引导冒烟结果
-仅作内部记录（docs/analysis/pcnnp-r17.md），不对外引用。当时列出的 p1 发布
-前置项包括权利人条目入档、真机验证状态声明和 12/8 字节级 gram 残留重测。
-2026-12-12 状态更新：04.06.p1 和五类主体识别模型完成了真机验证，当时的发布说明
-与 README 按这个结论表述。其他发布决定不因真机验证完成而自动改变。
-2026-12-13 状态更新：底座换成 V71.7-r31 之后，05.01.p1 是新的整合产物，
-尚未完成真机验证，`release-manifest.json` 的 `device_verified` 为 `false`。
-04.06.p1 的真机结论不适用于 05.01.p1。
-后续如 YCX81 作出明确许可声明，以新声明为准。
+维护者决策记录（2026-12-11，主体识别模型权重）：主线烘焙方案已由维护者知悉并接受，p1 的预编译补丁 data 记录携带 expeed7-models 权重字节（700、740、754 由 YCX81 提供，两个 CAL 文件由贡献者 RdWing 提供，换权差异约 4.5 MB），分发 p1 补丁即再分发这些派生自厂方固件数据的权重。当时决定 p0 与 p1 的对外发布统一延后，换权探针的引导冒烟结果仅作内部记录（docs/analysis/pcnnp-r17.md），不对外引用。当时列出的 p1 发布前置项包括权利人条目入档、真机验证状态声明和 12/8 字节级 gram 残留重测。
+2026-12-12 状态更新：04.06.p1 和五类主体识别模型完成了真机验证，当时的发布说明与 README 按这个结论表述。其他发布决定不因真机验证完成而自动改变。
+2026-12-13 状态更新：底座换成 V71.7-r31 之后，05.01.p1 已于 2026-12-13 完成 z8-qemu 核验与真机分阶段验证 D1 到 D7（含五类主体识别模型在 D4 的实拍验证与自定义快门音在 D5 的验证），`release-manifest.json` 的 `device_verified` 已更新为 `true`。关于模型权重再分发许可的发布决定不因真机验证完成而自动改变。后续如 YCX81 作出明确许可声明，以新声明为准。
 
 ## 四、发布前人工确认清单
 
@@ -130,7 +115,7 @@ V71.7-r31 不再需要 FENESTRA 存储卡文件。存储卡根目录有一个空
 2. 项目 LICENSE：已选定 AGPL-3.0（2026-12-11，维护者确认）。
    根目录已放置 `LICENSE`（GNU Affero General Public License v3）。
    覆盖范围：仓库自有代码（`src/z8aio`、`src/z8aio_gui`、`scripts/`、`tests/`、
-   `rules/`、`docs/`、`tools-src/`）。**不**覆盖：各子模块（保留
+   `rules/`、`docs/`、`tools-src/`）。不覆盖各子模块（保留
    各自许可：z8-card-wav GPL-3.0-only、fenestra-z8 CC BY-NC-SA
    4.0、spaf GPL-3.0、NFP GPL-3.0-only、nikon-fw-key-tool GPL-3.0、
    z8-qemu GPL-2.0-or-later）、原厂固件、构建产物。AGPLv3 §13
@@ -141,7 +126,7 @@ V71.7-r31 不再需要 FENESTRA 存储卡文件。存储卡根目录有一个空
    脚本内版本与产物文件名同源于固件冻结值（固件身份 05.01.p1），后者作为内嵌
    内容线在发布说明中单独写明。
 4. z8-qemu 子模块的提交未推送（维护者确认暂不推送）。`z8-qemu`
-   钉在本地分支 `feature/experimental-grown-main` 尖端（`ac94090`），
+   固定在本地分支 `feature/experimental-grown-main` 尖端（`ac94090`），
    未推送到 GitHub。全新克隆的开发者无法完整复现开发构建（用户套件
    不受影响，套件不含 z8-qemu）。推送时机由维护者另行决定。
 5. Nikon 官方下载途径，已裁决（2026-12-11，维护者）：接受现状。官方
@@ -155,29 +140,16 @@ V71.7-r31 不再需要 FENESTRA 存储卡文件。存储卡根目录有一个空
    expeed7-models 权重字节（700、740、754 由 YCX81 提供，两个 CAL
    文件由贡献者 RdWing 提供）：发布前须获得来源仓库权利人明确许可，
    或由维护者显式接受再分发风险（见第三节维护者决策记录）。
-7. 真机验证声明（待办）。05.01.p1 换了底座（V71.7-r31），尚未完成真机验证，
-   `release-manifest.json` 的 `device_verified` 是 `false`。z8-qemu 自动化冒烟
-   （V1 到 V4）已经通过，交互核验 V5 到 V10 还没有执行。发布说明与 README
-   须如实写明这一点，不得沿用 04.06.p1 与 05.00.p1 的真机结论。真机分阶段验证
-   D1 到 D7 全部通过后，才把 `device_verified` 改为 `true` 并同步文档。
+7. 真机验证声明（已完成，2026-12-13）。05.01.p1 已完成 z8-qemu 自动化冒烟（V1 到 V4，含 V3b 与 V3c）、交互会话甲（V5、V6、V8、V9、V10）与会话丙（`SAFE.FLAG`），以及真机分阶段验证 D1 到 D7（含转入 D5 的 V7 自定义快门音与 D4 五类主体识别模型），相机「固件版本」页实测显示 `05.01`。`release-manifest.json` 的 `device_verified` 已更新为 `true`，发布说明、README、用户指南与套件 README 均已同步为已完成真机验证状态。
 8. 12/8 字节级 gram 残留重测（已完成，2026-12-13）。已按
    `stock_leak_stats` 相同的连续窗口合并规则，对 05.01.p1 补丁全部 data 记录
    （6,772,600 B）对照 C 3.11 stock MAIN 完成重测。16 字节重合为 0 段 / 0 B，
    12 字节残留为 3,660 段 / 49,353 B，8 字节残留为 18,434 段 / 187,634 B
    （详见「补丁构成实测」）。本项不再属于发布待办。
-9. 套件 README 模板同步与本地套件组装（已完成，2026-12-13；真机验证前状态）。
-   `_kit_readme` 模板的真机验证表述改由清单的 `device_verified` 控制，当前为 `false`，
-   README 如实写明 05.01.p1 尚未完成真机验证，并写明空 `FENESTRA` 目录的做法、
-   老卡迁移和 `SAFE.FLAG`。
-   本机 `build/z8-modfusion-kit-v1.1.0` 已按第五节步骤组装并完成自检，内附补丁哈希
-   与 README 措辞均已核对。待真机分阶段验证通过并将 `device_verified` 改为 `true` 后，
-   正式发布前须重新组装套件与压缩包。`test_kit_readme_honest_when_unverified_and_verified`
-   已覆盖双向表述。
-10. GUI 程序重新构建与验收（待办）。v1.1.0 的 exe 还没有构建。发布前要重新
-    构建 `z8-modfusion-gui-v1.1.0-win64.exe`，运行 `--verify-bundle --stock` 自检
-    并确认生成哈希等于 05.01.p1 冻结值 `2d596688…`，再做 Windows 桌面上的双击
-    人工验收，并把构建记录补进 `docs/analysis/gui-exe-build.md`。该文件里保留了
-    v1.0.0 的构建记录。
+9. 套件 README 模板同步与本地套件组装（已完成，2026-12-13；真机验证后重建）。
+   `_kit_readme` 模板的真机验证表述由清单的 `device_verified`（当前为 `true`）控制，生成的 `README.txt` 已写明 05.01.p1 与五类主体识别模型均已通过真机验证，并保留空 `FENESTRA` 目录做法、老卡迁移和 `SAFE.FLAG` 说明。本机 `build/z8-modfusion-kit-v1.1.0` 已按第五节步骤重新组装（22 个文件加 `SHA256SUMS.txt`），`sha256sum -c SHA256SUMS.txt` 全部通过。`test_kit_readme_honest_when_unverified_and_verified` 已覆盖双向表述。
+10. GUI 程序重新构建与自检（构建与 `--verify-bundle` 已完成，2026-12-13；待桌面双击人工验收）。
+    `z8-modfusion-gui-v1.1.0-win64.exe` 已在 Windows 11 构建完成，大小为 46,848,000 字节，SHA-256 为 `516f4af83fd521cc9afe378297cd6795ebfac18f7ab13d3707a8c013ed36bd3e`（内嵌 18 个白名单数据文件，含 `device_verified: true` 清单，不含旧版六个卡文件）。已在独立本地临时目录通过 `--verify-bundle --stock` 自检（耗时 8.11 秒，退出码 0，资源、界面、z8cardwav、生成四项全部 PASS，生成升级包 SHA-256 等于 05.01.p1 冻结值 `2d596688…` 且存在空 `FENESTRA` 目录）。完整构建与自检记录已写入 `docs/analysis/gui-exe-build.md` 第十节，发布前剩余 Windows 真实桌面双击交互验收。
 
 ## 五、组装步骤（发布执行时照做）
 

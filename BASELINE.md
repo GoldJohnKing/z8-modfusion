@@ -1,20 +1,20 @@
-# 基线钉版记录（BASELINE）
+# 基线版本固定记录（BASELINE）
 
-日期：2026-12-08。2026-12-11 新增 expeed7-models 子模块并重冻结 04.06.p1，2026-12-12 更新真机验证状态、并将固件身份改版为 05.00.p1（内容与 04.06.p1 相同）重冻结。本文件记录整合输入的全部钉版事实。子模块一律按提交哈希固定。
+日期：2026-12-08。2026-12-11 新增 expeed7-models 子模块并重冻结 04.06.p1，2026-12-12 更新真机验证状态、并将固件身份改版为 05.00.p1（内容与 04.06.p1 相同）重冻结。本文件记录整合输入的全部固定版本事实。子模块一律按提交哈希固定。
 
-2026-12-13 把 fenestra-z8 子模块升到 V71.7-r31，并把固件身份改为 05.01.p1 重新冻结。05.01.p1 的产物和验证状态见下文「合成产物冻结」一节。
+2026-12-13 把 fenestra-z8 子模块升到 V71.7-r31，把固件身份改为 05.01.p1 重新冻结，并完成 z8-qemu 核验与真机分阶段验证 D1 到 D7。05.01.p1 的产物和验证状态见下文「合成产物冻结」一节。
 
 ## 八个子模块
 
-| 仓库 | URL | 引用 | 钉版提交 | 备注 |
+| 仓库 | URL | 引用 | 固定提交 | 备注 |
 |---|---|---|---|---|
 | NikonFirmwarePatch | https://github.com/XinmiaoZhao/NikonFirmwarePatch.git | tag v0.5.1 | `25fefa1e17f321ee285bea77b3c54427f9912e4b` | 注释 tag 对象为 `23cdedb8`，指向上述提交。git tag 不含预编译单元（.gitignore 排除 *.bin），单元取自 Release 资产 toolkit.zip |
 | fenestra-z8 | https://github.com/YCX81/fenestra-z8.git | 提交（r31 没有 tag） | `ee81d1801940205261907556d4a2089361e65a97` | V71.7-r31（No-Fenestra Pure EL1）。2026-12-13 由 r17 的 `fe56c7e55abd7ed984de2c0b06b97d91ec2465e4`（tag v71.7-r17）升级。上游只给 r7 和 r17 打过 tag。`ee81d180` 只换了截图，代码与 `a2bd99b4fb63e370a127e4b5fc690d20d4239420` 逐字节相同 |
 | z8-single-point-subject-detection | https://github.com/South-Bridge/z8-single-point-subject-detection.git | tag v36-lite | `f1f6ac97fc7eff3b04bfbce72c23597a351f88f0` | 轻量 tag，即提交本身 |
 | z8-card-wav | https://github.com/PIPA12344/z8-card-wav.git | tag v0.1.1 | `2e3fdebc84fe3f2fdde0a2dd3d15cb4b41d526a6` | 轻量 tag，即提交本身 |
-| z8-qemu-ycx81 | https://github.com/YCX81/z8-qemu.git | main | `d371ead7b3804a90342a6b57bc5bc3d55124ab62` | fenestra from-stock 构建器伴生仓（--qemu-root）。钉 2026-12-08 的 main 头；其与 r31 构建器的兼容性由底座固定哈希复现作门禁（2026-12-13 复现通过），复现失败则回到本文件换提交 |
-| expeed7-models | https://github.com/YCX81/expeed7-models.git | main（钉 2026-12-11 上午抓取的头） | `a42d18480b2ddc098610d267b046e715d3601661` | 主体识别模型权重来源（无 tag 无 Release，按提交钉版）。权重无许可授予、派生自厂方固件数据；权重字节随预编译补丁携带；2026-12-11 决定对外发布统一延后，分发须满足 docs/release-assets.md 的前置项；定位与证据见 docs/analysis/pcnnp-r17.md |
-| z8-qemu | https://github.com/GoldJohnKing/z8-qemu.git | 本地分支 feature/experimental-grown-main | `ac94090043fa64b06a1c5104ecad94be8a14d5c2` | **该提交未推送**（本地分支尖端，含变长 MAIN 加载支持，是变长包冒烟的硬前提）。`.local/build/qemu-system-aarch64`（SHA256 `0d388fde…`）即由此树构建。从 GitHub 重新克隆本子模块需要先推送该分支 |
+| z8-qemu-ycx81 | https://github.com/YCX81/z8-qemu.git | main | `d371ead7b3804a90342a6b57bc5bc3d55124ab62` | fenestra from-stock 构建器伴生仓（--qemu-root）。固定到 2026-12-08 的 main 头；其与 r31 构建器的兼容性由底座固定哈希复现作门禁（2026-12-13 复现通过），复现失败则回到本文件换提交 |
+| expeed7-models | https://github.com/YCX81/expeed7-models.git | main（固定到 2026-12-11 上午抓取的头） | `a42d18480b2ddc098610d267b046e715d3601661` | 主体识别模型权重来源（无 tag 无 Release，按提交固定）。权重无许可授予、派生自厂方固件数据；权重字节随预编译补丁携带；2026-12-11 决定对外发布统一延后，分发须满足 docs/release-assets.md 的前置项；定位与证据见 docs/analysis/pcnnp-r17.md |
+| z8-qemu | https://github.com/GoldJohnKing/z8-qemu.git | 本地分支 feature/experimental-grown-main | `ac94090043fa64b06a1c5104ecad94be8a14d5c2` | 该提交未推送（本地分支尖端，含变长 MAIN 加载支持，是变长包冒烟的硬前提）。`.local/build/qemu-system-aarch64`（SHA256 `0d388fde…`）即由此树构建。从 GitHub 重新克隆本子模块需要先推送该分支 |
 | nikon-fw-key-tool | https://github.com/mkx173/nikon-fw-key-tool.git | main | `33426e892afd329a3b366b73776bcf53b9ac4ee8` | MAIN 解密工具。密钥恢复需要 Z6/Z7II/Z50 三机型原厂包，见下 |
 
 ## 原厂固件与夹具（不入 git，位于 z8-qemu/.local/firmware/）
@@ -23,7 +23,7 @@
 |---|---|---|---|
 | Z_8_0311.bin | 99,051,117 B | `d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96` | 原厂 C 3.11 更新包，统一基准 |
 | stock MAIN（解包后前 81,807,709 B） | 81,807,709 B | `2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853` | 各层写入集的参照系 |
-| Z_6_0380.bin、Z7_2_0170.bin、Z_50_0260.bin | — | 见各自文件 | nikon-fw-key-tool 密钥恢复辅助输入 |
+| Z_6_0380.bin、Z7_2_0170.bin、Z_50_0260.bin | 无 | 见各自文件 | nikon-fw-key-tool 密钥恢复辅助输入 |
 
 ## NFP Release 资产
 
@@ -37,7 +37,7 @@
 |---|---|---|
 | 底座 MAIN | 81,807,709 B | `34ab1a4d092601ce8db1abd3220200e6d7bb481e1d6a32c2dc63c28869e31609` |
 | 底座升级包 Z_8_0416.bin | 99,051,117 B | `f3805d446033e5410eb499588ac8458c433aa52f6d2c2101512173ede89ac3f5` |
-| Build ID | — | `0xB99C5FF2` |
+| Build ID | 无 | `0xB99C5FF2` |
 
 构建的第 3 阶段（FontCJK-ZhUI）读取 Windows 宿主机上的字体文件 `/mnt/c/Windows/Fonts/msyh.ttc`。换一台机器，或者系统更新了这个字体以后，要先核对下面两项。对不上时底座无法逐字节复现，`tests/test_base.py` 会失败。
 
@@ -45,26 +45,23 @@
 |---|---|---|
 | `/mnt/c/Windows/Fonts/msyh.ttc` | 19,704,352 B | `d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e4cb07a3f` |
 
-## 合成产物冻结（2026-12-13：05.01.p1，底座 V71.7-r31）
+## 合成产物冻结（2026-12-13：05.01.p1，底座 V71.7-r31，已真机验证）
 
 | 产物 | 大小 | SHA-256 |
 |---|---|---|
 | 合成 MAIN | 81,856,277 B | `43c2385db0e2edb6544a4b7fb4b95caf67d306298b549b3fb6867eafc0aeaeda` |
 | 合成升级包 Z_8_AIO_0501p1.bin | 99,099,685 B | `2d596688ac79036ac9a8a0149fce9d8e9017b8a28282cb797c7d1078ec7a5b8c` |
 | 预编译补丁 Z_8_AIO_0501p1.patch | 7,420,618 B | `6c090afc9f5bcb71f767afff07135f1b5440f4dde455b9549225fb9af55028e1` |
-| Build ID | — | `0x1F84ADA1` |
+| Build ID | 无 | `0x1F84ADA1` |
 
-本版把底座从 V71.7-r17 换成 V71.7-r31，固件身份是 05.01.p1。包容器模块名随之变为 `eg2070_0501p1.bi`。四个叠加层（主体检测 spaf、卡上快门音 card-wav、N-RAW 画质重映射、五类主体识别模型）和 Live 录音保护都按 r31 的新布局重新适配。本版尚未完成真机验证，`release-manifest.json` 的 `device_verified` 是 `false`。
+本版把底座从 V71.7-r17 换成 V71.7-r31，固件内部身份是 05.01.p1，相机「固件版本」页实测显示 `05.01`。包容器模块名随之变为 `eg2070_0501p1.bi`。四个叠加层（主体检测 spaf、卡上快门音 card-wav、N-RAW 画质重映射、五类主体识别模型）和 Live 录音保护都按 r31 的新布局重新适配。本版已于 2026-12-13 完成真机分阶段验证 D1 到 D7，`release-manifest.json` 的 `device_verified` 已改为 `true`。
 
-已经完成的部分：
+已完成的验证与构建：
 
 - 静态检查和构建期校验通过，包括底座哈希复现、单写者与对账覆盖、字符串 ID 审计、RAM 别名普查和双跑一致性（`tests/test_compose.py`）。
-- z8-qemu 自动化冒烟通过：无卡安全旁路（V1、V2）、带空 `FENESTRA` 目录的激活态（V3、V4）、`SAFE.FLAG` 旁路（V3b）和老卡兼容（V3c）。项目和通过标准见 `docs/manual-verification.md` 第二节。
-
-还没有做的部分：
-
-- z8-qemu 交互核验 V5 到 V10（菜单和按键操作）还没有执行。
-- 真机分阶段验证 D1 到 D7 还没有开始。
+- z8-qemu 自动化冒烟与交互核验通过：无卡安全旁路（V1、V2）、带空 `FENESTRA` 目录的激活态（V3、V4）、`SAFE.FLAG` 旁路（V3b）、老卡兼容（V3c）、交互会话甲（V5、V6、V8、V9、V10）、会话丙（`SAFE.FLAG`）及 12 步 V5 扩展菜单自动化巡检（`tests/test_smoke.py::test_v5_extensions_menu_walk`）。详见 `docs/manual-verification.md`。
+- 真机分阶段验证 D1 到 D7 于 2026-12-13 全部通过并签收，包括 D4 五类主体识别模型（人物、动物、鸟类、车辆、飞机）与 D5 自定义快门音（覆盖延后至真机的 V7）。详见 `docs/plan-device-stages.md`。
+- 发布构建物就绪：命令行套件 `build/z8-modfusion-kit-v1.1.0` 已按 `device_verified: true` 重建并经 `sha256sum -c` 验证通过；Windows 图形界面程序 `z8-modfusion-gui-v1.1.0-win64.exe`（46,848,000 字节，SHA-256 `516f4af83fd521cc9afe378297cd6795ebfac18f7ab13d3707a8c013ed36bd3e`）已构建并通过独立 `--verify-bundle --stock` 自检（见 `docs/analysis/gui-exe-build.md`）。
 
 复现命令是 `uv run python -c "from pathlib import Path; from z8aio.compose import compose; r = compose(Path('build/aio'))"`。合成报告在 `build/aio/report.json`，里面有全部落地、跳过和幂等的写入清单。预编译补丁由 `uv run python scripts/build_release_patch.py --stock build/inputs/stock_main.bi --main build/aio/main.main` 生成，三次生成的字节完全相同。发布侧冻结常量在 `release-manifest.json` 与 `tests/test_release_tool.py`。产物文件在 gitignored 的 `build/` 下。
 
@@ -75,7 +72,7 @@
 | 合成 MAIN | 81,856,277 B | `9df464f8682bd723cc19780184e5864907b7335f2816cb7a41a493a0fd6452b6` |
 | 合成升级包 Z_8_AIO_0500p1.bin | 99,099,685 B | `12290f9faf699984e282fa3903cdcd58bc9bb435b1fbb3ff04c9882f8d2e5079` |
 | 预编译补丁 Z_8_AIO_0500p1.patch | 7,499,993 B | `703ae5c2311ac3c33a3dfdbacf991573554c540ad0d1823a25e4d0264c717627` |
-| Build ID | — | `0xD5E590E5` |
+| Build ID | 无 | `0xD5E590E5` |
 
 本版为发布前版本标识改版：内容与 04.06.p1 相同，仅五处身份位点（公共版本指令族、运行时身份、尾身份、尾横幅、Build ID）由 identity.py 终写为 05.00.p1（CRC16 邻域只守恒断言、不写入），包容器模块名随之变为 `eg2070_0500p1.bi`。本版（05.00.p1）已通过 z8-qemu 引导冒烟与链上执行探针（2026-12-12，tests/test_smoke.py 门禁：208 项检查全过、零 panic、拍摄就绪、链上五级执行证据）。真机验证与五类主体识别模型验证结论沿用 04.06.p1（内容相同）。复现与证据见 `docs/analysis/pcnnp-r17.md`；双跑一致性由 `tests/test_compose.py` 门禁。本机的 `build/z8-modfusion-kit-v1.0.0/` 里保留着这一版的套件和预编译补丁，配合原厂包可以重新生成 `Z_8_AIO_0500p1.bin`。产物文件在 gitignored 的 `build/` 下。
 
@@ -85,7 +82,7 @@
 |---|---|---|
 | 合成 MAIN | 81,856,277 B | `1c0e9760ae44a69f71f455ad72ebd5fc391bf2b28ef35fd6ea2911d1bf1bb831` |
 | 合成升级包 Z_8_AIO_0406p1.bin | 99,099,685 B | `2d923ca9b58f8779f67800c3fd5cab1c33a52ea5a4d3b9f6a48fc67f5fcf7511` |
-| Build ID | — | `0x7F71DFF6` |
+| Build ID | 无 | `0x7F71DFF6` |
 
 04.06.p1 相对 04.06.p0 新增 PCNNP 主体检测模型层（expeed7-models 五模型等长 body 覆盖，compose 写序 5d、身份终写之前），已通过 z8-qemu 引导冒烟与链上执行探针（2026-12-11，208 项检查全过、零 panic、拍摄就绪、链上五级执行证据），并已完成真机验证，五类主体识别模型也已通过真机验证。产物备份在 gitignored 的 `build/aio-0406p1-backup-20261212/`。
 
@@ -95,7 +92,7 @@
 |---|---|---|
 | 合成 MAIN | 81,856,277 B | `727d82e880c97f449208f1409858944620bbd3f5db9ac520c9807afe6d4f463b` |
 | 合成升级包 Z_8_AIO_0406p0.bin | 99,099,685 B | `c38e412710b43bf71504a84a15c18a8c0b19f99b500ad5c16f8f1296e0d9bca2` |
-| Build ID | — | `0xBD0FEC37` |
+| Build ID | 无 | `0xBD0FEC37` |
 
 p0 为 2026-12-10 独立评审修复重冻结版，已通过 z8-qemu 冒烟与真机验证；需要原厂主体检测行为时回退到 p0（回退可得性随发布决策一并解决）。其相对 2026-12-09 终审修订版（提交 50dd1db，MAIN `f4db37c6…`，包
 `aeaca267…`，Build ID `0xB1BB1860`）改了两处固件内容：字符串 id 换位（spaf 标题
