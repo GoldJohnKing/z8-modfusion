@@ -1,8 +1,8 @@
-"""P0 底座复现：原样调用 fenestra r17 的 from-stock 构建器并断言固定哈希。
+"""P0 底座复现：原样调用 fenestra V71.7-r31（No-Fenestra Pure EL1）构建器并断言固定哈希。
 
-上游构建器：refs/fenestra-z8 @ v71.7-r17 的
-research/z8-live/from-stock-v71r7/build.py（只调用，不修改）。
-参考哈希取自该目录 README 的「Pinned V71.7-r17 Reference SHA-256 Hashes」。
+上游构建器：refs/fenestra-z8 @ ee81d180（V71.7-r31）的
+research/z8-live/from-stock-v71r7/build.py（--variant nofenestra，只调用，不修改）。
+参考哈希取自该目录 README 的 V71.7-r31 No-Fenestra Pure EL1 固定哈希表。
 """
 
 from __future__ import annotations
@@ -20,11 +20,11 @@ FENESTRA = REPO_ROOT / "refs" / "fenestra-z8"
 QEMU_ROOT = REPO_ROOT / "refs" / "z8-qemu-ycx81"
 BUILD_SCRIPT = "research/z8-live/from-stock-v71r7/build.py"
 
-BASE_MAIN_SHA = "9be010efd0c1db2026857287717d5586577c23e5809f7c37c53ca949a562678b"
-BASE_PACKAGE_SHA = "e9f84e16b3778e806f2b8f6a376ad0e876cbfce5ca02565a58c6273ca426e27a"
-BASE_BUILD_ID = 0x03492697
+BASE_MAIN_SHA = "34ab1a4d092601ce8db1abd3220200e6d7bb481e1d6a32c2dc63c28869e31609"
+BASE_PACKAGE_SHA = "f3805d446033e5410eb499588ac8458c433aa52f6d2c2101512173ede89ac3f5"
+BASE_BUILD_ID = 0xB99C5FF2
 
-DEFAULT_OUT = REPO_ROOT / "build" / "base-r17"
+DEFAULT_OUT = REPO_ROOT / "build" / "base-r31"
 
 
 @dataclass
@@ -45,13 +45,13 @@ def _sha256(path: Path) -> str:
 
 
 def reproduce_base(out_dir: Path = DEFAULT_OUT) -> BaseResult:
-    """跑 fenestra r17 from-stock 流水线，校验固定哈希（幂等）。
+    """跑 fenestra r31（--variant nofenestra）from-stock 流水线，校验固定哈希（幂等）。
 
     输出目录已有正确哈希的产物时直接复用（下游任务免重跑）；
     存在但哈希不符或产物缺失时报错并保留现场（不静默重建）。
     """
     main = out_dir / "main.main"
-    package = out_dir / "Z_8_0406.bin"
+    package = out_dir / "Z_8_0416.bin"
     if main.is_file() and package.is_file():
         m_sha, p_sha = _sha256(main), _sha256(package)
         if m_sha == BASE_MAIN_SHA and p_sha == BASE_PACKAGE_SHA:
@@ -79,6 +79,8 @@ def reproduce_base(out_dir: Path = DEFAULT_OUT) -> BaseResult:
             sys.executable,
             "-B",
             BUILD_SCRIPT,
+            "--variant",
+            "nofenestra",
             "--stock",
             str(fixtures.STOCK_PACKAGE),
             "--qemu-root",
@@ -102,7 +104,7 @@ def reproduce_base(out_dir: Path = DEFAULT_OUT) -> BaseResult:
             f"fenestra from-stock build failed ({proc.returncode}); see {log_path}"
         )
     main = out_dir / "main.main"
-    package = out_dir / "Z_8_0406.bin"
+    package = out_dir / "Z_8_0416.bin"
     if not main.is_file() or not package.is_file():
         raise RuntimeError(f"expected outputs missing under {out_dir}; see {log_path}")
     result = BaseResult(

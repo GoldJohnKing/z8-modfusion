@@ -15,11 +15,19 @@ def _sha256(path):
     return h.hexdigest()
 
 
+def test_base_constants_match_r31():
+    assert base.BASE_MAIN_SHA == "34ab1a4d092601ce8db1abd3220200e6d7bb481e1d6a32c2dc63c28869e31609"
+    assert base.BASE_PACKAGE_SHA == "f3805d446033e5410eb499588ac8458c433aa52f6d2c2101512173ede89ac3f5"
+    assert base.BASE_BUILD_ID == 0xB99C5FF2
+    assert base.DEFAULT_OUT.name == "base-r31"
+
+
 @pytest.mark.slow
-def test_base_reproduces_r17():
+def test_base_reproduces_r31():
     r = base.reproduce_base()
     assert r.main_sha == base.BASE_MAIN_SHA
     assert r.package_sha == base.BASE_PACKAGE_SHA
+    assert r.package.name == "Z_8_0416.bin"
     assert r.package.stat().st_size == 99_051_117
 
 
