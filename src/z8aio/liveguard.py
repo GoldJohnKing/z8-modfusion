@@ -1,17 +1,17 @@
 """Live 录音保护（H2）：fenestra 接管快门声期间，card-wav 不替换回调。
 
-实测依据（2026-12-10，底座与 card-wav v0.1.1 单元反汇编 + fenestra 源码
-research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/src-fix37/
+实测依据（V71.7-r31 底座与 card-wav v0.1.1 单元反汇编 + fenestra 源码
+research/z8-live/build-tools/livediag/feat-onemov/v71r7-nofenestra/work/src-fix37/
 audio/live_shutter_z8.c）：
 
 - fenestra 在音频任务分发 START 家族消息的分支（0x40E30E3C，原厂 b 0x40E34B2C）挂
-  live_shutter_dispatch（0x4019F7D0）。它用 photo() 认快门请求：请求对象 +0x18 必须
+  live_shutter_dispatch（0x4019F790）。它用 photo() 认快门请求：请求对象 +0x18 必须
   等于原厂回调 0x40F9D194、+8 不大于 1。认出且 wanted() 成立才接管，接管后改写回调、
   走私有通道，不跑原厂 prepare/route 脚本。
 - card-wav 的 m2_api（0x44F6C2E0）在选中自定义 WAV 时把 args[3]（回调）换成自己的
   回调槽。fenestra 因此认不出请求，原厂 START 脚本在录音期间完整执行。
-- wanted()（0x4019FB08）在「Live 开启（requested）+ 照片模式 + 预滚音频环在跑
-  （audio.active）」的窗口为真，正是 fenestra 要接管的全部情形。
+- wanted()（0x4019FB10，r31 较 r17 后移 8 字节）在「Live 开启（requested）+ 照片模式
+  + 预滚音频环在跑（audio.active）」的窗口为真，正是 fenestra 要接管的全部情形。
 
 做法一（改动最小）：m2_api 在 selected 判非零之后（0x44F6C330）先问 fenestra 的
 wanted()。成立就直接从 m2_api 的「返回 0」出口（0x44F6C654）出去，args 与状态都
@@ -38,11 +38,12 @@ PATCH_VA = 0x44F6C330  # m2_api+0x50：selected 判非零之后的第一条指�
 PATCH_ORIG = 0xB85F4268  # ldur w8,[x19,#-0xc]（x19 = 状态结构 +0x68）
 RETURN0_VA = 0x44F6C654  # mov w0,wzr + m2_api 收尾
 FEN_RUNTIME_VA = 0x4019F020  # .live_shutter 段首 = live_shutter_z8.c 的 runtime()
-FEN_WANTED_VA = 0x4019FB08  # live_shutter_z8.c 的 wanted()
+FEN_WANTED_VA = 0x4019FB10  # live_shutter_z8.c 的 wanted()
 SHIM_VA = 0x40A37000  # spaf 窗内的零区（链跳板 0x40A35000、N-RAW 跳板 0x40A36000 之后）
 SHIM_LEN = 0x24
 
-# 预期指令字（逐条）。任何一条不符即构建失败：说明底座或 card-wav 单元变了。
+# 预期指令字与地址（逐条）。任何一条不符即构建失败：说明底座或 card-wav 单元变了。
+_PHOTO_MODE_VA = 0xA03BD062C  # 照片/短片模式全局标志地址（0 为照片模式）
 _SELECTED_LOAD = 0xB9455E68  # ldr w8,[x19,#0x55c]（状态结构 +0x5C4 = selected）
 _RETURN0_WORDS = [  # 0x44F6C654：mov w0,wzr; ldp x20,x19; ldp x22,x21; ldp x29,x30,#0x30; ret
     0x2A1F03E0,
@@ -71,7 +72,34 @@ def _cbz_target(word: int, pc: int) -> int | None:
     """cbz w/x Rt, label 的目标；非 cbz 返回 None（0x34 = cbz w，0xB4 = cbz x）。"""
     if (word >> 24) not in (0x34, 0xB4) or word & 31 == 31:
         return None
-    return pc + ((word >> 5) & 0x7FFFF) * 4
+    imm = (word >> 5) & 0x7FFFF
+    if imm & 0x40000:
+        imm -= 0x80000
+    return pc + imm * 4
+
+
+def _has_const_load(img: bytes | bytearray, start_va: int, end_va: int, target: int) -> bool:
+    """扫描 [start_va, end_va) 的 64 位 movz/movk 序列，判断是否存在加载 target 的寄存器。"""
+    regs: dict[int, int] = {}
+    for va in range(start_va, end_va, 4):
+        w = _word(img, va)
+        op = w & 0xFF800000
+        if op not in (0xD2800000, 0xF2800000):
+            continue
+        rd = w & 31
+        if rd == 31:
+            continue
+        shift = ((w >> 21) & 3) * 16
+        imm = (w >> 5) & 0xFFFF
+        if op == 0xD2800000:  # movz Xd, #imm16, lsl #shift
+            regs[rd] = imm << shift
+        elif rd in regs:  # movk Xd, #imm16, lsl #shift
+            regs[rd] = (regs[rd] & ~(0xFFFF << shift)) | (imm << shift)
+        else:
+            continue
+        if regs[rd] == target:
+            return True
+    return False
 
 
 def _str_x0_pre16() -> int:
@@ -106,10 +134,23 @@ def derive_liveguard(base_main: bytes, image: bytes | bytearray, stock: bytes) -
     if [_word(base_main, tail_va), _word(base_main, tail_va + 4)] != _RUNTIME_TAIL:
         raise RuntimeError(f"fenestra runtime() tail changed at {hex(tail_va)}")
 
-    # 3) fenestra wanted()：cbz x0,<ret> 开头，目标处是 ret
-    wt = _cbz_target(_word(base_main, FEN_WANTED_VA), FEN_WANTED_VA)
-    if wt is None or _word(base_main, wt) != 0xD65F03C0:
+    # 3) fenestra wanted()：cbz x0,<ret> 开头，目标处是 ret，且函数体加载 0xA03BD062C
+    w0 = _word(base_main, FEN_WANTED_VA)
+    wt = _cbz_target(w0, FEN_WANTED_VA)
+    if (
+        wt is None
+        or (w0 >> 24) != 0xB4
+        or (w0 & 31) != 0
+        or wt <= FEN_WANTED_VA
+        or wt - VA_BASE + 4 > len(base_main)
+        or _word(base_main, wt) != 0xD65F03C0
+    ):
         raise RuntimeError(f"fenestra wanted() head changed at {hex(FEN_WANTED_VA)}")
+    if not _has_const_load(base_main, FEN_WANTED_VA, wt, _PHOTO_MODE_VA):
+        raise RuntimeError(
+            f"fenestra wanted() missing photo-mode ({hex(_PHOTO_MODE_VA)}) load in "
+            f"[{hex(FEN_WANTED_VA)}, {hex(wt)})"
+        )
 
     # 4) 补丁位点及其前后（card-wav 单元内，m2_api）
     if _word(image, PATCH_VA - 8) != _SELECTED_LOAD:

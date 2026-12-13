@@ -1,7 +1,7 @@
 """Live 录音保护（H2）：结构断言 + unicorn 执行级验证。
 
 被测对象：card-wav 单元 m2_api 内 0x44F6C330 的一条指令被换成跳到 0x40A37000 的
-跳板；跳板调用 fenestra 的 runtime（0x4019F020）与 wanted（0x4019FB08），
+跳板；跳板调用 fenestra 的 runtime（0x4019F020）与 wanted（0x4019FB10），
 wanted 成立就从 m2_api 的「返回 0」出口（0x44F6C654）出去，参数与状态都不动。
 """
 
@@ -9,6 +9,7 @@ import struct
 
 import pytest
 
+from z8aio import liveguard
 from z8aio.compose import compose
 from z8aio.liveguard import (
     CARDWAV_API_VA,
@@ -26,7 +27,6 @@ VA_BASE = 0x40160000
 STATE_VA = 0xA04B89000  # card-wav 状态结构（adapter.c：P = 0xa04b89000）
 STOCK_CALLBACK = 0x40F9D194
 CALLER_STILL = 0x40E31308  # 单拍快门请求的返回地址（m2_api 读 args[8]）
-ENGINE_GET_VA = 0x401EC1BC  # live_ui_engine_get：runtime() 的唯一数据来源
 ARGS = (1, 1, 0, STOCK_CALLBACK) + (0,) * 4 + (CALLER_STILL,) + (0,) * 7
 
 
@@ -37,6 +37,19 @@ def composed(tmp_path_factory):
     return {"result": r, "main": r.main.read_bytes()}
 
 
+@pytest.fixture(scope="module")
+def liveguard_inputs():
+    from z8aio import fixtures
+    from z8aio.base import reproduce_base
+    from z8aio.harvest.cardwav import harvest_cardwav
+
+    base = reproduce_base().main.read_bytes()
+    stock = fixtures.ensure_stock_main().read_bytes()
+    cw = harvest_cardwav()
+    image = bytearray(base) + bytearray(cw.grown_main[len(base) :])
+    return {"base": base, "stock": stock, "image": bytes(image)}
+
+
 def _bt(word, pc):
     if (word >> 26) & 0x3F not in (0x05, 0x25):
         return None
@@ -44,6 +57,16 @@ def _bt(word, pc):
     if imm & 0x02000000:
         imm -= 0x04000000
     return pc + imm * 4
+
+
+def _decode_engine_get_va(base_main: bytes | bytearray) -> int:
+    """从 base_main[FEN_RUNTIME_VA + 8]（0x4019F028）的 bl 指令动态解码 live_ui_engine_get。"""
+    bl_pc = FEN_RUNTIME_VA + 8
+    word = struct.unpack_from("<I", base_main, bl_pc - VA_BASE)[0]
+    assert (word >> 26) == 0x25, f"expected bl at {hex(bl_pc)}, got {word:#010x}"
+    target = _bt(word, bl_pc)
+    assert target == 0x401EC150, f"expected live_ui_engine_get at 0x401EC150, got {hex(target)}"
+    return target
 
 
 def test_liveguard_structure(composed):
@@ -109,7 +132,8 @@ def _run(main, *, patch=True, stub_wanted=None, rt=None, mode_word=0):
         uc.mem_write(FEN_RUNTIME_VA, struct.pack("<II", 0xD2800000 | (0x800 << 5), 0xD65F03C0))
         uc.mem_write(FEN_WANTED_VA, struct.pack("<II", 0x52800000 | (stub_wanted << 5), 0xD65F03C0))
     else:
-        uc.mem_write(ENGINE_GET_VA, struct.pack("<IIQ", 0x58000040, 0xD65F03C0, 0xA0FF8000))
+        engine_get_va = _decode_engine_get_va(main)
+        uc.mem_write(engine_get_va, struct.pack("<IIQ", 0x58000040, 0xD65F03C0, 0xA0FF8000))
         uc.mem_write(0xA0FF8000, bytes(rt))
         uc.mem_write(0xA03BD062C, struct.pack("<I", mode_word))
     # card-wav 状态：已绑定自定义 WAV（selected=1、pcm 与 pcm_bytes 非零），其余为 0
@@ -184,7 +208,7 @@ LIVE = {"_6C0": 1, "_46A8": 1}  # wanted 的六个条件全部成立
 def test_liveguard_execution_real_wanted(composed):
     """保留 fenestra 真实的 runtime 与 wanted，用合成运行时状态驱动。
 
-    wanted（0x4019FB08 反汇编）成立的条件：[r+0x6CC]==0、[r+0x6C0]!=0、
+    wanted（0x4019FB10 反汇编）成立的条件：[r+0x6CC]==0、[r+0x6C0]!=0、
     [r+0x4E6C]==0、word(0xA03BD062C)==0、[r+0x46A8]!=0、[r+0x46B4]==0；
     runtime（0x4019F020）校验 [r]==0x4C415231、[r+4]==0x5D60，否则返回 0。
     """
@@ -240,7 +264,7 @@ def _run_full(main, shape, *, patch, wanted):
     if not patch:
         uc.mem_write(PATCH_VA, struct.pack("<I", PATCH_ORIG))
     if wanted is not None:
-        uc.mem_write(FEN_RUNTIME_VA, _clobber_stub(FEN_RUNTIME_VA, 0xD2800000 | (0x800 << 5), 0x4019FB08 - FEN_RUNTIME_VA))
+        uc.mem_write(FEN_RUNTIME_VA, _clobber_stub(FEN_RUNTIME_VA, 0xD2800000 | (0x800 << 5), 0x4019FB10 - FEN_RUNTIME_VA))
         uc.mem_write(FEN_WANTED_VA, _clobber_stub(FEN_WANTED_VA, 0x52800000 | (wanted << 5), 0x64))
     uc.mem_write(STATE_VA + 0x5C4, struct.pack("<I", 1))
     uc.mem_write(STATE_VA + 0x48, struct.pack("<Q", 0xA0F00000))
@@ -437,3 +461,130 @@ def test_liveguard_first_request_import_empty(composed):
     _ok_common(res)
     assert res["args"] == ARGS
     assert res["selected"] == 0 and res["active"] == 0 and res["route"] == 0
+
+
+def test_derive_liveguard_rejects_missing_photo_mode_load(liveguard_inputs, monkeypatch):
+    # 1) 破坏 wanted() 内加载 0xA03BD062C（照片模式标志）的指令区间（保留首条 cbz 与尾部 ret）
+    base_bytes = bytearray(liveguard_inputs["base"])
+    off = liveguard.FEN_WANTED_VA - liveguard.VA_BASE
+    for i in range(1, 24):
+        struct.pack_into("<I", base_bytes, off + i * 4, 0xD503201F)  # nop
+    with pytest.raises(RuntimeError, match="photo-mode"):
+        liveguard.derive_liveguard(
+            bytes(base_bytes), liveguard_inputs["image"], liveguard_inputs["stock"]
+        )
+
+    # 2) 仅将照片模式全局地址常数偏移 4 字节（0xA03BD062C -> 0xA03BD0630），应立即报错
+    drifted_const = bytearray(liveguard_inputs["base"])
+    movz_off = (liveguard.FEN_WANTED_VA + 0x34) - liveguard.VA_BASE
+    orig_movz = struct.unpack_from("<I", drifted_const, movz_off)[0]
+    assert orig_movz == 0xD280C589  # movz x9, #0x62c
+    struct.pack_into("<I", drifted_const, movz_off, 0xD280C609)  # movz x9, #0x630
+    with pytest.raises(RuntimeError, match="photo-mode"):
+        liveguard.derive_liveguard(
+            bytes(drifted_const), liveguard_inputs["image"], liveguard_inputs["stock"]
+        )
+
+    # 3) wanted() 入口地址漂移 ±4 字节时应立即报错
+    orig_va = liveguard.FEN_WANTED_VA
+    for delta in (-4, 4):
+        monkeypatch.setattr(liveguard, "FEN_WANTED_VA", orig_va + delta)
+        with pytest.raises(RuntimeError, match=r"wanted\(\) head changed"):
+            liveguard.derive_liveguard(
+                liveguard_inputs["base"], liveguard_inputs["image"], liveguard_inputs["stock"]
+            )
+
+
+def test_liveguard_execution_unpatched_r31_preinit(liveguard_inputs):
+    """在最小 r31 镜像上直接运行未打桩的真实 runtime -> 0x401EC150 -> wanted 路径。
+
+    映射 0xA1171B000（4 KiB，清零）模拟启动前 [0xA1171B080] == 0 状态，断言：
+    - 动态解码得到的 live_ui_engine_get == 0x401EC150 且真实执行到 0x401EC1EC；
+    - runtime() 返回 0，wanted(0) 返回 0；
+    - 自定义快门音路径继续执行，且不破坏任何被调者保存寄存器（x19..x29、SP、x30）。
+    """
+    import unicorn
+    from unicorn import arm64_const as R
+
+    engine_get_va = _decode_engine_get_va(liveguard_inputs["base"])
+    assert engine_get_va == 0x401EC150
+
+    image = bytearray(liveguard_inputs["image"])
+    spec = liveguard.derive_liveguard(liveguard_inputs["base"], image, liveguard_inputs["stock"])
+    liveguard.apply_liveguard(image, spec)
+
+    uc = unicorn.Uc(unicorn.UC_ARCH_ARM64, unicorn.UC_MODE_ARM)
+    uc.mem_map(0x40000000, 0x10000000)
+    uc.mem_map(0xA03BD0000, 0x1000)  # 照片/短片模式字 0xA03BD062C
+    uc.mem_map(0xA1171B000, 0x1000)  # r31 控制页（清零，供 0x401EC1EC 读 [0xA1171B080]）
+    uc.mem_map(STATE_VA, 0x1000)  # card-wav 状态结构
+    uc.mem_map(0xA0FF0000, 0x10000)  # 参数数组与栈
+    uc.mem_map(0x50000000, 0x1000)  # LR 魔法页
+    uc.mem_write(VA_BASE, bytes(image))
+
+    # card-wav 状态：已绑定自定义 WAV（selected=1、pcm 与 pcm_bytes 非零），其余为 0
+    uc.mem_write(STATE_VA + 0x5C4, struct.pack("<I", 1))
+    uc.mem_write(STATE_VA + 0x48, struct.pack("<Q", 0xA0F00000))
+    uc.mem_write(STATE_VA + 0x5C8, struct.pack("<I", 288000))
+    args_va = 0xA0FF0000
+    uc.mem_write(args_va, struct.pack("<16Q", *ARGS))
+
+    sp0 = 0xA0FFFF00
+    lr0 = 0x50000000
+    callee_init = [0x1111_0000 + reg for reg in range(19, 30)]
+    uc.reg_write(R.UC_ARM64_REG_SP, sp0)
+    uc.reg_write(R.UC_ARM64_REG_LR, lr0)
+    uc.reg_write(R.UC_ARM64_REG_X0, args_va)
+    for reg, val in zip(range(19, 30), callee_init, strict=True):
+        uc.reg_write(getattr(R, f"UC_ARM64_REG_X{reg}"), val)
+
+    def _read_callee_and_sp():
+        return (
+            [uc.reg_read(getattr(R, f"UC_ARM64_REG_X{reg}")) for reg in range(19, 30)],
+            uc.reg_read(R.UC_ARM64_REG_SP),
+        )
+
+    obs = {
+        "visited_engine_get": False,
+        "visited_engine_read": False,
+        "shim_before": None,
+        "shim_after": None,
+        "runtime_ret": None,
+        "wanted_ret": None,
+    }
+
+    def _hook_code(_uc, address, _size, _user_data):
+        if address == engine_get_va:
+            obs["visited_engine_get"] = True
+        elif address == 0x401EC1EC:
+            obs["visited_engine_read"] = True
+        elif address == SHIM_VA + 0x04:
+            obs["shim_before"] = _read_callee_and_sp()
+        elif address == SHIM_VA + 0x08:
+            obs["runtime_ret"] = uc.reg_read(R.UC_ARM64_REG_X0)
+        elif address == SHIM_VA + 0x0C:
+            obs["wanted_ret"] = uc.reg_read(R.UC_ARM64_REG_X0) & 0xFFFFFFFF
+            obs["shim_after"] = _read_callee_and_sp()
+
+    uc.hook_add(unicorn.UC_HOOK_CODE, _hook_code)
+    uc.emu_start(CARDWAV_API_VA, lr0, count=8000)
+
+    assert obs["visited_engine_get"] is True, "real r31 0x401EC150 was not executed"
+    assert obs["visited_engine_read"] is True, "real r31 0x401EC1EC ([0xA1171B080] reader) was not executed"
+    assert obs["runtime_ret"] == 0, f"expected runtime() == 0 pre-init, got {obs['runtime_ret']:#x}"
+    assert obs["wanted_ret"] == 0, f"expected wanted(0) == 0, got {obs['wanted_ret']:#x}"
+    assert obs["shim_before"] is not None
+    assert obs["shim_after"] == obs["shim_before"], "runtime()/wanted() clobbered callee-saved registers or SP"
+
+    callee_end, sp_end = _read_callee_and_sp()
+    assert uc.reg_read(R.UC_ARM64_REG_PC) == lr0, "m2_api did not return to the caller"
+    assert sp_end == sp0, "stack not balanced"
+    assert uc.reg_read(R.UC_ARM64_REG_X30) == lr0, "x30 (LR) clobbered"
+    assert (uc.reg_read(R.UC_ARM64_REG_X0) & 0xFFFFFFFF) == 0
+    assert callee_end == callee_init, "callee-saved registers x19..x29 clobbered"
+
+    args_out = struct.unpack("<16Q", uc.mem_read(args_va, 128))
+    active = struct.unpack("<I", uc.mem_read(STATE_VA + 8, 4))[0]
+    assert 0x44F6CCD0 <= args_out[3] < 0x44F6D0D0, "callback slot not substituted"
+    assert args_out[1] == 2
+    assert active == 1
