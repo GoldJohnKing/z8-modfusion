@@ -715,10 +715,11 @@ PROBE_SITES = {
     0x401EC470: "chain-r31-handler",
     0x40A36000: "nraw-shim",
     0x40A37000: "liveguard-shim",
+    0x40A38000: "spaf-defaults-shim",
     0x40A33000: "spaf-arena",
 }
 # 事件驱动位（静置冒烟预期不命中，不作为门禁）
-EVENT_DRIVEN = {"nraw-shim", "liveguard-shim", "spaf-arena"}
+EVENT_DRIVEN = {"nraw-shim", "liveguard-shim", "spaf-defaults-shim", "spaf-arena"}
 # 六级链门禁（无卡与带卡均强制全部命中）
 CHAIN_GATES = {
     "spaf-textquery-stub",

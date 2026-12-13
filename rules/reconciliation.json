@@ -123,10 +123,11 @@
         "spaf",
         "z8aio/chain",
         "z8aio/nraw",
-        "z8aio/liveguard"
+        "z8aio/liveguard",
+        "z8aio/spaf_defaults"
       ],
       "rule": "R6",
-      "action": "spaf 新窗（候选族之一，plan_relocation 实选）：换窗后的 core（0x40A32000，1,552 B）与 arena（0x40A33000，7,600 B）落位区。窗内零区另放三个跳板：链解栈跳板 0x40A35000（32 B，z8aio/chain）、N-RAW 等价点跳板 0x40A36000（40 B，z8aio/nraw）、Live 录音保护跳板 0x40A37000（36 B，z8aio/liveguard）。整窗在原厂代码段末尾的零区 [0x408BF8F0, 0x40C00000) 内，靠底座把启动拷贝终点设为 0x40C00000 进入 RAM（compose 构建期断言拷贝终点不低于这些单元和跳板的最高地址）。",
+      "action": "spaf 新窗（候选族之一，plan_relocation 实选）：换窗后的 core（0x40A32000，1,552 B）与 arena（0x40A33000，7,600 B）落位区。窗内零区另放四个跳板：链解栈跳板 0x40A35000（32 B，z8aio/chain）、N-RAW 等价点跳板 0x40A36000（40 B，z8aio/nraw）、Live 录音保护跳板 0x40A37000（36 B，z8aio/liveguard）、spaf 默认全开延迟初始化跳板 0x40A38000（192 B，z8aio/spaf_defaults）。整窗在原厂代码段末尾的零区 [0x408BF8F0, 0x40C00000) 内，靠底座把启动拷贝终点设为 0x40C00000 进入 RAM（compose 构建期断言拷贝终点不低于这些单元和跳板的最高地址）。",
       "expected": {}
     },
     {
@@ -231,6 +232,48 @@
         "return0": "0x44F6C654",
         "fen_runtime": "0x4019F020",
         "fen_wanted": "0x4019FB10"
+      }
+    },
+    {
+      "site": "va:0x40F411E8",
+      "parties": [
+        "spaf",
+        "z8aio/spaf_defaults"
+      ],
+      "rule": "R2",
+      "action": "spaf 默认全开 AF 门控入口接管：原指令 ldr w9,[x14,#4] 替换为 b 0x40A38000，跳板检查 0xA03D49D04 的 ZAF2 标记并在首次全 0 时写入照片 0x5FF / 视频 0x6F1 后重放原指令回 0x40F411EC。",
+      "expected": {
+        "shim_va": "0x40A38000",
+        "orig_word": "0xB94005C9",
+        "return_va": "0x40F411EC"
+      }
+    },
+    {
+      "site": "va:0x40F413B0",
+      "parties": [
+        "spaf",
+        "z8aio/spaf_defaults"
+      ],
+      "rule": "R2",
+      "action": "spaf 默认全开菜单绘制入口接管：原指令 cmp w8,#0x1ab 替换为 b 0x40A38040，跳板检查 0xA03D49D04 的 ZAF2 标记并在首次全 0 时写入照片 0x5FF / 视频 0x6F1 后重放原指令回 0x40F413B4。",
+      "expected": {
+        "shim_va": "0x40A38040",
+        "orig_word": "0x7106AD1F",
+        "return_va": "0x40F413B4"
+      }
+    },
+    {
+      "site": "va:0x40F41468",
+      "parties": [
+        "spaf",
+        "z8aio/spaf_defaults"
+      ],
+      "rule": "R2",
+      "action": "spaf 默认全开菜单切换入口接管：原指令 cmp w8,#0x1ab 替换为 b 0x40A38080，跳板检查 0xA03D49D04 的 ZAF2 标记并在首次全 0 时写入照片 0x5FF / 视频 0x6F1 后重放原指令回 0x40F4146C。",
+      "expected": {
+        "shim_va": "0x40A38080",
+        "orig_word": "0x7106AD1F",
+        "return_va": "0x40F4146C"
       }
     }
   ]

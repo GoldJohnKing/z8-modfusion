@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import struct
 
 import capstone
@@ -9,6 +10,7 @@ import pytest
 import unicorn
 from unicorn import arm64_const
 
+from z8aio.compose import compose
 from z8aio.spaf_defaults import (
     DEFAULT_PHOTO_MASK,
     DEFAULT_VIDEO_MASK,
@@ -371,3 +373,94 @@ def test_unicorn_all_six_scenarios_and_register_preservation():
     r = _run_entry(img_bytes, 0, (0, 0, 0), af_mode_bit=0, is_video=0, w10_type=7)
     assert r["words"] == (INIT_MAGIC, DEFAULT_PHOTO_MASK, DEFAULT_VIDEO_MASK)
     assert r["w11"] == 0
+
+# ---- 合成集成（compose 真实流水线）----
+
+
+@pytest.fixture(scope="module")
+def composed(tmp_path_factory):
+    out = tmp_path_factory.mktemp("aio-spaf-defaults")
+    r = compose(out_dir=out)
+    return {"result": r, "main": r.main.read_bytes(), "report": json.loads(r.report.read_text())}
+
+
+def _emulate_composed_gate(main: bytes, *, mode: int, is_video: int, w10: int, words: tuple[int, int, int]):
+    """在合成镜像上从 0x40F41100 起跑完整 AF 门控，返回 (内存三字, w11)。"""
+    uc = unicorn.Uc(unicorn.UC_ARCH_ARM64, unicorn.UC_MODE_ARM)
+    uc.mem_map(0x40000000, 0x10000000)
+    uc.mem_map(0x0A03D49000, 0x2000)
+    uc.mem_map(0x0A04000000, 0x2000)
+    uc.mem_write(0x40160000, main[:81_807_709])
+    uc.mem_write(MASK_BASE_VA, struct.pack("<3I", *words))
+    uc.reg_write(arm64_const.UC_ARM64_REG_SP, 0x0A04001000)
+    uc.reg_write(arm64_const.UC_ARM64_REG_X24, is_video)
+    uc.reg_write(arm64_const.UC_ARM64_REG_W0, mode)
+    uc.reg_write(arm64_const.UC_ARM64_REG_W10, w10)
+    # 0x40F41200 是 b 0x40F18DFC（离开 AF 门控）
+    uc.emu_start(0x40F41100, 0x40F41200, count=200)
+    assert uc.reg_read(arm64_const.UC_ARM64_REG_PC) == 0x40F41200
+    got = struct.unpack("<3I", uc.mem_read(MASK_BASE_VA, 12))
+    return got, uc.reg_read(arm64_const.UC_ARM64_REG_W11) & 0xFFFFFFFF
+
+
+@pytest.mark.slow
+def test_spaf_defaults_composed_integration(composed):
+    """合成镜像里三处挂钩指向跳板、登记为 z8aio/spaf_defaults，且 AF 门控全路径按预期工作。"""
+    main = composed["main"]
+    r = composed["result"]
+
+    # 1) 三处挂钩：b → 0x40A38000 / 0x40A38040 / 0x40A38080
+    expected_hooks = (
+        (0x40F411E8, "spaf-defaults-gate"),
+        (0x40F413B0, "spaf-defaults-menu-populate"),
+        (0x40F41468, "spaf-defaults-menu-toggle"),
+    )
+    for idx, (hook_va, _tag) in enumerate(expected_hooks):
+        w = struct.unpack_from("<I", main, hook_va - VA_BASE)[0]
+        assert (w >> 26) == 0x05
+        assert _branch_target(w, hook_va) == SHIM_VA + idx * 0x40
+
+    # 2) 登记恰为 3 条挂钩 + 1 条跳板
+    writes = r.applied.get("z8aio/spaf_defaults", [])
+    assert len(writes) == 4
+    assert {w.tag for w in writes} == {
+        "spaf-defaults-gate",
+        "spaf-defaults-menu-populate",
+        "spaf-defaults-menu-toggle",
+        "spaf-defaults-shim",
+    }
+    shim_w = next(w for w in writes if w.tag == "spaf-defaults-shim")
+    assert shim_w.offset == SHIM_VA - VA_BASE and len(shim_w.new) == SHIM_LEN
+    for w in writes:
+        if w.tag != "spaf-defaults-shim":
+            assert len(w.new) == 4 and main[w.offset : w.offset + 4] == w.new
+
+    # 3) report.json 字段
+    sd = composed["report"]["spaf_defaults"]
+    assert sd["shim_va"] == "0x40a38000"
+    assert sd["shim_len"] == 0xC0
+    assert sd["init_magic"] == "0x3246415a"
+    assert sd["mask_base"] == "0xa03d49d04"
+    assert sd["default_photo_mask"] == 0x5FF
+    assert sd["default_video_mask"] == 0x6F1
+    assert sd["hooks"] == [
+        {"va": "0x40f411e8", "target": "0x40a38000", "tag": "spaf-defaults-gate"},
+        {"va": "0x40f413b0", "target": "0x40a38040", "tag": "spaf-defaults-menu-populate"},
+        {"va": "0x40f41468", "target": "0x40a38080", "tag": "spaf-defaults-menu-toggle"},
+    ]
+
+    # 4) Unicorn：合成镜像真实执行 AF 门控全路径（0x40F41100 → 0x40F41200）
+    words, w11 = _emulate_composed_gate(main, mode=1, is_video=0, w10=7, words=(0, 0, 0))
+    assert words == (INIT_MAGIC, DEFAULT_PHOTO_MASK, DEFAULT_VIDEO_MASK)
+    assert w11 == 7
+    words, w11 = _emulate_composed_gate(main, mode=1, is_video=0, w10=7, words=(INIT_MAGIC, 0, 0))
+    assert words == (INIT_MAGIC, 0, 0) and w11 == 0
+    words, w11 = _emulate_composed_gate(main, mode=1, is_video=1, w10=3, words=(0, 0x5F1, 0))
+    assert words == (INIT_MAGIC, 0x5F1, 0) and w11 == 0
+    # 5) 菜单绘制 0x40F41394 与菜单切换 0x40F4143C 经过各自跳板入口（首跳即触发初始化）
+    r_pop = _run_entry(main, 1, (0, 0, 0), page_id=0x1AB)
+    assert r_pop["words"] == (INIT_MAGIC, DEFAULT_PHOTO_MASK, DEFAULT_VIDEO_MASK)
+    assert r_pop["z_flag"] == 1
+    r_tog = _run_entry(main, 2, (0, 0, 0), page_id=0x1B1)
+    assert r_tog["words"] == (INIT_MAGIC, DEFAULT_PHOTO_MASK, DEFAULT_VIDEO_MASK)
+    assert r_tog["z_flag"] == 0

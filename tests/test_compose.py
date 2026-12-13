@@ -91,7 +91,7 @@ def test_compose_audit_diff_decomposition(composed):
     #    card-wav 尾部横幅被 identity 终写覆盖）
     replay = bytearray(base)
     replay.extend(b"\x00" * (len(main) - len(base)))
-    owner_order = ("spaf", "z8aio/chain", "z8aio/nraw", "cardwav", "z8aio/liveguard", "z8aio/pcnnp", "z8aio/identity")
+    owner_order = ("spaf", "z8aio/chain", "z8aio/nraw", "z8aio/spaf_defaults", "cardwav", "z8aio/liveguard", "z8aio/pcnnp", "z8aio/identity")
     replayed = 0
     for owner in owner_order:
         for w in r.applied.get(owner, []):
@@ -150,6 +150,9 @@ def test_compose_audit_single_writer_and_coverage(composed):
     wl.append((CHAIN_VA - VA_BASE, CHAIN_VA - VA_BASE + 4))
     wl.append((0x40F3E78C - VA_BASE, 0x40F3E78C - VA_BASE + 4))
     wl.append((0x40F3D814 - VA_BASE, 0x40F3D814 - VA_BASE + 4))
+    wl.append((0x40F411E8 - VA_BASE, 0x40F411E8 - VA_BASE + 4))  # spaf_defaults AF 门控钩
+    wl.append((0x40F413B0 - VA_BASE, 0x40F413B0 - VA_BASE + 4))  # spaf_defaults 菜单绘制钩
+    wl.append((0x40F41468 - VA_BASE, 0x40F41468 - VA_BASE + 4))  # spaf_defaults 菜单切换钩
     wl.append((0x44F6C330 - VA_BASE, 0x44F6C330 - VA_BASE + 4))  # liveguard 钩（card-wav 单元指令）
     wl.append((len(composed["main"]) - 13, len(composed["main"])))
     assert_single_writer(owners, whitelist=wl)
@@ -161,6 +164,7 @@ def test_compose_audit_single_writer_and_coverage(composed):
         "cardwav": r.applied.get("cardwav", []),
         "z8aio/chain": r.applied.get("z8aio/chain", []),
         "z8aio/nraw": r.applied.get("z8aio/nraw", []),
+        "z8aio/spaf_defaults": r.applied.get("z8aio/spaf_defaults", []),
         "z8aio/liveguard": r.applied.get("z8aio/liveguard", []),
         "z8aio/pcnnp": r.applied.get("z8aio/pcnnp", []),
         "z8aio/identity": r.applied.get("z8aio/identity", []),
@@ -458,6 +462,7 @@ def test_compose_passes_real_write_sets_to_reconciliation(tmp_path, monkeypatch)
         "cardwav",
         "z8aio/chain",
         "z8aio/nraw",
+        "z8aio/spaf_defaults",
         "z8aio/liveguard",
         "z8aio/pcnnp",
         "z8aio/identity",
@@ -585,7 +590,7 @@ def test_idempotent_bucket_contents(composed):
     assert cw_offs == [0x1CE130, 0xEB29FD, 0x14EAA91, 0x4E04955], [hex(x) for x in cw_offs]
     assert set(idem) == {"spaf", "cardwav"}
     # r31 分桶与总量断言：spaf 跳过 41（含 32 直通桩剔钩）；cardwav 落地 29（in_main 27 + appended 2）、
-    # 跳过 6（含 0xEB2A01）、幂等 4，合计 39；总登记数 155（spaf 100 + cardwav 39 + 自有 11 + pcnnp 5）
+    # 跳过 6（含 0xEB2A01）、幂等 4，合计 39；总登记数 159（spaf 100 + cardwav 39 + 自有 15 + pcnnp 5）
     base_res = reproduce_base()
     base = base_res.main.read_bytes()
     assert base_res.main.parent.name == "base-r31" and base_res.main.name == "main.main"
@@ -612,7 +617,7 @@ def test_idempotent_bucket_contents(composed):
         sum(len(v) for v in d.values())
         for d in (r.applied, r.idempotent, r.skipped)
     )
-    assert total == 155
+    assert total == 159
     report = json.loads(r.report.read_text())
     assert set(report["idempotent"]) == {"spaf", "cardwav"}
     assert {o: len(v) for o, v in report["idempotent"].items()} == {"spaf": 6, "cardwav": 4}

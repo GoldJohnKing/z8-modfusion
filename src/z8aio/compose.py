@@ -67,6 +67,21 @@ from .rules import (
     load_rules,
     parse_site,
 )
+from .spaf_defaults import (
+    DEFAULT_PHOTO_MASK,
+    DEFAULT_VIDEO_MASK,
+    apply_spaf_defaults,
+    derive_spaf_defaults,
+)
+from .spaf_defaults import (
+    HOOK_SITES as SPAF_DEFAULTS_HOOKS,
+)
+from .spaf_defaults import (
+    INIT_MAGIC as SPAF_DEFAULTS_MAGIC,
+)
+from .spaf_defaults import (
+    MASK_BASE_VA as SPAF_DEFAULTS_MASK_BASE,
+)
 from .writeset import Write, diff_images
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -89,6 +104,9 @@ SANCTIONED_MULTI_WRITERS = [
     (0x4032E130, 4, "链首：fenestra 钩字被链首字替换（与 card-wav 钩字同值）"),
     (0x40F3E78C, 4, "fenestra 的 N-RAW 钩字落在 spaf AF blob 内（R7），行为经 z8aio/nraw 跳板恢复"),
     (0x40F3D814, 4, "spaf blob 的存储指令被 z8aio/nraw 钩替换（R2）"),
+    (0x40F411E8, 4, "spaf blob 的 AF 门控读指令被 z8aio/spaf_defaults 钩替换（R2）"),
+    (0x40F413B0, 4, "spaf blob 的菜单绘制比较指令被 z8aio/spaf_defaults 钩替换（R2）"),
+    (0x40F41468, 4, "spaf blob 的菜单切换比较指令被 z8aio/spaf_defaults 钩替换（R2）"),
     (0x44F6C330, 4, "card-wav 单元指令被 z8aio/liveguard 钩替换（R2）"),
 ]
 
@@ -436,6 +454,29 @@ def compose(
         Write(nraw_hook_off, nraw_hook_pre, struct.pack("<I", nraw_spec.hook_word), "z8aio/nraw", "nraw-hook")
     )
 
+    # ---------- 3c) spaf 默认全开跳板（延迟初始化 0xA03D49D04..0C）----------
+    spaf_defaults_spec = derive_spaf_defaults(base, bytes(image), stock)
+    apply_spaf_defaults(image, spaf_defaults_spec)
+    for hook_va, orig_word, hook_word, tag in spaf_defaults_spec.hooks:
+        hw = Write(
+            hook_va - VA_BASE,
+            struct.pack("<I", orig_word),
+            struct.pack("<I", hook_word),
+            "z8aio/spaf_defaults",
+            tag,
+        )
+        _register(applied, "z8aio/spaf_defaults", hw)
+        reconciler.note_applied(hw)
+    sd_shim_w = Write(
+        spaf_defaults_spec.shim_va - VA_BASE,
+        b"\x00" * len(spaf_defaults_spec.shim),
+        spaf_defaults_spec.shim,
+        "z8aio/spaf_defaults",
+        "spaf-defaults-shim",
+    )
+    _register(applied, "z8aio/spaf_defaults", sd_shim_w)
+    reconciler.note_applied(sd_shim_w)
+
     # ---------- 4) card-wav 层 ----------
     for w in cardwav.in_main:
         verdict = reconciler.decide(image, w, "cardwav")
@@ -552,6 +593,7 @@ def compose(
     tops += [
         spec.shim_va + len(spec.shim),
         nraw_spec.shim_va + len(nraw_spec.shim),
+        spaf_defaults_spec.shim_va + len(spaf_defaults_spec.shim),
         liveguard.shim_va + len(liveguard.shim),
     ]
     assert_copy_end(copy_end_unchanged(base, image), tops)
@@ -564,6 +606,7 @@ def compose(
     for shim_va, shim in (
         (spec.shim_va, spec.shim),
         (nraw_spec.shim_va, nraw_spec.shim),
+        (spaf_defaults_spec.shim_va, spaf_defaults_spec.shim),
         (liveguard.shim_va, liveguard.shim),
     ):
         own_ranges.append((shim_va - VA_BASE, shim_va - VA_BASE + len(shim)))
@@ -614,6 +657,18 @@ def compose(
         "liveguard": {
             "hook": hex(liveguard.hook_va),
             "shim": hex(liveguard.shim_va),
+        },
+        "spaf_defaults": {
+            "shim_va": hex(spaf_defaults_spec.shim_va),
+            "shim_len": len(spaf_defaults_spec.shim),
+            "init_magic": hex(SPAF_DEFAULTS_MAGIC),
+            "mask_base": hex(SPAF_DEFAULTS_MASK_BASE),
+            "default_photo_mask": DEFAULT_PHOTO_MASK,
+            "default_video_mask": DEFAULT_VIDEO_MASK,
+            "hooks": [
+                {"va": hex(site.hook_va), "target": hex(site.entry_va), "tag": site.tag}
+                for site in SPAF_DEFAULTS_HOOKS
+            ],
         },
         "pcnnp": pcnnp_report(pcnnp_writes),
         "ram_alias": {
