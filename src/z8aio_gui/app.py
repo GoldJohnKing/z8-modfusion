@@ -24,13 +24,17 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from z8aio.pcnnp import CATEGORIES, DEFAULT_SELECTION
+
 from . import APP_AUTHOR, APP_NAME, APP_VERSION, REPO_URL, controller, theme
 from .help_window import HelpWindow
+from .model_catalog import load_model_info
 from .resources import Resources, device_verified_status, firmware_short_version
 from .widgets import (
     Card,
     Dot,
     DropZone,
+    ModelSelectorCard,
     Pages,
     ProgressBar,
     StepIndicator,
@@ -161,6 +165,13 @@ class App(QWidget):
     def is_checking(self) -> bool:
         return self._checking
 
+    @property
+    def model_selector(self) -> ModelSelectorCard:
+        return self._model_selector
+
+    def model_selection(self) -> dict[str, str]:
+        return self._model_selector.selection()
+
     def step_titles(self) -> tuple[str, str]:
         return self._stepper.titles
 
@@ -280,6 +291,19 @@ class App(QWidget):
         status_layout.addStretch(1)
         one.addWidget(self._status_row)
         self._status_row.hide()
+        model_info = load_model_info(self._resources.model_info_path)
+        model_row = self._row()
+        model_row_layout = QVBoxLayout(model_row)
+        model_row_layout.setContentsMargins(0, 14, 0, 0)
+        model_row_layout.setSpacing(0)
+        self._model_selector = ModelSelectorCard(
+            model_info,
+            self._resources.benchmarks_dir,
+            palette=self.palette,
+        )
+        self._model_selector.toggled.connect(lambda _exp: self._relayout())
+        model_row_layout.addWidget(self._model_selector)
+        one.addWidget(model_row)
         footer = self._row()
         footer_layout = QHBoxLayout(footer)
         footer_layout.setContentsMargins(0, 18, 0, 0)
@@ -342,14 +366,21 @@ class App(QWidget):
         self._card.body.addWidget(title_row)
 
         # 明细行一直留在布局里，有内容才显示；间距挂在各自的边距上，隐藏时不占位。
-        gaps = (8, 5, 2, 7)
+        gaps = (8, 4, 5, 2, 7)
         labels = [
             self._label("", "card_body"),
+            self._label("", "small", "secondary"),
             self._label("", "mono"),
             self._label("", "mono"),
             self._label("", "small", "secondary"),
         ]
-        _result_file, self._result_actual, self._result_expected, _result_hint = labels
+        (
+            _result_file,
+            _result_models,
+            self._result_actual,
+            self._result_expected,
+            _result_hint,
+        ) = labels
         self._result_details = list(labels)
         for label, gap in zip(labels, gaps, strict=True):
             label.setContentsMargins(0, gap, 0, 0)
@@ -394,6 +425,7 @@ class App(QWidget):
         self._recolor_card()
         self._apply_header_icon(self._github_button, "github.svg", GITHUB_FALLBACK_LABEL)
         self._apply_header_icon(self._help_button, "help.svg", "?")
+        self._model_selector.set_palette(palette)
         if self._help_window is not None:
             self._help_window.set_palette(palette)
 
@@ -509,6 +541,7 @@ class App(QWidget):
         """后台任务运行期间，选文件和重新选择都不响应。"""
         idle = not (self._generating or self._checking)
         self._select_button.setEnabled(idle)
+        self._model_selector.set_controls_enabled(idle)
         # 「重新选择固件」生成结束后才出现，生成期间连同外层行一起隐藏，不留空白。
         self._reselect_button.setEnabled(idle)
         self._reselect_button.setVisible(idle)
@@ -621,9 +654,14 @@ class App(QWidget):
         self._generating = True
         self._enter_step_two()
         stock, resources, out_dir = self._selected_path, self._resources, self._out_dir
+        selection = self.model_selection()
         self._start_worker(
             lambda on_step: controller.generate(
-                stock=stock, resources=resources, out_dir=out_dir, on_step=on_step
+                stock=stock,
+                resources=resources,
+                out_dir=out_dir,
+                on_step=on_step,
+                model_selection=selection,
             ),
             True,
             self._on_generated,
@@ -687,6 +725,7 @@ class App(QWidget):
                 payload.message,
                 "ok",
                 file_line=f"{payload.output_name} · {payload.output_size} 字节",
+                model_line=self._format_model_summary(payload.model_selection),
                 actual=f"实际 {payload.output_sha256}",
                 expected=f"期望 {payload.expected_sha256}",
                 hint=COMPARE_HINT,
@@ -695,12 +734,28 @@ class App(QWidget):
             return
         self._show_failure(payload.message)
 
+    @staticmethod
+    def _format_model_summary(selection: dict[str, str] | None) -> str:
+        if not selection or selection == dict(DEFAULT_SELECTION):
+            return "主体识别模型：默认推荐组合"
+        parts = []
+        for key in sorted(CATEGORIES):
+            var = selection.get(key, DEFAULT_SELECTION[key])
+            if var != DEFAULT_SELECTION[key]:
+                cat = CATEGORIES[key]
+                var_label = cat.variants[var].label if var in cat.variants else var
+                parts.append(f"{cat.label}={var_label}")
+        if not parts:
+            return "主体识别模型：默认推荐组合"
+        return "主体识别模型：" + "、".join(parts)
+
     def _show_step(self, label: str) -> None:
         self._step_count += 1
         self._step_label.setText(label)
         self._progress.set_fraction(self._step_count / STEP_TOTAL)
 
     def _enter_step_two(self) -> None:
+        self._model_selector.popover.dismiss()
         self._step_count = 0
         self._result_sha256 = None
         self._pending_generated = None
@@ -730,13 +785,14 @@ class App(QWidget):
         title: str,
         kind: str,
         file_line: str = "",
+        model_line: str = "",
         actual: str = "",
         expected: str = "",
         hint: str = "",
     ) -> None:
         self._card_kind = kind
         self._result_title.setText(title)
-        lines = (file_line, actual, expected, hint)
+        lines = (file_line, model_line, actual, expected, hint)
         for label, text in zip(self._result_details, lines, strict=True):
             label.setText(text)
             label.setVisible(bool(text))

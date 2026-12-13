@@ -341,10 +341,10 @@ FEATURE_GROUPS: tuple[FeatureGroup, ...] = (
                 description="优化动物主体检测模型，覆盖动物身体、头部和眼部识别。",
             ),
             FeatureItem(
-                title="鸟类识别模型优化（PCNNP744_V3_CAL）",
+                title="鸟类识别模型优化（默认 PCNNP744_V4）",
                 description=(
-                    "采用经过阈值校准的鸟类检测权重，优化鸟类身体、头部及眼部识别，"
-                    "在鸟类检出与无鸟画面误报控制之间进行平衡。"
+                    "默认采用 PCNNP744_V4 鸟类检测权重，全面提升鸟类身体、头部及眼部识别表现，"
+                    "并支持在主窗口第一步展开「自定义主体识别模型」切换其它版本或恢复原厂。"
                 ),
             ),
             FeatureItem(
@@ -358,7 +358,7 @@ FEATURE_GROUPS: tuple[FeatureGroup, ...] = (
                 description="优化飞机主体检测模型，覆盖机身、机头及驾驶舱等目标区域。",
             ),
         ),
-        note="以上五个模型的优化权重由 YCX81 与 RdWing 提供。",
+        note="以上五个模型的优化权重由 YCX81 与 RdWing 提供。可在第一步页面按类别自定义模型版本或切回原厂。",
     ),
     FeatureGroup(
         key="compat",

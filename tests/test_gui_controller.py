@@ -26,18 +26,63 @@ PATCH_PATH = REPO_ROOT / "build" / "aio" / "Z_8_AIO_0501p1.patch"
 FROZEN_PACKAGE_SHA = (
     "060f580eea0f2790facf5836661f456708f10ea2769560ad03416c016cafe760"
 )
-RUN_BUILD_STEP_KEYS = ("manifest", "stock", "extract", "patch", "repack", "verify")
+RUN_BUILD_STEP_KEYS = (
+    "manifest",
+    "stock",
+    "extract",
+    "patch",
+    "models",
+    "repack",
+    "verify",
+)
 _POSIX_CHMOD_GUARD = pytest.mark.skipif(
     sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
     reason="POSIX chmod 权限测试需要非 root POSIX 环境",
 )
 
 
-def _manifest(tmp_path, *, stock_sha, stock_size, output_sha="d" * 64):
+def _fake_combinations_bytes(
+    *,
+    default_output_sha="d" * 64,
+    custom_key="700:stock|740:stock|744:stock|750:stock|754:stock",
+    custom_output_sha="9" * 64,
+):
     payload = {
-        "schema": "z8-modfusion-release/v3",
+        "schema": "z8-modfusion-pcnnp-combinations/v1",
+        "base_main_sha256": "f" * 64,
+        "combinations": {
+            "700:opt|740:opt|744:v4|750:cal|754:opt": {
+                "build_id": "0x35236C7C",
+                "target_main_sha256": "c" * 64,
+                "output_size": 20,
+                "output_sha256": default_output_sha,
+            },
+            custom_key: {
+                "build_id": "0x01000002",
+                "target_main_sha256": "8" * 64,
+                "output_size": 20,
+                "output_sha256": custom_output_sha,
+            },
+        },
+    }
+    return json.dumps(payload).encode("utf-8")
+
+
+def _manifest(
+    tmp_path,
+    *,
+    stock_sha,
+    stock_size,
+    output_sha="d" * 64,
+    comb_bytes=None,
+):
+    if comb_bytes is None:
+        comb_bytes = _fake_combinations_bytes(default_output_sha=output_sha)
+    payload = {
+        "schema": "z8-modfusion-release/v4",
         "firmware_version": "05.01.p1",
         "build_id": "0x35236C7C",
+        "base_build_id": "0x01000001",
         "device_verified": False,
         "patch": {
             "filename": "fake.patch",
@@ -45,6 +90,12 @@ def _manifest(tmp_path, *, stock_sha, stock_size, output_sha="d" * 64):
             "sha256": "e" * 64,
             "role": "precompiled patch",
             "source": "release asset",
+        },
+        "combinations": {
+            "filename": "pcnnp-combinations.json",
+            "size": len(comb_bytes),
+            "sha256": hashlib.sha256(comb_bytes).hexdigest(),
+            "role": "combinations",
         },
         "stock_package": {
             "filename": "Z_8_0311.bin",
@@ -54,6 +105,7 @@ def _manifest(tmp_path, *, stock_sha, stock_size, output_sha="d" * 64):
             "source": "user provided",
         },
         "stock_main": {"size": 10, "sha256": "b" * 64},
+        "base_main": {"size": 10, "sha256": "f" * 64},
         "target_main": {"size": 10, "sha256": "c" * 64},
         "output": {
             "filename": "Z_8_AIO_0501p1.bin",
@@ -69,12 +121,32 @@ def _manifest(tmp_path, *, stock_sha, stock_size, output_sha="d" * 64):
 
 
 def _resources(tmp_path):
-    manifest = _manifest(tmp_path, stock_sha="a" * 64, stock_size=10)
+    comb_bytes = _fake_combinations_bytes()
+    manifest = _manifest(
+        tmp_path, stock_sha="a" * 64, stock_size=10, comb_bytes=comb_bytes
+    )
     data = tmp_path / "data"
     data.mkdir()
     patch = data / "fake.patch"
     patch.write_bytes(b"patch")
-    return Resources(root=data, manifest=manifest, patch=patch, licenses={})
+    models_dir = data / "models"
+    models_dir.mkdir()
+    comb_path = data / "pcnnp-combinations.json"
+    comb_path.write_bytes(comb_bytes)
+    model_info_path = data / "model-info.json"
+    model_info_path.write_text("{}", encoding="utf-8")
+    benchmarks_dir = data / "benchmarks"
+    benchmarks_dir.mkdir()
+    return Resources(
+        root=data,
+        manifest=manifest,
+        patch=patch,
+        licenses={},
+        models_dir=models_dir,
+        combinations_path=comb_path,
+        model_info_path=model_info_path,
+        benchmarks_dir=benchmarks_dir,
+    )
 
 
 def _symlink_or_skip(
@@ -451,7 +523,7 @@ def test_generate_pass_writes_fenestra_and_reports(tmp_path, monkeypatch):
     seen = []
 
     def fake_run_build(
-        *, stock, patch, output_dir, manifest, force=False, on_step=None
+        *, stock, patch, output_dir, manifest, force=False, on_step=None, **_extra
     ):
         _emit_build_steps(on_step)
         assert manifest == res.manifest.path
@@ -488,7 +560,7 @@ def test_generate_does_not_mutate_global_stdio(tmp_path, monkeypatch):
     observed = []
 
     def fake_run_build(
-        *, stock, patch, output_dir, manifest, force=False, on_step=None
+        *, stock, patch, output_dir, manifest, force=False, on_step=None, **_extra
     ):
         observed.append((sys.stdout is orig_out, sys.stderr is orig_err))
         _emit_build_steps(on_step)
@@ -510,7 +582,7 @@ def test_generate_fail_leaves_no_fenestra(tmp_path, monkeypatch):
     out = tmp_path / "out"
 
     def fake_run_build(
-        *, stock, patch, output_dir, manifest, force=False, on_step=None
+        *, stock, patch, output_dir, manifest, force=False, on_step=None, **_extra
     ):
         output_dir.mkdir(parents=True, exist_ok=True)
         _write_report(output_dir, res.manifest, result="FAIL")
@@ -545,7 +617,7 @@ def test_generate_surfaces_first_failed_check_reason(
     out = tmp_path / "out"
 
     def fake_run_build(
-        *, stock, patch, output_dir, manifest, force=False, on_step=None
+        *, stock, patch, output_dir, manifest, force=False, on_step=None, **_extra
     ):
         _write_report(
             output_dir,
@@ -578,7 +650,7 @@ def test_generate_cleans_up_partial_out_when_write_fenestra_fails(
     seen = []
 
     def fake_run_build(
-        *, stock, patch, output_dir, manifest, force=False, on_step=None
+        *, stock, patch, output_dir, manifest, force=False, on_step=None, **_extra
     ):
         _emit_build_steps(on_step)
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -617,7 +689,7 @@ def test_generate_cleans_up_partial_out_when_fenestra_already_exists(
     marker = _plant_obstacle(out / "FENESTRA", obstacle)
 
     def fake_run_build(
-        *, stock, patch, output_dir, manifest, force=False, on_step=None
+        *, stock, patch, output_dir, manifest, force=False, on_step=None, **_extra
     ):
         _emit_build_steps(on_step)
         (output_dir / res.manifest.output.filename).write_bytes(b"fake package")
@@ -670,7 +742,7 @@ def test_generate_rejects_report_hash_mismatch(tmp_path, monkeypatch):
     out = tmp_path / "out"
 
     def fake_run_build(
-        *, stock, patch, output_dir, manifest, force=False, on_step=None
+        *, stock, patch, output_dir, manifest, force=False, on_step=None, **_extra
     ):
         _write_report(output_dir, res.manifest, sha="f" * 64)
         return 0
@@ -689,7 +761,7 @@ def test_generate_rejects_bool_size_in_report(tmp_path, monkeypatch):
     out = tmp_path / "out"
 
     def fake_run_build(
-        *, stock, patch, output_dir, manifest, force=False, on_step=None
+        *, stock, patch, output_dir, manifest, force=False, on_step=None, **_extra
     ):
         _write_report(output_dir, res.manifest, size=True)
         return 0
@@ -770,3 +842,82 @@ def test_generate_handles_malformed_or_null_output_report(tmp_path, monkeypatch)
         assert result.result == "FAIL"
         assert "verification.json" in result.message
         assert not (out / "FENESTRA").exists()
+
+
+def test_step_labels_include_models_step():
+    keys = list(controller.STEP_LABELS.keys())
+    assert keys == [
+        "manifest",
+        "stock",
+        "extract",
+        "patch",
+        "models",
+        "repack",
+        "verify",
+        "fenestra",
+    ]
+    assert controller.STEP_LABELS["models"] == "写入主体识别模型"
+
+
+def test_generate_forwards_model_selection_and_paths(tmp_path, monkeypatch):
+    res = _resources(tmp_path)
+    stock = tmp_path / "Z_8_0311.bin"
+    stock.write_bytes(b"1234")
+    out = tmp_path / "out"
+    custom_sel = {
+        "700": "stock",
+        "740": "stock",
+        "744": "stock",
+        "750": "stock",
+        "754": "stock",
+    }
+    captured = {}
+
+    def fake_build(
+        *,
+        stock,
+        patch,
+        output_dir,
+        manifest,
+        on_step=None,
+        model_selection=None,
+        models_dir=None,
+        combinations_path=None,
+    ):
+        captured["model_selection"] = model_selection
+        captured["models_dir"] = models_dir
+        captured["combinations_path"] = combinations_path
+        for i, key in enumerate(RUN_BUILD_STEP_KEYS, 1):
+            if on_step is not None:
+                on_step(i, len(RUN_BUILD_STEP_KEYS), key)
+        output_dir.mkdir(parents=True, exist_ok=True)
+        (output_dir / "verification.json").write_text(
+            json.dumps(
+                {
+                    "result": "PASS",
+                    "combination": "700:stock|740:stock|744:stock|750:stock|754:stock",
+                    "output": {"size": 20, "sha256": "9" * 64},
+                }
+            ),
+            encoding="utf-8",
+        )
+        return 0
+
+    monkeypatch.setattr(controller, "run_build", fake_build)
+    seen = []
+    result = controller.generate(
+        stock=stock,
+        resources=res,
+        out_dir=out,
+        on_step=seen.append,
+        model_selection=custom_sel,
+    )
+
+    assert captured["model_selection"] == custom_sel
+    assert captured["models_dir"] == res.models_dir
+    assert captured["combinations_path"] == res.combinations_path
+    assert result.result == "PASS"
+    assert result.expected_sha256 == "9" * 64
+    assert result.output_sha256 == "9" * 64
+    assert result.combination_key == "700:stock|740:stock|744:stock|750:stock|754:stock"
+    assert seen == [controller.STEP_LABELS[k] for k in (*RUN_BUILD_STEP_KEYS, "fenestra")]

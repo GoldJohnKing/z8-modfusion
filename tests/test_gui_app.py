@@ -65,6 +65,12 @@ from z8aio_gui import (
 from z8aio_gui import app as gui_app
 from z8aio_gui import help_window as gui_help
 from z8aio_gui import resources as gui_resources
+from z8aio_gui.model_catalog import (
+    BENCHMARK_FILES,
+    MODEL_FILES,
+    MODEL_INFO_FILENAME,
+    render_model_info_json,
+)
 from z8aio_gui.resources import LICENSE_NAMES, load_resources
 
 
@@ -85,11 +91,28 @@ def _fake_data(tmp_path, version="05.01.p1", *, device_verified=False):
     data.mkdir()
     (data / "fonts").mkdir()
     (data / "licenses").mkdir()
+    (data / "models").mkdir()
+    (data / "benchmarks").mkdir()
     stock_bytes = b"stock bytes"
+    comb_bytes = json.dumps(
+        {
+            "schema": "z8-modfusion-pcnnp-combinations/v1",
+            "base_main_sha256": "f" * 64,
+            "combinations": {
+                "700:opt|740:opt|744:v4|750:cal|754:opt": {
+                    "build_id": "0x35236C7C",
+                    "target_main_sha256": "c" * 64,
+                    "output_size": 20,
+                    "output_sha256": "d" * 64,
+                },
+            },
+        }
+    ).encode("utf-8")
     manifest = {
-        "schema": "z8-modfusion-release/v3",
+        "schema": "z8-modfusion-release/v4",
         "firmware_version": version,
         "build_id": "0x35236C7C",
+        "base_build_id": "0x01000001",
         "device_verified": device_verified,
         "patch": {
             "filename": "fake.patch",
@@ -97,6 +120,12 @@ def _fake_data(tmp_path, version="05.01.p1", *, device_verified=False):
             "sha256": "e" * 64,
             "role": "precompiled patch",
             "source": "release asset",
+        },
+        "combinations": {
+            "filename": "pcnnp-combinations.json",
+            "size": len(comb_bytes),
+            "sha256": hashlib.sha256(comb_bytes).hexdigest(),
+            "role": "combinations",
         },
         "stock_package": {
             "filename": "Z_8_0311.bin",
@@ -106,6 +135,7 @@ def _fake_data(tmp_path, version="05.01.p1", *, device_verified=False):
             "source": "user provided",
         },
         "stock_main": {"size": 10, "sha256": "b" * 64},
+        "base_main": {"size": 10, "sha256": "f" * 64},
         "target_main": {"size": 10, "sha256": "c" * 64},
         "output": {
             "filename": "Z_8_AIO_0501p1.bin",
@@ -117,6 +147,16 @@ def _fake_data(tmp_path, version="05.01.p1", *, device_verified=False):
     }
     (data / "release-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     (data / "fake.patch").write_bytes(b"patch")
+    (data / "pcnnp-combinations.json").write_bytes(comb_bytes)
+    (data / MODEL_INFO_FILENAME).write_text(render_model_info_json(), encoding="utf-8")
+    for name in MODEL_FILES:
+        (data / "models" / name).write_bytes(b"fake-model")
+    from PySide6.QtGui import QImage
+
+    img = QImage(4, 4, QImage.Format.Format_RGB32)
+    img.fill(QColor("#0067c0"))
+    for name in BENCHMARK_FILES:
+        assert img.save(str(data / "benchmarks" / name), "PNG")
     for name in FONT_FILES:
         (data / "fonts" / name).write_bytes(b"fake-ttf")
     for name in LICENSE_NAMES:
@@ -477,7 +517,7 @@ def _pass_result(manifest):
 
 
 def _fake_generate(result, *, steps=True, on_call=None, block=None):
-    def generate(stock, resources, out_dir, on_step=None):
+    def generate(stock, resources, out_dir, on_step=None, **_extra):
         if on_call is not None:
             on_call(out_dir)
         if block is not None:
@@ -2148,7 +2188,7 @@ def test_verify_bundle_can_run_a_generation(tmp_path, qapp, monkeypatch):
         """fenestra 说明假生成在输出目录里留下什么样的 FENESTRA：空目录、没有目录，或目录里多了东西。"""
         seen = {}
 
-        def fake_generate(stock_path, resources, out_dir, on_step=None):
+        def fake_generate(stock_path, resources, out_dir, on_step=None, **_extra):
             seen["out_dir"] = out_dir
             if fenestra != "missing":
                 (out_dir / "FENESTRA").mkdir(parents=True, exist_ok=True)
@@ -3017,7 +3057,7 @@ def test_close_confirm_race_does_not_stack_completion_dialog(
         release = threading.Event()
         started = threading.Event()
 
-        def slow_generate(stock, resources, out_dir, on_step=None):
+        def slow_generate(stock, resources, out_dir, on_step=None, **_extra):
             started.set()
             release.wait(timeout=5)
             if fail_exc is not None:
@@ -3162,3 +3202,174 @@ def test_startup_failed_falls_back_to_win32_messagebox(monkeypatch):
     )
     monkeypatch.setitem(sys.modules, "ctypes", broken_ctypes)
     gui_main._startup_failed(ImportError("missing Qt6Widgets.dll"))
+
+
+# ---------- Task 5: 自定义主体识别模型卡片与悬浮评测卡片 ----------
+
+
+def test_model_selector_collapsed_by_default_and_passes_default_selection(
+    qapp, tmp_path, monkeypatch
+):
+    from z8aio.pcnnp import DEFAULT_SELECTION
+
+    data, stock = _fake_data(tmp_path)
+    res = load_resources(data)
+    app = gui_app.App(res, tmp_path / "out")
+    try:
+        selector = app.model_selector
+        assert selector.is_expanded() is False
+        assert selector.is_customized() is False
+        assert selector.selection() == dict(DEFAULT_SELECTION)
+        assert app.model_selection() == dict(DEFAULT_SELECTION)
+
+        captured = {}
+
+        def fake_generate(*, stock, resources, out_dir, on_step=None, model_selection=None):
+            captured["model_selection"] = model_selection
+            if on_step is not None:
+                for label in controller.STEP_LABELS.values():
+                    on_step(label)
+            return controller.GenerationResult(
+                exit_code=0,
+                steps=tuple(controller.STEP_LABELS.values()),
+                result="PASS",
+                output_name="Z_8_AIO_0501p1.bin",
+                output_size=20,
+                output_sha256="d" * 64,
+                expected_sha256="d" * 64,
+                message="生成完成，全部校验通过",
+                model_selection=model_selection,
+                combination_key="700:opt|740:opt|744:v4|750:cal|754:opt",
+            )
+
+        monkeypatch.setattr(controller, "generate", fake_generate)
+        monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: QMessageBox.StandardButton.Ok)
+
+        app._selected_path = stock
+        app._generate_button.setEnabled(True)
+        app.generate()
+        deadline = time.monotonic() + 5.0
+        while app.is_generating and time.monotonic() < deadline:
+            qapp.processEvents()
+            time.sleep(0.01)
+
+        assert captured["model_selection"] == dict(DEFAULT_SELECTION)
+    finally:
+        app.close()
+
+
+def test_model_selector_expand_customize_and_reset(qapp, tmp_path):
+    from z8aio.pcnnp import DEFAULT_SELECTION
+
+    data, _stock = _fake_data(tmp_path)
+    res = load_resources(data)
+    app = gui_app.App(res, tmp_path / "out")
+    app.show()
+    try:
+        selector = app.model_selector
+        selector.set_expanded(True)
+        qapp.processEvents()
+        assert selector.is_expanded() is True
+        assert selector.is_customized() is False
+        assert selector.badge_label.isVisible() is False
+
+        selector.set_variant("744", "v3_cal")
+        qapp.processEvents()
+        assert selector.is_customized() is True
+        assert selector.badge_label.isVisible() is True
+        assert selector.badge_label.text() == "已自定义"
+        assert selector.selection()["744"] == "v3_cal"
+
+        selector.reset_button.click()
+        qapp.processEvents()
+        assert selector.is_customized() is False
+        assert selector.badge_label.isVisible() is False
+        assert selector.selection() == dict(DEFAULT_SELECTION)
+    finally:
+        app.close()
+
+
+def test_model_selector_popover_updates_with_variant_and_closes_on_esc(qapp, tmp_path):
+    data, _stock = _fake_data(tmp_path)
+    res = load_resources(data)
+    app = gui_app.App(res, tmp_path / "out")
+    app.show()
+    try:
+        selector = app.model_selector
+        selector.set_expanded(True)
+        qapp.processEvents()
+
+        help_btn = selector.help_button("744")
+        help_btn.click()
+        qapp.processEvents()
+
+        popover = selector.popover
+        assert popover.isVisible() is True
+        assert popover.is_pinned() is True
+        assert "PCNNP744_V4" in popover.title_text()
+        assert popover.current_image_path is not None
+        assert popover.current_image_path.name == "cmp_07_bird_pose_v4.png"
+
+        # 切换到原厂，再点问号：应显示原厂说明且不显示对比图
+        selector.set_variant("744", "stock")
+        help_btn.click()
+        qapp.processEvents()
+        assert popover.isVisible() is True
+        assert "原厂" in popover.title_text()
+        assert popover.current_image_path is None
+        assert popover.thumbnail_visible() is False
+
+        # 按 Esc 关闭
+        QTest.keyClick(popover, Qt.Key.Key_Escape)
+        qapp.processEvents()
+        assert popover.isVisible() is False
+    finally:
+        app.close()
+
+
+def test_generation_result_shows_model_summary(qapp, tmp_path, monkeypatch):
+    data, stock = _fake_data(tmp_path)
+    res = load_resources(data)
+    app = gui_app.App(res, tmp_path / "out")
+    try:
+        app.model_selector.set_variant("744", "stock")
+
+        def fake_generate(*, stock, resources, out_dir, on_step=None, model_selection=None):
+            return controller.GenerationResult(
+                exit_code=0,
+                steps=tuple(controller.STEP_LABELS.values()),
+                result="PASS",
+                output_name="Z_8_AIO_0501p1.bin",
+                output_size=20,
+                output_sha256="d" * 64,
+                expected_sha256="d" * 64,
+                message="生成完成，全部校验通过",
+                model_selection=model_selection,
+                combination_key="700:opt|740:opt|744:stock|750:cal|754:opt",
+            )
+
+        monkeypatch.setattr(controller, "generate", fake_generate)
+        monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: QMessageBox.StandardButton.Ok)
+
+        app._selected_path = stock
+        app._generate_button.setEnabled(True)
+        app.generate()
+        deadline = time.monotonic() + 5.0
+        while app.is_generating and time.monotonic() < deadline:
+            qapp.processEvents()
+            time.sleep(0.01)
+
+        text = app.result_text()
+        assert "鸟类" in text or "744:stock" in text
+    finally:
+        app.close()
+
+
+def test_help_window_mentions_pcnnp744_v4_and_custom_models():
+    models_group = next(g for g in gui_help.FEATURE_GROUPS if g.key == "models")
+    joined = "\n".join(
+        [models_group.title, models_group.note, *(f"{i.title}\n{i.description}" for i in models_group.items)]
+    )
+    assert "PCNNP744_V4" in joined
+    assert "PCNNP744_V3_CAL" not in joined
+    assert "自定义" in joined

@@ -9,7 +9,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from z8aio.release import Manifest, run_build, sha256_file
+from z8aio.pcnnp import combination_key, normalize_selection
+from z8aio.release import (
+    Manifest,
+    ReleaseError,
+    load_combinations,
+    run_build,
+    sha256_file,
+)
 
 from .resources import Resources
 
@@ -18,6 +25,7 @@ STEP_LABELS: dict[str, str] = {
     "stock": "校验原厂包",
     "extract": "提取原厂 MAIN",
     "patch": "应用预编译补丁",
+    "models": "写入主体识别模型",
     "repack": "重封升级包",
     "verify": "读回校验",
     "fenestra": "创建 FENESTRA 目录",
@@ -63,6 +71,9 @@ _FAILURE_PREFIX_REASONS: tuple[tuple[str, str], ...] = (
     ("input.stock.", "原厂固件校验失败"),
     ("input.stock_main.", "原厂 MAIN 提取校验失败"),
     ("input.patch.", "补丁文件校验失败"),
+    ("input.combinations.", "模型组合映射表校验失败"),
+    ("combinations.", "模型组合映射表校验失败"),
+    ("models.", "主体识别模型校验或写入失败"),
     ("patch.", "补丁校验或应用失败"),
     ("output.", "输出文件写入或校验失败"),
     ("container.", "升级包容器校验失败"),
@@ -263,6 +274,8 @@ class GenerationResult:
     output_sha256: str | None
     expected_sha256: str
     message: str
+    model_selection: dict[str, str] | None = None
+    combination_key: str | None = None
 
 
 def _read_report(out_dir: Path) -> dict | None:
@@ -317,16 +330,43 @@ def _cleanup_partial_out(out_dir: Path, output_filename: str) -> None:
         pass
 
 
+def _expected_output_sha256(
+    resources: Resources,
+    selection: dict[str, str] | None,
+) -> tuple[str, str | None]:
+    """根据当前模型组合查出期望输出 SHA-256；无法查表时回落到清单默认值。"""
+    manifest = resources.manifest
+    combo_key: str | None = None
+    if selection is not None:
+        try:
+            combo_key = combination_key(selection)
+            combos = load_combinations(
+                resources.combinations_path, manifest.combinations
+            )
+            entry = combos.get(combo_key)
+            if entry is not None:
+                return entry.output_sha256, combo_key
+        except (OSError, ValueError, ReleaseError):
+            pass
+    return manifest.output.sha256, combo_key
+
+
 def generate(
     stock: Path,
     resources: Resources,
     out_dir: Path,
     on_step: Callable[[str], None] | None = None,
+    model_selection: dict[str, str] | None = None,
 ) -> GenerationResult:
     """跑一次生成：调用 run_build，转发进度回调，成功后建 FENESTRA 目录，失败时清理半成品并给出提示。"""
     out_dir = Path(out_dir)
     manifest = resources.manifest
-    expected = manifest.output.sha256
+    normalized: dict[str, str] | None = None
+    try:
+        normalized = normalize_selection(model_selection)
+    except ValueError:
+        normalized = None
+    expected, combo_key = _expected_output_sha256(resources, normalized)
     steps: list[str] = []
 
     def _record_step(key: str) -> None:
@@ -346,6 +386,9 @@ def generate(
         output_dir=out_dir,
         manifest=manifest.path,
         on_step=_forward_step,
+        model_selection=model_selection,
+        models_dir=resources.models_dir,
+        combinations_path=resources.combinations_path,
     )
 
     if exit_code == 1:
@@ -359,6 +402,8 @@ def generate(
             output_sha256=None,
             expected_sha256=expected,
             message=_format_failure_message(reason),
+            model_selection=normalized,
+            combination_key=combo_key,
         )
     if exit_code != 0:
         return GenerationResult(
@@ -370,6 +415,8 @@ def generate(
             output_sha256=None,
             expected_sha256=expected,
             message="输出目录不可用或清单无法读取，请把程序放到可写位置后重试",
+            model_selection=normalized,
+            combination_key=combo_key,
         )
 
     report = _read_report(out_dir)
@@ -394,6 +441,8 @@ def generate(
             output_sha256=sha if isinstance(sha, str) else None,
             expected_sha256=expected,
             message=_format_failure_message(reason),
+            model_selection=normalized,
+            combination_key=combo_key,
         )
 
     _record_step("fenestra")
@@ -410,6 +459,8 @@ def generate(
             output_sha256=None,
             expected_sha256=expected,
             message=f"创建 FENESTRA 目录失败：{exc}",
+            model_selection=normalized,
+            combination_key=combo_key,
         )
     return GenerationResult(
         exit_code=exit_code,
@@ -420,4 +471,6 @@ def generate(
         output_sha256=sha,
         expected_sha256=expected,
         message="生成完成，全部校验通过",
+        model_selection=normalized,
+        combination_key=combo_key,
     )
