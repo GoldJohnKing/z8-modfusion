@@ -2,7 +2,7 @@
 
 日期：2026-12-13。本文对应基于 fenestra-z8 V71.7-r31（No-Fenestra Pure EL1）底座整合的 05.01.p1 版本。被测产物为 `build/aio/main.main` 与 `build/aio/Z_8_AIO_0501p1.bin`，具体 SHA-256、文件大小与 Build ID 以 `BASELINE.md` 冻结表和 `release-manifest.json` 为准，本文不重复抄录。
 
-当前状态说明：05.01.p1 尚未完成真机验证，`release-manifest.json` 中的 `device_verified` 保持为 `false`。在完成本文第三节（V5 到 V10）的全部 z8-qemu 交互核验并获得用户明确确认之前，不进入固件冻结与真机刷写阶段。
+当前状态说明：用户已将第三节的 z8-qemu 交互核验（V5 到 V10）延后到 Task 6 到 Task 8（补丁预冻结、GUI 升级与真机方案同步）之后执行。因此，05.01.p1 目前已在 `release-manifest.json` 中预冻结，`device_verified` 保持为 `false`。进入真机刷写之前，仍必须完成第三节全部 V5 到 V10 交互核验并确认通过。如果 V5 到 V10 发现任何缺陷，必须先修复并重新冻结 05.01.p1，再进入真机刷写。
 
 按本仓 `AGENTS.md` 规定，所有涉及 z8-qemu 界面导航、按键操作或快门触发的核验，必须先把启动命令、按键步骤和预期画面提交给用户。获得用户明确确认后，由用户通过 Web 控制台操作，或按用户确认的按键步骤执行。
 
@@ -12,11 +12,11 @@ V71.7-r31 彻底移除了旧版 Fenestra 用户态插件框架，改为纯内核
 
 1. 新卡激活：不再需要 `STARTUP-Z8.0` 和任何 `.wlm` 文件。只需在存储卡根目录建立空的 `FENESTRA` 目录，相机开机探测到该目录后就会自动启用全部扩展功能。如果卡上没有 `FENESTRA` 目录，扩展功能会进入安全旁路并保持休眠，不占用额外内存，但单点主体检测（spaf）与自定义快门音（card-wav）仍保持工作。
 2. 老卡迁移（从 05.00.p1 / r17 升级）：老卡 `FENESTRA` 目录中原有的双槽配置文件（`live-z8.0`、`FLMSIM0.CFG`、`FXLUT0.CFG`、`SLTCARD0.CFG`、`SCSEL0.CFG`、`PORTRAIT0.CFG` 等）会被 r31 自动读取并兼容。旧的 `STARTUP-Z8.0` 与五个 `.wlm` 文件会被自动忽略，不阻止激活，用户也可以自行删除以保持目录整洁。旧版的 r17 六文件清单与哈希表已废弃并移除。
-3. 物理安全旁路标志：旧版 `BOOT-Z8.FLAG` 已失效。需要临时关闭 r31 全部扩展功能进行排查时，在存储卡根目录或 `FENESTRA` 目录内放置非空文件 `SAFE.FLAG`（例如写入文本 `SAFE`）。相机开机检测到 `SAFE.FLAG` 后会强制进入安全旁路。恢复使用时，删除 `SAFE.FLAG` 并重启相机，或在扩展菜单安全旁路页选择删除后重启。
+3. 物理安全旁路标志：旧版 `BOOT-Z8.FLAG` 已失效。需要临时关闭 r31 全部扩展功能进行排查时，在存储卡根目录或 `FENESTRA` 目录内放置非空文件 `SAFE.FLAG`（例如写入文本 `SAFE`）。相机开机检测到 `SAFE.FLAG` 后会强制进入安全旁路。恢复使用时，必须用电脑或读卡器从存储卡外部删除 `SAFE.FLAG`，然后重启相机。机内安全旁路页第 1 行仅显示只读提示，按 OK 键不会删除该文件。
 
 ## 二、机器侧自动化前置（V1 到 V4）
 
-在发起人工交互核验前，机器侧先完成静态检查、构建期机械校验以及 z8-qemu 自动化冒烟。全部模板卡均由 `tools-src/exfat-inject/build_r31_card.py` 生成，并经 `fsck.exfat -v` 退出码 0 与 `z8-qemu/tools/inspect_virtual_exfat.py` 双重验收。每次运行均先将模板卡稀疏复制到临时路径再挂载，不直接挂载 `build/cards/` 下的只读基准模板卡。
+在发起人工交互核验前，机器侧先完成静态检查、构建期机械校验以及 z8-qemu 自动化冒烟。全部模板卡均由 `tools-src/exfat-inject/build_r31_card.py` 生成，并经 `fsck.exfat -v` 退出码 0 与 `z8-qemu/tools/inspect_virtual_exfat.py` 双重验收。由于 `build/cards/` 属于 git 忽略目录，若本地缺失模板卡，可执行 `uv run python tools-src/exfat-inject/build_r31_card.py --preset all` 重新生成全部基准模板卡。每次运行均先将模板卡稀疏复制到临时路径再挂载，不直接挂载 `build/cards/` 下的只读基准模板卡。
 
 | 编号 | 核验内容 | 虚拟卡输入（挂载临时副本） | 通过标准 |
 |---|---|---|---|
@@ -98,7 +98,7 @@ z8-qemu/.local/venv/bin/python z8-qemu/tools/run_native.py \
 - 胶片模拟子页可见动态 Zf 颗粒参数以及光学柔焦 HDF 三风格（标准、黑柔、白柔）。
 - 诊断页第 1 行显示 `C 4.16 Pure EL1 +USB`。该字符串为上游 r31 固定文案，不读取整合层版本号。
 - 相机固件版本页显示整合版本 `05.01`（对应 `05.01.p1` 身份）。
-- 如执行可选会话丙（`SAFE.FLAG` 卡），进入 `Page 0x5D5` 后显示安全旁路状态（扩展已休眠，0 占用）与删除 `SAFE.FLAG` 后重启提示。
+- 如执行可选会话丙（`SAFE.FLAG` 卡），进入 `Page 0x5D5` 后显示安全旁路状态（扩展已休眠，0 占用），第 1 行显示「删除卡上 SAFE.FLAG 后重启」只读提示，按 OK 键不执行删除。
 
 ### 3. V6：主体检测勾选页（覆盖菜单共存与标题独立性）
 
@@ -136,7 +136,7 @@ z8-qemu/.local/venv/bin/python z8-qemu/tools/run_native.py \
 
 预期画面与通过标准：
 
-- 视频菜单第 45 行可进入 `Page 0x551`，12 项模式标签完整清晰。
+- 视频菜单第 45 行可进入 `Page 0x551`，共 14 行，含 12 项升格与降格模式标签（以及静音开关与返回行），文字完整清晰。
 - `g2` 第 94 项与 `g1` 第 39 项可见、标签正常且可完成绑定，无崩溃。
 
 ### 6. V10：N-RAW 画质标签
