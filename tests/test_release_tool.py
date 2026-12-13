@@ -1466,6 +1466,28 @@ def test_doc_release_assets_align_kit_dir_and_p1_residuals():
         assert token in assets
 
 
+def test_doc_user_guide_rollback_section_agrees_with_flash_steps():
+    """用户指南第七节的回退说明不能与第四节、第五节矛盾。"""
+    guide = (REPO_ROOT / "docs" / "release-user-guide.md").read_text(encoding="utf-8")
+    assert guide.count("## 七、风险与回退") == 1
+    rollback = guide.split("## 七、风险与回退", 1)[1].split("## 八、", 1)[0]
+
+    # 第五节说版本号不影响回退。第七节不能再用「同版本号才稳」当理由，
+    # 并且要交代相机正常开机时可以通过菜单刷回旧版本。
+    assert "版本号相同，走正常升级流程最稳" not in rollback
+    assert "第五节" in rollback
+    # 降级提醒要写清楚，不能写成「刷写前先做过降级」。
+    assert "刷写前请确认你做过降级" not in rollback
+    # 相机无法启动时，没有留给用户自己操作的官方降级流程，只写联系售后。
+    assert "官方的降级说明" not in rollback
+    assert "联系 Nikon 售后" in rollback
+    # 第四节要求升级包原样复制。回退包也先原样复制，
+    # 只有升级界面没有识别出时才改名。
+    assert "原样复制" in rollback
+    assert "没有识别出" in rollback
+    assert "Z_8_0501.bin" in rollback
+
+
 def test_kit_readme_attributes_model_weights():
     """套件 README 保留署名要素，真机验证表述只由 device_verified 决定。"""
     m = release.load_manifest(ROOT_MANIFEST)
