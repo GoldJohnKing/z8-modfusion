@@ -59,9 +59,9 @@
 已完成的验证与构建：
 
 - 静态检查和构建期校验通过，包括底座哈希复现、单写者与对账覆盖、字符串 ID 审计、RAM 别名普查和双跑一致性（`tests/test_compose.py`）。
-- z8-qemu 自动化冒烟与交互核验通过：无卡安全旁路（V1、V2）、带空 `FENESTRA` 目录的激活态（V3、V4）、`SAFE.FLAG` 旁路（V3b）、老卡兼容（V3c）、交互会话甲（V5、V6、V8、V9、V10）、会话丙（`SAFE.FLAG`）及 12 步 V5 扩展菜单自动化巡检（`tests/test_smoke.py::test_v5_extensions_menu_walk`）。详见 `docs/manual-verification.md`。
-- 真机分阶段验证 D1 到 D7 于 2026-12-13 全部通过并签收，包括 D4 五类主体识别模型（人物、动物、鸟类、车辆、飞机）与 D5 自定义快门音（覆盖延后至真机的 V7）。D1 到 D7 不含动态 Zf 颗粒，因为这项功能需要用户自备 `ZF_GRAIN.BIN`，而目前没有公开的 `ZF_GRAIN.BIN` 获取方法和途径。详见 `docs/plan-device-stages.md`。
-- 发布构建物就绪：命令行套件 `build/z8-modfusion-kit-v1.1.0` 已按 `device_verified: true` 重建并经 `sha256sum -c` 验证通过；Windows 图形界面程序 `z8-modfusion-gui-v1.1.0-win64.exe`（46,848,000 字节，SHA-256 `516f4af83fd521cc9afe378297cd6795ebfac18f7ab13d3707a8c013ed36bd3e`）已构建并通过独立 `--verify-bundle --stock` 自检（见 `docs/analysis/gui-exe-build.md`）。
+- z8-qemu 自动化冒烟与交互核验通过：基线 `0x1F84ADA1` 通过 V1 到 V4、V3b、V3c、会话甲（V5、V6、V8、V9、V10）、会话丙（`SAFE.FLAG`）及 V5 自动化巡检；2026-12-14 重冻结的 `0x35236C7C` 通过无卡与带卡冒烟探针（V1、V2、V3）及拍摄就绪模式人工核验（照片 10 项与视频 7 项主体识别默认全勾选且切换刷新正常，零 panic 与零 `Z8_UNKNOWN`）。详见 `docs/manual-verification.md`。
+- 真机分阶段验证状态：基线 `0x1F84ADA1` 于 2026-12-13 通过真机 D1 到 D7 并签收（含 D4 五类主体识别模型与 D5 自定义快门音 V7，不含需要自备 `ZF_GRAIN.BIN` 的动态 Zf 颗粒）。合入 spaf 默认全开并重冻结为 `0x35236C7C` 后，`device_verified` 已重置为 `false`，待真机复验后更新。详见 `docs/plan-device-stages.md`。
+- 发布构建物状态：`0x35236C7C` 的预编译补丁已重冻结并通过 `scripts/release_firmware.py build` 端到端回读验证；命令行套件与 Windows 图形界面程序 `z8-modfusion-gui-v1.1.0-win64.exe` 需随新补丁（`53cd67e5…`）重新构建。
 
 复现命令是 `uv run python -c "from pathlib import Path; from z8aio.compose import compose; r = compose(Path('build/aio'))"`。合成报告在 `build/aio/report.json`，里面有全部落地、跳过和幂等的写入清单。预编译补丁由 `uv run python scripts/build_release_patch.py --stock build/inputs/stock_main.bi --main build/aio/main.main` 生成，三次生成的字节完全相同。发布侧冻结常量在 `release-manifest.json` 与 `tests/test_release_tool.py`。产物文件在 gitignored 的 `build/` 下。
 

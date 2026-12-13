@@ -2,9 +2,9 @@
 
 日期：2026-12-13。本文对应基于 fenestra-z8 V71.7-r31（No-Fenestra Pure EL1）底座整合的 05.01.p1 版本。被测产物为 `build/aio/Z_8_AIO_0501p1.bin`（99,099,685 字节，Build ID `0x35236C7C`），完整冻结表见 `BASELINE.md` 与 `release-manifest.json`。
 
-当前验证状态（2026-12-13 已结项）：05.01.p1 已于 2026-12-13 在 Nikon Z8 真机完成 D1 到 D7 分阶段验证（含转入 D5 的会话乙 V7 自定义快门音与 D4 五类主体识别模型，不含动态 Zf 颗粒）并由用户确认签收，相机「固件版本」页显示 `05.01`，`release-manifest.json` 中的 `device_verified` 已改为 `true`。动态 Zf 颗粒需要用户自备 `ZF_GRAIN.BIN`，目前没有公开的 `ZF_GRAIN.BIN` 获取方法和途径，所以这项功能无法在真机上验证。Windows 图形界面程序 `z8-modfusion-gui-v1.1.0-win64.exe` 已构建并通过独立 `--verify-bundle --stock` 自检。上游 `fenestra-z8` V71.7-r31 在其 `PUBLICATION.json` 中仍标注 `physical_camera_verified: false`，本方案 D1 到 D7 的真机结论仅针对本仓整合产物 05.01.p1。
+当前验证状态（2026-12-14 重冻结待复验）：上一冻结构建（Build ID `0x1F84ADA1`）已于 2026-12-13 在 Nikon Z8 真机完成 D1 到 D7 分阶段验证并签收（含 D4 五类主体识别模型与 D5 自定义快门音 V7，不含需要自备 `ZF_GRAIN.BIN` 的动态 Zf 颗粒）。2026-12-14 合入 `spaf` 默认全开跳板并重冻结为 Build ID `0x35236C7C` 后，新固件已通过 z8-qemu 自动化冒烟探针（V1、V2、V3）及拍摄就绪模式人工核验（照片 10 项与视频 7 项默认全勾选、切换正常），`release-manifest.json` 中的 `device_verified` 已重置为 `false`，待真机复验 D2 第 7 步后重新签收并重建套件与 GUI 程序。上游 `fenestra-z8` V71.7-r31 在其 `PUBLICATION.json` 中仍标注 `physical_camera_verified: false`，本方案 D1 到 D7 的真机结论仅针对本仓整合产物 05.01.p1。
 
-前置条件：`docs/manual-verification.md` 中的 z8-qemu 核验全部满足放行条件。2026-12-13 已完成机器侧自动化冒烟（V1 到 V4，含 V3b 与 V3c）、交互会话甲（V5、V6、V8、V9、V10）、会话丙（`SAFE.FLAG`）与 12 步 V5 菜单巡检自动化测试，会话乙（V7）转入真机 D5 阶段并已通过验证。
+前置条件：`docs/manual-verification.md` 中的 z8-qemu 核验全部满足放行条件。2026-12-13 基线已完成 V1 到 V4、会话甲、会话丙与 V5 巡检；2026-12-14 重冻结版 `0x35236C7C` 已完成 V1、V2、V3 自动化冒烟探针与拍摄就绪模式人工交互核验（V6 默认全开）。
 
 ## 第 0 步：刷写前准备与确认
 
@@ -128,14 +128,14 @@
 3. 每次进入新阶段前，备份回退文件以及存储卡上的照片和自定义音频。
 4. 只有当 `docs/manual-verification.md` 的 z8-qemu 核验项以及本文的 D1 到 D7（含转入 D5 的 V7）全部通过，并且用户明确确认签收后，才允许执行收尾工作。收尾时先把 `release-manifest.json` 的 `device_verified` 改为 `true`，同步 `BASELINE.md`、`README.md`、`docs/release-assets.md`、`docs/release-user-guide.md`、`docs/manual-verification.md` 与 `docs/plan-device-stages.md` 的执行记录状态表，并运行 `uv run pytest -m "not slow" -v` 确认全部快速测试通过。然后重跑 `scripts/build_gui_data.py` 与 Windows 侧 `scripts/build_gui_exe.ps1`，并单独执行 `--verify-bundle` 完成自检。
 
-## 执行记录与结项状态（2026-12-13）
+## 执行记录与结项状态（2026-12-14 更新）
 
-当前状态：已结项（2026-12-13）。z8-qemu 自动化前置（V1 到 V4，含 V3b 与 V3c）、交互会话甲（V5、V6、V8、V9、V10）与会话丙（`SAFE.FLAG`）已通过，真机分阶段验证 D1 到 D7（含转入 D5 的会话乙 V7 自定义快门音与 D4 五类主体识别模型，不含动态 Zf 颗粒）已通过并由用户确认签收。发布收尾已同步完成：`release-manifest.json` 中 `device_verified` 已改为 `true`，命令行套件 `build/z8-modfusion-kit-v1.1.0` 已重建并通过 `sha256sum -c`，Windows 程序 `z8-modfusion-gui-v1.1.0-win64.exe`（46,848,000 字节，SHA-256 `516f4af83fd521cc9afe378297cd6795ebfac18f7ab13d3707a8c013ed36bd3e`）已构建并通过独立 `--verify-bundle --stock` 自检。动态 Zf 颗粒需要用户自备 `ZF_GRAIN.BIN`，目前没有公开的 `ZF_GRAIN.BIN` 获取方法和途径，所以这项功能没有包含在 D1 到 D7 里。
+当前状态：`0x35236C7C` 已完成 z8-qemu 自动化与人工核验，等待真机复验。基线构建 `0x1F84ADA1` 已于 2026-12-13 完成 z8-qemu 全项与真机 D1 到 D7 签收（不含需要自备 `ZF_GRAIN.BIN` 的动态 Zf 颗粒）。2026-12-14 合入 `spaf` 默认全开并重冻结为 `0x35236C7C` 后，已完成 z8-qemu 自动化冒烟探针（V1、V2、V3）与拍摄就绪模式人工核验（V6 照片 10 项与视频 7 项默认全勾选、切换正常），`release-manifest.json` 的 `device_verified` 重置为 `false`，待真机复验后更新并重建套件与 GUI 程序。
 
 | 阶段 | 核验内容 | 状态 | 备注 |
 |---|---|---|---|
 | 前置 | z8-qemu 自动化冒烟 V1 到 V4（含 V3b、V3c） | 已通过 | 见 `docs/manual-verification.md` |
-| 前置 | z8-qemu 交互核验（会话甲 V5/V6/V8/V9/V10、会话丙 SAFE.FLAG）与 V5 自动化巡检 | 已通过 | 2026-12-13 通过，确认相机「固件版本」页显示 `05.01`，会话乙（V7）转入真机 D5 |
+| 前置 | z8-qemu 交互核验（会话甲 V5/V6/V8/V9/V10、会话丙 SAFE.FLAG）与 V5 自动化巡检 | 已通过（2026-12-14 复验） | 2026-12-13 全项通过；2026-12-14 对 `0x35236C7C` 完成 V6 默认全开拍摄就绪模式人工核验通过 |
 | 前置 | 第一回退包 `05.01.p0` 独立解封与引导冒烟 | 已通过 | `validate_firmware` 通过，`boot_smoke` 208 项全过 |
 | D1 | 变长升级包刷入、身份核对与 `SAFE.FLAG` | 已通过（2026-12-13） | 真机升级程序接受 05.01.p1 变长包，固件版本页显示 `05.01`，扩展菜单与 `SAFE.FLAG` 旁路正常 |
 | D2 | r31 核心功能、spaf 复验与 N-RAW 写盘值 | 已通过（2026-12-13） | 含三风格 HDF、12 Mbps HEVC 实况、双管线 S&Q、spaf 与 N-RAW 写盘值。动态 Zf 颗粒需要用户自备 `ZF_GRAIN.BIN`，目前没有公开的 `ZF_GRAIN.BIN` 获取方法和途径，所以没有在真机上验证 |
