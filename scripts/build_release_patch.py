@@ -6,7 +6,7 @@
 
 流程：
 1. 调用 compose(include_pcnnp=False) 产出不含 5 段 PCNNP 模型的基础 MAIN 与基础 Build ID；
-2. 对原厂 stock MAIN 与基础 MAIN 调用 render_patch() 生成约 740 KB 基础补丁；
+2. 对原厂 stock MAIN 与基础 MAIN 调用 render_patch() 生成不含 5 段 PCNNP 的基础补丁（约 1.83 MB）；
 3. 预加载 9 个经过完整校验的 IPU 模型 body，遍历全部 120 种模型组合，
    覆盖 body、重算 Build ID 并重封升级包，生成 pcnnp-combinations.json；
 4. 写出 schema 为 z8-modfusion-release/v4 的 release-manifest.json。

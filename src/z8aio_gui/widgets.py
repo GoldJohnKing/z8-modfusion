@@ -835,4 +835,11 @@ class ModelSelectorCard(Card):
 
     def _on_help_clicked(self, category_key: str, anchor: QWidget) -> None:
         self._hover_timer.stop()
+        if (
+            self.popover.isVisible()
+            and self.popover.is_pinned()
+            and self.popover._anchor is anchor
+        ):
+            self.popover.dismiss()
+            return
         self.popover.show_variant(self._variant_info(category_key), anchor, pin=True)
