@@ -5,20 +5,10 @@
 
 APP_NAME = "Z8 ModFusion"
 APP_AUTHOR = "GoldJohnKing"
-APP_VERSION = "v1.0.0"
-APP_FILE_VERSION = "1.0.0.0"
+APP_VERSION = "v1.1.0"
+APP_FILE_VERSION = "1.1.0.0"
 EXE_NAME = f"z8-modfusion-gui-{APP_VERSION}-win64.exe"
 REPO_URL = "https://github.com/GoldJohnKing/z8-modfusion"
-
-# FENESTRA 存储卡文件（上游 fenestra-z8 钉住的六个文件）。
-FENESTRA_FILES = (
-    "STARTUP-Z8.0",
-    "filmsim.wlm",
-    "livephoto.wlm",
-    "lut.wlm",
-    "portrait.wlm",
-    "slotcard.wlm",
-)
 
 # 随程序分发的两个界面 SVG 图标（位于 assets/，暂存到数据目录根）。
 ICON_FILES = (

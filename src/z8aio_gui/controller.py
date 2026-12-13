@@ -5,14 +5,12 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from z8aio.release import Manifest, run_build, sha256_file
 
-from . import FENESTRA_FILES
 from .resources import Resources
 
 STEP_LABELS: dict[str, str] = {
@@ -22,7 +20,7 @@ STEP_LABELS: dict[str, str] = {
     "patch": "应用预编译补丁",
     "repack": "重封升级包",
     "verify": "读回校验",
-    "fenestra": "写入 FENESTRA 卡文件",
+    "fenestra": "创建 FENESTRA 目录",
 }
 
 _FAILURE_REASONS: dict[str, str] = {
@@ -241,30 +239,18 @@ def delete_out(out_dir: Path) -> None:
         raise OutError(f"无法删除 {out_dir}：{exc}") from exc
 
 
-def write_fenestra(dest: Path, src: Path) -> list[Path]:
-    """把六个卡文件复制到 dest；目标已存在或缺任何一个都先报错，复制中途失败也不留半成品。"""
+def write_fenestra(dest: Path) -> Path:
+    """在 dest 建一个空的 FENESTRA 目录并返回它；dest 已经存在时先报错。
+
+    r31 只要求存储卡上有这个目录，卡上的配置文件由固件第一次运行时自己写，
+    所以这里不复制任何文件。目录用一次 mkdir 建出来，失败时不会留下建到一半的状态。
+    目标位置上已经有目录、普通文件或符号链接时都不覆盖，交给调用方处理。
+    """
     dest = Path(dest)
-    src = Path(src)
     if dest.exists() or dest.is_symlink():
-        raise FileExistsError(f"目标目录已存在：{dest}")
-    sources = [src / name for name in FENESTRA_FILES]
-    missing = [path for path in sources if not path.is_file()]
-    if missing:
-        raise FileNotFoundError(
-            "卡文件不存在：" + "、".join(str(path) for path in missing)
-        )
-    # 先复制到同级的临时目录，六个都复制完才改名成 FENESTRA。
-    # 这一步在升级包和报告之后，中途失败不能在 out 里留一个缺文件的文件夹。
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    staging = Path(tempfile.mkdtemp(prefix=f".{dest.name}.", dir=dest.parent))
-    try:
-        for source in sources:
-            shutil.copy2(source, staging / source.name)
-        staging.rename(dest)
-    except BaseException:
-        shutil.rmtree(staging, ignore_errors=True)
-        raise
-    return [dest / source.name for source in sources]
+        raise FileExistsError(f"目标已存在：{dest}")
+    dest.mkdir(parents=True, exist_ok=False)
+    return dest
 
 
 @dataclass(frozen=True)
@@ -337,7 +323,7 @@ def generate(
     out_dir: Path,
     on_step: Callable[[str], None] | None = None,
 ) -> GenerationResult:
-    """跑一次生成：调用 run_build，转发进度回调，按结果写 FENESTRA 或清理半成品并给出提示。"""
+    """跑一次生成：调用 run_build，转发进度回调，成功后建 FENESTRA 目录，失败时清理半成品并给出提示。"""
     out_dir = Path(out_dir)
     manifest = resources.manifest
     expected = manifest.output.sha256
@@ -412,7 +398,7 @@ def generate(
 
     _record_step("fenestra")
     try:
-        write_fenestra(out_dir / "FENESTRA", resources.fenestra_dir)
+        write_fenestra(out_dir / "FENESTRA")
     except OSError as exc:
         _cleanup_partial_out(out_dir, manifest.output.filename)
         return GenerationResult(
@@ -423,7 +409,7 @@ def generate(
             output_size=None,
             output_sha256=None,
             expected_sha256=expected,
-            message=f"写入 FENESTRA 卡文件失败：{exc}",
+            message=f"创建 FENESTRA 目录失败：{exc}",
         )
     return GenerationResult(
         exit_code=exit_code,

@@ -2,7 +2,7 @@
 
 慢测试需要真实冻结输入（仓库约定：缺文件即失败，不跳过）：
 - z8-qemu/.local/firmware/Z_8_0311.bin（原厂包）
-- build/aio/Z_8_AIO_0500p1.patch（预编译补丁）
+- build/aio/Z_8_AIO_0501p1.patch（预编译补丁）
 """
 
 import hashlib
@@ -16,15 +16,15 @@ from pathlib import Path
 import pytest
 
 from z8aio import release
-from z8aio_gui import FENESTRA_FILES, controller
+from z8aio_gui import controller
 from z8aio_gui.resources import Resources, load_resources
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_PATH = REPO_ROOT / "scripts" / "build_gui_data.py"
 STOCK_PATH = REPO_ROOT / "z8-qemu" / ".local" / "firmware" / "Z_8_0311.bin"
-PATCH_PATH = REPO_ROOT / "build" / "aio" / "Z_8_AIO_0500p1.patch"
+PATCH_PATH = REPO_ROOT / "build" / "aio" / "Z_8_AIO_0501p1.patch"
 FROZEN_PACKAGE_SHA = (
-    "12290f9faf699984e282fa3903cdcd58bc9bb435b1fbb3ff04c9882f8d2e5079"
+    "2d596688ac79036ac9a8a0149fce9d8e9017b8a28282cb797c7d1078ec7a5b8c"
 )
 RUN_BUILD_STEP_KEYS = ("manifest", "stock", "extract", "patch", "repack", "verify")
 _POSIX_CHMOD_GUARD = pytest.mark.skipif(
@@ -36,8 +36,8 @@ _POSIX_CHMOD_GUARD = pytest.mark.skipif(
 def _manifest(tmp_path, *, stock_sha, stock_size, output_sha="d" * 64):
     payload = {
         "schema": "z8-modfusion-release/v3",
-        "firmware_version": "05.00.p1",
-        "build_id": "0xD5E590E5",
+        "firmware_version": "05.01.p1",
+        "build_id": "0x1F84ADA1",
         "device_verified": False,
         "patch": {
             "filename": "fake.patch",
@@ -56,7 +56,7 @@ def _manifest(tmp_path, *, stock_sha, stock_size, output_sha="d" * 64):
         "stock_main": {"size": 10, "sha256": "b" * 64},
         "target_main": {"size": 10, "sha256": "c" * 64},
         "output": {
-            "filename": "Z_8_AIO_0500p1.bin",
+            "filename": "Z_8_AIO_0501p1.bin",
             "size": 20,
             "sha256": output_sha,
             "role": "generated package",
@@ -71,15 +71,27 @@ def _manifest(tmp_path, *, stock_sha, stock_size, output_sha="d" * 64):
 def _resources(tmp_path):
     manifest = _manifest(tmp_path, stock_sha="a" * 64, stock_size=10)
     data = tmp_path / "data"
-    fen = data / "FENESTRA"
-    fen.mkdir(parents=True)
-    for name in FENESTRA_FILES:
-        (fen / name).write_bytes(name.encode())
+    data.mkdir()
     patch = data / "fake.patch"
     patch.write_bytes(b"patch")
-    return Resources(
-        root=data, manifest=manifest, patch=patch, fenestra_dir=fen, licenses={}
-    )
+    return Resources(root=data, manifest=manifest, patch=patch, licenses={})
+
+
+def _plant_obstacle(path: Path, kind: str) -> Path:
+    """在 path 上放一个同名障碍并返回标记文件：目录、普通文件或指向目录的符号链接。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if kind == "dir":
+        path.mkdir()
+        marker = path / "existing.txt"
+    elif kind == "file":
+        marker = path
+    else:
+        target = path.parent.parent / "elsewhere"
+        target.mkdir()
+        marker = target / "existing.txt"
+        path.symlink_to(target, target_is_directory=True)
+    marker.write_text("keep", encoding="utf-8")
+    return marker
 
 
 def _write_report(
@@ -384,36 +396,35 @@ def test_check_input_reports_directory_distinctly(tmp_path):
     assert "不存在" not in status.message
 
 
-def test_write_fenestra_copies_six_files(tmp_path):
-    src = tmp_path / "src"
-    src.mkdir()
-    for name in FENESTRA_FILES:
-        (src / name).write_bytes(name.encode())
-    (src / "extra.txt").write_text("x", encoding="utf-8")
+def test_write_fenestra_creates_an_empty_directory(tmp_path):
     dest = tmp_path / "out" / "FENESTRA"
 
-    written = controller.write_fenestra(dest, src)
+    result = controller.write_fenestra(dest)
 
-    assert sorted(p.name for p in written) == sorted(FENESTRA_FILES)
-    assert (dest / "filmsim.wlm").read_bytes() == b"filmsim.wlm"
-    assert not (dest / "extra.txt").exists()
+    assert result == dest
+    assert dest.is_dir()
+    assert list(dest.iterdir()) == []
 
 
-def test_write_fenestra_rejects_existing_destination(tmp_path):
-    src = tmp_path / "src"
-    src.mkdir()
-    for name in FENESTRA_FILES:
-        (src / name).write_bytes(name.encode())
+@pytest.mark.parametrize("obstacle", ["dir", "file", "symlink", "broken_symlink"])
+def test_write_fenestra_rejects_existing_destination(tmp_path, obstacle):
+    """目标位置已经有目录、普通文件或符号链接时一律拒绝，原有内容原样保留。"""
     dest = tmp_path / "out" / "FENESTRA"
-    dest.mkdir(parents=True)
-    marker = dest / "existing.txt"
-    marker.write_text("keep", encoding="utf-8")
+    if obstacle == "broken_symlink":
+        dest.parent.mkdir()
+        dest.symlink_to(tmp_path / "missing-target")
+        marker = None
+    else:
+        marker = _plant_obstacle(dest, obstacle)
 
-    with pytest.raises(FileExistsError):
-        controller.write_fenestra(dest, src)
+    with pytest.raises(FileExistsError, match="已存在"):
+        controller.write_fenestra(dest)
 
-    assert marker.read_text(encoding="utf-8") == "keep"
     assert list(dest.parent.iterdir()) == [dest]
+    if marker is not None:
+        assert marker.read_text(encoding="utf-8") == "keep"
+    assert dest.is_symlink() == obstacle.endswith("symlink")
+    assert dest.is_dir() == (obstacle in ("dir", "symlink"))
 
 
 # ---------- 生成流程 ----------
@@ -440,16 +451,19 @@ def test_generate_pass_writes_fenestra_and_reports(tmp_path, monkeypatch):
     assert result.exit_code == 0
     assert result.message == "生成完成，全部校验通过"
     assert tuple(controller.STEP_LABELS) == (*RUN_BUILD_STEP_KEYS, "fenestra")
+    assert controller.STEP_LABELS["fenestra"] == "创建 FENESTRA 目录"
     assert result.steps == tuple(controller.STEP_LABELS.values())
     assert seen == list(controller.STEP_LABELS.values())
-    assert all("05.00" not in label for label in seen)
-    assert result.output_name == "Z_8_AIO_0500p1.bin"
+    # 步骤文字里不写版本号，旧版本的 05.00 和新版本的 05.01 都不该出现
+    assert all(v not in label for label in seen for v in ("05.00", "05.01"))
+    assert res.manifest.version == "05.01.p1"
+    assert result.output_name == "Z_8_AIO_0501p1.bin"
     assert result.output_size == res.manifest.output.size
     assert result.output_sha256 == res.manifest.output.sha256
     assert result.expected_sha256 == res.manifest.output.sha256
-    assert sorted(p.name for p in (out / "FENESTRA").iterdir()) == sorted(
-        FENESTRA_FILES
-    )
+    # r31 只要一个空的 FENESTRA 目录，里面不再有卡文件
+    assert (out / "FENESTRA").is_dir()
+    assert list((out / "FENESTRA").iterdir()) == []
 
 
 def test_generate_does_not_mutate_global_stdio(tmp_path, monkeypatch):
@@ -557,7 +571,7 @@ def test_generate_cleans_up_partial_out_when_write_fenestra_fails(
         _write_report(output_dir, res.manifest, result="PASS")
         return 0
 
-    def fail_fenestra(_dest, _src):
+    def fail_fenestra(_dest):
         raise OSError(28, "No space left on device")
 
     monkeypatch.setattr(controller, "run_build", fake_run_build)
@@ -578,15 +592,14 @@ def test_generate_cleans_up_partial_out_when_write_fenestra_fails(
     assert not out.exists()
 
 
+@pytest.mark.parametrize("obstacle", ["dir", "file", "symlink"])
 def test_generate_cleans_up_partial_out_when_fenestra_already_exists(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, obstacle
 ):
+    """out 里已经有同名的 FENESTRA 目录、文件或链接时不覆盖它，半成品升级包照样清掉。"""
     res = _resources(tmp_path)
     out = tmp_path / "out"
-    existing_fenestra = out / "FENESTRA"
-    existing_fenestra.mkdir(parents=True)
-    marker = existing_fenestra / "existing.txt"
-    marker.write_text("keep", encoding="utf-8")
+    marker = _plant_obstacle(out / "FENESTRA", obstacle)
 
     def fake_run_build(
         *, stock, patch, output_dir, manifest, force=False, on_step=None
@@ -603,9 +616,11 @@ def test_generate_cleans_up_partial_out_when_fenestra_already_exists(
     assert result.result == "ERROR"
     assert result.exit_code == 2
     assert "FENESTRA" in result.message
+    assert result.steps[-1] == "创建 FENESTRA 目录"
     assert not (out / res.manifest.output.filename).exists()
     assert not (out / "verification.json").exists()
     assert marker.read_text(encoding="utf-8") == "keep"
+    assert out.is_dir()
 
 
 def test_generate_error_code_two(tmp_path, monkeypatch):
@@ -688,35 +703,33 @@ def test_generate_with_real_inputs(tmp_path):
     assert result.result == "PASS"
     assert result.steps == tuple(controller.STEP_LABELS.values())
     assert result.output_sha256 == FROZEN_PACKAGE_SHA
-    assert (out / "Z_8_AIO_0500p1.bin").is_file()
-    assert sorted(p.name for p in (out / "FENESTRA").iterdir()) == sorted(
-        FENESTRA_FILES
-    )
+    assert (out / "Z_8_AIO_0501p1.bin").is_file()
+    assert (out / "FENESTRA").is_dir()
+    assert list((out / "FENESTRA").iterdir()) == []
 
 
-def test_write_fenestra_leaves_nothing_behind_when_a_copy_fails(tmp_path, monkeypatch):
-    src = tmp_path / "src"
-    src.mkdir()
-    for name in FENESTRA_FILES:
-        (src / name).write_bytes(name.encode())
+def test_write_fenestra_leaves_nothing_behind_when_mkdir_fails(tmp_path, monkeypatch):
     dest = tmp_path / "out" / "FENESTRA"
     dest.parent.mkdir()
-    real_copy = shutil.copy2
-    copies = []
+    real_mkdir = Path.mkdir
+    calls = []
 
-    def flaky_copy(source, target, *args, **kwargs):
-        copies.append(source)
-        if len(copies) == 3:
+    def failing_mkdir(self, *args, **kwargs):
+        if self == dest:
+            calls.append(kwargs)
             raise OSError(28, "磁盘空间不足")
-        return real_copy(source, target, *args, **kwargs)
+        return real_mkdir(self, *args, **kwargs)
 
-    monkeypatch.setattr(controller.shutil, "copy2", flaky_copy)
+    monkeypatch.setattr(Path, "mkdir", failing_mkdir)
 
-    with pytest.raises(OSError):
-        controller.write_fenestra(dest, src)
+    with pytest.raises(OSError, match="磁盘空间不足"):
+        controller.write_fenestra(dest)
 
-    # 升级包和写着 PASS 的报告已经在 out 里，不能再留一个缺文件的 FENESTRA
+    # 目录一次 mkdir 建出来，失败时 out 里不留任何东西，也不会接受一个已存在的目录
+    assert len(calls) == 1
+    assert calls[0].get("parents") is True and calls[0].get("exist_ok") is False
     assert not dest.exists()
+    assert not dest.is_symlink()
     assert list(dest.parent.iterdir()) == []
 
 

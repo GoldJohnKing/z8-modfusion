@@ -43,7 +43,7 @@ try:
     from z8aio import release
 
     # 保留绝对导入：直接运行 __main__.py 时没有父包，相对导入会失败；Nuitka 构建以包目录为入口。
-    from z8aio_gui import FENESTRA_FILES, app, controller, theme
+    from z8aio_gui import app, controller, theme
     from z8aio_gui.resources import ResourceError, exe_dir, load_resources
 except BaseException as exc:
     _startup_failed(exc)
@@ -112,26 +112,17 @@ def _verify_bundle(report_path: Path, stock: Path | None = None) -> int:
         scratch = Path(tempfile.mkdtemp(prefix="z8modfusion-verify-"))
         try:
             result = controller.generate(stock, resources, scratch)
+            # r31 只要求卡上有一个空的 FENESTRA 目录：目录要在，而且里面不能有文件。
             fenestra_dir = scratch / "FENESTRA"
-            missing_fenestra = [
-                name
-                for name in FENESTRA_FILES
-                if not (fenestra_dir / name).is_file()
-            ]
-            if (
+            fenestra_ready = fenestra_dir.is_dir() and not any(fenestra_dir.iterdir())
+            package_ok = (
                 result.result == "PASS"
                 and result.output_sha256 == resources.manifest.output.sha256
-                and not missing_fenestra
-            ):
+            )
+            if package_ok and fenestra_ready:
                 lines.append(f"生成: PASS ({result.output_sha256})")
-            elif (
-                result.result == "PASS"
-                and result.output_sha256 == resources.manifest.output.sha256
-                and missing_fenestra
-            ):
-                lines.append(
-                    f"生成: FAIL (缺少 FENESTRA 卡文件：{', '.join(missing_fenestra)})"
-                )
+            elif package_ok:
+                lines.append("生成: FAIL (输出目录里没有一个空的 FENESTRA 目录)")
                 failed = True
             else:
                 lines.append(f"生成: FAIL ({result.message})")

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from z8aio.release import Manifest, load_manifest
 
-from . import FENESTRA_FILES, FONT_FILES, ICON_FILES, LICENSE_NAMES
+from . import FONT_FILES, ICON_FILES, LICENSE_NAMES
 
 DATA_ENV = "Z8AIO_GUI_DATA"
 DATA_DIR_NAME = "z8aio_gui_data"
@@ -25,7 +25,6 @@ class Resources:
     root: Path
     manifest: Manifest
     patch: Path
-    fenestra_dir: Path
     licenses: dict[str, Path]
     fonts: tuple[Path, ...] = ()
 
@@ -75,8 +74,24 @@ def firmware_short_version(version: str) -> str:
     return f"{int(version[:2])}.{version[3:5]}"
 
 
+DEVICE_UNVERIFIED_TEXT = "真机验证状态：尚未完成真机验证"
+DEVICE_VERIFIED_TEXT = "真机验证状态：已完成真机验证"
+
+
+def device_verified_status(device_verified: bool) -> str:
+    """把清单里的真机验证状态（device_verified）转成界面上显示的一句话。
+
+    主窗口和帮助窗口共用这一句，两处显示的内容都只由清单决定。
+    """
+    return DEVICE_VERIFIED_TEXT if device_verified else DEVICE_UNVERIFIED_TEXT
+
+
 def load_resources(root: Path | None = None) -> Resources:
-    """加载数据目录并校验必需文件齐全。"""
+    """加载数据目录并校验必需文件齐全。
+
+    r31 只要求存储卡上有一个空的 FENESTRA 目录，这个目录由程序在生成成功后建出来，
+    所以数据目录里不再有卡文件，这里也不再检查它们。
+    """
     root = Path(root) if root is not None else data_root()
     manifest_path = root / "release-manifest.json"
     if not manifest_path.is_file():
@@ -87,12 +102,10 @@ def load_resources(root: Path | None = None) -> Resources:
         raise ResourceError(f"清单无法读取：{exc}") from exc
 
     patch = root / manifest.patch.filename
-    fenestra_dir = root / "FENESTRA"
     licenses = {name: root / "licenses" / name for name in LICENSE_NAMES}
     fonts = tuple(root / "fonts" / name for name in FONT_FILES)
     required = [
         patch,
-        *(fenestra_dir / name for name in FENESTRA_FILES),
         *(root / name for name in ICON_FILES),
     ]
     required.extend(licenses.values())
@@ -104,7 +117,6 @@ def load_resources(root: Path | None = None) -> Resources:
         root=root,
         manifest=manifest,
         patch=patch,
-        fenestra_dir=fenestra_dir,
         licenses=licenses,
         fonts=fonts,
     )

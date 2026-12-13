@@ -1,6 +1,6 @@
 """GUI 数据目录与资源定位测试（scripts/build_gui_data.py、z8aio_gui.resources）。"""
 
-import ast
+import dataclasses
 import hashlib
 import importlib.util
 import json
@@ -15,25 +15,6 @@ from z8aio_gui import APP_AUTHOR, APP_NAME, APP_VERSION, EXE_NAME
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_PATH = REPO_ROOT / "scripts" / "build_gui_data.py"
-UPSTREAM_PIN = (
-    REPO_ROOT
-    / "refs"
-    / "fenestra-z8"
-    / "research"
-    / "z8-live"
-    / "nfp-builder"
-    / "tools"
-    / "check_repository.py"
-)
-
-FENESTRA_NAMES = (
-    "STARTUP-Z8.0",
-    "filmsim.wlm",
-    "livephoto.wlm",
-    "lut.wlm",
-    "portrait.wlm",
-    "slotcard.wlm",
-)
 FONT_NAMES = (
     "SarasaUiSC-Regular.ttf",
     "SarasaUiSC-Bold.ttf",
@@ -89,26 +70,16 @@ def resources_mod():
 
 
 def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
-    """假仓库：合法清单、补丁、六个卡文件、十二份许可文本和两个 SVG 图标。"""
+    """假仓库：合法清单、补丁、十二份许可文本和两个 SVG 图标。"""
     repo = tmp_path / "repo"
-    fen_dir = (
-        repo
-        / "refs"
-        / "fenestra-z8"
-        / "research"
-        / "z8-live"
-        / "nfp-builder"
-        / "z8livefilmsim"
-        / "FENESTRA"
-    )
-    fen_dir.mkdir(parents=True)
+    repo.mkdir(parents=True)
     patch_bytes = b"fake patch bytes"
     patch = tmp_path / "fake.patch"
     patch.write_bytes(patch_bytes)
     manifest = {
         "schema": "z8-modfusion-release/v3",
-        "firmware_version": "05.00.p1",
-        "build_id": "0xD5E590E5",
+        "firmware_version": "05.01.p1",
+        "build_id": "0x1F84ADA1",
         "device_verified": False,
         "patch": {
             "filename": "fake.patch",
@@ -127,7 +98,7 @@ def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
         "stock_main": {"size": 10, "sha256": "b" * 64},
         "target_main": {"size": 10, "sha256": "c" * 64},
         "output": {
-            "filename": "Z_8_AIO_0500p1.bin",
+            "filename": "Z_8_AIO_0501p1.bin",
             "size": 20,
             "sha256": "d" * 64,
             "role": "generated package",
@@ -135,11 +106,6 @@ def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
         },
     }
     (repo / "release-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-    card_bytes = {}
-    for name in FENESTRA_NAMES:
-        data = f"card {name}".encode()
-        (fen_dir / name).write_bytes(data)
-        card_bytes[name] = data
     for rel, text in LICENSE_SOURCES.items():
         path = repo / rel
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -152,12 +118,12 @@ def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
         path = repo / "assets" / icon
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("<svg/>", encoding="utf-8")
-    return repo, patch, card_bytes
+    return repo, patch
 
 
 def _fake_stage_repo(tmp_path: Path):
     """带源码、z8-card-wav vendor、app.ico 与开发期额外模块的假仓库。"""
-    repo, patch, card_bytes = _fake_repo(tmp_path)
+    repo, patch = _fake_repo(tmp_path)
     (repo / "assets" / "app.ico").write_bytes(b"fake ico bytes")
 
     aio_dir = repo / "src" / "z8aio"
@@ -207,13 +173,10 @@ def _fake_stage_repo(tmp_path: Path):
     (cw_dir / "z8cardwav" / "__pycache__").mkdir(parents=True, exist_ok=True)
     (cw_dir / "z8cardwav" / "__pycache__" / "stack.cpython-312.pyc").write_bytes(b"pyc")
 
-    return repo, patch, card_bytes
+    return repo, patch
 
 
-def _expected_for(script, card_bytes, monkeypatch):
-    monkeypatch.setattr(
-        script, "FENESTRA_EXPECTED", {n: _sha(b) for n, b in card_bytes.items()}
-    )
+def _expected_for(script, monkeypatch):
     monkeypatch.setattr(
         script,
         "FONT_EXPECTED",
@@ -295,8 +258,9 @@ def test_license_manifest_is_single_sourced(script, resources_mod):
     assert resources_mod.LICENSE_NAMES == z8aio_gui.LICENSE_NAMES
     assert dict(z8aio_gui.LICENSE_SOURCES) == script.LICENSE_SOURCES
     assert z8aio_gui.FONT_FILES == FONT_NAMES
-    assert z8aio_gui.APP_FILE_VERSION == "1.0.0.0"
-    assert z8aio_gui.EXE_NAME == f"z8-modfusion-gui-{z8aio_gui.APP_VERSION}-win64.exe"
+    assert z8aio_gui.APP_VERSION == "v1.1.0"
+    assert z8aio_gui.APP_FILE_VERSION == "1.1.0.0"
+    assert z8aio_gui.EXE_NAME == "z8-modfusion-gui-v1.1.0-win64.exe"
     assert z8aio_gui.ICON_FILES == ("github.svg", "help.svg")
     assert resources_mod.ICON_FILES == z8aio_gui.ICON_FILES
     assert script.ICON_FILES == z8aio_gui.ICON_FILES
@@ -309,11 +273,9 @@ def test_license_manifest_is_single_sourced(script, resources_mod):
         assert name in z8aio_gui.LICENSE_NAMES
 
 
-def test_build_data_stages_manifest_patch_fenestra_and_licenses(
-    tmp_path, script, monkeypatch
-):
-    repo, patch, card_bytes = _fake_repo(tmp_path)
-    _expected_for(script, card_bytes, monkeypatch)
+def test_build_data_stages_manifest_patch_and_licenses(tmp_path, script, monkeypatch):
+    repo, patch = _fake_repo(tmp_path)
+    _expected_for(script, monkeypatch)
     out = tmp_path / "data"
 
     assert script.build_data(repo, out, patch) == out
@@ -322,19 +284,28 @@ def test_build_data_stages_manifest_patch_fenestra_and_licenses(
         repo / "release-manifest.json"
     ).read_bytes()
     assert (out / "fake.patch").read_bytes() == patch.read_bytes()
-    for name, data in card_bytes.items():
-        assert (out / "FENESTRA" / name).read_bytes() == data
+    # r31 不再需要卡文件：数据目录里不建 FENESTRA 目录
+    assert not (out / "FENESTRA").exists()
     assert sorted(p.name for p in (out / "licenses").iterdir()) == STAGED_LICENSES
     assert sorted(p.name for p in (out / "fonts").iterdir()) == sorted(FONT_NAMES)
     assert (out / "licenses" / "LICENSE").read_text(encoding="utf-8") == (
         "project license"
     )
-    assert script.FENESTRA_FILES == FENESTRA_NAMES
+
+
+def test_gui_no_longer_bundles_fenestra_card_files(script, resources_mod):
+    """r31 只要求存储卡上有一个空的 FENESTRA 目录，程序不再携带六个卡文件。"""
+    assert not hasattr(z8aio_gui, "FENESTRA_FILES")
+    assert not hasattr(script, "FENESTRA_FILES")
+    assert not hasattr(script, "FENESTRA_REL")
+    assert not hasattr(script, "FENESTRA_EXPECTED")
+    fields = {field.name for field in dataclasses.fields(resources_mod.Resources)}
+    assert "fenestra_dir" not in fields
 
 
 def test_build_data_rejects_missing_icon(tmp_path, script, monkeypatch):
-    repo, patch, card_bytes = _fake_repo(tmp_path)
-    _expected_for(script, card_bytes, monkeypatch)
+    repo, patch = _fake_repo(tmp_path)
+    _expected_for(script, monkeypatch)
     (repo / "assets" / "help.svg").unlink()
     out = tmp_path / "data"
 
@@ -367,8 +338,8 @@ def test_build_script_uses_qt_not_tk():
 
 
 def test_build_data_rejects_patch_mismatch(tmp_path, script, monkeypatch):
-    repo, patch, card_bytes = _fake_repo(tmp_path, manifest_patch_sha="0" * 64)
-    _expected_for(script, card_bytes, monkeypatch)
+    repo, patch = _fake_repo(tmp_path, manifest_patch_sha="0" * 64)
+    _expected_for(script, monkeypatch)
     out = tmp_path / "data"
 
     with pytest.raises(RuntimeError, match="补丁"):
@@ -378,8 +349,8 @@ def test_build_data_rejects_patch_mismatch(tmp_path, script, monkeypatch):
 
 
 def test_build_data_rejects_missing_or_mismatched_font(tmp_path, script, monkeypatch):
-    repo, patch, card_bytes = _fake_repo(tmp_path)
-    _expected_for(script, card_bytes, monkeypatch)
+    repo, patch = _fake_repo(tmp_path)
+    _expected_for(script, monkeypatch)
     script.FONT_EXPECTED["SarasaUiSC-Bold.ttf"] = "0" * 64
     out = tmp_path / "data"
 
@@ -395,44 +366,12 @@ def test_build_data_rejects_missing_or_mismatched_font(tmp_path, script, monkeyp
     assert not out.exists()
 
 
-def test_build_data_rejects_fenestra_mismatch(tmp_path, script, monkeypatch):
-    repo, patch, card_bytes = _fake_repo(tmp_path)
-    _expected_for(script, card_bytes, monkeypatch)
-    script.FENESTRA_EXPECTED["lut.wlm"] = "0" * 64
-    out = tmp_path / "data"
-
-    with pytest.raises(RuntimeError, match="lut.wlm"):
-        script.build_data(repo, out, patch)
-
-    assert not out.exists()
-
-
-def test_fenestra_expected_matches_upstream_pin(script):
-    tree = ast.parse(UPSTREAM_PIN.read_text(encoding="utf-8"))
-    pinned = None
-    for node in tree.body:
-        if not isinstance(node, ast.Assign):
-            continue
-        names = [t.id for t in node.targets if isinstance(t, ast.Name)]
-        if "REVIEWED_LIVEFILMSIM_ASSETS" in names:
-            pinned = ast.literal_eval(node.value)
-    assert pinned is not None
-    upstream = {
-        name.rsplit("/", 1)[-1]: sha
-        for name, sha in pinned.items()
-        if "/FENESTRA/" in name
-    }
-
-    assert set(upstream) == set(FENESTRA_NAMES)
-    assert script.FENESTRA_EXPECTED == upstream
-
-
 # ---------- 资源定位 ----------
 
 
 def test_load_resources_resolves_patch_from_manifest(tmp_path, script, resources_mod, monkeypatch):
-    repo, patch, card_bytes = _fake_repo(tmp_path)
-    _expected_for(script, card_bytes, monkeypatch)
+    repo, patch = _fake_repo(tmp_path)
+    _expected_for(script, monkeypatch)
     out = tmp_path / "data"
     script.build_data(repo, out, patch)
 
@@ -440,7 +379,7 @@ def test_load_resources_resolves_patch_from_manifest(tmp_path, script, resources
 
     assert res.root == out
     assert res.patch == out / "fake.patch"
-    assert res.fenestra_dir == out / "FENESTRA"
+    assert res.manifest.device_verified is False
     assert res.manifest.patch.filename == "fake.patch"
     assert sorted(res.licenses) == STAGED_LICENSES
     assert all(p.is_file() for p in res.licenses.values())
@@ -449,16 +388,23 @@ def test_load_resources_resolves_patch_from_manifest(tmp_path, script, resources
 
 
 def test_load_resources_reports_missing_file(tmp_path, script, resources_mod, monkeypatch):
-    repo, patch, card_bytes = _fake_repo(tmp_path)
-    _expected_for(script, card_bytes, monkeypatch)
+    repo, patch = _fake_repo(tmp_path)
+    _expected_for(script, monkeypatch)
     out = tmp_path / "data"
     script.build_data(repo, out, patch)
-    (out / "FENESTRA" / "lut.wlm").unlink()
+    (out / "fonts" / "SarasaUiSC-Regular.ttf").unlink()
 
     with pytest.raises(resources_mod.ResourceError) as excinfo:
         resources_mod.load_resources(out)
 
-    assert "lut.wlm" in str(excinfo.value)
+    assert "SarasaUiSC-Regular.ttf" in str(excinfo.value)
+
+    (out / "fonts" / "SarasaUiSC-Regular.ttf").write_bytes(b"font")
+    (out / "fake.patch").unlink()
+    with pytest.raises(resources_mod.ResourceError) as excinfo:
+        resources_mod.load_resources(out)
+
+    assert "fake.patch" in str(excinfo.value)
 
 
 def test_data_root_prefers_env_then_frozen_then_dev(tmp_path, monkeypatch, resources_mod):
@@ -500,8 +446,8 @@ def test_help_icon_is_staged_with_the_data():
 
 
 def test_build_data_stages_svg_icons(tmp_path, script, monkeypatch):
-    repo, patch, card_bytes = _fake_repo(tmp_path)
-    _expected_for(script, card_bytes, monkeypatch)
+    repo, patch = _fake_repo(tmp_path)
+    _expected_for(script, monkeypatch)
     out = tmp_path / "data"
 
     script.build_data(repo, out, patch)
@@ -513,8 +459,8 @@ def test_build_data_stages_svg_icons(tmp_path, script, monkeypatch):
 def test_load_resources_rejects_missing_svg_icon(
     tmp_path, script, resources_mod, monkeypatch
 ):
-    repo, patch, card_bytes = _fake_repo(tmp_path)
-    _expected_for(script, card_bytes, monkeypatch)
+    repo, patch = _fake_repo(tmp_path)
+    _expected_for(script, monkeypatch)
     out = tmp_path / "data"
     script.build_data(repo, out, patch)
 
@@ -542,8 +488,8 @@ def test_exe_dir_in_source_mode_avoids_src_package_dir(monkeypatch, resources_mo
 def test_load_resources_wraps_manifest_oserror_as_resource_error(
     tmp_path, script, resources_mod, monkeypatch
 ):
-    repo, patch, card_bytes = _fake_repo(tmp_path)
-    _expected_for(script, card_bytes, monkeypatch)
+    repo, patch = _fake_repo(tmp_path)
+    _expected_for(script, monkeypatch)
     out = tmp_path / "data"
     script.build_data(repo, out, patch)
 
@@ -562,8 +508,8 @@ def test_load_resources_wraps_manifest_oserror_as_resource_error(
 def test_prepare_nuitka_stage_copies_only_whitelist_and_returns_metadata(
     tmp_path, script, monkeypatch
 ):
-    repo, patch, card_bytes = _fake_stage_repo(tmp_path)
-    _expected_for(script, card_bytes, monkeypatch)
+    repo, patch = _fake_stage_repo(tmp_path)
+    _expected_for(script, monkeypatch)
     data_dir = tmp_path / "data"
     script.build_data(repo, data_dir, patch)
 
@@ -630,8 +576,8 @@ def test_prepare_nuitka_stage_copies_only_whitelist_and_returns_metadata(
 def test_prepare_nuitka_stage_cli_prints_single_line_json(
     tmp_path, script, monkeypatch, capsys
 ):
-    repo, patch, card_bytes = _fake_stage_repo(tmp_path)
-    _expected_for(script, card_bytes, monkeypatch)
+    repo, patch = _fake_stage_repo(tmp_path)
+    _expected_for(script, monkeypatch)
     data_dir = tmp_path / "data"
     script.build_data(repo, data_dir, patch)
     stage_dir = tmp_path / "stage"
@@ -663,8 +609,8 @@ def test_prepare_nuitka_stage_rejects_stale_manifest_or_tampered_cardwav(
     tmp_path, script, monkeypatch
 ):
     # 1. data_dir/release-manifest.json 与仓库根目录不一致（过期）
-    repo, patch, card_bytes = _fake_stage_repo(tmp_path / "case1")
-    _expected_for(script, card_bytes, monkeypatch)
+    repo, patch = _fake_stage_repo(tmp_path / "case1")
+    _expected_for(script, monkeypatch)
     data_dir = tmp_path / "case1" / "data"
     script.build_data(repo, data_dir, patch)
     (data_dir / "release-manifest.json").write_text(
@@ -677,8 +623,8 @@ def test_prepare_nuitka_stage_rejects_stale_manifest_or_tampered_cardwav(
     assert not stage_dir.exists()
 
     # 2. refs/z8-card-wav/z8cardwav/stack.py 被篡改
-    repo2, patch2, card_bytes2 = _fake_stage_repo(tmp_path / "case2")
-    _expected_for(script, card_bytes2, monkeypatch)
+    repo2, patch2 = _fake_stage_repo(tmp_path / "case2")
+    _expected_for(script, monkeypatch)
     data_dir2 = tmp_path / "case2" / "data"
     script.build_data(repo2, data_dir2, patch2)
     (repo2 / "refs" / "z8-card-wav" / "z8cardwav" / "stack.py").write_text(
@@ -694,7 +640,6 @@ def test_prepare_nuitka_stage_rejects_stale_manifest_or_tampered_cardwav(
     ("mutator", "match"),
     [
         ("patch", "补丁"),
-        ("fenestra", "lut.wlm"),
         ("font", "SarasaUiSC-Bold.ttf"),
         ("license", "LICENSE"),
         ("icon", "help.svg"),
@@ -704,16 +649,14 @@ def test_prepare_nuitka_stage_rejects_stale_manifest_or_tampered_cardwav(
 def test_prepare_nuitka_stage_rejects_stale_or_missing_assets(
     tmp_path, script, monkeypatch, mutator, match
 ):
-    repo, patch, card_bytes = _fake_stage_repo(tmp_path)
-    _expected_for(script, card_bytes, monkeypatch)
+    repo, patch = _fake_stage_repo(tmp_path)
+    _expected_for(script, monkeypatch)
     data_dir = tmp_path / "data"
     script.build_data(repo, data_dir, patch)
     stage_dir = tmp_path / "stage"
 
     if mutator == "patch":
         (data_dir / "fake.patch").write_bytes(b"corrupted patch")
-    elif mutator == "fenestra":
-        (data_dir / "FENESTRA" / "lut.wlm").write_bytes(b"tampered card")
     elif mutator == "font":
         (data_dir / "fonts" / "SarasaUiSC-Bold.ttf").write_bytes(b"tampered font")
     elif mutator == "license":
@@ -731,8 +674,8 @@ def test_prepare_nuitka_stage_rejects_stale_or_missing_assets(
 def test_prepare_nuitka_stage_rejects_overlapping_repo_or_source_paths(
     tmp_path, script, monkeypatch
 ):
-    repo, patch, card_bytes = _fake_stage_repo(tmp_path / "normal")
-    _expected_for(script, card_bytes, monkeypatch)
+    repo, patch = _fake_stage_repo(tmp_path / "normal")
+    _expected_for(script, monkeypatch)
     data_dir = tmp_path / "normal" / "data"
     script.build_data(repo, data_dir, patch)
 
@@ -762,8 +705,8 @@ def test_prepare_nuitka_stage_rejects_overlapping_repo_or_source_paths(
     # 4. 待清理目标目录 dst_assets 与 repo_root 重合（repo 恰好名为 assets）
     wrapper = tmp_path / "wrapper"
     assets_named_repo = wrapper / "assets"
-    repo_src, patch2, card_bytes2 = _fake_stage_repo(tmp_path / "src_for_rename")
-    _expected_for(script, card_bytes2, monkeypatch)
+    repo_src, patch2 = _fake_stage_repo(tmp_path / "src_for_rename")
+    _expected_for(script, monkeypatch)
     wrapper.mkdir()
     repo_src.rename(assets_named_repo)
     data_dir2 = tmp_path / "data2"
@@ -775,7 +718,7 @@ def test_prepare_nuitka_stage_rejects_overlapping_repo_or_source_paths(
 
     # 5. 合法子目录（如 repo/build/stage，不与任何源目录或 data_dir 重合）允许暂存
     safe_stage = repo / "build" / "stage"
-    _expected_for(script, card_bytes, monkeypatch)
+    _expected_for(script, monkeypatch)
     meta = script.prepare_nuitka_stage(repo, data_dir, safe_stage)
     assert meta["exe_name"] == EXE_NAME
 
@@ -783,14 +726,17 @@ def test_prepare_nuitka_stage_rejects_overlapping_repo_or_source_paths(
 def test_prepare_nuitka_stage_copies_only_whitelisted_data_files(
     tmp_path, script, monkeypatch
 ):
-    repo, patch, card_bytes = _fake_stage_repo(tmp_path)
-    _expected_for(script, card_bytes, monkeypatch)
+    repo, patch = _fake_stage_repo(tmp_path)
+    _expected_for(script, monkeypatch)
     data_dir = tmp_path / "data"
     script.build_data(repo, data_dir, patch)
+    assert not (data_dir / "FENESTRA").exists()
 
-    # 在 data_dir 中混入旧补丁、系统缓存、多余卡文件/字体/许可和调试目录
+    # 在 data_dir 中混入旧补丁、系统缓存、多余卡文件/字体/许可和调试目录。
+    # build_data 不再创建 FENESTRA 目录，多余卡文件要先自己建目录才写得进去。
     (data_dir / "Z_8_AIO_old.patch").write_bytes(b"stale patch")
     (data_dir / "Thumbs.db").write_bytes(b"thumb")
+    (data_dir / "FENESTRA").mkdir()
     (data_dir / "FENESTRA" / "extra.wlm").write_bytes(b"extra card")
     (data_dir / "fonts" / "extra.ttf").write_bytes(b"extra font")
     (data_dir / "licenses" / "EXTRA.txt").write_text("extra lic", encoding="utf-8")
@@ -809,18 +755,17 @@ def test_prepare_nuitka_stage_copies_only_whitelisted_data_files(
         [
             "release-manifest.json",
             "fake.patch",
-            *(f"FENESTRA/{name}" for name in FENESTRA_NAMES),
             *(f"fonts/{name}" for name in FONT_NAMES),
             *(f"licenses/{name}" for name in STAGED_LICENSES),
             "github.svg",
             "help.svg",
         ]
     )
-    assert len(staged_data) == 24
+    assert len(staged_data) == 18
     assert staged_data == expected_data
     assert not (stage_dir / "z8aio_gui_data" / "Z_8_AIO_old.patch").exists()
     assert not (stage_dir / "z8aio_gui_data" / "Thumbs.db").exists()
-    assert not (stage_dir / "z8aio_gui_data" / "FENESTRA" / "extra.wlm").exists()
+    assert not (stage_dir / "z8aio_gui_data" / "FENESTRA").exists()
     assert not (stage_dir / "z8aio_gui_data" / "fonts" / "extra.ttf").exists()
     assert not (stage_dir / "z8aio_gui_data" / "licenses" / "EXTRA.txt").exists()
     assert not (stage_dir / "z8aio_gui_data" / "debug").exists()
@@ -857,3 +802,12 @@ def test_firmware_short_version_derivation(resources_mod):
         resources_mod.firmware_short_version("5.00.p1")
     with pytest.raises(ValueError):
         resources_mod.firmware_short_version("05.00.p01")
+
+
+def test_device_verified_status_label(resources_mod):
+    """真机验证状态行的数据源：清单里是 false 还是 true，界面文字只跟着它变。"""
+    assert (
+        resources_mod.device_verified_status(False)
+        == "真机验证状态：尚未完成真机验证"
+    )
+    assert resources_mod.device_verified_status(True) == "真机验证状态：已完成真机验证"

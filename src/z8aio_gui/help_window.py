@@ -2,6 +2,8 @@
 
 功能分组与组件许可映射集中在本模块，内容对照
 docs/superpowers/specs/2026-12-12-gui-help-redesign-design.md 的 5.1 与 5.2 节。
+r31 底座的功能目录（6 组 31 项）、真机验证状态行和老卡迁移说明对照
+docs/superpowers/specs/2026-12-13-fenestra-r31-integration-design.md 的 9.6 节。
 HelpWindow 是左侧导航加右侧滚动卡片页的四页结构（功能列表、使用步骤、
 刷机步骤、组件与许可），外链统一经 QDesktopServices 在系统浏览器打开。
 LicenseDialog 一次显示一个组件的内嵌许可原文，支持多文档切换、
@@ -35,7 +37,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import APP_NAME, APP_VERSION, REPO_URL
-from .resources import Resources, firmware_short_version
+from .resources import Resources, device_verified_status, firmware_short_version
 from .theme import Palette, stylesheet
 
 QT_SOURCE_URL = "https://download.qt.io"
@@ -90,38 +92,47 @@ FEATURE_GROUPS: tuple[FeatureGroup, ...] = (
         key="fenestra",
         filter_label="FENESTRA",
         title="FENESTRA 扩展",
-        source_label="fenestra-z8 V71.7-r17",
+        source_label="fenestra-z8 V71.7-r31",
         url="https://github.com/YCX81/fenestra-z8",
         items=(
             FeatureItem(
-                title="FENESTRA 扩展菜单与插件管理器",
+                title="Z8 扩展菜单与只读诊断",
                 description=(
-                    "在相机中提供 FENESTRA 扩展入口和插件管理界面，集成胶片模拟、"
-                    "实况照片、3D LUT 调色、C64 滤镜槽和竖屏录像五个功能模块。"
+                    "在「设定菜单」第 0 行提供 Z8 Extensions 入口，中文显示为"
+                    "「Z8 扩展设置」。所有扩展功能都直接做在固件里（上游称为 "
+                    "Pure EL1），不再加载存储卡上的插件文件。入口内有实况照片、"
+                    "胶片模拟与 HDF、3D LUT 调色、C64 滤镜槽、竖屏录像和慢与快动作 "
+                    "S&Q，另带只读的 USB 诊断。存储卡根目录有一个空的 FENESTRA "
+                    "目录时，扩展功能启用。卡上放有 SAFE.FLAG，或者两张卡上都没有 "
+                    "FENESTRA 目录时，扩展功能进入安全旁路。诊断页的固件字样固定是 "
+                    "C 4.16 Pure EL1 +USB，这是上游写死的文字。这个字样和相机"
+                    "「固件版本」页显示的版本号不同。"
                 ),
             ),
             FeatureItem(
-                title="Nikon Zf 胶片颗粒模拟",
+                title="Nikon Zf 动态胶片颗粒模拟",
                 description=(
-                    "引入 Zf 风格的银盐颗粒效果，提供 6 档颗粒强度、3 档颗粒尺寸，"
-                    "以及柔和（Zf）和清晰两种颗粒质感选择。颗粒参数可以关联不同的"
-                    " Picture Control 配方。需要用户自行准备 ZF_GRAIN.BIN 颗粒数据"
-                    "文件，本项目不提供该文件。"
+                    "提供 Zf 风格的动态银盐颗粒，有 6 档颗粒强度、小、中、大 3 档"
+                    "颗粒尺寸，以及清晰和 Zf 原版两种颗粒锐度。颗粒参数可以关联"
+                    "不同的 Picture Control 配方。需要用户自行准备 ZF_GRAIN.BIN "
+                    "颗粒数据文件，本项目不提供这个文件。"
                 ),
             ),
             FeatureItem(
-                title="高光柔焦 HDF（Highlight Diffusion Filter）",
+                title="三风格高光柔焦 HDF（Highlight Diffusion Filter）",
                 description=(
-                    "提供理光光学风格的高光扩散效果，可选择关闭、弱（1/8）、"
-                    "中（1/4）、强（1/2）四档，并可与胶片颗粒效果组合使用。"
+                    "提供高光扩散效果，有标准、黑柔和白柔三种风格。每种风格有关闭、"
+                    "弱（1/8）、中（1/4）、强（1/2）四档，可以与胶片颗粒同时使用。"
                 ),
             ),
             FeatureItem(
                 title="连续实况照片（Live Photo）",
                 description=(
-                    "拍摄照片时同步记录配对的短视频，采用约 3 秒的 1280×852 HEVC "
-                    "视频，支持连续拍摄及最多 4 路重叠实况照片记录。照片与短片可以"
-                    "关联回放。"
+                    "拍摄照片时同步记录一段约 3 秒的 1280×852 HEVC 短视频，码率 "
+                    "12 Mbps，支持连续拍摄。照片与短片可以关联回放。AF-S 下相机"
+                    "拦下未合焦的快门时，实况指示要等传感器确认真实曝光后才开始"
+                    "转动，不会误转圈。实况照片的配对文件在后台拷贝，拷贝途中关机"
+                    "或拔电池，下次开机会自动把没拷完的部分补上。"
                 ),
             ),
             FeatureItem(
@@ -143,16 +154,27 @@ FEATURE_GROUPS: tuple[FeatureGroup, ...] = (
             FeatureItem(
                 title="C64 Picture Control 滤镜槽",
                 description=(
-                    "扩展 Picture Control 配置槽位管理，支持 C32 / C64 槽位容量选择、"
-                    "双卡存储卡选择，并提供 [FC]C-10 至 [FC]C-64 原生图标和 Fn 拨盘、"
-                    "i 菜单快速调用方式。"
+                    "扩展 Picture Control 配置槽位管理，槽位上限可选 9、32、64 三档，"
+                    "并可手动选择首选存储卡。提供 [FC]C-10 至 [FC]C-64 原生图标和 "
+                    "Fn 拨盘切槽。"
                 ),
             ),
             FeatureItem(
                 title="竖屏录像（Portrait Video）",
                 description=(
                     "提供竖屏视频录制的运行期开关，并在视频文件及回放元数据中保留"
-                    "正确的竖屏方向信息，使竖屏视频能够按正确方向识别和播放。"
+                    "正确的竖屏方向信息，使竖屏视频能够按正确方向识别和播放。开关"
+                    "状态保存到存储卡，重启后不丢失。"
+                ),
+            ),
+            FeatureItem(
+                title="原生慢与快动作（S&Q）",
+                description=(
+                    "提供 5 档慢动作（24p、25p、30p、50p、60p）和 6 档快动作（2x、"
+                    "4x、8x、12x、24x、30x）。H.264 和 H.265 走一条录制管线，"
+                    "ProRes 和 N-RAW 走另一条，两条管线都支持。入口有三处：视频"
+                    "拍摄菜单第 45 行、g2 自定义控制第 94 项和 g1 视频 i 菜单第 "
+                    "39 项。"
                 ),
             ),
         ),
@@ -369,10 +391,7 @@ COMPONENTS: tuple[ComponentEntry, ...] = (
     ComponentEntry(
         key="fenestra",
         name="fenestra-z8",
-        description=(
-            "FENESTRA 扩展与存储卡文件（权利人 YCX81，仅限非商业使用，"
-            "含商业摄影豁免）"
-        ),
+        description="FENESTRA 扩展（权利人 YCX81，仅限非商业使用，含商业摄影豁免）",
         links=(("仓库", "https://github.com/YCX81/fenestra-z8"),),
         licenses=(
             LicenseDoc(label="CC BY-NC-SA 4.0", resource_key="fenestra-LICENSE"),
@@ -492,8 +511,8 @@ SOURCE_LINK_TEXT = "查看来源"
 HOME_LABEL_TEXT = "项目主页"
 REPO_LINK_TEXT = "GitHub 仓库"
 NO_LICENSE_BADGE_TEXT = "上游无 LICENSE"
-FEATURES_SUBTITLE = "基于 Nikon Z8 官方固件 C 3.11，整合以下六类共 30 项功能。"
-USAGE_SUBTITLE = "按以下三步生成升级包和存储卡文件。"
+FEATURES_SUBTITLE = "基于 Nikon Z8 官方固件 C 3.11，整合以下六类共 31 项功能。"
+USAGE_SUBTITLE = "按以下三步生成升级包和 FENESTRA 目录。"
 FLASH_SUBTITLE = "操作相机前请先完整阅读以下步骤。"
 LICENSES_SUBTITLE = "各组件与对应许可证如下，点击右侧按钮可查看内嵌许可原文。"
 
@@ -937,6 +956,15 @@ class HelpWindow(QDialog):
         )
         fw_label.setWordWrap(True)
         layout.addWidget(fw_label)
+        layout.addSpacing(2)
+        # 真机验证状态行：与主窗口同源，文字只由清单里的 device_verified 决定。
+        verified_label = self._label(
+            device_verified_status(self._resources.manifest.device_verified),
+            "small",
+            "hint",
+        )
+        verified_label.setWordWrap(True)
+        layout.addWidget(verified_label)
         layout.addSpacing(12)
         layout.addWidget(self._divider())
         layout.addSpacing(12)
@@ -1089,6 +1117,7 @@ class HelpWindow(QDialog):
                 (
                     "生成完成后，可对照发布页公布的 SHA-256 核对结果，并点击"
                     "「打开输出文件夹」取出生成的 .bin 升级包和 FENESTRA 文件夹。"
+                    "FENESTRA 文件夹是空的，里面没有文件。"
                 ),
             ),
         )
@@ -1131,7 +1160,9 @@ class HelpWindow(QDialog):
                 "2. 拷贝文件到存储卡根目录",
                 (
                     "把 out 文件夹里的升级包 .bin 文件和 FENESTRA 文件夹复制到存储卡"
-                    f"根目录。卡上只保留这一个 .bin 文件，其它 .bin 文件（例如 "
+                    "根目录。FENESTRA 文件夹是空的，扩展功能靠这个文件夹启用。"
+                    "不复制它也可以，直接在存储卡根目录新建一个空文件夹并命名为 "
+                    "FENESTRA。卡上只保留这一个 .bin 文件，其它 .bin 文件（例如 "
                     f"{stock_name}）请先移走或删掉。"
                 ),
                 f"<存储卡根目录>/\n├── {output_name}\n└── FENESTRA/",
@@ -1152,6 +1183,28 @@ class HelpWindow(QDialog):
                     f"{stock_name} 恢复原厂固件，若相机无法正常启动，请联系 Nikon 售后。"
                 ),
                 "",
+            ),
+            (
+                "5. 从 05.00.p1 升级的存储卡",
+                (
+                    "存储卡之前用过 05.00.p1 时，按下面的做法处理。保留卡上的 "
+                    "FENESTRA 文件夹和里面的全部文件，包括 .CFG 配置文件、LUTS "
+                    "文件夹里的 LUT 文件和 ZF_GRAIN.BIN。固件会继续读取这些文件。"
+                    "旧的 STARTUP-Z8.0 和 5 个 .wlm 文件不再加载。这些文件可以删除，"
+                    "留着也不影响使用。旧的安全旁路标志文件 BOOT-Z8.FLAG 已经失效，"
+                    "放在卡上不起作用。安全旁路标志文件已经改名为 SAFE.FLAG。在存储卡"
+                    "根目录或 FENESTRA 文件夹里放一个名为 SAFE.FLAG 的文件，FENESTRA "
+                    "扩展功能就全部关闭。单点主体侦测和自定义快门音不受影响。排查问题"
+                    "时可以用它，用完删除这个文件并重启相机。"
+                ),
+                (
+                    "保留：FENESTRA/ 文件夹及其中的文件\n"
+                    "可删除：STARTUP-Z8.0、*.wlm\n"
+                    "已失效：BOOT-Z8.FLAG\n"
+                    "安全旁路标志：\n"
+                    "  A:\\SAFE.FLAG、A:\\FENESTRA\\SAFE.FLAG\n"
+                    "  B:\\SAFE.FLAG、B:\\FENESTRA\\SAFE.FLAG"
+                ),
             ),
         )
         for title, body, code in steps:

@@ -53,7 +53,6 @@ from z8aio_gui import (
     APP_AUTHOR,
     APP_NAME,
     APP_VERSION,
-    FENESTRA_FILES,
     FONT_FILES,
     REPO_URL,
     controller,
@@ -75,22 +74,23 @@ def qapp():
     yield app
 
 
-def _fake_data(tmp_path, version="05.00.p1"):
-    """最小数据目录：清单、补丁、六个卡文件、两份字体、十二份许可文本，外加一个匹配的原厂包。
+def _fake_data(tmp_path, version="05.01.p1", *, device_verified=False):
+    """最小数据目录：清单、补丁、两份字体、十二份许可文本，外加一个匹配的原厂包。
 
     version 用于构造假清单的固件身份串，供「界面版本行随清单动态派生」的用例
-    传入非默认版本，防止界面把短版本硬编码。
+    传入非默认版本，防止界面把短版本硬编码。device_verified 是假清单里的真机验证
+    状态，界面上的「真机验证状态」一行只跟着它变。
     """
     data = tmp_path / "data"
-    (data / "FENESTRA").mkdir(parents=True)
+    data.mkdir()
     (data / "fonts").mkdir()
     (data / "licenses").mkdir()
     stock_bytes = b"stock bytes"
     manifest = {
         "schema": "z8-modfusion-release/v3",
         "firmware_version": version,
-        "build_id": "0xD5E590E5",
-        "device_verified": False,
+        "build_id": "0x1F84ADA1",
+        "device_verified": device_verified,
         "patch": {
             "filename": "fake.patch",
             "size": 5,
@@ -108,7 +108,7 @@ def _fake_data(tmp_path, version="05.00.p1"):
         "stock_main": {"size": 10, "sha256": "b" * 64},
         "target_main": {"size": 10, "sha256": "c" * 64},
         "output": {
-            "filename": "Z_8_AIO_0500p1.bin",
+            "filename": "Z_8_AIO_0501p1.bin",
             "size": 20,
             "sha256": "d" * 64,
             "role": "generated package",
@@ -117,8 +117,6 @@ def _fake_data(tmp_path, version="05.00.p1"):
     }
     (data / "release-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     (data / "fake.patch").write_bytes(b"patch")
-    for name in FENESTRA_FILES:
-        (data / "FENESTRA" / name).write_bytes(name.encode())
     for name in FONT_FILES:
         (data / "fonts" / name).write_bytes(b"fake-ttf")
     for name in LICENSE_NAMES:
@@ -502,8 +500,8 @@ def test_window_builds_without_being_shown(tmp_path, qapp):
     assert APP_NAME in texts
     assert f"{APP_AUTHOR} · {APP_VERSION}" in texts
     assert "选择原厂固件…" in [button.text() for button in _buttons(window)]
-    assert "05.00.p1" not in " ".join(texts)
-    assert "内嵌 5.00 版本固件补丁" in " ".join(texts)
+    assert "05.01.p1" not in " ".join(texts)
+    assert "内嵌 5.01 版本固件补丁" in " ".join(texts)
     assert window.current_step == 1
     assert window.status_text() == ""
 
@@ -515,13 +513,62 @@ def test_embedded_firmware_line_follows_manifest_version(tmp_path, qapp):
 
     texts = " ".join(_labels(window))
     assert "内嵌 6.12 版本固件补丁" in texts
-    assert "内嵌 5.00 版本固件补丁" not in texts
+    assert "内嵌 5.01 版本固件补丁" not in texts
     assert "06.12.p9" not in texts
 
     help_window = window.show_help()
     help_texts = " ".join(_labels(help_window))
     assert "内嵌 6.12 版本固件补丁" in help_texts
-    assert "内嵌 5.00 版本固件补丁" not in help_texts
+    assert "内嵌 5.01 版本固件补丁" not in help_texts
+    help_window.close()
+    window.close()
+
+
+@pytest.mark.parametrize(
+    ("device_verified", "status_text", "other_text"),
+    [
+        (False, "真机验证状态：尚未完成真机验证", "真机验证状态：已完成真机验证"),
+        (True, "真机验证状态：已完成真机验证", "真机验证状态：尚未完成真机验证"),
+    ],
+)
+def test_device_verified_status_label_in_main_window_and_help_rail(
+    tmp_path, qapp, device_verified, status_text, other_text
+):
+    """主窗口和帮助页左侧栏按清单的 device_verified 显示同一句真机验证状态。
+
+    两种取值都要覆盖：清单写 false 时界面上不能出现「已完成」的说法，写 true 时
+    才显示它。状态行紧跟在固件补丁版本行下面。
+    """
+    data, _stock = _fake_data(tmp_path, device_verified=device_verified)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window.show()
+    qapp.processEvents()
+
+    fw_text = "内嵌 5.01 版本固件补丁"
+    # 打开帮助窗之前先查主窗口：帮助窗以主窗口为父对象，打开后 findChildren 会连子窗口一起扫。
+    main_texts = _labels(window)
+    assert main_texts.count(status_text) == 1
+    assert other_text not in main_texts
+    main_labels = {label.text(): label for label in window.findChildren(QLabel)}
+    assert main_labels[status_text].parentWidget() is main_labels[fw_text].parentWidget()
+    assert (
+        main_labels[status_text].y()
+        >= main_labels[fw_text].y() + main_labels[fw_text].height()
+    )
+
+    help_window = window.show_help()
+    qapp.processEvents()
+    help_texts = _labels(help_window)
+    assert help_texts.count(status_text) == 1
+    assert other_text not in help_texts
+    rail = help_window.findChild(QWidget, "helpRail")
+    assert rail is not None
+    rail_labels = {label.text(): label for label in rail.findChildren(QLabel)}
+    assert rail_labels[status_text].parentWidget() is rail_labels[fw_text].parentWidget()
+    assert (
+        rail_labels[status_text].y()
+        >= rail_labels[fw_text].y() + rail_labels[fw_text].height()
+    )
     help_window.close()
     window.close()
 
@@ -623,13 +670,14 @@ def test_generate_shows_steps_result_and_completion(tmp_path, qapp, monkeypatch)
     assert window.progress_fraction == 1.0
     assert window.step_text() == controller.STEP_LABELS["fenestra"]
     result_text = window.result_text()
-    assert "Z_8_AIO_0500p1.bin" in result_text
+    assert "Z_8_AIO_0501p1.bin" in result_text
     assert resources.manifest.output.sha256 in result_text
     assert "实际" in result_text and "期望" in result_text
     assert len(box.info) == 1
     completion_text = box.info[0][1]
     assert "存储卡" in completion_text
     assert "FENESTRA" in completion_text
+    assert "FENESTRA 文件夹是空的" in completion_text
     assert ".bin" in completion_text
     assert "verification.json" in completion_text
     assert "风险" not in completion_text
@@ -937,7 +985,7 @@ def test_help_window_navigation_and_scroll_reset(tmp_path, qapp):
     help_window = window.show_help()
 
     assert help_window.nav_titles() == ("功能列表", "使用步骤", "刷机步骤", "组件与许可")
-    assert "内嵌 5.00 版本固件补丁" in " ".join(_labels(help_window))
+    assert "内嵌 5.01 版本固件补丁" in " ".join(_labels(help_window))
     assert help_window.current_page == "features"
     bar = help_window.current_scroll_bar()
     help_window.resize(740, 520)
@@ -964,7 +1012,7 @@ def test_help_features_page_filter_and_search(tmp_path, qapp):
     qapp.processEvents()
 
     text = help_window.page_text("features")
-    assert len(help_window.visible_feature_titles()) == 30
+    assert len(help_window.visible_feature_titles()) == 31
     assert "WAV 格式要求为 48 kHz、双声道、16-bit PCM" in text
     assert "以上五个模型的优化权重由 YCX81 与 RdWing 提供。" in text
     for banned in (
@@ -988,16 +1036,17 @@ def test_help_features_page_filter_and_search(tmp_path, qapp):
     assert bar.value() == 0
 
     # 关键词搜索：前后空格忽略、大小写不敏感，与分类同时生效
-    assert help_window.filter_features(category=gui_help.ALL_FILTER_KEY) == 30
+    assert help_window.filter_features(category=gui_help.ALL_FILTER_KEY) == 31
+    # r31 的第 1 项正文提到 3D LUT 调色，所以搜 lut 命中第 1 项和「实时 3D LUT 调色」
     assert help_window.filter_features(query="  lut  ") == 2
     assert help_window.visible_feature_titles() == [
-        "FENESTRA 扩展菜单与插件管理器",
+        "Z8 扩展菜单与只读诊断",
         "实时 3D LUT 调色",
     ]
 
     # 关键词变化同样把滚动条拉回顶部：命中整个分组时内容仍比视口高，
     # 滚动条还有行程，断言因此不是「行程被清零」的假通过
-    assert help_window.filter_features(query="") == 30
+    assert help_window.filter_features(query="") == 31
     bar.setValue(80)
     assert help_window.filter_features(query="NikonFirmwarePatch") == 10
     assert bar.maximum() > 0, "选中分组名要留下能滚动的内容量"
@@ -1019,9 +1068,9 @@ def test_help_features_page_filter_and_search(tmp_path, qapp):
     ]
     assert group_titles and not any(label.isVisible() for label in group_titles)
 
-    # 清空筛选恢复全部 30 项
-    assert help_window.filter_features(category=gui_help.ALL_FILTER_KEY, query="") == 30
-    assert len(help_window.visible_feature_titles()) == 30
+    # 清空筛选恢复全部 31 项
+    assert help_window.filter_features(category=gui_help.ALL_FILTER_KEY, query="") == 31
+    assert len(help_window.visible_feature_titles()) == 31
     help_window.close()
     window.close()
 
@@ -1058,7 +1107,7 @@ def test_help_usage_and_flash_pages_use_manifest_names_and_omit_excluded_jargon(
     assert "CUSTOM_OUTPUT_NAME.bin" in flash
     assert "CUSTOM_STOCK_NAME.bin" in flash
     assert "Z_8_0311.bin" not in flash
-    assert "Z_8_AIO_0500p1.bin" not in flash
+    assert "Z_8_AIO_0501p1.bin" not in flash
 
     for banned in (
         "SmartScreen",
@@ -1078,6 +1127,58 @@ def test_help_usage_and_flash_pages_use_manifest_names_and_omit_excluded_jargon(
         assert banned not in flash
 
     help_window.close()
+
+
+def test_help_pages_explain_empty_fenestra_and_old_card_migration(tmp_path, qapp):
+    """刷机步骤页要说清三件事：FENESTRA 文件夹是空的、05.00.p1 的旧卡怎么处理、安全旁路标志改了名。"""
+    data, _stock = _fake_data(tmp_path)
+    help_window = gui_help.HelpWindow(load_resources(data), theme.LIGHT)
+    usage = help_window.page_text("usage")
+    flash = help_window.page_text("flash")
+
+    assert gui_help.USAGE_SUBTITLE == "按以下三步生成升级包和 FENESTRA 目录。"
+    assert "FENESTRA 文件夹是空的" in usage
+    assert "FENESTRA 文件夹是空的" in flash
+    # 新卡：不复制程序给出的文件夹，也可以自己新建一个空的 FENESTRA 文件夹
+    assert "新建一个空文件夹" in flash
+    # 老卡迁移：保留目录和配置，旧插件文件可删，旧的安全旁路标志已失效，新标志是 SAFE.FLAG
+    assert "05.00.p1" in flash
+    for expected in ("STARTUP-Z8.0", ".wlm", ".CFG", "LUTS", "ZF_GRAIN.BIN"):
+        assert expected in flash
+    assert "BOOT-Z8.FLAG 已经失效" in flash
+    assert "SAFE.FLAG" in flash
+    assert "重启相机" in flash
+    for location in (
+        "A:\\SAFE.FLAG",
+        "A:\\FENESTRA\\SAFE.FLAG",
+        "B:\\SAFE.FLAG",
+        "B:\\FENESTRA\\SAFE.FLAG",
+    ):
+        assert location in flash
+    # 「组件与许可」页的 fenestra-z8 一行不再说程序带存储卡文件
+    fenestra = next(c for c in gui_help.COMPONENTS if c.key == "fenestra")
+    assert "存储卡文件" not in fenestra.description
+    help_window.close()
+
+
+def test_gui_text_never_claims_a_fixed_device_verification_result(tmp_path, qapp):
+    """全局约束：界面和帮助页不写「已通过真机验证」这类固定结论。
+
+    真机验证状态只由清单的 device_verified 决定，界面上只出现 9.6 节约定的两句状态文字。
+    """
+    data, _stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    help_window = window.show_help()
+    texts = [" ".join(_labels(window)), " ".join(_labels(help_window))]
+    texts.extend(help_window.page_text(page) for page in gui_help.HelpWindow.PAGE_KEYS)
+    texts.append(gui_app.COMPLETION_TEXT)
+    texts.append(gui_app.CLOSE_CONFIRM_TEXT)
+    texts.append(_catalog_text())
+    joined = "\n".join(texts)
+    for banned in ("已通过真机验证", "real-device verified", "尚未在真机上验证"):
+        assert banned not in joined
+    help_window.close()
+    window.close()
 
 
 def test_help_licenses_page_maps_components_and_reuses_single_license_dialog(
@@ -1366,7 +1467,7 @@ def test_verify_bundle_rejects_missing_report_dir(tmp_path, qapp, monkeypatch):
 
 def test_verify_bundle_reports_missing_resources(tmp_path, qapp, monkeypatch):
     data, _stock = _fake_data(tmp_path)
-    (data / "FENESTRA" / "lut.wlm").unlink()
+    (data / "fake.patch").unlink()
     monkeypatch.setenv("Z8AIO_GUI_DATA", str(data))
     report = tmp_path / "report.txt"
 
@@ -2007,21 +2108,23 @@ def test_verify_bundle_reads_the_packers_input_json(tmp_path, qapp, monkeypatch)
 
 
 def test_verify_bundle_can_run_a_generation(tmp_path, qapp, monkeypatch):
-    """给自检一个原厂包，它就把生成流程真跑一遍，并校验 FENESTRA 六个卡文件齐全。"""
+    """给自检一个原厂包，它就把生成流程真跑一遍，并校验输出目录里有一个空的 FENESTRA 目录。"""
     data, stock = _fake_data(tmp_path)
     monkeypatch.setenv("Z8AIO_GUI_DATA", str(data))
     manifest = load_resources(data).manifest
 
-    def make_generate(omit: str | None = None):
+    def make_generate(fenestra: str):
+        """fenestra 说明假生成在输出目录里留下什么样的 FENESTRA：空目录、没有目录，或目录里多了东西。"""
         seen = {}
 
         def fake_generate(stock_path, resources, out_dir, on_step=None):
             seen["out_dir"] = out_dir
-            fenestra = out_dir / "FENESTRA"
-            fenestra.mkdir(parents=True, exist_ok=True)
-            for name in FENESTRA_FILES:
-                if name != omit:
-                    (fenestra / name).write_bytes(name.encode())
+            if fenestra != "missing":
+                (out_dir / "FENESTRA").mkdir(parents=True, exist_ok=True)
+            if fenestra == "extra_file":
+                (out_dir / "FENESTRA" / "extra.wlm").write_bytes(b"extra")
+            elif fenestra == "extra_dir":
+                (out_dir / "FENESTRA" / "LUTS").mkdir()
             return controller.GenerationResult(
                 exit_code=0,
                 steps=(),
@@ -2035,7 +2138,7 @@ def test_verify_bundle_can_run_a_generation(tmp_path, qapp, monkeypatch):
 
         return fake_generate, seen
 
-    gen_ok, seen_ok = make_generate()
+    gen_ok, seen_ok = make_generate("empty")
     monkeypatch.setattr(gui_main.controller, "generate", gen_ok)
     report = tmp_path / "report-ok.txt"
     code = gui_main.main(["--verify-bundle", str(report), "--stock", str(stock)])
@@ -2045,18 +2148,19 @@ def test_verify_bundle_can_run_a_generation(tmp_path, qapp, monkeypatch):
     assert "生成: PASS" in text
     assert not Path(seen_ok["out_dir"]).exists(), "自检用的输出目录用完要删掉"
 
-    for missing in FENESTRA_FILES:
-        gen_missing, seen_missing = make_generate(omit=missing)
-        monkeypatch.setattr(gui_main.controller, "generate", gen_missing)
-        fail_report = tmp_path / f"report-missing-{missing}.txt"
+    # r31 只要求卡上有一个空的 FENESTRA 目录：目录缺失，或目录里多了文件、子目录，都算失败
+    for broken in ("missing", "extra_file", "extra_dir"):
+        gen_bad, seen_bad = make_generate(broken)
+        monkeypatch.setattr(gui_main.controller, "generate", gen_bad)
+        fail_report = tmp_path / f"report-{broken}.txt"
         fail_code = gui_main.main(
             ["--verify-bundle", str(fail_report), "--stock", str(stock)]
         )
         fail_text = fail_report.read_text(encoding="utf-8")
         assert fail_code == 1
         assert "生成: FAIL" in fail_text
-        assert missing in fail_text
-        assert not Path(seen_missing["out_dir"]).exists()
+        assert "FENESTRA" in fail_text
+        assert not Path(seen_bad["out_dir"]).exists()
 
 
 # ---------- 右上角两个图标按钮 ----------
@@ -2305,8 +2409,25 @@ def _catalog_text():
 
 def test_help_catalog_matches_spec_counts_and_licenses():
     assert len(gui_help.FEATURE_GROUPS) == 6
-    assert [len(group.items) for group in gui_help.FEATURE_GROUPS] == [8, 10, 3, 2, 5, 2]
-    assert sum(len(group.items) for group in gui_help.FEATURE_GROUPS) == 30
+    assert [len(group.items) for group in gui_help.FEATURE_GROUPS] == [9, 10, 3, 2, 5, 2]
+    assert sum(len(group.items) for group in gui_help.FEATURE_GROUPS) == 31
+    assert gui_help.FEATURES_SUBTITLE == (
+        "基于 Nikon Z8 官方固件 C 3.11，整合以下六类共 31 项功能。"
+    )
+    # 第 0 组按设计方案 9.6 节定稿：来源是 r31，9 项的标题和顺序固定
+    fenestra = gui_help.FEATURE_GROUPS[0]
+    assert fenestra.source_label == "fenestra-z8 V71.7-r31"
+    assert [item.title for item in fenestra.items] == [
+        "Z8 扩展菜单与只读诊断",
+        "Nikon Zf 动态胶片颗粒模拟",
+        "三风格高光柔焦 HDF（Highlight Diffusion Filter）",
+        "连续实况照片（Live Photo）",
+        "Live Photo 状态显示与快捷回放",
+        "实时 3D LUT 调色",
+        "C64 Picture Control 滤镜槽",
+        "竖屏录像（Portrait Video）",
+        "原生慢与快动作（S&Q）",
+    ]
     assert [group.key for group in gui_help.FEATURE_GROUPS] == [
         "fenestra",
         "nfp",
@@ -2587,7 +2708,7 @@ def test_help_window_enter_in_search_keeps_current_page(tmp_path, qapp):
 
     assert help_window.current_page == "licenses", "回车不能把页面切回功能列表"
     assert help_window.visible_feature_titles() == [
-        "FENESTRA 扩展菜单与插件管理器",
+        "Z8 扩展菜单与只读诊断",
         "实时 3D LUT 调色",
     ]
     help_window.close()

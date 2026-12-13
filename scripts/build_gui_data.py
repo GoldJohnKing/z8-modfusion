@@ -6,9 +6,11 @@
     python scripts/build_gui_data.py --repo-root . --data-dir build/gui-data \
                                      --prepare-stage <TEMP>/z8modfusion-gui-build
 
-逐项校验补丁、六个 FENESTRA 卡文件、两份内嵌字体、十二份许可文本和两个界面图标；
+逐项校验补丁、两份内嵌字体、十二份许可文本和两个界面图标；
 使用 --prepare-stage 时额外核验数据目录与仓库根目录一致及 refs/z8-card-wav 上游哈希，
 按白名单复制到暂存目录并在标准输出打印单行 JSON 元数据。
+数据目录不带 FENESTRA 卡文件：V71.7-r31 只要求存储卡上有一个空的 FENESTRA 目录，
+这个目录由图形界面程序在生成成功后创建。
 """
 
 from __future__ import annotations
@@ -35,25 +37,11 @@ from z8aio_gui import (
     APP_NAME,
     APP_VERSION,
     EXE_NAME,
-    FENESTRA_FILES,
     FONT_FILES,
     ICON_FILES,
 )
 from z8aio_gui import LICENSE_SOURCES as _LICENSE_SOURCES
 
-FENESTRA_REL = Path(
-    "refs/fenestra-z8/research/z8-live/nfp-builder/z8livefilmsim/FENESTRA"
-)
-# 上游 fenestra-z8（提交 fe56c7e）钉住的六个卡文件哈希，
-# 与 docs/release-user-guide.md 的表一致。
-FENESTRA_EXPECTED = {
-    "STARTUP-Z8.0": "2ec2832aba51a344eda779c13c4bbab56dde6ac82e270df276de7990cd477636",
-    "filmsim.wlm": "259f58db7f859e808829214675a76a37320e43b0b91706202abfe0eb1dd3817e",
-    "livephoto.wlm": "65a92348b4a963641c21e6674f42347646595ee294007e05d2160f670ba855f8",
-    "lut.wlm": "596e37ccfd957b595500206dd3a22a278c50210bdfd5d6493ac6c4e65eaecee2",
-    "portrait.wlm": "857a234dcafeec087bdcd01d6020f52e8638121e7513ee2b2cc6b78ec52d26b0",
-    "slotcard.wlm": "299a90e8706495d2bb47ba2431de980e93cdc9fa84f7c51d992f3b9176bc5d9f",
-}
 FONT_REL = Path("build/inputs/fonts")
 # 上游 be5invis/Sarasa-Gothic v1.0.44（SarasaUiSC-TTF-1.0.44.7z）中的常规与粗体哈希。
 FONT_EXPECTED = {
@@ -89,14 +77,6 @@ def build_data(
     ):
         raise RuntimeError(f"补丁与清单不符：{patch}")
 
-    fen_src = repo_root / FENESTRA_REL
-    for name in FENESTRA_FILES:
-        src = fen_src / name
-        if not src.is_file():
-            raise RuntimeError(f"卡文件不存在：{src}")
-        if sha256_file(src) != FENESTRA_EXPECTED[name]:
-            raise RuntimeError(f"卡文件与期望哈希不符：{name}")
-
     for name in FONT_FILES:
         src = font_src / name
         if not src.is_file():
@@ -119,10 +99,6 @@ def build_data(
         repo_root / "release-manifest.json", out_dir / "release-manifest.json"
     )
     shutil.copy2(patch, out_dir / manifest.patch.filename)
-    fen_dst = out_dir / "FENESTRA"
-    fen_dst.mkdir()
-    for name in FENESTRA_FILES:
-        shutil.copy2(fen_src / name, fen_dst / name)
     font_dst = out_dir / "fonts"
     font_dst.mkdir()
     for name in FONT_FILES:
@@ -215,13 +191,6 @@ def prepare_nuitka_stage(
     ):
         raise RuntimeError(f"数据目录补丁与清单不符：{patch_path}")
 
-    for name in FENESTRA_FILES:
-        card_path = data_dir / "FENESTRA" / name
-        if not card_path.is_file():
-            raise RuntimeError(f"数据目录缺少卡文件：{card_path}")
-        if sha256_file(card_path) != FENESTRA_EXPECTED[name]:
-            raise RuntimeError(f"数据目录卡文件与期望哈希不符：{name}")
-
     for name in FONT_FILES:
         font_path = data_dir / "fonts" / name
         if not font_path.is_file():
@@ -288,10 +257,11 @@ def prepare_nuitka_stage(
     dst_assets.mkdir(parents=True)
     shutil.copy2(app_ico, dst_assets / "app.ico")
 
+    # 白名单一共 18 个文件：清单 1 个、补丁 1 个、字体 2 个、许可文本 12 个、图标 2 个。
+    # 不含 FENESTRA 目录：r31 只要求卡上有这个空目录，程序生成成功后自己创建。
     staged_data_files = (
         Path("release-manifest.json"),
         Path(manifest.patch.filename),
-        *(Path("FENESTRA") / name for name in FENESTRA_FILES),
         *(Path("fonts") / name for name in FONT_FILES),
         *(Path("licenses") / staged for staged in LICENSE_SOURCES.values()),
         *(Path(name) for name in ICON_FILES),
