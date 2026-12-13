@@ -583,3 +583,61 @@ def test_idempotent_bucket_contents(composed):
     report = json.loads(r.report.read_text())
     assert set(report["idempotent"]) == {"spaf", "cardwav"}
     assert {o: len(v) for o, v in report["idempotent"].items()} == {"spaf": 6, "cardwav": 4}
+
+
+# ---- Task 3：_Reconciler.decide 对 R4 身份区非 identity 写者的跳过顺序防线 ----
+
+
+def test_reconciler_decide_r4_identity_skip_preserves_idempotent_order():
+    """R4 身份区拦截位于 cur == w.new 之后、cur == w.old 之前。
+
+    - 0xEB2A01（r31 与原厂同为 0x25，cardwav 写 0x25 -> 0x45）：命中 R4 身份拦截返回 skip；
+    - 0xEB29FD / 0x14EAA91 / 0x4E04955（cur == w.new，cardwav）：先命中幂等返回 idempotent；
+    - owner == z8aio/identity（cur == w.old）：不受拦截，返回 applied；
+    - 非 R4 身份区的普通写入（cur == w.old）：照常返回 applied。
+    """
+    from z8aio.compose import _Reconciler
+    from z8aio.rules import Entry
+
+    entries = [
+        Entry(
+            site="range:0x410129FC-0x41012A08",
+            parties=["fenestra", "spaf", "cardwav", "z8aio/identity"],
+            rule="R4",
+            action="public version",
+        ),
+        Entry(
+            site="range:0x4164AA90-0x4164AA99",
+            parties=["fenestra", "spaf", "cardwav", "z8aio/identity"],
+            rule="R4",
+            action="identity runtime",
+        ),
+        Entry(
+            site="range:0x44F64954-0x44F6495D",
+            parties=["fenestra", "spaf", "cardwav", "z8aio/identity"],
+            rule="R4",
+            action="identity trailer",
+        ),
+    ]
+    rec = _Reconciler(entries, fen_ws=[])
+    img = bytearray(0x4E04960)
+
+    # 1) 模拟 r31 在 0xEB2A01 处与原厂同为 0x25，cardwav 写 0x25 -> 0x45：必须返回 skip
+    img[0xEB2A01] = 0x25
+    w_eb2a01 = Write(0xEB2A01, b"\x25", b"\x45", "cardwav", "pub_ver_byte")
+    assert rec.decide(img, w_eb2a01, "cardwav") == "skip"
+
+    # 2) 模拟 CardWAV 的 3 个幂等身份字节（cur == w.new）：必须维持 idempotent
+    for off, val in ((0xEB29FD, b"\x80"), (0x14EAA91, b"4"), (0x4E04955, b"4")):
+        img[off : off + 1] = val
+        w_idem = Write(off, b"\x00", val, "cardwav", f"idem_{hex(off)}")
+        assert rec.decide(img, w_idem, "cardwav") == "idempotent"
+
+    # 3) z8aio/identity 写同区且 cur == w.old：允许 applied
+    w_ident = Write(0xEB2A01, b"\x25", b"\x65", "z8aio/identity", "identity:pub_ver")
+    assert rec.decide(img, w_ident, "z8aio/identity") == "applied"
+
+    # 4) 非身份区普通写入且 cur == w.old：正常返回 applied
+    img[0x1000:0x1004] = b"\x11\x22\x33\x44"
+    w_other = Write(0x1000, b"\x11\x22\x33\x44", b"\x55\x66\x77\x88", "cardwav", "normal")
+    assert rec.decide(img, w_other, "cardwav") == "applied"

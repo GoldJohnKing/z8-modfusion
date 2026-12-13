@@ -2,8 +2,8 @@
 
 写序（每步带前像断言与 owner 登记）：
 1. 底座：image = base.main（fenestra 层全部在内）。
-2. spaf 变换：harvest → 3137 id 迁移 → 换窗（Task 10）→ 菜单双钩剔除
-   （Task 13）。层写入按对账表裁决落地：预像匹配即写；失配位点的字节
+2. spaf 变换：harvest → 3137 id 迁移 → 换窗（Task 10）→ 32 钩直通桩剔除
+   （Task 3）。层写入按对账表裁决落地：预像匹配即写；失配位点的字节
    由对账表条目裁决（R4/R2 → 跳过该写入，R7 → 无条件写）；任何失配
    字节无条目覆盖即构建失败。
 3. 链（Task 12）：derive_chain + apply_chain（链首 0x4032E130 一个字、
@@ -53,11 +53,12 @@ from .harvest.cardwav import class_table_copy_offset, harvest_cardwav
 from .harvest.spaf import SpafLayer, harvest_spaf
 from .identity import DEFAULT_VERSION, stamp_identity
 from .liveguard import PATCH_ORIG, PATCH_VA, apply_liveguard, derive_liveguard
-from .menus import derive_menu_dispositions, drop_menu_hooks
+from .menus import derive_menu_dispositions, drop_passthrough_hooks
 from .nraw import apply_nraw, derive_nraw
 from .pcnnp import assert_all_applied, assert_submodule_pin, derive_pcnnp, pcnnp_report
 from .relocate import plan_relocation, relocate
 from .rules import (
+    Entry,
     UncoveredConflict,
     assert_coverage,
     assert_single_writer,
@@ -241,7 +242,7 @@ class _Reconciler:
     """
 
     def __init__(self, entries, fen_ws: list) -> None:
-        self.byte_entry: dict[int, object] = {}
+        self.byte_entry: dict[int, Entry] = {}
         for e in entries:
             parsed = parse_site(e.site)
             if isinstance(parsed, tuple):
@@ -268,6 +269,18 @@ class _Reconciler:
         cur = bytes(image[w.offset : w.offset + len(w.new)])
         if cur == w.new:
             return "idempotent"
+        # R4 身份区非 identity 写者强制跳过（必须位于 cur == w.new 之后、cur == w.old
+        # 之前，防止 0xEB2A01 命中前像落入 applied，同时保全 CardWAV 的 3 个幂等身份字节）
+        if owner != "z8aio/identity" and w.new:
+            entries = [
+                self.byte_entry.get(off)
+                for off in range(w.offset, w.offset + len(w.new))
+            ]
+            if all(
+                e is not None and e.rule == "R4" and "z8aio/identity" in e.parties
+                for e in entries
+            ):
+                return "skip"
         if cur == w.old:
             return "applied"
         conflict_offs = [
@@ -340,18 +353,15 @@ def compose(
     spaf: SpafLayer = relocate(spaf, plan)
 
     menu_disp = derive_menu_dispositions(base, stock, spaf)
-    dropped_menu_hooks = [h for h in spaf.hooks if h.offset in (
-        0x403DB694 - VA_BASE, 0x403AF53C - VA_BASE
-    )]
-    spaf = drop_menu_hooks(spaf, menu_disp)
+    spaf, dropped_hooks = drop_passthrough_hooks(spaf, menu_disp)
 
     # ---------- 2) 镜像 = 底座；spaf 层按对账落地 ----------
     image = bytearray(base)
     applied: dict[str, list[Write]] = {}
     skipped: dict[str, list[Write]] = {}
     idempotent: dict[str, list[Write]] = {}
-    # 菜单双钩剔除入 skipped 登记（终审：report.json 曾漏记这两条）
-    for h in dropped_menu_hooks:
+    # 32 条直通桩钩剔除全部入 skipped 登记
+    for h in dropped_hooks:
         _register(skipped, "spaf", h)
 
     for w in spaf.spans + spaf.patches + spaf.hooks:

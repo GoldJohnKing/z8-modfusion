@@ -30,25 +30,27 @@ DOC_PATH = Path(__file__).resolve().parents[3] / "docs" / "analysis" / "3137-tou
 #                空串出口。界面侧会请求的最大序号是 74（模块名，menu.c 的 Apps
 #                条目）；没有任何表达式请求序号 75（native_ui.c 的 text_base
 #                表达式最大到 +73）。
-# 0x401FF134 起是 v68 字体翻译包装（font-zh/v68_patch_code.c 的 v68_menu_text），
-# 它的两条门与上述区间数值重合但语义不同，不能当作区间判定的出处：
-#   0x401FF140：sub w8,w1,#0xc52 + ccmp w8,#0x19 是 NFP 重叠解析门（源码 L229
-#                的 (id-3154)<=25，命中先查原厂语言表）；
-#   0x401FF204：cmp w24,#0xc52 + sub w8,w24,#0xc6c + cmp w8,#0x4a 是翻译跳过门
-#                （源码 L245 的 id<3154 或 3180<=id<3254 跳过翻译，两条分支都跳
-#                函数出口）。
-# NFP v0.5.1 的字符串 id 申报自 0xC41（3137）起至 3249（0xCB1，
-# z8patch/shared.py 的 STRING_IDS）。本模块把 [0xC41,0xCB6) 整段列为新 id 的
-# 禁入区间（下面的 NFP_ID_CLAIMS 与 FENESTRA_FIXED_ID_CLAIMS 合起来）。
+# r31（No-Fenestra Pure EL1）在 0x4032E130 改挂 0x401EC470（纯 EL1 文本处理器），
+# 处理照片 LUT 菜单 [0x1F40, 0x1F4B)、扩展菜单 [0x1F50, 0x1F60) 与 S&Q 菜单
+# [0x1F60, 0x1F70)（未命中则解帧尾跳 0x401FDE38 重放首指令回到原厂 0x4032E134）。
+# SPAF core_lite.bin 重定位后在 0x40A324E0 仍保留对 0xC40 的空串拦截（原厂与
+# NFP 中 0xC40 均为占位哨兵，建档记录用于防止后续误用）。
+# NFP v0.5.1 的字符串 id 申报自 0xC41（3137）起至 3249（0xCB1，共 113 个 id，
+# z8patch/shared.py 的 STRING_IDS）。NFP_ID_CLAIMS 完整覆盖 [0xC41, 0xCB2)，
+# R31_ID_CLAIMS 声明 r31 保留区间 [(0x1F40, 0x1F4B), (0x1F50, 0x1F70)]。
 FENESTRA_FIXED_ID_CLAIMS = [(0xC52, 0xC6C), (0xC6C, 0xCB6)]
 FENESTRA_MODULE_TEXT_BASE = 0xCB6
 FENESTRA_MODULE_TEXT_STRIDE = 76
 FENESTRA_ID_CLAIMS = FENESTRA_FIXED_ID_CLAIMS + [
     (FENESTRA_MODULE_TEXT_BASE, 0x10000)  # 模块页 0xCB6 起到 0xFFFF（含分页窗口 0xA4B6 起）
 ]
-NFP_ID_CLAIMS = [(0xC41, 0xC52)]
+NFP_ID_CLAIMS = [(0xC41, 0xCB2)]
+R31_ID_CLAIMS = [(0x1F40, 0x1F4B), (0x1F50, 0x1F70)]
 FIXED_ID_CLAIMS = NFP_ID_CLAIMS + FENESTRA_FIXED_ID_CLAIMS  # 任何新 id 都不得落入
 ID_MAX = 0xFFF  # spaf 分类器与 card-wav 桩的比较指令只用 12 位立即数
+CARDWAV_UNIT_OFF = 0x4E0C000  # CardWAV 代码单元文件偏移起点（VA 0x44F6C000）
+R31_CLASS_TABLE_LO = 0x1F40
+R31_CLASS_TABLE_HI = 0x1F70
 MODULE_SLOT_NEVER_REQUESTED = 75
 CARDWAV_MIN_MODULE_PAGE = 10  # card-wav 的 21 个 id 须整段落在第 10 页或以上
 
@@ -187,7 +189,11 @@ def choose_free_id(base_main: bytes, others: dict[str, bytes]) -> int:
         raise ValueError("others must contain 'stock' for position comparison")
 
     def qualifies(val: int) -> bool:
-        if val > ID_MAX or any(clo <= val < chi for clo, chi in FIXED_ID_CLAIMS):
+        if (
+            any(clo <= val < chi for clo, chi in R31_ID_CLAIMS)
+            or val > ID_MAX
+            or any(clo <= val < chi for clo, chi in FIXED_ID_CLAIMS)
+        ):
             return False
         return same_positions(base_main, val, stock) and all(
             same_positions(img, val, stock) for img in others.values()
@@ -216,8 +222,11 @@ def assert_new_ids(
 ) -> None:
     """合成镜像上的新 id 审计（构建期强制；任何一条不符即构建失败）。
 
-    - 每个 id 不超过 0xFFF，不落在 NFP 与 fenestra 固定串、管理页区间内；
+    - 每个 id 不落在 r31 保留区间（R31_ID_CLAIMS）、不超过 0xFFF，且不落在 NFP 与
+      fenestra 固定串、管理页区间内；
     - 合成镜像在分类表副本（card-wav 追加区，class_table_off 起）加 id 处的字节是 0；
+    - 分类表零区边界：class_table_off + 0x1F70 不越入 CardWAV 代码单元（0x4E0C000），
+      且 [class_table_off + 0x1F40 : class_table_off + 0x1F70] 全零；
     - spaf 的 id 落在模块页序号 75，且不在 card-wav 的区间内；
     - card-wav 的 id 个数等于区间长度，整段落在同一模块页，页号不小于
       CARDWAV_MIN_MODULE_PAGE。
@@ -225,16 +234,47 @@ def assert_new_ids(
     ids = list(cardwav_ids)
     if not ids or ids != list(range(ids[0], ids[0] + len(ids))):
         raise RuntimeError(f"card-wav ids are not a contiguous range: {[hex(i) for i in ids]}")
+    if class_table_off + R31_CLASS_TABLE_HI > CARDWAV_UNIT_OFF:
+        raise RuntimeError(
+            f"r31 class table end {hex(class_table_off + R31_CLASS_TABLE_HI)} "
+            f"exceeds card-wav unit start {hex(CARDWAV_UNIT_OFF)}"
+        )
+    if len(image) < class_table_off + R31_CLASS_TABLE_HI:
+        raise RuntimeError(
+            f"image length {hex(len(image))} is shorter than r31 class table end "
+            f"{hex(class_table_off + R31_CLASS_TABLE_HI)}"
+        )
     for v in [spaf_id, *ids]:
+        # 必须在 v > ID_MAX（0xFFF）之前检查 R31_ID_CLAIMS，避免不可达分支
+        if any(clo <= v < chi for clo, chi in R31_ID_CLAIMS):
+            raise RuntimeError(f"id {v:#x} falls inside an r31 reserved string ID range")
         if v > ID_MAX:
             raise RuntimeError(f"id {v:#x} exceeds the 12-bit immediate limit (12-bit compare)")
-        if any(clo <= v < chi for clo, chi in FIXED_ID_CLAIMS):
-            raise RuntimeError(f"id {v:#x} falls inside an NFP or fenestra fixed/management range")
+        in_nfp = any(clo <= v < chi for clo, chi in NFP_ID_CLAIMS)
+        in_fen = any(clo <= v < chi for clo, chi in FENESTRA_FIXED_ID_CLAIMS)
+        if in_nfp and in_fen:
+            raise RuntimeError(
+                f"id {v:#x} falls inside an NFP and fenestra fixed/management range"
+            )
+        if in_nfp:
+            raise RuntimeError(f"id {v:#x} falls inside an NFP string ID range")
+        if in_fen:
+            raise RuntimeError(f"id {v:#x} falls inside a fenestra fixed/management range")
         if image[class_table_off + v] != 0:
             raise RuntimeError(
                 f"class byte for id {v:#x} is {image[class_table_off + v]:#x}, not 0 "
                 f"(class table copy at {hex(class_table_off)})"
             )
+    r31_slice = image[
+        class_table_off + R31_CLASS_TABLE_LO : class_table_off + R31_CLASS_TABLE_HI
+    ]
+    if any(r31_slice):
+        bad_idx = next(i for i, b in enumerate(r31_slice) if b != 0)
+        bad_id = R31_CLASS_TABLE_LO + bad_idx
+        raise RuntimeError(
+            f"r31 class table zero-zone polluted at id {bad_id:#x} "
+            f"(offset {hex(class_table_off + bad_id)}, byte {r31_slice[bad_idx]:#x})"
+        )
     page, slot = divmod(spaf_id - FENESTRA_MODULE_TEXT_BASE, FENESTRA_MODULE_TEXT_STRIDE)
     if slot != MODULE_SLOT_NEVER_REQUESTED:
         raise RuntimeError(

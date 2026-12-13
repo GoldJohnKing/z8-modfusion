@@ -4,13 +4,13 @@ import struct
 
 import pytest
 
-from z8aio.chain import CARDWAV_ID_DELTA, CARDWAV_ID_LAST_EXCL
-from z8aio.compose import SPAF_NEW_ID
 from z8aio.audit.stringids import (
     FENESTRA_FIXED_ID_CLAIMS,
     FENESTRA_MODULE_TEXT_BASE,
     FENESTRA_MODULE_TEXT_STRIDE,
     MODULE_SLOT_NEVER_REQUESTED,
+    NFP_ID_CLAIMS,
+    R31_ID_CLAIMS,
     assert_new_ids,
     choose_free_id,
     enumerate_id_touchpoints,
@@ -18,6 +18,8 @@ from z8aio.audit.stringids import (
     module_slot_id,
 )
 from z8aio.base import reproduce_base
+from z8aio.chain import CARDWAV_ID_DELTA, CARDWAV_ID_LAST_EXCL
+from z8aio.compose import SPAF_NEW_ID
 from z8aio.harvest.nfp import harvest_nfp
 from z8aio.harvest.spaf import harvest_spaf
 
@@ -178,3 +180,66 @@ def test_migrate_id_invariants(spaf_layer):
     cmp_word = struct.unpack_from("<I", core, 0x4D8)[0]
     assert (cmp_word >> 10) & 0xFFF == SPAF_NEW_ID and cmp_word >> 24 == 0x71
     assert struct.unpack_from("<I", core, 0x5CC)[0] == SPAF_NEW_ID
+
+
+def test_nfp_and_r31_id_claims_constants():
+    """NFP_ID_CLAIMS 覆盖全部 113 个 id（0xC41..0xCB1）；R31_ID_CLAIMS 声明 r31 保留区间。"""
+    assert NFP_ID_CLAIMS == [(0xC41, 0xCB2)]
+    assert R31_ID_CLAIMS == [(0x1F40, 0x1F4B), (0x1F50, 0x1F70)]
+
+
+@pytest.mark.parametrize("nfp_id", [0xC52, 0xC80, 0xCB1])
+def test_assert_new_ids_rejects_nfp_upper_range(nfp_id, monkeypatch):
+    """落入 0xC52..0xCB1 的 ID 即使不含 Fenestra 固定串区间，也按 NFP 区间拒绝。"""
+    import z8aio.audit.stringids as sids
+
+    monkeypatch.setattr(sids, "FENESTRA_FIXED_ID_CLAIMS", [])
+    class_off = 0x4E04B40
+    img = _FakeImage(class_off + 0x2000)
+    with pytest.raises(RuntimeError, match="NFP"):
+        assert_new_ids(img.data, nfp_id, range(0xFAE, 0xFC3), class_off)
+
+
+@pytest.mark.parametrize("r31_id", [0x1F40, 0x1F4A, 0x1F50, 0x1F6F])
+def test_assert_new_ids_rejects_r31_reserved_before_12bit(r31_id):
+    """R31_ID_CLAIMS 冲突检查必须先于 v > ID_MAX 执行，不被 12-bit 报错抢先截走。"""
+    class_off = 0x4E04B40
+    img = _FakeImage(class_off + 0x2000)
+    with pytest.raises(RuntimeError, match="r31") as ei:
+        assert_new_ids(img.data, r31_id, range(0xFAE, 0xFC3), class_off)
+    assert "12-bit" not in str(ei.value)
+
+    # 放在 cardwav_ids 中同样先命中 r31 保留区间报错
+    with pytest.raises(RuntimeError, match="r31") as ei2:
+        assert_new_ids(img.data, 0xFAD, range(r31_id, r31_id + 1), class_off)
+    assert "12-bit" not in str(ei2.value)
+
+
+@pytest.mark.parametrize("outside_r31_id", [0x1F4B, 0x1F4F, 0x1F70])
+def test_assert_new_ids_gap_outside_r31_hits_12bit(outside_r31_id):
+    """不在 R31_ID_CLAIMS 内且大于 0xFFF 的值走 12-bit 报错。"""
+    class_off = 0x4E04B40
+    img = _FakeImage(class_off + 0x2000)
+    with pytest.raises(RuntimeError, match="12-bit"):
+        assert_new_ids(img.data, outside_r31_id, range(0xFAE, 0xFC3), class_off)
+
+
+def test_assert_new_ids_rejects_r31_class_table_overflow():
+    """class_table_off + 0x1F70 > 0x4E0C000 时抛 RuntimeError；正好等于边界允许通过。"""
+    bad_class_off = 0x4E0C000 - 0x1F70 + 1
+    img_bad = _FakeImage(bad_class_off + 0x2000)
+    with pytest.raises(RuntimeError, match="0x4e0c000"):
+        assert_new_ids(img_bad.data, SPAF_NEW_ID, range(0xFAE, 0xFC3), bad_class_off)
+
+    exact_class_off = 0x4E0C000 - 0x1F70
+    img_ok = _FakeImage(exact_class_off + 0x2000)
+    assert_new_ids(img_ok.data, SPAF_NEW_ID, range(0xFAE, 0xFC3), exact_class_off)
+
+
+@pytest.mark.parametrize("bad_id", [0x1F40, 0x1F55, 0x1F6F])
+def test_assert_new_ids_rejects_nonzero_r31_class_table_zone(bad_id):
+    """[class_table_off + 0x1F40 : class_table_off + 0x1F70] 任一字节非零即抛 RuntimeError。"""
+    class_off = 0x4E04B40
+    img = _FakeImage(class_off + 0x2000, nonzero_at=(class_off + bad_id,))
+    with pytest.raises(RuntimeError, match="r31"):
+        assert_new_ids(img.data, SPAF_NEW_ID, range(0xFAE, 0xFC3), class_off)

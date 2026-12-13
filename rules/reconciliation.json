@@ -10,10 +10,10 @@
         "spaf"
       ],
       "rule": "R2",
-      "action": "三方链（Task 12 实测派生）：链首 b card-wav 单元入口；card-wav 落空分支重编码指向 spaf 新 core+0x40；spaf 落空出口重编码指向解栈跳板，跳板恢复参数后跳 fenestra 处理器 0x401FF134。fenestra 处理器是吸收型：自身 id 命中则处理，否则调内部重定位的原厂解析器后 ret，链上没有一方跳到 0x4032E134（该字保持底座原样，非分支字 d299ab88）。底座仅改 0x4032E130 一个字。card-wav 的标签 id 区间随链迁移到 [0xFAE,0xFC3)（见 id:3137 条目）。",
+      "action": "三方链（Task 12 实测派生，r31 适配）：链首 b card-wav 单元入口；card-wav 落空分支重编码指向 spaf 新 core+0x40；spaf 落空出口重编码指向解栈跳板，跳板恢复参数后跳 r31 纯 EL1 文本处理器 0x401EC470。0x401EC470 压 48 字节栈帧，匹配 r31 区间（0x1F40..0x1F4A 与 0x1F50..0x1F6F）则处理返回，未命中则弹出 48 字节栈帧恢复 w0..x3 后尾跳 0x401FDE38，重放原厂首条指令 mov x9,#0xac48 回到原厂续行 0x4032E134（该字保持底座原样 d299ab88）。底座仅改 0x4032E130 一个字。card-wav 的标签 id 区间随链迁移到 [0xFAE,0xFC3)（见 id:3137 条目）。",
       "expected": {
-        "fenestra_word": "17fb4401",
-        "fenestra_handler": "0x401FF134",
+        "fenestra_word": "17faf8d0",
+        "fenestra_handler": "0x401EC470",
         "spaf_preimage": "098995d2",
         "cardwav_word": "f2fb3015"
       }
@@ -24,7 +24,7 @@
         "cardwav"
       ],
       "rule": "R3",
-      "action": "启动 BSS 尺寸字段 +8192。r17 底座未触碰该字段，card-wav 的字段值按前像匹配直接落地。规则引擎没有实现 R3 加法合成的代码路径：该位点若出现字节冲突，构建以 mixed rulings 失败而不是自动合成；将来底座也改此字段时需要先补合成逻辑（用户决定：本轮不实现）。",
+      "action": "启动 BSS 尺寸字段 +8192。r31 底座未触碰该字段，card-wav 的字段值按前像匹配直接落地。规则引擎没有实现 R3 加法合成的代码路径：该位点若出现字节冲突，构建以 mixed rulings 失败而不是自动合成；将来底座也改此字段时需要先补合成逻辑（用户决定：本轮不实现）。",
       "expected": {
         "field_width": 8,
         "delta": 8192
@@ -39,9 +39,9 @@
         "z8aio/identity"
       ],
       "rule": "R4",
-      "action": "身份 public version 指令族：上游全部跳过（spaf 04.47.l1、card-wav 04.23.w0），identity.py 终写 05.00.p1。",
+      "action": "身份 public version 指令族：上游全部跳过（spaf 04.47.l1、card-wav 04.23.w0），identity.py 终写 05.01.p1。",
       "expected": {
-        "final": "05.00.p1"
+        "final": "05.01.p1"
       }
     },
     {
@@ -53,9 +53,9 @@
         "z8aio/identity"
       ],
       "rule": "R4",
-      "action": "identity_runtime：上游全部跳过，identity.py 终写 05.00.p1。",
+      "action": "identity_runtime：上游全部跳过，identity.py 终写 05.01.p1。",
       "expected": {
-        "final": "05.00.p1"
+        "final": "05.01.p1"
       }
     },
     {
@@ -67,9 +67,9 @@
         "z8aio/identity"
       ],
       "rule": "R4",
-      "action": "identity_trailer：上游全部跳过，identity.py 终写 05.00.p1。",
+      "action": "identity_trailer：上游全部跳过，identity.py 终写 05.01.p1。",
       "expected": {
-        "final": "05.00.p1"
+        "final": "05.01.p1"
       }
     },
     {
@@ -89,14 +89,19 @@
         "fenestra"
       ],
       "rule": "R6",
-      "action": "spaf 标题 id 0xC41 与内嵌 NFP 首字符串 id 相撞：二进制迁移到 4013（0xFAD）。触点 18 处（word32 7 处 + cmp-imm12 11 处：core 1 + AF blob 换串桩/区间旁路桩 10），编码感知改写。目标 id 的选法（2026-12-10 独立评审后改定）：fenestra 从 0xCB6 起给每个带界面的模块一页 76 个 id，页内序号 75 没有任何界面表达式会请求；取不超过 0xFFF、且 4 字节出现位置与原厂一致的序号 75 最高 id。原取值 0xCB7 是第 0 页序号 1（第 2 个控件的标签），交付的 5 个模块里 4 个会请求它，被 spaf 截走标题。规则在 src/z8aio/audit/stringids.py 的 choose_free_id 与 assert_new_ids，compose 每次构建复核。",
+      "action": "spaf 标题 id 0xC41 与内嵌 NFP v0.5.1 首字符串 id 相撞：二进制迁移到 4013（0xFAD）。触点 18 处（word32 7 处 + cmp-imm12 11 处：core 1 + AF blob 换串桩/区间旁路桩 10），编码感知改写。r31 规则要求全部新 id（spaf 0xFAD 与 card-wav [0xFAE,0xFC3)）满足：不落入 R31_ID_CLAIMS（[0x1F40,0x1F4B) 与 [0x1F50,0x1F70)），不超过 0xFFF（12 位立即数比较），不落入 NFP_ID_CLAIMS（[0xC41,0xCB2)，共 113 个 id），4 字节出现位置与原厂及各参照镜像完全一致，且 CardWAV 分类表零区 [class_off+0x1F40 : class_off+0x1F70] 全零且终点不越入 0x4E0C000。规则在 src/z8aio/audit/stringids.py 的 choose_free_id 与 assert_new_ids 中实现，compose 每次构建复核。",
       "expected": {
         "old": 3137,
         "new": 4013,
         "new_hex": "0xFAD",
-        "module_page": 9,
-        "module_slot": 75,
-        "touchpoints": 18
+        "touchpoints": 18,
+        "nfp_claims": [
+          "0xC41..0xCB1"
+        ],
+        "r31_claims": [
+          "0x1F40..0x1F4A",
+          "0x1F50..0x1F6F"
+        ]
       }
     },
     {
@@ -106,7 +111,7 @@
         "fenestra"
       ],
       "rule": "R6",
-      "action": "spaf core/arena 原窗与 fenestra 核心区整窗重叠：换窗重编码（Task 10，目标窗按 r17 占用图零区约束选取，执行等价已验）。",
+      "action": "spaf core/arena 原窗与 r31 显示库及扩展菜单占用区间整窗重叠：换窗重编码（目标窗按 r31 占用图零区约束选取，执行等价已验）。",
       "expected": {
         "old_core": "0x401A0000",
         "old_arena": "0x401E4000"
@@ -132,7 +137,7 @@
         "cardwav"
       ],
       "rule": "R5",
-      "action": "菜单行表实测为直落，无需重建合成（menus-r17.md 总体图景与第 8.4 条）：spaf 两张大菜单表（range:0x43279498-0x4327AA64 勾选页数据、range:0x43A99DD8-0x43A9AE58 custom96 行表、range:0x43A9AE58-0x43A9B158 事件指针表）与四条 custom state 指针（0x44D69D08/D30/F48/F70）全部与 fenestra 零交叠、逐字节直落；fenestra 照片菜单行 47 与视频/设定菜单行同样经底座自带；card-wav 快门音类型行为底座直落。三方行表互不相撞，无行号位移、无指针改写。",
+      "action": "菜单行表实测为直落，无需重建合成（见 docs/superpowers/specs/2026-12-13-fenestra-r31-integration-design.md 第 6.4 节与第 9.3 节）：spaf 两张大菜单表（range:0x43279498-0x4327AA64 勾选页数据、range:0x43A99DD8-0x43A9AE58 custom96 行表、range:0x43A9AE58-0x43A9B158 事件指针表）与四条 custom state 指针（0x44D69D08/D30/F48/F70）全部与 r31 底座零交叠、逐字节直落；r31 照片/视频/自定义扩展菜单行与 card-wav 快门音类型行互不相撞，无行号位移、无指针改写。",
       "expected": {
         "row_table": "0x43A99DD8",
         "event_ptrs": "0x43A9AE58",
@@ -141,23 +146,13 @@
       }
     },
     {
-      "site": "va:0x40D60EC8",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "system_dispatch：跳过 spaf 直通桩保 fenestra。依据 menus-r17.md 第 5 条。",
-      "expected": {}
-    },
-    {
       "site": "range:0x4327C6B8-0x4327C6C0",
       "parties": [
         "spaf",
         "fenestra"
       ],
       "rule": "R4",
-      "action": "Language35 目录项：跳过 spaf 指针保 fenestra 指针（spaf 字符串走链式处理器，不依赖该目录）。依据 menus-r17.md 第 6 条。",
+      "action": "Language35 目录项：跳过 spaf 指针保 r31 底座指针（spaf 字符串走链式处理器，不依赖该目录）。依据 docs/superpowers/specs/2026-12-13-fenestra-r31-integration-design.md。",
       "expected": {}
     },
     {
@@ -167,7 +162,7 @@
         "fenestra"
       ],
       "rule": "R7",
-      "action": "NFP opengate-nraw 的 Q3 derived_update（捕获能力快照 0x05001261 单项更新值归一化，映射 {0:0,1:1,2:1,3:0}，拍摄端把 Fine 当 High、Basic 当 Normal；终审 2026-12-09 修正功能标注：原记「AF 缓存派发」有误）：fenestra 钩位 0x40F3E78C 处于 spaf 41,680 B AF blob（R7 直落）内部，原落点不复存在；处置 = blob 直落 + 等价存储点 0x40F3D814 跳板恢复重映射（z8aio/nraw，见 va:0x40F3D814 条目）。批量路径 0x40F38EA8 在 blob 外原样保留。依据 NFP quality.py DERIVED 与 menus-r17.md 第 7 条（2026-12-09 修订）。",
+      "action": "NFP opengate-nraw 的 Q3 derived_update（捕获能力快照 0x05001261 单项更新值归一化，映射 {0:0,1:1,2:1,3:0}，拍摄端把 Fine 当 High、Basic 当 Normal）：r31 底座钩位 0x40F3E78C 处于 spaf 41,680 B AF blob（R7 直落）内部，原落点不复存在；处置 = blob 直落 + 等价存储点 0x40F3D814 跳板恢复重映射（z8aio/nraw，见 va:0x40F3D814 条目）。批量路径 0x40F38EA8 在 blob 外原样保留。依据 NFP quality.py DERIVED 与 docs/superpowers/specs/2026-12-13-fenestra-r31-integration-design.md 第 5.4 节。",
       "expected": {
         "mapping": {
           "0": 0,
@@ -180,46 +175,15 @@
       }
     },
     {
-      "site": "va:0x403DB694",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "menu_page（fx_z8_menu_page，stock 叶子函数入口）：跳过 spaf 钩保 fenestra（menus-r17.md 第 8 条 2026-12-09 修订）。spaf v36-lite 处理器（core+0x0）是去 Fenestra 化的 stock 等价重实现（同页表 0xA032B50C8、同空检查、w0>6 → 0，无 spaf 专属行为），行为被 fenestra 处理器严格包含；spaf 行由 fenestra 忠实表派发服务。derive_menu_dispositions 持有结构不变式，drop_menu_hooks 剔钩。",
-      "expected": {
-        "fenestra_hook": "0x17F843B4 -> 0x401EC564",
-        "spaf_handler": "core+0x0",
-        "page_bound": 6,
-        "page_table": "0xA032B50C8",
-        "subsumed": true
-      }
-    },
-    {
-      "site": "va:0x403AF53C",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "menu_navigate（fx_z8_menu_navigate，stock 函数入口）：跳过 spaf 钩保 fenestra（menus-r17.md 第 8 条）。fenestra 处理器仅 w0∈[0x7000,0x9500)（(w0−0x7000)≫8 ≤ 0x24，上界为 FX_NATIVE_EXTENSION_PAGE_LIMIT）走特殊路径（br 0x403AD6A4），其余经 0x401D6020 序言重放 veneer 跳回 stock 本体 0x403AF54C；spaf 处理器（core+0xC8→core+0x558）是同构 veneer（同重放、同落点），完全冗余。spaf 行被选中时，原厂行事件处理器 0x403B1BB0 以 mov w0,#0x68D 尾调用 menu_navigate（进入焦点行子项的通用命令），0x68D 不在特殊区间、经 fenestra 回退进入 stock 本体；目标状态由 stock 本体经 0x403DBCA8 从运行期页链表解析（spaf 勾选页为 0x1AB），按 spaf 改向的 custom state 记录（0x44D69D08/D30/F48/F70）进入勾选页。",
-      "expected": {
-        "fenestra_hook": "0x17F874A4 -> 0x401CC7CC",
-        "spaf_handler": "core+0xC8 -> core tail veneer",
-        "fallback_literal": "0x403AF54C",
-        "subsumed": true
-      }
-    },
-    {
       "site": "range:0x401FE060-0x401FE064",
       "parties": [
         "fenestra",
         "z8aio/identity"
       ],
       "rule": "R4",
-      "action": "Build ID（文件 0x9E060）：identity.py 终写（Task 14 公式：清零后整镜像 SHA-256 前 4 字节小端 | 0x01000000）。底座值 0x03492697 被合成镜像新值覆盖。",
+      "action": "Build ID（文件 0x9E060）：identity.py 终写（Task 14 公式：清零后整镜像 SHA-256 前 4 字节小端 | 0x01000000）。底座值 0xB99C5FF2 被合成镜像新值覆盖。",
       "expected": {
-        "base_build_id": "0x03492697",
+        "base_build_id": "0xB99C5FF2",
         "identity_owner": "z8aio/identity"
       }
     },
@@ -230,388 +194,11 @@
         "z8aio/identity"
       ],
       "rule": "R4",
-      "action": "变长模块尾部横幅（13 字节，'Ver.'+身份+NUL，CRC 之前）：card-wav 收取的追加单元携带上游 Ver.04.23.w0 横幅；identity.py 终写 Ver.05.00.p1（stock/base 同位为其自身身份）。位置 = 合成镜像末 13 字节（0x4E10708 起，随增长长度定，本冻结形态钉死）。",
+      "action": "变长模块尾部横幅（13 字节，'Ver.'+身份+NUL，CRC 之前）：card-wav 收取的追加单元携带上游 Ver.04.23.w0 横幅；identity.py 终写 Ver.05.01.p1（stock/base 同位为其自身身份）。位置 = 合成镜像末 13 字节（0x4E10708 起，随增长长度定，本冻结形态固定）。",
       "expected": {
         "upstream_banner": "Ver.04.23.w0\\x00",
-        "final": "Ver.05.00.p1\\x00",
+        "final": "Ver.05.01.p1\\x00",
         "len": 13
-      }
-    },
-    {
-      "site": "va:0x402ede28",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "字体族 bl 调用点（enter/leave/line_metrics，族共 19 位点）：跳过 spaf 保 fenestra（FontCJK 为底座核心）。spaf 勾选页字形降级风险入人工核验（menus-r17.md 第 4 条）。",
-      "expected": {
-        "family": "font",
-        "family_size": 19
-      }
-    },
-    {
-      "site": "va:0x402ede44",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "字体族 bl 调用点（enter/leave/line_metrics，族共 19 位点）：跳过 spaf 保 fenestra（FontCJK 为底座核心）。spaf 勾选页字形降级风险入人工核验（menus-r17.md 第 4 条）。",
-      "expected": {
-        "family": "font",
-        "family_size": 19
-      }
-    },
-    {
-      "site": "va:0x402ee174",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "字体族 bl 调用点（enter/leave/line_metrics，族共 19 位点）：跳过 spaf 保 fenestra（FontCJK 为底座核心）。spaf 勾选页字形降级风险入人工核验（menus-r17.md 第 4 条）。",
-      "expected": {
-        "family": "font",
-        "family_size": 19
-      }
-    },
-    {
-      "site": "va:0x402ee190",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "字体族 bl 调用点（enter/leave/line_metrics，族共 19 位点）：跳过 spaf 保 fenestra（FontCJK 为底座核心）。spaf 勾选页字形降级风险入人工核验（menus-r17.md 第 4 条）。",
-      "expected": {
-        "family": "font",
-        "family_size": 19
-      }
-    },
-    {
-      "site": "va:0x402ee28c",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "字体族 bl 调用点（enter/leave/line_metrics，族共 19 位点）：跳过 spaf 保 fenestra（FontCJK 为底座核心）。spaf 勾选页字形降级风险入人工核验（menus-r17.md 第 4 条）。",
-      "expected": {
-        "family": "font",
-        "family_size": 19
-      }
-    },
-    {
-      "site": "va:0x402ee2a8",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "字体族 bl 调用点（enter/leave/line_metrics，族共 19 位点）：跳过 spaf 保 fenestra（FontCJK 为底座核心）。spaf 勾选页字形降级风险入人工核验（menus-r17.md 第 4 条）。",
-      "expected": {
-        "family": "font",
-        "family_size": 19
-      }
-    },
-    {
-      "site": "va:0x402eeb38",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "字体族 bl 调用点（enter/leave/line_metrics，族共 19 位点）：跳过 spaf 保 fenestra（FontCJK 为底座核心）。spaf 勾选页字形降级风险入人工核验（menus-r17.md 第 4 条）。",
-      "expected": {
-        "family": "font",
-        "family_size": 19
-      }
-    },
-    {
-      "site": "va:0x402ef13c",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "字体族 bl 调用点（enter/leave/line_metrics，族共 19 位点）：跳过 spaf 保 fenestra（FontCJK 为底座核心）。spaf 勾选页字形降级风险入人工核验（menus-r17.md 第 4 条）。",
-      "expected": {
-        "family": "font",
-        "family_size": 19
-      }
-    },
-    {
-      "site": "va:0x402ef158",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "字体族 bl 调用点（enter/leave/line_metrics，族共 19 位点）：跳过 spaf 保 fenestra（FontCJK 为底座核心）。spaf 勾选页字形降级风险入人工核验（menus-r17.md 第 4 条）。",
-      "expected": {
-        "family": "font",
-        "family_size": 19
-      }
-    },
-    {
-      "site": "va:0x402ef284",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "字体族 bl 调用点（enter/leave/line_metrics，族共 19 位点）：跳过 spaf 保 fenestra（FontCJK 为底座核心）。spaf 勾选页字形降级风险入人工核验（menus-r17.md 第 4 条）。",
-      "expected": {
-        "family": "font",
-        "family_size": 19
-      }
-    },
-    {
-      "site": "va:0x402ef2a0",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "字体族 bl 调用点（enter/leave/line_metrics，族共 19 位点）：跳过 spaf 保 fenestra（FontCJK 为底座核心）。spaf 勾选页字形降级风险入人工核验（menus-r17.md 第 4 条）。",
-      "expected": {
-        "family": "font",
-        "family_size": 19
-      }
-    },
-    {
-      "site": "va:0x402ef3e0",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "字体族 bl 调用点（enter/leave/line_metrics，族共 19 位点）：跳过 spaf 保 fenestra（FontCJK 为底座核心）。spaf 勾选页字形降级风险入人工核验（menus-r17.md 第 4 条）。",
-      "expected": {
-        "family": "font",
-        "family_size": 19
-      }
-    },
-    {
-      "site": "va:0x402ef3fc",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "字体族 bl 调用点（enter/leave/line_metrics，族共 19 位点）：跳过 spaf 保 fenestra（FontCJK 为底座核心）。spaf 勾选页字形降级风险入人工核验（menus-r17.md 第 4 条）。",
-      "expected": {
-        "family": "font",
-        "family_size": 19
-      }
-    },
-    {
-      "site": "va:0x402ef598",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "字体族 bl 调用点（enter/leave/line_metrics，族共 19 位点）：跳过 spaf 保 fenestra（FontCJK 为底座核心）。spaf 勾选页字形降级风险入人工核验（menus-r17.md 第 4 条）。",
-      "expected": {
-        "family": "font",
-        "family_size": 19
-      }
-    },
-    {
-      "site": "va:0x402ef5b4",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "字体族 bl 调用点（enter/leave/line_metrics，族共 19 位点）：跳过 spaf 保 fenestra（FontCJK 为底座核心）。spaf 勾选页字形降级风险入人工核验（menus-r17.md 第 4 条）。",
-      "expected": {
-        "family": "font",
-        "family_size": 19
-      }
-    },
-    {
-      "site": "va:0x402ef7e4",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "字体族 bl 调用点（enter/leave/line_metrics，族共 19 位点）：跳过 spaf 保 fenestra（FontCJK 为底座核心）。spaf 勾选页字形降级风险入人工核验（menus-r17.md 第 4 条）。",
-      "expected": {
-        "family": "font",
-        "family_size": 19
-      }
-    },
-    {
-      "site": "va:0x402ef800",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "字体族 bl 调用点（enter/leave/line_metrics，族共 19 位点）：跳过 spaf 保 fenestra（FontCJK 为底座核心）。spaf 勾选页字形降级风险入人工核验（menus-r17.md 第 4 条）。",
-      "expected": {
-        "family": "font",
-        "family_size": 19
-      }
-    },
-    {
-      "site": "va:0x402ef8a0",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "字体族 bl 调用点（enter/leave/line_metrics，族共 19 位点）：跳过 spaf 保 fenestra（FontCJK 为底座核心）。spaf 勾选页字形降级风险入人工核验（menus-r17.md 第 4 条）。",
-      "expected": {
-        "family": "font",
-        "family_size": 19
-      }
-    },
-    {
-      "site": "va:0x402ef8bc",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "字体族 bl 调用点（enter/leave/line_metrics，族共 19 位点）：跳过 spaf 保 fenestra（FontCJK 为底座核心）。spaf 勾选页字形降级风险入人工核验（menus-r17.md 第 4 条）。",
-      "expected": {
-        "family": "font",
-        "family_size": 19
-      }
-    },
-    {
-      "site": "va:0x403fe284",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "UI 主循环 wait/poll 直通桩族（族共 10 位点）：跳过 spaf 保 fenestra（r31 先例：直通桩无功能，成链双重压栈）。依据 menus-r17.md 第 3 条。",
-      "expected": {
-        "family": "ui-main-loop",
-        "family_size": 10
-      }
-    },
-    {
-      "site": "va:0x403fe2dc",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "UI 主循环 wait/poll 直通桩族（族共 10 位点）：跳过 spaf 保 fenestra（r31 先例：直通桩无功能，成链双重压栈）。依据 menus-r17.md 第 3 条。",
-      "expected": {
-        "family": "ui-main-loop",
-        "family_size": 10
-      }
-    },
-    {
-      "site": "va:0x40401264",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "UI 主循环 wait/poll 直通桩族（族共 10 位点）：跳过 spaf 保 fenestra（r31 先例：直通桩无功能，成链双重压栈）。依据 menus-r17.md 第 3 条。",
-      "expected": {
-        "family": "ui-main-loop",
-        "family_size": 10
-      }
-    },
-    {
-      "site": "va:0x404012b0",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "UI 主循环 wait/poll 直通桩族（族共 10 位点）：跳过 spaf 保 fenestra（r31 先例：直通桩无功能，成链双重压栈）。依据 menus-r17.md 第 3 条。",
-      "expected": {
-        "family": "ui-main-loop",
-        "family_size": 10
-      }
-    },
-    {
-      "site": "va:0x40507274",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "UI 主循环 wait/poll 直通桩族（族共 10 位点）：跳过 spaf 保 fenestra（r31 先例：直通桩无功能，成链双重压栈）。依据 menus-r17.md 第 3 条。",
-      "expected": {
-        "family": "ui-main-loop",
-        "family_size": 10
-      }
-    },
-    {
-      "site": "va:0x405072b8",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "UI 主循环 wait/poll 直通桩族（族共 10 位点）：跳过 spaf 保 fenestra（r31 先例：直通桩无功能，成链双重压栈）。依据 menus-r17.md 第 3 条。",
-      "expected": {
-        "family": "ui-main-loop",
-        "family_size": 10
-      }
-    },
-    {
-      "site": "va:0x40616888",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "UI 主循环 wait/poll 直通桩族（族共 10 位点）：跳过 spaf 保 fenestra（r31 先例：直通桩无功能，成链双重压栈）。依据 menus-r17.md 第 3 条。",
-      "expected": {
-        "family": "ui-main-loop",
-        "family_size": 10
-      }
-    },
-    {
-      "site": "va:0x4061694c",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "UI 主循环 wait/poll 直通桩族（族共 10 位点）：跳过 spaf 保 fenestra（r31 先例：直通桩无功能，成链双重压栈）。依据 menus-r17.md 第 3 条。",
-      "expected": {
-        "family": "ui-main-loop",
-        "family_size": 10
-      }
-    },
-    {
-      "site": "va:0x40618b84",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "UI 主循环 wait/poll 直通桩族（族共 10 位点）：跳过 spaf 保 fenestra（r31 先例：直通桩无功能，成链双重压栈）。依据 menus-r17.md 第 3 条。",
-      "expected": {
-        "family": "ui-main-loop",
-        "family_size": 10
-      }
-    },
-    {
-      "site": "va:0x40618be0",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "UI 主循环 wait/poll 直通桩族（族共 10 位点）：跳过 spaf 保 fenestra（r31 先例：直通桩无功能，成链双重压栈）。依据 menus-r17.md 第 3 条。",
-      "expected": {
-        "family": "ui-main-loop",
-        "family_size": 10
       }
     },
     {
@@ -636,14 +223,14 @@
         "z8aio/liveguard"
       ],
       "rule": "R2",
-      "action": "Live 录音保护（H2，2026-12-10）：card-wav v0.1.1 单元 m2_api（0x44F6C2E0）在 selected 判非零之后的第一条指令（ldur w8,[x19,#-0xc]）改写为 b → 0x40A37000 跳板。跳板调用 fenestra 的 runtime（0x4019F020）与 wanted（0x4019FB08）：成立（Live 开启且预滚音频在跑）就从 m2_api 的返回 0 出口 0x44F6C654 出去，args 与 card-wav 状态都不动，原厂请求带着原厂回调 0x40F9D194 入队，fenestra 在出队时照常接管；不成立则重放被换指令回 m2_api 原路径。不改 fenestra 字节。",
+      "action": "Live 录音保护（H2，2026-12-10）：card-wav v0.1.1 单元 m2_api（0x44F6C2E0）在 selected 判非零之后的第一条指令（ldur w8,[x19,#-0xc]）改写为 b → 0x40A37000 跳板。跳板调用 fenestra 的 runtime（0x4019F020）与 wanted（0x4019FB10）：成立（Live 开启且预滚音频在跑）就从 m2_api 的返回 0 出口 0x44F6C654 出去，args 与 card-wav 状态都不动，原厂请求带着原厂回调 0x40F9D194 入队，fenestra 在出队时照常接管；不成立则重放被换指令回 m2_api 原路径。不改 fenestra 字节。",
       "expected": {
         "shim_va": "0x40A37000",
         "shim_len": 36,
         "patch_orig": "0xB85F4268",
         "return0": "0x44F6C654",
         "fen_runtime": "0x4019F020",
-        "fen_wanted": "0x4019FB08"
+        "fen_wanted": "0x4019FB10"
       }
     }
   ]
