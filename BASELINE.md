@@ -45,7 +45,7 @@
 |---|---|---|
 | `/mnt/c/Windows/Fonts/msyh.ttc` | 19,704,352 B | `d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e4cb07a3f` |
 
-## 合成产物冻结（2026-12-14：05.01.p1，底座 V71.7-r31 + spaf 默认全开，待真机复验）
+## 合成产物冻结（2026-12-14：05.01.p1，底座 V71.7-r31 + spaf 默认全开，已真机验证）
 
 | 产物 | 大小 | SHA-256 |
 |---|---|---|
@@ -54,14 +54,14 @@
 | 预编译补丁 Z_8_AIO_0501p1.patch | 7,420,825 B | `53cd67e5d9cee0744444aca7cd1f9e761b3c1c459247ed63ce263fbcd4a16987` |
 | Build ID | 无 | `0x35236C7C` |
 
-本版把底座从 V71.7-r17 换成 V71.7-r31，固件内部身份是 05.01.p1，相机「固件版本」页实测显示 `05.01`。包容器模块名随之变为 `eg2070_0501p1.bi`。四个叠加层（主体检测 spaf、卡上快门音 card-wav、N-RAW 画质重映射、五类主体识别模型）、Live 录音保护与 spaf 默认全开跳板都按 r31 的新布局适配。上一冻结构建（Build ID `0x1F84ADA1`）已于 2026-12-13 完成真机分阶段验证 D1 到 D7；合入 spaf 默认全开跳板后重冻结为 `0x35236C7C`，`release-manifest.json` 的 `device_verified` 重置为 `false`，待真机复验后更新。
+本版把底座从 V71.7-r17 换成 V71.7-r31，固件内部身份是 05.01.p1，相机「固件版本」页实测显示 `05.01`。包容器模块名随之变为 `eg2070_0501p1.bi`。四个叠加层（主体检测 spaf、卡上快门音 card-wav、N-RAW 画质重映射、五类主体识别模型）、Live 录音保护与 spaf 默认全开跳板都按 r31 的新布局适配。上一冻结构建（Build ID `0x1F84ADA1`）已于 2026-12-13 完成真机分阶段验证 D1 到 D7；合入 spaf 默认全开跳板并重冻结为 `0x35236C7C` 后，已于 2026-12-14 完成 z8-qemu 人工核验与真机复验，`release-manifest.json` 的 `device_verified` 已更新为 `true`。
 
 已完成的验证与构建：
 
 - 静态检查和构建期校验通过，包括底座哈希复现、单写者与对账覆盖、字符串 ID 审计、RAM 别名普查和双跑一致性（`tests/test_compose.py`）。
 - z8-qemu 自动化冒烟与交互核验通过：基线 `0x1F84ADA1` 通过 V1 到 V4、V3b、V3c、会话甲（V5、V6、V8、V9、V10）、会话丙（`SAFE.FLAG`）及 V5 自动化巡检；2026-12-14 重冻结的 `0x35236C7C` 通过无卡与带卡冒烟探针（V1、V2、V3）及拍摄就绪模式人工核验（照片 10 项与视频 7 项主体识别默认全勾选且切换刷新正常，零 panic 与零 `Z8_UNKNOWN`）。详见 `docs/manual-verification.md`。
-- 真机分阶段验证状态：基线 `0x1F84ADA1` 于 2026-12-13 通过真机 D1 到 D7 并签收（含 D4 五类主体识别模型与 D5 自定义快门音 V7，不含需要自备 `ZF_GRAIN.BIN` 的动态 Zf 颗粒）。合入 spaf 默认全开并重冻结为 `0x35236C7C` 后，`device_verified` 已重置为 `false`，待真机复验后更新。详见 `docs/plan-device-stages.md`。
-- 发布构建物状态：`0x35236C7C` 的预编译补丁已重冻结并通过 `scripts/release_firmware.py build` 端到端回读验证；命令行套件与 Windows 图形界面程序 `z8-modfusion-gui-v1.1.0-win64.exe` 需随新补丁（`53cd67e5…`）重新构建。
+- 真机分阶段验证通过：基线 `0x1F84ADA1` 于 2026-12-13 通过真机 D1 到 D7（含 D4 五类主体识别模型与 D5 自定义快门音 V7，不含需要自备 `ZF_GRAIN.BIN` 的动态 Zf 颗粒）；重冻结版 `0x35236C7C` 已于 2026-12-14 通过真机复验并签收，`device_verified` 已更新为 `true`。详见 `docs/plan-device-stages.md`。
+- 发布构建物状态：`0x35236C7C` 的预编译补丁已重冻结并通过 `scripts/release_firmware.py build` 端到端回读验证，命令行套件 `build/z8-modfusion-kit-v1.1.0` 已按 `device_verified: true` 重建并通过 `sha256sum -c` 校验；Windows 图形界面程序 `z8-modfusion-gui-v1.1.0-win64.exe` 仍需在 Windows 侧随新补丁（`53cd67e5…`）与 32 项帮助目录重新构建。
 
 复现命令是 `uv run python -c "from pathlib import Path; from z8aio.compose import compose; r = compose(Path('build/aio'))"`。合成报告在 `build/aio/report.json`，里面有全部落地、跳过和幂等的写入清单。预编译补丁由 `uv run python scripts/build_release_patch.py --stock build/inputs/stock_main.bi --main build/aio/main.main` 生成，三次生成的字节完全相同。发布侧冻结常量在 `release-manifest.json` 与 `tests/test_release_tool.py`。产物文件在 gitignored 的 `build/` 下。
 

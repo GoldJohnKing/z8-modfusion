@@ -2,7 +2,7 @@
   "schema": "z8-modfusion-release/v3",
   "firmware_version": "05.01.p1",
   "build_id": "0x35236C7C",
-  "device_verified": false,
+  "device_verified": true,
   "patch": {
     "filename": "Z_8_AIO_0501p1.patch",
     "size": 7420825,

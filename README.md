@@ -4,7 +4,7 @@
 
 Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官方固件 C 3.11 为基础，把多个公开的功能扩展和优化补丁整合到同一个升级包中。
 
-当前固件版本为 5.01（内部版本身份为 05.01.p1，Build ID `0x35236C7C`），相机“固件版本”页显示为 05.01。本版本以 fenestra-z8 V71.7-r31 为底座，上一构建（`0x1F84ADA1`）已于 2026-12-13 完成 Nikon Z8 真机分阶段验证（D1 到 D7），2026-12-14 合入单点主体侦测默认全开后，新构建 `0x35236C7C` 已通过 z8-qemu 自动化冒烟与拍摄就绪模式人工核验，等待真机复验（`device_verified` 当前为 `false`）。验证记录见 [人工核验清单](docs/manual-verification.md) 与 [真机分阶段刷写方案](docs/plan-device-stages.md)。
+当前固件版本为 5.01（内部版本身份为 05.01.p1，Build ID `0x35236C7C`），相机“固件版本”页显示为 05.01。本版本以 fenestra-z8 V71.7-r31 为底座，已于 2026-12-13 完成基线真机分阶段验证（D1 到 D7，含五类主体识别模型与自定义快门音），并于 2026-12-14 在合入单点主体侦测默认全开后完成 `0x35236C7C` 的 z8-qemu 核验与真机复验。验证记录见 [人工核验清单](docs/manual-verification.md) 与 [真机分阶段刷写方案](docs/plan-device-stages.md)。
 
 本项目与 Nikon 没有任何关联，也未获得 Nikon 的认可或支持。这不是官方固件。
 
@@ -101,7 +101,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 ## English summary
 
-Z8 ModFusion integrates several public firmware modifications for the Nikon Z8 on top of official firmware C 3.11. Firmware 5.01 (internal identity 05.01.p1) uses fenestra-z8 V71.7-r31 as its base. The camera Firmware Version screen displays 05.01. The previous 05.01.p1 build (`0x1F84ADA1`) passed real-device verification (stages D1 to D7, excluding dynamic Zf film grain) on a Nikon Z8 on 2026-12-13. After adding default-all-on subject detection initialization, the current build (`0x35236C7C`) passed z8-qemu automated smoke and interactive manual verification on 2026-12-14, and awaits real-device re-verification (`device_verified` is `false`). Dynamic Zf film grain needs a user-supplied `ZF_GRAIN.BIN`, and there is currently no public method or channel to obtain this file.
+Z8 ModFusion integrates several public firmware modifications for the Nikon Z8 on top of official firmware C 3.11. Firmware 5.01 (internal identity 05.01.p1) uses fenestra-z8 V71.7-r31 as its base. The camera Firmware Version screen displays 05.01. The previous 05.01.p1 build (`0x1F84ADA1`) passed real-device verification (stages D1 to D7, excluding dynamic Zf film grain) on a Nikon Z8 on 2026-12-13. After adding default-all-on subject detection initialization, the current build (`0x35236C7C`) passed z8-qemu automated smoke, interactive manual verification, and real-device re-verification on 2026-12-14 (`device_verified` is `true`). Dynamic Zf film grain needs a user-supplied `ZF_GRAIN.BIN`, and there is currently no public method or channel to obtain this file.
 
 Windows users generate the upgrade package with `z8-modfusion-gui-v1.1.0-win64.exe`. The GUI includes the precompiled patch and passed standalone bundle verification on Windows. It also creates an empty `FENESTRA` folder, which you copy to the memory card next to the upgrade package. Users provide their own official `Z_8_0311.bin`, and the program generates and checks the package locally. You do not need Python, a source checkout, or command-line steps.
 
