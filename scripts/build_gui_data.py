@@ -27,6 +27,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from z8aio.release import (
     KIT_CARDWAV_FILES,
     KIT_SRC_MODULES,
+    load_combinations,
     load_manifest,
     sha256_file,
     verify_cardwav_vendor,
@@ -41,13 +42,29 @@ from z8aio_gui import (
     ICON_FILES,
 )
 from z8aio_gui import LICENSE_SOURCES as _LICENSE_SOURCES
+from z8aio_gui.model_catalog import (
+    BENCHMARK_EXPECTED as _BENCHMARK_EXPECTED,
+)
+from z8aio_gui.model_catalog import (
+    BENCHMARK_FILES,
+    BENCHMARK_SOURCES,
+    MODEL_FILES,
+    MODEL_INFO_FILENAME,
+    render_model_info_json,
+)
+from z8aio_gui.model_catalog import (
+    MODEL_EXPECTED as _MODEL_EXPECTED,
+)
 
 FONT_REL = Path("build/inputs/fonts")
+MODELS_REL = Path("refs/expeed7-models/optimized_models/ipu")
 # 上游 be5invis/Sarasa-Gothic v1.0.44（SarasaUiSC-TTF-1.0.44.7z）中的常规与粗体哈希。
 FONT_EXPECTED = {
     "SarasaUiSC-Regular.ttf": "d353d39e948f6f826a9db6cf86ee93a68c435fc7133c33fbf29ff9d0e2edd2c0",
     "SarasaUiSC-Bold.ttf": "c147f2e5b512ea864b3b011e2e97c35d38e084c5800a48428340327bbd7f55fc",
 }
+MODEL_EXPECTED = dict(_MODEL_EXPECTED)
+BENCHMARK_EXPECTED = dict(_BENCHMARK_EXPECTED)
 # 十二份许可文本的来源与暂存名，与 resources.py 共用 z8aio_gui 里的同一份清单。
 LICENSE_SOURCES = dict(_LICENSE_SOURCES)
 
@@ -58,13 +75,21 @@ def build_data(
     patch: Path,
     *,
     fonts_dir: Path | None = None,
+    combinations: Path | None = None,
+    models_dir: Path | None = None,
 ) -> Path:
     """校验并组装数据目录，返回 out_dir。"""
     repo_root = Path(repo_root)
     out_dir = Path(out_dir)
     patch = Path(patch)
     font_src = Path(fonts_dir) if fonts_dir is not None else repo_root / FONT_REL
+    model_src = Path(models_dir) if models_dir is not None else repo_root / MODELS_REL
     manifest = load_manifest(repo_root / "release-manifest.json")
+    combos_src = (
+        Path(combinations)
+        if combinations is not None
+        else patch.parent / manifest.combinations.filename
+    )
 
     if not patch.is_file():
         raise RuntimeError(f"补丁文件不存在：{patch}")
@@ -73,6 +98,22 @@ def build_data(
         or sha256_file(patch) != manifest.patch.sha256
     ):
         raise RuntimeError(f"补丁与清单不符：{patch}")
+
+    load_combinations(combos_src, manifest.combinations)
+
+    for name in MODEL_FILES:
+        src = model_src / name
+        if not src.is_file():
+            raise RuntimeError(f"主体识别模型不存在：{src}")
+        if sha256_file(src) != MODEL_EXPECTED[name]:
+            raise RuntimeError(f"主体识别模型与期望哈希不符：{name}")
+
+    for rel, staged in BENCHMARK_SOURCES:
+        src = repo_root / rel
+        if not src.is_file():
+            raise RuntimeError(f"评测对比图不存在：{rel}")
+        if sha256_file(src) != BENCHMARK_EXPECTED[staged]:
+            raise RuntimeError(f"评测对比图与期望哈希不符：{staged}")
 
     for name in FONT_FILES:
         src = font_src / name
@@ -99,6 +140,18 @@ def build_data(
         repo_root / "release-manifest.json", out_dir / "release-manifest.json"
     )
     shutil.copy2(patch, out_dir / manifest.patch.filename)
+    shutil.copy2(combos_src, out_dir / manifest.combinations.filename)
+    (out_dir / MODEL_INFO_FILENAME).write_text(
+        render_model_info_json(), encoding="utf-8"
+    )
+    models_dst = out_dir / "models"
+    models_dst.mkdir()
+    for name in MODEL_FILES:
+        shutil.copy2(model_src / name, models_dst / name)
+    bench_dst = out_dir / "benchmarks"
+    bench_dst.mkdir()
+    for rel, staged in BENCHMARK_SOURCES:
+        shutil.copy2(repo_root / rel, bench_dst / staged)
     font_dst = out_dir / "fonts"
     font_dst.mkdir()
     for name in FONT_FILES:
@@ -191,6 +244,34 @@ def prepare_nuitka_stage(
     ):
         raise RuntimeError(f"数据目录补丁与清单不符：{patch_path}")
 
+    combos_path = data_dir / manifest.combinations.filename
+    load_combinations(combos_path, manifest.combinations)
+
+    model_info_path = data_dir / MODEL_INFO_FILENAME
+    if not model_info_path.is_file():
+        raise RuntimeError(f"数据目录缺少模型说明：{model_info_path}")
+    if model_info_path.read_bytes() != render_model_info_json().encode("utf-8"):
+        raise RuntimeError(f"数据目录模型说明与当前源码不一致：{model_info_path}")
+
+    for name in MODEL_FILES:
+        model_path = data_dir / "models" / name
+        if not model_path.is_file():
+            raise RuntimeError(f"数据目录缺少主体识别模型：{model_path}")
+        if sha256_file(model_path) != MODEL_EXPECTED[name]:
+            raise RuntimeError(f"数据目录主体识别模型与期望哈希不符：{name}")
+
+    for rel, staged in BENCHMARK_SOURCES:
+        repo_png = repo_root / rel
+        if not repo_png.is_file():
+            raise RuntimeError(f"评测对比图不存在：{rel}")
+        staged_png = data_dir / "benchmarks" / staged
+        if not staged_png.is_file():
+            raise RuntimeError(f"数据目录缺少评测对比图：{staged_png}")
+        if sha256_file(staged_png) != BENCHMARK_EXPECTED[staged]:
+            raise RuntimeError(f"数据目录评测对比图与期望哈希不符：{staged}")
+        if staged_png.read_bytes() != repo_png.read_bytes():
+            raise RuntimeError(f"数据目录评测对比图与仓库源文件不一致：{staged}")
+
     for name in FONT_FILES:
         font_path = data_dir / "fonts" / name
         if not font_path.is_file():
@@ -257,11 +338,16 @@ def prepare_nuitka_stage(
     dst_assets.mkdir(parents=True)
     shutil.copy2(app_ico, dst_assets / "app.ico")
 
-    # 白名单一共 18 个文件：清单 1 个、补丁 1 个、字体 2 个、许可文本 12 个、图标 2 个。
+    # 白名单一共 36 个文件：清单 1 个、补丁 1 个、组合映射表 1 个、模型说明 1 个、
+    # 优化模型 9 个、评测对比图 7 张、字体 2 个、许可文本 12 个、图标 2 个。
     # 不含 FENESTRA 目录：r31 只要求卡上有这个空目录，程序生成成功后自己创建。
     staged_data_files = (
         Path("release-manifest.json"),
         Path(manifest.patch.filename),
+        Path(manifest.combinations.filename),
+        Path(MODEL_INFO_FILENAME),
+        *(Path("models") / name for name in MODEL_FILES),
+        *(Path("benchmarks") / name for name in BENCHMARK_FILES),
         *(Path("fonts") / name for name in FONT_FILES),
         *(Path("licenses") / staged for staged in LICENSE_SOURCES.values()),
         *(Path(name) for name in ICON_FILES),

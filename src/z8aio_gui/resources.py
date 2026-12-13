@@ -11,6 +11,7 @@ from pathlib import Path
 from z8aio.release import Manifest, load_manifest
 
 from . import FONT_FILES, ICON_FILES, LICENSE_NAMES
+from .model_catalog import BENCHMARK_FILES, MODEL_FILES, MODEL_INFO_FILENAME
 
 DATA_ENV = "Z8AIO_GUI_DATA"
 DATA_DIR_NAME = "z8aio_gui_data"
@@ -26,6 +27,10 @@ class Resources:
     manifest: Manifest
     patch: Path
     licenses: dict[str, Path]
+    models_dir: Path
+    combinations_path: Path
+    model_info_path: Path
+    benchmarks_dir: Path
     fonts: tuple[Path, ...] = ()
 
 
@@ -106,10 +111,18 @@ def load_resources(root: Path | None = None) -> Resources:
         raise ResourceError(f"清单无法读取：{exc}") from exc
 
     patch = root / manifest.patch.filename
+    models_dir = root / "models"
+    combinations_path = root / manifest.combinations.filename
+    model_info_path = root / MODEL_INFO_FILENAME
+    benchmarks_dir = root / "benchmarks"
     licenses = {name: root / "licenses" / name for name in LICENSE_NAMES}
     fonts = tuple(root / "fonts" / name for name in FONT_FILES)
     required = [
         patch,
+        combinations_path,
+        model_info_path,
+        *(models_dir / name for name in MODEL_FILES),
+        *(benchmarks_dir / name for name in BENCHMARK_FILES),
         *(root / name for name in ICON_FILES),
     ]
     required.extend(licenses.values())
@@ -122,5 +135,9 @@ def load_resources(root: Path | None = None) -> Resources:
         manifest=manifest,
         patch=patch,
         licenses=licenses,
+        models_dir=models_dir,
+        combinations_path=combinations_path,
+        model_info_path=model_info_path,
+        benchmarks_dir=benchmarks_dir,
         fonts=fonts,
     )
