@@ -31,14 +31,18 @@ SCRIPT_PATH = REPO_ROOT / "scripts" / "release_firmware.py"
 
 # BASELINE.md 冻结值（独立对照，不取自 manifest）
 FROZEN_VERSION = "05.01.p1"
-FROZEN_BUILD_ID = 0x35236C7C
+FROZEN_BUILD_ID = 0x97FB20DB
+FROZEN_BASE_BUILD_ID = 0x95543D2B
 FROZEN_MAIN_SIZE = 81_856_277
+FROZEN_BASE_MAIN_SHA = (
+    "66336c0c048af1a51a74f253e675472ffce4cc75d5726e3f01ca52449ed11d1f"
+)
 FROZEN_MAIN_SHA = (
-    "9e4f65daa4268375e9b93fb586c48cedf000eb572aa7ea01ca76f550016bb013"
+    "bc0dc1ee85c398923ee7b68dc18e523e3e73f4ce9cfee03f0d2f0658810fc714"
 )
 FROZEN_PACKAGE_SIZE = 99_099_685
 FROZEN_PACKAGE_SHA = (
-    "060f580eea0f2790facf5836661f456708f10ea2769560ad03416c016cafe760"
+    "7496c16805e1b97f6bb9f74daf41779dc958d4cdfd02d9a4b0beeb1b28964d35"
 )
 STOCK_SIZE = 99_051_117
 STOCK_SHA = (
@@ -48,9 +52,13 @@ STOCK_MAIN_SIZE = 81_807_709
 STOCK_MAIN_SHA = (
     "2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853"
 )
-FROZEN_PATCH_SIZE = 7_420_825
+FROZEN_PATCH_SIZE = 1_922_835
 FROZEN_PATCH_SHA = (
-    "53cd67e5d9cee0744444aca7cd1f9e761b3c1c459247ed63ce263fbcd4a16987"
+    "d1eb47b6aecade909057bd6e8d4e52a896c649a16c00f580f189039e98b2a957"
+)
+FROZEN_COMBINATIONS_SIZE = 37_389
+FROZEN_COMBINATIONS_SHA = (
+    "e94a2f79952c681bee78a690a28922b15b8ad96457f6efec8ecec8be610119de"
 )
 FROZEN_PATCH_RECORDS = 2_028_165
 FROZEN_PATCH_DATA_BYTES = 6_772_777
@@ -60,9 +68,10 @@ RUNTIME_ID_OFF = 0x14EAA90  # VA 0x4164AA90（identity 运行时身份 9 字节�
 
 def _manifest_dict(**overrides):
     base = {
-        "schema": "z8-modfusion-release/v3",
+        "schema": "z8-modfusion-release/v4",
         "firmware_version": FROZEN_VERSION,
-        "build_id": "0x35236C7C",
+        "build_id": f"0x{FROZEN_BUILD_ID:08X}",
+        "base_build_id": f"0x{FROZEN_BASE_BUILD_ID:08X}",
         "device_verified": False,
         "patch": {
             "filename": "Z_8_AIO_0501p1.patch",
@@ -70,6 +79,14 @@ def _manifest_dict(**overrides):
             "sha256": FROZEN_PATCH_SHA,
             "role": "precompiled patch",
             "source": "release asset",
+        },
+        "combinations": {
+            "filename": "pcnnp-combinations.json",
+            "size": FROZEN_COMBINATIONS_SIZE,
+            "sha256": FROZEN_COMBINATIONS_SHA,
+            "count": 120,
+            "default": "700:opt|740:opt|744:v4|750:cal|754:opt",
+            "role": "combinations table",
         },
         "stock_package": {
             "filename": "Z_8_0311.bin",
@@ -81,6 +98,10 @@ def _manifest_dict(**overrides):
         "stock_main": {
             "size": STOCK_MAIN_SIZE,
             "sha256": STOCK_MAIN_SHA,
+        },
+        "base_main": {
+            "size": FROZEN_MAIN_SIZE,
+            "sha256": FROZEN_BASE_MAIN_SHA,
         },
         "target_main": {
             "size": FROZEN_MAIN_SIZE,
@@ -265,6 +286,7 @@ def _synthetic_manifest_paths(tmp_path, stock, target, patch_blob):
             "source": "test",
         },
         stock_main={"size": len(stock), "sha256": hashlib.sha256(stock).hexdigest()},
+        base_main={"size": len(target), "sha256": hashlib.sha256(target).hexdigest()},
         target_main={"size": len(target), "sha256": hashlib.sha256(target).hexdigest()},
     )
     return _write_manifest(tmp_path, payload), patch_path
@@ -315,13 +337,13 @@ def test_render_patch_selfcheck_and_mismatch():
         stock,
         target,
         version="05.01.p1",
-        build_id=0x35236C7C,
+        build_id=FROZEN_BASE_BUILD_ID,
         stock_sha=hashlib.sha256(stock).hexdigest(),
         target_sha=hashlib.sha256(target).hexdigest(),
     )
     assert patch["schema"] == release.PATCH_SCHEMA
     assert patch["firmware_version"] == "05.01.p1"
-    assert patch["build_id"] == "0x35236C7C"
+    assert patch["build_id"] == f"0x{FROZEN_BASE_BUILD_ID:08X}"
     assert patch["stock_main"]["sha256"] == hashlib.sha256(stock).hexdigest()
     assert patch["target_main"]["sha256"] == hashlib.sha256(target).hexdigest()
     assert patch["records"]
@@ -330,7 +352,7 @@ def test_render_patch_selfcheck_and_mismatch():
             stock,
             target,
             version="05.01.p1",
-            build_id=0x35236C7C,
+            build_id=FROZEN_BASE_BUILD_ID,
             stock_sha=hashlib.sha256(stock).hexdigest(),
             target_sha="0" * 64,
         )
@@ -342,7 +364,7 @@ def test_serialize_patch_deterministic_and_roundtrip():
         stock,
         target,
         version="05.01.p1",
-        build_id=0x35236C7C,
+        build_id=FROZEN_BASE_BUILD_ID,
         stock_sha=hashlib.sha256(stock).hexdigest(),
         target_sha=hashlib.sha256(target).hexdigest(),
     )
@@ -364,7 +386,7 @@ def test_parse_patch_rejects_garbage():
             stock,
             target,
             version="05.01.p1",
-            build_id=0x35236C7C,
+            build_id=FROZEN_BASE_BUILD_ID,
             stock_sha=hashlib.sha256(stock).hexdigest(),
             target_sha=hashlib.sha256(target).hexdigest(),
         )
@@ -443,7 +465,7 @@ def test_load_patch_rejects_cross_check_mismatch(tmp_path):
         stock,
         target,
         version="05.01.p1",
-        build_id=0x35236C7C,
+        build_id=FROZEN_BASE_BUILD_ID,
         stock_sha=hashlib.sha256(stock).hexdigest(),
         target_sha=hashlib.sha256(target).hexdigest(),
     )
@@ -503,7 +525,7 @@ def test_parse_patch_rejects_malformed_headers():
         {
             "schema": release.PATCH_SCHEMA,
             "firmware_version": "05.01.p1",
-            "build_id": "0x35236C7C",
+            "build_id": f"0x{FROZEN_BASE_BUILD_ID:08X}",
             "stock_main": {"size": 8, "sha256": "0" * 64},
             "target_main": {"size": 8, "sha256": "0" * 64},
             "records": [],
@@ -634,7 +656,7 @@ def _patch_file_and_manifest(tmp_path, stock, target, **patch_overrides):
         stock,
         target,
         version="05.01.p1",
-        build_id=0x35236C7C,
+        build_id=FROZEN_BASE_BUILD_ID,
         stock_sha=hashlib.sha256(stock).hexdigest(),
         target_sha=hashlib.sha256(target).hexdigest(),
     )
@@ -671,7 +693,7 @@ def test_apply_patch_rejects_record_faults(tmp_path):
         stock,
         target,
         version="05.01.p1",
-        build_id=0x35236C7C,
+        build_id=FROZEN_BASE_BUILD_ID,
         stock_sha=hashlib.sha256(stock).hexdigest(),
         target_sha=hashlib.sha256(target).hexdigest(),
     )
@@ -792,7 +814,7 @@ def test_apply_patch_stream_rejects_record_faults(tmp_path):
         stock,
         target,
         version="05.01.p1",
-        build_id=0x35236C7C,
+        build_id=FROZEN_BASE_BUILD_ID,
         stock_sha=hashlib.sha256(stock).hexdigest(),
         target_sha=hashlib.sha256(target).hexdigest(),
     )
@@ -816,7 +838,7 @@ def test_apply_patch_stream_rejects_record_faults(tmp_path):
     run_stream(bytes([1]) + b"\x80" * 10 + b"\x01", 1)
     # 记录结构合法但产物哈希不符（main.result.sha256）
     bad_m = dataclasses.replace(
-        m, target_main=release.HashRef(size=m.target_main.size, sha256="0" * 64)
+        m, base_main=release.HashRef(size=m.base_main.size, sha256="0" * 64)
     )
     bad_log = release.CheckLog()
     with pytest.raises(release.ReleaseError, match="main.result.sha256"):
@@ -842,20 +864,29 @@ def real_patch_blob():
 
 @pytest.fixture(scope="module")
 def derived_main(manifest, real_patch_blob):
-    """从真实原厂包 + 真实补丁推导的合成 MAIN（模块级共享）。"""
+    """从真实原厂包 + 真实补丁 + 默认模型组合推导的合成 MAIN（模块级共享）。"""
+    from z8aio.pcnnp import MODELS_DIR, combination_key, normalize_selection
+
     log = release.CheckLog()
     _raw, package = release.load_stock(STOCK_PATH, manifest, log)
     stock_main = release.extract_stock_main(package, manifest, log)
     patch = release.load_patch(PATCH_PATH, manifest, log)
-    main = release.apply_patch(patch, stock_main, manifest, log)
+    base_main = release.apply_patch(patch, stock_main, manifest, log)
+    assert hashlib.sha256(base_main).hexdigest() == FROZEN_BASE_MAIN_SHA
+    combos = release.load_combinations(
+        ROOT_MANIFEST.parent / manifest.combinations.filename,
+        manifest.combinations,
+        log=log,
+    )
+    sel = normalize_selection(None)
+    combo = combos[combination_key(sel)]
+    main = release._apply_models(stock_main, base_main, sel, combo, MODELS_DIR, log)
     assert hashlib.sha256(main).hexdigest() == FROZEN_MAIN_SHA
     return main
 
 
 def test_real_patch_applies_to_frozen_main(manifest, real_patch_blob, derived_main):
-    assert derived_main == Path(
-        REPO_ROOT / "build" / "aio" / "main.main"
-    ).read_bytes()
+    assert hashlib.sha256(derived_main).hexdigest() == FROZEN_MAIN_SHA
     assert len(derived_main) == FROZEN_MAIN_SIZE
 
 
@@ -908,7 +939,7 @@ def test_run_build_golden(built_out_dir):
     assert report["schema"] == "z8-modfusion-verification/v2"
     assert report["result"] == "PASS"
     assert report["firmware_version"] == FROZEN_VERSION
-    assert report["build_id"] == "0x35236C7C"
+    assert report["build_id"] == f"0x{FROZEN_BUILD_ID:08X}"
     assert report["mode"] == "build"
     statuses = {c["id"]: c["status"] for c in report["checks"]}
     for check_id in (
@@ -1015,7 +1046,15 @@ def test_run_build_rejects_foreign_version_patch(tmp_path):
     """哈希自洽（补丁与 manifest 均按篡改结果重算）但身份错：身份读校验拦截。"""
     blob = PATCH_PATH.read_bytes()
     patch = release.parse_patch(blob)
-    target = bytearray(Path(REPO_ROOT / "build" / "aio" / "main.main").read_bytes())
+    from z8aio.identity import BUILD_ID_OFF, compute_build_id
+    from z8aio.pcnnp import MODELS_DIR, combination_key, derive_pcnnp, normalize_selection
+
+    # 先从原厂包 + 真实基础补丁得到 base_main，再篡改运行时身份位点
+    m_real = release.load_manifest(ROOT_MANIFEST)
+    log_tmp = release.CheckLog()
+    _, pkg_tmp = release.load_stock(STOCK_PATH, m_real, log_tmp)
+    stock_main = release.extract_stock_main(pkg_tmp, m_real, log_tmp)
+    base_main = bytearray(release.apply_patch(patch, stock_main, m_real, log_tmp))
     mutated = False
     for rel in range(9):  # 运行时身份 9 字节内找第一个被 data 记录覆盖的偏移
         site = RUNTIME_ID_OFF + rel
@@ -1032,15 +1071,37 @@ def test_run_build_rejects_foreign_version_patch(tmp_path):
         if mutated:
             break
     assert mutated, "runtime id site must be covered by patch data records"
-    target[mutated] ^= 0x01
-    patch["target_main"]["sha256"] = hashlib.sha256(bytes(target)).hexdigest()
+    base_main[mutated] ^= 0x01
+    base_sha = hashlib.sha256(bytes(base_main)).hexdigest()
+    patch["target_main"]["sha256"] = base_sha
     forged_blob = release.serialize_patch(patch)
     forged_patch = tmp_path / "Z_8_AIO_0501p1.patch"
     forged_patch.write_bytes(forged_blob)
+
+    # 同步伪造 combinations 映射表中的默认组合项，使流程走到 verify_main_identity
+    sel = normalize_selection(None)
+    ckey = combination_key(sel)
+    forged_main = bytearray(base_main)
+    for w in derive_pcnnp(stock_main, forged_main, models_dir=MODELS_DIR, selection=sel):
+        forged_main[w.offset : w.offset + len(w.new)] = w.new
+    forged_bid = compute_build_id(forged_main)
+    import struct as _struct
+    _struct.pack_into("<I", forged_main, BUILD_ID_OFF, forged_bid)
+    comb_payload = json.loads((REPO_ROOT / "pcnnp-combinations.json").read_text("utf-8"))
+    comb_payload["combinations"][ckey]["build_id"] = f"0x{forged_bid:08X}"
+    comb_payload["combinations"][ckey]["target_main_sha256"] = hashlib.sha256(
+        bytes(forged_main)
+    ).hexdigest()
+    forged_comb_bytes = (json.dumps(comb_payload, indent=2) + "\n").encode("utf-8")
+    forged_comb = tmp_path / "pcnnp-combinations.json"
+    forged_comb.write_bytes(forged_comb_bytes)
+
     payload = json.loads(ROOT_MANIFEST.read_text(encoding="utf-8"))
     payload["patch"]["sha256"] = hashlib.sha256(forged_blob).hexdigest()
     payload["patch"]["size"] = len(forged_blob)
-    payload["target_main"]["sha256"] = hashlib.sha256(bytes(target)).hexdigest()
+    payload["base_main"]["sha256"] = base_sha
+    payload["combinations"]["size"] = len(forged_comb_bytes)
+    payload["combinations"]["sha256"] = hashlib.sha256(forged_comb_bytes).hexdigest()
     forged_manifest = tmp_path / "release-manifest.json"
     forged_manifest.write_text(json.dumps(payload), encoding="utf-8")
     out_dir = tmp_path / "out"
@@ -1049,6 +1110,7 @@ def test_run_build_rejects_foreign_version_patch(tmp_path):
         patch=forged_patch,
         output_dir=out_dir,
         manifest=forged_manifest,
+        combinations_path=forged_comb,
     )
     assert rc == 1
     report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
@@ -1682,15 +1744,30 @@ def test_run_build_report_write_failure_does_not_emit_fail_report(tmp_path, monk
     patch = tmp_path / "p.patch"
     stock.write_bytes(b"s")
     patch.write_bytes(b"p")
+    fake_combo = release.CombinationExpectation(
+        key="700:opt|740:opt|744:v4|750:cal|754:opt",
+        build_id=FROZEN_BUILD_ID,
+        target_main_sha256="0" * 64,
+        output_size=len(pkg_bytes),
+        output_sha256=pkg_sha,
+    )
+    monkeypatch.setattr(
+        release, "load_combinations", lambda p, exp, *, log=None: {fake_combo.key: fake_combo}
+    )
     monkeypatch.setattr(release, "load_stock", lambda p, m, log: (b"s", object()))
     monkeypatch.setattr(release, "extract_stock_main", lambda pkg, m, log: b"sm")
     monkeypatch.setattr(
         release, "load_patch_stream", lambda p, m, log: release.PatchStream({}, b"", 0)
     )
     monkeypatch.setattr(release, "apply_patch_stream", lambda ps, sm, m, log: b"tm")
-    monkeypatch.setattr(release, "verify_main_identity", lambda main, m, log: None)
     monkeypatch.setattr(
-        release, "build_package", lambda main, st, m, log, *, stock_pkg=None: pkg_bytes
+        release, "_apply_models", lambda sm, bm, sel, combo, mdir, log: b"tm"
+    )
+    monkeypatch.setattr(
+        release, "verify_main_identity", lambda main, m, log, **kw: None
+    )
+    monkeypatch.setattr(
+        release, "build_package", lambda main, st, m, log, **kw: pkg_bytes
     )
     calls = []
 
@@ -1712,14 +1789,32 @@ def test_run_verify_report_write_failure_does_not_emit_fail_report(tmp_path, mon
     patch = tmp_path / "p.patch"
     stock.write_bytes(b"s")
     patch.write_bytes(b"p")
+    fake_sha = hashlib.sha256(b"fake-package").hexdigest()
+    fake_combo = release.CombinationExpectation(
+        key="700:opt|740:opt|744:v4|750:cal|754:opt",
+        build_id=FROZEN_BUILD_ID,
+        target_main_sha256="0" * 64,
+        output_size=len(b"fake-package"),
+        output_sha256=fake_sha,
+    )
+    monkeypatch.setattr(
+        release, "load_combinations", lambda p, exp, *, log=None: {fake_combo.key: fake_combo}
+    )
     monkeypatch.setattr(release, "load_stock", lambda p, m, log: (b"s", object()))
     monkeypatch.setattr(release, "extract_stock_main", lambda pkg, m, log: b"sm")
     monkeypatch.setattr(
         release, "load_patch_stream", lambda p, m, log: release.PatchStream({}, b"", 0)
     )
     monkeypatch.setattr(release, "apply_patch_stream", lambda ps, sm, m, log: b"tm")
-    monkeypatch.setattr(release, "verify_main_identity", lambda main, m, log: None)
-    monkeypatch.setattr(release, "verify_package_bytes", lambda pkg, main, sp, m, log: None)
+    monkeypatch.setattr(
+        release, "_apply_models", lambda sm, bm, sel, combo, mdir, log: b"tm"
+    )
+    monkeypatch.setattr(
+        release, "verify_main_identity", lambda main, m, log, **kw: None
+    )
+    monkeypatch.setattr(
+        release, "verify_package_bytes", lambda pkg, main, sp, m, log, **kw: None
+    )
     calls = []
 
     def flaky_write_report(*args, **kwargs):
@@ -1752,7 +1847,12 @@ def test_run_build_refuses_output_colliding_with_stock_even_with_force(tmp_path,
         release, "load_patch_stream", lambda p, m, log: release.PatchStream({}, b"", 0)
     )
     monkeypatch.setattr(release, "apply_patch_stream", lambda ps, sm, m, log: b"tm")
-    monkeypatch.setattr(release, "verify_main_identity", lambda main, m, log: None)
+    monkeypatch.setattr(
+        release, "_apply_models", lambda sm, bm, sel, combo, mdir, log: b"tm"
+    )
+    monkeypatch.setattr(
+        release, "verify_main_identity", lambda main, m, log, **kw: None
+    )
 
     rc = release.run_build(
         stock=colliding, patch=patch, output_dir=out_dir, manifest=ROOT_MANIFEST, force=True
@@ -1865,12 +1965,13 @@ def test_run_build_reuses_single_package_and_emits_on_step(tmp_path, monkeypatch
     assert rc == 0
     assert pkg_inits == 1
     expected_steps = [
-        (1, 6, "manifest"),
-        (2, 6, "stock"),
-        (3, 6, "extract"),
-        (4, 6, "patch"),
-        (5, 6, "repack"),
-        (6, 6, "verify"),
+        (1, 7, "manifest"),
+        (2, 7, "stock"),
+        (3, 7, "extract"),
+        (4, 7, "patch"),
+        (5, 7, "models"),
+        (6, 7, "repack"),
+        (7, 7, "verify"),
     ]
     assert steps == expected_steps
     assert release.sha256_file(out_dir / "Z_8_AIO_0501p1.bin") == FROZEN_PACKAGE_SHA
@@ -1914,3 +2015,172 @@ def test_verify_cardwav_vendor_detects_tampered_file(tmp_path):
     (cw / "z8cardwav" / "stack.py").unlink()
     with pytest.raises(release.ReleaseError):
         release.verify_cardwav_vendor(cw)
+
+
+# ---------- v4 清单、120 组合映射表与自定义 PCNNP 模型 ----------
+
+
+def test_load_combinations_valid_and_rejects_tampered(tmp_path):
+    m = release.load_manifest(ROOT_MANIFEST)
+    assert m.base_build_id == FROZEN_BASE_BUILD_ID
+    assert (m.base_main.size, m.base_main.sha256) == (
+        FROZEN_MAIN_SIZE,
+        FROZEN_BASE_MAIN_SHA,
+    )
+    assert (m.combinations.size, m.combinations.sha256) == (
+        FROZEN_COMBINATIONS_SIZE,
+        FROZEN_COMBINATIONS_SHA,
+    )
+    comb_path = ROOT_MANIFEST.parent / m.combinations.filename
+    combos = release.load_combinations(comb_path, m.combinations)
+    assert len(combos) == 120
+    default_key = "700:opt|740:opt|744:v4|750:cal|754:opt"
+    assert default_key in combos
+    assert combos[default_key].build_id == FROZEN_BUILD_ID
+    assert combos[default_key].output_sha256 == FROZEN_PACKAGE_SHA
+
+    # 篡改映射表内容后必须拒绝
+    bad_path = tmp_path / "pcnnp-combinations.json"
+    bad_path.write_bytes(comb_path.read_bytes() + b" ")
+    with pytest.raises(release.ReleaseError):
+        release.load_combinations(bad_path, m.combinations)
+
+
+def test_run_build_custom_and_all_stock_combinations(tmp_path):
+    m = release.load_manifest(ROOT_MANIFEST)
+    combos = release.load_combinations(
+        ROOT_MANIFEST.parent / m.combinations.filename, m.combinations
+    )
+
+    # 自定义组合：744=v3_cal, 750=stock
+    custom_sel = {"744": "v3_cal", "750": "stock"}
+    custom_key = "700:opt|740:opt|744:v3_cal|750:stock|754:opt"
+    out_custom = tmp_path / "custom"
+    rc = release.run_build(
+        stock=STOCK_PATH,
+        patch=PATCH_PATH,
+        output_dir=out_custom,
+        manifest=ROOT_MANIFEST,
+        model_selection=custom_sel,
+    )
+    assert rc == 0
+    assert (
+        release.sha256_file(out_custom / m.output.filename)
+        == combos[custom_key].output_sha256
+    )
+    rep_custom = json.loads((out_custom / "verification.json").read_text("utf-8"))
+    assert rep_custom["result"] == "PASS"
+    assert rep_custom["combination_key"] == custom_key
+    assert rep_custom["build_id"] == f"0x{combos[custom_key].build_id:08X}"
+
+    # 全原厂组合：全部 5 类均选 stock
+    all_stock_sel = {
+        "700": "stock",
+        "740": "stock",
+        "744": "stock",
+        "750": "stock",
+        "754": "stock",
+    }
+    all_stock_key = "700:stock|740:stock|744:stock|750:stock|754:stock"
+    out_stock = tmp_path / "all_stock"
+    rc2 = release.run_build(
+        stock=STOCK_PATH,
+        patch=PATCH_PATH,
+        output_dir=out_stock,
+        manifest=ROOT_MANIFEST,
+        model_selection=all_stock_sel,
+    )
+    assert rc2 == 0
+    assert (
+        release.sha256_file(out_stock / m.output.filename)
+        == combos[all_stock_key].output_sha256
+    )
+    rep_stock = json.loads((out_stock / "verification.json").read_text("utf-8"))
+    assert rep_stock["result"] == "PASS"
+    assert rep_stock["combination_key"] == all_stock_key
+    assert rep_stock["build_id"] == f"0x{FROZEN_BASE_BUILD_ID:08X}"
+
+
+def test_run_build_rejects_bad_model_selection_and_tampered_model_before_write(
+    tmp_path,
+):
+    m = release.load_manifest(ROOT_MANIFEST)
+
+    # 未知版本键
+    out_bad_var = tmp_path / "bad_var"
+    rc = release.run_build(
+        stock=STOCK_PATH,
+        patch=PATCH_PATH,
+        output_dir=out_bad_var,
+        manifest=ROOT_MANIFEST,
+        model_selection={"744": "nonexistent_variant"},
+    )
+    assert rc == 1
+    assert not (out_bad_var / m.output.filename).exists()
+
+    # 未知类别键
+    out_bad_cat = tmp_path / "bad_cat"
+    rc2 = release.run_build(
+        stock=STOCK_PATH,
+        patch=PATCH_PATH,
+        output_dir=out_bad_cat,
+        manifest=ROOT_MANIFEST,
+        model_selection={"999": "opt"},
+    )
+    assert rc2 == 1
+    assert not (out_bad_cat / m.output.filename).exists()
+
+    # 篡改模型文件哈希
+    models_copy = tmp_path / "ipu"
+    shutil.copytree(
+        REPO_ROOT / "refs" / "expeed7-models" / "optimized_models" / "ipu",
+        models_copy,
+    )
+    from z8aio.pcnnp import CATEGORIES
+
+    target_model = models_copy / CATEGORIES["700"].variants["opt"].file
+    raw = bytearray(target_model.read_bytes())
+    raw[-1] ^= 0xFF
+    target_model.write_bytes(bytes(raw))
+
+    out_tampered = tmp_path / "tampered"
+    rc3 = release.run_build(
+        stock=STOCK_PATH,
+        patch=PATCH_PATH,
+        output_dir=out_tampered,
+        manifest=ROOT_MANIFEST,
+        models_dir=models_copy,
+    )
+    assert rc3 == 1
+    assert not (out_tampered / m.output.filename).exists()
+
+
+def test_run_verify_reverse_lookups_custom_combination(tmp_path):
+    m = release.load_manifest(ROOT_MANIFEST)
+    custom_sel = {"744": "v3_cal", "750": "stock"}
+    custom_key = "700:opt|740:opt|744:v3_cal|750:stock|754:opt"
+    out_dir = tmp_path / "build"
+    rc = release.run_build(
+        stock=STOCK_PATH,
+        patch=PATCH_PATH,
+        output_dir=out_dir,
+        manifest=ROOT_MANIFEST,
+        model_selection=custom_sel,
+    )
+    assert rc == 0
+
+    verify_dir = tmp_path / "verify_report"
+    rc_v = release.run_verify(
+        package=out_dir / m.output.filename,
+        stock=STOCK_PATH,
+        patch=PATCH_PATH,
+        manifest=ROOT_MANIFEST,
+        output_dir=verify_dir,
+    )
+    assert rc_v == 0
+    rep = json.loads((verify_dir / "verification.json").read_text("utf-8"))
+    assert rep["result"] == "PASS"
+    assert rep["combination_key"] == custom_key
+    match_checks = [c for c in rep["checks"] if c["id"] == "combinations.match"]
+    assert match_checks and match_checks[0]["status"] == "PASS"
+    assert match_checks[0]["detail"] == custom_key
