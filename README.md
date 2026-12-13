@@ -4,7 +4,7 @@
 
 Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官方固件 C 3.11 为基础，把多个公开的功能扩展和优化补丁整合到同一个升级包中。
 
-当前固件版本为 5.01，相机内显示为 05.01.p1。本版本以 fenestra-z8 V71.7-r31 为底座，尚未完成真机验证。z8-qemu 的交互核验也还没有执行。人物、动物、鸟类、车辆和飞机五类主体识别模型在本版本上也没有真机验证结论。验证进度见 [人工核验清单](docs/manual-verification.md)。
+当前固件版本为 5.01（内部版本身份为 05.01.p1），相机“固件版本”页显示为 05.01。本版本以 fenestra-z8 V71.7-r31 为底座，z8-qemu 已通过会话甲（V5、V6、V8、V9、V10）与会话丙（SAFE.FLAG），会话乙（V7）延后至真机。整体尚未完成真机验证，人物、动物、鸟类、车辆和飞机五类主体识别模型在本版本上也没有真机验证结论。验证进度见 [人工核验清单](docs/manual-verification.md)。
 
 本项目与 Nikon 没有任何关联，也未获得 Nikon 的认可或支持。这不是官方固件。
 
@@ -30,7 +30,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 2. 自行取得官方 `Z_8_0311.bin`。文件必须恰好是 C 3.11，其他版本会被程序拒绝。
 3. 双击运行图形界面程序，选择官方 `Z_8_0311.bin`，然后点击“生成并校验”。
 4. 校验通过后，把 `out` 文件夹里的 `.bin` 升级包复制到存储卡根目录。再在根目录放一个空的 `FENESTRA` 文件夹，程序已经在 `out` 文件夹里建好了它，直接复制过去也可以。卡上只保留一个用于升级的 `.bin` 文件。
-5. 在相机中进入“设定菜单 → 固件版本 → 升级”，按屏幕提示完成升级，然后确认版本显示为 05.01.p1。
+5. 在相机中进入“设定菜单 → 固件版本 → 升级”，按屏幕提示完成升级，然后确认版本显示为 05.01（对应内部身份 05.01.p1）。
 
 固件版本号仅作为版本标识，无实际意义，不影响功能和刷机流程。Nikon Z8 允许任意升级和回退，不受版本号影响。
 
@@ -100,7 +100,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 ## English summary
 
-Z8 ModFusion integrates several public firmware modifications for the Nikon Z8 on top of official firmware C 3.11. Firmware 5.01 (shown as 05.01.p1 in the camera) uses fenestra-z8 V71.7-r31 as its base. This version is not verified on a real camera. Its interactive z8-qemu verification is also still pending.
+Z8 ModFusion integrates several public firmware modifications for the Nikon Z8 on top of official firmware C 3.11. Firmware 5.01 (internal identity 05.01.p1) uses fenestra-z8 V71.7-r31 as its base. The camera Firmware Version screen displays 05.01. Interactive z8-qemu Sessions A and C passed, and Session B moved to real-device testing. This version is not verified on a real camera.
 
 Windows users generate the upgrade package with `z8-modfusion-gui-v1.1.0-win64.exe`. The GUI includes the precompiled patch. It also creates an empty `FENESTRA` folder, which you copy to the memory card next to the upgrade package. Users provide their own official `Z_8_0311.bin`, and the program generates and verifies the package locally. Python, a source checkout, and command-line steps are not required.
 

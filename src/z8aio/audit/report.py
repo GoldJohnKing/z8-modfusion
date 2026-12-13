@@ -11,7 +11,7 @@ from ..harvest.cardwav import harvest_cardwav
 from ..harvest.nfp import harvest_nfp
 from ..harvest.spaf import harvest_spaf
 from ..writeset import diff_images
-from .intersect import occupancy_map, pairwise_conflicts, Region
+from .intersect import occupancy_map, pairwise_conflicts
 from .pointers import ds_audit, ds_mask_unit, pointer_census
 from .windows import free_windows
 
@@ -52,7 +52,7 @@ def write_conflict_report(doc_path: Path = CONFLICT_DOC) -> Path:
     fen_ws = diff_images(stock, base_main, owner="fenestra")
 
     spaf_layer, spaf_ws = _spaf_flattened()
-    cardwav_layer, cardwav_writes = _cardwav_writes()
+    _cardwav_layer, cardwav_writes = _cardwav_writes()
     nfp_layer = harvest_nfp()
 
     layers = {
@@ -91,8 +91,10 @@ def write_conflict_report(doc_path: Path = CONFLICT_DOC) -> Path:
     lines = [
         "# r31 底座 × 三层交叉分析（P2 实测）",
         "",
-        "写入集：fenestra（diff 底座 vs 原厂）、spaf（v36-lite 扁平化，重组对拍上游全等）、"
-        "card-wav（in_main + 追加区）、NFP v0.5.1（仅参考，不参与叠加）。",
+        (
+            "写入集：fenestra（diff 底座 vs 原厂）、spaf（v36-lite 扁平化，重组对拍上游全等）、"
+            "card-wav（in_main + 追加区）、NFP v0.5.1（仅参考，不参与叠加）。"
+        ),
         "",
         "## 一、成对比特级交点",
         "",
@@ -102,7 +104,7 @@ def write_conflict_report(doc_path: Path = CONFLICT_DOC) -> Path:
     pair_notes = {
         ("cardwav", "fenestra"): "card-wav 就地编辑与底座冲突（BSS、0x4032E130 标签钩等）",
         ("cardwav", "nfp(参考)"): "参考对照，不叠加",
-        ("fenestra", "nfp(参考)"): "等价审计已覆盖（Task 7），非冲突",
+        ("fenestra", "nfp(参考)"): "等价审计已覆盖（见 docs/analysis/nfp-parity-r31.md 与 r31 整合设计 6.1 节），非冲突",
         ("fenestra", "spaf"): "spaf 就地编辑与底座冲突（掩码族、钩子、单元区）",
         ("nfp(参考)", "spaf"): "参考对照，不叠加",
         ("cardwav", "spaf"): "两叠加层互交（0x4032E130 链等）",
@@ -120,7 +122,7 @@ def write_conflict_report(doc_path: Path = CONFLICT_DOC) -> Path:
         "",
     ]
     for (a, b), pairs in sorted(conflicts.items()):
-        lines.append(f"**{a} × {b}（{len(pairs)} 对）**")
+        lines.append(f"#### {a} × {b}（{len(pairs)} 对）")
         lines.append("")
         lines.append("| 本方 | 他方 | 本方新值 | 他方新值 |")
         lines.append("|---|---|---|---|")
@@ -138,13 +140,17 @@ def write_conflict_report(doc_path: Path = CONFLICT_DOC) -> Path:
         "|---|---|---|",
         *chain_lines,
         "",
-        "spaf 侧 0x4032E130 钩子（前像 098995d2 → b core+0x40）与 card-wav 侧"
-        " mark2_discovery_label 钩均指向本位点，三方链设计见计划 Task 12。",
+        (
+            "spaf 侧 0x4032E130 钩子（前像 098995d2 → b core+0x40）与 card-wav 侧"
+            " mark2_discovery_label 钩均指向本位点，三方链设计见 r31 整合设计 5.2 节。"
+        ),
         "",
         "## 三、spaf 单元换窗候选（free windows）",
         "",
-        f"需求 ≥ {hex(need)}（core 1,552 B + arena 7,600 B + 余量），对齐 0x1000，"
-        f"全部 {len(spaf_hooks)} 个 spaf 钩子位在 b/bl ±128 MB 量程内。",
+        (
+            f"需求 ≥ {hex(need)}（core 1,552 B + arena 7,600 B + 余量），对齐 0x1000，"
+            f"全部 {len(spaf_hooks)} 个 spaf 钩子位在 b/bl ±128 MB 量程内。"
+        ),
         "",
         "| 起点 | 终点 | 长度 |",
         "|---|---|---|",
@@ -170,9 +176,11 @@ def write_conflict_report(doc_path: Path = CONFLICT_DOC) -> Path:
         "",
         "## 五、DS 审计",
         "",
-        f"spaf 掩码单元 {list(map(hex, ds_mask_unit(spaf_layer.ds_gaps, stock)))}（掩码字 "
-        f"{list(map(hex, spaf_layer.ds_gaps))} 所在的 stock 单元）及其两侧 0x20 字节内，"
-        f"他层写入数据里的 RAM 指针：{'零冲突' if not ds_conf else ''}",
+        (
+            f"spaf 掩码单元 {list(map(hex, ds_mask_unit(spaf_layer.ds_gaps, stock)))}（掩码字 "
+            f"{list(map(hex, spaf_layer.ds_gaps))} 所在的 stock 单元）及其两侧 0x20 字节内，"
+            f"他层写入数据里的 RAM 指针：{'零冲突' if not ds_conf else ''}"
+        ),
     ]
     for c in ds_conf:
         lines.append(f"- {c.kind}: {c.detail}")

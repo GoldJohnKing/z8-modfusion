@@ -4,13 +4,13 @@
 
 当前验证状态：05.01.p1 尚未完成真机验证，`release-manifest.json` 中的 `device_verified` 为 `false`。上游 `fenestra-z8` V71.7-r31 在其 `PUBLICATION.json` 中也标注为未经过真机验证（`physical_camera_verified: false`）。此前 04.06.p0、04.06.p1 与 05.00.p1 在 r17 底座上做过真机测试，但更换底座后那些结论不再适用于 05.01.p1。
 
-前置条件：`docs/manual-verification.md` 中的全部 z8-qemu 核验必须通过，未通过不得刷机。目前机器侧自动化冒烟（V1 到 V4，含 V3b 与 V3c）已经通过，用户延后了第三节的交互核验（V5 到 V10）。开始真机刷写之前，必须先补完 V5 到 V10 交互核验并确认全部通过。
+前置条件：`docs/manual-verification.md` 中的 z8-qemu 核验必须满足放行条件，未通过不得刷机。2026-12-13 已完成机器侧自动化冒烟（V1 到 V4，含 V3b 与 V3c）、交互会话甲（V5、V6、V8、V9、V10）与会话丙（`SAFE.FLAG`），会话乙（V7）已由用户延后至真机 D5 阶段核验。
 
 ## 第 0 步：刷写前准备与确认
 
 刷写前必须逐项完成以下准备与确认。
 
-1. 前置核验确认：确认 `docs/manual-verification.md` 的 V5 到 V10 交互核验已经全部通过。同时确认接受风险 RA1，即 r31 上游未经真机验证，由本方案的 D1 到 D7 阶段承担实机验证。
+1. 前置核验确认：确认 `docs/manual-verification.md` 的会话甲（V5、V6、V8、V9、V10）与会话丙（`SAFE.FLAG`）已经通过，且 V7 已明确转入真机 D5 阶段。同时确认接受风险 RA1，即 r31 上游未经真机验证，由本方案的 D1 到 D7 阶段承担实机验证。
 2. 操作与备份准备：给相机电池充满电，并备份存储卡上原有的照片、配置与自定义音频。刷写前确认熟悉相机「设定菜单 → 固件版本 → 升级」的常规流程。
 3. 备齐三档回退文件并核对 SHA-256：按以下顺序准备回退文件，确保本地文件完整且哈希逐位一致。
 
@@ -34,7 +34,7 @@
 
 1. 插入装有 `Z_8_AIO_0501p1.bin` 与空 `FENESTRA` 目录的存储卡，确认电池满电。
 2. 进入「设定菜单 → 固件版本 → 升级」，按屏幕提示完成升级，过程中不要断电或打开卡仓门。
-3. 相机重启到达拍摄就绪画面后，进入「设定菜单 → 固件版本」。确认版本显示为 `05.01.p1`（或 `C 5.01`，对应 05.01.p1 身份）。
+3. 相机重启到达拍摄就绪画面后，进入「设定菜单 → 固件版本」。确认版本显示为 `05.01`（对应内部身份 `05.01.p1`）。
 4. 进入「设定菜单」第 0 行 `Z8 Extensions`（`Z8 扩展设置`，页面 `0x5D5`），依次进出全部六个子页。核对诊断页第 1 行显示 `C 4.16 Pure EL1 +USB`。该字样为上游 r31 固定文案，不读取整合层版本号。
 5. 做 5 分钟基线抽检。拍一张静态照片并录一段 10 秒视频，再进出主菜单与回放页，确认没有死机或花屏。
 6. 检查 `SAFE.FLAG` 物理安全旁路：关机后在存储卡根目录或 `FENESTRA` 目录放一个 `SAFE.FLAG` 文件，再开机进入 `Page 0x5D5`。确认扩展功能处于安全旁路且无报错，同时单点主体侦测与自定义快门音菜单项仍可见。随后删除 `SAFE.FLAG` 并重启，确认扩展功能恢复启用。
@@ -126,16 +126,16 @@
 1. 任何阶段出现异常，立即停止后续阶段并记录复现步骤、报错界面与卡上日志。随后回到仿真或离线分析定位原因，不带病继续刷写。
 2. 产物分发遵循 `docs/release-assets.md`。项目只公开分发不含原厂内容的预编译补丁与工具，合成 MAIN 和完整升级包不入 git，也不公开分发。
 3. 每次进入新阶段前，备份回退文件以及存储卡上的照片和自定义音频。
-4. 只有当 `docs/manual-verification.md` 的 V5 到 V10 以及本文的 D1 到 D7 全部通过，并且用户明确确认签收后，才允许执行收尾工作。收尾时先把 `release-manifest.json` 的 `device_verified` 改为 `true`，同步 `BASELINE.md`、`README.md`、`docs/release-assets.md`、`docs/release-user-guide.md`、`docs/manual-verification.md` 与 `docs/plan-device-stages.md` 的执行记录状态表，并运行 `uv run pytest -m "not slow" -v` 确认全部快速测试通过。然后重跑 `scripts/build_gui_data.py` 与 Windows 侧 `scripts/build_gui_exe.ps1`，并单独执行 `--verify-bundle` 完成自检。
+4. 只有当 `docs/manual-verification.md` 的 z8-qemu 核验项以及本文的 D1 到 D7（含转入 D5 的 V7）全部通过，并且用户明确确认签收后，才允许执行收尾工作。收尾时先把 `release-manifest.json` 的 `device_verified` 改为 `true`，同步 `BASELINE.md`、`README.md`、`docs/release-assets.md`、`docs/release-user-guide.md`、`docs/manual-verification.md` 与 `docs/plan-device-stages.md` 的执行记录状态表，并运行 `uv run pytest -m "not slow" -v` 确认全部快速测试通过。然后重跑 `scripts/build_gui_data.py` 与 Windows 侧 `scripts/build_gui_exe.ps1`，并单独执行 `--verify-bundle` 完成自检。
 
 ## 当前执行记录（2026-12-13）
 
-当前状态：未开始。V5 到 V10 交互核验待补完，D1 到 D7 均未启动，`release-manifest.json` 中的 `device_verified` 为 `false`。
+当前状态：真机测试进行中（未签收）。z8-qemu 会话甲（V5、V6、V8、V9、V10）与会话丙（`SAFE.FLAG`）已通过，会话乙（V7）延后至真机 D5 阶段，`release-manifest.json` 中的 `device_verified` 保持为 `false`。
 
 | 阶段 | 核验内容 | 状态 | 备注 |
 |---|---|---|---|
 | 前置 | z8-qemu 自动化冒烟 V1 到 V4（含 V3b、V3c） | 已通过 | 见 `docs/manual-verification.md` |
-| 前置 | z8-qemu 交互核验 V5 到 V10 | 未开始 | 用户延后执行，刷机前必须补完 |
+| 前置 | z8-qemu 交互核验（会话甲 V5/V6/V8/V9/V10、会话丙 SAFE.FLAG） | 已通过 | 2026-12-13 通过，确认相机「固件版本」页显示 `05.01`，会话乙（V7）延后至真机 D5 |
 | 前置 | 第一回退包 `05.01.p0` 独立解封与引导冒烟 | 已通过 | `validate_firmware` 通过，`boot_smoke` 208 项全过 |
 | D1 | 变长升级包刷入、身份核对与 `SAFE.FLAG` | 未开始 | 等待前置完成 |
 | D2 | r31 核心功能、spaf 复验与 N-RAW 写盘值 | 未开始 | 含三风格 HDF、动态 Zf 颗粒、12 Mbps HEVC 实况、双管线 S&Q |

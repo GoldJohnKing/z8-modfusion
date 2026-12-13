@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import errno
+import hashlib
 import os
 import shutil
 import struct
@@ -434,3 +435,112 @@ def test_execution_probe_with_legacy_r17_card_activates(composed_main, tmp_path)
     assert nf["boot_phase"] == 2
     assert nf["safe_bypass"] == 0
     assert nf["enabled_mask"] == NF_MOD_ALL
+
+
+def _sha256_file(path: Path) -> str:
+    with path.open("rb") as fh:
+        return hashlib.file_digest(fh, "sha256").hexdigest()
+
+
+def test_menu_walk_smoke_rejects_invalid_card_and_buttons(tmp_path, monkeypatch):
+    """menu_walk_smoke 入口先校验虚拟卡与按键序列，早于工具检查且不删已有 out_dir。"""
+    import z8aio.smoke as smoke_mod
+
+    monkeypatch.setattr(smoke_mod, "VENV_PY", tmp_path / "no-python")
+    monkeypatch.setattr(smoke_mod, "QEMU_BIN", tmp_path / "no-qemu")
+
+    assert smoke_mod.V5_MENU_SEQUENCE == (
+        "menu",
+        "left",
+        "down",
+        "down",
+        "down",
+        "down",
+        "ok",
+        "ok",
+        "ok",
+        "left",
+        "down",
+        "ok",
+    )
+
+    dummy_main = tmp_path / "main.main"
+    dummy_main.write_bytes(b"\x00")
+    existing_out = tmp_path / "existing-out"
+    existing_out.mkdir()
+    marker = existing_out / "keep.txt"
+    marker.write_text("do-not-delete", encoding="utf-8")
+
+    # 非法卡：缺失、无 MBR、裸 exFAT、非 exFAT 分区、路径含逗号
+    bad_card = tmp_path / "bad.raw"
+    bad_card.write_bytes(b"\x00" * 1024)
+
+    bare_exfat = bytearray(1024)
+    bare_exfat[3:11] = b"EXFAT   "
+    bare_exfat[510:512] = b"\x55\xaa"
+    bare_card = tmp_path / "bare-exfat.raw"
+    bare_card.write_bytes(bytes(bare_exfat))
+
+    valid_card = _make_minimal_exfat_card(tmp_path / "valid.raw")
+    comma_card = _make_minimal_exfat_card(tmp_path / "a,b.raw")
+
+    for card_path in (tmp_path / "missing.raw", bad_card, bare_card):
+        with pytest.raises(ValueError, match="exFAT|MBR|LBA|card"):
+            smoke_mod.menu_walk_smoke(dummy_main, existing_out, card=card_path)
+        assert marker.is_file()
+
+    with pytest.raises(ValueError, match="comma"):
+        smoke_mod.menu_walk_smoke(dummy_main, existing_out, card=comma_card)
+    assert marker.is_file()
+
+    # 非法按键序列：空序列、裸字符串、未知按键、非回放模式不可用按键、非字符串元素
+    for bad_buttons in (
+        (),
+        [],
+        "menu",
+        ("menu", "unknown_key"),
+        ("play",),
+        ("menu", 123),
+    ):
+        with pytest.raises(ValueError, match="button"):
+            smoke_mod.menu_walk_smoke(
+                dummy_main, existing_out, card=valid_card, buttons=bad_buttons
+            )
+        assert marker.is_file()
+
+    # 非法时长同样早于工具检查与清理 out_dir
+    for bad_seconds in (0, -5, 3601, True):
+        with pytest.raises(ValueError, match="seconds"):
+            smoke_mod.menu_walk_smoke(
+                dummy_main, existing_out, card=valid_card, seconds=bad_seconds
+            )
+        assert marker.is_file()
+
+
+@pytest.mark.slow
+def test_v5_extensions_menu_walk(tmp_path, composed_main):
+    """V5 12 步固定按键巡检：进入 Z8 Extensions -> Live Photo -> FilmSim/HDF，零卡死零 panic。"""
+    from z8aio.smoke import V5_MENU_SEQUENCE, menu_walk_smoke
+
+    tpl = CARDS_DIR / "v5-lut-r31.raw"
+    assert tpl.is_file(), f"missing template card: {tpl}"
+    tpl_sha_before = _sha256_file(tpl)
+
+    card_copy = _sparse_copy_card(tpl, tmp_path / "v5-walk.raw")
+    smoke = menu_walk_smoke(
+        composed_main,
+        tmp_path / "v5-walk-out",
+        card=card_copy,
+        seconds=300,
+    )
+
+    _assert_boot_smoke_ok(smoke)
+    assert "z8_unknown" not in smoke.stderr.lower()
+    assert "panic" not in smoke.stderr.lower()
+    events = smoke.result.get("native_interactive_inputs", [])
+    assert len(events) == len(V5_MENU_SEQUENCE) == 12
+    assert all(e.get("kind") == "button" for e in events)
+    assert (smoke.out_dir / "final.png").is_file()
+
+    # 基准模板卡必须保持逐字节不变
+    assert _sha256_file(tpl) == tpl_sha_before

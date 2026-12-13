@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -60,30 +59,40 @@ class ParityReport:
         lines = [
             "# NFP v0.5.1 × fenestra r31 底座等价审计",
             "",
-            f"配方位点总数：{self.total}；已覆盖：{self.covered_count}；"
-            f"NFP 自身未落地：{len(self.nfp_noop)}；真缺口：{len(self.uncovered)}。",
-            f"覆盖内字节分歧：{self.diverging_count} 处（底座内嵌 NFP 与 v0.5.1 参考字节不同——"
-            "位覆盖≠字节等价，见下）。",
+            (
+                f"配方位点总数：{self.total}；已覆盖：{self.covered_count}；"
+                f"NFP 自身未落地：{len(self.nfp_noop)}；真缺口：{len(self.uncovered)}。"
+            ),
+            (
+                f"覆盖内字节分歧：{self.diverging_count} 处（底座内嵌 NFP 与 v0.5.1 参考字节不同，"
+                "位覆盖≠字节等价，见下）。"
+            ),
             "",
-            "审计口径：位点的 NFP 参考产物字节 ≠ 原厂字节且底座字节 ≠ 原厂字节 → 已覆盖；"
-            "NFP 参考产物字节 = 原厂字节 → 配方未落地条目（无功能内容，不构成缺口）；"
-            "NFP 落地而底座仍原厂 → 真缺口。",
+            (
+                "判定规则：位点的 NFP 参考产物字节 ≠ 原厂字节且底座字节 ≠ 原厂字节 → 已覆盖；"
+                "NFP 参考产物字节 = 原厂字节 → 配方未落地条目（无功能内容，不构成缺口）；"
+                "NFP 落地而底座仍原厂 → 真缺口。"
+            ),
             "",
-            "## 覆盖内的字节分歧（终审 2026-12-09 补记）",
+            "## 覆盖内的字节分歧",
             "",
-            f"已覆盖的 {self.covered_count} 处中有 {self.diverging_count} 处底座字节与 NFP v0.5.1 "
-            "参考字节不同：底座内嵌的就是 NFP v0.5.1（25fefa1）的重定位补丁包"
-            "（from-stock-v71r7/README.md 对 assets/nfp_v050/ 的说明），不是另一个版本。"
-            "差异来自重定位（fenestra 把 NFP 的单元放到不同地址，分支目标、取地址的高半部"
-            "与指向单元的指针随之不同），另有 fenestra 自己加的两个包装函数。"
-            "本审计只证明位点级覆盖（底座在这些位点有非原厂实现），不证明字节级或功能级等价。"
-            "将来升级 NFP 时按设计文档 6.4 节撤销图恢复原厂字节后叠新版（届时本分歧清零）。",
+            (
+                f"已覆盖的 {self.covered_count} 处中有 {self.diverging_count} 处底座字节与 NFP v0.5.1 "
+                "参考字节不同。底座内嵌的就是 NFP v0.5.1（25fefa1）的重定位补丁包"
+                "（from-stock-v71r7/README.md 对 assets/nfp_v050/ 的说明），不是另一个版本。"
+                "差异来自重定位（fenestra 把 NFP 的单元放到不同地址，分支目标、取地址的高半部"
+                "与指向单元的指针随之不同），另有 fenestra 自己加的两个包装函数。"
+                "本审计只证明位点级覆盖（底座在这些位点有非原厂实现），不证明字节级或功能级等价。"
+                "将来升级 NFP 时须先恢复底座内嵌 NFP 位点为原厂字节后再叠加新版。"
+            ),
             "",
-            "## NFP 自身未落地条目（误报类，判定：无需覆盖）",
+            "## NFP 自身未落地条目（误报类，判定为无需覆盖）",
             "",
-            "以下 11 条均为 opengate-nraw 的 i-menu reader 指向 active table 的候选改写，"
-            "在 v0.5.1 四组全选的参考构建里未落地（产物与原厂逐字节相同），"
-            "NFP 自身即无此内容，底座保持原厂字节为正确状态。",
+            (
+                f"以下 {len(self.nfp_noop)} 条均为 opengate-nraw 的 i-menu reader 指向 active table 的候选改写，"
+                "在 v0.5.1 四组全选的参考构建里未落地（产物与原厂逐字节相同），"
+                "NFP 自身即无此内容，底座保持原厂字节为正确状态。"
+            ),
             "",
         ]
         for e in self.nfp_noop:
