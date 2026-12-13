@@ -87,9 +87,10 @@ def _fake_data(tmp_path, version="05.00.p1"):
     (data / "licenses").mkdir()
     stock_bytes = b"stock bytes"
     manifest = {
-        "schema": "z8-modfusion-release/v2",
+        "schema": "z8-modfusion-release/v3",
         "firmware_version": version,
         "build_id": "0xD5E590E5",
+        "device_verified": False,
         "patch": {
             "filename": "fake.patch",
             "size": 5,

@@ -1,11 +1,12 @@
 {
-  "schema": "z8-modfusion-release/v2",
-  "firmware_version": "05.00.p1",
-  "build_id": "0xD5E590E5",
+  "schema": "z8-modfusion-release/v3",
+  "firmware_version": "05.01.p1",
+  "build_id": "0x1F84ADA1",
+  "device_verified": false,
   "patch": {
-    "filename": "Z_8_AIO_0500p1.patch",
-    "size": 7499993,
-    "sha256": "703ae5c2311ac3c33a3dfdbacf991573554c540ad0d1823a25e4d0264c717627",
+    "filename": "Z_8_AIO_0501p1.patch",
+    "size": 7420618,
+    "sha256": "6c090afc9f5bcb71f767afff07135f1b5440f4dde455b9549225fb9af55028e1",
     "role": "预编译补丁：对原厂 MAIN 的 copy/data 修改记录（copy = 从原厂指定偏移复制，≥16 字节原厂子串一律编码为复制指令，不携带原厂固件内容）",
     "source": "本仓库 Release 资产（开发侧从冻结产物生成的补丁，套件默认附带）"
   },
@@ -23,18 +24,18 @@
   },
   "target_main": {
     "size": 81856277,
-    "sha256": "9df464f8682bd723cc19780184e5864907b7335f2816cb7a41a493a0fd6452b6",
+    "sha256": "43c2385db0e2edb6544a4b7fb4b95caf67d306298b549b3fb6867eafc0aeaeda",
     "role": "补丁应用后的合成 MAIN（冻结值）"
   },
   "output": {
-    "filename": "Z_8_AIO_0500p1.bin",
+    "filename": "Z_8_AIO_0501p1.bin",
     "size": 99099685,
-    "sha256": "12290f9faf699984e282fa3903cdcd58bc9bb435b1fbb3ff04c9882f8d2e5079",
+    "sha256": "2d596688ac79036ac9a8a0149fce9d8e9017b8a28282cb797c7d1078ec7a5b8c",
     "role": "生成的 Nikon Z8 升级包（变长容器，比原厂包多 48568 字节）",
     "source": "由本工具从上述输入生成并校验"
   },
   "references": {
     "baseline": "BASELINE.md",
-    "freeze_analysis": "docs/analysis/freeze-r17.md"
+    "freeze_analysis": "docs/manual-verification.md"
   }
 }

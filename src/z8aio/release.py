@@ -37,8 +37,8 @@ from pathlib import Path
 
 from .identity import module_name
 
-TOOL_VERSION = "1.0.0"
-MANIFEST_SCHEMA = "z8-modfusion-release/v2"
+TOOL_VERSION = "1.1.0"
+MANIFEST_SCHEMA = "z8-modfusion-release/v3"
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -75,6 +75,7 @@ class HashRef:
 class Manifest:
     version: str
     build_id: int
+    device_verified: bool
     patch: FileSpec
     stock: FileSpec
     stock_main: HashRef
@@ -84,7 +85,7 @@ class Manifest:
 
     @property
     def module_name(self) -> str:
-        """版本身份派生的包容器模块名（如 eg2070_0500p1.bi）。"""
+        """版本身份派生的包容器模块名（如 eg2070_0501p1.bi）。"""
         return module_name(self.version).rstrip(b"\x00").decode("ascii")
 
 
@@ -161,6 +162,15 @@ def load_manifest(path: Path) -> Manifest:
     build_id = payload.get("build_id")
     if not isinstance(build_id, str) or not _BUILD_ID_RE.fullmatch(build_id):
         raise ManifestError(f"{path}: invalid build_id {build_id!r}, expected 0xXXXXXXXX")
+    # schema v3 起必填：真机验证状态只接受 JSON 的 true 或 false（bool），
+    # 缺失、字符串、数字或 null 一律拒绝，避免把「未验证」静默当成已验证。
+    if "device_verified" not in payload:
+        raise ManifestError(f"{path}: missing required field 'device_verified'")
+    device_verified = payload["device_verified"]
+    if not isinstance(device_verified, bool):
+        raise ManifestError(
+            f"{path}: invalid device_verified {device_verified!r}, expected true or false"
+        )
     patch = _require_file_section(payload, "patch", path)
     stock = _require_file_section(payload, "stock_package", path)
     stock_main = _require_hash_ref(payload, "stock_main", path)
@@ -173,6 +183,7 @@ def load_manifest(path: Path) -> Manifest:
     return Manifest(
         version=version,
         build_id=int(build_id, 16),
+        device_verified=device_verified,
         patch=patch,
         stock=stock,
         stock_main=stock_main,
@@ -1797,6 +1808,17 @@ KIT_CARDWAV_FILES = (
 
 
 def _kit_readme(m: Manifest) -> str:
+    # 真机验证表述只由清单的 device_verified 决定，这里不写任何固定结论。
+    if m.device_verified:
+        verification = (
+            f"本版本 {m.version} 已通过真机验证，五类主体识别模型的检测效果\n"
+            "也完成了真机验证。\n"
+        )
+    else:
+        verification = (
+            f"基于 fenestra-z8 V71.7-r31 的本整合产物 {m.version} 尚未完成真机验证，\n"
+            "五类主体识别模型在本版本上的检测效果也没有真机验证结论。\n"
+        )
     return (
         "Z8 ModFusion 固件生成套件\n"
         f"固件版本：{m.version}（Build ID 0x{m.build_id:08X}）\n"
@@ -1815,8 +1837,22 @@ def _kit_readme(m: Manifest) -> str:
         "主体识别模型权重说明：本补丁含 expeed7-models 的主体检测\n"
         "优化权重（https://github.com/YCX81/expeed7-models；700、740、\n"
         "754 由 YCX81 提供，两个 CAL 文件由贡献者 RdWing 提供），权重\n"
-        "派生自厂方固件数据。五类主体识别模型的检测效果已通过真机验证\n"
-        f"（随 04.06.p1 验证；本版本 {m.version} 与其内容相同，仅版本标识不同）。\n"
+        "派生自厂方固件数据。"
+        + verification
+        + "\n"
+        "存储卡上的 FENESTRA 目录：\n"
+        "固件要求存储卡根目录有一个 FENESTRA 目录。没有这个目录时，\n"
+        "扩展功能进入安全旁路。目录可以是空的。本套件不附带卡文件，\n"
+        "也不需要下载 fenestra-card-files.zip。做法有两种：\n"
+        "    1. 用电脑在存储卡根目录手动建一个空的 FENESTRA 目录；\n"
+        "    2. 开机后进入「设定菜单」第 0 行 Z8 Extensions（Z8 扩展设置），\n"
+        "       选择「在存储卡创建 FENESTRA 目录」。\n"
+        "从 05.00.p1 升级的存储卡：保留卡上原有的 FENESTRA 目录和里面\n"
+        "的配置文件，固件会继续读取。旧的 STARTUP-Z8.0 和 5 个 .wlm\n"
+        "文件不再加载，留着不影响使用，也可以删除。\n"
+        "安全旁路标志文件已经从 BOOT-Z8.FLAG 改为 SAFE.FLAG。在存储卡\n"
+        "根目录或 FENESTRA 目录里放一个 SAFE.FLAG 文件，扩展功能就\n"
+        "全部关闭。删除这个文件并重启相机后恢复。\n"
         "\n"
         "输出（out 文件夹）：\n"
         f"    {m.output.filename}    Nikon Z8 升级包\n"

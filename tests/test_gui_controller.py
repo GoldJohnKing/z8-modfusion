@@ -35,9 +35,10 @@ _POSIX_CHMOD_GUARD = pytest.mark.skipif(
 
 def _manifest(tmp_path, *, stock_sha, stock_size, output_sha="d" * 64):
     payload = {
-        "schema": "z8-modfusion-release/v2",
+        "schema": "z8-modfusion-release/v3",
         "firmware_version": "05.00.p1",
         "build_id": "0xD5E590E5",
+        "device_verified": False,
         "patch": {
             "filename": "fake.patch",
             "size": 4,

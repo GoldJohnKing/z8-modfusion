@@ -106,9 +106,10 @@ def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
     patch = tmp_path / "fake.patch"
     patch.write_bytes(patch_bytes)
     manifest = {
-        "schema": "z8-modfusion-release/v2",
+        "schema": "z8-modfusion-release/v3",
         "firmware_version": "05.00.p1",
         "build_id": "0xD5E590E5",
+        "device_verified": False,
         "patch": {
             "filename": "fake.patch",
             "size": len(patch_bytes),

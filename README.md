@@ -4,7 +4,7 @@
 
 Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官方固件 C 3.11 为基础，把多个公开的功能扩展和优化补丁整合到同一个升级包中。
 
-当前固件版本为 5.00，相机内显示为 05.00.p1。固件内容已通过真机验证，人物、动物、鸟类、车辆和飞机五类主体识别模型也已通过真机验证。
+当前固件版本为 5.01，相机内显示为 05.01.p1。本版本以 fenestra-z8 V71.7-r31 为底座，尚未完成真机验证。z8-qemu 的交互核验也还没有执行。人物、动物、鸟类、车辆和飞机五类主体识别模型在本版本上也没有真机验证结论。验证进度见 [人工核验清单](docs/manual-verification.md)。
 
 本项目与 Nikon 没有任何关联，也未获得 Nikon 的认可或支持。这不是官方固件。
 
@@ -12,7 +12,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 本项目目前整合的主要功能包括：
 
-- FENESTRA 扩展：胶片颗粒模拟、高光柔焦 HDF、实况照片、实时 3D LUT 调色、C64 Picture Control 滤镜槽和竖屏录像等。
+- FENESTRA 扩展（来自 fenestra-z8 V71.7-r31，不再使用插件机制）：入口在“设定菜单”第 0 行 `Z8 Extensions`，提供 Nikon Zf 动态胶片颗粒模拟、三风格高光柔焦 HDF、连续实况照片、实时 3D LUT 调色、C64 Picture Control 滤镜槽、竖屏录像和原生慢与快动作 S&Q。
 - 视频录制扩展：N-RAW 3:2 / Open Gate、ProRes 画质选项、H.265 码率控制和变形宽银幕反挤压显示等。
 - Log 色彩扩展：N-Log、S-Log3、Log3G10 等 Log 曲线及色域选择。
 - 静态照片扩展：SDR HEIF、4:3 / 2.39:1 / 65:24 照片画幅和机内 Pixel Shift 像素位移合成。
@@ -26,15 +26,17 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 普通用户使用 Windows 图形界面程序生成固件，不需要安装 Python，不需要克隆本仓库，也不需要执行命令行。
 
-1. 打开本仓库的 GitHub Releases 页面，下载 `z8-modfusion-gui-v1.0.0-win64.exe` 和 `SHA256SUMS.txt`，并核对下载文件的 SHA-256。
+1. 打开本仓库的 GitHub Releases 页面，下载 `z8-modfusion-gui-v1.1.0-win64.exe` 和 `SHA256SUMS.txt`，并核对下载文件的 SHA-256。
 2. 自行取得官方 `Z_8_0311.bin`。文件必须恰好是 C 3.11，其他版本会被程序拒绝。
 3. 双击运行图形界面程序，选择官方 `Z_8_0311.bin`，然后点击“生成并校验”。
-4. 校验通过后，把 `out` 文件夹里的 `.bin` 升级包和 `FENESTRA` 文件夹复制到存储卡根目录。卡上只保留一个用于升级的 `.bin` 文件。
-5. 在相机中进入“设定菜单 → 固件版本 → 升级”，按屏幕提示完成升级，然后确认版本显示为 05.00.p1。
+4. 校验通过后，把 `out` 文件夹里的 `.bin` 升级包复制到存储卡根目录。再在根目录放一个空的 `FENESTRA` 文件夹，程序已经在 `out` 文件夹里建好了它，直接复制过去也可以。卡上只保留一个用于升级的 `.bin` 文件。
+5. 在相机中进入“设定菜单 → 固件版本 → 升级”，按屏幕提示完成升级，然后确认版本显示为 05.01.p1。
 
 固件版本号仅作为版本标识，无实际意义，不影响功能和刷机流程。Nikon Z8 允许任意升级和回退，不受版本号影响。
 
-图形界面程序会生成升级包、FENESTRA 存储卡文件和校验报告。原厂固件获取、文件哈希、Windows 安全提示、详细刷写步骤和故障处理见 [普通用户使用说明](docs/release-user-guide.md)。
+扩展功能靠存储卡上的空 `FENESTRA` 文件夹启用，存储卡上不再需要 `STARTUP-Z8.0` 和 `.wlm` 文件。旧版本留下的配置文件可以继续使用。老存储卡的迁移步骤和 `SAFE.FLAG` 的说明见 [普通用户使用说明](docs/release-user-guide.md)。
+
+图形界面程序会生成升级包、一个空的 `FENESTRA` 文件夹和校验报告。原厂固件获取、文件哈希、Windows 安全提示、详细刷写步骤和故障处理见 [普通用户使用说明](docs/release-user-guide.md)。
 
 ## 已知限制
 
@@ -43,7 +45,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 - “重设全部设置”对单点主体侦测选项的影响尚未测试。
 - Live Photo 录制期间不播放自定义 WAV 快门音，关闭 Live Photo 后恢复。
 - 鸟类和车辆模型采用阈值校准版本，检出与误报控制之间的取舍见 [功能清单](docs/feature-catalog.md)。
-- LUT 浏览器页可能出现黑色露边，返回分类页时个别行也可能短暂被黑框遮住。这是上游 fenestra-z8 的已知问题，不是本次整合引入的问题。详见 [LUT 浏览器页的黑色露边分析](docs/analysis/lut-page-frame.md)。
+- 上一版底座（V71.7-r17）的 LUT 选择页有黑色露边问题，返回分类页时个别行也可能短暂被黑框遮住，分析见 [LUT 浏览器页的黑色露边分析](docs/analysis/lut-page-frame.md)。V71.7-r31 换了 LUT 页的实现，这个问题在新底座上是否还存在还没有核验。
 - 胶片颗粒与高光柔焦 HDF 对 HIF 照片（包括 SDR HEIF 与原厂 HLG）不生效。这些效果仅在实时取景中显示，保存的 `.HIF` 文件不含颗粒或 HDF。这个限制来自上游 fenestra-z8，与本次整合无关，详见 [HIF 胶片颗粒、HDF 与自动回看分析](docs/analysis/hif-filmsim-and-auto-review.md)。
 - 拍摄完成后立即触发的自动回看不会显示胶片模拟、HDF 或 3D LUT 预览效果，需要手动按下 Playback 按钮进入回看界面才能看到已写入 JPEG 文件的效果。这个限制来自上游 fenestra-z8，与本次整合无关，详见 [HIF 胶片颗粒、HDF 与自动回看分析](docs/analysis/hif-filmsim-and-auto-review.md)。
 
@@ -51,8 +53,8 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 - 刷写第三方固件可能造成相机故障、数据丢失或无法开机。使用者自行承担由此产生的后果。
 - 本项目只支持 Nikon Z8 和官方 C 3.11 基线。不要把其他机型或其他版本的固件用于本项目。
-- 本升级包比原厂包长 48,568 字节。真机验证已确认该升级包可以按常规流程刷入，但 Nikon 官方文档没有确认这种变长包格式。
-- 刷写前请备份存储卡内容，确保电池满电，并准备回退文件。回退方法见 [普通用户使用说明](docs/release-user-guide.md)，现有回退路径尚未全部经过真机测试。
+- 本升级包比原厂包长 48,568 字节。Nikon 官方文档没有确认这种变长包格式，本版本也还没有在真机上刷入过。
+- 刷写前请备份存储卡内容，确保电池满电，并准备回退文件。回退方法见 [普通用户使用说明](docs/release-user-guide.md)，从本版本回退的路径都还没有经过真机测试。
 - 仿真和真机验证只代表本项目完成的测试，不构成对任何设备状态的承诺。
 - 本项目不提供保修、官方支持或任何形式的安全承诺。使用即表示你已理解并接受这些风险。
 
@@ -64,7 +66,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 ## 发布方式与许可证
 
-图形界面程序内嵌预编译补丁和 FENESTRA 存储卡文件。用户提供官方 C 3.11 固件后，程序在本地应用补丁、生成升级包并校验结果。本项目不直接分发完整的升级包，也不分发 Nikon 原厂固件。当前升级包的 SHA-256 前缀为 `12290f9f…`，补丁格式和完整冻结哈希见 [release-manifest.json](release-manifest.json) 与 [Release 资产清单](docs/release-assets.md)。
+图形界面程序内嵌预编译补丁。用户提供官方 C 3.11 固件后，程序在本地应用补丁、生成升级包并校验结果。本项目不直接分发完整的升级包，也不分发 Nikon 原厂固件。当前升级包的 SHA-256 前缀为 `2d596688…`，补丁格式和完整冻结哈希见 [release-manifest.json](release-manifest.json) 与 [Release 资产清单](docs/release-assets.md)。
 
 本项目自有代码采用 AGPL-3.0 许可证，见 [LICENSE](LICENSE)。各子模块保留原许可证，包括 fenestra-z8 的 CC BY-NC-SA 4.0、z8-card-wav 的 GPL-3.0-only、spaf 的 GPL-3.0、NikonFirmwarePatch 的 GPL-3.0-only 和 z8-qemu 的 GPL-2.0-or-later。expeed7-models 的权重没有许可授予，并且派生自厂方固件数据，分发约束见 [Release 资产清单](docs/release-assets.md)。图形界面程序使用的 Qt 和 PySide6 采用 LGPLv3，界面图标使用的 Primer Octicons 采用 MIT 许可证，内嵌界面字体 Sarasa UI SC（Sarasa Gothic）采用 SIL OFL 1.1 许可证。
 
@@ -77,8 +79,8 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 | [BASELINE.md](BASELINE.md) | 整合输入、固定版本和构建产物记录 |
 | [release-manifest.json](release-manifest.json) | 当前发布版本的文件大小和 SHA-256 |
 | [Release 资产清单](docs/release-assets.md) | 发布文件、许可和分发注意事项 |
-| [主体识别模型分析](docs/analysis/pcnnp-r17.md) | 模型来源、整合方式和当前验证结论 |
-| [LUT 黑色露边分析](docs/analysis/lut-page-frame.md) | 已知上游问题的现象、成因和归属 |
+| [主体识别模型分析](docs/analysis/pcnnp-r17.md) | 模型来源与整合方式，以及 r17 底座时期（04.06.p1）的真机验证结论 |
+| [LUT 黑色露边分析](docs/analysis/lut-page-frame.md) | 上一版底座（r17）上 LUT 页黑色露边的现象、成因和归属 |
 | [HIF 胶片颗粒、HDF 与自动回看分析](docs/analysis/hif-filmsim-and-auto-review.md) | HIF 效果不生效、自动回看差异、补丁可行性与 XM6 工具链调研 |
 | [图形界面程序构建记录](docs/analysis/gui-exe-build.md) | Windows 程序的构建和验证记录 |
 
@@ -98,8 +100,8 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 ## English summary
 
-Z8 ModFusion integrates several public firmware modifications for the Nikon Z8 on top of official firmware C 3.11. Firmware 5.00 (shown as 05.00.p1 in the camera) carries the same content as 04.06.p1, which is real-device verified on the Nikon Z8 together with all five subject-detection models.
+Z8 ModFusion integrates several public firmware modifications for the Nikon Z8 on top of official firmware C 3.11. Firmware 5.01 (shown as 05.01.p1 in the camera) uses fenestra-z8 V71.7-r31 as its base. This version has not completed real-device verification. Its interactive z8-qemu verification is also still pending.
 
-Windows users generate the upgrade package with `z8-modfusion-gui-v1.0.0-win64.exe`. The GUI includes the precompiled patch and the FENESTRA card files. Users provide their own official `Z_8_0311.bin`, and the program generates and verifies the package locally. Python, a source checkout, and command-line steps are not required.
+Windows users generate the upgrade package with `z8-modfusion-gui-v1.1.0-win64.exe`. The GUI includes the precompiled patch. It also creates an empty `FENESTRA` folder, which you copy to the memory card next to the upgrade package. Users provide their own official `Z_8_0311.bin`, and the program generates and verifies the package locally. Python, a source checkout, and command-line steps are not required.
 
 This project does not distribute the complete upgrade package or Nikon stock firmware. It is unofficial and unaffiliated with Nikon. Read the [user guide](docs/release-user-guide.md) for installation steps, known limitations, and rollback instructions.
