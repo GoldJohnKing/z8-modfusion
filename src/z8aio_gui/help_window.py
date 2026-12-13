@@ -2,7 +2,7 @@
 
 功能分组与组件许可映射集中在本模块，内容对照
 docs/superpowers/specs/2026-12-12-gui-help-redesign-design.md 的 5.1 与 5.2 节。
-r31 底座的功能目录（6 组 31 项）、真机验证状态行和老卡迁移说明对照
+r31 底座的功能目录（6 组 32 项）、真机验证状态行和老卡迁移说明对照
 docs/superpowers/specs/2026-12-13-fenestra-r31-integration-design.md 的 9.6 节。
 HelpWindow 是左侧导航加右侧滚动卡片页的四页结构（功能列表、使用步骤、
 刷机步骤、组件与许可），外链统一经 QDesktopServices 在系统浏览器打开。
@@ -376,6 +376,14 @@ FEATURE_GROUPS: tuple[FeatureGroup, ...] = (
                     "快门音恢复正常。"
                 ),
             ),
+            FeatureItem(
+                title="单点主体侦测默认全开",
+                description=(
+                    "上游单点主体侦测在首次刷机或恢复出厂设置后默认关闭全部对焦模式的主体识别。"
+                    "本项目已额外处理，默认开启照片全部 10 项和视频全部 7 项，"
+                    "旧版已有勾选配置升级后原样保留，手动关闭后重启仍保持关闭。"
+                ),
+            ),
         ),
     ),
 )
@@ -511,7 +519,7 @@ SOURCE_LINK_TEXT = "查看来源"
 HOME_LABEL_TEXT = "项目主页"
 REPO_LINK_TEXT = "GitHub 仓库"
 NO_LICENSE_BADGE_TEXT = "上游无 LICENSE"
-FEATURES_SUBTITLE = "基于 Nikon Z8 官方固件 C 3.11，整合以下六类共 31 项功能。"
+FEATURES_SUBTITLE = "基于 Nikon Z8 官方固件 C 3.11，整合以下六类共 32 项功能。"
 USAGE_SUBTITLE = "按以下三步生成升级包和 FENESTRA 目录。"
 FLASH_SUBTITLE = "操作相机前请先完整阅读以下步骤。"
 LICENSES_SUBTITLE = "各组件与对应许可证如下，点击右侧按钮可查看内嵌许可原文。"

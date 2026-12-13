@@ -1012,7 +1012,7 @@ def test_help_features_page_filter_and_search(tmp_path, qapp):
     qapp.processEvents()
 
     text = help_window.page_text("features")
-    assert len(help_window.visible_feature_titles()) == 31
+    assert len(help_window.visible_feature_titles()) == 32
     assert "WAV 格式要求为 48 kHz、双声道、16-bit PCM" in text
     assert "以上五个模型的优化权重由 YCX81 与 RdWing 提供。" in text
     for banned in (
@@ -1036,7 +1036,7 @@ def test_help_features_page_filter_and_search(tmp_path, qapp):
     assert bar.value() == 0
 
     # 关键词搜索：前后空格忽略、大小写不敏感，与分类同时生效
-    assert help_window.filter_features(category=gui_help.ALL_FILTER_KEY) == 31
+    assert help_window.filter_features(category=gui_help.ALL_FILTER_KEY) == 32
     # r31 的第 1 项正文提到 3D LUT 调色，所以搜 lut 命中第 1 项和「实时 3D LUT 调色」
     assert help_window.filter_features(query="  lut  ") == 2
     assert help_window.visible_feature_titles() == [
@@ -1046,7 +1046,7 @@ def test_help_features_page_filter_and_search(tmp_path, qapp):
 
     # 关键词变化同样把滚动条拉回顶部：命中整个分组时内容仍比视口高，
     # 滚动条还有行程，断言因此不是「行程被清零」的假通过
-    assert help_window.filter_features(query="") == 31
+    assert help_window.filter_features(query="") == 32
     bar.setValue(80)
     assert help_window.filter_features(query="NikonFirmwarePatch") == 10
     assert bar.maximum() > 0, "选中分组名要留下能滚动的内容量"
@@ -1068,9 +1068,9 @@ def test_help_features_page_filter_and_search(tmp_path, qapp):
     ]
     assert group_titles and not any(label.isVisible() for label in group_titles)
 
-    # 清空筛选恢复全部 31 项
-    assert help_window.filter_features(category=gui_help.ALL_FILTER_KEY, query="") == 31
-    assert len(help_window.visible_feature_titles()) == 31
+    # 清空筛选恢复全部 32 项
+    assert help_window.filter_features(category=gui_help.ALL_FILTER_KEY, query="") == 32
+    assert len(help_window.visible_feature_titles()) == 32
     help_window.close()
     window.close()
 
@@ -2409,10 +2409,10 @@ def _catalog_text():
 
 def test_help_catalog_matches_spec_counts_and_licenses():
     assert len(gui_help.FEATURE_GROUPS) == 6
-    assert [len(group.items) for group in gui_help.FEATURE_GROUPS] == [9, 10, 3, 2, 5, 2]
-    assert sum(len(group.items) for group in gui_help.FEATURE_GROUPS) == 31
+    assert [len(group.items) for group in gui_help.FEATURE_GROUPS] == [9, 10, 3, 2, 5, 3]
+    assert sum(len(group.items) for group in gui_help.FEATURE_GROUPS) == 32
     assert gui_help.FEATURES_SUBTITLE == (
-        "基于 Nikon Z8 官方固件 C 3.11，整合以下六类共 31 项功能。"
+        "基于 Nikon Z8 官方固件 C 3.11，整合以下六类共 32 项功能。"
     )
     # 第 0 组按设计方案 9.6 节定稿：来源是 r31，9 项的标题和顺序固定
     fenestra = gui_help.FEATURE_GROUPS[0]

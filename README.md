@@ -41,6 +41,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 ## 已知限制
 
 - 颗粒功能需要用户自备 `ZF_GRAIN.BIN`，本项目不分发这个文件。目前没有公开的 `ZF_GRAIN.BIN` 获取方法和途径，所以这项功能没有在真机上验证。
+- 上游单点主体侦测（`z8-single-point-subject-detection`）在首次刷机或恢复出厂设置后，默认关闭所有对焦模式的主体识别开关。Z8 ModFusion 已额外处理这一问题，默认开启照片全部 10 项与视频全部 7 项，同时保留旧版已有配置，详情见 [功能清单（ModFusion 自有适配与工具）](docs/feature-catalog.md#4-modfusion-自有适配与工具)。
 - A/B 设置银行切换后，单点主体侦测的勾选状态可能丢失。
 - “重设全部设置”对单点主体侦测选项的影响尚未测试。
 - Live Photo 录制期间不播放自定义 WAV 快门音，关闭 Live Photo 后恢复。
