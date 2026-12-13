@@ -120,6 +120,8 @@ out/
 - Live Photo 录制期间不播放自定义 WAV 快门音。关闭 Live Photo 后，自定义快门音恢复。
 - 鸟类和车辆模型采用阈值校准版本。上游离线测量中的检出与误报取舍见 [主体识别模型分析](analysis/pcnnp-r17.md)，这些数字不是 ModFusion 的真机测量结果。
 - LUT 浏览器页可能出现黑色露边，返回分类页时个别行也可能短暂被黑框遮住。这个问题来自上游 fenestra-z8，详见 [LUT 浏览器页的黑色露边分析](analysis/lut-page-frame.md)。
+- 胶片颗粒与高光柔焦 HDF 对 HIF 照片（包括 SDR HEIF 与原厂 HLG）不生效。这些效果仅在实时取景中显示，保存的 `.HIF` 文件不含颗粒或 HDF。这个限制来自上游 fenestra-z8，详见 [HIF 胶片颗粒、HDF 与自动回看分析](analysis/hif-filmsim-and-auto-review.md)。
+- 拍摄完成后立即触发的自动回看不会显示胶片模拟、HDF 或 3D LUT 预览效果，需要手动按下 Playback 按钮进入回看界面才能看到已写入 JPEG 文件的效果。这个限制来自上游 fenestra-z8，详见 [HIF 胶片颗粒、HDF 与自动回看分析](analysis/hif-filmsim-and-auto-review.md)。
 
 ## 七、风险与回退
 

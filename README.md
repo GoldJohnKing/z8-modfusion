@@ -44,6 +44,8 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 - Live Photo 录制期间不播放自定义 WAV 快门音，关闭 Live Photo 后恢复。
 - 鸟类和车辆模型采用阈值校准版本，检出与误报控制之间的取舍见 [功能清单](docs/feature-catalog.md)。
 - LUT 浏览器页可能出现黑色露边，返回分类页时个别行也可能短暂被黑框遮住。这是上游 fenestra-z8 的已知问题，不是本次整合引入的问题。详见 [LUT 浏览器页的黑色露边分析](docs/analysis/lut-page-frame.md)。
+- 胶片颗粒与高光柔焦 HDF 对 HIF 照片（包括 SDR HEIF 与原厂 HLG）不生效。这些效果仅在实时取景中显示，保存的 `.HIF` 文件不含颗粒或 HDF。这个限制来自上游 fenestra-z8，与本次整合无关，详见 [HIF 胶片颗粒、HDF 与自动回看分析](docs/analysis/hif-filmsim-and-auto-review.md)。
+- 拍摄完成后立即触发的自动回看不会显示胶片模拟、HDF 或 3D LUT 预览效果，需要手动按下 Playback 按钮进入回看界面才能看到已写入 JPEG 文件的效果。这个限制来自上游 fenestra-z8，与本次整合无关，详见 [HIF 胶片颗粒、HDF 与自动回看分析](docs/analysis/hif-filmsim-and-auto-review.md)。
 
 ## 风险与免责声明
 
@@ -77,6 +79,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 | [Release 资产清单](docs/release-assets.md) | 发布文件、许可和分发注意事项 |
 | [主体识别模型分析](docs/analysis/pcnnp-r17.md) | 模型来源、整合方式和当前验证结论 |
 | [LUT 黑色露边分析](docs/analysis/lut-page-frame.md) | 已知上游问题的现象、成因和归属 |
+| [HIF 胶片颗粒、HDF 与自动回看分析](docs/analysis/hif-filmsim-and-auto-review.md) | HIF 效果不生效、自动回看差异、补丁可行性与 XM6 工具链调研 |
 | [图形界面程序构建记录](docs/analysis/gui-exe-build.md) | Windows 程序的构建和验证记录 |
 
 ## English summary
