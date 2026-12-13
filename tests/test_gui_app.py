@@ -89,7 +89,7 @@ def _fake_data(tmp_path, version="05.01.p1", *, device_verified=False):
     manifest = {
         "schema": "z8-modfusion-release/v3",
         "firmware_version": version,
-        "build_id": "0x1F84ADA1",
+        "build_id": "0x35236C7C",
         "device_verified": device_verified,
         "patch": {
             "filename": "fake.patch",

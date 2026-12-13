@@ -24,7 +24,7 @@ SCRIPT_PATH = REPO_ROOT / "scripts" / "build_gui_data.py"
 STOCK_PATH = REPO_ROOT / "z8-qemu" / ".local" / "firmware" / "Z_8_0311.bin"
 PATCH_PATH = REPO_ROOT / "build" / "aio" / "Z_8_AIO_0501p1.patch"
 FROZEN_PACKAGE_SHA = (
-    "2d596688ac79036ac9a8a0149fce9d8e9017b8a28282cb797c7d1078ec7a5b8c"
+    "060f580eea0f2790facf5836661f456708f10ea2769560ad03416c016cafe760"
 )
 RUN_BUILD_STEP_KEYS = ("manifest", "stock", "extract", "patch", "repack", "verify")
 _POSIX_CHMOD_GUARD = pytest.mark.skipif(
@@ -37,7 +37,7 @@ def _manifest(tmp_path, *, stock_sha, stock_size, output_sha="d" * 64):
     payload = {
         "schema": "z8-modfusion-release/v3",
         "firmware_version": "05.01.p1",
-        "build_id": "0x1F84ADA1",
+        "build_id": "0x35236C7C",
         "device_verified": False,
         "patch": {
             "filename": "fake.patch",

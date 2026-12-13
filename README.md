@@ -66,7 +66,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 ## 发布方式与许可证
 
-图形界面程序内嵌预编译补丁。用户提供官方 C 3.11 固件后，程序在本地应用补丁、生成升级包并校验结果。本项目不直接分发完整的升级包，也不分发 Nikon 原厂固件。当前升级包的 SHA-256 前缀为 `2d596688…`，补丁格式和完整冻结哈希见 [release-manifest.json](release-manifest.json) 与 [Release 资产清单](docs/release-assets.md)。
+图形界面程序内嵌预编译补丁。用户提供官方 C 3.11 固件后，程序在本地应用补丁、生成升级包并校验结果。本项目不直接分发完整的升级包，也不分发 Nikon 原厂固件。当前升级包的 SHA-256 前缀为 `060f580e…`，补丁格式和完整冻结哈希见 [release-manifest.json](release-manifest.json) 与 [Release 资产清单](docs/release-assets.md)。
 
 本项目自有代码采用 AGPL-3.0 许可证，见 [LICENSE](LICENSE)。各子模块保留原许可证，包括 fenestra-z8 的 CC BY-NC-SA 4.0、z8-card-wav 的 GPL-3.0-only、spaf 的 GPL-3.0、NikonFirmwarePatch 的 GPL-3.0-only 和 z8-qemu 的 GPL-2.0-or-later。expeed7-models 的权重没有许可授予，并且派生自厂方固件数据，分发约束见 [Release 资产清单](docs/release-assets.md)。图形界面程序使用的 Qt 和 PySide6 采用 LGPLv3，界面图标使用的 Primer Octicons 采用 MIT 许可证，内嵌界面字体 Sarasa UI SC（Sarasa Gothic）采用 SIL OFL 1.1 许可证。
 

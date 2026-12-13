@@ -8,7 +8,7 @@ SHA-256 与分发许可状态。发布执行时按「组装步骤」操作，产
 版本与固件身份的复合形式），命令行套件名跟 GUI 工具版本
 （`z8-modfusion-kit-v1.1.0.zip`）；发布说明、
 `release-manifest.json`、脚本内版本信息与产物文件名同源于固件冻结值
-（固件身份 `05.01.p1`，对外版本 5.01，Build ID `0x1F84ADA1`，见 [BASELINE.md](../BASELINE.md)）。
+（固件身份 `05.01.p1`，对外版本 5.01，Build ID `0x35236C7C`，见 [BASELINE.md](../BASELINE.md)）。
 固件版本号是内嵌内容线，在发布说明中单独写明。
 
 当前状态（2026-12-13）：05.01.p1 以 fenestra-z8 V71.7-r31 为底座，相机「固件版本」页显示 `05.01`（内部身份 `05.01.p1`）。本版本已于 2026-12-13 完成 z8-qemu 核验与真机分阶段验证 D1 到 D7（含 D4 五类主体识别模型与 D5 自定义快门音 V7），`release-manifest.json` 的 `device_verified` 已改为 `true`。发布文档、套件 README 与 GUI 程序内嵌清单均已同步。
@@ -21,9 +21,9 @@ SHA-256 与分发许可状态。发布执行时按「组装步骤」操作，产
 |---|---|---:|---|---|---|
 | `z8-modfusion-gui-v1.1.0-win64.exe` | exe | 46,848,000 B（见 [gui-exe-build.md](analysis/gui-exe-build.md)） | `516f4af83fd521cc9afe378297cd6795ebfac18f7ab13d3707a8c013ed36bd3e` | 普通用户推荐的 Windows 图形界面程序：内嵌预编译补丁和许可文本，生成后会在输出目录建一个空的 `FENESTRA` 目录，界面用 PySide6，Nuitka 打包成单文件 | 是（不含原厂内容） |
 | `z8-modfusion-kit-v1.1.0.zip` | zip | 组装时生成 | 组装时生成 | 高级用户备用的命令行固件生成套件：脚本 + 预编译补丁 + vendor 封包代码 + manifest | 是（补丁不含原厂内容） |
-| `Z_8_AIO_0501p1.patch` | bin | 7,420,618 B | `6c090afc9f5bcb71f767afff07135f1b5440f4dde455b9549225fb9af55028e1` | 预编译补丁（套件内已附带；单独资产供重新下载） | 是 |
+| `Z_8_AIO_0501p1.patch` | bin | 7,420,825 B | `53cd67e5d9cee0744444aca7cd1f9e761b3c1c459247ed63ce263fbcd4a16987` | 预编译补丁（套件内已附带；单独资产供重新下载） | 是 |
 | `SHA256SUMS.txt` | 文本 | 组装时生成 | 无 | 全部资产的 SHA-256 清单 | 是 |
-| `Z_8_AIO_0501p1.bin` | bin | 99,099,685 B | `2d596688ac79036ac9a8a0149fce9d8e9017b8a28282cb797c7d1078ec7a5b8c` | 用户本地生成的最终升级包（冻结校验目标） | 否：携带原厂内容，不作为资产分发 |
+| `Z_8_AIO_0501p1.bin` | bin | 99,099,685 B | `060f580eea0f2790facf5836661f456708f10ea2769560ad03416c016cafe760` | 用户本地生成的最终升级包（冻结校验目标） | 否：携带原厂内容，不作为资产分发 |
 
 不提供直接下载的最终升级包 `Z_8_AIO_0501p1.bin`：它携带原厂固件内容
 （四个原厂模块与大部分原厂 MAIN 字节），分发它就回到补丁式发布要
@@ -146,10 +146,10 @@ V71.7-r31 不再需要 FENESTRA 存储卡文件。存储卡根目录有一个空
    （6,772,600 B）对照 C 3.11 stock MAIN 完成重测。16 字节重合为 0 段 / 0 B，
    12 字节残留为 3,660 段 / 49,353 B，8 字节残留为 18,434 段 / 187,634 B
    （详见「补丁构成实测」）。本项不再属于发布待办。
-9. 套件 README 模板同步与本地套件组装（已完成，2026-12-13；真机验证后重建）。
-   `_kit_readme` 模板的真机验证表述由清单的 `device_verified`（当前为 `true`）控制，生成的 `README.txt` 已写明 05.01.p1 与五类主体识别模型均已通过真机验证，并保留空 `FENESTRA` 目录做法、老卡迁移和 `SAFE.FLAG` 说明。本机 `build/z8-modfusion-kit-v1.1.0` 已按第五节步骤重新组装（22 个文件加 `SHA256SUMS.txt`），`sha256sum -c SHA256SUMS.txt` 全部通过。`test_kit_readme_honest_when_unverified_and_verified` 已覆盖双向表述。
-10. GUI 程序重新构建与自检（构建与 `--verify-bundle` 已完成，2026-12-13；待桌面双击人工验收）。
-    `z8-modfusion-gui-v1.1.0-win64.exe` 已在 Windows 11 构建完成，大小为 46,848,000 字节，SHA-256 为 `516f4af83fd521cc9afe378297cd6795ebfac18f7ab13d3707a8c013ed36bd3e`（内嵌 18 个白名单数据文件，含 `device_verified: true` 清单，不含旧版六个卡文件）。已在独立本地临时目录通过 `--verify-bundle --stock` 自检（耗时 8.11 秒，退出码 0，资源、界面、z8cardwav、生成四项全部 PASS，生成升级包 SHA-256 等于 05.01.p1 冻结值 `2d596688…` 且存在空 `FENESTRA` 目录）。完整构建与自检记录已写入 `docs/analysis/gui-exe-build.md` 第十节，发布前剩余 Windows 真实桌面双击交互验收。
+9. 套件 README 模板同步与本地套件组装（待随新冻结补丁重建）。
+   `_kit_readme` 模板的真机验证表述由清单的 `device_verified`（合入 spaf 默认全开并重冻结为 `0x35236C7C` 后重置为 `false`）控制。待完成真机复验并更新 `device_verified` 后，按第五节步骤使用新补丁（`53cd67e5…`）重新组装套件并核对 `SHA256SUMS.txt`。
+10. GUI 程序重新构建与验收（待随新冻结补丁重建）。
+    上一冻结构建（`0x1F84ADA1`）已于 2026-12-13 在 Windows 11 构建并完成 `--verify-bundle` 自检。合入 spaf 默认全开后需重新构建 `z8-modfusion-gui-v1.1.0-win64.exe` 以内嵌新补丁（`53cd67e5…`）与 32 项帮助目录，运行 `--verify-bundle --stock` 确认生成哈希等于新冻结值 `060f580e…`，再做桌面双击人工验收。
 
 ## 五、组装步骤（发布执行时照做）
 

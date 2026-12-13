@@ -79,7 +79,7 @@ def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
     manifest = {
         "schema": "z8-modfusion-release/v3",
         "firmware_version": "05.01.p1",
-        "build_id": "0x1F84ADA1",
+        "build_id": "0x35236C7C",
         "device_verified": False,
         "patch": {
             "filename": "fake.patch",

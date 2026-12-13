@@ -31,14 +31,14 @@ SCRIPT_PATH = REPO_ROOT / "scripts" / "release_firmware.py"
 
 # BASELINE.md 冻结值（独立对照，不取自 manifest）
 FROZEN_VERSION = "05.01.p1"
-FROZEN_BUILD_ID = 0x1F84ADA1
+FROZEN_BUILD_ID = 0x35236C7C
 FROZEN_MAIN_SIZE = 81_856_277
 FROZEN_MAIN_SHA = (
-    "43c2385db0e2edb6544a4b7fb4b95caf67d306298b549b3fb6867eafc0aeaeda"
+    "9e4f65daa4268375e9b93fb586c48cedf000eb572aa7ea01ca76f550016bb013"
 )
 FROZEN_PACKAGE_SIZE = 99_099_685
 FROZEN_PACKAGE_SHA = (
-    "2d596688ac79036ac9a8a0149fce9d8e9017b8a28282cb797c7d1078ec7a5b8c"
+    "060f580eea0f2790facf5836661f456708f10ea2769560ad03416c016cafe760"
 )
 STOCK_SIZE = 99_051_117
 STOCK_SHA = (
@@ -48,9 +48,9 @@ STOCK_MAIN_SIZE = 81_807_709
 STOCK_MAIN_SHA = (
     "2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853"
 )
-FROZEN_PATCH_SIZE = 7_420_618
+FROZEN_PATCH_SIZE = 7_420_825
 FROZEN_PATCH_SHA = (
-    "6c090afc9f5bcb71f767afff07135f1b5440f4dde455b9549225fb9af55028e1"
+    "53cd67e5d9cee0744444aca7cd1f9e761b3c1c459247ed63ce263fbcd4a16987"
 )
 
 RUNTIME_ID_OFF = 0x14EAA90  # VA 0x4164AA90（identity 运行时身份 9 字节）
@@ -60,7 +60,7 @@ def _manifest_dict(**overrides):
     base = {
         "schema": "z8-modfusion-release/v3",
         "firmware_version": FROZEN_VERSION,
-        "build_id": "0x1F84ADA1",
+        "build_id": "0x35236C7C",
         "device_verified": False,
         "patch": {
             "filename": "Z_8_AIO_0501p1.patch",
@@ -114,7 +114,7 @@ def test_manifest_loads_and_matches_baseline():
     m = release.load_manifest(ROOT_MANIFEST)
     assert m.version == FROZEN_VERSION
     assert m.build_id == FROZEN_BUILD_ID
-    assert m.device_verified is True
+    assert m.device_verified is False
     assert m.patch.filename == "Z_8_AIO_0501p1.patch"
     assert (m.patch.size, m.patch.sha256) == (FROZEN_PATCH_SIZE, FROZEN_PATCH_SHA)
     assert m.stock.filename == "Z_8_0311.bin"
@@ -303,13 +303,13 @@ def test_render_patch_selfcheck_and_mismatch():
         stock,
         target,
         version="05.01.p1",
-        build_id=0x1F84ADA1,
+        build_id=0x35236C7C,
         stock_sha=hashlib.sha256(stock).hexdigest(),
         target_sha=hashlib.sha256(target).hexdigest(),
     )
     assert patch["schema"] == release.PATCH_SCHEMA
     assert patch["firmware_version"] == "05.01.p1"
-    assert patch["build_id"] == "0x1F84ADA1"
+    assert patch["build_id"] == "0x35236C7C"
     assert patch["stock_main"]["sha256"] == hashlib.sha256(stock).hexdigest()
     assert patch["target_main"]["sha256"] == hashlib.sha256(target).hexdigest()
     assert patch["records"]
@@ -318,7 +318,7 @@ def test_render_patch_selfcheck_and_mismatch():
             stock,
             target,
             version="05.01.p1",
-            build_id=0x1F84ADA1,
+            build_id=0x35236C7C,
             stock_sha=hashlib.sha256(stock).hexdigest(),
             target_sha="0" * 64,
         )
@@ -330,7 +330,7 @@ def test_serialize_patch_deterministic_and_roundtrip():
         stock,
         target,
         version="05.01.p1",
-        build_id=0x1F84ADA1,
+        build_id=0x35236C7C,
         stock_sha=hashlib.sha256(stock).hexdigest(),
         target_sha=hashlib.sha256(target).hexdigest(),
     )
@@ -352,7 +352,7 @@ def test_parse_patch_rejects_garbage():
             stock,
             target,
             version="05.01.p1",
-            build_id=0x1F84ADA1,
+            build_id=0x35236C7C,
             stock_sha=hashlib.sha256(stock).hexdigest(),
             target_sha=hashlib.sha256(target).hexdigest(),
         )
@@ -428,7 +428,7 @@ def test_load_patch_rejects_cross_check_mismatch(tmp_path):
         stock,
         target,
         version="05.01.p1",
-        build_id=0x1F84ADA1,
+        build_id=0x35236C7C,
         stock_sha=hashlib.sha256(stock).hexdigest(),
         target_sha=hashlib.sha256(target).hexdigest(),
     )
@@ -488,7 +488,7 @@ def test_parse_patch_rejects_malformed_headers():
         {
             "schema": release.PATCH_SCHEMA,
             "firmware_version": "05.01.p1",
-            "build_id": "0x1F84ADA1",
+            "build_id": "0x35236C7C",
             "stock_main": {"size": 8, "sha256": "0" * 64},
             "target_main": {"size": 8, "sha256": "0" * 64},
             "records": [],
@@ -619,7 +619,7 @@ def _patch_file_and_manifest(tmp_path, stock, target, **patch_overrides):
         stock,
         target,
         version="05.01.p1",
-        build_id=0x1F84ADA1,
+        build_id=0x35236C7C,
         stock_sha=hashlib.sha256(stock).hexdigest(),
         target_sha=hashlib.sha256(target).hexdigest(),
     )
@@ -656,7 +656,7 @@ def test_apply_patch_rejects_record_faults(tmp_path):
         stock,
         target,
         version="05.01.p1",
-        build_id=0x1F84ADA1,
+        build_id=0x35236C7C,
         stock_sha=hashlib.sha256(stock).hexdigest(),
         target_sha=hashlib.sha256(target).hexdigest(),
     )
@@ -777,7 +777,7 @@ def test_apply_patch_stream_rejects_record_faults(tmp_path):
         stock,
         target,
         version="05.01.p1",
-        build_id=0x1F84ADA1,
+        build_id=0x35236C7C,
         stock_sha=hashlib.sha256(stock).hexdigest(),
         target_sha=hashlib.sha256(target).hexdigest(),
     )
@@ -893,7 +893,7 @@ def test_run_build_golden(built_out_dir):
     assert report["schema"] == "z8-modfusion-verification/v2"
     assert report["result"] == "PASS"
     assert report["firmware_version"] == FROZEN_VERSION
-    assert report["build_id"] == "0x1F84ADA1"
+    assert report["build_id"] == "0x35236C7C"
     assert report["mode"] == "build"
     statuses = {c["id"]: c["status"] for c in report["checks"]}
     for check_id in (
@@ -1518,10 +1518,10 @@ def test_kit_readme_attributes_model_weights():
 def test_kit_readme_honest_when_unverified_and_verified():
     """真机验证表述随 device_verified 双向切换，未验证时不得残留旧结论。"""
     m = release.load_manifest(ROOT_MANIFEST)
-    assert m.device_verified is True
+    assert m.device_verified is False
     real_text = release._kit_readme(m)
-    assert "已通过真机验证" in real_text
-    assert "尚未完成真机验证" not in real_text
+    assert "尚未完成真机验证" in real_text
+    assert "已通过真机验证" not in real_text
 
     unverified = dataclasses.replace(m, device_verified=False)
     text = release._kit_readme(unverified)

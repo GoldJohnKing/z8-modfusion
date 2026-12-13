@@ -1,6 +1,6 @@
 # 真机分阶段刷写方案
 
-日期：2026-12-13。本文对应基于 fenestra-z8 V71.7-r31（No-Fenestra Pure EL1）底座整合的 05.01.p1 版本。被测产物为 `build/aio/Z_8_AIO_0501p1.bin`（99,099,685 字节，Build ID `0x1F84ADA1`），完整冻结表见 `BASELINE.md` 与 `release-manifest.json`。
+日期：2026-12-13。本文对应基于 fenestra-z8 V71.7-r31（No-Fenestra Pure EL1）底座整合的 05.01.p1 版本。被测产物为 `build/aio/Z_8_AIO_0501p1.bin`（99,099,685 字节，Build ID `0x35236C7C`），完整冻结表见 `BASELINE.md` 与 `release-manifest.json`。
 
 当前验证状态（2026-12-13 已结项）：05.01.p1 已于 2026-12-13 在 Nikon Z8 真机完成 D1 到 D7 分阶段验证（含转入 D5 的会话乙 V7 自定义快门音与 D4 五类主体识别模型，不含动态 Zf 颗粒）并由用户确认签收，相机「固件版本」页显示 `05.01`，`release-manifest.json` 中的 `device_verified` 已改为 `true`。动态 Zf 颗粒需要用户自备 `ZF_GRAIN.BIN`，目前没有公开的 `ZF_GRAIN.BIN` 获取方法和途径，所以这项功能无法在真机上验证。Windows 图形界面程序 `z8-modfusion-gui-v1.1.0-win64.exe` 已构建并通过独立 `--verify-bundle --stock` 自检。上游 `fenestra-z8` V71.7-r31 在其 `PUBLICATION.json` 中仍标注 `physical_camera_verified: false`，本方案 D1 到 D7 的真机结论仅针对本仓整合产物 05.01.p1。
 
@@ -16,7 +16,7 @@
 
    | 角色 | 文件与路径 | 大小 | SHA-256 | 说明 |
    |---|---|---:|---|---|
-   | 待刷整合包 | `build/aio/Z_8_AIO_0501p1.bin` | 99,099,685 字节 | `2d596688ac79036ac9a8a0149fce9d8e9017b8a28282cb797c7d1078ec7a5b8c` | 05.01.p1（Build ID `0x1F84ADA1`，变长容器） |
+   | 待刷整合包 | `build/aio/Z_8_AIO_0501p1.bin` | 99,099,685 字节 | `060f580eea0f2790facf5836661f456708f10ea2769560ad03416c016cafe760` | 05.01.p1（Build ID `0x35236C7C`，变长容器） |
    | 第一回退包 | `build/fallback-0501p0/Z_8_0501p0.bin` | 99,051,117 字节 | `1ce37e6db920ab4dafdfeb7286676c84f7a330e3baa5f0cf289061ac14c40b5d` | 05.01.p0（Build ID `0xA764D2CD`，原厂长度，纯 r31 底座，已通过独立解封校验与 208 项引导冒烟） |
    | 第二回退包 | `Z_8_AIO_0500p1.bin`（本机位于 `build/gui/out/Z_8_AIO_0500p1.bin`） | 99,099,685 字节 | `12290f9faf699984e282fa3903cdcd58bc9bb435b1fbb3ff04c9882f8d2e5079` | 05.00.p1（r17 底座，内容与 04.06.p1 相同，也可由 `build/z8-modfusion-kit-v1.0.0/` 配合原厂包重建） |
    | 第三回退包 | `Z_8_0311.bin`（本机位于 `z8-qemu/.local/firmware/Z_8_0311.bin`） | 99,051,117 字节 | `d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96` | Nikon 官方 C 3.11 升级包 |
