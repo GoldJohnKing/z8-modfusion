@@ -274,14 +274,14 @@ def test_compose_pcnnp_report(composed):
 
 @pytest.mark.slow
 def test_compose_pcnnp_identity(composed):
-    """版本身份：运行时/尾身份/横幅与公共版本指令族均为 05.00.p1 终写值。"""
+    """版本身份：运行时/尾身份/横幅与公共版本指令族均为 05.01.p1 终写值。"""
     from z8aio.identity import pub_ver_words
 
     main = composed["main"]
-    assert main[-13:] == b"Ver.05.00.p1\x00"
-    assert main[0x14EAA90 : 0x14EAA99] == b"05.00.p1\x00"
-    assert main[0x4E04954 : 0x4E0495D] == b"05.00.p1\x00"
-    assert main[0xEB29FC : 0xEB29FC + 12] == pub_ver_words("05.00")
+    assert main[-13:] == b"Ver.05.01.p1\x00"
+    assert main[0x14EAA90 : 0x14EAA99] == b"05.01.p1\x00"
+    assert main[0x4E04954 : 0x4E0495D] == b"05.01.p1\x00"
+    assert main[0xEB29FC : 0xEB29FC + 12] == pub_ver_words("05.01")
 
 
 # ---- 评审 Minor 修复：构造期护栏 ----

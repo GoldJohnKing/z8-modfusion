@@ -9,7 +9,7 @@ identity/envelope 流程统一管辖，本模块零手工重算；模型文件�
 权重来源：https://github.com/YCX81/expeed7-models（optimized_models/ipu/）。
 五个文件各为 64 字节 Z8M1 私有头 + 与原厂记录等长的 body；替换只覆盖
 body，记录头、资源登记表（0x4B1E330 / 0x4B1E258）与一切索引不动。
-定位依据与证据记录见 docs/analysis/pcnnp-r17.md。
+原厂 C 3.11 记录定位与规格见 docs/superpowers/specs/2026-12-11-pcnnp-models-design.md 与 BASELINE.md（r31 底座沿用同区）。
 """
 
 from __future__ import annotations
@@ -114,7 +114,7 @@ def assert_submodule_pin() -> None:
     if head != SUBMODULE_PIN:
         raise RuntimeError(
             f"refs/expeed7-models HEAD {head} != pinned {SUBMODULE_PIN}; "
-            "update MODELS and SUBMODULE_PIN together (see docs/analysis/pcnnp-r17.md)"
+            "update MODELS and SUBMODULE_PIN together (see docs/superpowers/specs/2026-12-11-pcnnp-models-design.md)"
         )
 
 

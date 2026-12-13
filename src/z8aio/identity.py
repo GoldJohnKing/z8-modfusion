@@ -1,15 +1,15 @@
 """身份盖章：Build ID 公式（fenestra 重实现）+ 六处终写。
 
 公式与形态依据（全部从 refs/fenestra-z8 from-stock-v71r7/build.py 与
-r17 底座镜像实测提取）：
+r31 底座镜像实测提取）：
 
 - Build ID（fenestra stamp_build_id）：把文件偏移 0x9E060（VA 0x401FE060）
   的 4 字节清零后取整镜像 SHA-256，取摘要前 4 字节按小端解读为 u32，
-  与 0x01000000 相或，写回 0x9E060。对 r17 底座重算得 0x03492697，
+  与 0x01000000 相或，写回 0x9E060。对 r31 底座重算得 0xB99C5FF2，
   与镜像实际值全等（公式重实现的对照基准）。
 - 公共版本指令族（0xEB29FC，VA 0x410129FC，12 字节 = 3 条指令）：
   ``movz w8,#LE16(c0,c1)`` ``movk w8,#LE16(c2,c3),lsl#16``
-  ``movz w9,#c4``。三套实测编码（stock 03.11 / base 04.06 / spaf 04.47）
+  ``movz w9,#c4``。三套实测编码（stock 03.11 / base 04.16 / spaf 04.47）
   全部由此公式复现。
 - 运行时身份（0x14EAA90，VA 0x4164AA90）与尾身份（0x4E04954，VA
   0x44F64954）：各 9 字节 ASCII「版本 + NUL」。
@@ -17,7 +17,7 @@ r17 底座镜像实测提取）：
   （断言不变，不写）。
 - 模块名（包容器 body[112:128]）与 CRC16（包尾）在封包层，由
   envelope（Task 15）落笔；module_name() 在此提供派生
-  （"05.00.p1" → "eg2070_0500p1.bi"）供其调用。
+  （"05.01.p1" → "eg2070_0501p1.bi"）供其调用。
 
 写序约束：Build ID 必须最后盖（它哈希的是含版本三处的整镜像）；
 六处只此模块写（对账表 R4：上游 spaf 04.47.l1 / card-wav 04.23.w0
@@ -41,7 +41,7 @@ BUILD_ID_OFF = 0x9E060  # VA 0x401FE060
 BUILD_ID_FLAG = 0x01000000  # fenestra 公式固定位
 TAIL_BANNER_LEN = 13  # "Ver." + 8 字符身份 + NUL（模块末尾、CRC 之前）
 
-DEFAULT_VERSION = "05.00.p1"
+DEFAULT_VERSION = "05.01.p1"
 
 
 def _tail_banner(version: str) -> bytes:
@@ -81,7 +81,7 @@ def pub_ver_words(public_version: str) -> bytes:
 def module_name(version: str = DEFAULT_VERSION) -> bytes:
     """版本 → 包容器模块名（body[112:128]，16 字节）。
 
-    fenestra 形态："05.00.p1" → "eg2070_0500p1.bi"（去点拼接）。
+    fenestra 形态："05.01.p1" → "eg2070_0501p1.bi"（去点拼接）。
     """
     compact = version.replace(".", "")
     name = f"eg2070_{compact}.bi".encode("ascii")

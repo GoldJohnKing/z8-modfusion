@@ -16,7 +16,7 @@ from .pointers import ds_audit, ds_mask_unit, pointer_census
 from .windows import free_windows
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-CONFLICT_DOC = REPO_ROOT / "docs" / "analysis" / "conflicts-r17.md"
+CONFLICT_DOC = REPO_ROOT / "docs" / "analysis" / "conflicts-r31.md"
 VA_BASE = 0x40160000
 CHAIN_OFF = 0x4032E130 - VA_BASE
 
@@ -89,7 +89,7 @@ def write_conflict_report(doc_path: Path = CONFLICT_DOC) -> Path:
     )
 
     lines = [
-        "# r17 底座 × 三层交叉分析（P2 实测）",
+        "# r31 底座 × 三层交叉分析（P2 实测）",
         "",
         "写入集：fenestra（diff 底座 vs 原厂）、spaf（v36-lite 扁平化，重组对拍上游全等）、"
         "card-wav（in_main + 追加区）、NFP v0.5.1（仅参考，不参与叠加）。",
