@@ -2,7 +2,7 @@
 
 日期：2026-12-13。本文对应基于 fenestra-z8 V71.7-r31（No-Fenestra Pure EL1）底座整合的 05.01.p1 版本。被测产物为 `build/aio/main.main` 与 `build/aio/Z_8_AIO_0501p1.bin`，具体 SHA-256、文件大小与 Build ID 以 `BASELINE.md` 冻结表和 `release-manifest.json` 为准，本文不重复抄录。
 
-当前状态说明：05.01.p1 尚未完成真机验证，`release-manifest.json` 中的 `device_verified` 保持为 `false`。在完成本文 B 部分的全部 z8-qemu 交互核验并获得用户明确确认之前，不进入固件冻结与真机刷写阶段。
+当前状态说明：05.01.p1 尚未完成真机验证，`release-manifest.json` 中的 `device_verified` 保持为 `false`。在完成本文第三节（V5 到 V10）的全部 z8-qemu 交互核验并获得用户明确确认之前，不进入固件冻结与真机刷写阶段。
 
 按本仓 `AGENTS.md` 规定，所有涉及 z8-qemu 界面导航、按键操作或快门触发的核验，必须先把启动命令、按键步骤和预期画面提交给用户。获得用户明确确认后，由用户通过 Web 控制台操作，或按用户确认的按键步骤执行。
 
@@ -31,7 +31,7 @@ V71.7-r31 彻底移除了旧版 Fenestra 用户态插件框架，改为纯内核
 
 ## 三、z8-qemu 交互核验规程（V5 到 V10）
 
-以下两张只读模板卡保存在 `build/cards/` 目录，已经通过 `fsck.exfat -v` 退出码 0 验收。
+以下只读模板卡保存在 `build/cards/` 目录，都已经通过 `fsck.exfat -v` 退出码 0 验收（第三张为可选的补充检查卡）。
 
 - `build/cards/v5-lut-r31.raw`：包含 `FENESTRA/WarmFilm.cube`（9 阶 3D LUT，19,768 B，满足 r31 2 MiB 上限与命名规范），用于 V5、V6、V8、V9、V10。
 - `build/cards/v7-wav-r31.raw`：包含空 `FENESTRA` 目录与 `CUSTOM_SOUND/test_shutter.wav`（48 kHz、立体声、16-bit PCM、48,044 B），用于 V7。
