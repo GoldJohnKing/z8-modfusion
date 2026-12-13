@@ -157,7 +157,7 @@ def derive_menu_dispositions(
             raise RuntimeError(
                 f"passthrough hook at {hex(va)} targets unexpected core offset {hex(rel)}"
             )
-        if rel < 0 or rel + len(sig) * 4 > len(core_data):
+        if rel + len(sig) * 4 > len(core_data):
             raise RuntimeError(
                 f"passthrough stub at core+{hex(rel)} out of core bounds ({len(core_data)} B)"
             )
@@ -209,6 +209,6 @@ def drop_passthrough_hooks(
                 f"disposition keep_site mismatch: {hex(dispositions.keep_site)} != {hex(KEEP_HOOK_SITE)}"
             )
         dropped_sites = tuple(VA_BASE + h.offset for h in dropped)
-        if dispositions.dropped_sites and dropped_sites != dispositions.dropped_sites:
+        if dropped_sites != dispositions.dropped_sites:
             raise RuntimeError("dropped passthrough hook sites do not match dispositions")
     return dataclasses.replace(spaf, hooks=kept), dropped

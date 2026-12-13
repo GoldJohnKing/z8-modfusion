@@ -17,7 +17,7 @@
 6. 身份（Task 14）：stamp_identity 终写（Build ID 最后盖）。
 7. 构建期对账：单写者与对账覆盖（L3），启动拷贝终点不低于零区内的单元与
    跳板（L12），RAM 别名普查与自有代码落位检查（M5）。
-8. 重封：envelope.repack（变长模块、模块名 eg2070_0500p1.bi）。
+8. 重封：envelope.repack（变长模块、模块名 eg2070_0501p1.bi）。
 """
 
 from __future__ import annotations
@@ -269,19 +269,27 @@ class _Reconciler:
         cur = bytes(image[w.offset : w.offset + len(w.new)])
         if cur == w.new:
             return "idempotent"
-        # R4 身份区非 identity 写者强制跳过（必须位于 cur == w.new 之后、cur == w.old
-        # 之前，防止 0xEB2A01 命中前像落入 applied，同时保全 CardWAV 的 3 个幂等身份字节）
-        if owner != "z8aio/identity" and w.new:
-            entries = [
-                self.byte_entry.get(off)
-                for off in range(w.offset, w.offset + len(w.new))
-            ]
-            if all(
-                e is not None and e.rule == "R4" and "z8aio/identity" in e.parties
-                for e in entries
-            ):
-                return "skip"
         if cur == w.old:
+            # R4 身份区非 identity 写者：整写入落入身份区则跳过（防止 0xEB2A01 命中
+            # 前像落入 applied，同时保留 cur == w.new 优先分支以保全 CardWAV 的 3 个
+            # 幂等身份字节）；仅部分跨边界交叠则抛错，避免静默污染身份区。
+            if owner != "z8aio/identity" and w.new:
+                id_hits = [
+                    (
+                        e is not None
+                        and e.rule == "R4"
+                        and "z8aio/identity" in e.parties
+                    )
+                    for off in range(w.offset, w.offset + len(w.new))
+                    for e in (self.byte_entry.get(off),)
+                ]
+                if all(id_hits):
+                    return "skip"
+                if any(id_hits):
+                    raise UncoveredConflict(
+                        f"{owner} write ({w.tag}) partially overlaps R4 identity region "
+                        f"at {hex(VA_BASE + w.offset)}..{hex(VA_BASE + w.offset + len(w.new))}"
+                    )
             return "applied"
         conflict_offs = [
             w.offset + i for i in range(len(cur)) if cur[i] != w.old[i]

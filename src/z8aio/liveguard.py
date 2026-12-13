@@ -78,27 +78,58 @@ def _cbz_target(word: int, pc: int) -> int | None:
     return pc + imm * 4
 
 
+def _reg_index(name: str) -> int | None:
+    if name in ("fp", "x29", "w29"):
+        return 29
+    if name in ("lr", "x30", "w30"):
+        return 30
+    if len(name) >= 2 and name[0] in ("x", "w") and name[1:].isdigit():
+        idx = int(name[1:])
+        if 0 <= idx <= 30:
+            return idx
+    return None
+
+
 def _has_const_load(img: bytes | bytearray, start_va: int, end_va: int, target: int) -> bool:
     """扫描 [start_va, end_va) 的 64 位 movz/movk 序列，判断是否存在加载 target 的寄存器。"""
+    import capstone
+
+    md = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_LITTLE_ENDIAN)
+    md.detail = True
     regs: dict[int, int] = {}
     for va in range(start_va, end_va, 4):
         w = _word(img, va)
         op = w & 0xFF800000
-        if op not in (0xD2800000, 0xF2800000):
+        if op in (0xD2800000, 0xF2800000):
+            rd = w & 31
+            if rd == 31:
+                continue
+            shift = ((w >> 21) & 3) * 16
+            imm = (w >> 5) & 0xFFFF
+            if op == 0xD2800000:  # movz Xd, #imm16, lsl #shift
+                regs[rd] = imm << shift
+            elif rd in regs:  # movk Xd, #imm16, lsl #shift
+                regs[rd] = (regs[rd] & ~(0xFFFF << shift)) | (imm << shift)
+            else:
+                continue
+            if regs[rd] == target:
+                return True
             continue
-        rd = w & 31
-        if rd == 31:
+        ins = next(md.disasm(struct.pack("<I", w), va), None)
+        if ins is None:
+            regs.clear()
             continue
-        shift = ((w >> 21) & 3) * 16
-        imm = (w >> 5) & 0xFFFF
-        if op == 0xD2800000:  # movz Xd, #imm16, lsl #shift
-            regs[rd] = imm << shift
-        elif rd in regs:  # movk Xd, #imm16, lsl #shift
-            regs[rd] = (regs[rd] & ~(0xFFFF << shift)) | (imm << shift)
-        else:
+        if ins.mnemonic in ("bl", "blr"):
+            for r in (*range(19), 30):
+                regs.pop(r, None)
             continue
-        if regs[rd] == target:
-            return True
+        if ins.mnemonic in ("cmp", "cmn", "tst"):
+            continue
+        _, regs_write = ins.regs_access()
+        for r in regs_write:
+            rd = _reg_index(ins.reg_name(r))
+            if rd is not None:
+                regs.pop(rd, None)
     return False
 
 
@@ -142,6 +173,7 @@ def derive_liveguard(base_main: bytes, image: bytes | bytearray, stock: bytes) -
         or (w0 >> 24) != 0xB4
         or (w0 & 31) != 0
         or wt <= FEN_WANTED_VA
+        or wt - FEN_WANTED_VA > 0x200
         or wt - VA_BASE + 4 > len(base_main)
         or _word(base_main, wt) != 0xD65F03C0
     ):

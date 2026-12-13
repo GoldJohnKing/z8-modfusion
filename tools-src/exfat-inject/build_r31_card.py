@@ -67,6 +67,8 @@ def sparse_copy_card(src: Path, dst: Path, *, overwrite: bool = True) -> Path:
     dst = Path(dst)
     if not src.is_file():
         raise FileNotFoundError(f"missing template card: {src}")
+    if src.resolve() == dst.resolve():
+        raise ValueError(f"refusing to copy card onto itself: {src}")
     dst.parent.mkdir(parents=True, exist_ok=True)
     if overwrite and dst.exists():
         dst.unlink()
@@ -129,8 +131,12 @@ def _exfat_entry_set(
         raise ValueError(f"invalid exFAT entry name: {name!r}")
     is_dir = bool(attr & 0x10)
     if not is_dir and size == 0:
+        if flags is not None and flags != 0x01:
+            raise ValueError(
+                f"zero-byte exFAT file {name!r} requires flags=0x01, got {flags:#x}"
+            )
         cluster = 0
-        eff_flags = 0x01 if flags is None else flags
+        eff_flags = 0x01
     else:
         eff_flags = 0x03 if flags is None else flags
 
@@ -292,6 +298,14 @@ def exfat_put_tree(card_path: Path, top_dirname: str, tree: TreeDict) -> dict:
                     sub_buf = bytearray(sc)
                     write_children(sub_dc, sub_buf, {}, 0, val, f"{prefix}/{name}")
                     es = _exfat_entry_set(name, 0x10, sub_dc, sc)
+                    new_info = {
+                        "name": name,
+                        "offset": pos,
+                        "attr": 0x10,
+                        "flags": 0x03,
+                        "first_cluster": sub_dc,
+                        "size": sc,
+                    }
                 else:
                     if not isinstance(val, (bytes, bytearray)):
                         raise TypeError(f"expected bytes for {prefix}/{name}")
@@ -300,6 +314,7 @@ def exfat_put_tree(card_path: Path, top_dirname: str, tree: TreeDict) -> dict:
                     if len(val) == 0:
                         # 修补 0 字节文件条目缺陷：不分配簇，cluster=0，flags=0x01
                         es = _exfat_entry_set(name, 0x20, 0, 0, flags=0x01)
+                        first_c, eff_flags = 0, 0x01
                     else:
                         ncl = (len(val) + sc - 1) // sc
                         c = alloc(ncl)
@@ -309,10 +324,20 @@ def exfat_put_tree(card_path: Path, top_dirname: str, tree: TreeDict) -> dict:
                         if pad:
                             f.write(b"\x00" * pad)
                         es = _exfat_entry_set(name, 0x20, c, len(val), flags=0x03)
+                        first_c, eff_flags = c, 0x03
+                    new_info = {
+                        "name": name,
+                        "offset": pos,
+                        "attr": 0x20,
+                        "flags": eff_flags,
+                        "first_cluster": first_c,
+                        "size": len(val),
+                    }
                     summary[f"{prefix}/{name}"] = len(val)
                 if pos + len(es) > sc:
                     raise RuntimeError(f"directory cluster full in {prefix}")
                 db[pos : pos + len(es)] = es
+                existing[key] = new_info
                 pos += len(es)
             f.seek(co(dc))
             f.write(db)
@@ -381,27 +406,47 @@ def verify_card_fsck(card_path: Path) -> str:
         with card_path.open("rb", buffering=0) as fsrc, vol_path.open("xb") as fdst:
             fdst.truncate(part_len)
             end_limit = part_off + part_len
-            pos = part_off
-            while pos < end_limit:
+            copied_sparse = False
+            if hasattr(os, "SEEK_DATA") and hasattr(os, "SEEK_HOLE"):
+                pos = part_off
                 try:
-                    start = os.lseek(fsrc.fileno(), pos, os.SEEK_DATA)
-                except OSError as exc:
-                    if exc.errno == errno.ENXIO:
-                        break
-                    raise
-                if start >= end_limit:
-                    break
-                end = min(end_limit, os.lseek(fsrc.fileno(), start, os.SEEK_HOLE))
-                fsrc.seek(start)
-                fdst.seek(start - part_off)
-                left = end - start
+                    while pos < end_limit:
+                        try:
+                            start = os.lseek(fsrc.fileno(), pos, os.SEEK_DATA)
+                        except OSError as exc:
+                            if exc.errno == errno.ENXIO:
+                                break
+                            raise
+                        if start >= end_limit:
+                            break
+                        end = min(end_limit, os.lseek(fsrc.fileno(), start, os.SEEK_HOLE))
+                        fsrc.seek(start)
+                        fdst.seek(start - part_off)
+                        left = end - start
+                        while left:
+                            chunk = fsrc.read(min(left, 1 << 20))
+                            if not chunk:
+                                break
+                            fdst.write(chunk)
+                            left -= len(chunk)
+                        pos = end
+                    copied_sparse = True
+                except (AttributeError, OSError) as exc:
+                    if isinstance(exc, OSError) and exc.errno not in (
+                        errno.EINVAL,
+                        errno.ENOTSUP,
+                    ):
+                        raise
+            if not copied_sparse:
+                fsrc.seek(part_off)
+                fdst.seek(0)
+                left = part_len
                 while left:
                     chunk = fsrc.read(min(left, 1 << 20))
                     if not chunk:
                         break
                     fdst.write(chunk)
                     left -= len(chunk)
-                pos = end
 
         fsck_bin = _find_fsck_exfat()
         proc = subprocess.run(

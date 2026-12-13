@@ -68,7 +68,7 @@ _FW_VERSION_RE = re.compile(r"\d{2}\.\d{2}\.\w{2}")
 
 
 def firmware_short_version(version: str) -> str:
-    """固件身份串（NN.NN.xx）转对外短版本：05.00.p1 → 5.00。"""
+    """固件身份串（NN.NN.xx）转对外短版本：05.01.p1 → 5.01。"""
     if _FW_VERSION_RE.fullmatch(version) is None:
         raise ValueError(f"firmware version must be NN.NN.xx: {version!r}")
     return f"{int(version[:2])}.{version[3:5]}"
@@ -83,6 +83,10 @@ def device_verified_status(device_verified: bool) -> str:
 
     主窗口和帮助窗口共用这一句，两处显示的内容都只由清单决定。
     """
+    if not isinstance(device_verified, bool):
+        raise TypeError(
+            f"device_verified must be bool, got {type(device_verified).__name__}"
+        )
     return DEVICE_VERIFIED_TEXT if device_verified else DEVICE_UNVERIFIED_TEXT
 
 

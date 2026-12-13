@@ -186,6 +186,12 @@ def test_drop_passthrough_hooks_rejects_missing_keep_site(pipeline):
     with pytest.raises(RuntimeError, match="32"):
         drop_passthrough_hooks(more)
 
+    # 显式传入 dispositions 但 dropped_sites 为空时也必须报错，不得静默跳过比对
+    from z8aio.menus import MenuDispositions
+
+    with pytest.raises(RuntimeError, match="do not match dispositions"):
+        drop_passthrough_hooks(spaf, MenuDispositions())
+
 
 @pytest.mark.slow
 def test_nav_stock_target_enters_stock_body(composed):

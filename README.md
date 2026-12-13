@@ -100,7 +100,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 ## English summary
 
-Z8 ModFusion integrates several public firmware modifications for the Nikon Z8 on top of official firmware C 3.11. Firmware 5.01 (shown as 05.01.p1 in the camera) uses fenestra-z8 V71.7-r31 as its base. This version has not completed real-device verification. Its interactive z8-qemu verification is also still pending.
+Z8 ModFusion integrates several public firmware modifications for the Nikon Z8 on top of official firmware C 3.11. Firmware 5.01 (shown as 05.01.p1 in the camera) uses fenestra-z8 V71.7-r31 as its base. This version is not verified on a real camera. Its interactive z8-qemu verification is also still pending.
 
 Windows users generate the upgrade package with `z8-modfusion-gui-v1.1.0-win64.exe`. The GUI includes the precompiled patch. It also creates an empty `FENESTRA` folder, which you copy to the memory card next to the upgrade package. Users provide their own official `Z_8_0311.bin`, and the program generates and verifies the package locally. Python, a source checkout, and command-line steps are not required.
 

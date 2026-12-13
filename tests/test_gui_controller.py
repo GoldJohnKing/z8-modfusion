@@ -77,6 +77,18 @@ def _resources(tmp_path):
     return Resources(root=data, manifest=manifest, patch=patch, licenses={})
 
 
+def _symlink_or_skip(
+    link: Path, target: Path, *, target_is_directory: bool = False
+) -> None:
+    """创建符号链接；Windows 无开发者模式或管理员权限（如 WinError 1314）时跳过测试。"""
+    try:
+        link.symlink_to(target, target_is_directory=target_is_directory)
+    except OSError as exc:
+        if os.name == "nt":
+            pytest.skip(f"Windows 符号链接测试需要开发者模式或管理员权限：{exc}")
+        raise
+
+
 def _plant_obstacle(path: Path, kind: str) -> Path:
     """在 path 上放一个同名障碍并返回标记文件：目录、普通文件或指向目录的符号链接。"""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -89,7 +101,7 @@ def _plant_obstacle(path: Path, kind: str) -> Path:
         target = path.parent.parent / "elsewhere"
         target.mkdir()
         marker = target / "existing.txt"
-        path.symlink_to(target, target_is_directory=True)
+        _symlink_or_skip(path, target, target_is_directory=True)
     marker.write_text("keep", encoding="utf-8")
     return marker
 
@@ -338,7 +350,7 @@ def test_out_rejects_symlink_to_directory(tmp_path):
     keep = target / "keep.bin"
     keep.write_bytes(b"important")
     out_link = tmp_path / "out"
-    out_link.symlink_to(target, target_is_directory=True)
+    _symlink_or_skip(out_link, target, target_is_directory=True)
 
     state = controller.inspect_out(out_link)
     assert (state.exists, state.is_dir, state.file_count, state.unreadable_dirs) == (
@@ -366,7 +378,7 @@ def test_out_rejects_symlink_to_directory(tmp_path):
 
 def test_out_rejects_broken_symlink(tmp_path):
     out_link = tmp_path / "out"
-    out_link.symlink_to(tmp_path / "missing-target")
+    _symlink_or_skip(out_link, tmp_path / "missing-target")
     assert out_link.is_symlink()
     assert not out_link.exists()
 
@@ -412,7 +424,7 @@ def test_write_fenestra_rejects_existing_destination(tmp_path, obstacle):
     dest = tmp_path / "out" / "FENESTRA"
     if obstacle == "broken_symlink":
         dest.parent.mkdir()
-        dest.symlink_to(tmp_path / "missing-target")
+        _symlink_or_skip(dest, tmp_path / "missing-target")
         marker = None
     else:
         marker = _plant_obstacle(dest, obstacle)

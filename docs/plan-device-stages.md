@@ -14,14 +14,14 @@
 2. 操作与备份准备：给相机电池充满电，并备份存储卡上原有的照片、配置与自定义音频。刷写前确认熟悉相机「设定菜单 → 固件版本 → 升级」的常规流程。
 3. 备齐三档回退文件并核对 SHA-256：按以下顺序准备回退文件，确保本地文件完整且哈希逐位一致。
 
-| 角色 | 文件与路径 | 大小 | SHA-256 | 说明 |
-|---|---|---:|---|---|
-| 待刷整合包 | `build/aio/Z_8_AIO_0501p1.bin` | 99,099,685 字节 | `2d596688ac79036ac9a8a0149fce9d8e9017b8a28282cb797c7d1078ec7a5b8c` | 05.01.p1（Build ID `0x1F84ADA1`，变长容器） |
-| 第一回退包 | `build/fallback-0501p0/Z_8_0501p0.bin` | 99,051,117 字节 | `1ce37e6db920ab4dafdfeb7286676c84f7a330e3baa5f0cf289061ac14c40b5d` | 05.01.p0（Build ID `0xA764D2CD`，原厂长度，纯 r31 底座，已通过独立解封校验与 208 项引导冒烟） |
-| 第二回退包 | `Z_8_AIO_0500p1.bin`（本机位于 `build/gui/out/Z_8_AIO_0500p1.bin`） | 99,099,685 字节 | `12290f9faf699984e282fa3903cdcd58bc9bb435b1fbb3ff04c9882f8d2e5079` | 05.00.p1（r17 底座，内容与 04.06.p1 相同，也可由 `build/z8-modfusion-kit-v1.0.0/` 配合原厂包重建） |
-| 第三回退包 | `Z_8_0311.bin`（本机位于 `z8-qemu/.local/firmware/Z_8_0311.bin`） | 99,051,117 字节 | `d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96` | Nikon 官方 C 3.11 升级包 |
+   | 角色 | 文件与路径 | 大小 | SHA-256 | 说明 |
+   |---|---|---:|---|---|
+   | 待刷整合包 | `build/aio/Z_8_AIO_0501p1.bin` | 99,099,685 字节 | `2d596688ac79036ac9a8a0149fce9d8e9017b8a28282cb797c7d1078ec7a5b8c` | 05.01.p1（Build ID `0x1F84ADA1`，变长容器） |
+   | 第一回退包 | `build/fallback-0501p0/Z_8_0501p0.bin` | 99,051,117 字节 | `1ce37e6db920ab4dafdfeb7286676c84f7a330e3baa5f0cf289061ac14c40b5d` | 05.01.p0（Build ID `0xA764D2CD`，原厂长度，纯 r31 底座，已通过独立解封校验与 208 项引导冒烟） |
+   | 第二回退包 | `Z_8_AIO_0500p1.bin`（本机位于 `build/gui/out/Z_8_AIO_0500p1.bin`） | 99,099,685 字节 | `12290f9faf699984e282fa3903cdcd58bc9bb435b1fbb3ff04c9882f8d2e5079` | 05.00.p1（r17 底座，内容与 04.06.p1 相同，也可由 `build/z8-modfusion-kit-v1.0.0/` 配合原厂包重建） |
+   | 第三回退包 | `Z_8_0311.bin`（本机位于 `z8-qemu/.local/firmware/Z_8_0311.bin`） | 99,051,117 字节 | `d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96` | Nikon 官方 C 3.11 升级包 |
 
-第一回退包 `Z_8_0501p0.bin` 只含 V71.7-r31 底座，不含四个叠加层，长度与原厂包相同。它必须经由 `z8cardwav.stack.pack` 生成，再通过 `nikon-fw-key-tool/decrypt_firmware.py::validate_firmware` 与 `z8aio.smoke.boot_smoke` 双重校验。严禁使用 `nikon-fw-key-tool/repack_firmware.py` 或 `z8cardwav.envelope.Package.replace_eg` 打包该文件。
+   第一回退包 `Z_8_0501p0.bin` 只含 V71.7-r31 底座，不含四个叠加层，长度与原厂包相同。它必须经由 `z8cardwav.stack.pack` 生成，再通过 `nikon-fw-key-tool/decrypt_firmware.py::validate_firmware` 与 `z8aio.smoke.boot_smoke` 双重校验。严禁使用 `nikon-fw-key-tool/repack_firmware.py` 或 `z8cardwav.envelope.Package.replace_eg` 打包该文件。
 
 4. 回退顺序与故障处置：Nikon Z8 允许任意升级和回退，不受版本号高低影响。相机能正常开机时，通过「设定菜单 → 固件版本 → 升级」即可刷回上述任意回退包。出现异常时优先刷回 `Z_8_0501p0.bin`，以便区分问题出在底座还是叠加层。需要彻底撤回时，再刷回 `Z_8_AIO_0500p1.bin` 或官方 `Z_8_0311.bin`。回到 `05.00.p1` 或 `C 3.11` 时版本号会变小，属于版本号降级，刷写前必须再次确认文件完整且 SHA-256 正确。如果相机无法开机或无法进入升级界面，正常升级流程可能不可用。此时不要反复尝试不明步骤，直接联系 Nikon 售后并如实说明刷写过第三方固件。从 05.01.p1 回退的这三条路径都还没有在真机上测试过。
 5. 变长包知情确认：`Z_8_AIO_0501p1.bin` 比原厂包长 48,568 字节，用于容纳 card-wav 追加区。Nikon 官方文档没有确认变长包格式。换用 r31 底座后，必须先通过 D1 阶段确认真机升级程序接受本升级包。
@@ -126,7 +126,7 @@
 1. 任何阶段出现异常，立即停止后续阶段并记录复现步骤、报错界面与卡上日志。随后回到仿真或离线分析定位原因，不带病继续刷写。
 2. 产物分发遵循 `docs/release-assets.md`。项目只公开分发不含原厂内容的预编译补丁与工具，合成 MAIN 和完整升级包不入 git，也不公开分发。
 3. 每次进入新阶段前，备份回退文件以及存储卡上的照片和自定义音频。
-4. 只有当 `docs/manual-verification.md` 的 V5 到 V10 以及本文的 D1 到 D7 全部通过，并且用户明确确认签收后，才允许执行收尾工作。收尾时先把 `release-manifest.json` 的 `device_verified` 改为 `true`，并同步 `BASELINE.md`、`README.md`、`docs/release-assets.md`、`docs/release-user-guide.md` 与 `docs/manual-verification.md`。然后重跑 `scripts/build_gui_data.py` 与 Windows 侧 `scripts/build_gui_exe.ps1`，并单独执行 `--verify-bundle` 完成自检。
+4. 只有当 `docs/manual-verification.md` 的 V5 到 V10 以及本文的 D1 到 D7 全部通过，并且用户明确确认签收后，才允许执行收尾工作。收尾时先把 `release-manifest.json` 的 `device_verified` 改为 `true`，同步 `BASELINE.md`、`README.md`、`docs/release-assets.md`、`docs/release-user-guide.md`、`docs/manual-verification.md` 与 `docs/plan-device-stages.md` 的执行记录状态表，并运行 `uv run pytest -m "not slow" -v` 确认全部快速测试通过。然后重跑 `scripts/build_gui_data.py` 与 Windows 侧 `scripts/build_gui_exe.ps1`，并单独执行 `--verify-bundle` 完成自检。
 
 ## 当前执行记录（2026-12-13）
 

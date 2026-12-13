@@ -1851,7 +1851,7 @@ def _kit_readme(m: Manifest) -> str:
         "的配置文件，固件会继续读取。旧的 STARTUP-Z8.0 和 5 个 .wlm\n"
         "文件不再加载，留着不影响使用，也可以删除。\n"
         "安全旁路标志文件已经从 BOOT-Z8.FLAG 改为 SAFE.FLAG。在存储卡\n"
-        "根目录或 FENESTRA 目录里放一个 SAFE.FLAG 文件，扩展功能就\n"
+        "根目录或 FENESTRA 目录里放一个 SAFE.FLAG 文件，FENESTRA 扩展功能就\n"
         "全部关闭。删除这个文件并重启相机后恢复。\n"
         "\n"
         "输出（out 文件夹）：\n"

@@ -264,7 +264,7 @@ def _run_full(main, shape, *, patch, wanted):
     if not patch:
         uc.mem_write(PATCH_VA, struct.pack("<I", PATCH_ORIG))
     if wanted is not None:
-        uc.mem_write(FEN_RUNTIME_VA, _clobber_stub(FEN_RUNTIME_VA, 0xD2800000 | (0x800 << 5), 0x4019FB10 - FEN_RUNTIME_VA))
+        uc.mem_write(FEN_RUNTIME_VA, _clobber_stub(FEN_RUNTIME_VA, 0xD2800000 | (0x800 << 5), FEN_WANTED_VA - FEN_RUNTIME_VA))
         uc.mem_write(FEN_WANTED_VA, _clobber_stub(FEN_WANTED_VA, 0x52800000 | (wanted << 5), 0x64))
     uc.mem_write(STATE_VA + 0x5C4, struct.pack("<I", 1))
     uc.mem_write(STATE_VA + 0x48, struct.pack("<Q", 0xA0F00000))
@@ -493,6 +493,37 @@ def test_derive_liveguard_rejects_missing_photo_mode_load(liveguard_inputs, monk
             liveguard.derive_liveguard(
                 liveguard_inputs["base"], liveguard_inputs["image"], liveguard_inputs["stock"]
             )
+    monkeypatch.setattr(liveguard, "FEN_WANTED_VA", orig_va)
+
+    # 4) wanted() 首条 cbz 跳距超过 0x200 字节上限时必须拒绝，防漂移扩大扫描范围
+    far_cbz = bytearray(liveguard_inputs["base"])
+    far_delta = 0x204
+    struct.pack_into("<I", far_cbz, off, 0xB4000000 | ((far_delta // 4) << 5) | 0)
+    struct.pack_into("<I", far_cbz, off + far_delta, 0xD65F03C0)  # ret
+    with pytest.raises(RuntimeError, match=r"wanted\(\) head changed"):
+        liveguard.derive_liveguard(
+            bytes(far_cbz), liveguard_inputs["image"], liveguard_inputs["stock"]
+        )
+
+
+def test_has_const_load_clears_clobbered_register():
+    """movz/movk 之间有非 movz/movk 指令改写目标寄存器时，不得拼出伪常数。"""
+    target = 0xA03BD062C
+    start_va = liveguard.VA_BASE + 0x100
+    # 合法连续序列：movz x9,#0x62c; movk x9,#0x3bd,lsl#16; movk x9,#0xa,lsl#32
+    clean = bytearray(0x200)
+    struct.pack_into("<3I", clean, 0x100, 0xD280C589, 0xF2A077A9, 0xF2C00149)
+    assert liveguard._has_const_load(clean, start_va, start_va + 12, target) is True
+
+    # 中间插入改写 x9 的 ALU 指令（add x9, x9, #1 = 0x91000529）必须清掉跟踪值
+    clobbered_alu = bytearray(0x200)
+    struct.pack_into("<4I", clobbered_alu, 0x100, 0xD280C589, 0xF2A077A9, 0x91000529, 0xF2C00149)
+    assert liveguard._has_const_load(clobbered_alu, start_va, start_va + 16, target) is False
+
+    # 中间插入改写 w9 的加载指令（ldr w9, [x9] = 0xB9400129）同样必须清掉跟踪值
+    clobbered_ldr = bytearray(0x200)
+    struct.pack_into("<4I", clobbered_ldr, 0x100, 0xD280C589, 0xF2A077A9, 0xB9400129, 0xF2C00149)
+    assert liveguard._has_const_load(clobbered_ldr, start_va, start_va + 16, target) is False
 
 
 def test_liveguard_execution_unpatched_r31_preinit(liveguard_inputs):

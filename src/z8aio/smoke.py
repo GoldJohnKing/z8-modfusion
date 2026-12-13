@@ -257,6 +257,8 @@ def execution_probe(
     import sys
     import time as _time
 
+    if card is None and expect_active is not None:
+        raise ValueError("expect_active requires card to be provided (got card=None)")
     card_path = _validate_card(card) if card is not None else None
     main = Path(main)
     out_dir = Path(out_dir)
@@ -348,7 +350,10 @@ def execution_probe(
 
             if card_path is not None:
                 nf_ctrl = read_nf_ctrl(g)
-                while nf_ctrl["boot_phase"] not in (2, 3):
+                while (
+                    nf_ctrl["magic"] != NF_CTRL_MAGIC
+                    or nf_ctrl["boot_phase"] not in (2, 3)
+                ):
                     remaining = seconds - (_time.monotonic() - t0)
                     if remaining <= 0:
                         break

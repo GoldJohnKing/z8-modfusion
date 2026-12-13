@@ -805,9 +805,12 @@ def test_firmware_short_version_derivation(resources_mod):
 
 
 def test_device_verified_status_label(resources_mod):
-    """真机验证状态行的数据源：清单里是 false 还是 true，界面文字只跟着它变。"""
+    """真机验证状态行的数据源：清单里是 false 还是 true，界面文字只跟着它变，非布尔值必须报错。"""
     assert (
         resources_mod.device_verified_status(False)
         == "真机验证状态：尚未完成真机验证"
     )
     assert resources_mod.device_verified_status(True) == "真机验证状态：已完成真机验证"
+    for bad in ("false", "true", 0, 1, None):
+        with pytest.raises(TypeError, match="bool"):
+            resources_mod.device_verified_status(bad)

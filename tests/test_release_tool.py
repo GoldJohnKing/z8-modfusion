@@ -139,6 +139,11 @@ def test_load_manifest_rejects_v2_or_missing_device_verified(tmp_path):
     with pytest.raises(release.ManifestError, match="device_verified"):
         release.load_manifest(path)
 
+    # device_verified 为 true 时正常解析为 True
+    path_true = _write_manifest(tmp_path, _manifest_dict(device_verified=True))
+    m_true = release.load_manifest(path_true)
+    assert m_true.device_verified is True
+
     # device_verified 不是布尔值（字符串、整数、null 都不行）
     for bad in ("false", 0, 1, None):
         path = _write_manifest(tmp_path, _manifest_dict(device_verified=bad))
@@ -1538,6 +1543,8 @@ def test_kit_readme_explains_fenestra_directory_and_safe_flag():
     # 老卡迁移与安全旁路标志改名
     assert "STARTUP-Z8.0" in text and ".wlm" in text
     assert "BOOT-Z8.FLAG" in text and "SAFE.FLAG" in text
+    assert "SAFE.FLAG 文件，FENESTRA 扩展功能" in text
+
 
 # ---------- 流程加固、stock_pkg 复用、on_step 与 vendor 校验（问题 6、7、9、11、12） ----------
 

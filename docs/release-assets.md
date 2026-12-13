@@ -165,12 +165,14 @@ V71.7-r31 不再需要 FENESTRA 存储卡文件。存储卡根目录有一个空
    （6,772,600 B）对照 C 3.11 stock MAIN 完成重测。16 字节重合为 0 段 / 0 B，
    12 字节残留为 3,660 段 / 49,353 B，8 字节残留为 18,434 段 / 187,634 B
    （详见「补丁构成实测」）。本项不再属于发布待办。
-9. 套件 README 模板同步（模板已更新，2026-12-13；套件待重新组装）。
+9. 套件 README 模板同步与本地套件组装（已完成，2026-12-13；真机验证前状态）。
    `_kit_readme` 模板的真机验证表述改由清单的 `device_verified` 控制，当前为 `false`，
    README 如实写明 05.01.p1 尚未完成真机验证，并写明空 `FENESTRA` 目录的做法、
    老卡迁移和 `SAFE.FLAG`。
-   `build/z8-modfusion-kit-v1.1.0` 还没有组装，发布前须重新组装并核对 README 措辞
-   与内附补丁哈希。`test_kit_readme_honest_when_unverified_and_verified` 已覆盖双向表述。
+   本机 `build/z8-modfusion-kit-v1.1.0` 已按第五节步骤组装并完成自检，内附补丁哈希
+   与 README 措辞均已核对。待真机分阶段验证通过并将 `device_verified` 改为 `true` 后，
+   正式发布前须重新组装套件与压缩包。`test_kit_readme_honest_when_unverified_and_verified`
+   已覆盖双向表述。
 10. GUI 程序重新构建与验收（待办）。v1.1.0 的 exe 还没有构建。发布前要重新
     构建 `z8-modfusion-gui-v1.1.0-win64.exe`，运行 `--verify-bundle --stock` 自检
     并确认生成哈希等于 05.01.p1 冻结值 `2d596688…`，再做 Windows 桌面上的双击

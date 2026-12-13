@@ -78,6 +78,6 @@ WAV 格式要求：48 kHz、双声道、16-bit PCM，时长不超过 1.5 秒。
 
 | 功能 | 截图 | 项目来源 |
 |---|---|---|
-| **N-RAW 画质行为恢复**：恢复整合后 N-RAW 画质选择的快照归一化行为，使 Fine 对应 High、Basic 对应 Normal，避免与原有拍摄设置的画质记录行为不一致。 | — | [Z8 ModFusion：menus-r17.md](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/analysis/menus-r17.md) |
-| **Live Photo 与自定义快门音协调**：Live Photo 录制期间由 FENESTRA 接管快门声音请求，自定义 WAV 在 Live Photo 录制期间不播放；Live Photo 关闭时，自定义 WAV 快门音恢复正常。 | — | [Z8 ModFusion：menus-r17.md](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/analysis/menus-r17.md) |
+| **N-RAW 画质行为恢复**：恢复整合后 N-RAW 画质选择的快照归一化行为，使 Fine 对应 High、Basic 对应 Normal，避免与原有拍摄设置的画质记录行为不一致。 | — | [Z8 ModFusion：r31 整合设计](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/superpowers/specs/2026-12-13-fenestra-r31-integration-design.md) |
+| **Live Photo 与自定义快门音协调**：Live Photo 录制期间由 FENESTRA 接管快门声音请求，自定义 WAV 在 Live Photo 录制期间不播放；Live Photo 关闭时，自定义 WAV 快门音恢复正常。 | — | [Z8 ModFusion：r31 整合设计](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/superpowers/specs/2026-12-13-fenestra-r31-integration-design.md) |
 | **GUI 一键固件生成与验证工具**：提供 Windows 图形界面，用户选择自备的官方 Z8 C 3.11 固件后，即可执行输入校验、预编译补丁应用、升级包生成和最终结果验证，并在输出目录里生成一个空的 `FENESTRA` 文件夹。普通用户无需克隆源码仓库，也无需安装 Python、LLVM 或 QEMU。 | — | [Z8 ModFusion：GUI 实现](https://github.com/GoldJohnKing/z8-modfusion/tree/main/src/z8aio_gui) · [用户使用说明](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/release-user-guide.md) |

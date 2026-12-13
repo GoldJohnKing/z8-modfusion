@@ -118,8 +118,12 @@ def test_boot_smoke_rejects_missing_or_invalid_card(tmp_path):
     non_exfat_card = tmp_path / "non-exfat.raw"
     non_exfat_card.write_bytes(bytes(mbr_non_exfat))
 
+    valid_mbr_exfat = bytearray(2048)
+    struct.pack_into("<I", valid_mbr_exfat, 454, 1)
+    valid_mbr_exfat[510:512] = b"\x55\xaa"
+    valid_mbr_exfat[512 + 3 : 512 + 11] = b"EXFAT   "
     comma_card = tmp_path / "a,b.raw"
-    comma_card.write_bytes(b"\x00" * 1024)
+    comma_card.write_bytes(bytes(valid_mbr_exfat))
 
     for fn in (boot_smoke, execution_probe):
         for card_path in (
@@ -127,11 +131,13 @@ def test_boot_smoke_rejects_missing_or_invalid_card(tmp_path):
             bad_card,
             bare_card,
             non_exfat_card,
-            comma_card,
         ):
-            with pytest.raises(ValueError, match="exFAT|MBR|LBA|comma|card"):
+            with pytest.raises(ValueError, match="exFAT|MBR|LBA|card"):
                 fn(dummy_main, existing_out, card=card_path)
             assert marker.is_file()
+        with pytest.raises(ValueError, match="comma"):
+            fn(dummy_main, existing_out, card=comma_card)
+        assert marker.is_file()
 
 
 def test_read_nf_ctrl_via_qtest_read_bytes():
@@ -189,8 +195,7 @@ def test_validate_card_runs_before_tool_checks(tmp_path, monkeypatch):
         assert marker.is_file()
 
 
-def test_build_r31_card_zero_byte_entry_and_directory_size():
-    """build_r31_card 对 0 字节文件置 cluster=0、flags=0x01，对目录置簇全长。"""
+def _load_build_r31_card():
     import importlib.util
 
     script = REPO_ROOT / "tools-src" / "exfat-inject" / "build_r31_card.py"
@@ -198,6 +203,61 @@ def test_build_r31_card_zero_byte_entry_and_directory_size():
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
+    return mod
+
+
+def _make_minimal_exfat_card(path: Path) -> Path:
+    """构造最小合规 MBR+exFAT 虚拟卡（512 B 扇区/簇，16 簇）供单测快速验证。"""
+    ss = 512
+    start_lba = 1
+    part = start_lba * ss
+    heap = 2
+    cluster_count = 16
+    root = 3
+    img = bytearray(part + (heap + cluster_count) * ss)
+    # MBR
+    struct.pack_into("<II", img, 0x1C6, start_lba, heap + cluster_count)
+    img[510:512] = b"\x55\xaa"
+    # VBR
+    img[part + 3 : part + 11] = b"EXFAT   "
+    struct.pack_into("<IIIII", img, part + 80, 1, 1, heap, cluster_count, root)
+    img[part + 108] = 9  # 512 B/sector
+    img[part + 109] = 0  # 1 sector/cluster
+    # 分配位图（簇 2）：标记簇 2（位图）和簇 3（根目录）已占用
+    bm_off = part + heap * ss
+    img[bm_off] = 0x03
+    # 根目录（簇 3）：0x81 分配位图目录项
+    root_off = part + (heap + (root - 2)) * ss
+    img[root_off] = 0x81
+    struct.pack_into("<IQ", img, root_off + 20, 2, 2)
+    path.write_bytes(bytes(img))
+    return path
+
+
+def test_execution_probe_rejects_expect_active_without_card(tmp_path, monkeypatch):
+    """card=None 且显式传 expect_active 时，execution_probe 必须立即抛 ValueError。"""
+    import z8aio.smoke as smoke_mod
+
+    monkeypatch.setattr(smoke_mod, "VENV_PY", tmp_path / "no-python")
+    monkeypatch.setattr(smoke_mod, "QEMU_BIN", tmp_path / "no-qemu")
+    dummy_main = tmp_path / "main.main"
+    dummy_main.write_bytes(b"\x00")
+    existing_out = tmp_path / "existing-out"
+    existing_out.mkdir()
+    marker = existing_out / "keep.txt"
+    marker.write_text("keep", encoding="utf-8")
+
+    for expect in (True, False):
+        with pytest.raises(ValueError, match="expect_active"):
+            smoke_mod.execution_probe(
+                dummy_main, existing_out, card=None, expect_active=expect
+            )
+        assert marker.is_file()
+
+
+def test_build_r31_card_zero_byte_entry_and_directory_size():
+    """build_r31_card 对 0 字节文件置 cluster=0、flags=0x01 并拒绝非法 flags，对目录置簇全长。"""
+    mod = _load_build_r31_card()
 
     # 0 字节文件必须忽略非零簇参并强制 cluster=0, flags=0x01
     es_zero = mod._exfat_entry_set("EMPTY.TXT", 0x20, 99, 0)
@@ -208,12 +268,74 @@ def test_build_r31_card_zero_byte_entry_and_directory_size():
     assert struct.unpack_from("<I", es_zero, 52)[0] == 0
     assert struct.unpack_from("<Q", es_zero, 56)[0] == 0
 
+    # 显式传入 flags=0x01 合法；传入 0x03 等非法标志必须抛 ValueError
+    assert mod._exfat_entry_set("EMPTY.TXT", 0x20, 0, 0, flags=0x01)[33] == 0x01
+    with pytest.raises(ValueError, match="flags=0x01"):
+        mod._exfat_entry_set("EMPTY.TXT", 0x20, 0, 0, flags=0x03)
+
     # 目录条目必须写整簇长度与 flags=0x03
     es_dir = mod._exfat_entry_set("FENESTRA", 0x10, 10, 131072)
     assert es_dir[33] == 0x03
     assert struct.unpack_from("<Q", es_dir, 40)[0] == 131072
     assert struct.unpack_from("<I", es_dir, 52)[0] == 10
     assert struct.unpack_from("<Q", es_dir, 56)[0] == 131072
+
+
+def test_build_r31_card_sparse_copy_rejects_same_file(tmp_path):
+    """sparse_copy_card 源与目标指向同一文件时必须先抛 ValueError，不得删掉模板卡。"""
+    mod = _load_build_r31_card()
+
+    tpl = tmp_path / "template.raw"
+    payload = b"template-card-bytes"
+    tpl.write_bytes(payload)
+
+    with pytest.raises(ValueError, match="itself"):
+        mod.sparse_copy_card(tpl, tpl)
+    assert tpl.is_file() and tpl.read_bytes() == payload
+
+    link = tmp_path / "alias.raw"
+    link.symlink_to(tpl)
+    with pytest.raises(ValueError, match="itself"):
+        mod.sparse_copy_card(tpl, link)
+    assert tpl.is_file() and tpl.read_bytes() == payload
+
+
+def test_build_r31_card_write_children_rejects_case_collision(tmp_path):
+    """同批次目录项出现大小写碰撞（如 foo.txt 与 FOO.TXT）必须抛 ValueError。"""
+    mod = _load_build_r31_card()
+
+    card1 = _make_minimal_exfat_card(tmp_path / "dup-file.raw")
+    with pytest.raises(ValueError, match="duplicate"):
+        mod.exfat_put_tree(card1, "FENESTRA", {"foo.txt": b"1", "FOO.TXT": b"2"})
+
+    card2 = _make_minimal_exfat_card(tmp_path / "dup-mixed.raw")
+    with pytest.raises(ValueError, match="cannot merge|duplicate"):
+        mod.exfat_put_tree(card2, "FENESTRA", {"sub": b"1", "SUB": {"a.bin": b"2"}})
+
+
+def test_build_r31_card_verify_fsck_falls_back_without_seek_data(tmp_path, monkeypatch):
+    """os.SEEK_DATA 不受支持（ENOTSUP）时，verify_card_fsck 必须回落整分区读取。"""
+    import subprocess
+
+    mod = _load_build_r31_card()
+    card = _make_minimal_exfat_card(tmp_path / "fallback.raw")
+    expected_part = card.read_bytes()[512:]
+    captured = {}
+
+    def fake_lseek(_fd, _offset, _whence):
+        raise OSError(errno.ENOTSUP, "SEEK_DATA unsupported")
+
+    def fake_run(cmd, **_kwargs):
+        captured["part_bytes"] = Path(cmd[-1]).read_bytes()
+        return subprocess.CompletedProcess(cmd, 0, stdout="fsck ok\n", stderr="")
+
+    monkeypatch.setattr(mod.os, "lseek", fake_lseek)
+    monkeypatch.setattr(mod, "_find_fsck_exfat", lambda: "/usr/sbin/fsck.exfat")
+    monkeypatch.setattr(mod.subprocess, "run", fake_run)
+
+    out = mod.verify_card_fsck(card)
+    assert out == "fsck ok"
+    assert captured["part_bytes"] == expected_part
 
 
 @pytest.mark.slow

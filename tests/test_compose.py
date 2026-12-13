@@ -67,7 +67,9 @@ def test_compose_deterministic(tmp_path_factory, composed):
 def test_compose_audit_diff_decomposition(composed):
     """合成 main 对底座的 diff 恰等于已登记写入（spaf/cardwav/链/身份）。"""
     main = composed["main"]
-    base = reproduce_base().main.read_bytes()
+    base_res = reproduce_base()
+    assert base_res.main.parent.name == "base-r31"
+    base = base_res.main.read_bytes()
     r = composed["result"]
 
     # 1) 已登记写入区间（非 fenestra 的落地写入；bytearray 标记，6.68 MB 级
@@ -275,6 +277,7 @@ def test_compose_identity_and_chain_sites(composed):
     shim_w = next(w for w in composed["result"].applied["z8aio/chain"] if w.tag == "chain-shim")
     md = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_LITTLE_ENDIAN)
     shim_ins = list(md.disasm(main[shim_w.offset : shim_w.offset + len(shim_w.new)], VA_BASE + shim_w.offset))
+    assert sum(i.size for i in shim_ins) == len(shim_w.new)
     assert shim_ins and shim_ins[-1].mnemonic == "b" and shim_ins[-1].op_str == "#0x401ec470"
     # 身份三处：公共版本指令族（05.01）由 identity 终写（不再复用 base 的 04.16 编码）；运行时/尾身份 = 05.01.p1
     assert main[0xEB29FC : 0xEB29FC + 12] == pub_ver_words("05.01")
@@ -597,11 +600,10 @@ def test_idempotent_bucket_contents(composed):
     assert 0xEB2A01 in {w.offset for w in r.skipped.get("cardwav", [])}
     assert len(idem.get("cardwav", [])) == 4
     # applied["cardwav"] 与 IDENTITY_SITES 零交叠（R4 身份区拦截生效）
-    from z8aio.rules import IDENTITY_SITES
+    from z8aio.rules import identity_whitelist
 
-    id_ranges = [(int(va_s, 16) - VA_BASE, int(va_s, 16) - VA_BASE + sz) for va_s, sz in IDENTITY_SITES]
     for w in cw_applied:
-        for lo, hi in id_ranges:
+        for lo, hi in identity_whitelist():
             assert not (w.start < hi and lo < w.end), (
                 f"cardwav applied write {hex(w.offset)} ({w.tag}) overlaps identity site "
                 f"[{hex(lo)}, {hex(hi)})"
@@ -620,15 +622,17 @@ def test_idempotent_bucket_contents(composed):
 
 
 def test_reconciler_decide_r4_identity_skip_preserves_idempotent_order():
-    """R4 身份区拦截位于 cur == w.new 之后、cur == w.old 之前。
+    """R4 身份区拦截位于 cur == w.old 分支内（cur == w.new 之后）。
 
-    - 0xEB2A01（r31 与原厂同为 0x25，cardwav 写 0x25 -> 0x45）：命中 R4 身份拦截返回 skip；
+    - 0xEB2A01（r31 与原厂同为 0x25，cardwav 写 0x25 -> 0x45）：整写入落入 R4 身份区返回 skip；
     - 0xEB29FD / 0x14EAA91 / 0x4E04955（cur == w.new，cardwav）：先命中幂等返回 idempotent；
     - owner == z8aio/identity（cur == w.old）：不受拦截，返回 applied；
-    - 非 R4 身份区的普通写入（cur == w.old）：照常返回 applied。
+    - 非 R4 身份区的普通写入（cur == w.old）：照常返回 applied；
+    - 跨 R4 身份区边界的部分交叠（cur == w.old）：抛 UncoveredConflict，不得静默写入；
+    - cur != w.old 的 R4 身份区冲突仍须走归因与 parties 核验。
     """
     from z8aio.compose import _Reconciler
-    from z8aio.rules import Entry
+    from z8aio.rules import Entry, UncoveredConflict
 
     entries = [
         Entry(
@@ -672,3 +676,24 @@ def test_reconciler_decide_r4_identity_skip_preserves_idempotent_order():
     img[0x1000:0x1004] = b"\x11\x22\x33\x44"
     w_other = Write(0x1000, b"\x11\x22\x33\x44", b"\x55\x66\x77\x88", "cardwav", "normal")
     assert rec.decide(img, w_other, "cardwav") == "applied"
+
+    # 5) 跨 R4 身份区边界部分交叠（[0xEB29FB, 0xEB29FD) 仅末字节落入身份区）且 cur == w.old：必须报错
+    img[0xEB29FB:0xEB29FD] = b"\xAA\xBB"
+    w_partial = Write(0xEB29FB, b"\xAA\xBB", b"\xCC\xDD", "cardwav", "partial_id")
+    with pytest.raises(UncoveredConflict, match="partially overlaps R4 identity"):
+        rec.decide(img, w_partial, "cardwav")
+
+    # 6) cur != w.old 落入 R4 身份区时，无归因或非 parties 写者必须抛 UncoveredConflict
+    img[0xEB2A02] = 0x99
+    w_unattr = Write(0xEB2A02, b"\x11", b"\x22", "cardwav", "unattributed_id")
+    with pytest.raises(UncoveredConflict, match="not attributable"):
+        rec.decide(img, w_unattr, "cardwav")
+
+    rec_attr = _Reconciler(
+        entries,
+        fen_ws=[Write(0xEB2A02, b"\x11", b"\x99", "fenestra", "fen_id")],
+    )
+    assert rec_attr.decide(img, w_unattr, "cardwav") == "skip"
+    w_intruder = Write(0xEB2A02, b"\x11", b"\x22", "z8aio/pcnnp", "intruder_id")
+    with pytest.raises(UncoveredConflict, match="parties"):
+        rec_attr.decide(img, w_intruder, "z8aio/pcnnp")
