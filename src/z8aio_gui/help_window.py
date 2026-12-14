@@ -2,7 +2,7 @@
 
 功能分组与组件许可映射集中在本模块，内容对照
 docs/superpowers/specs/2026-12-12-gui-help-redesign-design.md 的 5.1 与 5.2 节。
-r31 底座的功能目录（6 组 32 项）、真机验证状态行和老卡迁移说明对照
+r31 底座的功能目录（6 组 32 项）和老卡迁移说明对照
 docs/superpowers/specs/2026-12-13-fenestra-r31-integration-design.md 的 9.6 节。
 HelpWindow 是左侧导航加右侧滚动卡片页的四页结构（功能列表、使用步骤、
 刷机步骤、组件与许可），外链统一经 QDesktopServices 在系统浏览器打开。

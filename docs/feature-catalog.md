@@ -66,7 +66,7 @@ WAV 格式要求：48 kHz、双声道、16-bit PCM，时长不超过 1.5 秒。
 |---|---|---|
 | 人物识别模型优化（PCNNP700）：优化 EXPEED 7 人物主体检测模型，针对人物身体、头部和面部识别。 | ![人物检测对比](https://raw.githubusercontent.com/YCX81/expeed7-models/a42d18480b2ddc098610d267b046e715d3601661/benchmarks/visuals/cmp_03_people_700.png) | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/a42d18480b2ddc098610d267b046e715d3601661) |
 | 动物识别模型优化（PCNNP740）：优化动物主体检测模型，覆盖动物身体、头部和眼部识别。 | ![动物检测对比](https://raw.githubusercontent.com/YCX81/expeed7-models/a42d18480b2ddc098610d267b046e715d3601661/benchmarks/visuals/cmp_04_animal_740.png) | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/a42d18480b2ddc098610d267b046e715d3601661) |
-| 鸟类识别模型优化（PCNNP744_V3_CAL）：采用经过阈值校准的鸟类检测权重，优化鸟类身体、头部及眼部识别，在鸟类检出与无鸟画面误报控制之间进行平衡。 | 无截图 | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/a42d18480b2ddc098610d267b046e715d3601661) |
+| 鸟类识别模型优化（默认 PCNNP744_V4）：默认采用 V4 姿态均衡权重，兼顾难姿态鸟眼锁焦、小鸟起锁与无鸟画面误报控制；支持在图形界面第一步自定义切换 V2、V3、V3_CAL、V4 或原厂。 | 无截图 | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/ba7270a658793eb3cb0d1136e5aa2241d54ccb0c) |
 | 车辆识别模型优化（PCNNP750_CAL）：采用经过阈值校准的车辆检测权重，优化车辆及相关目标识别。 | 无截图 | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/a42d18480b2ddc098610d267b046e715d3601661) |
 | 飞机识别模型优化（PCNNP754）：优化飞机主体检测模型，覆盖机身、机头及驾驶舱等目标区域。 | ![飞机检测对比](https://raw.githubusercontent.com/YCX81/expeed7-models/a42d18480b2ddc098610d267b046e715d3601661/benchmarks/visuals/cmp_02_airplane_754.png) | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/a42d18480b2ddc098610d267b046e715d3601661) |
 

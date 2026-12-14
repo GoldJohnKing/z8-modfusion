@@ -2189,3 +2189,48 @@ def test_run_verify_reverse_lookups_custom_combination(tmp_path):
     match_checks = [c for c in rep["checks"] if c["id"] == "combinations.match"]
     assert match_checks and match_checks[0]["status"] == "PASS"
     assert match_checks[0]["detail"] == custom_key
+
+
+@pytest.mark.slow
+def test_all_120_combinations_build_and_hash_verify():
+    """穷举验证全部 120 种 PCNNP 模型组合的 MAIN 哈希、Build ID 与最终升级包哈希。"""
+    from z8aio.pcnnp import MODELS_DIR, combination_key, iter_all_selections
+
+    m = release.load_manifest(ROOT_MANIFEST)
+    log = release.CheckLog()
+    combos = release.load_combinations(
+        ROOT_MANIFEST.parent / m.combinations.filename, m.combinations
+    )
+    assert len(combos) == 120
+
+    _, stock_pkg = release.load_stock(STOCK_PATH, m, log)
+    stock_main = release.extract_stock_main(stock_pkg, m, log)
+    patch = release.load_patch(PATCH_PATH, m, log)
+    base_main = release.apply_patch(patch, stock_main, m, log)
+
+    seen_keys: set[str] = set()
+    seen_output_hashes: set[str] = set()
+    for sel in iter_all_selections():
+        key = combination_key(sel)
+        assert key in combos, f"missing combination {key}"
+        combo = combos[key]
+        combo_log = release.CheckLog()
+        target_main = release._apply_models(
+            stock_main, base_main, sel, combo, MODELS_DIR, combo_log
+        )
+        pkg_bytes = release.build_package(
+            target_main,
+            STOCK_PATH,
+            m,
+            combo_log,
+            stock_pkg=stock_pkg,
+            expected_output_size=combo.output_size,
+            expected_output_sha256=combo.output_sha256,
+        )
+        assert len(pkg_bytes) == combo.output_size
+        assert hashlib.sha256(pkg_bytes).hexdigest() == combo.output_sha256
+        seen_keys.add(key)
+        seen_output_hashes.add(combo.output_sha256)
+
+    assert len(seen_keys) == 120
+    assert len(seen_output_hashes) == 120
