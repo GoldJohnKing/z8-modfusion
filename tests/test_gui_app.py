@@ -64,6 +64,7 @@ from z8aio_gui import (
     __main__ as gui_main,
 )
 from z8aio_gui import app as gui_app
+from z8aio_gui import companion_tools as gui_companion_tools
 from z8aio_gui import help_window as gui_help
 from z8aio_gui import resources as gui_resources
 from z8aio_gui.companion_tools import COMPANION_TOOLS, HTML_TOOL_FILES
@@ -80,6 +81,22 @@ from z8aio_gui.resources import LICENSE_NAMES, load_resources
 def qapp():
     app = QApplication.instance() or QApplication([])
     yield app
+
+
+@pytest.fixture(autouse=True)
+def _cleanup_qt_widgets():
+    yield
+    app = QApplication.instance()
+    if app is None:
+        return
+    for widget in list(app.topLevelWidgets()):
+        try:
+            widget.close()
+            widget.deleteLater()
+        except RuntimeError:
+            pass
+    app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    app.processEvents()
 
 
 def _fake_data(tmp_path, version="05.01.p1", *, device_verified=False):
@@ -3577,3 +3594,656 @@ def test_companion_tools_view_renders_cards_emits_key_and_tracks_busy_state(qapp
         view.close()
         view.deleteLater()
         qapp.processEvents()
+
+
+def test_app_mode_switcher_toggles_pages_relayouts_and_blocks_drop_in_tools_mode(
+    tmp_path, qapp
+):
+    data, stock = _fake_data(tmp_path)
+    lut_file = tmp_path / "film.cube"
+    lut_file.write_text("LUT_3D_SIZE 2\n", encoding="utf-8")
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window.show()
+    try:
+        qapp.processEvents()
+        qapp.processEvents()
+
+        assert window.current_mode == gui_app.MODE_FIRMWARE == "firmware"
+        assert window.companion_tool_keys() == ("slot_manager", "lut_to_np3")
+        assert window.width() == 648
+        assert window.minimumWidth() == window.maximumWidth() == 648
+        fw_height = window.height()
+
+        # 切到「配套工具」页：页栈切换、宽度保持 648、高度按内容重排且无多余空白
+        window._mode_switcher.button_for(gui_app.MODE_TOOLS).click()
+        qapp.processEvents()
+        qapp.processEvents()
+
+        assert window.current_mode == gui_app.MODE_TOOLS == "tools"
+        assert window._mode_pages.currentIndex() == 1
+        assert window.width() == 648
+        root_layout = window.layout()
+        assert root_layout is not None
+        expected_tools_h = (
+            root_layout.heightForWidth(window.width())
+            if root_layout.hasHeightForWidth()
+            else window.sizeHint().height()
+        )
+        assert abs(window.height() - expected_tools_h) <= 4
+        assert window.height() != fw_height
+
+        # 离开固件页时已展开的模型说明卡片应自动收起
+        window.set_mode(gui_app.MODE_FIRMWARE)
+        window.model_selector.set_expanded(True)
+        qapp.processEvents()
+        window.model_selector.help_button("744").click()
+        qapp.processEvents()
+        assert window.model_selector.popover.isVisible() is True
+        window.set_mode(gui_app.MODE_TOOLS)
+        qapp.processEvents()
+        assert window.model_selector.popover.isVisible() is False
+        window.set_mode(gui_app.MODE_FIRMWARE)
+        window.model_selector.set_expanded(False)
+        qapp.processEvents()
+        window.set_mode(gui_app.MODE_TOOLS)
+        qapp.processEvents()
+
+        # 在「配套工具」页拖入原厂包或 .cube 文件一律拒绝
+        assert window.handle_drop([QUrl.fromLocalFile(str(stock))]) is False
+        assert window.handle_drop([QUrl.fromLocalFile(str(lut_file))]) is False
+        accepted, dropped = _drop(window, [QUrl.fromLocalFile(str(lut_file))])
+        assert not accepted and not dropped
+        assert not window.is_checking
+        assert window.status_text() == ""
+
+        # 切回「固件生成」页：高度还原，重新接受文件拖放
+        window.set_mode(gui_app.MODE_FIRMWARE)
+        qapp.processEvents()
+        qapp.processEvents()
+
+        assert window.current_mode == gui_app.MODE_FIRMWARE
+        assert window._mode_pages.currentIndex() == 0
+        assert abs(window.height() - fw_height) <= 4
+        assert window.handle_drop([QUrl.fromLocalFile(str(stock))]) is True
+        _wait_until(lambda: stock.name in window.status_text() and not window.is_checking)
+        assert "SHA-256 与期望值一致" in window.status_text()
+
+        # 切换深浅主题同步更新顶部切换栏与配套工具页
+        window.on_color_scheme_changed(Qt.ColorScheme.Dark)
+        assert window._mode_switcher._palette is theme.DARK
+        assert window._companion_view._palette is theme.DARK
+        window.on_color_scheme_changed(Qt.ColorScheme.Light)
+        assert window._mode_switcher._palette is theme.LIGHT
+        assert window._companion_view._palette is theme.LIGHT
+
+        with pytest.raises(ValueError):
+            window.set_mode("unknown")
+    finally:
+        _wait_until(lambda: not window._workers)
+        window.close()
+        window.deleteLater()
+        qapp.processEvents()
+        theme.apply_palette(qapp, theme.system_theme())
+
+
+def test_app_generation_in_background_auto_returns_from_tools_mode_on_completion(
+    tmp_path, qapp, monkeypatch
+):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    block = threading.Event()
+    box = _FakeMessageBox()
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+    monkeypatch.setattr(
+        gui_app.controller,
+        "generate",
+        _fake_generate(_pass_result(resources.manifest), steps=False, block=block),
+    )
+    window = gui_app.App(resources, tmp_path / "out")
+    window.show()
+    try:
+        _select(window, stock, monkeypatch)
+        window.generate()
+        _wait_until(lambda: window.is_generating)
+
+        window.set_mode(gui_app.MODE_TOOLS)
+        qapp.processEvents()
+        assert window.current_mode == gui_app.MODE_TOOLS
+
+        block.set()
+        _wait_until(lambda: not window.is_generating and bool(box.info))
+        qapp.processEvents()
+
+        assert window.current_mode == gui_app.MODE_FIRMWARE
+        assert window._mode_pages.currentIndex() == 0
+        assert window.current_step == 2
+        assert resources.manifest.output.sha256 in window.result_text()
+        assert len(box.info) == 1
+    finally:
+        block.set()
+        _wait_until(lambda: not window._workers)
+        window.close()
+        window.deleteLater()
+        qapp.processEvents()
+
+
+def test_step_two_goto_tools_button_visible_only_on_pass_and_switches_mode(
+    tmp_path, qapp, monkeypatch
+):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    box = _FakeMessageBox()
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+    monkeypatch.setattr(
+        gui_app.controller, "generate", _fake_generate(_pass_result(resources.manifest))
+    )
+    window = gui_app.App(resources, tmp_path / "out")
+    window.show()
+    try:
+        _select(window, stock, monkeypatch)
+        window.generate()
+        _wait_until(lambda: bool(box.info) and not window.is_generating)
+        qapp.processEvents()
+
+        goto_btn = _button(window, gui_app.GOTO_TOOLS_LABEL)
+        assert goto_btn.isVisible() is True
+        assert goto_btn.isEnabled() is True
+
+        goto_btn.click()
+        qapp.processEvents()
+        assert window.current_mode == gui_app.MODE_TOOLS
+
+        # 切回固件页并生成失败，按钮应隐藏且禁用
+        window.set_mode(gui_app.MODE_FIRMWARE)
+        window.reselect()
+        qapp.processEvents()
+        assert goto_btn.isHidden() is True
+
+        failed = controller.GenerationResult(
+            exit_code=1,
+            steps=(),
+            result="FAIL",
+            output_name=None,
+            output_size=None,
+            output_sha256=None,
+            expected_sha256=resources.manifest.output.sha256,
+            message="生成失败，请查看 out/verification.json",
+        )
+        monkeypatch.setattr(
+            gui_app.controller, "generate", _fake_generate(failed, steps=False)
+        )
+        _select(window, stock, monkeypatch)
+        window.generate()
+        _wait_until(lambda: bool(window.result_text()) and not window.is_generating)
+        qapp.processEvents()
+
+        assert goto_btn.isHidden() is True
+        assert goto_btn.isEnabled() is False
+    finally:
+        _wait_until(lambda: not window._workers)
+        window.close()
+        window.deleteLater()
+        qapp.processEvents()
+
+
+def test_open_companion_tool_syncs_in_worker_opens_browser_and_debounces_repeat_clicks(
+    tmp_path, qapp, monkeypatch
+):
+    data, _stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    cache_root = tmp_path / "cache"
+    cache_dir = cache_root / "Z8ModFusion" / "tools"
+    box = _FakeMessageBox()
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+
+    real_sync = gui_companion_tools.sync_html_tool
+    started = {
+        "Nikon-Slot-Manager.html": threading.Event(),
+        "LUT-to-NP3.html": threading.Event(),
+    }
+    release = {
+        "Nikon-Slot-Manager.html": threading.Event(),
+        "LUT-to-NP3.html": threading.Event(),
+    }
+    call_counts: dict[str, int] = {}
+    seen_roots: list[Path | None] = []
+    lock = threading.Lock()
+
+    def controlled_sync(src_path, target_cache_dir, staged_name, *, boundary_root=None):
+        with lock:
+            call_counts[staged_name] = call_counts.get(staged_name, 0) + 1
+            seen_roots.append(boundary_root)
+        started[staged_name].set()
+        release[staged_name].wait(timeout=5)
+        return real_sync(
+            src_path, target_cache_dir, staged_name, boundary_root=boundary_root
+        )
+
+    monkeypatch.setattr(gui_app, "sync_html_tool", controlled_sync)
+
+    window = gui_app.App(
+        resources,
+        tmp_path / "out",
+        tools_cache_dir=cache_dir,
+        tools_cache_root=cache_root,
+    )
+    opened: list[Path] = []
+    monkeypatch.setattr(
+        window, "_open_local_url", lambda path: (opened.append(Path(path)), True)[1]
+    )
+    window.show()
+    try:
+        window.set_mode(gui_app.MODE_TOOLS)
+        qapp.processEvents()
+
+        slot_btn = window._companion_view.button_for("slot_manager")
+        lut_btn = window._companion_view.button_for("lut_to_np3")
+
+        slot_btn.click()
+        _wait_until(lambda: started["Nikon-Slot-Manager.html"].is_set())
+
+        assert window._companion_view.is_tool_busy("slot_manager") is True
+        assert slot_btn.isEnabled() is False
+        assert window._companion_view.is_tool_busy("lut_to_np3") is False
+        assert lut_btn.isEnabled() is True
+
+        # 连点同一按钮及直接重入调用均被忽略
+        slot_btn.click()
+        window.open_companion_tool("slot_manager")
+        qapp.processEvents()
+        assert call_counts == {"Nikon-Slot-Manager.html": 1}
+
+        # 同时点击另一张卡片可独立并行同步
+        lut_btn.click()
+        _wait_until(lambda: started["LUT-to-NP3.html"].is_set())
+        assert window._companion_view.is_tool_busy("lut_to_np3") is True
+        assert lut_btn.isEnabled() is False
+        assert call_counts == {
+            "Nikon-Slot-Manager.html": 1,
+            "LUT-to-NP3.html": 1,
+        }
+
+        # 先放行 LUT 工具，验证仅它恢复可用且已落盘打开
+        release["LUT-to-NP3.html"].set()
+        _wait_until(lambda: not window._companion_view.is_tool_busy("lut_to_np3"))
+        assert lut_btn.isEnabled() is True
+        assert slot_btn.isEnabled() is False
+        assert (cache_dir / "LUT-to-NP3.html").is_file()
+        assert opened == [cache_dir / "LUT-to-NP3.html"]
+
+        # 再放行滤镜槽工具
+        release["Nikon-Slot-Manager.html"].set()
+        _wait_until(
+            lambda: not window._workers
+            and not window._companion_view.is_tool_busy("slot_manager")
+        )
+        assert slot_btn.isEnabled() is True
+        assert (cache_dir / "Nikon-Slot-Manager.html").is_file()
+        assert opened == [
+            cache_dir / "LUT-to-NP3.html",
+            cache_dir / "Nikon-Slot-Manager.html",
+        ]
+        assert seen_roots == [cache_root, cache_root]
+        assert not box.warnings
+    finally:
+        for ev in release.values():
+            ev.set()
+        _wait_until(lambda: not window._workers)
+        window.close()
+        window.deleteLater()
+        qapp.processEvents()
+
+
+def test_open_companion_tool_shows_warning_on_sync_or_open_failure(
+    tmp_path, qapp, monkeypatch
+):
+    data, _stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    cache_root = tmp_path / "cache"
+    cache_dir = cache_root / "Z8ModFusion" / "tools"
+    box = _FakeMessageBox()
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+
+    window = gui_app.App(
+        resources,
+        tmp_path / "out",
+        tools_cache_dir=cache_dir,
+        tools_cache_root=cache_root,
+    )
+    opened: list[Path] = []
+    monkeypatch.setattr(
+        window, "_open_local_url", lambda path: (opened.append(Path(path)), False)[1]
+    )
+    try:
+        # 场景 1：同步失败抛 CompanionToolError
+        def failing_sync(*_args, **_kwargs):
+            raise gui_companion_tools.CompanionToolError("磁盘空间不足")
+
+        monkeypatch.setattr(gui_app, "sync_html_tool", failing_sync)
+        window.open_companion_tool("slot_manager")
+        _wait_until(lambda: not window._workers)
+
+        assert len(box.warnings) == 1
+        assert "磁盘空间不足" in box.warnings[0][1]
+        assert opened == []
+        assert window._companion_view.is_tool_busy("slot_manager") is False
+        assert window._companion_view.button_for("slot_manager").isEnabled() is True
+
+        # 场景 2：同步成功，但打开默认浏览器返回 False
+        box.warnings.clear()
+        monkeypatch.setattr(gui_app, "sync_html_tool", gui_companion_tools.sync_html_tool)
+        window.open_companion_tool("slot_manager")
+        _wait_until(lambda: not window._workers)
+
+        expected_dst = cache_dir / "Nikon-Slot-Manager.html"
+        assert opened == [expected_dst]
+        assert len(box.warnings) == 1
+        assert str(expected_dst) in box.warnings[0][1]
+        assert window._companion_view.is_tool_busy("slot_manager") is False
+        assert window._companion_view.button_for("slot_manager").isEnabled() is True
+
+        # 场景 3：默认 _open_local_url 转发给 QDesktopServices.openUrl
+        desktop = _FakeDesktop()
+        monkeypatch.setattr(gui_app, "QDesktopServices", desktop)
+        assert gui_app.App._open_local_url(window, expected_dst) is True
+        assert [Path(url.toLocalFile()) for url in desktop.urls] == [
+            expected_dst.resolve()
+        ]
+    finally:
+        _wait_until(lambda: not window._workers)
+        window.close()
+        window.deleteLater()
+        qapp.processEvents()
+
+
+def test_closing_window_during_tool_sync_does_not_confirm_or_open_browser(
+    tmp_path, qapp, monkeypatch
+):
+    data, _stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    cache_root = tmp_path / "cache"
+    cache_dir = cache_root / "Z8ModFusion" / "tools"
+    started = threading.Event()
+    release = threading.Event()
+    real_sync = gui_companion_tools.sync_html_tool
+
+    def slow_sync(src_path, target_cache_dir, staged_name, *, boundary_root=None):
+        started.set()
+        release.wait(timeout=5)
+        return real_sync(
+            src_path, target_cache_dir, staged_name, boundary_root=boundary_root
+        )
+
+    monkeypatch.setattr(gui_app, "sync_html_tool", slow_sync)
+    box = _FakeMessageBox()
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+
+    window = gui_app.App(
+        resources,
+        tmp_path / "out",
+        tools_cache_dir=cache_dir,
+        tools_cache_root=cache_root,
+    )
+    opened: list[Path] = []
+    monkeypatch.setattr(
+        window, "_open_local_url", lambda path: (opened.append(Path(path)), True)[1]
+    )
+    window.show()
+    try:
+        def script(state):
+            qapp.aboutToQuit.connect(
+                lambda: state.setdefault("workers_at_quit", len(window._workers))
+            )
+
+            def close_when_started():
+                if not started.is_set():
+                    QTimer.singleShot(10, close_when_started)
+                    return
+                window.close()
+                state["closed"] = not window.isVisible()
+                QTimer.singleShot(50, release.set)
+
+            window.open_companion_tool("slot_manager")
+            QTimer.singleShot(10, close_when_started)
+
+        state = _run_in_event_loop(qapp, script)
+        release.set()
+        _wait_until(lambda: not window._workers)
+
+        assert "timeout" not in state
+        assert state["closed"] is True
+        assert state["workers_at_quit"] == 0
+        assert not box.questions
+        assert not box.warnings
+        assert not box.errors
+        assert opened == []
+        assert not window._syncing_tools
+        assert qapp.quitOnLastWindowClosed() is True
+
+        # 同步在窗口关闭后抛错，同样不得再弹警告框
+        fail_started = threading.Event()
+        fail_release = threading.Event()
+
+        def slow_failing_sync(*_args, **_kwargs):
+            fail_started.set()
+            fail_release.wait(timeout=5)
+            raise gui_companion_tools.CompanionToolError("权限拒绝")
+
+        monkeypatch.setattr(gui_app, "sync_html_tool", slow_failing_sync)
+        window2 = gui_app.App(
+            resources,
+            tmp_path / "out2",
+            tools_cache_dir=cache_dir,
+        )
+        assert window2._tools_cache_root is None
+        window2.show()
+        try:
+            def script_fail(state2):
+                def close_when_started():
+                    if not fail_started.is_set():
+                        QTimer.singleShot(10, close_when_started)
+                        return
+                    window2.close()
+                    state2["closed"] = not window2.isVisible()
+                    QTimer.singleShot(50, fail_release.set)
+
+                window2.open_companion_tool("slot_manager")
+                QTimer.singleShot(10, close_when_started)
+
+            state2 = _run_in_event_loop(qapp, script_fail)
+            fail_release.set()
+            _wait_until(lambda: not window2._workers)
+            assert "timeout" not in state2
+            assert state2["closed"] is True
+            assert not box.questions
+            assert not box.warnings
+            assert not box.errors
+            assert qapp.quitOnLastWindowClosed() is True
+        finally:
+            fail_release.set()
+            _wait_until(lambda: not window2._workers)
+            window2.close()
+            window2.deleteLater()
+            qapp.processEvents()
+    finally:
+        release.set()
+        _wait_until(lambda: not window._workers)
+        window.close()
+        window.deleteLater()
+        qapp.processEvents()
+
+
+def test_native_tool_registration_hooks_theme_and_close_lifecycle(tmp_path, qapp):
+    data, _stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+
+    class _DummyNativeTool(QWidget):
+        def __init__(self, parent=None):
+            super().__init__(parent)
+            self.palettes: list[theme.Palette] = []
+            self.raise_calls = 0
+            self.activate_calls = 0
+            self.closed = False
+
+        def set_palette(self, palette: theme.Palette) -> None:
+            self.palettes.append(palette)
+
+        def raise_(self) -> None:
+            self.raise_calls += 1
+            super().raise_()
+
+        def activateWindow(self) -> None:
+            self.activate_calls += 1
+            super().activateWindow()
+
+        def closeEvent(self, event) -> None:
+            self.closed = True
+            super().closeEvent(event)
+
+    window = gui_app.App(resources, tmp_path / "out")
+    created: list[_DummyNativeTool] = []
+
+    def factory() -> _DummyNativeTool:
+        tool = _DummyNativeTool()
+        tool.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+        created.append(tool)
+        return tool
+
+    window.register_native_tool("shutter_clipper", factory)
+    window.show()
+    try:
+        window.open_companion_tool("shutter_clipper")
+        qapp.processEvents()
+        assert len(created) == 1
+        tool = created[0]
+        assert tool.isVisible() is True
+
+        # 重复打开前置同一窗口，不重复创建
+        prev_raise = tool.raise_calls
+        prev_activate = tool.activate_calls
+        window.open_companion_tool("shutter_clipper")
+        qapp.processEvents()
+        assert len(created) == 1
+        assert tool.raise_calls > prev_raise
+        assert tool.activate_calls > prev_activate
+
+        # 主题切换同步调用 set_palette
+        window.on_color_scheme_changed(Qt.ColorScheme.Dark)
+        assert theme.DARK in tool.palettes
+        assert tool.palettes[-1] is theme.DARK
+
+        # 子窗口自行关闭销毁后自动从登记表移除，可再次打开新实例
+        tool.close()
+        qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        qapp.processEvents()
+        assert "shutter_clipper" not in window._native_tool_windows
+
+        window.open_companion_tool("shutter_clipper")
+        qapp.processEvents()
+        assert len(created) == 2
+        second = created[1]
+        assert second.isVisible() is True
+
+        # 主窗口关闭时连同已打开的原生工具窗口一起关闭
+        window.close()
+        qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        qapp.processEvents()
+        assert second.closed is True
+        assert not window._native_tool_windows
+    finally:
+        for tool in created:
+            try:
+                tool.close()
+            except RuntimeError:
+                pass
+        window.close()
+        window.deleteLater()
+        qapp.processEvents()
+        theme.apply_palette(qapp, theme.system_theme())
+
+
+def test_verify_bundle_checks_companion_tools_and_strict_hash_mode(
+    tmp_path, qapp, monkeypatch
+):
+    # 1. 源码态 --verify-bundle 报告包含 配套工具: PASS
+    ok_dir = tmp_path / "ok"
+    ok_dir.mkdir()
+    code, text = _verify(ok_dir, monkeypatch)
+    assert code == 0
+    assert "配套工具: PASS" in text
+    assert "界面: PASS" in text
+
+    # 2. 假 HTML 为空时 --verify-bundle 返回码 1 并写 配套工具: FAIL
+    empty_dir = tmp_path / "empty"
+    empty_dir.mkdir()
+    empty_data, _stock = _fake_data(empty_dir)
+    (empty_data / "tools" / HTML_TOOL_FILES[0]).write_bytes(b"")
+    monkeypatch.setenv("Z8AIO_GUI_DATA", str(empty_data))
+    empty_report = empty_dir / "report.txt"
+    empty_code = gui_main.main(["--verify-bundle", str(empty_report)])
+    empty_text = empty_report.read_text(encoding="utf-8")
+    assert empty_code == 1
+    assert "配套工具: FAIL" in empty_text
+
+    # 3. strict_hashes=True：对假 HTML 抛 RuntimeError（大小或哈希不符）
+    resources = load_resources(ok_dir / "data")
+    with pytest.raises(RuntimeError):
+        gui_main._verify_companion_tools(resources, strict_hashes=True)
+
+    # 4. strict_hashes=True：大小相同但 SHA-256 不符时抛 RuntimeError，与期望值匹配时通过
+    matching_specs = []
+    bad_hash_specs = []
+    for spec in gui_companion_tools.HTML_TOOL_SPECS:
+        assert spec.staged_name is not None
+        raw = (resources.tools_dir / spec.staged_name).read_bytes()
+        digest = hashlib.sha256(raw).hexdigest()
+        matching_specs.append(
+            gui_companion_tools.CompanionToolSpec(
+                key=spec.key,
+                title=spec.title,
+                kind=spec.kind,
+                badges=spec.badges,
+                description=spec.description,
+                note=spec.note,
+                action_label=spec.action_label,
+                source_rel=spec.source_rel,
+                staged_name=spec.staged_name,
+                expected_size=len(raw),
+                expected_sha256=digest,
+            )
+        )
+        bad_hash_specs.append(
+            gui_companion_tools.CompanionToolSpec(
+                key=spec.key,
+                title=spec.title,
+                kind=spec.kind,
+                badges=spec.badges,
+                description=spec.description,
+                note=spec.note,
+                action_label=spec.action_label,
+                source_rel=spec.source_rel,
+                staged_name=spec.staged_name,
+                expected_size=len(raw),
+                expected_sha256="0" * 64,
+            )
+        )
+
+    monkeypatch.setattr(
+        gui_companion_tools, "HTML_TOOL_SPECS", tuple(bad_hash_specs)
+    )
+    with pytest.raises(RuntimeError, match="SHA-256"):
+        gui_main._verify_companion_tools(resources, strict_hashes=True)
+
+    monkeypatch.setattr(
+        gui_companion_tools, "HTML_TOOL_SPECS", tuple(matching_specs)
+    )
+    gui_main._verify_companion_tools(resources, strict_hashes=True)
+
+    # 5. 界面段核验 companion_tool_keys() 不符时报告 界面: FAIL
+    monkeypatch.setattr(gui_app.App, "companion_tool_keys", lambda _self: ())
+    mismatch_dir = tmp_path / "mismatch"
+    mismatch_dir.mkdir()
+    mismatch_code, mismatch_text = _verify(mismatch_dir, monkeypatch)
+    assert mismatch_code == 1
+    assert "界面: FAIL" in mismatch_text
+    assert "配套工具卡片不符" in mismatch_text

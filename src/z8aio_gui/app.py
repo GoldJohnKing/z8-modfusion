@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, QThread, QTimer, QUrl, Signal
@@ -27,18 +28,34 @@ from PySide6.QtWidgets import (
 from z8aio.pcnnp import CATEGORIES, DEFAULT_SELECTION
 
 from . import APP_AUTHOR, APP_NAME, APP_VERSION, REPO_URL, controller, theme
+from .companion_tools import (
+    COMPANION_TOOLS,
+    CompanionToolError,
+    default_tools_cache_dir,
+    default_tools_cache_root,
+    get_tool_spec,
+    sync_html_tool,
+)
 from .help_window import HelpWindow
 from .model_catalog import load_model_info
 from .resources import Resources, firmware_short_version
 from .widgets import (
     Card,
+    CompanionToolsView,
     Dot,
     DropZone,
     ModelSelectorCard,
+    ModeSwitcher,
     Pages,
     ProgressBar,
     StepIndicator,
 )
+
+MODE_FIRMWARE = "firmware"
+MODE_TOOLS = "tools"
+MODE_FIRMWARE_LABEL = "固件生成"
+MODE_TOOLS_LABEL = "配套工具"
+GOTO_TOOLS_LABEL = "前往配套工具"
 
 STEP_ONE = "选择固件"
 STEP_TWO = "生成并校验"
@@ -111,10 +128,25 @@ class App(QWidget):
         resources: Resources,
         out_dir: Path,
         parent: QWidget | None = None,
+        *,
+        tools_cache_dir: Path | None = None,
+        tools_cache_root: Path | None = None,
     ) -> None:
         super().__init__(parent)
         self._resources = resources
         self._out_dir = Path(out_dir)
+        if tools_cache_dir is None:
+            self._tools_cache_dir = default_tools_cache_dir()
+            self._tools_cache_root = (
+                default_tools_cache_root()
+                if tools_cache_root is None
+                else Path(tools_cache_root)
+            )
+        else:
+            self._tools_cache_dir = Path(tools_cache_dir)
+            self._tools_cache_root = (
+                Path(tools_cache_root) if tools_cache_root is not None else None
+            )
         self._selected_path: Path | None = None
         self._result_sha256: str | None = None
         self._generating = False
@@ -127,7 +159,13 @@ class App(QWidget):
         self._status_kind: str | None = None
         self._card_kind: str | None = None
         self._workers: list[_Worker] = []
+        self._syncing_tools: set[str] = set()
+        self._native_tool_handlers: dict[str, Callable[[], QWidget | None]] = {}
+        self._native_tool_windows: dict[str, QWidget] = {}
         self._help_window: HelpWindow | None = None
+        self._relayout_timer = QTimer(self)
+        self._relayout_timer.setSingleShot(True)
+        self._relayout_timer.timeout.connect(self._apply_size_hint)
         theme.load_embedded_fonts(resources.fonts)
         mode = theme.system_theme()
         self.palette = theme.palette_for(mode)
@@ -144,6 +182,13 @@ class App(QWidget):
         self._center()
 
     # ---------- 只读信息 ----------
+
+    @property
+    def current_mode(self) -> str:
+        return self._mode_switcher.current_mode
+
+    def companion_tool_keys(self) -> tuple[str, ...]:
+        return self._companion_view.card_keys()
 
     @property
     def current_step(self) -> int:
@@ -251,13 +296,34 @@ class App(QWidget):
         header_layout.addWidget(self._help_button)
         root.addWidget(header)
 
-        self._stepper = StepIndicator(STEP_TITLES, self.palette)
-        root.addWidget(self._stepper)
+        root.addSpacing(16)
+        self._mode_switcher = ModeSwitcher(
+            [
+                (MODE_FIRMWARE, MODE_FIRMWARE_LABEL, None),
+                (MODE_TOOLS, MODE_TOOLS_LABEL, len(COMPANION_TOOLS)),
+            ],
+            self.palette,
+        )
+        self._mode_switcher.mode_changed.connect(self.set_mode)
+        root.addWidget(self._mode_switcher)
         root.addSpacing(18)
+
+        self._mode_pages = Pages()
+        self._mode_pages.setObjectName("row")
+        root.addWidget(self._mode_pages)
+
+        firmware_page = self._row()
+        firmware_layout = QVBoxLayout(firmware_page)
+        firmware_layout.setContentsMargins(0, 0, 0, 0)
+        firmware_layout.setSpacing(0)
+
+        self._stepper = StepIndicator(STEP_TITLES, self.palette)
+        firmware_layout.addWidget(self._stepper)
+        firmware_layout.addSpacing(18)
 
         self._pages = Pages()
         self._pages.setObjectName("row")
-        root.addWidget(self._pages)
+        firmware_layout.addWidget(self._pages)
 
         page_one = self._row()
         one = QVBoxLayout(page_one)
@@ -352,6 +418,14 @@ class App(QWidget):
         self._pages.addWidget(page_two)
         self._pages.setCurrentIndex(0)
 
+        self._firmware_page = firmware_page
+        self._mode_pages.addWidget(firmware_page)
+
+        self._companion_view = CompanionToolsView(COMPANION_TOOLS, self.palette)
+        self._companion_view.tool_requested.connect(self.open_companion_tool)
+        self._mode_pages.addWidget(self._companion_view)
+        self._mode_pages.setCurrentIndex(0)
+
     def _build_card(self) -> None:
         title_row = self._row()
         title_layout = QHBoxLayout(title_row)
@@ -402,6 +476,15 @@ class App(QWidget):
         self._copy_button.clicked.connect(self.copy_hash)
         self._copy_button.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         buttons_layout.addWidget(self._copy_button)
+        self._goto_tools_button = QPushButton(GOTO_TOOLS_LABEL)
+        self._goto_tools_button.setAutoDefault(False)
+        self._goto_tools_button.clicked.connect(lambda: self.set_mode(MODE_TOOLS))
+        self._goto_tools_button.setSizePolicy(
+            QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed
+        )
+        self._goto_tools_button.setEnabled(False)
+        self._goto_tools_button.hide()
+        buttons_layout.addWidget(self._goto_tools_button)
         buttons_layout.addStretch(1)
         self._card.body.addWidget(buttons)
 
@@ -417,6 +500,8 @@ class App(QWidget):
         self.palette = theme.palette_for(mode)
         theme.apply_palette(QApplication.instance(), mode)
         palette = self.palette
+        self._mode_switcher.set_palette(palette)
+        self._companion_view.set_palette(palette)
         self._stepper.set_palette(palette)
         self._status_dot.set_background(palette.window)
         self._result_dot.set_background(palette.panel)
@@ -427,6 +512,13 @@ class App(QWidget):
         self._model_selector.set_palette(palette)
         if self._help_window is not None:
             self._help_window.set_palette(palette)
+        for key, tool_window in list(self._native_tool_windows.items()):
+            try:
+                setter = getattr(tool_window, "set_palette", None)
+                if callable(setter):
+                    setter(palette)
+            except RuntimeError:
+                self._native_tool_windows.pop(key, None)
 
     def on_color_scheme_changed(self, scheme: Qt.ColorScheme) -> None:
         mode = "dark" if scheme == Qt.ColorScheme.Dark else "light"
@@ -482,10 +574,14 @@ class App(QWidget):
         for child_layout in self.findChildren(QLayout):
             child_layout.invalidate()
         self._page_one.updateGeometry()
+        self._page_two.updateGeometry()
         self._pages.updateGeometry()
+        self._firmware_page.updateGeometry()
+        self._companion_view.updateGeometry()
+        self._mode_pages.updateGeometry()
         self.updateGeometry()
         self._apply_size_hint()
-        QTimer.singleShot(0, self._apply_size_hint)
+        self._relayout_timer.start(0)
 
     def _apply_size_hint(self) -> None:
         root = self.layout()
@@ -496,7 +592,10 @@ class App(QWidget):
         self.adjustSize()
         if root is not None:
             root.activate()
-        target_h = self.sizeHint().height()
+        if root is not None and root.hasHeightForWidth():
+            target_h = root.heightForWidth(self.width())
+        else:
+            target_h = self.sizeHint().height()
         if target_h > 0 and self.height() != target_h:
             self.resize(self.width(), target_h)
 
@@ -544,7 +643,11 @@ class App(QWidget):
             event.ignore()
 
     def _accepts_drop(self) -> bool:
-        return not (self._generating or self._checking) and self.current_step == 1
+        return (
+            self.current_mode == MODE_FIRMWARE
+            and not (self._generating or self._checking)
+            and self.current_step == 1
+        )
 
     def _update_busy_controls(self) -> None:
         """后台任务运行期间，选文件和重新选择都不响应。"""
@@ -721,6 +824,8 @@ class App(QWidget):
         if self._confirming_close:
             self._pending_generated = payload
             return
+        if self.current_mode != MODE_FIRMWARE:
+            self.set_mode(MODE_FIRMWARE)
         self._update_busy_controls()
         if isinstance(payload, _Failed):
             message = f"生成过程中出错：{payload.exc}"
@@ -788,6 +893,8 @@ class App(QWidget):
         self._result_dot.set_color(None)
         self._open_button.setEnabled(False)
         self._copy_button.setEnabled(False)
+        self._goto_tools_button.setEnabled(False)
+        self._goto_tools_button.hide()
 
     def _fill_card(
         self,
@@ -807,6 +914,9 @@ class App(QWidget):
             label.setVisible(bool(text))
         self._recolor_card()
         self._open_button.setEnabled(self._out_dir.is_dir())
+        show_tools = kind == "ok"
+        self._goto_tools_button.setEnabled(show_tools)
+        self._goto_tools_button.setVisible(show_tools)
         self._card.show()
         self._card_row.show()
         self._relayout()
@@ -847,6 +957,139 @@ class App(QWidget):
     def copy_hash(self) -> None:
         if self._result_sha256:
             QApplication.clipboard().setText(self._result_sha256)
+
+    # ---------- 模式切换与配套工具 ----------
+
+    def set_mode(self, mode: str) -> None:
+        if mode not in (MODE_FIRMWARE, MODE_TOOLS):
+            raise ValueError(f"unsupported mode: {mode!r}")
+        if self._mode_switcher.current_mode != mode:
+            self._mode_switcher.set_mode(mode)
+            target_index = 0 if mode == MODE_FIRMWARE else 1
+            if self._mode_pages.currentIndex() == target_index:
+                return
+        if mode != MODE_FIRMWARE:
+            self._model_selector.popover.dismiss()
+        target_index = 0 if mode == MODE_FIRMWARE else 1
+        if self._mode_pages.currentIndex() != target_index:
+            self._mode_pages.setCurrentIndex(target_index)
+            self._relayout()
+
+    def register_native_tool(
+        self,
+        key: str,
+        handler: Callable[[], QWidget | None],
+    ) -> None:
+        if not key:
+            raise ValueError("native tool key must not be empty")
+        self._native_tool_handlers[key] = handler
+
+    def _forget_native_tool(self, key: str, expected_id: int) -> None:
+        current = self._native_tool_windows.get(key)
+        if current is not None and id(current) == expected_id:
+            self._native_tool_windows.pop(key, None)
+
+    def _open_local_url(self, path: Path) -> bool:
+        try:
+            resolved = path.resolve()
+        except OSError:
+            resolved = path
+        return bool(QDesktopServices.openUrl(QUrl.fromLocalFile(str(resolved))))
+
+    def open_companion_tool(self, key: str) -> None:
+        if self._closing:
+            return
+        existing = self._native_tool_windows.get(key)
+        if existing is not None:
+            try:
+                existing.show()
+                existing.raise_()
+                existing.activateWindow()
+                return
+            except RuntimeError:
+                self._native_tool_windows.pop(key, None)
+
+        handler = self._native_tool_handlers.get(key)
+        if handler is not None:
+            tool_window = handler()
+            if tool_window is not None:
+                self._native_tool_windows[key] = tool_window
+                win_id = id(tool_window)
+                tool_window.destroyed.connect(
+                    lambda _obj=None, k=key, wid=win_id: self._forget_native_tool(
+                        k, wid
+                    )
+                )
+                setter = getattr(tool_window, "set_palette", None)
+                if callable(setter):
+                    setter(self.palette)
+                tool_window.show()
+                tool_window.raise_()
+                tool_window.activateWindow()
+            return
+
+        spec = get_tool_spec(key)
+        if spec.kind != "html":
+            QMessageBox.warning(
+                self,
+                "工具暂不可用",
+                f"{spec.title}尚未注册窗口入口。",
+            )
+            return
+        if spec.staged_name is None:
+            QMessageBox.warning(
+                self,
+                "无法打开工具",
+                f"{spec.title}缺少内嵌文件名配置。",
+            )
+            return
+        if key in self._syncing_tools:
+            return
+
+        self._syncing_tools.add(key)
+        self._companion_view.set_tool_busy(key, True)
+        src_path = self._resources.tools_dir / spec.staged_name
+        cache_dir = self._tools_cache_dir
+        cache_root = self._tools_cache_root
+        staged_name = spec.staged_name
+        title = spec.title
+
+        def done(payload) -> None:
+            self._syncing_tools.discard(key)
+            self._companion_view.set_tool_busy(key, False)
+            if self._closing:
+                return
+            if isinstance(payload, _Failed):
+                detail = (
+                    str(payload.exc)
+                    if isinstance(payload.exc, CompanionToolError)
+                    else f"意外错误：{payload.exc}"
+                )
+                QMessageBox.warning(
+                    self,
+                    "无法打开工具",
+                    f"准备{title}失败：{detail}",
+                )
+                return
+            synced_path = Path(payload)
+            if not self._open_local_url(synced_path):
+                QMessageBox.warning(
+                    self,
+                    "无法打开浏览器",
+                    f"未能启动系统默认浏览器打开{title}。\n"
+                    f"工具已同步到以下位置，请手动用浏览器打开：\n{synced_path}",
+                )
+
+        self._start_worker(
+            lambda: sync_html_tool(
+                src_path,
+                cache_dir,
+                staged_name,
+                boundary_root=cache_root,
+            ),
+            False,
+            done,
+        )
 
     # ---------- 右上角按钮 ----------
 
@@ -912,7 +1155,14 @@ class App(QWidget):
             self._closing = True
             if self._workers:
                 QApplication.instance().setQuitOnLastWindowClosed(False)
+        self._relayout_timer.stop()
         self._disconnect_color_scheme()
         if self._help_window is not None:
             self._help_window.close()
+        for key, tool_window in list(self._native_tool_windows.items()):
+            self._native_tool_windows.pop(key, None)
+            try:
+                tool_window.close()
+            except RuntimeError:
+                pass
         event.accept()
