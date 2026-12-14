@@ -3868,8 +3868,13 @@ def test_companion_tools_view_busy_button_shows_spinner_and_keeps_its_width(qapp
         assert other.icon().isNull() is True
 
         # 定时器驱动：过一帧的时间图标就换了
-        assert view.BUSY_FRAME_COUNT == 12
-        assert view.BUSY_FRAME_MS == 80
+        assert view.BUSY_FRAME_COUNT == 24
+        assert view.BUSY_FRAME_MS == 40
+        # 帧率和步进按 2026-12-15 人工核验反馈定：每秒至少 20 帧、每帧至多 15 度，
+        # 精确定时器，避免 12.5 帧加 30 度跳变在 Windows 粗定时器下看起来卡顿。
+        assert 1000 // view.BUSY_FRAME_MS >= 20
+        assert 360 // view.BUSY_FRAME_COUNT <= 15
+        assert view._spin_timer.timerType() == Qt.TimerType.PreciseTimer
         first_key = button.icon().cacheKey()
         QTest.qWait(view.BUSY_FRAME_MS + view.BUSY_FRAME_MS // 2)
         assert button.icon().cacheKey() != first_key

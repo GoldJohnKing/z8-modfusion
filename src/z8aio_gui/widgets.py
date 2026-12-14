@@ -1030,8 +1030,11 @@ class CompanionToolsView(QWidget):
     tool_requested = Signal(str)
 
     # 忙碌图标：一圈圆弧转一圈 12 帧，每帧 80 毫秒。
-    BUSY_FRAME_COUNT = 12
-    BUSY_FRAME_MS = 80
+    # 转圈动画的节奏：每秒至少 20 帧、每帧至多 15 度，并用精确定时器。
+    # 2026-12-15 人工核验反馈 12 帧 80 毫秒（12.5 帧每秒加 30 度跳变）在
+    # Windows 粗定时器下看起来卡顿，最短忙碌时间里只能看到三四帧。
+    BUSY_FRAME_COUNT = 24
+    BUSY_FRAME_MS = 40
     BUSY_ARC_DEGREES = 110
 
     def __init__(
@@ -1052,6 +1055,8 @@ class CompanionToolsView(QWidget):
         self._frame_cache: dict[tuple[str, int], tuple[QIcon, ...]] = {}
         self._spin_timer = QTimer(self)
         self._spin_timer.setInterval(self.BUSY_FRAME_MS)
+        # 粗定时器在 Windows 上按约 15.6 毫秒的节拍取整，动画会忽快忽慢。
+        self._spin_timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._spin_timer.timeout.connect(self._advance_busy_frame)
 
         root = QVBoxLayout(self)
