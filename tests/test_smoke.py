@@ -1084,7 +1084,7 @@ def test_boot_smoke_final_package(composed_main, tmp_path):
 
 @pytest.mark.slow
 def test_execution_probe_chain_sites(composed_main, tmp_path):
-    """V2 无卡安全旁路执行证据门禁：链上六级含 chain-r31-handler 在整机流中真实执行。"""
+    """V2 无卡安全旁路执行证据门禁：链上六级含 chain-base-handler 在整机流中真实执行。"""
     from z8aio.smoke import CHAIN_GATES, EVENT_DRIVEN, execution_probe
 
     result = execution_probe(composed_main, out_dir=tmp_path / "probe-v2")
@@ -1137,7 +1137,7 @@ def test_boot_smoke_and_probe_with_empty_fenestra_card(composed_main, tmp_path):
 
 @pytest.mark.slow
 def test_execution_probe_with_safe_flag_enters_bypass(composed_main, tmp_path):
-    """V3b 带 FENESTRA/SAFE.FLAG 虚拟卡负向安全旁路：六级链全命中且 r31 进入 SAFE_FLAG 旁路态。"""
+    """V3b 带 FENESTRA/SAFE.FLAG 虚拟卡负向安全旁路：六级链全命中且 r32 进入 SAFE_FLAG 旁路态。"""
     from z8aio.smoke import (
         CHAIN_GATES,
         EVENT_DRIVEN,
