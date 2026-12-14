@@ -4,7 +4,7 @@
 
 2026-12-13 把 fenestra-z8 子模块升到 V71.7-r31，把固件身份改为 05.01.p1 重新冻结，并完成 z8-qemu 核验与真机分阶段验证 D1 到 D7。05.01.p1 的产物和验证状态见下文「合成产物冻结」一节。
 
-## 八个子模块
+## 十个子模块
 
 | 仓库 | URL | 引用 | 固定提交 | 备注 |
 |---|---|---|---|---|
@@ -16,6 +16,8 @@
 | expeed7-models | https://github.com/YCX81/expeed7-models.git | main（固定到 2026-12-11 上午抓取的头） | `a42d18480b2ddc098610d267b046e715d3601661` | 主体识别模型权重来源（无 tag 无 Release，按提交固定）。权重无许可授予、派生自厂方固件数据；权重字节随预编译补丁携带；2026-12-11 决定对外发布统一延后，分发须满足 docs/release-assets.md 的前置项；定位与证据见 docs/analysis/pcnnp-r17.md |
 | z8-qemu | https://github.com/GoldJohnKing/z8-qemu.git | 本地分支 feature/experimental-grown-main | `ac94090043fa64b06a1c5104ecad94be8a14d5c2` | 该提交未推送（本地分支尖端，含变长 MAIN 加载支持，是变长包冒烟的硬前提）。`.local/build/qemu-system-aarch64`（SHA256 `0d388fde…`）即由此树构建。从 GitHub 重新克隆本子模块需要先推送该分支 |
 | nikon-fw-key-tool | https://github.com/mkx173/nikon-fw-key-tool.git | main | `33426e892afd329a3b366b73776bcf53b9ac4ee8` | MAIN 解密工具。密钥恢复需要 Z6/Z7II/Z50 三机型原厂包，见下 |
+| nikon-slot-manager | https://github.com/YCX81/nikon-slot-manager.git | main（v1.3.0 之后 3 个提交） | `c4753afaa3c910a74b9c1ddbe9a1d9caeb69ff3b` | 路径 `refs/nikon-slot-manager`。存储卡 FENESTRA 滤镜槽管理工具，采用 MIT 许可证。图形界面程序离线内嵌 `Nikon-Slot-Manager.html` 与 `LICENSE`，分发说明见 `docs/release-assets.md` |
+| lut-to-np3 | https://github.com/YCX81/lut-to-np3.git | main（v1.5.5 之后 2 个提交） | `1c9efdca1eb596d38611e7e1428cc2de9b9905ba` | 路径 `refs/lut-to-np3`。离线 `.cube` LUT 转 `.NP3` 工具，上游仓库无许可授予。图形界面程序离线内嵌 `LUT-to-NP3.html`，分发约束见 `docs/release-assets.md` |
 
 ## 原厂固件与夹具（不入 git，位于 z8-qemu/.local/firmware/）
 
