@@ -59,6 +59,8 @@ def test_companion_tools_catalog_and_submodules_match_expected_hashes():
     assert lut_spec.kind == "html"
     assert lut_spec.action_label == "打开工具"
     assert lut_spec.badges == (("离线", "accent"), ("导出 .NP3", "neutral"))
+    # 卡片不带提示行
+    assert lut_spec.note == ""
 
     with pytest.raises(KeyError):
         get_tool_spec("unknown_tool")

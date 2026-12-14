@@ -7,6 +7,7 @@
 运行。PySide6 不可用时整个文件跳过。
 """
 
+import dataclasses
 import gc
 import hashlib
 import json
@@ -714,7 +715,11 @@ def test_generate_shows_steps_result_and_completion(tmp_path, qapp, monkeypatch)
     completion_text = box.info[0][1]
     assert "存储卡" in completion_text
     assert "FENESTRA" in completion_text
-    assert "FENESTRA 文件夹是空的" in completion_text
+    # 第二行说明 FENESTRA 文件夹现在是空的也要拷贝，以及它的用途
+    assert completion_text.splitlines()[1] == (
+        "FENESTRA 文件夹现在是空的，也要一起拷贝。"
+        "扩展功能靠这个文件夹启用，固件会把一些功能的信息存成文件放在里面。"
+    )
     assert ".bin" in completion_text
     assert "verification.json" in completion_text
     assert "风险" not in completion_text
@@ -1169,17 +1174,35 @@ def test_help_usage_and_flash_pages_use_manifest_names_and_omit_excluded_jargon(
 
 
 def test_help_pages_explain_empty_fenestra_and_old_card_migration(tmp_path, qapp):
-    """刷机步骤页要说清三件事：FENESTRA 文件夹是空的、05.00.p1 的旧卡怎么处理、安全旁路标志改了名。"""
+    """刷机步骤页要说清三件事：FENESTRA 文件夹现在是空的也要复制、05.00.p1 的旧卡怎么处理、安全旁路标志改了名。"""
     data, _stock = _fake_data(tmp_path)
     help_window = gui_help.HelpWindow(load_resources(data), theme.LIGHT)
     usage = help_window.page_text("usage")
     flash = help_window.page_text("flash")
 
     assert gui_help.USAGE_SUBTITLE == "按以下三步生成升级包和 FENESTRA 目录。"
-    assert "FENESTRA 文件夹是空的" in usage
-    assert "FENESTRA 文件夹是空的" in flash
-    # 新卡：不复制程序给出的文件夹，也可以自己新建一个空的 FENESTRA 文件夹
-    assert "新建一个空文件夹" in flash
+    # 使用步骤页只说取出文件夹，「文件夹是空的」这一点只在刷机步骤页讲
+    assert (
+        "生成完成后，可对照发布页公布的 SHA-256 核对结果，并点击「打开输出文件夹」"
+        "取出生成的 .bin 升级包和 FENESTRA 文件夹。"
+    ) in usage.splitlines()
+    assert "FENESTRA 文件夹是空的" not in usage
+    assert "里面没有文件" not in usage
+    # 刷机步骤页第二步：空的也要复制并说明原因，自己新建一个也可以
+    manifest = json.loads((data / "release-manifest.json").read_text(encoding="utf-8"))
+    stock_name = manifest["stock_package"]["filename"]
+    assert (
+        "把 out 文件夹里的升级包 .bin 文件和 FENESTRA 文件夹复制到存储卡根目录。"
+        "FENESTRA 文件夹现在是空的，也要一起复制。扩展功能靠这个文件夹启用，"
+        "固件会把一些功能的信息存成文件放在里面。"
+        "在存储卡根目录新建一个空的 FENESTRA 文件夹也可以。"
+        "卡上只保留这一个 .bin 文件，"
+        f"其它 .bin 文件（例如 {stock_name}）请先移走或删掉。"
+    ) in flash.splitlines()
+    assert "FENESTRA 文件夹是空的" not in flash
+    # 目录示意不变
+    output_name = manifest["output"]["filename"]
+    assert f"<存储卡根目录>/\n├── {output_name}\n└── FENESTRA/" in flash
     # 老卡迁移：保留目录和配置，旧插件文件可删，旧的安全旁路标志已失效，新标志是 SAFE.FLAG
     assert "05.00.p1" in flash
     for expected in ("STARTUP-Z8.0", ".wlm", ".CFG", "LUTS", "ZF_GRAIN.BIN"):
@@ -1405,15 +1428,24 @@ def test_close_during_generation_asks_for_confirmation(tmp_path, qapp, monkeypat
 
     window.generate()
     _wait_until(lambda: window.is_generating)
-    assert window.close() is False
-    assert box.questions and "正在生成" in box.questions[0][1]
-    assert "后台" in box.questions[0][1]
-    assert "安全结束" in box.questions[0][1]
+    try:
+        assert window.close() is False
+        assert box.questions and box.questions[0][0] == "正在生成"
+        # 确认框只有一句话，不再交代后台收尾
+        assert box.questions[0][1] == "正在生成，确定现在关闭窗口？"
+        assert box.questions[0][1] == gui_app.CLOSE_CONFIRM_TEXT
+        assert "\n" not in box.questions[0][1]
 
-    box.yes = True
-    assert window.close() is True
-    release.set()
-    _wait_until(lambda: not window._workers)
+        box.yes = True
+        assert window.close() is True
+    finally:
+        # 断言失败时也要放行后台线程、关窗并等线程结束。否则收尾时 monkeypatch 已经还原，
+        # 清理用的关窗会弹出真的确认框，测试永远挂住。
+        box.yes = True
+        release.set()
+        if not window._closing:
+            window.close()
+        _wait_until(lambda: not window._workers)
     assert qapp.quitOnLastWindowClosed() is True
 
 
@@ -3562,9 +3594,16 @@ def test_companion_tools_view_renders_cards_emits_key_and_tracks_busy_state(qapp
         for spec in COMPANION_TOOLS:
             assert spec.title in label_texts
             assert spec.description in label_texts
-            assert spec.note in label_texts
+            if spec.note:
+                assert spec.note in label_texts
             for badge_text, _style in spec.badges:
                 assert badge_text in label_texts
+        # LUT 转 NP3 卡片不再带提示行
+        assert gui_companion_tools.get_tool_spec("lut_to_np3").note == ""
+        lut_card = view.button_for("lut_to_np3").parentWidget()
+        assert lut_card is not None
+        lut_roles = [lbl.property("role") for lbl in lut_card.findChildren(QLabel)]
+        assert lut_roles.count("small") == 0
 
         # 第三张卡片是在线工具：标题、「在线」徽标、说明与提示都在这一张卡片内
         chroma_card = view.button_for("chroma_atlas").parentWidget()
@@ -3651,6 +3690,37 @@ def test_companion_tools_view_rejects_duplicate_tool_keys(qapp):
     try:
         with pytest.raises(ValueError, match="duplicate tool key: 'slot_manager'"):
             widgets.CompanionToolsView((spec, spec), theme.LIGHT, parent=host)
+    finally:
+        host.close()
+        host.deleteLater()
+        qapp.processEvents()
+
+
+def test_companion_tools_view_omits_the_note_label_and_its_spacing_for_an_empty_note(
+    qapp,
+):
+    """note 为空的卡片不画提示行，那一行的间距也不留。"""
+    plain_spec = gui_companion_tools.get_tool_spec("lut_to_np3")
+    assert plain_spec.note == ""
+    noted_spec = dataclasses.replace(plain_spec, key="lut_with_note", note="一行提示")
+    host = QWidget()
+    try:
+        view = widgets.CompanionToolsView((plain_spec, noted_spec), theme.LIGHT, parent=host)
+        view.show()
+        qapp.processEvents()
+        plain_card = view.button_for("lut_to_np3").parentWidget()
+        noted_card = view.button_for("lut_with_note").parentWidget()
+        assert plain_card is not None and noted_card is not None
+
+        def roles(card) -> list:
+            return [lbl.property("role") for lbl in card.findChildren(QLabel)]
+
+        assert "small" in roles(noted_card)
+        assert "small" not in roles(plain_card)
+        # 布局里只有标题行和说明两项，带提示的卡片多一项
+        assert plain_card.body.count() == 2
+        assert noted_card.body.count() == 3
+        assert plain_card.sizeHint().height() < noted_card.sizeHint().height()
     finally:
         host.close()
         host.deleteLater()

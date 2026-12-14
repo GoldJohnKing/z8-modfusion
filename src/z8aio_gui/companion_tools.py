@@ -72,7 +72,7 @@ COMPANION_TOOLS: tuple[CompanionToolSpec, ...] = (
             "将 .cube 3D LUT 转换为尼康云创 .NP3 配方，"
             "支持照片与 RAW 实时效果对比、双 LUT 混调和机内参数微调。"
         ),
-        note="导出的 .NP3 文件可直接拖入上方「滤镜槽管理」写入存储卡。",
+        note="",
         action_label="打开工具",
         source_rel="refs/lut-to-np3/LUT-to-NP3.html",
         staged_name="LUT-to-NP3.html",

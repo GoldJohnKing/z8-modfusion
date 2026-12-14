@@ -75,15 +75,12 @@ PREPARING_TEXT = "准备生成…"
 COMPARE_HINT = "请与发布页公布的 SHA-256 核对。"
 COMPLETION_TEXT = (
     "把 out 文件夹里的升级包 .bin 文件和 FENESTRA 文件夹拷贝到存储卡根目录。\n"
-    "FENESTRA 文件夹是空的，扩展功能靠这个文件夹启用。\n"
+    "FENESTRA 文件夹现在是空的，也要一起拷贝。扩展功能靠这个文件夹启用，固件会把一些功能的信息存成文件放在里面。\n"
     "卡上只保留这一个 .bin 文件，其它 .bin 文件先删掉。\n"
     "verification.json 留在电脑核查即可。\n"
     "然后在相机上执行固件升级。"
 )
-CLOSE_CONFIRM_TEXT = (
-    "正在生成，确定现在关闭窗口？\n"
-    "关闭后后台会等当前写入安全结束再退出，下次生成前会重新清理 out 文件夹。"
-)
+CLOSE_CONFIRM_TEXT = "正在生成，确定现在关闭窗口？"
 # 配套工具按钮忙碌状态的最短显示时间。同步比它快结束时，按钮再转一会儿才恢复。
 TOOL_BUSY_MIN_MS = 300
 WINDOW_WIDTH = 648
