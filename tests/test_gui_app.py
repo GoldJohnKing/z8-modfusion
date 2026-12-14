@@ -71,7 +71,7 @@ from z8aio_gui import app as gui_app
 from z8aio_gui import companion_tools as gui_companion_tools
 from z8aio_gui import help_window as gui_help
 from z8aio_gui import resources as gui_resources
-from z8aio_gui.companion_tools import COMPANION_TOOLS, HTML_TOOL_FILES
+from z8aio_gui.companion_tools import COMPANION_TOOLS, EMBEDDED_TOOL_FILES
 from z8aio_gui.model_catalog import (
     BENCHMARK_FILES,
     MODEL_FILES,
@@ -181,7 +181,7 @@ def _fake_data(tmp_path, version="05.01.p1", *, device_verified=False):
     img.fill(QColor("#0067c0"))
     for name in BENCHMARK_FILES:
         assert img.save(str(data / "benchmarks" / name), "PNG")
-    for name in HTML_TOOL_FILES:
+    for name in EMBEDDED_TOOL_FILES:
         (data / "tools" / name).write_text(
             f"<!doctype html><title>{name}</title>", encoding="utf-8"
         )
@@ -4093,7 +4093,7 @@ def test_open_companion_tool_syncs_in_worker_opens_browser_and_debounces_repeat_
     box = _FakeMessageBox()
     monkeypatch.setattr(gui_app, "QMessageBox", box)
 
-    real_sync = gui_companion_tools.sync_html_tool
+    real_sync = gui_companion_tools.sync_tool_file
     started = {
         "Nikon-Slot-Manager.html": threading.Event(),
         "LUT-to-NP3.html": threading.Event(),
@@ -4116,7 +4116,7 @@ def test_open_companion_tool_syncs_in_worker_opens_browser_and_debounces_repeat_
             src_path, target_cache_dir, staged_name, boundary_root=boundary_root
         )
 
-    monkeypatch.setattr(gui_app, "sync_html_tool", controlled_sync)
+    monkeypatch.setattr(gui_app, "sync_tool_file", controlled_sync)
 
     # 这条用例只看同步与防连点，忙碌状态一结束就恢复
     window = gui_app.App(
@@ -4194,11 +4194,11 @@ def test_open_companion_tool_syncs_in_worker_opens_browser_and_debounces_repeat_
 
 
 def _control_tool_sync(monkeypatch):
-    """把 sync_html_tool 换成可控版本：记下调用，等 release 放行后才真正同步。
+    """把 sync_tool_file 换成可控版本：记下调用，等 release 放行后才真正同步。
 
     返回 (started, release, calls)。release 事先置位就是「同步立刻结束」。
     """
-    real_sync = gui_companion_tools.sync_html_tool
+    real_sync = gui_companion_tools.sync_tool_file
     started = threading.Event()
     release = threading.Event()
     calls: list[str] = []
@@ -4211,7 +4211,7 @@ def _control_tool_sync(monkeypatch):
             src_path, target_cache_dir, staged_name, boundary_root=boundary_root
         )
 
-    monkeypatch.setattr(gui_app, "sync_html_tool", controlled_sync)
+    monkeypatch.setattr(gui_app, "sync_tool_file", controlled_sync)
     return started, release, calls
 
 
@@ -4485,7 +4485,7 @@ def test_open_companion_tool_shows_warning_on_sync_or_open_failure(
         def failing_sync(*_args, **_kwargs):
             raise gui_companion_tools.CompanionToolError("磁盘空间不足")
 
-        monkeypatch.setattr(gui_app, "sync_html_tool", failing_sync)
+        monkeypatch.setattr(gui_app, "sync_tool_file", failing_sync)
         window.open_companion_tool("slot_manager")
         _wait_until(lambda: not window._workers)
 
@@ -4497,7 +4497,7 @@ def test_open_companion_tool_shows_warning_on_sync_or_open_failure(
 
         # 场景 2：同步成功，但打开默认浏览器返回 False
         box.warnings.clear()
-        monkeypatch.setattr(gui_app, "sync_html_tool", gui_companion_tools.sync_html_tool)
+        monkeypatch.setattr(gui_app, "sync_tool_file", gui_companion_tools.sync_tool_file)
         window.open_companion_tool("slot_manager")
         _wait_until(lambda: not window._workers)
 
@@ -4630,7 +4630,7 @@ def test_closing_window_during_tool_sync_does_not_confirm_or_open_browser(
     cache_dir = cache_root / "Z8ModFusion" / "tools"
     started = threading.Event()
     release = threading.Event()
-    real_sync = gui_companion_tools.sync_html_tool
+    real_sync = gui_companion_tools.sync_tool_file
 
     def slow_sync(src_path, target_cache_dir, staged_name, *, boundary_root=None):
         started.set()
@@ -4639,7 +4639,7 @@ def test_closing_window_during_tool_sync_does_not_confirm_or_open_browser(
             src_path, target_cache_dir, staged_name, boundary_root=boundary_root
         )
 
-    monkeypatch.setattr(gui_app, "sync_html_tool", slow_sync)
+    monkeypatch.setattr(gui_app, "sync_tool_file", slow_sync)
     box = _FakeMessageBox()
     monkeypatch.setattr(gui_app, "QMessageBox", box)
 
@@ -4694,7 +4694,7 @@ def test_closing_window_during_tool_sync_does_not_confirm_or_open_browser(
             fail_release.wait(timeout=5)
             raise gui_companion_tools.CompanionToolError("权限拒绝")
 
-        monkeypatch.setattr(gui_app, "sync_html_tool", slow_failing_sync)
+        monkeypatch.setattr(gui_app, "sync_tool_file", slow_failing_sync)
         window2 = gui_app.App(
             resources,
             tmp_path / "out2",
@@ -4842,7 +4842,7 @@ def test_verify_bundle_checks_companion_tools_and_strict_hash_mode(
     empty_dir = tmp_path / "empty"
     empty_dir.mkdir()
     empty_data, _stock = _fake_data(empty_dir)
-    (empty_data / "tools" / HTML_TOOL_FILES[0]).write_bytes(b"")
+    (empty_data / "tools" / EMBEDDED_TOOL_FILES[0]).write_bytes(b"")
     monkeypatch.setenv("Z8AIO_GUI_DATA", str(empty_data))
     empty_report = empty_dir / "report.txt"
     empty_code = gui_main.main(["--verify-bundle", str(empty_report)])
@@ -4858,7 +4858,7 @@ def test_verify_bundle_checks_companion_tools_and_strict_hash_mode(
     # 4. strict_hashes=True：大小相同但 SHA-256 不符时抛 RuntimeError，与期望值匹配时通过
     matching_specs = []
     bad_hash_specs = []
-    for spec in gui_companion_tools.HTML_TOOL_SPECS:
+    for spec in gui_companion_tools.EMBEDDED_TOOL_SPECS:
         assert spec.staged_name is not None
         raw = (resources.tools_dir / spec.staged_name).read_bytes()
         digest = hashlib.sha256(raw).hexdigest()
@@ -4894,13 +4894,13 @@ def test_verify_bundle_checks_companion_tools_and_strict_hash_mode(
         )
 
     monkeypatch.setattr(
-        gui_companion_tools, "HTML_TOOL_SPECS", tuple(bad_hash_specs)
+        gui_companion_tools, "EMBEDDED_TOOL_SPECS", tuple(bad_hash_specs)
     )
     with pytest.raises(RuntimeError, match="SHA-256"):
         gui_main._verify_companion_tools(resources, strict_hashes=True)
 
     monkeypatch.setattr(
-        gui_companion_tools, "HTML_TOOL_SPECS", tuple(matching_specs)
+        gui_companion_tools, "EMBEDDED_TOOL_SPECS", tuple(matching_specs)
     )
     gui_main._verify_companion_tools(resources, strict_hashes=True)
 
@@ -4917,7 +4917,7 @@ def test_close_confirm_race_with_concurrent_tool_sync(tmp_path, qapp, monkeypatc
     """固件生成与配套工具同步并发期间触发关闭确认框：点「是」丢弃工具回调，点「否」按序回放。"""
     data, stock = _fake_data(tmp_path)
     resources = load_resources(data)
-    real_sync = gui_companion_tools.sync_html_tool
+    real_sync = gui_companion_tools.sync_tool_file
 
     def run_case(
         name: str,
@@ -5010,7 +5010,7 @@ def test_close_confirm_race_with_concurrent_tool_sync(tmp_path, qapp, monkeypatc
         box = _RacingMessageBox()
         monkeypatch.setattr(gui_app, "QMessageBox", box)
         monkeypatch.setattr(gui_app.controller, "generate", slow_generate)
-        monkeypatch.setattr(gui_app, "sync_html_tool", controlled_sync)
+        monkeypatch.setattr(gui_app, "sync_tool_file", controlled_sync)
 
         try:
             _select(window, stock, monkeypatch)

@@ -11,7 +11,7 @@ from pathlib import Path
 from z8aio.release import Manifest, load_manifest
 
 from . import FONT_FILES, ICON_FILES, LICENSE_NAMES
-from .companion_tools import HTML_TOOL_FILES
+from .companion_tools import EMBEDDED_TOOL_FILES
 from .model_catalog import BENCHMARK_FILES, MODEL_FILES, MODEL_INFO_FILENAME
 
 DATA_ENV = "Z8AIO_GUI_DATA"
@@ -126,7 +126,7 @@ def load_resources(root: Path | None = None) -> Resources:
         model_info_path,
         *(models_dir / name for name in MODEL_FILES),
         *(benchmarks_dir / name for name in BENCHMARK_FILES),
-        *(tools_dir / name for name in HTML_TOOL_FILES),
+        *(tools_dir / name for name in EMBEDDED_TOOL_FILES),
         *(root / name for name in ICON_FILES),
     ]
     required.extend(licenses.values())

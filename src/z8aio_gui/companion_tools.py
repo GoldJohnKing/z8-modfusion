@@ -96,11 +96,11 @@ COMPANION_TOOLS: tuple[CompanionToolSpec, ...] = (
     ),
 )
 
-HTML_TOOL_SPECS: tuple[CompanionToolSpec, ...] = tuple(
+EMBEDDED_TOOL_SPECS: tuple[CompanionToolSpec, ...] = tuple(
     spec for spec in COMPANION_TOOLS if spec.kind == "html"
 )
-HTML_TOOL_FILES: tuple[str, ...] = tuple(
-    spec.staged_name for spec in HTML_TOOL_SPECS if spec.staged_name is not None
+EMBEDDED_TOOL_FILES: tuple[str, ...] = tuple(
+    spec.staged_name for spec in EMBEDDED_TOOL_SPECS if spec.staged_name is not None
 )
 
 _TOOLS_BY_KEY: dict[str, CompanionToolSpec] = {
@@ -127,7 +127,7 @@ def default_tools_cache_root() -> Path:
 
 
 def default_tools_cache_dir() -> Path:
-    """返回配套 HTML 工具的默认本机缓存目录。"""
+    """返回配套工具文件的默认本机缓存目录。"""
     return default_tools_cache_root() / APP_CACHE_DIR_NAME / TOOLS_CACHE_SUBDIR
 
 
@@ -225,14 +225,14 @@ def _validate_dst_path(dst_path: Path) -> os.stat_result | None:
     return dst_lstat
 
 
-def sync_html_tool(
+def sync_tool_file(
     src_path: Path,
     cache_dir: Path,
     staged_name: str,
     *,
     boundary_root: Path | None = None,
 ) -> Path:
-    """将内嵌 HTML 工具按 SHA-256 原子同步到本机缓存目录并返回目标路径。"""
+    """将内嵌工具文件按 SHA-256 原子同步到本机缓存目录并返回目标路径。"""
     if (
         not staged_name
         or staged_name in (".", "..")

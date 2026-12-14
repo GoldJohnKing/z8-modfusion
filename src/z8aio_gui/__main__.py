@@ -59,13 +59,13 @@ def _make_application() -> QApplication:
 
 
 def _verify_companion_tools(resources: Resources, *, strict_hashes: bool) -> None:
-    """校验内嵌配套工具 HTML 文件，并在独立临时目录试跑一次缓存同步。"""
-    if not companion_tools.HTML_TOOL_SPECS:
+    """校验内嵌配套工具文件，并在独立临时目录试跑一次缓存同步。"""
+    if not companion_tools.EMBEDDED_TOOL_SPECS:
         raise RuntimeError("配套工具清单为空")
     scratch = Path(tempfile.mkdtemp(prefix="z8modfusion-tools-verify-"))
     try:
         cache_dir = scratch / "Z8ModFusion" / "tools"
-        for spec in companion_tools.HTML_TOOL_SPECS:
+        for spec in companion_tools.EMBEDDED_TOOL_SPECS:
             if spec.staged_name is None:
                 raise RuntimeError(f"配套工具缺少内嵌文件名：{spec.key}")
             src_path = resources.tools_dir / spec.staged_name
@@ -86,7 +86,7 @@ def _verify_companion_tools(resources: Resources, *, strict_hashes: bool) -> Non
                         f"配套工具文件 SHA-256 不符：{src_path.name}"
                         f"（实际 {src_sha}，期望 {spec.expected_sha256}）"
                     )
-            synced = companion_tools.sync_html_tool(
+            synced = companion_tools.sync_tool_file(
                 src_path,
                 cache_dir,
                 spec.staged_name,

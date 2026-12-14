@@ -12,13 +12,13 @@ import pytest
 from z8aio.release import sha256_file
 from z8aio_gui.companion_tools import (
     COMPANION_TOOLS,
-    HTML_TOOL_FILES,
-    HTML_TOOL_SPECS,
+    EMBEDDED_TOOL_FILES,
+    EMBEDDED_TOOL_SPECS,
     CompanionToolError,
     default_tools_cache_dir,
     default_tools_cache_root,
     get_tool_spec,
-    sync_html_tool,
+    sync_tool_file,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -45,10 +45,10 @@ def test_companion_tools_catalog_and_submodules_match_expected_hashes():
         "lut_to_np3",
         "chroma_atlas",
     )
-    assert len(HTML_TOOL_SPECS) == 2
-    assert HTML_TOOL_SPECS == COMPANION_TOOLS[:2]
-    assert len(HTML_TOOL_FILES) == 2
-    assert HTML_TOOL_FILES == ("Nikon-Slot-Manager.html", "LUT-to-NP3.html")
+    assert len(EMBEDDED_TOOL_SPECS) == 2
+    assert EMBEDDED_TOOL_SPECS == COMPANION_TOOLS[:2]
+    assert len(EMBEDDED_TOOL_FILES) == 2
+    assert EMBEDDED_TOOL_FILES == ("Nikon-Slot-Manager.html", "LUT-to-NP3.html")
 
     slot_spec = get_tool_spec("slot_manager")
     assert slot_spec.kind == "html"
@@ -65,7 +65,7 @@ def test_companion_tools_catalog_and_submodules_match_expected_hashes():
     with pytest.raises(KeyError):
         get_tool_spec("unknown_tool")
 
-    for spec in HTML_TOOL_SPECS:
+    for spec in EMBEDDED_TOOL_SPECS:
         assert spec.source_rel is not None
         assert spec.staged_name is not None
         assert spec.expected_size is not None
@@ -92,7 +92,7 @@ def test_companion_tools_link_spec_opens_online_tool_without_embedded_file():
     assert chroma_spec.badges == (("在线", "accent"), ("LUT 图鉴", "neutral"))
     assert chroma_spec.source_rel is None
     assert chroma_spec.staged_name is None
-    assert chroma_spec not in HTML_TOOL_SPECS
+    assert chroma_spec not in EMBEDDED_TOOL_SPECS
 
 
 def test_default_tools_cache_dir_windows_and_posix(monkeypatch, tmp_path):
@@ -127,7 +127,7 @@ def test_default_tools_cache_dir_windows_and_posix(monkeypatch, tmp_path):
     assert default_tools_cache_dir() == fake_home / ".cache" / "Z8ModFusion" / "tools"
 
 
-def test_sync_html_tool_copies_and_skips_unchanged(tmp_path):
+def test_sync_tool_file_copies_and_skips_unchanged(tmp_path):
     src = tmp_path / "src" / "Nikon-Slot-Manager.html"
     src.parent.mkdir()
     payload = b"<!doctype html><title>v1</title>"
@@ -136,7 +136,7 @@ def test_sync_html_tool_copies_and_skips_unchanged(tmp_path):
     boundary = tmp_path / "cache_root"
     cache_dir = boundary / "Z8ModFusion" / "tools"
 
-    dst = sync_html_tool(
+    dst = sync_tool_file(
         src, cache_dir, "Nikon-Slot-Manager.html", boundary_root=boundary
     )
     assert dst == cache_dir / "Nikon-Slot-Manager.html"
@@ -147,7 +147,7 @@ def test_sync_html_tool_copies_and_skips_unchanged(tmp_path):
     os.utime(dst, (old_ts, old_ts))
     assert dst.stat().st_mtime == pytest.approx(old_ts)
 
-    dst_again = sync_html_tool(
+    dst_again = sync_tool_file(
         src, cache_dir, "Nikon-Slot-Manager.html", boundary_root=boundary
     )
     assert dst_again == dst
@@ -155,7 +155,7 @@ def test_sync_html_tool_copies_and_skips_unchanged(tmp_path):
     assert _tmp_leftovers(cache_dir) == []
 
 
-def test_sync_html_tool_replaces_outdated_corrupt_and_readonly_target(
+def test_sync_tool_file_replaces_outdated_corrupt_and_readonly_target(
     monkeypatch, tmp_path
 ):
     src = tmp_path / "src" / "LUT-to-NP3.html"
@@ -171,7 +171,7 @@ def test_sync_html_tool_replaces_outdated_corrupt_and_readonly_target(
     # 先验证同长度篡改内容（只靠大小无法区分，必须走哈希比对替换）
     corrupt_same_size = b"X" * len(new_payload)
     dst.write_bytes(corrupt_same_size)
-    out = sync_html_tool(src, cache_dir, "LUT-to-NP3.html", boundary_root=boundary)
+    out = sync_tool_file(src, cache_dir, "LUT-to-NP3.html", boundary_root=boundary)
     assert out == dst
     assert dst.read_bytes() == new_payload
     assert _tmp_leftovers(cache_dir) == []
@@ -191,7 +191,7 @@ def test_sync_html_tool_replaces_outdated_corrupt_and_readonly_target(
     monkeypatch.setattr(os, "chmod", spy_chmod)
 
     try:
-        out = sync_html_tool(src, cache_dir, "LUT-to-NP3.html", boundary_root=boundary)
+        out = sync_tool_file(src, cache_dir, "LUT-to-NP3.html", boundary_root=boundary)
     finally:
         if dst.exists():
             real_chmod(dst, 0o644)
@@ -205,7 +205,7 @@ def test_sync_html_tool_replaces_outdated_corrupt_and_readonly_target(
     assert _tmp_leftovers(cache_dir) == []
 
 
-def test_sync_html_tool_rejects_reparse_links_within_boundary_only(
+def test_sync_tool_file_rejects_reparse_links_within_boundary_only(
     monkeypatch, tmp_path
 ):
     src = tmp_path / "src" / "tool.html"
@@ -221,7 +221,7 @@ def test_sync_html_tool_rejects_reparse_links_within_boundary_only(
     (cache1 / "tool.html").symlink_to(external_target)
 
     with pytest.raises(CompanionToolError):
-        sync_html_tool(src, cache1, "tool.html", boundary_root=boundary1)
+        sync_tool_file(src, cache1, "tool.html", boundary_root=boundary1)
     assert external_target.read_bytes() == b"do-not-touch"
 
     # 2) cache_dir 为符号链接时拒绝写入
@@ -233,9 +233,9 @@ def test_sync_html_tool_rejects_reparse_links_within_boundary_only(
     cache2.symlink_to(real_dir2)
 
     with pytest.raises(CompanionToolError):
-        sync_html_tool(src, cache2, "tool.html", boundary_root=boundary2)
+        sync_tool_file(src, cache2, "tool.html", boundary_root=boundary2)
     with pytest.raises(CompanionToolError):
-        sync_html_tool(src, cache2, "tool.html")
+        sync_tool_file(src, cache2, "tool.html")
     assert not (real_dir2 / "tool.html").exists()
 
     # 3) 中间自有层级 boundary_root / "Z8ModFusion" 为符号链接时拒绝写入
@@ -247,7 +247,7 @@ def test_sync_html_tool_rejects_reparse_links_within_boundary_only(
     cache3 = boundary3 / "Z8ModFusion" / "tools"
 
     with pytest.raises(CompanionToolError):
-        sync_html_tool(src, cache3, "tool.html", boundary_root=boundary3)
+        sync_tool_file(src, cache3, "tool.html", boundary_root=boundary3)
     assert not (real_mid3 / "tools").exists()
 
     # 4) cache_dir 模拟为 NTFS 目录联接（Path.is_junction 返回 True）时拒绝写入
@@ -262,16 +262,16 @@ def test_sync_html_tool_rejects_reparse_links_within_boundary_only(
     )
 
     with pytest.raises(CompanionToolError):
-        sync_html_tool(src, cache4, "tool.html", boundary_root=boundary4)
+        sync_tool_file(src, cache4, "tool.html", boundary_root=boundary4)
     assert not (cache4 / "tool.html").exists()
 
     # 5) cache_dir 不在 boundary_root 之下（含 .. 越界）时拒绝写入
     boundary5 = tmp_path / "case_outside_boundary"
     outside_cache = tmp_path / "elsewhere" / "tools"
     with pytest.raises(CompanionToolError):
-        sync_html_tool(src, outside_cache, "tool.html", boundary_root=boundary5)
+        sync_tool_file(src, outside_cache, "tool.html", boundary_root=boundary5)
     with pytest.raises(CompanionToolError):
-        sync_html_tool(
+        sync_tool_file(
             src,
             boundary5 / ".." / "elsewhere" / "tools",
             "tool.html",
@@ -287,9 +287,9 @@ def test_sync_html_tool_rejects_reparse_links_within_boundary_only(
     (boundary5b / "Z8ModFusion" / "sneaky").symlink_to(escape_child)
     sneaky_cache = boundary5b / "Z8ModFusion" / "sneaky" / ".." / "tools"
     with pytest.raises(CompanionToolError):
-        sync_html_tool(src, sneaky_cache, "tool.html", boundary_root=boundary5b)
+        sync_tool_file(src, sneaky_cache, "tool.html", boundary_root=boundary5b)
     with pytest.raises(CompanionToolError):
-        sync_html_tool(src, sneaky_cache, "tool.html")
+        sync_tool_file(src, sneaky_cache, "tool.html")
     assert not (escape_root / "tools").exists()
     assert not (boundary5b / "Z8ModFusion" / "tools").exists()
 
@@ -301,14 +301,14 @@ def test_sync_html_tool_rejects_reparse_links_within_boundary_only(
     boundary6 = link_parent / "base"
     cache6 = boundary6 / "Z8ModFusion" / "tools"
 
-    dst6 = sync_html_tool(src, cache6, "tool.html", boundary_root=boundary6)
+    dst6 = sync_tool_file(src, cache6, "tool.html", boundary_root=boundary6)
     assert dst6 == cache6 / "tool.html"
     assert dst6.read_bytes() == b"<html>fresh</html>"
     # 二次命中跳过路径也不应误报
-    assert sync_html_tool(src, cache6, "tool.html", boundary_root=boundary6) == dst6
+    assert sync_tool_file(src, cache6, "tool.html", boundary_root=boundary6) == dst6
 
 
-def test_sync_html_tool_rejects_bad_source_dir_target_and_cleans_tmp_on_replace_error(
+def test_sync_tool_file_rejects_bad_source_dir_target_and_cleans_tmp_on_replace_error(
     monkeypatch, tmp_path
 ):
     boundary = tmp_path / "cache_root"
@@ -316,7 +316,7 @@ def test_sync_html_tool_rejects_bad_source_dir_target_and_cleans_tmp_on_replace_
 
     # 1) 源文件不存在
     with pytest.raises(CompanionToolError):
-        sync_html_tool(
+        sync_tool_file(
             tmp_path / "missing.html", cache_dir, "tool.html", boundary_root=boundary
         )
 
@@ -324,7 +324,7 @@ def test_sync_html_tool_rejects_bad_source_dir_target_and_cleans_tmp_on_replace_
     src_dir = tmp_path / "src_dir"
     src_dir.mkdir()
     with pytest.raises(CompanionToolError):
-        sync_html_tool(src_dir, cache_dir, "tool.html", boundary_root=boundary)
+        sync_tool_file(src_dir, cache_dir, "tool.html", boundary_root=boundary)
 
     src = tmp_path / "ok.html"
     src.write_bytes(b"<html>ok</html>")
@@ -335,13 +335,13 @@ def test_sync_html_tool_rejects_bad_source_dir_target_and_cleans_tmp_on_replace_
     file_cache = file_cache_boundary / "Z8ModFusion"
     file_cache.write_bytes(b"not-a-dir")
     with pytest.raises(CompanionToolError):
-        sync_html_tool(src, file_cache, "tool.html", boundary_root=file_cache_boundary)
+        sync_tool_file(src, file_cache, "tool.html", boundary_root=file_cache_boundary)
 
     # 4) dst_path 是目录
     dir_target_cache = boundary / "dir_target" / "tools"
     (dir_target_cache / "tool.html").mkdir(parents=True)
     with pytest.raises(CompanionToolError):
-        sync_html_tool(src, dir_target_cache, "tool.html", boundary_root=boundary)
+        sync_tool_file(src, dir_target_cache, "tool.html", boundary_root=boundary)
 
     # 5) os.replace 抛 PermissionError 时抛出 CompanionToolError 且不残留 .tmp 文件
     replace_cache = boundary / "replace_err" / "tools"
@@ -353,19 +353,19 @@ def test_sync_html_tool_rejects_bad_source_dir_target_and_cleans_tmp_on_replace_
     monkeypatch.setattr(os, "replace", boom_replace)
 
     with pytest.raises(CompanionToolError, match="target file locked"):
-        sync_html_tool(src, replace_cache, "tool.html", boundary_root=boundary)
+        sync_tool_file(src, replace_cache, "tool.html", boundary_root=boundary)
     assert _tmp_leftovers(replace_cache) == []
     assert not (replace_cache / "tool.html").exists()
 
     # 6) 非法 staged_name（路径穿越或空名）时拒绝写入
     with pytest.raises(CompanionToolError):
-        sync_html_tool(src, replace_cache, "../escape.html", boundary_root=boundary)
+        sync_tool_file(src, replace_cache, "../escape.html", boundary_root=boundary)
     with pytest.raises(CompanionToolError):
-        sync_html_tool(src, replace_cache, "", boundary_root=boundary)
+        sync_tool_file(src, replace_cache, "", boundary_root=boundary)
 
 
 @_POSIX_CHMOD_GUARD
-def test_sync_html_tool_wraps_permission_error_on_unreadable_dirs(tmp_path):
+def test_sync_tool_file_wraps_permission_error_on_unreadable_dirs(tmp_path):
     src = tmp_path / "src.html"
     src.write_bytes(b"<html>ok</html>")
 
@@ -377,7 +377,7 @@ def test_sync_html_tool_wraps_permission_error_on_unreadable_dirs(tmp_path):
     os.chmod(mid1, 0o000)
     try:
         with pytest.raises(CompanionToolError):
-            sync_html_tool(src, cache1, "tool.html", boundary_root=boundary1)
+            sync_tool_file(src, cache1, "tool.html", boundary_root=boundary1)
     finally:
         os.chmod(mid1, 0o755)
 
@@ -388,14 +388,14 @@ def test_sync_html_tool_wraps_permission_error_on_unreadable_dirs(tmp_path):
     os.chmod(cache2, 0o000)
     try:
         with pytest.raises(CompanionToolError):
-            sync_html_tool(src, cache2, "tool.html", boundary_root=boundary2)
+            sync_tool_file(src, cache2, "tool.html", boundary_root=boundary2)
         with pytest.raises(CompanionToolError):
-            sync_html_tool(src, cache2, "tool.html")
+            sync_tool_file(src, cache2, "tool.html")
     finally:
         os.chmod(cache2, 0o755)
 
 
-def test_sync_html_tool_does_not_unlink_preexisting_tmp_on_excl_collision(
+def test_sync_tool_file_does_not_unlink_preexisting_tmp_on_excl_collision(
     monkeypatch, tmp_path
 ):
     import z8aio_gui.companion_tools as companion_tools_mod
@@ -413,7 +413,7 @@ def test_sync_html_tool_does_not_unlink_preexisting_tmp_on_excl_collision(
     colliding_tmp.write_bytes(b"other-process-tmp")
 
     with pytest.raises(CompanionToolError):
-        sync_html_tool(src, cache_dir, "tool.html", boundary_root=boundary)
+        sync_tool_file(src, cache_dir, "tool.html", boundary_root=boundary)
 
     assert colliding_tmp.is_file()
     assert colliding_tmp.read_bytes() == b"other-process-tmp"

@@ -18,7 +18,7 @@ from z8aio.release import (
     ReleaseError,
 )
 from z8aio_gui import APP_AUTHOR, APP_NAME, APP_VERSION, EXE_NAME
-from z8aio_gui.companion_tools import HTML_TOOL_FILES, HTML_TOOL_SPECS
+from z8aio_gui.companion_tools import EMBEDDED_TOOL_FILES, EMBEDDED_TOOL_SPECS
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_PATH = REPO_ROOT / "scripts" / "build_gui_data.py"
@@ -202,7 +202,7 @@ def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
         path = repo / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(f"png {staged}".encode())
-    for spec in HTML_TOOL_SPECS:
+    for spec in EMBEDDED_TOOL_SPECS:
         assert spec.source_rel is not None and spec.staged_name is not None
         path = repo / spec.source_rel
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -292,7 +292,7 @@ def _expected_for(script, monkeypatch):
                     len(_fake_tool_bytes(spec.staged_name)),
                     _sha(_fake_tool_bytes(spec.staged_name)),
                 )
-                for spec in HTML_TOOL_SPECS
+                for spec in EMBEDDED_TOOL_SPECS
                 if spec.staged_name is not None
             },
         )
@@ -382,11 +382,11 @@ def test_license_manifest_is_single_sourced(script, resources_mod):
     assert z8aio_gui.ICON_FILES == ("github.svg", "help.svg")
     assert resources_mod.ICON_FILES == z8aio_gui.ICON_FILES
     assert script.ICON_FILES == z8aio_gui.ICON_FILES
-    assert resources_mod.HTML_TOOL_FILES == HTML_TOOL_FILES
-    assert script.HTML_TOOL_FILES == HTML_TOOL_FILES
+    assert resources_mod.EMBEDDED_TOOL_FILES == EMBEDDED_TOOL_FILES
+    assert script.EMBEDDED_TOOL_FILES == EMBEDDED_TOOL_FILES
     assert script.TOOL_EXPECTED == {
         spec.staged_name: (spec.expected_size, spec.expected_sha256)
-        for spec in HTML_TOOL_SPECS
+        for spec in EMBEDDED_TOOL_SPECS
     }
     for name in (
         "fenestra-EXCEPTIONS.md",
@@ -413,7 +413,7 @@ def test_build_data_stages_manifest_patch_and_licenses(tmp_path, script, monkeyp
     assert not (out / "FENESTRA").exists()
     assert sorted(p.name for p in (out / "licenses").iterdir()) == STAGED_LICENSES
     assert sorted(p.name for p in (out / "fonts").iterdir()) == sorted(FONT_NAMES)
-    assert sorted(p.name for p in (out / "tools").iterdir()) == sorted(HTML_TOOL_FILES)
+    assert sorted(p.name for p in (out / "tools").iterdir()) == sorted(EMBEDDED_TOOL_FILES)
     for name in ("Nikon-Slot-Manager.html", "LUT-to-NP3.html"):
         assert (out / "tools" / name).read_bytes() == _fake_tool_bytes(name)
     assert (out / "licenses" / "LICENSE").read_text(encoding="utf-8") == (
@@ -727,7 +727,7 @@ def test_prepare_nuitka_stage_copies_only_whitelist_and_returns_metadata(
     )
     assert sorted(
         p.name for p in (stage_dir / "z8aio_gui_data" / "tools").iterdir()
-    ) == sorted(HTML_TOOL_FILES)
+    ) == sorted(EMBEDDED_TOOL_FILES)
 
 
 def test_prepare_nuitka_stage_cli_prints_single_line_json(
@@ -917,7 +917,7 @@ def test_prepare_nuitka_stage_copies_only_whitelisted_data_files(
             "model-info.json",
             *(f"models/{name}" for name in MODEL_NAMES),
             *(f"benchmarks/{name}" for name in BENCHMARK_NAMES),
-            *(f"tools/{name}" for name in HTML_TOOL_FILES),
+            *(f"tools/{name}" for name in EMBEDDED_TOOL_FILES),
             *(f"fonts/{name}" for name in FONT_NAMES),
             *(f"licenses/{name}" for name in STAGED_LICENSES),
             "github.svg",
@@ -1170,7 +1170,7 @@ def test_prepare_stage_rejects_stale_or_missing_companion_tool(
     assert not stage_dir.exists()
 
 
-@pytest.mark.parametrize("tool_name", HTML_TOOL_FILES)
+@pytest.mark.parametrize("tool_name", EMBEDDED_TOOL_FILES)
 def test_load_resources_fails_when_companion_tool_missing(
     tmp_path, script, resources_mod, monkeypatch, tool_name
 ):

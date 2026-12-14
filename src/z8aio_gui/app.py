@@ -36,7 +36,7 @@ from .companion_tools import (
     default_tools_cache_dir,
     default_tools_cache_root,
     get_tool_spec,
-    sync_html_tool,
+    sync_tool_file,
 )
 from .help_window import HelpWindow
 from .model_catalog import load_model_info
@@ -1134,7 +1134,7 @@ class App(QWidget):
                 self._schedule_tool_restore(key)
 
         self._start_worker(
-            lambda: sync_html_tool(
+            lambda: sync_tool_file(
                 src_path,
                 cache_dir,
                 staged_name,

@@ -42,7 +42,7 @@ from z8aio_gui import (
     ICON_FILES,
 )
 from z8aio_gui import LICENSE_SOURCES as _LICENSE_SOURCES
-from z8aio_gui.companion_tools import HTML_TOOL_FILES, HTML_TOOL_SPECS
+from z8aio_gui.companion_tools import EMBEDDED_TOOL_FILES, EMBEDDED_TOOL_SPECS
 from z8aio_gui.model_catalog import (
     BENCHMARK_EXPECTED as _BENCHMARK_EXPECTED,
 )
@@ -68,7 +68,7 @@ MODEL_EXPECTED = dict(_MODEL_EXPECTED)
 BENCHMARK_EXPECTED = dict(_BENCHMARK_EXPECTED)
 TOOL_EXPECTED = {
     spec.staged_name: (spec.expected_size, spec.expected_sha256)
-    for spec in HTML_TOOL_SPECS
+    for spec in EMBEDDED_TOOL_SPECS
 }
 # 十三份许可文本的来源与暂存名，与 resources.py 共用 z8aio_gui 里的同一份清单。
 LICENSE_SOURCES = dict(_LICENSE_SOURCES)
@@ -124,7 +124,7 @@ def build_data(
         if sha256_file(src) != BENCHMARK_EXPECTED[staged]:
             raise RuntimeError(f"评测对比图与期望哈希不符：{staged}")
 
-    for spec in HTML_TOOL_SPECS:
+    for spec in EMBEDDED_TOOL_SPECS:
         if spec.source_rel is None or spec.staged_name is None:
             raise RuntimeError(f"配套工具配置缺少文件路径：{spec.key}")
         src = repo_root / spec.source_rel
@@ -175,7 +175,7 @@ def build_data(
         shutil.copy2(repo_root / rel, bench_dst / staged)
     tools_dst = out_dir / "tools"
     tools_dst.mkdir()
-    for spec in HTML_TOOL_SPECS:
+    for spec in EMBEDDED_TOOL_SPECS:
         if spec.source_rel is None or spec.staged_name is None:
             raise RuntimeError(f"配套工具配置缺少文件路径：{spec.key}")
         shutil.copy2(repo_root / spec.source_rel, tools_dst / spec.staged_name)
@@ -299,7 +299,7 @@ def prepare_nuitka_stage(
         if staged_png.read_bytes() != repo_png.read_bytes():
             raise RuntimeError(f"数据目录评测对比图与仓库源文件不一致：{staged}")
 
-    for spec in HTML_TOOL_SPECS:
+    for spec in EMBEDDED_TOOL_SPECS:
         if spec.source_rel is None or spec.staged_name is None:
             raise RuntimeError(f"配套工具配置缺少文件路径：{spec.key}")
         repo_tool = repo_root / spec.source_rel
@@ -401,7 +401,7 @@ def prepare_nuitka_stage(
         Path(MODEL_INFO_FILENAME),
         *(Path("models") / name for name in MODEL_FILES),
         *(Path("benchmarks") / name for name in BENCHMARK_FILES),
-        *(Path("tools") / name for name in HTML_TOOL_FILES),
+        *(Path("tools") / name for name in EMBEDDED_TOOL_FILES),
         *(Path("fonts") / name for name in FONT_FILES),
         *(Path("licenses") / staged for staged in LICENSE_SOURCES.values()),
         *(Path(name) for name in ICON_FILES),
