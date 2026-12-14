@@ -15,11 +15,11 @@ def _sha256(path):
     return h.hexdigest()
 
 
-def test_base_constants_match_r31():
-    assert base.BASE_MAIN_SHA == "34ab1a4d092601ce8db1abd3220200e6d7bb481e1d6a32c2dc63c28869e31609"
-    assert base.BASE_PACKAGE_SHA == "f3805d446033e5410eb499588ac8458c433aa52f6d2c2101512173ede89ac3f5"
-    assert base.BASE_BUILD_ID == 0xB99C5FF2
-    assert base.DEFAULT_OUT.name == "base-r31"
+def test_base_constants_match_r32():
+    assert base.BASE_MAIN_SHA == "4fea9a02842524afa46df6ae1be3f266b51865a80492e003aa32057c90c95f8d"
+    assert base.BASE_PACKAGE_SHA == "a14cd17b3de9c5a33ead0af4dc4926bca6121871e469299247f5693e162ed67a"
+    assert base.BASE_BUILD_ID == 0xB5D0BEF5
+    assert base.DEFAULT_OUT.name == "base-r32"
     assert base.DEFAULT_FONT.name == "msyh.ttc"
 
 
@@ -100,7 +100,7 @@ def test_reproduce_base_cache_hit_does_not_require_toolchain_or_font(tmp_path, m
     out_dir = tmp_path / "cached-base"
     out_dir.mkdir()
     main = out_dir / "main.main"
-    package = out_dir / "Z_8_0416.bin"
+    package = out_dir / "Z_8_0417.bin"
     main.write_bytes(b"fake-main-bytes")
     package.write_bytes(b"fake-pkg-bytes")
 
@@ -121,11 +121,11 @@ def test_reproduce_base_cache_hit_does_not_require_toolchain_or_font(tmp_path, m
 
 
 @pytest.mark.slow
-def test_base_reproduces_r31():
+def test_base_reproduces_r32():
     r = base.reproduce_base()
     assert r.main_sha == base.BASE_MAIN_SHA
     assert r.package_sha == base.BASE_PACKAGE_SHA
-    assert r.package.name == "Z_8_0416.bin"
+    assert r.package.name == "Z_8_0417.bin"
     assert r.package.stat().st_size == 99_051_117
 
 
