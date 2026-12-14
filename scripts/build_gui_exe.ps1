@@ -125,7 +125,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Nuitka 构建失败" }
 
     # 4.5 核验打包内容：比对 z8aio_gui.dist\z8aio_gui_data 与暂存目录逐文件一致，防止 Nuitka 静默漏打（如 .BIN）
-    $stagedData = Join-Path $stage "z8aio_gui_data"
+    $stagedData = (Get-Item (Join-Path $stage "z8aio_gui_data")).FullName
     $packedData = Join-Path $dist "z8aio_gui.dist\z8aio_gui_data"
     if (-not (Test-Path $packedData)) { throw "Nuitka 产物缺少数据目录：$packedData" }
     $expectedFiles = Get-ChildItem -Path $stagedData -Recurse -File
