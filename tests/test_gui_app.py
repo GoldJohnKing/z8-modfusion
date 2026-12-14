@@ -1130,10 +1130,20 @@ def test_help_usage_and_flash_pages_use_manifest_names_and_omit_excluded_jargon(
         if label.objectName() == "stepBadge"
     ]
     assert [label.text() for label in badges] == ["1", "2", "3"]
+    usage_cards = help_window._pages["usage"].findChildren(QFrame, "helpCard")
+    assert len(usage_cards) == 4
     for step_title in ("选择官方原厂固件", "生成并校验", "核对并取出文件"):
         assert step_title in usage
     assert "CUSTOM_STOCK_NAME.bin" in usage
     assert "Z_8_0311.bin" not in usage
+    for expected in (
+        "配套工具（刷机后可选）",
+        "配套工具",
+        "滤镜槽管理",
+        "LUT 转 NP3 工具",
+        "FENESTRA",
+    ):
+        assert expected in usage
 
     # 刷机步骤：风险提醒、卡上单 .bin、动态文件名与目录示意
     flash = help_window.page_text("flash")

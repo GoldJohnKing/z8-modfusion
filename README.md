@@ -36,7 +36,9 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 扩展功能靠存储卡上的空 `FENESTRA` 文件夹启用，存储卡上不再需要 `STARTUP-Z8.0` 和 `.wlm` 文件。旧版本留下的配置文件可以继续使用。老存储卡的迁移步骤和 `SAFE.FLAG` 的说明见 [普通用户使用说明](docs/release-user-guide.md)。
 
-图形界面程序会生成升级包、一个空的 `FENESTRA` 文件夹和校验报告。原厂固件获取、文件哈希、Windows 安全提示、详细刷写步骤和故障处理见 [普通用户使用说明](docs/release-user-guide.md)。
+图形界面程序顶部还可以切换到“配套工具”，离线打开滤镜槽管理（Nikon Slot Manager）与 LUT 转 NP3 工具（LUT → NP3）。前者用于管理存储卡 `FENESTRA` 目录中的 C-10 到 C-64 滤镜槽，后者用于将 `.cube` 文件转换为 `.NP3` 配方。
+
+图形界面程序会生成升级包、一个空的 `FENESTRA` 文件夹和校验报告。原厂固件获取、文件哈希、Windows 安全提示、详细刷写步骤、配套工具说明和故障处理见 [普通用户使用说明](docs/release-user-guide.md)。
 
 ## 已知限制
 
@@ -61,15 +63,15 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 ## 开发者信息
 
-完整开发流程需要克隆仓库并初始化八个固定版本的子模块，安装开发依赖，准备原厂固件和 NFP Release 资产，然后运行合成、测试、审计和 z8-qemu 验证。开发环境还需要 LLVM 工具链、QEMU 和其他原厂输入，普通用户不需要这些内容。
+完整开发流程需要克隆仓库并初始化十个固定版本的子模块，安装开发依赖，准备原厂固件和 NFP Release 资产，然后运行合成、测试、审计和 z8-qemu 验证。开发环境还需要 LLVM 工具链、QEMU 和其他原厂输入，普通用户不需要这些内容。
 
 命令行生成工具保留为高级用户和开发者的备用方式，使用方法见 [普通用户使用说明](docs/release-user-guide.md) 的命令行附录。整合输入、固定版本和构建产物记录见 [BASELINE.md](BASELINE.md)。
 
 ## 发布方式与许可证
 
-图形界面程序内嵌预编译基础补丁、9 个可选主体识别模型和 `pcnnp-combinations.json` 120 组合校验表。用户提供官方 C 3.11 固件后，程序在本地应用补丁、写入所选模型（默认推荐组合为 `700:opt|740:opt|744:v4|750:cal|754:opt`，鸟类默认使用 `PCNNP744_V4`）、生成升级包并校验结果。本项目不直接分发完整的升级包，也不分发 Nikon 原厂固件。默认推荐组合升级包的 SHA-256 前缀为 `e58a94fc…`，补丁格式和完整冻结哈希见 [release-manifest.json](release-manifest.json) 与 [Release 资产清单](docs/release-assets.md)。
+图形界面程序内嵌预编译基础补丁、9 个可选主体识别模型、`pcnnp-combinations.json` 120 组合校验表，以及两份离线配套工具网页。用户提供官方 C 3.11 固件后，程序在本地应用补丁、写入所选模型（默认推荐组合为 `700:opt|740:opt|744:v4|750:cal|754:opt`，鸟类默认使用 `PCNNP744_V4`）、生成升级包并校验结果。本项目不直接分发完整的升级包，也不分发 Nikon 原厂固件。默认推荐组合升级包的 SHA-256 前缀为 `e58a94fc…`，补丁格式和完整冻结哈希见 [release-manifest.json](release-manifest.json) 与 [Release 资产清单](docs/release-assets.md)。
 
-本项目自有代码采用 AGPL-3.0 许可证，见 [LICENSE](LICENSE)。各子模块保留原许可证，包括 fenestra-z8 的 CC BY-NC-SA 4.0、z8-card-wav 的 GPL-3.0-only、spaf 的 GPL-3.0、NikonFirmwarePatch 的 GPL-3.0-only 和 z8-qemu 的 GPL-2.0-or-later。expeed7-models 的权重没有许可授予，并且派生自厂方固件数据，分发约束见 [Release 资产清单](docs/release-assets.md)。图形界面程序使用的 Qt 和 PySide6 采用 LGPLv3，界面图标使用的 Primer Octicons 采用 MIT 许可证，内嵌界面字体 Sarasa UI SC（Sarasa Gothic）采用 SIL OFL 1.1 许可证。
+本项目自有代码采用 AGPL-3.0 许可证，见 [LICENSE](LICENSE)。各子模块保留原许可证，包括 fenestra-z8 的 CC BY-NC-SA 4.0、z8-card-wav 的 GPL-3.0-only、spaf 的 GPL-3.0、NikonFirmwarePatch 的 GPL-3.0-only、z8-qemu 的 GPL-2.0-or-later 和 nikon-slot-manager 的 MIT 许可证。expeed7-models 的权重没有许可授予，并且派生自厂方固件数据。lut-to-np3 上游仓库同样没有许可授予，这两项的分发约束见 [Release 资产清单](docs/release-assets.md)。图形界面程序使用的 Qt 和 PySide6 采用 LGPLv3，界面图标使用的 Primer Octicons 采用 MIT 许可证，内嵌界面字体 Sarasa UI SC（Sarasa Gothic）采用 SIL OFL 1.1 许可证。
 
 ## 文档导航
 
@@ -96,6 +98,8 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 - **[South-Bridge/z8-single-point-subject-detection](https://github.com/South-Bridge/z8-single-point-subject-detection)**：感谢 **South-Bridge** 提供的单点 AF 主体侦测补丁，使单点自动对焦模式也能够使用相机原有的主体识别引擎，并支持 AF 对焦框与主体识别框同时显示，以及主体侦测选项的状态持久化。
 - **[PIPA12344/z8-card-wav](https://github.com/PIPA12344/z8-card-wav)**：感谢 **PIPA12344** 提供的存储卡自定义 WAV 快门音功能，使用户能够从存储卡加载和管理自己的快门声音。同时感谢该项目所继承的上游实现作者 **s3lemming**，以及 [z9-firmware-patch](https://github.com/s3lemming/z9-firmware-patch) 项目的相关贡献者。
 - **[YCX81/expeed7-models](https://github.com/YCX81/expeed7-models)**：感谢 **YCX81** 和 **RdWing** 提供的 EXPEED 7 主体识别模型优化权重。本项目整合了人物、动物、鸟类、车辆和飞机五类主体识别模型的优化版本，为 Z8 的主体识别能力带来了进一步的改进。
+- [YCX81/nikon-slot-manager](https://github.com/YCX81/nikon-slot-manager)：感谢 YCX81 提供的离线滤镜槽管理工具，用于在电脑上直接管理存储卡 FENESTRA 目录中的 C-10 到 C-64 扩展优化校准槽。
+- [YCX81/lut-to-np3](https://github.com/YCX81/lut-to-np3)：感谢 YCX81 提供的离线 LUT 转 NP3 工具，用于将 .cube 3D LUT 转换为尼康 .NP3 配方。
 
 除上述上游成果外，本项目的固件版本整合、补丁冲突处理、功能适配、构建工具、图形界面及自动化验证工作由 Z8 ModFusion 项目维护者 GoldJohnKing 完成。
 

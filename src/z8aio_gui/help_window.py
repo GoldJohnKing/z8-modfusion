@@ -1147,6 +1147,16 @@ class HelpWindow(QDialog):
         )
         for badge, title, body in steps:
             layout.addWidget(self._step_card(badge, title, body))
+        layout.addWidget(
+            self._text_card(
+                "配套工具（刷机后可选）",
+                (
+                    "切换到主窗口顶部的「配套工具」，可以离线打开「滤镜槽管理」"
+                    "来管理存储卡 FENESTRA 目录中的 C-10 到 C-64 滤镜槽。"
+                    "也可以打开「LUT 转 NP3 工具」，将 .cube 转换为 .NP3 配方。"
+                ),
+            )
+        )
         layout.addStretch(1)
 
     def _build_flash_page(self) -> None:
