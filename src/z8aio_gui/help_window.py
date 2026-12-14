@@ -420,7 +420,7 @@ COMPONENTS: tuple[ComponentEntry, ...] = (
         name="NikonFirmwarePatch",
         description=(
             "N-RAW Open Gate、反挤压、ProRes、Log、HEIF、Pixel Shift、RAW 预拍等"
-            "扩展（Xinmiao Zhao 等）"
+            "扩展，另附后期 F LUT 包（Xinmiao Zhao 等）"
         ),
         links=(("仓库", "https://github.com/XinmiaoZhao/NikonFirmwarePatch"),),
         licenses=(

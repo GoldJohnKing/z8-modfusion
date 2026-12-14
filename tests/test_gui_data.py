@@ -58,7 +58,20 @@ STAGED_LICENSES = [
 ]
 
 
+NFP_F_LUT_ZIP = "NikonFirmwarePatch-v0.5.1-F-LUT.zip"
+NFP_F_LUT_URL = (
+    "https://github.com/XinmiaoZhao/NikonFirmwarePatch/releases/download/"
+    "v0.5.1/NikonFirmwarePatch-v0.5.1-F-LUT.zip"
+)
+NFP_F_LUT_SHA256 = (
+    "a88ecb13365f6c16b777d755e80a4ce7e1dcd8ee0de2351329a5afdb005eed92"
+)
+
+
 def _fake_tool_bytes(staged_name: str) -> bytes:
+    """配套工具的假内容：网页给一小段 HTML，压缩包给一段带 PK 头的二进制。"""
+    if staged_name.endswith(".zip"):
+        return b"PK\x03\x04fake zip payload: " + staged_name.encode() + b"\x00\xff"
     return f"<!doctype html><title>{staged_name}</title>".encode()
 
 
@@ -336,6 +349,64 @@ def test_docs_describe_the_gui_exe():
     assert "resources/input.json" in gui_row
 
 
+def test_docs_describe_the_f_lut_package():
+    """README、用户指南和资产清单都要写到后期 F LUT 压缩包。"""
+    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    guide = (REPO_ROOT / "docs" / "release-user-guide.md").read_text(encoding="utf-8")
+    assets = (REPO_ROOT / "docs" / "release-assets.md").read_text(encoding="utf-8")
+
+    # README：配套工具那一段写到压缩包内嵌在程序里，用系统默认程序打开
+    readme_para = next(
+        line
+        for line in readme.splitlines()
+        if line.startswith("图形界面程序顶部还可以切换到“配套工具”")
+    )
+    assert "后期 F LUT 包" in readme_para
+    assert "内嵌" in readme_para
+    assert "系统默认程序" in readme_para
+
+    # 用户指南：配套工具一节有四条，F LUT 包排在色彩图鉴前面
+    tools_block = guide.split("### 配套工具", 1)[1].split("## 六、", 1)[0]
+    bullets = [line for line in tools_block.splitlines() if line.startswith("   - ")]
+    assert len(bullets) == 4
+    assert "滤镜槽管理（Nikon Slot Manager）" in bullets[0]
+    assert "LUT 转 NP3 工具（LUT → NP3）" in bullets[1]
+    assert "后期 F LUT 包（NikonFirmwarePatch）" in bullets[2]
+    assert "65 阶" in bullets[2]
+    assert "系统默认程序" in bullets[2]
+    assert "解压" in bullets[2]
+    assert "色彩图鉴（Chroma Atlas）" in bullets[3]
+    assert "2. 点击对应卡片右侧的按钮：" in tools_block
+    assert "点击对应卡片右侧的“打开工具”" not in tools_block
+
+    # 资产清单：图形界面一行列出压缩包，白名单总数 40，许可表多一行
+    gui_rows = [
+        line for line in assets.splitlines() if line.startswith("| 图形界面程序自带 |")
+    ]
+    assert len(gui_rows) == 1
+    assert "tools/NikonFirmwarePatch-v0.5.1-F-LUT.zip" in gui_rows[0]
+    assert "数据目录白名单总数为 40 个文件" in gui_rows[0]
+    assert "总数为 39 个文件" not in gui_rows[0]
+    license_rows = [
+        line
+        for line in assets.splitlines()
+        if line.startswith("|") and "GPL-3.0-only" in line and NFP_F_LUT_ZIP in line
+    ]
+    assert len(license_rows) == 1
+    row = license_rows[0]
+    assert "v0.5.1" in row
+    assert NFP_F_LUT_SHA256 in row
+    assert "原样" in row
+    assert "LICENSE" in row and "NOTICE.md" in row
+
+    # 新写的几行用平实的中文：没有分号、破折号和加粗
+    for text in (readme_para, bullets[2], "2. 点击对应卡片右侧的按钮：", row):
+        assert ";" not in text
+        assert "；" not in text
+        assert "—" not in text
+        assert "**" not in text
+
+
 def test_build_env_can_compress_the_onefile():
     """Nuitka 的单文件模式没有 zstandard 就不压缩，产物会大一倍多。"""
     pyproject = (REPO_ROOT / "tools-src" / "gui-build" / "pyproject.toml").read_text(
@@ -414,8 +485,11 @@ def test_build_data_stages_manifest_patch_and_licenses(tmp_path, script, monkeyp
     assert sorted(p.name for p in (out / "licenses").iterdir()) == STAGED_LICENSES
     assert sorted(p.name for p in (out / "fonts").iterdir()) == sorted(FONT_NAMES)
     assert sorted(p.name for p in (out / "tools").iterdir()) == sorted(EMBEDDED_TOOL_FILES)
-    for name in ("Nikon-Slot-Manager.html", "LUT-to-NP3.html"):
+    for name in EMBEDDED_TOOL_FILES:
         assert (out / "tools" / name).read_bytes() == _fake_tool_bytes(name)
+    # 后期 F LUT 压缩包原样进入数据目录，二进制内容逐字节一致
+    assert NFP_F_LUT_ZIP in EMBEDDED_TOOL_FILES
+    assert (out / "tools" / NFP_F_LUT_ZIP).read_bytes() == _fake_tool_bytes(NFP_F_LUT_ZIP)
     assert (out / "licenses" / "LICENSE").read_text(encoding="utf-8") == (
         "project license"
     )
@@ -535,8 +609,9 @@ def test_load_resources_resolves_patch_from_manifest(tmp_path, script, resources
     assert sorted(res.licenses) == STAGED_LICENSES
     assert all(p.is_file() for p in res.licenses.values())
     assert res.tools_dir == out / "tools"
-    for name in ("Nikon-Slot-Manager.html", "LUT-to-NP3.html"):
+    for name in EMBEDDED_TOOL_FILES:
         assert (res.tools_dir / name).is_file()
+    assert (res.tools_dir / NFP_F_LUT_ZIP).read_bytes() == _fake_tool_bytes(NFP_F_LUT_ZIP)
     assert tuple(p.name for p in res.fonts) == FONT_NAMES
     assert all(p.is_file() for p in res.fonts)
 
@@ -719,6 +794,9 @@ def test_prepare_nuitka_stage_copies_only_whitelist_and_returns_metadata(
     staged_assets = sorted(p.name for p in (stage_dir / "assets").rglob("*") if p.is_file())
     assert staged_assets == ["app.ico"]
     assert (stage_dir / "z8aio_gui_data" / "release-manifest.json").is_file()
+    assert sorted(p.name for p in (stage_dir / "z8aio_gui_data" / "tools").iterdir()) == (
+        sorted(EMBEDDED_TOOL_FILES)
+    )
     assert sorted(p.name for p in (stage_dir / "z8aio_gui_data" / "licenses").iterdir()) == (
         STAGED_LICENSES
     )
@@ -924,10 +1002,16 @@ def test_prepare_nuitka_stage_copies_only_whitelisted_data_files(
             "help.svg",
         ]
     )
-    assert len(staged_data) == 39
+    # 清单 1、补丁 1、组合映射表 1、模型说明 1、模型 9、评测对比图 7、
+    # 配套工具 3（两份网页和一个压缩包）、字体 2、许可文本 13、图标 2
+    assert len(staged_data) == 40
     assert staged_data == expected_data
     assert "tools/Nikon-Slot-Manager.html" in staged_data
     assert "tools/LUT-to-NP3.html" in staged_data
+    assert f"tools/{NFP_F_LUT_ZIP}" in staged_data
+    assert (
+        stage_dir / "z8aio_gui_data" / "tools" / NFP_F_LUT_ZIP
+    ).read_bytes() == _fake_tool_bytes(NFP_F_LUT_ZIP)
     assert not (stage_dir / "z8aio_gui_data" / "Z_8_AIO_old.patch").exists()
     assert not (stage_dir / "z8aio_gui_data" / "Thumbs.db").exists()
     assert not (stage_dir / "z8aio_gui_data" / "FENESTRA").exists()
@@ -1096,6 +1180,9 @@ def test_load_resources_rejects_missing_pcnnp_assets(
         ("missing", r"不存在.*Nikon-Slot-Manager\.html"),
         ("size_mismatch", r"大小.*LUT-to-NP3\.html"),
         ("hash_mismatch", r"哈希.*LUT-to-NP3\.html"),
+        ("missing_zip", r"不存在.*NikonFirmwarePatch-v0\.5\.1-F-LUT\.zip"),
+        ("size_mismatch_zip", r"大小.*NikonFirmwarePatch-v0\.5\.1-F-LUT\.zip"),
+        ("hash_mismatch_zip", r"哈希.*NikonFirmwarePatch-v0\.5\.1-F-LUT\.zip"),
     ],
 )
 def test_build_data_rejects_missing_or_corrupt_companion_tool(
@@ -1105,21 +1192,76 @@ def test_build_data_rejects_missing_or_corrupt_companion_tool(
     _expected_for(script, monkeypatch)
     slot_src = repo / "refs" / "nikon-slot-manager" / "Nikon-Slot-Manager.html"
     lut_src = repo / "refs" / "lut-to-np3" / "LUT-to-NP3.html"
+    zip_src = repo / "build" / "inputs" / "lut" / NFP_F_LUT_ZIP
 
     if mutator == "missing":
         slot_src.unlink()
     elif mutator == "size_mismatch":
         lut_src.write_bytes(b"short")
     elif mutator == "hash_mismatch":
-        orig = lut_src.read_bytes()
-        tampered = bytes([orig[0] ^ 0x01]) + orig[1:]
-        assert len(tampered) == len(orig)
-        lut_src.write_bytes(tampered)
+        lut_src.write_bytes(_same_size_tampered(lut_src.read_bytes()))
+    elif mutator == "missing_zip":
+        zip_src.unlink()
+    elif mutator == "size_mismatch_zip":
+        zip_src.write_bytes(zip_src.read_bytes()[:-3])
+    elif mutator == "hash_mismatch_zip":
+        zip_src.write_bytes(_same_size_tampered(zip_src.read_bytes()))
 
     out = tmp_path / "data"
     with pytest.raises(RuntimeError, match=match):
         script.build_data(repo, out, patch)
     assert not out.exists()
+
+
+def _same_size_tampered(data: bytes) -> bytes:
+    """长度不变、内容变一个字节：只有哈希比对才能发现。"""
+    tampered = bytes([data[0] ^ 0x01]) + data[1:]
+    assert len(tampered) == len(data)
+    return tampered
+
+
+def test_build_data_names_the_source_when_a_tool_file_is_missing(
+    tmp_path, script, monkeypatch
+):
+    """源文件缺失时报错要写明期望路径，压缩包给下载地址，网页给所在子模块。"""
+    repo, patch = _fake_stage_repo(tmp_path)
+    _expected_for(script, monkeypatch)
+    slot_src = repo / "refs" / "nikon-slot-manager" / "Nikon-Slot-Manager.html"
+    zip_src = repo / "build" / "inputs" / "lut" / NFP_F_LUT_ZIP
+
+    slot_src.unlink()
+    with pytest.raises(RuntimeError) as excinfo:
+        script.build_data(repo, tmp_path / "data", patch)
+    message = str(excinfo.value)
+    assert "refs/nikon-slot-manager/Nikon-Slot-Manager.html" in message
+    assert "refs/nikon-slot-manager" in message
+    assert NFP_F_LUT_URL not in message
+    assert not (tmp_path / "data").exists()
+
+    _fake_repo_file(slot_src)
+    zip_src.unlink()
+    with pytest.raises(RuntimeError) as excinfo:
+        script.build_data(repo, tmp_path / "data", patch)
+    message = str(excinfo.value)
+    assert "build/inputs/lut/NikonFirmwarePatch-v0.5.1-F-LUT.zip" in message
+    assert NFP_F_LUT_URL in message
+    assert not (tmp_path / "data").exists()
+
+    # 数据目录齐全、仓库里的压缩包被删掉时，暂存校验给出同样的提示
+    _fake_repo_file(zip_src)
+    data_dir = tmp_path / "data"
+    script.build_data(repo, data_dir, patch)
+    zip_src.unlink()
+    with pytest.raises(RuntimeError) as excinfo:
+        script.prepare_nuitka_stage(repo, data_dir, tmp_path / "stage")
+    assert "build/inputs/lut/NikonFirmwarePatch-v0.5.1-F-LUT.zip" in str(excinfo.value)
+    assert NFP_F_LUT_URL in str(excinfo.value)
+    assert not (tmp_path / "stage").exists()
+
+
+def _fake_repo_file(path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(_fake_tool_bytes(path.name))
 
 
 @pytest.mark.parametrize(
@@ -1131,6 +1273,10 @@ def test_build_data_rejects_missing_or_corrupt_companion_tool(
         ("repo_mismatch", r"不一致.*Nikon-Slot-Manager\.html"),
         ("repo_mismatch_same_size", r"不一致.*Nikon-Slot-Manager\.html"),
         ("missing_repo", r"不存在.*Nikon-Slot-Manager\.html"),
+        ("missing_staged_zip", r"缺少.*NikonFirmwarePatch-v0\.5\.1-F-LUT\.zip"),
+        ("bad_staged_size_zip", r"大小.*NikonFirmwarePatch-v0\.5\.1-F-LUT\.zip"),
+        ("bad_staged_hash_zip", r"哈希.*NikonFirmwarePatch-v0\.5\.1-F-LUT\.zip"),
+        ("repo_mismatch_zip", r"不一致.*NikonFirmwarePatch-v0\.5\.1-F-LUT\.zip"),
     ],
 )
 def test_prepare_stage_rejects_stale_or_missing_companion_tool(
@@ -1144,26 +1290,30 @@ def test_prepare_stage_rejects_stale_or_missing_companion_tool(
 
     staged_slot = data_dir / "tools" / "Nikon-Slot-Manager.html"
     staged_lut = data_dir / "tools" / "LUT-to-NP3.html"
+    staged_zip = data_dir / "tools" / NFP_F_LUT_ZIP
     repo_slot = repo / "refs" / "nikon-slot-manager" / "Nikon-Slot-Manager.html"
+    repo_zip = repo / "build" / "inputs" / "lut" / NFP_F_LUT_ZIP
 
     if mutator == "missing_staged":
         staged_slot.unlink()
     elif mutator == "bad_staged_size":
         staged_lut.write_bytes(b"short")
     elif mutator == "bad_staged_hash":
-        orig = staged_lut.read_bytes()
-        tampered = bytes([orig[0] ^ 0x01]) + orig[1:]
-        assert len(tampered) == len(orig)
-        staged_lut.write_bytes(tampered)
+        staged_lut.write_bytes(_same_size_tampered(staged_lut.read_bytes()))
     elif mutator == "repo_mismatch":
         repo_slot.write_bytes(b"<!doctype html><title>drifted</title>")
     elif mutator == "repo_mismatch_same_size":
-        orig = repo_slot.read_bytes()
-        tampered = bytes([orig[0] ^ 0x01]) + orig[1:]
-        assert len(tampered) == len(orig)
-        repo_slot.write_bytes(tampered)
+        repo_slot.write_bytes(_same_size_tampered(repo_slot.read_bytes()))
     elif mutator == "missing_repo":
         repo_slot.unlink()
+    elif mutator == "missing_staged_zip":
+        staged_zip.unlink()
+    elif mutator == "bad_staged_size_zip":
+        staged_zip.write_bytes(staged_zip.read_bytes()[:-3])
+    elif mutator == "bad_staged_hash_zip":
+        staged_zip.write_bytes(_same_size_tampered(staged_zip.read_bytes()))
+    elif mutator == "repo_mismatch_zip":
+        repo_zip.write_bytes(repo_zip.read_bytes() + b"drifted")
 
     with pytest.raises(RuntimeError, match=match):
         script.prepare_nuitka_stage(repo, data_dir, stage_dir)
@@ -1184,14 +1334,32 @@ def test_load_resources_fails_when_companion_tool_missing(
         resources_mod.load_resources(out)
 
 
+def test_load_resources_fails_when_the_f_lut_zip_is_missing(
+    tmp_path, script, resources_mod, monkeypatch
+):
+    """压缩包是必需的内嵌文件：数据目录里没有它，资源装载就失败。"""
+    assert NFP_F_LUT_ZIP in EMBEDDED_TOOL_FILES
+    repo, patch = _fake_repo(tmp_path)
+    _expected_for(script, monkeypatch)
+    out = tmp_path / "data"
+    script.build_data(repo, out, patch)
+
+    resources_mod.load_resources(out)
+    (out / "tools" / NFP_F_LUT_ZIP).unlink()
+    with pytest.raises(resources_mod.ResourceError, match=NFP_F_LUT_ZIP):
+        resources_mod.load_resources(out)
+
+
 def test_build_gui_exe_ps1_includes_model_bins_and_verifies_packed_data():
     """防止 Nuitka --include-data-dir 静默忽略 .BIN 或 .html 文件的回归测试。"""
     ps1_path = REPO_ROOT / "scripts" / "build_gui_exe.ps1"
     assert ps1_path.read_bytes().startswith(b"\xef\xbb\xbf")
     ps1 = ps1_path.read_text("utf-8-sig")
     assert "z8aio_gui_data\\models\\*.BIN=z8aio_gui_data/models/" in ps1
+    # tools 目录里既有网页也有 .zip 压缩包，通配整个目录，不能只带 .html
     assert (
-        "--include-data-files=$stage\\z8aio_gui_data\\tools\\*.html=z8aio_gui_data/tools/"
+        "--include-data-files=$stage\\z8aio_gui_data\\tools\\*=z8aio_gui_data/tools/"
         in ps1
     )
+    assert "z8aio_gui_data\\tools\\*.html" not in ps1
     assert "Nuitka 打包漏掉了数据文件" in ps1

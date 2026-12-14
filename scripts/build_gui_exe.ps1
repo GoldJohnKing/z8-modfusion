@@ -90,7 +90,7 @@ try {
         "--nofollow-import-to=numpy",
         "--include-data-dir=$stage\z8aio_gui_data=z8aio_gui_data",
         "--include-data-files=$stage\z8aio_gui_data\models\*.BIN=z8aio_gui_data/models/",
-        "--include-data-files=$stage\z8aio_gui_data\tools\*.html=z8aio_gui_data/tools/",
+        "--include-data-files=$stage\z8aio_gui_data\tools\*=z8aio_gui_data/tools/",
         "--include-data-files=$stage\refs\z8-card-wav\resources\input.json=resources/input.json",
         # Qt 插件：Nuitka 默认带一整套，--include-qt-plugins 只会往上加，往下减要用
         # --noinclude-qt-plugins（按类）和 --noinclude-dlls（按文件，匹配发布目录里的路径）。

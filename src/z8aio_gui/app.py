@@ -32,6 +32,7 @@ from z8aio.pcnnp import CATEGORIES, DEFAULT_SELECTION
 from . import APP_AUTHOR, APP_NAME, APP_VERSION, REPO_URL, controller, theme
 from .companion_tools import (
     COMPANION_TOOLS,
+    EMBEDDED_TOOL_KINDS,
     CompanionToolError,
     default_tools_cache_dir,
     default_tools_cache_root,
@@ -1091,7 +1092,7 @@ class App(QWidget):
                     f"请手动用浏览器访问：\n{spec.url}",
                 )
             return
-        if spec.kind != "html":
+        if spec.kind not in EMBEDDED_TOOL_KINDS:
             QMessageBox.warning(
                 self,
                 "工具暂不可用",

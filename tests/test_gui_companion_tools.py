@@ -15,6 +15,7 @@ from z8aio_gui.companion_tools import (
     EMBEDDED_TOOL_FILES,
     EMBEDDED_TOOL_SPECS,
     CompanionToolError,
+    CompanionToolSpec,
     default_tools_cache_dir,
     default_tools_cache_root,
     get_tool_spec,
@@ -30,6 +31,14 @@ SLOT_MANAGER_LICENSE_SIZE = 1062
 SLOT_MANAGER_LICENSE_SHA256 = (
     "e8266762d2086fede045ec781dd827f4d9f0ff7c7cd3e819613a8bb673275518"
 )
+NFP_F_LUT_ZIP = "NikonFirmwarePatch-v0.5.1-F-LUT.zip"
+NFP_F_LUT_URL = (
+    "https://github.com/XinmiaoZhao/NikonFirmwarePatch/releases/download/"
+    "v0.5.1/NikonFirmwarePatch-v0.5.1-F-LUT.zip"
+)
+NFP_F_LUT_SHA256 = (
+    "a88ecb13365f6c16b777d755e80a4ce7e1dcd8ee0de2351329a5afdb005eed92"
+)
 
 
 def _tmp_leftovers(directory: Path) -> list[Path]:
@@ -38,17 +47,24 @@ def _tmp_leftovers(directory: Path) -> list[Path]:
     return [entry for entry in directory.iterdir() if entry.name.endswith(".tmp")]
 
 
-def test_companion_tools_catalog_and_submodules_match_expected_hashes():
-    assert len(COMPANION_TOOLS) == 3
+def test_companion_tools_catalog_and_sources_match_expected_hashes():
+    assert len(COMPANION_TOOLS) == 4
     assert tuple(spec.key for spec in COMPANION_TOOLS) == (
         "slot_manager",
         "lut_to_np3",
+        "nfp_f_lut",
         "chroma_atlas",
     )
-    assert len(EMBEDDED_TOOL_SPECS) == 2
-    assert EMBEDDED_TOOL_SPECS == COMPANION_TOOLS[:2]
-    assert len(EMBEDDED_TOOL_FILES) == 2
-    assert EMBEDDED_TOOL_FILES == ("Nikon-Slot-Manager.html", "LUT-to-NP3.html")
+    # 内嵌文件是前三张卡片：两份网页和一个压缩包。在线工具不在其中。
+    assert len(EMBEDDED_TOOL_SPECS) == 3
+    assert EMBEDDED_TOOL_SPECS == COMPANION_TOOLS[:3]
+    assert tuple(spec.kind for spec in EMBEDDED_TOOL_SPECS) == ("html", "html", "file")
+    assert len(EMBEDDED_TOOL_FILES) == 3
+    assert EMBEDDED_TOOL_FILES == (
+        "Nikon-Slot-Manager.html",
+        "LUT-to-NP3.html",
+        NFP_F_LUT_ZIP,
+    )
 
     slot_spec = get_tool_spec("slot_manager")
     assert slot_spec.kind == "html"
@@ -71,7 +87,7 @@ def test_companion_tools_catalog_and_submodules_match_expected_hashes():
         assert spec.expected_size is not None
         assert spec.expected_sha256 is not None
         real_path = REPO_ROOT / spec.source_rel
-        assert real_path.is_file(), f"缺少上游子模块文件：{real_path}"
+        assert real_path.is_file(), f"缺少内嵌工具源文件：{real_path}"
         assert real_path.stat().st_size == spec.expected_size
         assert sha256_file(real_path) == spec.expected_sha256
 
@@ -95,6 +111,32 @@ def test_companion_tools_link_spec_opens_online_tool_without_embedded_file():
     assert chroma_spec.source_rel is None
     assert chroma_spec.staged_name is None
     assert chroma_spec not in EMBEDDED_TOOL_SPECS
+
+
+def test_companion_tools_file_spec_is_the_nfp_f_lut_zip():
+    """第三张卡片是内嵌压缩包：登记下载地址、期望大小与 SHA-256，不带提示行。"""
+    spec = get_tool_spec("nfp_f_lut")
+    assert spec == CompanionToolSpec(
+        key="nfp_f_lut",
+        title="后期 F LUT 包（NikonFirmwarePatch）",
+        kind="file",
+        badges=(("离线", "accent"), ("Log3G10 调色", "neutral")),
+        description=(
+            "NikonFirmwarePatch 发布的 65 阶后期 LUT 压缩包，内含 .cube 文件和使用说明。"
+            "它给未带 F 映射的 Log3G10 素材在后期补上饱和度映射，"
+            "输入和输出都是 RWG／Log3G10，之后还要接显示变换。"
+        ),
+        note="",
+        action_label="打开压缩包",
+        source_rel=f"build/inputs/lut/{NFP_F_LUT_ZIP}",
+        staged_name=NFP_F_LUT_ZIP,
+        expected_size=1586899,
+        expected_sha256=NFP_F_LUT_SHA256,
+        url=NFP_F_LUT_URL,
+    )
+    assert spec in EMBEDDED_TOOL_SPECS
+    assert spec.source_rel is not None
+    assert NFP_F_LUT_ZIP in EMBEDDED_TOOL_FILES
 
 
 def test_default_tools_cache_dir_windows_and_posix(monkeypatch, tmp_path):

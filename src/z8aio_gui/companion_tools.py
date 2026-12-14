@@ -32,7 +32,7 @@ class CompanionToolSpec:
 
     key: str
     title: str
-    kind: Literal["html", "native", "link"]
+    kind: Literal["html", "file", "link", "native"]
     badges: tuple[tuple[str, str], ...]
     description: str
     note: str
@@ -82,6 +82,29 @@ COMPANION_TOOLS: tuple[CompanionToolSpec, ...] = (
         ),
     ),
     CompanionToolSpec(
+        key="nfp_f_lut",
+        title="后期 F LUT 包（NikonFirmwarePatch）",
+        kind="file",
+        badges=(("离线", "accent"), ("Log3G10 调色", "neutral")),
+        description=(
+            "NikonFirmwarePatch 发布的 65 阶后期 LUT 压缩包，内含 .cube 文件和使用说明。"
+            "它给未带 F 映射的 Log3G10 素材在后期补上饱和度映射，"
+            "输入和输出都是 RWG／Log3G10，之后还要接显示变换。"
+        ),
+        note="",
+        action_label="打开压缩包",
+        source_rel="build/inputs/lut/NikonFirmwarePatch-v0.5.1-F-LUT.zip",
+        staged_name="NikonFirmwarePatch-v0.5.1-F-LUT.zip",
+        expected_size=1586899,
+        expected_sha256=(
+            "a88ecb13365f6c16b777d755e80a4ce7e1dcd8ee0de2351329a5afdb005eed92"
+        ),
+        url=(
+            "https://github.com/XinmiaoZhao/NikonFirmwarePatch/releases/download/"
+            "v0.5.1/NikonFirmwarePatch-v0.5.1-F-LUT.zip"
+        ),
+    ),
+    CompanionToolSpec(
         key="chroma_atlas",
         title="色彩图鉴（Chroma Atlas）",
         kind="link",
@@ -96,8 +119,11 @@ COMPANION_TOOLS: tuple[CompanionToolSpec, ...] = (
     ),
 )
 
+# 内嵌文件的两种类型：网页和压缩包都先同步到缓存目录，再交给系统默认程序打开。
+EMBEDDED_TOOL_KINDS = ("html", "file")
+
 EMBEDDED_TOOL_SPECS: tuple[CompanionToolSpec, ...] = tuple(
-    spec for spec in COMPANION_TOOLS if spec.kind == "html"
+    spec for spec in COMPANION_TOOLS if spec.kind in EMBEDDED_TOOL_KINDS
 )
 EMBEDDED_TOOL_FILES: tuple[str, ...] = tuple(
     spec.staged_name for spec in EMBEDDED_TOOL_SPECS if spec.staged_name is not None

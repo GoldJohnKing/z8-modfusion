@@ -103,8 +103,13 @@ def _cleanup_qt_widgets():
     app.processEvents()
 
 
+NFP_F_LUT_ZIP = "NikonFirmwarePatch-v0.5.1-F-LUT.zip"
+FAKE_ZIP_BYTES = b"PK\x03\x04fake NikonFirmwarePatch F LUT zip payload"
+
+
 def _fake_data(tmp_path, version="05.01.p1", *, device_verified=False):
-    """最小数据目录：清单、补丁、两份字体、十三份许可文本和两份配套工具网页，外加一个匹配的原厂包。
+    """最小数据目录：清单、补丁、两份字体、十三份许可文本、两份配套工具网页和一个假压缩包，
+    外加一个匹配的原厂包。
 
     version 用于构造假清单的固件身份串，供「界面版本行随清单动态派生」的用例
     传入非默认版本，防止界面把短版本硬编码。device_verified 是假清单里的真机验证
@@ -182,9 +187,13 @@ def _fake_data(tmp_path, version="05.01.p1", *, device_verified=False):
     for name in BENCHMARK_FILES:
         assert img.save(str(data / "benchmarks" / name), "PNG")
     for name in EMBEDDED_TOOL_FILES:
-        (data / "tools" / name).write_text(
-            f"<!doctype html><title>{name}</title>", encoding="utf-8"
-        )
+        target = data / "tools" / name
+        if name.endswith(".zip"):
+            target.write_bytes(FAKE_ZIP_BYTES)
+        else:
+            target.write_text(
+                f"<!doctype html><title>{name}</title>", encoding="utf-8"
+            )
     for name in FONT_FILES:
         (data / "fonts" / name).write_bytes(b"fake-ttf")
     for name in LICENSE_NAMES:
@@ -2624,6 +2633,19 @@ def test_help_catalog_matches_spec_counts_and_licenses():
         assert banned not in catalog
 
 
+def test_help_nfp_component_mentions_the_f_lut_package_with_unchanged_licenses():
+    """帮助窗口的 NikonFirmwarePatch 组件说明写到后期 F LUT 包，许可文档不变。"""
+    nfp = _component("nfp")
+    assert "N-RAW Open Gate" in nfp.description
+    assert "后期 F LUT 包" in nfp.description
+    assert "Xinmiao Zhao 等" in nfp.description
+    assert "—" not in nfp.description and "**" not in nfp.description
+    assert nfp.licenses == (
+        gui_help.LicenseDoc(label="GPL-3.0-only", resource_key="GPL-3.0.txt"),
+        gui_help.LicenseDoc(label="NOTICE", resource_key="nfp-NOTICE.md"),
+    )
+
+
 def test_license_dialog_displays_all_bundled_docs_and_switches_tabs(tmp_path, qapp):
     data, _stock = _fake_data(tmp_path)
     resources = load_resources(data)
@@ -3605,9 +3627,14 @@ def test_mode_switcher_rejects_empty_modes_and_duplicate_keys(qapp):
 def test_companion_tools_view_renders_cards_emits_key_and_tracks_busy_state(qapp):
     view = widgets.CompanionToolsView(COMPANION_TOOLS, theme.LIGHT)
     try:
-        assert view.card_keys() == ("slot_manager", "lut_to_np3", "chroma_atlas")
+        assert view.card_keys() == (
+            "slot_manager",
+            "lut_to_np3",
+            "nfp_f_lut",
+            "chroma_atlas",
+        )
 
-        # 页面里只有三张卡片，按注册表顺序排列，没有底部提示条
+        # 页面里只有四张卡片，按注册表顺序排列，没有底部提示条
         root = view.layout()
         assert root is not None
         assert [root.itemAt(i).widget() for i in range(root.count())] == [
@@ -3649,35 +3676,52 @@ def test_companion_tools_view_renders_cards_emits_key_and_tracks_busy_state(qapp
             "toolBadgeNeutral",
         ]
 
+        # 第三张卡片是内嵌的后期 F LUT 压缩包：两枚徽标和说明都在卡片内，按钮写“打开压缩包”
+        nfp_card = view.button_for("nfp_f_lut").parentWidget()
+        assert nfp_card is not None
+        nfp_spec = gui_companion_tools.get_tool_spec("nfp_f_lut")
+        nfp_texts = [lbl.text() for lbl in nfp_card.findChildren(QLabel)]
+        assert nfp_spec.title in nfp_texts
+        assert nfp_spec.description in nfp_texts
+        assert nfp_spec.note == ""
+        assert [
+            lbl.text()
+            for lbl in nfp_card.findChildren(QLabel)
+            if lbl.property("role") == "badge"
+        ] == ["离线", "Log3G10 调色"]
+        nfp_roles = [lbl.property("role") for lbl in nfp_card.findChildren(QLabel)]
+        assert nfp_roles.count("small") == 0
+        assert nfp_card.body.count() == 2
+
         accent_badges = [
             lbl for lbl in view.findChildren(QLabel) if lbl.objectName() == "toolBadgeAccent"
         ]
         neutral_badges = [
             lbl for lbl in view.findChildren(QLabel) if lbl.objectName() == "toolBadgeNeutral"
         ]
-        assert len(accent_badges) == 3
-        assert len(neutral_badges) == 3
+        assert len(accent_badges) == 4
+        assert len(neutral_badges) == 4
         for badge in (*accent_badges, *neutral_badges):
             assert badge.property("role") == "badge"
 
         slot_btn = view.button_for("slot_manager")
         lut_btn = view.button_for("lut_to_np3")
+        nfp_btn = view.button_for("nfp_f_lut")
         chroma_btn = view.button_for("chroma_atlas")
-        assert slot_btn.objectName() == "primary"
-        assert lut_btn.objectName() == "primary"
-        assert chroma_btn.objectName() == "primary"
+        for button in (slot_btn, lut_btn, nfp_btn, chroma_btn):
+            assert button.objectName() == "primary"
         assert slot_btn.text() == "打开工具"
         assert lut_btn.text() == "打开工具"
+        assert nfp_btn.text() == "打开压缩包"
         assert chroma_btn.text() == "打开工具"
 
         requested: list[str] = []
         view.tool_requested.connect(requested.append)
         slot_btn.click()
-        qapp.processEvents()
-        assert requested == ["slot_manager"]
+        nfp_btn.click()
         chroma_btn.click()
         qapp.processEvents()
-        assert requested == ["slot_manager", "chroma_atlas"]
+        assert requested == ["slot_manager", "nfp_f_lut", "chroma_atlas"]
 
         view.set_tool_busy("slot_manager", True)
         assert view.is_tool_busy("slot_manager") is True
@@ -3928,8 +3972,13 @@ def test_app_mode_switcher_toggles_pages_relayouts_and_blocks_drop_in_tools_mode
         qapp.processEvents()
 
         assert window.current_mode == gui_app.MODE_FIRMWARE == "firmware"
-        assert window.companion_tool_keys() == ("slot_manager", "lut_to_np3", "chroma_atlas")
-        assert window._mode_switcher.button_for(gui_app.MODE_TOOLS).text() == "配套工具 · 3"
+        assert window.companion_tool_keys() == (
+            "slot_manager",
+            "lut_to_np3",
+            "nfp_f_lut",
+            "chroma_atlas",
+        )
+        assert window._mode_switcher.button_for(gui_app.MODE_TOOLS).text() == "配套工具 · 4"
         assert window.width() == 648
         assert window.minimumWidth() == window.maximumWidth() == 648
         fw_height = window.height()
@@ -4552,6 +4601,84 @@ def test_open_companion_tool_shows_warning_on_sync_or_open_failure(
         qapp.processEvents()
 
 
+def test_open_companion_tool_file_kind_syncs_the_zip_and_opens_it_with_system_default(
+    tmp_path, qapp, monkeypatch
+):
+    """kind=file 的压缩包和网页走同一条流程：后台同步到缓存目录，同步一结束就用系统默认
+    程序打开，按钮忙够最短时间才恢复。"""
+    data, _stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    cache_root = tmp_path / "cache"
+    cache_dir = cache_root / "Z8ModFusion" / "tools"
+    box = _FakeMessageBox()
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+    spec = gui_companion_tools.get_tool_spec("nfp_f_lut")
+    assert spec.kind == "file"
+    assert spec.staged_name == NFP_F_LUT_ZIP
+
+    started, release, calls = _control_tool_sync(monkeypatch)
+    window = gui_app.App(
+        resources,
+        tmp_path / "out",
+        tools_cache_dir=cache_dir,
+        tools_cache_root=cache_root,
+        tool_busy_min_ms=300,
+    )
+    opened: list[Path] = []
+    busy_at_open: list[bool] = []
+
+    def fake_open(path: Path) -> bool:
+        opened.append(Path(path))
+        busy_at_open.append(window._companion_view.is_tool_busy("nfp_f_lut"))
+        return True
+
+    monkeypatch.setattr(window, "_open_local_url", fake_open)
+    try:
+        button = window._companion_view.button_for("nfp_f_lut")
+        assert button.text() == "打开压缩包"
+
+        t0 = time.monotonic()
+        button.click()
+
+        # 同步在后台线程里跑，放行之前按钮一直忙碌，也还没有打开任何东西
+        _wait_until(lambda: started.is_set())
+        assert calls == [NFP_F_LUT_ZIP]
+        assert "nfp_f_lut" in window._syncing_tools
+        _assert_tool_busy(window, "nfp_f_lut")
+        assert opened == []
+        assert not cache_dir.joinpath(NFP_F_LUT_ZIP).exists()
+
+        # 连点同一个按钮不再开一次
+        button.click()
+        window.open_companion_tool("nfp_f_lut")
+        qapp.processEvents()
+        assert calls == [NFP_F_LUT_ZIP]
+
+        release.set()
+        _wait_until(lambda: bool(opened) and not window._workers)
+        assert opened == [cache_dir / NFP_F_LUT_ZIP]
+        assert (cache_dir / NFP_F_LUT_ZIP).read_bytes() == FAKE_ZIP_BYTES
+        assert busy_at_open == [True]
+        assert "nfp_f_lut" not in window._syncing_tools
+        # 打开的那一刻按钮还在最短忙碌时间里，等够时间才恢复
+        _assert_tool_busy(window, "nfp_f_lut")
+        _wait_until(lambda: not window._companion_view.is_tool_busy("nfp_f_lut"))
+        held_ms = (time.monotonic() - t0) * 1000
+        assert held_ms >= 300
+        assert button.isEnabled() is True
+        assert button.text() == "打开压缩包"
+        assert button.icon().isNull() is True
+        assert window._tool_hold_timers == {}
+        assert window._tool_busy_since == {}
+        assert not box.warnings
+    finally:
+        release.set()
+        _wait_until(lambda: not window._workers)
+        window.close()
+        window.deleteLater()
+        qapp.processEvents()
+
+
 CHROMA_ATLAS_URL = "https://legend-authentication-phoenix-assess.trycloudflare.com"
 
 
@@ -4589,7 +4716,7 @@ def test_open_companion_tool_link_opens_url_in_browser_without_cache_or_busy_sta
             assert window._companion_view.is_tool_busy(key) is False
             button = window._companion_view.button_for(key)
             assert button.isEnabled() is True
-            assert button.text() == "打开工具"
+            assert button.text() == gui_companion_tools.get_tool_spec(key).action_label
 
         # 点击卡片按钮走同一条路径，同样只调用一次钩子
         window._companion_view.button_for("chroma_atlas").click()
@@ -4943,6 +5070,80 @@ def test_verify_bundle_checks_companion_tools_and_strict_hash_mode(
     assert "界面: FAIL" in mismatch_text
     assert "配套工具卡片不符" in mismatch_text
 
+
+def test_verify_companion_tools_covers_the_f_lut_zip(tmp_path, qapp, monkeypatch):
+    """打包自检把压缩包算在内：源码态只查非空并试同步，编译态严格比对大小和 SHA-256。"""
+    data, _stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    zip_path = resources.tools_dir / NFP_F_LUT_ZIP
+    spec = gui_companion_tools.get_tool_spec("nfp_f_lut")
+    assert spec.staged_name == NFP_F_LUT_ZIP
+    assert NFP_F_LUT_ZIP in gui_companion_tools.EMBEDDED_TOOL_FILES
+
+    synced: list[tuple[Path, str]] = []
+    real_sync = gui_companion_tools.sync_tool_file
+
+    def recording_sync(src_path, cache_dir, staged_name, *, boundary_root=None):
+        synced.append((Path(src_path), staged_name))
+        return real_sync(src_path, cache_dir, staged_name, boundary_root=boundary_root)
+
+    monkeypatch.setattr(gui_companion_tools, "sync_tool_file", recording_sync)
+
+    # 1. 源码态：假压缩包通过，并和两份网页一起被同步到自检用的缓存目录
+    gui_main._verify_companion_tools(resources, strict_hashes=False)
+    assert synced == [
+        (resources.tools_dir / name, name)
+        for name in gui_companion_tools.EMBEDDED_TOOL_FILES
+    ]
+
+    # 编译态只看压缩包：两份假网页本来就和期望哈希不符，先把它们从清单里拿掉
+    monkeypatch.setattr(gui_companion_tools, "EMBEDDED_TOOL_SPECS", (spec,))
+
+    # 2. 编译态：假压缩包的大小与期望不符
+    with pytest.raises(RuntimeError, match="大小.*" + NFP_F_LUT_ZIP):
+        gui_main._verify_companion_tools(resources, strict_hashes=True)
+
+    # 3. 编译态：大小相同但 SHA-256 不符
+    zip_path.write_bytes(b"\x00" * spec.expected_size)
+    with pytest.raises(RuntimeError, match="SHA-256.*" + NFP_F_LUT_ZIP):
+        gui_main._verify_companion_tools(resources, strict_hashes=True)
+
+    # 4. 编译态：期望值与文件一致时通过，压缩包照样被同步
+    raw = zip_path.read_bytes()
+    monkeypatch.setattr(
+        gui_companion_tools,
+        "EMBEDDED_TOOL_SPECS",
+        (
+            dataclasses.replace(
+                spec, expected_size=len(raw), expected_sha256=hashlib.sha256(raw).hexdigest()
+            ),
+        ),
+    )
+    synced.clear()
+    gui_main._verify_companion_tools(resources, strict_hashes=True)
+    assert synced == [(zip_path, NFP_F_LUT_ZIP)]
+
+    # 5. 数据目录里缺压缩包：自检报缺失
+    zip_path.unlink()
+    with pytest.raises(RuntimeError, match="缺失.*" + NFP_F_LUT_ZIP):
+        gui_main._verify_companion_tools(resources, strict_hashes=False)
+
+
+def test_verify_bundle_fails_when_the_f_lut_zip_is_missing(tmp_path, qapp, monkeypatch):
+    data, _stock = _fake_data(tmp_path)
+    (data / "tools" / NFP_F_LUT_ZIP).unlink()
+    monkeypatch.setenv("Z8AIO_GUI_DATA", str(data))
+    report = tmp_path / "report.txt"
+
+    code = gui_main.main(["--verify-bundle", str(report)])
+
+    text = report.read_text(encoding="utf-8")
+    assert code == 1
+    assert "资源: FAIL" in text
+    assert NFP_F_LUT_ZIP in text
+    assert "配套工具: SKIP" in text
+
+
 def test_close_confirm_race_with_concurrent_tool_sync(tmp_path, qapp, monkeypatch):
     """固件生成与配套工具同步并发期间触发关闭确认框：点「是」丢弃工具回调，点「否」按序回放。"""
     data, stock = _fake_data(tmp_path)
@@ -5288,6 +5489,16 @@ def test_pages_restores_policy_for_page_without_python_reference(qapp):
 def test_tools_mode_height_is_not_stretched_by_hidden_firmware_page(
     tmp_path, qapp, monkeypatch
 ):
+    """隐藏的固件页比配套工具页高时，切到配套工具页的窗口高度不被它撑高。
+
+    配套工具页有四张卡片后比任何状态的固件页都高，这个场景只在配套工具页较短时
+    才摆得出来。所以这里只给配套工具页放两张卡片。完整四张卡片下的来回切换由
+    test_tools_mode_height_follows_the_visible_page_with_four_cards 覆盖。
+    """
+    assert len(gui_companion_tools.COMPANION_TOOLS) == 4
+    monkeypatch.setattr(
+        gui_app, "COMPANION_TOOLS", gui_companion_tools.COMPANION_TOOLS[:2]
+    )
     data, stock = _fake_data(tmp_path)
     resources = load_resources(data)
     box = _FakeMessageBox()
@@ -5297,6 +5508,7 @@ def test_tools_mode_height_is_not_stretched_by_hidden_firmware_page(
     )
     window = gui_app.App(resources, tmp_path / "out")
     window.show()
+    assert window.companion_tool_keys() == ("slot_manager", "lut_to_np3")
 
     def _settle() -> None:
         _wait_until(lambda: not window._relayout_timer.isActive())
@@ -5314,8 +5526,8 @@ def test_tools_mode_height_is_not_stretched_by_hidden_firmware_page(
         clean_tools_pages_height = window._mode_pages.height()
 
         # 2) 切回固件页，选中原厂包并展开模型选择卡片，使固件页比配套工具页高，
-        #    再切到「配套工具」页不应被撑高。配套工具页有三张卡片后，只展开模型选择卡片
-        #    的固件页比它矮，要先选中原厂包才构成「隐藏页更高」的场景。
+        #    再切到「配套工具」页不应被撑高。只展开模型选择卡片的固件页比配套工具页矮，
+        #    要先选中原厂包才构成「隐藏页更高」的场景。
         window.set_mode(gui_app.MODE_FIRMWARE)
         _settle()
         _select(window, stock, monkeypatch)
@@ -5357,6 +5569,70 @@ def test_tools_mode_height_is_not_stretched_by_hidden_firmware_page(
         assert window.current_mode == gui_app.MODE_FIRMWARE
         assert window._card.isVisible() is True
         assert abs(window.height() - result_card_height) <= 2
+    finally:
+        _wait_until(lambda: not window._workers)
+        window.close()
+        window.deleteLater()
+        qapp.processEvents()
+
+
+def test_tools_mode_height_follows_the_visible_page_with_four_cards(
+    tmp_path, qapp, monkeypatch
+):
+    """完整目录下配套工具页有四张卡片，比固件页高。来回切换时窗口高度只跟可见页走：
+    切到配套工具页是它自己的高度，切回固件页缩回固件页的高度，不被隐藏页撑着。"""
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    box = _FakeMessageBox()
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+    monkeypatch.setattr(
+        gui_app.controller, "generate", _fake_generate(_pass_result(resources.manifest))
+    )
+    window = gui_app.App(resources, tmp_path / "out")
+    window.show()
+
+    def _settle() -> None:
+        _wait_until(lambda: not window._relayout_timer.isActive())
+        qapp.processEvents()
+        qapp.processEvents()
+
+    try:
+        assert window.companion_tool_keys() == (
+            "slot_manager",
+            "lut_to_np3",
+            "nfp_f_lut",
+            "chroma_atlas",
+        )
+        _settle()
+        initial_fw_height = window.height()
+
+        window.set_mode(gui_app.MODE_TOOLS)
+        _settle()
+        tools_height = window.height()
+        tools_pages_height = window._mode_pages.height()
+        assert tools_height > initial_fw_height
+        assert window._mode_pages.currentIndex() == 1
+
+        # 隐藏的配套工具页更高，回到固件页时窗口缩回去
+        window.set_mode(gui_app.MODE_FIRMWARE)
+        _settle()
+        assert abs(window.height() - initial_fw_height) <= 2
+
+        _select(window, stock, monkeypatch)
+        window.model_selector.set_expanded(True)
+        _settle()
+        selected_height = window.height()
+        assert selected_height > initial_fw_height
+
+        window.set_mode(gui_app.MODE_TOOLS)
+        _settle()
+        assert abs(window.height() - tools_height) <= 2
+        assert abs(window._mode_pages.height() - tools_pages_height) <= 2
+
+        window.set_mode(gui_app.MODE_FIRMWARE)
+        _settle()
+        assert abs(window.height() - selected_height) <= 2
+        assert window.model_selector.is_expanded() is True
     finally:
         _wait_until(lambda: not window._workers)
         window.close()
