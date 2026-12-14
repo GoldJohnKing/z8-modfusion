@@ -24,7 +24,7 @@ SCRIPT_PATH = REPO_ROOT / "scripts" / "build_gui_data.py"
 STOCK_PATH = REPO_ROOT / "z8-qemu" / ".local" / "firmware" / "Z_8_0311.bin"
 PATCH_PATH = REPO_ROOT / "build" / "aio" / "Z_8_AIO_0501p1.patch"
 FROZEN_PACKAGE_SHA = (
-    "b2994624d6523e9b86ad2ecc6ccff5e40586ee79bdae3ef49189a5f1e7dcb29b"
+    "e58a94fc21105c843beceffc57b3a8bfecd201b27ab80444d0a963340b3eae00"
 )
 RUN_BUILD_STEP_KEYS = (
     "manifest",

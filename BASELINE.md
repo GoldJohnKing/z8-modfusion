@@ -45,9 +45,29 @@
 |---|---|---|
 | `/mnt/c/Windows/Fonts/msyh.ttc` | 19,704,352 B | `d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e4cb07a3f` |
 
-## 合成产物冻结（2026-12-14：05.01.p1 + 扩展拍摄菜单库持久化修复，Build ID `0x6BBE681E`，待真机复验）
+## 合成产物冻结（2026-12-14：05.01.p1 + 扩展拍摄菜单库修复 + card-wav 连拍修复，Build ID `0x3F36A3C0`，待真机复验）
 
-本版在上一冻结（`0x97FB20DB`）之上合入「扩展拍摄菜单库开关持久化」修复：剔除 spaf 层对两条原厂 DS 条目表字段的重定向（DS `0x0200054B` 扩展拍摄菜单库开关与 DS `0x02001D76`，存储指针与默认模板各两字段回归原厂值），并作废 spaf 保存桩里借用这两条 id 的设置事务（acquire 恒返回 NULL）。相对 `0x97FB20DB` 的全镜像差异恰为 6 处 22 字节（两组条目字段 + 保存桩 acquire 位 + Build ID），另见 `docs/analysis/extbank-persistence.md` 与 `src/z8aio/extbank.py`。固件身份仍为 05.01.p1。
+本版在上一冻结（`0x97FB20DB`）之上合入「扩展拍摄菜单库开关持久化」修复：剔除 spaf 层对两条原厂 DS 条目表字段的重定向（DS `0x0200054B` 扩展拍摄菜单库开关与 DS `0x02001D76`，存储指针与默认模板各两字段回归原厂值），并作废 spaf 保存桩里借用这两条 id 的设置事务（acquire 恒返回 NULL）。相对 `0x97FB20DB` 的全镜像差异恰为 6 处 22 字节（两组条目字段 + 保存桩 acquire 位 + Build ID），另见 `docs/analysis/extbank-persistence.md` 与 `src/z8aio/extbank.py`。固件身份仍为 05.01.p1。同版合入「card-wav 连拍修复」：m2_api 的两道循环连拍 kind 门从只认 kind 6 扩展为原厂分派位掩码 0x2222040 的全集 {6,13,17,21,25}（快门音类型 A-E），槽 kind 恢复实际值；尾段释放点从帧级 stop 0x40F9D00C 迁到拍摄序列收尾 0x40F9D06C（全固件唯一清 0xA03BC7014 的函数入口），三段跳板落 spaf 窗内零区 0x40A38200。相对 `0x6BBE681E` 的全部差异恰为本修复的 5 处补丁字（17 B）+ 跳板区（123 B）+ Build ID 重算；相对 `0x97FB20DB` 则另含 extbank 的 6 处。详见 `docs/analysis/cardwav-burst.md` 与 `src/z8aio/cwburst.py`。
+
+| 产物 | 大小 | SHA-256 |
+|---|---|---|
+| 基础 MAIN（不含 5 段 PCNNP 模型） | 81,856,277 B | `77ab9a92c1f6eff31054cbf895cd3a1a579333476b4c2fe6abf23e4986d9a40f` |
+| 默认推荐组合合成 MAIN（含 `PCNNP744_V4`） | 81,856,277 B | `13af1af4c8f42ced740b44bc091f5ec285f4d6ea0c85ebdef868f58d4c670542` |
+| 默认推荐组合升级包 Z_8_AIO_0501p1.bin | 99,099,685 B | `e58a94fc21105c843beceffc57b3a8bfecd201b27ab80444d0a963340b3eae00` |
+| 预编译基础补丁 Z_8_AIO_0501p1.patch | 1,922,950 B | `9af6501d2bb9b8cf8d89925798392b8e5c8e9412017905d5e1fe2096b70f5a27` |
+| 120 组合校验表 pcnnp-combinations.json | 37,389 B | `eb309438bba202d0316ab863bcc0478031fca99c238b7c97c4793ee8f53c65e5` |
+| 默认推荐组合 Build ID / 基础 Build ID | 无 | `0x3F36A3C0` / `0x49CC93BF` |
+
+已完成的验证与待办：
+
+- 构建期：静态检查和全部审计通过（底座哈希复现、单写者与对账覆盖、字符串 ID 审计、RAM 别名普查、extbank 终检、双跑一致性，`tests/test_compose.py` 与 `tests/test_extbank.py`）；与修复前镜像 A/B 对比恰 6 处 22 字节。
+- z8-qemu 自动化冒烟已过：`tests/test_smoke.py` 全部 28 项（含变长包引导、带卡探针、`SAFE.FLAG` 旁路、链上执行证据）。拍摄就绪模式人工核验与扩展拍摄菜单库开关的交互验证待做。
+- 真机复验待做：重点新增「扩展拍摄菜单库设 ON → 关机 2 秒 → 开机仍为 ON」回归项；建议连同 spaf 勾选持久化与 A/B 库切换一并复验。`release-manifest.json` 的 `device_verified` 已按重冻结先例置回 `false`，复验通过后再更新为 `true`。
+- 发布构建物：预编译补丁与 120 组合表已由 `scripts/build_release_patch.py` 重生成；命令行套件与 Windows GUI 程序待随新补丁（`8c490331…`）重建。
+
+复现命令是 `uv run python -c "from pathlib import Path; from z8aio.compose import compose; r = compose(Path('build/aio'))"`。合成报告在 `build/aio/report.json`（新增 `extbank` 节，记录剔除的 4 条 carrier 补丁与保存桩作废位点）。预编译补丁由 `uv run python scripts/build_release_patch.py` 重生成。发布侧冻结常量在 `release-manifest.json` 与 `tests/test_release_tool.py`。产物文件在 gitignored 的 `build/` 下。
+
+### 前一冻结版本：05.01.p1（Build ID `0x6BBE681E`，extbank 修复，复验待做）
 
 | 产物 | 大小 | SHA-256 |
 |---|---|---|
@@ -58,14 +78,7 @@
 | 120 组合校验表 pcnnp-combinations.json | 37,389 B | `2db78e09e96a1ab4dd59da07a6d3a624b3115f078b3fb01b60e97107e4da7d4b` |
 | 默认推荐组合 Build ID / 基础 Build ID | 无 | `0x6BBE681E` / `0x17A8D8B4` |
 
-已完成的验证与待办：
-
-- 构建期：静态检查和全部审计通过（底座哈希复现、单写者与对账覆盖、字符串 ID 审计、RAM 别名普查、extbank 终检、双跑一致性，`tests/test_compose.py` 与 `tests/test_extbank.py`）；与修复前镜像 A/B 对比恰 6 处 22 字节。
-- z8-qemu 自动化冒烟已过：`tests/test_smoke.py` 全部 28 项（含变长包引导、带卡探针、`SAFE.FLAG` 旁路、链上执行证据）。拍摄就绪模式人工核验与扩展拍摄菜单库开关的交互验证待做。
-- 真机复验待做：重点新增「扩展拍摄菜单库设 ON → 关机 2 秒 → 开机仍为 ON」回归项；建议连同 spaf 勾选持久化与 A/B 库切换一并复验。`release-manifest.json` 的 `device_verified` 已按重冻结先例置回 `false`，复验通过后再更新为 `true`。
-- 发布构建物：预编译补丁与 120 组合表已由 `scripts/build_release_patch.py` 重生成；命令行套件与 Windows GUI 程序待随新补丁（`8c490331…`）重建。
-
-复现命令是 `uv run python -c "from pathlib import Path; from z8aio.compose import compose; r = compose(Path('build/aio'))"`。合成报告在 `build/aio/report.json`（新增 `extbank` 节，记录剔除的 4 条 carrier 补丁与保存桩作废位点）。预编译补丁由 `uv run python scripts/build_release_patch.py` 重生成。发布侧冻结常量在 `release-manifest.json` 与 `tests/test_release_tool.py`。产物文件在 gitignored 的 `build/` 下。
+本版在 `0x97FB20DB` 之上合入「扩展拍摄菜单库开关持久化」修复（剔除 spaf 层对两条原厂 DS 条目表字段的重定向并作废保存桩事务，相对 `0x97FB20DB` 差异 6 处 22 字节，见 `docs/analysis/extbank-persistence.md`），其余沿 `0x97FB20DB` 的记载。
 
 ### 前一冻结版本：05.01.p1（Build ID `0x97FB20DB`，spaf 默认全开，已真机验证）
 
@@ -78,7 +91,7 @@
 | 120 组合校验表 pcnnp-combinations.json | 37,389 B | `e94a2f79952c681bee78a690a28922b15b8ad96457f6efec8ecec8be610119de` |
 | 默认推荐组合 Build ID / 基础 Build ID | 无 | `0x97FB20DB` / `0x95543D2B` |
 
-本版把底座从 V71.7-r17 换成 V71.7-r31，固件内部身份是 05.01.p1，相机「固件版本」页实测显示 `05.01`。包容器模块名随之变为 `eg2070_0501p1.bi`。四个叠加层（主体检测 spaf、卡上快门音 card-wav、N-RAW 画质重映射、五类主体识别模型）、Live 录音保护与 spaf 默认全开跳板都按 r31 的新布局适配。上一冻结构建（Build ID `0x1F84ADA1`）已于 2026-12-13 完成真机分阶段验证 D1 到 D7；合入 spaf 默认全开跳板并重冻结为 `0x35236C7C` 后，已于 2026-12-14 完成 z8-qemu 人工核验与真机复验，`release-manifest.json` 的 `device_verified` 已更新为 `true`。该版本的验证记录：
+本版在 `0x97FB20DB` 之上合入「扩展拍摄菜单库开关持久化」修复（见本节上文的当期冻结说明与 `docs/analysis/extbank-persistence.md`），相对 `0x97FB20DB` 差异 6 处 22 字节；其余内容沿 `0x97FB20DB` 的记载（底座 V71.7-r31，固件身份 05.01.p1，四叠加层 + Live 录音保护 + spaf 默认全开按 r31 布局适配）。上一冻结构建（Build ID `0x1F84ADA1`）已于 2026-12-13 完成真机分阶段验证 D1 到 D7；合入 spaf 默认全开跳板并重冻结为 `0x35236C7C` 后，已于 2026-12-14 完成 z8-qemu 人工核验与真机复验，`release-manifest.json` 的 `device_verified` 已更新为 `true`。该版本的验证记录：
 
 - 静态检查和构建期校验通过，包括底座哈希复现、单写者与对账覆盖、字符串 ID 审计、RAM 别名普查和双跑一致性（`tests/test_compose.py`）。
 - z8-qemu 自动化冒烟与交互核验通过：基线 `0x1F84ADA1` 通过 V1 到 V4、V3b、V3c、会话甲（V5、V6、V8、V9、V10）、会话丙（`SAFE.FLAG`）及 V5 自动化巡检；重冻结的 `0x35236C7C` 通过无卡与带卡冒烟探针（V1、V2、V3）及拍摄就绪模式人工核验（照片 10 项与视频 7 项主体识别默认全勾选且切换刷新正常，零 panic 与零 `Z8_UNKNOWN`）。详见 `docs/manual-verification.md`。

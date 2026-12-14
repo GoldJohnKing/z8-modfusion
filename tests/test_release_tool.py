@@ -31,18 +31,18 @@ SCRIPT_PATH = REPO_ROOT / "scripts" / "release_firmware.py"
 
 # BASELINE.md 冻结值（独立对照，不取自 manifest）
 FROZEN_VERSION = "05.01.p1"
-FROZEN_BUILD_ID = 0x6BBE681E
-FROZEN_BASE_BUILD_ID = 0x17A8D8B4
+FROZEN_BUILD_ID = 0x3F36A3C0
+FROZEN_BASE_BUILD_ID = 0x49CC93BF
 FROZEN_MAIN_SIZE = 81_856_277
 FROZEN_BASE_MAIN_SHA = (
-    "edab289e5aa1dda33c8909ee2b159f0083beaa0f37400383eaff3afb5b801919"
+    "77ab9a92c1f6eff31054cbf895cd3a1a579333476b4c2fe6abf23e4986d9a40f"
 )
 FROZEN_MAIN_SHA = (
-    "fc802b5fa42bce327aebe2ed5640cfaa771204302a910a7c579b6ca37874920e"
+    "13af1af4c8f42ced740b44bc091f5ec285f4d6ea0c85ebdef868f58d4c670542"
 )
 FROZEN_PACKAGE_SIZE = 99_099_685
 FROZEN_PACKAGE_SHA = (
-    "b2994624d6523e9b86ad2ecc6ccff5e40586ee79bdae3ef49189a5f1e7dcb29b"
+    "e58a94fc21105c843beceffc57b3a8bfecd201b27ab80444d0a963340b3eae00"
 )
 STOCK_SIZE = 99_051_117
 STOCK_SHA = (
@@ -52,19 +52,19 @@ STOCK_MAIN_SIZE = 81_807_709
 STOCK_MAIN_SHA = (
     "2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853"
 )
-FROZEN_PATCH_SIZE = 1_922_812
+FROZEN_PATCH_SIZE = 1_922_950
 FROZEN_PATCH_SHA = (
-    "8c490331ce3ac90f554ef06006cd8fc562fa481eebd23145d8d249414abe3dd5"
+    "9af6501d2bb9b8cf8d89925798392b8e5c8e9412017905d5e1fe2096b70f5a27"
 )
 FROZEN_COMBINATIONS_SIZE = 37_389
 FROZEN_COMBINATIONS_SHA = (
-    "2db78e09e96a1ab4dd59da07a6d3a624b3115f078b3fb01b60e97107e4da7d4b"
+    "eb309438bba202d0316ab863bcc0478031fca99c238b7c97c4793ee8f53c65e5"
 )
 # 拆分基础补丁（不含 5 段 PCNNP 模型）的真实统计；2_028_165 / 6_772_777
 # 是拆分前合并补丁（含模型，7,420,825 B，53cd67e5…）的旧值，82b626b 拆分
 # 后未同步，本次重冻结一并纠正。
-FROZEN_PATCH_RECORDS = 491_752
-FROZEN_PATCH_DATA_BYTES = 2_278_969
+FROZEN_PATCH_RECORDS = 491_773
+FROZEN_PATCH_DATA_BYTES = 2_279_092
 
 RUNTIME_ID_OFF = 0x14EAA90  # VA 0x4164AA90（identity 运行时身份 9 字节）
 
@@ -1567,8 +1567,8 @@ def test_doc_release_assets_align_kit_dir_and_p1_residuals():
         "49,353",
         "18,434",
         "187,634",
-        "491,752",
-        "2,278,969",
+        "491,773",
+        "2,279,092",
         "126,261",
         "142,039",
     ):
@@ -1580,6 +1580,8 @@ def test_doc_release_assets_align_kit_dir_and_p1_residuals():
         "142,057",
         "2,028,165",
         "6,772,777",
+        "491,752",
+        "2,278,969",
     ):
         assert stale not in assets
     assert assets.count("## 一、推荐资产") == 1
