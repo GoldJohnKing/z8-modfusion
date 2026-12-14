@@ -995,6 +995,9 @@ class App(QWidget):
             resolved = path
         return bool(QDesktopServices.openUrl(QUrl.fromLocalFile(str(resolved))))
 
+    def _open_url(self, url: str) -> bool:
+        return bool(QDesktopServices.openUrl(QUrl(url)))
+
     def _finish_companion_tool_sync(self, title: str, payload: object) -> None:
         if self._closing:
             return
@@ -1063,6 +1066,23 @@ class App(QWidget):
             return
 
         spec = get_tool_spec(key)
+        if spec.kind == "link":
+            # 在线工具只把网址交给浏览器，不经过缓存目录、同步集合与忙碌状态。
+            if not spec.url:
+                QMessageBox.warning(
+                    self,
+                    "无法打开工具",
+                    f"{spec.title}缺少在线地址配置。",
+                )
+                return
+            if not self._open_url(spec.url):
+                QMessageBox.warning(
+                    self,
+                    "无法打开工具",
+                    f"未能启动系统默认浏览器打开{spec.title}。\n"
+                    f"请手动用浏览器访问：\n{spec.url}",
+                )
+            return
         if spec.kind != "html":
             QMessageBox.warning(
                 self,

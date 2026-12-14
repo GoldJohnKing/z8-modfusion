@@ -3461,7 +3461,7 @@ def test_theme_stylesheet_includes_companion_mode_and_tool_selectors():
 
 def test_mode_switcher_switches_mode_emits_signal_and_updates_badge(qapp):
     switcher = widgets.ModeSwitcher(
-        [("firmware", "固件生成", None), ("tools", "配套工具", 2)],
+        [("firmware", "固件生成", None), ("tools", "配套工具", 3)],
         theme.LIGHT,
     )
     try:
@@ -3473,7 +3473,7 @@ def test_mode_switcher_switches_mode_emits_signal_and_updates_badge(qapp):
         assert switcher.button_for("tools").isChecked() is False
         assert switcher.button_for("firmware").text() == "固件生成"
         assert "配套工具" in switcher.button_for("tools").text()
-        assert "2" in switcher.button_for("tools").text()
+        assert "3" in switcher.button_for("tools").text()
 
         received: list[str] = []
         switcher.mode_changed.connect(received.append)
@@ -3500,10 +3500,10 @@ def test_mode_switcher_switches_mode_emits_signal_and_updates_badge(qapp):
         qapp.processEvents()
         assert received == ["tools", "firmware"]
 
-        switcher.set_badge("tools", 3)
+        switcher.set_badge("tools", 4)
         assert "配套工具" in switcher.button_for("tools").text()
-        assert "3" in switcher.button_for("tools").text()
-        assert "2" not in switcher.button_for("tools").text()
+        assert "4" in switcher.button_for("tools").text()
+        assert "3" not in switcher.button_for("tools").text()
 
         switcher.set_badge("tools", 0)
         assert "0" in switcher.button_for("tools").text()
@@ -3547,7 +3547,15 @@ def test_mode_switcher_rejects_empty_modes_and_duplicate_keys(qapp):
 def test_companion_tools_view_renders_cards_emits_key_and_tracks_busy_state(qapp):
     view = widgets.CompanionToolsView(COMPANION_TOOLS, theme.LIGHT)
     try:
-        assert view.card_keys() == ("slot_manager", "lut_to_np3")
+        assert view.card_keys() == ("slot_manager", "lut_to_np3", "chroma_atlas")
+
+        # 页面里只有三张卡片，按注册表顺序排列，没有底部提示条
+        root = view.layout()
+        assert root is not None
+        assert [root.itemAt(i).widget() for i in range(root.count())] == [
+            view.button_for(key).parentWidget() for key in view.card_keys()
+        ]
+        assert not [frame for frame in view.findChildren(QFrame) if frame.objectName() == "toolTipBox"]
 
         label_texts = [lbl.text() for lbl in view.findChildren(QLabel)]
         for spec in COMPANION_TOOLS:
@@ -3557,32 +3565,49 @@ def test_companion_tools_view_renders_cards_emits_key_and_tracks_busy_state(qapp
             for badge_text, _style in spec.badges:
                 assert badge_text in label_texts
 
+        # 第三张卡片是在线工具：标题、「在线」徽标、说明与提示都在这一张卡片内
+        chroma_card = view.button_for("chroma_atlas").parentWidget()
+        assert chroma_card is not None
+        chroma_texts = [lbl.text() for lbl in chroma_card.findChildren(QLabel)]
+        chroma_spec = gui_companion_tools.get_tool_spec("chroma_atlas")
+        assert "色彩图鉴（Chroma Atlas）" in chroma_texts
+        assert "在线" in chroma_texts
+        assert chroma_spec.description in chroma_texts
+        assert chroma_spec.note in chroma_texts
+        assert [lbl.objectName() for lbl in chroma_card.findChildren(QLabel) if lbl.property("role") == "badge"] == [
+            "toolBadgeAccent",
+            "toolBadgeNeutral",
+        ]
+
         accent_badges = [
             lbl for lbl in view.findChildren(QLabel) if lbl.objectName() == "toolBadgeAccent"
         ]
         neutral_badges = [
             lbl for lbl in view.findChildren(QLabel) if lbl.objectName() == "toolBadgeNeutral"
         ]
-        assert len(accent_badges) == 2
-        assert len(neutral_badges) == 2
+        assert len(accent_badges) == 3
+        assert len(neutral_badges) == 3
         for badge in (*accent_badges, *neutral_badges):
             assert badge.property("role") == "badge"
 
-        # 页面只有工具卡片，不再有底部提示条
-        assert not [frame for frame in view.findChildren(QFrame) if frame.objectName() == "toolTipBox"]
-
         slot_btn = view.button_for("slot_manager")
         lut_btn = view.button_for("lut_to_np3")
+        chroma_btn = view.button_for("chroma_atlas")
         assert slot_btn.objectName() == "primary"
         assert lut_btn.objectName() == "primary"
+        assert chroma_btn.objectName() == "primary"
         assert slot_btn.text() == "打开工具"
         assert lut_btn.text() == "打开工具"
+        assert chroma_btn.text() == "打开工具"
 
         requested: list[str] = []
         view.tool_requested.connect(requested.append)
         slot_btn.click()
         qapp.processEvents()
         assert requested == ["slot_manager"]
+        chroma_btn.click()
+        qapp.processEvents()
+        assert requested == ["slot_manager", "chroma_atlas"]
 
         view.set_tool_busy("slot_manager", True)
         assert view.is_tool_busy("slot_manager") is True
@@ -3591,6 +3616,9 @@ def test_companion_tools_view_renders_cards_emits_key_and_tracks_busy_state(qapp
         assert view.is_tool_busy("lut_to_np3") is False
         assert lut_btn.isEnabled() is True
         assert lut_btn.text() == "打开工具"
+        assert view.is_tool_busy("chroma_atlas") is False
+        assert chroma_btn.isEnabled() is True
+        assert chroma_btn.text() == "打开工具"
 
         view.set_tool_busy("slot_manager", False)
         assert view.is_tool_busy("slot_manager") is False
@@ -3639,7 +3667,8 @@ def test_app_mode_switcher_toggles_pages_relayouts_and_blocks_drop_in_tools_mode
         qapp.processEvents()
 
         assert window.current_mode == gui_app.MODE_FIRMWARE == "firmware"
-        assert window.companion_tool_keys() == ("slot_manager", "lut_to_np3")
+        assert window.companion_tool_keys() == ("slot_manager", "lut_to_np3", "chroma_atlas")
+        assert window._mode_switcher.button_for(gui_app.MODE_TOOLS).text() == "配套工具 · 3"
         assert window.width() == 648
         assert window.minimumWidth() == window.maximumWidth() == 648
         fw_height = window.height()
@@ -3986,6 +4015,105 @@ def test_open_companion_tool_shows_warning_on_sync_or_open_failure(
         assert [Path(url.toLocalFile()) for url in desktop.urls] == [
             expected_dst.resolve()
         ]
+    finally:
+        _wait_until(lambda: not window._workers)
+        window.close()
+        window.deleteLater()
+        qapp.processEvents()
+
+
+CHROMA_ATLAS_URL = "https://legend-authentication-phoenix-assess.trycloudflare.com"
+
+
+def test_open_companion_tool_link_opens_url_in_browser_without_cache_or_busy_state(
+    tmp_path, qapp, monkeypatch
+):
+    """在线工具只把网址交给浏览器，不碰缓存目录、同步集合与忙碌状态。"""
+    data, _stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    cache_root = tmp_path / "cache"
+    cache_dir = cache_root / "Z8ModFusion" / "tools"
+    box = _FakeMessageBox()
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+    window = gui_app.App(
+        resources,
+        tmp_path / "out",
+        tools_cache_dir=cache_dir,
+        tools_cache_root=cache_root,
+    )
+    opened: list[str] = []
+    monkeypatch.setattr(window, "_open_url", lambda url: (opened.append(url), True)[1])
+    try:
+        assert gui_companion_tools.get_tool_spec("chroma_atlas").kind == "link"
+        assert not cache_root.exists()
+
+        window.open_companion_tool("chroma_atlas")
+        qapp.processEvents()
+
+        assert opened == [CHROMA_ATLAS_URL]
+        assert not cache_root.exists()
+        assert not window._syncing_tools
+        assert not window._workers
+        assert not box.warnings
+        for key in window.companion_tool_keys():
+            assert window._companion_view.is_tool_busy(key) is False
+            button = window._companion_view.button_for(key)
+            assert button.isEnabled() is True
+            assert button.text() == "打开工具"
+
+        # 点击卡片按钮走同一条路径，同样只调用一次钩子
+        window._companion_view.button_for("chroma_atlas").click()
+        qapp.processEvents()
+
+        assert opened == [CHROMA_ATLAS_URL, CHROMA_ATLAS_URL]
+        assert not cache_root.exists()
+        assert not window._syncing_tools
+        assert not box.warnings
+
+        # 默认 _open_url 把网址原样交给 QDesktopServices.openUrl
+        desktop = _FakeDesktop()
+        monkeypatch.setattr(gui_app, "QDesktopServices", desktop)
+        assert gui_app.App._open_url(window, CHROMA_ATLAS_URL) is True
+        assert [url.toString() for url in desktop.urls] == [CHROMA_ATLAS_URL]
+    finally:
+        _wait_until(lambda: not window._workers)
+        window.close()
+        window.deleteLater()
+        qapp.processEvents()
+
+
+def test_open_companion_tool_link_shows_warning_with_url_when_browser_fails(
+    tmp_path, qapp, monkeypatch
+):
+    data, _stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    cache_root = tmp_path / "cache"
+    cache_dir = cache_root / "Z8ModFusion" / "tools"
+    box = _FakeMessageBox()
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+    window = gui_app.App(
+        resources,
+        tmp_path / "out",
+        tools_cache_dir=cache_dir,
+        tools_cache_root=cache_root,
+    )
+    opened: list[str] = []
+    monkeypatch.setattr(window, "_open_url", lambda url: (opened.append(url), False)[1])
+    try:
+        window.open_companion_tool("chroma_atlas")
+        qapp.processEvents()
+
+        assert opened == [CHROMA_ATLAS_URL]
+        assert len(box.warnings) == 1
+        title, text = box.warnings[0]
+        assert title == "无法打开工具"
+        assert CHROMA_ATLAS_URL in text
+        assert not cache_root.exists()
+        assert not window._syncing_tools
+        assert not window._workers
+        for key in window.companion_tool_keys():
+            assert window._companion_view.is_tool_busy(key) is False
+            assert window._companion_view.button_for(key).isEnabled() is True
     finally:
         _wait_until(lambda: not window._workers)
         window.close()
@@ -4655,8 +4783,12 @@ def test_tools_mode_height_is_not_stretched_by_hidden_firmware_page(
         clean_tools_height = window.height()
         clean_tools_pages_height = window._mode_pages.height()
 
-        # 2) 切回固件页展开模型选择卡片使固件页变高，再切到「配套工具」页不应被撑高
+        # 2) 切回固件页，选中原厂包并展开模型选择卡片，使固件页比配套工具页高，
+        #    再切到「配套工具」页不应被撑高。配套工具页有三张卡片后，只展开模型选择卡片
+        #    的固件页比它矮，要先选中原厂包才构成「隐藏页更高」的场景。
         window.set_mode(gui_app.MODE_FIRMWARE)
+        _settle()
+        _select(window, stock, monkeypatch)
         _settle()
         window.model_selector.set_expanded(True)
         _settle()
@@ -4669,7 +4801,8 @@ def test_tools_mode_height_is_not_stretched_by_hidden_firmware_page(
         assert abs(window._mode_pages.height() - clean_tools_pages_height) <= 2
 
         # 3) 进入第二步并生成成功显示结果卡片后，点击「前往配套工具」也不应被撑高；
-        #    切回固件页后应恢复完整结果卡片高度。
+        #    切回固件页后应恢复完整结果卡片高度。结果卡片页现在比配套工具页矮，
+        #    这一步只能防隐藏页的高度被叠加进来，「隐藏页更高」的场景由第 2 步覆盖。
         window.set_mode(gui_app.MODE_FIRMWARE)
         _settle()
         window.model_selector.set_expanded(False)
@@ -4680,7 +4813,7 @@ def test_tools_mode_height_is_not_stretched_by_hidden_firmware_page(
         _settle()
         result_card_height = window.height()
         assert window._card.isVisible() is True
-        assert result_card_height > clean_tools_height
+        assert result_card_height > initial_fw_height
 
         goto_btn = _button(window, gui_app.GOTO_TOOLS_LABEL)
         goto_btn.click()

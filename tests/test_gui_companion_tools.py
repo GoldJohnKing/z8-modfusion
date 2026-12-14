@@ -39,9 +39,15 @@ def _tmp_leftovers(directory: Path) -> list[Path]:
 
 
 def test_companion_tools_catalog_and_submodules_match_expected_hashes():
-    assert len(COMPANION_TOOLS) == 2
-    assert tuple(spec.key for spec in COMPANION_TOOLS) == ("slot_manager", "lut_to_np3")
-    assert HTML_TOOL_SPECS == COMPANION_TOOLS
+    assert len(COMPANION_TOOLS) == 3
+    assert tuple(spec.key for spec in COMPANION_TOOLS) == (
+        "slot_manager",
+        "lut_to_np3",
+        "chroma_atlas",
+    )
+    assert len(HTML_TOOL_SPECS) == 2
+    assert HTML_TOOL_SPECS == COMPANION_TOOLS[:2]
+    assert len(HTML_TOOL_FILES) == 2
     assert HTML_TOOL_FILES == ("Nikon-Slot-Manager.html", "LUT-to-NP3.html")
 
     slot_spec = get_tool_spec("slot_manager")
@@ -71,6 +77,20 @@ def test_companion_tools_catalog_and_submodules_match_expected_hashes():
     assert license_path.is_file()
     assert license_path.stat().st_size == SLOT_MANAGER_LICENSE_SIZE
     assert sha256_file(license_path) == SLOT_MANAGER_LICENSE_SHA256
+
+
+def test_companion_tools_link_spec_opens_online_tool_without_embedded_file():
+    """在线工具只登记网址，不进入内嵌文件清单。"""
+    chroma_spec = get_tool_spec("chroma_atlas")
+    assert chroma_spec.kind == "link"
+    assert chroma_spec.title == "色彩图鉴（Chroma Atlas）"
+    assert chroma_spec.url == (
+        "https://legend-authentication-phoenix-assess.trycloudflare.com"
+    )
+    assert chroma_spec.badges == (("在线", "accent"), ("LUT 图鉴", "neutral"))
+    assert chroma_spec.source_rel is None
+    assert chroma_spec.staged_name is None
+    assert chroma_spec not in HTML_TOOL_SPECS
 
 
 def test_default_tools_cache_dir_windows_and_posix(monkeypatch, tmp_path):

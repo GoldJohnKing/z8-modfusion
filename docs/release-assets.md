@@ -89,6 +89,7 @@ V71.7-r31 不再需要 FENESTRA 存储卡文件。存储卡根目录有一个空
 | 内嵌界面字体（`SarasaUiSC-Regular.ttf`、`SarasaUiSC-Bold.ttf`，来自 `be5invis/Sarasa-Gothic` v1.0.44） | SIL OFL 1.1 | 随单文件 exe 分发并附带 `assets/LICENSE-Sarasa-OFL-1.1.txt` 正文，在帮助窗口「组件与许可」末项展示；未加载时回退微软雅黑 UI |
 | 配套工具 Nikon Slot Manager（`refs/nikon-slot-manager`，内嵌 `tools/Nikon-Slot-Manager.html`） | MIT（版权归 YCX81，2026。文件内另含第三方 MIT 许可区块） | 随图形界面程序原样离线分发，构建期校验大小与 SHA-256。随程序内嵌 `refs/nikon-slot-manager/LICENSE`（暂存为 `nikon-slot-manager-LICENSE`），并在帮助窗口「组件与许可」中展示。与项目 AGPL-3.0 相容 |
 | 配套工具 LUT → NP3（`refs/lut-to-np3`，内嵌 `tools/LUT-to-NP3.html`） | 无许可授予（来源仓库 YCX81/lut-to-np3 没有 LICENSE 文件。项目自身代码未声明许可，仅内嵌第三方 MIT 许可与预设） | 随图形界面程序原样离线分发，采用与 `expeed7-models` 一致的无许可嵌入方式。帮助窗口保留署名、说明和仓库链接，不提供许可按钮。发布前须获得来源仓库权利人明确许可，或由维护者显式接受再分发风险 |
+| 在线工具色彩图鉴（Chroma Atlas） | 不适用（图形界面程序只内嵌它的网址，不内嵌它的任何内容） | 点击「打开工具」后由系统默认浏览器打开在线网页，需要联网。程序不分发该工具的页面、数据或文件 |
 | 本项目自有代码（`src/z8aio`、`src/z8aio_gui`、`scripts/`、`tests/` 等） | AGPL-3.0（2026-12-11 选定，见根目录 LICENSE） | 不覆盖子模块（各自保留原许可）与固件产物 |
 | 主体识别模型权重（expeed7-models，进入 p1 补丁 data 记录） | 无许可授予（该仓库无 LICENSE；权重派生自 Nikon 固件数据；来源仓库 YCX81/expeed7-models，其中 744_V3_CAL 与 750_CAL 两个文件由贡献者 RdWing 提交） | p1 补丁携带权重字节，分发即再分发该等派生数据；发布前须获得来源仓库权利人明确许可或由维护者显式接受风险（见下方决策记录）；固定版本见 BASELINE.md，五个文件哈希见 docs/analysis/pcnnp-r17.md 与 src/z8aio/pcnnp.py 的 MODELS 表 |
 | `Z_8_0311.bin` | Nikon 版权 | 不分发，用户自备 |

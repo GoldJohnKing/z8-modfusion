@@ -36,7 +36,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 扩展功能靠存储卡上的空 `FENESTRA` 文件夹启用，存储卡上不再需要 `STARTUP-Z8.0` 和 `.wlm` 文件。旧版本留下的配置文件可以继续使用。老存储卡的迁移步骤和 `SAFE.FLAG` 的说明见 [普通用户使用说明](docs/release-user-guide.md)。
 
-图形界面程序顶部还可以切换到“配套工具”，离线打开滤镜槽管理（Nikon Slot Manager）与 LUT 转 NP3 工具（LUT → NP3）。前者用于管理存储卡 `FENESTRA` 目录中的 C-10 到 C-64 滤镜槽，后者用于将 `.cube` 文件转换为 `.NP3` 配方。
+图形界面程序顶部还可以切换到“配套工具”，离线打开滤镜槽管理（Nikon Slot Manager）与 LUT 转 NP3 工具（LUT → NP3）。前者用于管理存储卡 `FENESTRA` 目录中的 C-10 到 C-64 滤镜槽，后者用于将 `.cube` 文件转换为 `.NP3` 配方。同一页面还可以在系统默认浏览器中打开在线工具色彩图鉴（Chroma Atlas），这个工具需要联网。
 
 图形界面程序会生成升级包、一个空的 `FENESTRA` 文件夹和校验报告。原厂固件获取、文件哈希、Windows 安全提示、详细刷写步骤、配套工具说明和故障处理见 [普通用户使用说明](docs/release-user-guide.md)。
 

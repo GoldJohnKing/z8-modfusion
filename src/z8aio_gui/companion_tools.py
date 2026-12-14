@@ -32,7 +32,7 @@ class CompanionToolSpec:
 
     key: str
     title: str
-    kind: Literal["html", "native"]
+    kind: Literal["html", "native", "link"]
     badges: tuple[tuple[str, str], ...]
     description: str
     note: str
@@ -41,6 +41,7 @@ class CompanionToolSpec:
     staged_name: str | None = None
     expected_size: int | None = None
     expected_sha256: str | None = None
+    url: str | None = None
 
 
 COMPANION_TOOLS: tuple[CompanionToolSpec, ...] = (
@@ -79,6 +80,19 @@ COMPANION_TOOLS: tuple[CompanionToolSpec, ...] = (
         expected_sha256=(
             "09366200cd875f633b4f447ce10196eb3838c644c093adef179a53723c74822b"
         ),
+    ),
+    CompanionToolSpec(
+        key="chroma_atlas",
+        title="色彩图鉴（Chroma Atlas）",
+        kind="link",
+        badges=(("在线", "accent"), ("LUT 图鉴", "neutral")),
+        description=(
+            "收录 905 款照片 LUT，每款配一张专属实拍样片。"
+            "可以用自己的照片对照风格，收藏后一次打包下载，提供 .CUBE 与 .NP3 两种格式。"
+        ),
+        note="需要联网打开。",
+        action_label="打开工具",
+        url="https://legend-authentication-phoenix-assess.trycloudflare.com",
     ),
 )
 
