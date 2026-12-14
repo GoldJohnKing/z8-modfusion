@@ -1132,18 +1132,11 @@ def test_help_usage_and_flash_pages_use_manifest_names_and_omit_excluded_jargon(
     ]
     assert [label.text() for label in badges] == ["1", "2", "3"]
     usage_cards = help_window._pages["usage"].findChildren(QFrame, "helpCard")
-    assert len(usage_cards) == 4
+    assert len(usage_cards) == 3
     for step_title in ("选择官方原厂固件", "生成并校验", "核对并取出文件"):
         assert step_title in usage
     assert "CUSTOM_STOCK_NAME.bin" in usage
     assert "Z_8_0311.bin" not in usage
-    for expected in (
-        "配套工具（刷机后可选）",
-        "滤镜槽管理",
-        "LUT 转 NP3 工具",
-        "FENESTRA",
-    ):
-        assert expected in usage
 
     # 刷机步骤：风险提醒、卡上单 .bin、动态文件名与目录示意
     flash = help_window.page_text("flash")
@@ -3444,10 +3437,11 @@ def test_theme_stylesheet_includes_companion_mode_and_tool_selectors():
             "QPushButton#modeTab",
             "QLabel#toolBadgeAccent",
             "QLabel#toolBadgeNeutral",
-            "QFrame#toolTipBox",
             'QLabel[role="badge"]',
         ):
             assert selector in css
+        # 页面底部的提示条已删除，样式表里不再保留它的规则
+        assert "toolTipBox" not in css
         switcher_rule = css.split("QFrame#modeSwitcher")[1].split("}")[0]
         assert palette.rail in switcher_rule
         assert palette.border in switcher_rule
@@ -3463,9 +3457,6 @@ def test_theme_stylesheet_includes_companion_mode_and_tool_selectors():
         assert palette.window in neutral_rule
         assert palette.secondary in neutral_rule
         assert palette.border in neutral_rule
-        tip_rule = css.split("QFrame#toolTipBox")[1].split("}")[0]
-        assert palette.panel in tip_rule
-        assert palette.border in tip_rule
 
 
 def test_mode_switcher_switches_mode_emits_signal_and_updates_badge(qapp):
@@ -3566,11 +3557,6 @@ def test_companion_tools_view_renders_cards_emits_key_and_tracks_busy_state(qapp
             for badge_text, _style in spec.badges:
                 assert badge_text in label_texts
 
-        assert (
-            "配套工具均已离线内嵌在程序内，首次点击打开时会同步到本机缓存目录并在默认浏览器中打开。"
-            "关闭本程序后，浏览器里已打开的工具仍可继续使用和刷新。"
-        ) in label_texts
-
         accent_badges = [
             lbl for lbl in view.findChildren(QLabel) if lbl.objectName() == "toolBadgeAccent"
         ]
@@ -3582,10 +3568,8 @@ def test_companion_tools_view_renders_cards_emits_key_and_tracks_busy_state(qapp
         for badge in (*accent_badges, *neutral_badges):
             assert badge.property("role") == "badge"
 
-        tip_boxes = [
-            frame for frame in view.findChildren(QFrame) if frame.objectName() == "toolTipBox"
-        ]
-        assert len(tip_boxes) == 1
+        # 页面只有工具卡片，不再有底部提示条
+        assert not [frame for frame in view.findChildren(QFrame) if frame.objectName() == "toolTipBox"]
 
         slot_btn = view.button_for("slot_manager")
         lut_btn = view.button_for("lut_to_np3")

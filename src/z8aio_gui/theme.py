@@ -331,11 +331,6 @@ QLabel#toolBadgeNeutral {{
     border-radius: 9px;
     padding: 2px 8px;
 }}
-QFrame#toolTipBox {{
-    background: {p.panel};
-    border: 1px solid {p.border};
-    border-radius: 8px;
-}}
 
 /* 帮助窗口与许可弹窗 */
 QFrame#helpRail {{

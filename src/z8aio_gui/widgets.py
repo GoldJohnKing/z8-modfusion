@@ -938,10 +938,6 @@ class ModelSelectorCard(Card):
 
 
 TOOL_BUSY_LABEL = "正在准备…"
-COMPANION_OFFLINE_NOTE = (
-    "配套工具均已离线内嵌在程序内，首次点击打开时会同步到本机缓存目录并在默认浏览器中打开。"
-    "关闭本程序后，浏览器里已打开的工具仍可继续使用和刷新。"
-)
 
 
 class ModeSwitcher(QFrame):
@@ -1028,7 +1024,7 @@ class ModeSwitcher(QFrame):
 
 
 class CompanionToolsView(QWidget):
-    """「配套工具」页：按工具注册表渲染卡片列表与底部离线说明条。"""
+    """「配套工具」页：按工具注册表渲染卡片列表。"""
 
     tool_requested = Signal(str)
 
@@ -1062,18 +1058,6 @@ class CompanionToolsView(QWidget):
             order.append(spec.key)
             root.addWidget(card)
         self._order = tuple(order)
-
-        tip_box = QFrame(self)
-        tip_box.setObjectName("toolTipBox")
-        tip_layout = QVBoxLayout(tip_box)
-        tip_layout.setContentsMargins(16, 12, 16, 12)
-        tip_layout.setSpacing(0)
-        tip_label = QLabel(COMPANION_OFFLINE_NOTE, tip_box)
-        tip_label.setProperty("role", "small")
-        tip_label.setProperty("tone", "secondary")
-        tip_label.setWordWrap(True)
-        tip_layout.addWidget(tip_label)
-        root.addWidget(tip_box)
 
     def _build_card(self, spec: CompanionToolSpec) -> tuple[Card, QPushButton]:
         card = Card(self)
