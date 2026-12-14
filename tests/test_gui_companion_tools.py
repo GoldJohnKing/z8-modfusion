@@ -330,7 +330,7 @@ def test_sync_html_tool_rejects_bad_source_dir_target_and_cleans_tmp_on_replace_
 
     monkeypatch.setattr(os, "replace", boom_replace)
 
-    with pytest.raises(CompanionToolError):
+    with pytest.raises(CompanionToolError, match="target file locked"):
         sync_html_tool(src, replace_cache, "tool.html", boundary_root=boundary)
     assert _tmp_leftovers(replace_cache) == []
     assert not (replace_cache / "tool.html").exists()

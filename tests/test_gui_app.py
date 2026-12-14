@@ -1139,7 +1139,6 @@ def test_help_usage_and_flash_pages_use_manifest_names_and_omit_excluded_jargon(
     assert "Z_8_0311.bin" not in usage
     for expected in (
         "配套工具（刷机后可选）",
-        "配套工具",
         "滤镜槽管理",
         "LUT 转 NP3 工具",
         "FENESTRA",
@@ -3535,6 +3534,25 @@ def test_mode_switcher_switches_mode_emits_signal_and_updates_badge(qapp):
         qapp.processEvents()
 
 
+def test_mode_switcher_rejects_empty_modes_and_duplicate_keys(qapp):
+    modes = [
+        ("firmware", "固件生成", None),
+        ("tools", "配套工具", 2),
+        ("tools", "重复键", None),
+    ]
+    # 构造失败会留下半成品控件。挂在 host 下随它一起销毁，不留顶层窗口。
+    host = QWidget()
+    try:
+        with pytest.raises(ValueError, match="modes must not be empty"):
+            widgets.ModeSwitcher([], theme.LIGHT, parent=host)
+        with pytest.raises(ValueError, match="duplicate mode key: 'tools'"):
+            widgets.ModeSwitcher(modes, theme.LIGHT, parent=host)
+    finally:
+        host.close()
+        host.deleteLater()
+        qapp.processEvents()
+
+
 def test_companion_tools_view_renders_cards_emits_key_and_tracks_busy_state(qapp):
     view = widgets.CompanionToolsView(COMPANION_TOOLS, theme.LIGHT)
     try:
@@ -3606,6 +3624,21 @@ def test_companion_tools_view_renders_cards_emits_key_and_tracks_busy_state(qapp
     finally:
         view.close()
         view.deleteLater()
+        qapp.processEvents()
+
+
+def test_companion_tools_view_rejects_duplicate_tool_keys(qapp):
+    # CompanionToolsView 的构造函数没有针对空 specs 的报错分支，空输入会生成没有卡片的页面，
+    # 所以这里只覆盖重复键这一条现有的 ValueError 分支。
+    spec = COMPANION_TOOLS[0]
+    # 构造失败会留下半成品控件。挂在 host 下随它一起销毁，不留顶层窗口。
+    host = QWidget()
+    try:
+        with pytest.raises(ValueError, match="duplicate tool key: 'slot_manager'"):
+            widgets.CompanionToolsView((spec, spec), theme.LIGHT, parent=host)
+    finally:
+        host.close()
+        host.deleteLater()
         qapp.processEvents()
 
 
@@ -4571,6 +4604,42 @@ def test_pages_ignores_hidden_widgets_and_restores_policy_on_remove(qapp):
         for widget in (first, second, inserted, stack):
             widget.close()
             widget.deleteLater()
+        qapp.processEvents()
+
+
+def test_pages_restores_policy_for_page_without_python_reference(qapp):
+    """调用方不留子页的 Python 引用时，切到该页仍要恢复它原来的尺寸策略。
+
+    Pages._original_policies 以 id(控件) 为键。PySide6 6.12.1（构建环境锁定的版本）里，父控件的
+    Python 包装持有子控件包装的强引用，子页加入页面栈后包装不会被回收，这个键因此一直有效。
+    如果将来的 PySide 不再保活包装，self.widget() 会给出新的包装，id() 对不上记录时该页会停在 Ignored。
+    """
+    stack = widgets.Pages()
+    first = QWidget()
+    original = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+    second = QWidget()
+    second.setSizePolicy(QSizePolicy(original))
+
+    try:
+        stack.addWidget(first)
+        stack.addWidget(second)
+        del second
+        gc.collect()
+
+        # 隐藏中的第二页是 Ignored，切过去之后才恢复
+        hidden = stack.widget(1)
+        assert hidden.sizePolicy() == QSizePolicy(
+            QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored
+        )
+
+        stack.setCurrentIndex(1)
+        current = stack.currentWidget()
+        assert current.sizePolicy() == original
+    finally:
+        first.close()
+        first.deleteLater()
+        stack.close()
+        stack.deleteLater()
         qapp.processEvents()
 
 
