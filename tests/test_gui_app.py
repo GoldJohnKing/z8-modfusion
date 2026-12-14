@@ -26,13 +26,14 @@ import pytest
 
 pytest.importorskip("PySide6.QtWidgets", reason="需要 PySide6（构建环境依赖）")
 
-from PySide6.QtCore import QEvent, QMimeData, QPoint, Qt, QTimer, QUrl
+from PySide6.QtCore import QEvent, QMimeData, QPoint, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import (
     QCloseEvent,
     QColor,
     QDragEnterEvent,
     QDropEvent,
     QFontDatabase,
+    QIcon,
     QPalette,
 )
 from PySide6.QtTest import QTest
@@ -3612,7 +3613,8 @@ def test_companion_tools_view_renders_cards_emits_key_and_tracks_busy_state(qapp
         view.set_tool_busy("slot_manager", True)
         assert view.is_tool_busy("slot_manager") is True
         assert slot_btn.isEnabled() is False
-        assert slot_btn.text() == "正在准备…"
+        assert slot_btn.text() == ""
+        assert slot_btn.icon().isNull() is False
         assert view.is_tool_busy("lut_to_np3") is False
         assert lut_btn.isEnabled() is True
         assert lut_btn.text() == "打开工具"
@@ -3624,6 +3626,7 @@ def test_companion_tools_view_renders_cards_emits_key_and_tracks_busy_state(qapp
         assert view.is_tool_busy("slot_manager") is False
         assert slot_btn.isEnabled() is True
         assert slot_btn.text() == "打开工具"
+        assert slot_btn.icon().isNull() is True
 
         view.set_palette(theme.DARK)
 
@@ -3652,6 +3655,164 @@ def test_companion_tools_view_rejects_duplicate_tool_keys(qapp):
         host.close()
         host.deleteLater()
         qapp.processEvents()
+
+
+def _icon_ink(icon: QIcon, side: int, mode: QIcon.Mode) -> QColor:
+    """取图标里最不透明的那个像素，用来看圆弧画成了什么颜色。"""
+    image = icon.pixmap(side, side, mode).toImage()
+    ink = QColor(0, 0, 0, 0)
+    for y in range(image.height()):
+        for x in range(image.width()):
+            color = image.pixelColor(x, y)
+            if color.alpha() > ink.alpha():
+                ink = color
+    return ink
+
+
+def _assert_ink_is(icon: QIcon, side: int, expected: str, mode: QIcon.Mode) -> None:
+    """图标最实的像素必须是给定颜色，允许抗锯齿带来的几个灰阶误差。"""
+    ink = _icon_ink(icon, side, mode)
+    want = QColor(expected)
+    assert ink.alpha() >= 200, f"图标太淡：{ink.name()} alpha={ink.alpha()}"
+    for channel in ("red", "green", "blue"):
+        assert abs(getattr(ink, channel)() - getattr(want, channel)()) <= 8, (
+            f"{ink.name()} 不是 {expected}"
+        )
+
+
+def _running_timers(widget: QWidget) -> list[QTimer]:
+    return [timer for timer in widget.findChildren(QTimer) if timer.isActive()]
+
+
+def test_companion_tools_view_busy_button_shows_spinner_and_keeps_its_width(qapp):
+    """忙碌的按钮不留文字，只转一个圆弧图标，宽度和平时一样，恢复后回到原样。"""
+    view = widgets.CompanionToolsView(COMPANION_TOOLS, theme.LIGHT)
+    try:
+        button = view.button_for("slot_manager")
+        other = view.button_for("lut_to_np3")
+        view.show()
+        qapp.processEvents()
+        normal_size = button.sizeHint()
+        side = button.fontMetrics().height()
+        assert button.minimumWidth() == 0
+        assert button.minimumHeight() == 0
+        assert button.icon().isNull() is True
+        assert _running_timers(view) == []
+
+        view.set_tool_busy("slot_manager", True)
+
+        assert view.is_tool_busy("slot_manager") is True
+        assert button.isEnabled() is False
+        assert button.text() == ""
+        assert button.icon().isNull() is False
+        assert button.iconSize() == QSize(side, side)
+        assert button.minimumWidth() == normal_size.width()
+        assert button.minimumHeight() == normal_size.height()
+        qapp.processEvents()
+        # 宽高都和平时一样，布局不会跳
+        assert button.size() == normal_size
+        assert button.property("busy") is True
+        # 文字没了，含义留给读屏软件和悬停提示
+        assert button.accessibleName() == "正在准备…"
+        assert button.toolTip() == "正在准备…"
+        # 圆弧用主按钮上的文字颜色画，按钮禁用后也不变灰
+        _assert_ink_is(button.icon(), side, theme.LIGHT.accent_text, QIcon.Mode.Normal)
+        _assert_ink_is(button.icon(), side, theme.LIGHT.accent_text, QIcon.Mode.Disabled)
+        # 别的按钮不受影响
+        assert other.isEnabled() is True
+        assert other.text() == "打开工具"
+        assert other.icon().isNull() is True
+
+        # 定时器驱动：过一帧的时间图标就换了
+        assert view.BUSY_FRAME_COUNT == 12
+        assert view.BUSY_FRAME_MS == 80
+        first_key = button.icon().cacheKey()
+        QTest.qWait(view.BUSY_FRAME_MS + view.BUSY_FRAME_MS // 2)
+        assert button.icon().cacheKey() != first_key
+        assert button.size() == normal_size
+        assert _running_timers(view) != []
+
+        # 转满一圈回到同一帧
+        keys = [button.icon().cacheKey()]
+        for _ in range(view.BUSY_FRAME_COUNT - 1):
+            view._advance_busy_frame()
+            keys.append(button.icon().cacheKey())
+        assert len(set(keys)) == view.BUSY_FRAME_COUNT
+        view._advance_busy_frame()
+        assert button.icon().cacheKey() == keys[0]
+
+        # 忙碌中换主题：按新颜色重画，状态不变
+        view.set_palette(theme.DARK)
+        assert view.is_tool_busy("slot_manager") is True
+        assert button.icon().cacheKey() not in keys
+        _assert_ink_is(button.icon(), side, theme.DARK.accent_text, QIcon.Mode.Normal)
+        _assert_ink_is(button.icon(), side, theme.DARK.accent_text, QIcon.Mode.Disabled)
+        assert button.minimumWidth() == normal_size.width()
+
+        # 重复设忙碌，不会把只剩图标的窄宽度当成正常宽度
+        view.set_tool_busy("slot_manager", True)
+        assert button.minimumWidth() == normal_size.width()
+
+        view.set_tool_busy("slot_manager", False)
+        assert view.is_tool_busy("slot_manager") is False
+        assert button.isEnabled() is True
+        assert button.text() == "打开工具"
+        assert button.icon().isNull() is True
+        assert button.minimumWidth() == 0
+        assert button.minimumHeight() == 0
+        assert button.property("busy") is False
+        assert button.accessibleName() == ""
+        assert button.toolTip() == ""
+        assert button.sizeHint() == normal_size
+        assert _running_timers(view) == []
+    finally:
+        view.close()
+        view.deleteLater()
+        qapp.processEvents()
+
+
+def test_companion_tools_view_spin_timer_runs_only_while_a_button_is_busy(qapp):
+    """两个按钮都忙时一起转，恢复一个另一个还在转，全部恢复后定时器停下。"""
+    view = widgets.CompanionToolsView(COMPANION_TOOLS, theme.LIGHT)
+    try:
+        slot_btn = view.button_for("slot_manager")
+        lut_btn = view.button_for("lut_to_np3")
+        view.set_tool_busy("slot_manager", True)
+        view.set_tool_busy("lut_to_np3", True)
+        slot_key = slot_btn.icon().cacheKey()
+        lut_key = lut_btn.icon().cacheKey()
+        QTest.qWait(view.BUSY_FRAME_MS + view.BUSY_FRAME_MS // 2)
+        assert slot_btn.icon().cacheKey() != slot_key
+        assert lut_btn.icon().cacheKey() != lut_key
+        assert len(_running_timers(view)) == 1
+
+        view.set_tool_busy("slot_manager", False)
+        stopped_key = slot_btn.icon().cacheKey()
+        moving_key = lut_btn.icon().cacheKey()
+        QTest.qWait(view.BUSY_FRAME_MS + view.BUSY_FRAME_MS // 2)
+        assert slot_btn.icon().cacheKey() == stopped_key
+        assert lut_btn.icon().cacheKey() != moving_key
+        assert len(_running_timers(view)) == 1
+
+        view.set_tool_busy("lut_to_np3", False)
+        assert _running_timers(view) == []
+    finally:
+        view.close()
+        view.deleteLater()
+        qapp.processEvents()
+
+
+def test_theme_stylesheet_keeps_accent_background_on_busy_primary_button():
+    """忙碌中的主按钮虽然禁用，背景仍是平时的强调色，不是灰底。"""
+    for palette in (theme.LIGHT, theme.DARK):
+        css = theme.stylesheet(palette)
+        selector = 'QPushButton#primary[busy="true"]:disabled'
+        assert selector in css
+        rule = css.split(selector)[1].split("}")[0]
+        assert palette.accent in rule
+        assert palette.accent_disabled not in rule
+        # 排在普通禁用规则后面，才盖得住灰底
+        assert css.index("QPushButton#primary:disabled") < css.index(selector)
 
 
 def test_app_mode_switcher_toggles_pages_relayouts_and_blocks_drop_in_tools_mode(
@@ -3887,11 +4048,13 @@ def test_open_companion_tool_syncs_in_worker_opens_browser_and_debounces_repeat_
 
     monkeypatch.setattr(gui_app, "sync_html_tool", controlled_sync)
 
+    # 这条用例只看同步与防连点，忙碌状态一结束就恢复
     window = gui_app.App(
         resources,
         tmp_path / "out",
         tools_cache_dir=cache_dir,
         tools_cache_root=cache_root,
+        tool_busy_min_ms=0,
     )
     opened: list[Path] = []
     monkeypatch.setattr(
@@ -3960,6 +4123,271 @@ def test_open_companion_tool_syncs_in_worker_opens_browser_and_debounces_repeat_
         qapp.processEvents()
 
 
+def _control_tool_sync(monkeypatch):
+    """把 sync_html_tool 换成可控版本：记下调用，等 release 放行后才真正同步。
+
+    返回 (started, release, calls)。release 事先置位就是「同步立刻结束」。
+    """
+    real_sync = gui_companion_tools.sync_html_tool
+    started = threading.Event()
+    release = threading.Event()
+    calls: list[str] = []
+
+    def controlled_sync(src_path, target_cache_dir, staged_name, *, boundary_root=None):
+        calls.append(staged_name)
+        started.set()
+        release.wait(timeout=5)
+        return real_sync(
+            src_path, target_cache_dir, staged_name, boundary_root=boundary_root
+        )
+
+    monkeypatch.setattr(gui_app, "sync_html_tool", controlled_sync)
+    return started, release, calls
+
+
+def _tool_window(tmp_path, monkeypatch, *, tool_busy_min_ms):
+    """主窗口：缓存目录在临时目录下，打开浏览器只记路径。返回 (window, cache_dir, opened, busy_at_open)。"""
+    data, _stock = _fake_data(tmp_path)
+    cache_root = tmp_path / "cache"
+    cache_dir = cache_root / "Z8ModFusion" / "tools"
+    window = gui_app.App(
+        load_resources(data),
+        tmp_path / "out",
+        tools_cache_dir=cache_dir,
+        tools_cache_root=cache_root,
+        tool_busy_min_ms=tool_busy_min_ms,
+    )
+    opened: list[Path] = []
+    busy_at_open: list[bool] = []
+
+    def fake_open(path: Path) -> bool:
+        opened.append(Path(path))
+        busy_at_open.append(window._companion_view.is_tool_busy("slot_manager"))
+        return True
+
+    monkeypatch.setattr(window, "_open_local_url", fake_open)
+    return window, cache_dir, opened, busy_at_open
+
+
+_SLOT_TOOL_FILE = "Nikon-Slot-Manager.html"
+
+
+def _assert_tool_idle(window, key: str = "slot_manager") -> None:
+    button = window._companion_view.button_for(key)
+    assert window._companion_view.is_tool_busy(key) is False
+    assert button.isEnabled() is True
+    assert button.text() == "打开工具"
+    assert button.icon().isNull() is True
+
+
+def _assert_tool_busy(window, key: str = "slot_manager") -> None:
+    button = window._companion_view.button_for(key)
+    assert window._companion_view.is_tool_busy(key) is True
+    assert button.isEnabled() is False
+    assert button.text() == ""
+    assert button.icon().isNull() is False
+
+
+def test_app_resolves_the_default_tool_busy_minimum(tmp_path, qapp):
+    """不传 tool_busy_min_ms 时用模块常量 TOOL_BUSY_MIN_MS。"""
+    assert gui_app.TOOL_BUSY_MIN_MS == 300
+    data, _stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    try:
+        assert window._tool_busy_min_ms == gui_app.TOOL_BUSY_MIN_MS
+        assert window._tool_hold_timers == {}
+        _assert_tool_idle(window)
+    finally:
+        window.close()
+        window.deleteLater()
+        qapp.processEvents()
+
+
+def test_tool_busy_hold_opens_browser_at_once_and_restores_after_the_minimum(
+    tmp_path, qapp, monkeypatch
+):
+    """同步很快结束：后台一结束就开浏览器，按钮忙满最小时间才恢复。"""
+    started, release, calls = _control_tool_sync(monkeypatch)
+    release.set()
+    window, cache_dir, opened, busy_at_open = _tool_window(
+        tmp_path, monkeypatch, tool_busy_min_ms=80
+    )
+    try:
+        t0 = time.monotonic()
+        window.open_companion_tool("slot_manager")
+        _assert_tool_busy(window)
+
+        _wait_until(lambda: bool(opened))
+        assert opened == [cache_dir / _SLOT_TOOL_FILE]
+        assert calls == [_SLOT_TOOL_FILE]
+        assert started.is_set()
+        assert not window._workers
+        assert "slot_manager" not in window._syncing_tools
+        # 浏览器打开的那一刻按钮还在忙
+        assert busy_at_open == [True]
+        _assert_tool_busy(window)
+
+        # 等够最小时间才恢复
+        _wait_until(lambda: not window._companion_view.is_tool_busy("slot_manager"))
+        held_ms = (time.monotonic() - t0) * 1000
+        assert held_ms >= 80
+        assert held_ms < 80 + 500
+        _assert_tool_idle(window)
+        assert window._tool_hold_timers == {}
+        assert window._tool_busy_since == {}
+    finally:
+        release.set()
+        _wait_until(lambda: not window._workers)
+        window.close()
+        window.deleteLater()
+        qapp.processEvents()
+
+
+def test_tool_busy_hold_waits_for_a_slow_sync_and_restores_at_completion(
+    tmp_path, qapp, monkeypatch
+):
+    """同步比最小时间还长：按钮一直忙到同步结束，结束时立即恢复，不再等。"""
+    started, release, calls = _control_tool_sync(monkeypatch)
+    window, cache_dir, opened, _busy = _tool_window(
+        tmp_path, monkeypatch, tool_busy_min_ms=80
+    )
+    try:
+        window.open_companion_tool("slot_manager")
+        _wait_until(lambda: started.is_set())
+        QTest.qWait(240)
+        assert calls == [_SLOT_TOOL_FILE]
+        assert opened == []
+        _assert_tool_busy(window)
+        assert window._tool_hold_timers == {}
+
+        release.set()
+        _wait_until(lambda: bool(opened))
+        assert opened == [cache_dir / _SLOT_TOOL_FILE]
+        # 同步一结束就恢复：看到浏览器打开时按钮已经回到原样
+        _assert_tool_idle(window)
+        assert window._tool_hold_timers == {}
+        assert window._tool_busy_since == {}
+    finally:
+        release.set()
+        _wait_until(lambda: not window._workers)
+        window.close()
+        window.deleteLater()
+        qapp.processEvents()
+
+
+def test_tool_busy_hold_ignores_reopen_until_it_ends(tmp_path, qapp, monkeypatch):
+    """保持期间再打开同一个工具无效，保持结束后才能再次打开。"""
+    started, release, calls = _control_tool_sync(monkeypatch)
+    release.set()
+    window, cache_dir, opened, _busy = _tool_window(
+        tmp_path, monkeypatch, tool_busy_min_ms=80
+    )
+    try:
+        window.open_companion_tool("slot_manager")
+        _wait_until(lambda: bool(opened))
+        _assert_tool_busy(window)
+        assert "slot_manager" in window._tool_hold_timers
+
+        window.open_companion_tool("slot_manager")
+        window._companion_view.button_for("slot_manager").click()
+        qapp.processEvents()
+        assert calls == [_SLOT_TOOL_FILE]
+        assert opened == [cache_dir / _SLOT_TOOL_FILE]
+        _assert_tool_busy(window)
+
+        _wait_until(lambda: not window._companion_view.is_tool_busy("slot_manager"))
+        window.open_companion_tool("slot_manager")
+        _wait_until(lambda: len(opened) == 2 and started.is_set())
+        assert calls == [_SLOT_TOOL_FILE, _SLOT_TOOL_FILE]
+        assert opened == [cache_dir / _SLOT_TOOL_FILE] * 2
+        _wait_until(lambda: not window._companion_view.is_tool_busy("slot_manager"))
+        _assert_tool_idle(window)
+    finally:
+        release.set()
+        _wait_until(lambda: not window._workers)
+        window.close()
+        window.deleteLater()
+        qapp.processEvents()
+
+
+def test_closing_window_during_tool_busy_hold_restores_at_once_and_stops_the_hold(
+    tmp_path, qapp, monkeypatch
+):
+    """同步已结束、按钮还在保持时关窗口：按钮立即恢复，保持定时器停掉，之后没有事发生。"""
+    _started, release, calls = _control_tool_sync(monkeypatch)
+    release.set()
+    window, _cache_dir, opened, _busy = _tool_window(
+        tmp_path, monkeypatch, tool_busy_min_ms=400
+    )
+    window.show()
+    try:
+        window.open_companion_tool("slot_manager")
+        _wait_until(lambda: bool(opened))
+        assert len(opened) == 1
+        _assert_tool_busy(window)
+        assert "slot_manager" in window._tool_hold_timers
+
+        assert window.close() is True
+        assert window._closing is True
+        _assert_tool_idle(window)
+        assert window._tool_hold_timers == {}
+        assert window._tool_busy_since == {}
+        assert qapp.quitOnLastWindowClosed() is True
+
+        # 原本的保持时间过去之后也没有变化
+        QTest.qWait(600)
+        assert len(opened) == 1
+        assert calls == [_SLOT_TOOL_FILE]
+        _assert_tool_idle(window)
+        assert window._tool_hold_timers == {}
+    finally:
+        release.set()
+        _wait_until(lambda: not window._workers)
+        window.close()
+        window.deleteLater()
+        qapp.processEvents()
+
+
+def test_stale_tool_hold_timer_cannot_end_a_newer_busy_state(tmp_path, qapp, monkeypatch):
+    """旧的保持定时器若在新一轮同步进行时触发，不能把新按钮恢复成可用。"""
+    started, release, calls = _control_tool_sync(monkeypatch)
+    release.set()
+    window, cache_dir, opened, _busy = _tool_window(
+        tmp_path, monkeypatch, tool_busy_min_ms=300
+    )
+    try:
+        window.open_companion_tool("slot_manager")
+        _wait_until(lambda: bool(opened))
+        stale_timer = window._tool_hold_timers["slot_manager"]
+
+        # 第一个忙碌状态直接结束，同一工具随即开始新一轮同步并卡住
+        window._restore_tool("slot_manager")
+        _assert_tool_idle(window)
+        started.clear()
+        release.clear()
+        window.open_companion_tool("slot_manager")
+        _wait_until(lambda: started.is_set())
+        assert calls == [_SLOT_TOOL_FILE, _SLOT_TOOL_FILE]
+        _assert_tool_busy(window)
+        assert "slot_manager" in window._syncing_tools
+
+        window._on_tool_hold_elapsed(stale_timer, "slot_manager")
+        _assert_tool_busy(window)
+        assert "slot_manager" in window._syncing_tools
+
+        release.set()
+        _wait_until(lambda: len(opened) == 2 and not window._workers)
+        _wait_until(lambda: not window._companion_view.is_tool_busy("slot_manager"))
+        _assert_tool_idle(window)
+        assert opened == [cache_dir / _SLOT_TOOL_FILE] * 2
+    finally:
+        release.set()
+        _wait_until(lambda: not window._workers)
+        window.close()
+        window.deleteLater()
+        qapp.processEvents()
+
+
 def test_open_companion_tool_shows_warning_on_sync_or_open_failure(
     tmp_path, qapp, monkeypatch
 ):
@@ -3970,11 +4398,13 @@ def test_open_companion_tool_shows_warning_on_sync_or_open_failure(
     box = _FakeMessageBox()
     monkeypatch.setattr(gui_app, "QMessageBox", box)
 
+    # 这条用例只看失败时的警告框，忙碌状态一结束就恢复
     window = gui_app.App(
         resources,
         tmp_path / "out",
         tools_cache_dir=cache_dir,
         tools_cache_root=cache_root,
+        tool_busy_min_ms=0,
     )
     opened: list[Path] = []
     monkeypatch.setattr(

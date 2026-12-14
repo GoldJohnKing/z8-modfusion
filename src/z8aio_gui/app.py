@@ -5,7 +5,9 @@
 
 from __future__ import annotations
 
+import math
 import re
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -82,6 +84,8 @@ CLOSE_CONFIRM_TEXT = (
     "正在生成，确定现在关闭窗口？\n"
     "关闭后后台会等当前写入安全结束再退出，下次生成前会重新清理 out 文件夹。"
 )
+# 配套工具按钮忙碌状态的最短显示时间。同步比它快结束时，按钮再转一会儿才恢复。
+TOOL_BUSY_MIN_MS = 300
 WINDOW_WIDTH = 648
 ICON_PX = 16
 # 右上角两个图标按钮一样大，都是正方形。
@@ -131,6 +135,7 @@ class App(QWidget):
         *,
         tools_cache_dir: Path | None = None,
         tools_cache_root: Path | None = None,
+        tool_busy_min_ms: int | None = None,
     ) -> None:
         super().__init__(parent)
         self._resources = resources
@@ -161,6 +166,12 @@ class App(QWidget):
         self._card_kind: str | None = None
         self._workers: list[_Worker] = []
         self._syncing_tools: set[str] = set()
+        # 每个工具的忙碌状态从什么时候开始（单调时钟），以及等最短忙碌时间过去的单次定时器。
+        self._tool_busy_min_ms = (
+            TOOL_BUSY_MIN_MS if tool_busy_min_ms is None else tool_busy_min_ms
+        )
+        self._tool_busy_since: dict[str, float] = {}
+        self._tool_hold_timers: dict[str, QTimer] = {}
         self._native_tool_handlers: dict[str, Callable[[], QWidget | None]] = {}
         self._native_tool_windows: dict[str, QWidget] = {}
         self._help_window: HelpWindow | None = None
@@ -1097,10 +1108,12 @@ class App(QWidget):
                 f"{spec.title}缺少内嵌文件名配置。",
             )
             return
-        if key in self._syncing_tools:
+        # 同步还在跑，或者同步刚结束、按钮还在最短忙碌时间里，都不再开一次。
+        if key in self._syncing_tools or key in self._tool_busy_since:
             return
 
         self._syncing_tools.add(key)
+        self._tool_busy_since[key] = time.monotonic()
         self._companion_view.set_tool_busy(key, True)
         src_path = self._resources.tools_dir / spec.staged_name
         cache_dir = self._tools_cache_dir
@@ -1110,13 +1123,18 @@ class App(QWidget):
 
         def done(payload) -> None:
             self._syncing_tools.discard(key)
-            self._companion_view.set_tool_busy(key, False)
             if self._closing:
+                self._restore_tool(key)
                 return
             if self._confirming_close:
                 self._pending_tool_results.append((title, payload))
+                self._restore_tool(key)
                 return
-            self._finish_companion_tool_sync(title, payload)
+            # 浏览器不等按钮：同步一结束就打开，按钮忙够最短时间才恢复。
+            try:
+                self._finish_companion_tool_sync(title, payload)
+            finally:
+                self._schedule_tool_restore(key)
 
         self._start_worker(
             lambda: sync_html_tool(
@@ -1128,6 +1146,42 @@ class App(QWidget):
             False,
             done,
         )
+
+    def _schedule_tool_restore(self, key: str) -> None:
+        """同步结束时调用：已经忙够最短时间就立刻恢复，否则等剩下的时间过了再恢复。"""
+        started = self._tool_busy_since.get(key)
+        if started is None:
+            return
+        remaining_ms = self._tool_busy_min_ms - (time.monotonic() - started) * 1000
+        if remaining_ms <= 0:
+            self._restore_tool(key)
+            return
+        timer = QTimer(self)
+        timer.setSingleShot(True)
+        timer.setTimerType(Qt.TimerType.PreciseTimer)
+        timer.timeout.connect(
+            lambda held=timer, k=key: self._on_tool_hold_elapsed(held, k)
+        )
+        self._tool_hold_timers[key] = timer
+        timer.start(math.ceil(remaining_ms))
+
+    def _on_tool_hold_elapsed(self, timer: QTimer, key: str) -> None:
+        """只有这一轮的定时器才能恢复按钮。旧定时器迟到了，不能把新一轮的忙碌状态恢复掉。"""
+        if self._tool_hold_timers.get(key) is not timer:
+            return
+        self._restore_tool(key)
+
+    def _restore_tool(self, key: str) -> None:
+        timer = self._tool_hold_timers.pop(key, None)
+        if timer is not None:
+            timer.stop()
+            timer.deleteLater()
+        self._tool_busy_since.pop(key, None)
+        self._companion_view.set_tool_busy(key, False)
+
+    def _restore_all_tools(self) -> None:
+        for key in list(self._tool_busy_since):
+            self._restore_tool(key)
 
     # ---------- 右上角按钮 ----------
 
@@ -1195,6 +1249,8 @@ class App(QWidget):
         # 弹确认框的那段时间里任务可能已经结束，所以要再看一次。
         self._closing = True
         self._pending_tool_results.clear()
+        # 窗口要关了：忙碌的工具按钮不等最短时间，立刻恢复，保持定时器一并停掉。
+        self._restore_all_tools()
         if self._workers:
             QApplication.instance().setQuitOnLastWindowClosed(False)
         self._relayout_timer.stop()

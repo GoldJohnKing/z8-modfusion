@@ -937,6 +937,7 @@ class ModelSelectorCard(Card):
         self.popover.show_category(self._category_info(category_key), anchor, pin=True)
 
 
+# 工具按钮忙碌时不显示文字，这句话只留给读屏软件和悬停提示。
 TOOL_BUSY_LABEL = "正在准备…"
 
 
@@ -1028,6 +1029,11 @@ class CompanionToolsView(QWidget):
 
     tool_requested = Signal(str)
 
+    # 忙碌图标：一圈圆弧转一圈 12 帧，每帧 80 毫秒。
+    BUSY_FRAME_COUNT = 12
+    BUSY_FRAME_MS = 80
+    BUSY_ARC_DEGREES = 110
+
     def __init__(
         self,
         specs: Sequence[CompanionToolSpec],
@@ -1041,6 +1047,12 @@ class CompanionToolsView(QWidget):
         self._cards: dict[str, Card] = {}
         self._buttons: dict[str, QPushButton] = {}
         self._busy: dict[str, bool] = {}
+        self._busy_sizes: dict[str, QSize] = {}
+        self._frame_index = 0
+        self._frame_cache: dict[tuple[str, int], tuple[QIcon, ...]] = {}
+        self._spin_timer = QTimer(self)
+        self._spin_timer.setInterval(self.BUSY_FRAME_MS)
+        self._spin_timer.timeout.connect(self._advance_busy_frame)
 
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -1097,6 +1109,7 @@ class CompanionToolsView(QWidget):
 
         button = QPushButton(spec.action_label, card)
         button.setObjectName("primary")
+        button.setProperty("busy", False)
         button.setAutoDefault(False)
         button.setCursor(Qt.CursorShape.PointingHandCursor)
         button.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
@@ -1134,16 +1147,109 @@ class CompanionToolsView(QWidget):
         return self._buttons[key]
 
     def set_tool_busy(self, key: str, busy: bool) -> None:
+        """进入忙碌：清掉文字，改转圆弧图标，按钮禁用但大小不变。退出忙碌恢复原样。
+
+        重复设置同一个状态不起作用，这样平时的大小只在文字还在的时候量一次。
+        """
         button = self._buttons[key]
         spec = self._specs[key]
         is_busy = bool(busy)
+        if self._busy[key] == is_busy:
+            return
         self._busy[key] = is_busy
-        button.setEnabled(not is_busy)
-        button.setText(TOOL_BUSY_LABEL if is_busy else spec.action_label)
+        if is_busy:
+            # 先量好平时的大小再清文字，布局才不会跳。
+            self._busy_sizes[key] = button.sizeHint()
+            button.setMinimumSize(self._busy_sizes[key])
+            button.setText("")
+            icon, side = self._busy_icon(button)
+            button.setIconSize(QSize(side, side))
+            button.setIcon(icon)
+            button.setAccessibleName(TOOL_BUSY_LABEL)
+            button.setToolTip(TOOL_BUSY_LABEL)
+            button.setProperty("busy", True)
+            button.setEnabled(False)
+            if not self._spin_timer.isActive():
+                self._frame_index = 0
+                self._spin_timer.start()
+        else:
+            button.setIcon(QIcon())
+            button.setIconSize(QSize())
+            button.setMinimumSize(0, 0)
+            self._busy_sizes.pop(key, None)
+            button.setText(spec.action_label)
+            button.setAccessibleName("")
+            button.setToolTip("")
+            button.setProperty("busy", False)
+            button.setEnabled(True)
+            if not any(self._busy.values()):
+                self._spin_timer.stop()
+                self._frame_index = 0
+        self._repolish(button)
 
     def is_tool_busy(self, key: str) -> bool:
         return self._busy[key]
 
     def set_palette(self, palette: Palette) -> None:
         self._palette = palette
+        # 圆弧颜色跟着配色变，缓存的帧全部作废，正在忙的按钮立刻换上新颜色。
+        self._frame_cache.clear()
+        for key, is_busy in self._busy.items():
+            if is_busy:
+                self._buttons[key].setIcon(self._busy_icon(self._buttons[key])[0])
         self.update()
+
+    def _busy_icon(self, button: QPushButton) -> tuple[QIcon, int]:
+        """当前这一帧的忙碌图标和它的边长（按钮字体的高度）。"""
+        side = max(1, button.fontMetrics().height())
+        color = self._palette.accent_text
+        frames = self._frame_cache.get((color, side))
+        if frames is None:
+            frames = self._render_busy_frames(color, side)
+            self._frame_cache[(color, side)] = frames
+        return frames[self._frame_index % len(frames)], side
+
+    def _advance_busy_frame(self) -> None:
+        """定时器每响一次换下一帧。"""
+        self._frame_index = (self._frame_index + 1) % self.BUSY_FRAME_COUNT
+        for key, is_busy in self._busy.items():
+            if is_busy:
+                self._buttons[key].setIcon(self._busy_icon(self._buttons[key])[0])
+
+    @classmethod
+    def _render_busy_frames(cls, color: str, side: int) -> tuple[QIcon, ...]:
+        """画一圈顺时针转的圆弧，每帧一个 QIcon。
+
+        每种像素比各画一张。禁用态也登记同一张图，不然 Qt 会把禁用按钮上的图标变灰。
+        """
+        pen_width = max(2.0, side / 8.0)
+        margin = pen_width / 2 + 0.5
+        rect = QRectF(margin, margin, side - 2 * margin, side - 2 * margin)
+        pen = QPen(QColor(color), pen_width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+        frames: list[QIcon] = []
+        for frame in range(cls.BUSY_FRAME_COUNT):
+            start = 360 * frame // cls.BUSY_FRAME_COUNT
+            icon = QIcon()
+            for scale in (1, 2):
+                pixmap = QPixmap(side * scale, side * scale)
+                pixmap.setDevicePixelRatio(scale)
+                pixmap.fill(Qt.GlobalColor.transparent)
+                painter = QPainter(pixmap)
+                painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+                painter.setPen(pen)
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                # drawArc 的角度逆时针为正，取负号让圆弧顺时针转。
+                painter.drawArc(rect, -start * 16, -cls.BUSY_ARC_DEGREES * 16)
+                painter.end()
+                icon.addPixmap(pixmap, QIcon.Mode.Normal, QIcon.State.Off)
+                icon.addPixmap(pixmap, QIcon.Mode.Disabled, QIcon.State.Off)
+            frames.append(icon)
+        return tuple(frames)
+
+    @staticmethod
+    def _repolish(widget: QWidget) -> None:
+        """动态属性改了要让样式表重新套一遍，按属性写的规则才会生效。"""
+        style = widget.style()
+        style.unpolish(widget)
+        style.polish(widget)
+        widget.update()
