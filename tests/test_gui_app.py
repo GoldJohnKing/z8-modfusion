@@ -721,10 +721,35 @@ def test_generate_shows_steps_result_and_completion(tmp_path, qapp, monkeypatch)
         "扩展功能靠这个文件夹启用，固件会把一些功能的信息存成文件放在里面。"
     )
     assert ".bin" in completion_text
-    assert "verification.json" in completion_text
+    assert completion_text == gui_app.COMPLETION_TEXT
+    assert (
+        "verification.json 为校验报告，无需复制到存储卡，留存备查即可。"
+        in completion_text
+    )
     assert "风险" not in completion_text
     assert not window.is_generating
     window.close()
+
+
+def test_completion_text_and_user_guide_explain_verification_json():
+    """完成框和用户指南对 verification.json 的说法一致：它是校验报告，不用拷到存储卡。"""
+    report_line = "verification.json 为校验报告，无需复制到存储卡，留存备查即可。"
+    assert gui_app.COMPLETION_TEXT.splitlines() == [
+        "把 out 文件夹里的升级包 .bin 文件和 FENESTRA 文件夹拷贝到存储卡根目录。",
+        (
+            "FENESTRA 文件夹现在是空的，也要一起拷贝。"
+            "扩展功能靠这个文件夹启用，固件会把一些功能的信息存成文件放在里面。"
+        ),
+        "卡上只保留这一个 .bin 文件，其它 .bin 文件先删掉。",
+        report_line,
+        "然后在相机上执行固件升级。",
+    ]
+
+    guide = (REPO_ROOT / "docs" / "release-user-guide.md").read_text(encoding="utf-8")
+    assert (
+        "`verification.json` 的 `result` 字段必须为 `PASS`。"
+        "该文件为校验报告，无需复制到存储卡，建议留存以备排查。"
+    ) in guide
 
 
 def test_generate_deletes_out_after_confirm(tmp_path, qapp, monkeypatch):

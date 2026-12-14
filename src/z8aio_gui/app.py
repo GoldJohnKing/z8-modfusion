@@ -77,7 +77,7 @@ COMPLETION_TEXT = (
     "把 out 文件夹里的升级包 .bin 文件和 FENESTRA 文件夹拷贝到存储卡根目录。\n"
     "FENESTRA 文件夹现在是空的，也要一起拷贝。扩展功能靠这个文件夹启用，固件会把一些功能的信息存成文件放在里面。\n"
     "卡上只保留这一个 .bin 文件，其它 .bin 文件先删掉。\n"
-    "verification.json 留在电脑核查即可。\n"
+    "verification.json 为校验报告，无需复制到存储卡，留存备查即可。\n"
     "然后在相机上执行固件升级。"
 )
 CLOSE_CONFIRM_TEXT = "正在生成，确定现在关闭窗口？"
