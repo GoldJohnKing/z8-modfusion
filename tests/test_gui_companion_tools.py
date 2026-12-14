@@ -85,6 +85,8 @@ def test_companion_tools_link_spec_opens_online_tool_without_embedded_file():
     """在线工具只登记网址，不进入内嵌文件清单。"""
     chroma_spec = get_tool_spec("chroma_atlas")
     assert chroma_spec.kind == "link"
+    # 卡片不带提示行
+    assert chroma_spec.note == ""
     assert chroma_spec.title == "色彩图鉴（Chroma Atlas）"
     assert chroma_spec.url == (
         "https://legend-authentication-phoenix-assess.trycloudflare.com"

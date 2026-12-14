@@ -3605,15 +3605,20 @@ def test_companion_tools_view_renders_cards_emits_key_and_tracks_busy_state(qapp
         lut_roles = [lbl.property("role") for lbl in lut_card.findChildren(QLabel)]
         assert lut_roles.count("small") == 0
 
-        # 第三张卡片是在线工具：标题、「在线」徽标、说明与提示都在这一张卡片内
+        # 第三张卡片是在线工具：标题、「在线」徽标和说明都在这一张卡片内，不带提示行
         chroma_card = view.button_for("chroma_atlas").parentWidget()
         assert chroma_card is not None
         chroma_texts = [lbl.text() for lbl in chroma_card.findChildren(QLabel)]
         chroma_spec = gui_companion_tools.get_tool_spec("chroma_atlas")
+        assert chroma_spec.note == ""
         assert "色彩图鉴（Chroma Atlas）" in chroma_texts
         assert "在线" in chroma_texts
         assert chroma_spec.description in chroma_texts
-        assert chroma_spec.note in chroma_texts
+        assert "需要联网打开" not in chroma_texts
+        chroma_roles = [
+            lbl.property("role") for lbl in chroma_card.findChildren(QLabel)
+        ]
+        assert chroma_roles.count("small") == 0
         assert [lbl.objectName() for lbl in chroma_card.findChildren(QLabel) if lbl.property("role") == "badge"] == [
             "toolBadgeAccent",
             "toolBadgeNeutral",

@@ -90,7 +90,7 @@ COMPANION_TOOLS: tuple[CompanionToolSpec, ...] = (
             "收录 905 款照片 LUT，每款配一张专属实拍样片。"
             "可以用自己的照片对照风格，收藏后一次打包下载，提供 .CUBE 与 .NP3 两种格式。"
         ),
-        note="需要联网打开。",
+        note="",
         action_label="打开工具",
         url="https://legend-authentication-phoenix-assess.trycloudflare.com",
     ),
