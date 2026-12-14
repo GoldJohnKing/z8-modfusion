@@ -243,7 +243,9 @@ def stylesheet(p: Palette) -> str:
     )
     tone_rules = (
         f'QLabel[tone="secondary"] {{ color: {p.secondary}; }}\n'
-        f'QLabel[tone="hint"] {{ color: {p.hint}; }}'
+        f'QLabel[tone="hint"] {{ color: {p.hint}; }}\n'
+        f'QLabel[tone="ok"] {{ color: {p.ok}; }}\n'
+        f'QLabel[tone="bad"] {{ color: {p.bad}; }}'
     )
     return f"""
 QWidget {{
@@ -446,6 +448,25 @@ QPlainTextEdit#licenseText {{
 QScrollArea#helpScroll {{
     background: transparent;
     border: none;
+}}
+
+/* 快门声剪辑窗口 */
+QDoubleSpinBox#soundTime, QLineEdit#soundName {{
+    background: {p.panel};
+    color: {p.text};
+    border: 1px solid {p.button_border};
+    border-radius: 6px;
+    padding: 4px 8px;
+    selection-background-color: {p.accent};
+    selection-color: {p.accent_text};
+}}
+QDoubleSpinBox#soundTime:focus, QLineEdit#soundName:focus {{
+    border-color: {p.accent};
+}}
+QDoubleSpinBox#soundTime:disabled, QLineEdit#soundName:disabled {{
+    color: {p.disabled};
+    border-color: {p.border};
+    background: {p.drop};
 }}
 
 QProgressBar {{

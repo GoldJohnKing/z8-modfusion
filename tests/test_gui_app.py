@@ -79,6 +79,7 @@ from z8aio_gui.model_catalog import (
     render_model_info_json,
 )
 from z8aio_gui.resources import LICENSE_NAMES, load_resources
+from z8aio_gui.shutter_sound import ShutterSoundDialog
 
 
 @pytest.fixture(scope="session")
@@ -3518,6 +3519,10 @@ def test_theme_stylesheet_includes_companion_mode_and_tool_selectors():
             "QLabel#toolBadgeAccent",
             "QLabel#toolBadgeNeutral",
             'QLabel[role="badge"]',
+            "QDoubleSpinBox#soundTime",
+            "QLineEdit#soundName",
+            'QLabel[tone="bad"]',
+            'QLabel[tone="ok"]',
         ):
             assert selector in css
         # 页面底部的提示条已删除，样式表里不再保留它的规则
@@ -3632,9 +3637,10 @@ def test_companion_tools_view_renders_cards_emits_key_and_tracks_busy_state(qapp
             "lut_to_np3",
             "nfp_f_lut",
             "chroma_atlas",
+            "shutter_clipper",
         )
 
-        # 页面里只有四张卡片，按注册表顺序排列，没有底部提示条
+        # 页面里只有五张卡片，按注册表顺序排列，没有底部提示条
         root = view.layout()
         assert root is not None
         assert [root.itemAt(i).widget() for i in range(root.count())] == [
@@ -3699,8 +3705,8 @@ def test_companion_tools_view_renders_cards_emits_key_and_tracks_busy_state(qapp
         neutral_badges = [
             lbl for lbl in view.findChildren(QLabel) if lbl.objectName() == "toolBadgeNeutral"
         ]
-        assert len(accent_badges) == 4
-        assert len(neutral_badges) == 4
+        assert len(accent_badges) == 5
+        assert len(neutral_badges) == 5
         for badge in (*accent_badges, *neutral_badges):
             assert badge.property("role") == "badge"
 
@@ -3708,12 +3714,14 @@ def test_companion_tools_view_renders_cards_emits_key_and_tracks_busy_state(qapp
         lut_btn = view.button_for("lut_to_np3")
         nfp_btn = view.button_for("nfp_f_lut")
         chroma_btn = view.button_for("chroma_atlas")
-        for button in (slot_btn, lut_btn, nfp_btn, chroma_btn):
+        shutter_btn = view.button_for("shutter_clipper")
+        for button in (slot_btn, lut_btn, nfp_btn, chroma_btn, shutter_btn):
             assert button.objectName() == "primary"
         assert slot_btn.text() == "打开工具"
         assert lut_btn.text() == "打开工具"
         assert nfp_btn.text() == "打开压缩包"
         assert chroma_btn.text() == "打开工具"
+        assert shutter_btn.text() == "打开窗口"
 
         requested: list[str] = []
         view.tool_requested.connect(requested.append)
@@ -3982,8 +3990,9 @@ def test_app_mode_switcher_toggles_pages_relayouts_and_blocks_drop_in_tools_mode
             "lut_to_np3",
             "nfp_f_lut",
             "chroma_atlas",
+            "shutter_clipper",
         )
-        assert window._mode_switcher.button_for(gui_app.MODE_TOOLS).text() == "配套工具 · 4"
+        assert window._mode_switcher.button_for(gui_app.MODE_TOOLS).text() == "配套工具 · 5"
         assert window.width() == 648
         assert window.minimumWidth() == window.maximumWidth() == 648
         fw_height = window.height()
@@ -4989,6 +4998,64 @@ def test_native_tool_registration_hooks_theme_and_close_lifecycle(tmp_path, qapp
         theme.apply_palette(qapp, theme.system_theme())
 
 
+def test_builtin_shutter_clipper_card_opens_native_dialog_follows_theme_and_closes(
+    tmp_path, qapp, monkeypatch
+):
+    data, _stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    monkeypatch.setattr(gui_app, "exe_dir", lambda: tmp_path / "exe_root")
+    window = gui_app.App(resources, tmp_path / "out")
+    window.show()
+    window.set_mode(gui_app.MODE_TOOLS)
+    qapp.processEvents()
+    try:
+        button = window._companion_view.button_for("shutter_clipper")
+        assert button.text() == "打开窗口"
+        assert "shutter_clipper" not in window._native_tool_windows
+
+        button.click()
+        qapp.processEvents()
+        dialog = window._native_tool_windows["shutter_clipper"]
+        assert isinstance(dialog, ShutterSoundDialog)
+        assert dialog.isVisible() is True
+        assert dialog.export_dir == tmp_path / "exe_root" / "CUSTOM_SOUND"
+        assert dialog.palette is window.palette
+
+        window.on_color_scheme_changed(Qt.ColorScheme.Dark)
+        qapp.processEvents()
+        assert dialog.palette is theme.DARK
+        assert dialog.waveform._palette is theme.DARK
+        window.on_color_scheme_changed(Qt.ColorScheme.Light)
+        qapp.processEvents()
+        assert dialog.palette is theme.LIGHT
+        assert dialog.waveform._palette is theme.LIGHT
+
+        window.open_companion_tool("shutter_clipper")
+        qapp.processEvents()
+        assert window._native_tool_windows["shutter_clipper"] is dialog
+
+        dialog.close()
+        qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        qapp.processEvents()
+        assert "shutter_clipper" not in window._native_tool_windows
+
+        window.open_companion_tool("shutter_clipper")
+        qapp.processEvents()
+        second = window._native_tool_windows["shutter_clipper"]
+        assert second is not dialog
+        assert second.isVisible() is True
+
+        window.close()
+        qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        qapp.processEvents()
+        assert not window._native_tool_windows
+    finally:
+        window.close()
+        window.deleteLater()
+        qapp.processEvents()
+        theme.apply_palette(qapp, theme.system_theme())
+
+
 def test_verify_bundle_checks_companion_tools_and_strict_hash_mode(
     tmp_path, qapp, monkeypatch
 ):
@@ -5496,11 +5563,11 @@ def test_tools_mode_height_is_not_stretched_by_hidden_firmware_page(
 ):
     """隐藏的固件页比配套工具页高时，切到配套工具页的窗口高度不被它撑高。
 
-    配套工具页有四张卡片后比任何状态的固件页都高，这个场景只在配套工具页较短时
-    才摆得出来。所以这里只给配套工具页放两张卡片。完整四张卡片下的来回切换由
+    配套工具页有五张卡片后比任何状态的固件页都高，这个场景只在配套工具页较短时
+    才摆得出来。所以这里只给配套工具页放两张卡片。完整五张卡片下的来回切换由
     test_tools_mode_height_follows_the_visible_page_with_four_cards 覆盖。
     """
-    assert len(gui_companion_tools.COMPANION_TOOLS) == 4
+    assert len(gui_companion_tools.COMPANION_TOOLS) == 5
     monkeypatch.setattr(
         gui_app, "COMPANION_TOOLS", gui_companion_tools.COMPANION_TOOLS[:2]
     )
@@ -5584,7 +5651,7 @@ def test_tools_mode_height_is_not_stretched_by_hidden_firmware_page(
 def test_tools_mode_height_follows_the_visible_page_with_four_cards(
     tmp_path, qapp, monkeypatch
 ):
-    """完整目录下配套工具页有四张卡片，比固件页高。来回切换时窗口高度只跟可见页走：
+    """完整目录下配套工具页有五张卡片，比固件页高。来回切换时窗口高度只跟可见页走：
     切到配套工具页是它自己的高度，切回固件页缩回固件页的高度，不被隐藏页撑着。"""
     data, stock = _fake_data(tmp_path)
     resources = load_resources(data)
@@ -5607,6 +5674,7 @@ def test_tools_mode_height_follows_the_visible_page_with_four_cards(
             "lut_to_np3",
             "nfp_f_lut",
             "chroma_atlas",
+            "shutter_clipper",
         )
         _settle()
         initial_fw_height = window.height()

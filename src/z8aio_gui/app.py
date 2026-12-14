@@ -41,7 +41,9 @@ from .companion_tools import (
 )
 from .help_window import HelpWindow
 from .model_catalog import load_model_info
-from .resources import Resources, firmware_short_version
+from .resources import Resources, exe_dir, firmware_short_version
+from .shutter_audio import CUSTOM_SOUND_DIR_NAME
+from .shutter_sound import ShutterSoundDialog
 from .widgets import (
     Card,
     CompanionToolsView,
@@ -435,6 +437,7 @@ class App(QWidget):
         self._companion_view.tool_requested.connect(self.open_companion_tool)
         self._mode_pages.addWidget(self._companion_view)
         self._mode_pages.setCurrentIndex(0)
+        self.register_native_tool("shutter_clipper", self._create_shutter_sound_tool)
 
     def _build_card(self) -> None:
         title_row = self._row()
@@ -991,6 +994,15 @@ class App(QWidget):
         if not key:
             raise ValueError("native tool key must not be empty")
         self._native_tool_handlers[key] = handler
+
+    def _create_shutter_sound_tool(self) -> QWidget:
+        tool = ShutterSoundDialog(
+            self,
+            export_dir=exe_dir() / CUSTOM_SOUND_DIR_NAME,
+            palette=self.palette,
+        )
+        tool.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+        return tool
 
     def _forget_native_tool(self, key: str, expected_id: int) -> None:
         current = self._native_tool_windows.get(key)

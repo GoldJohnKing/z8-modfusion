@@ -365,10 +365,10 @@ def test_docs_describe_the_f_lut_package():
     assert "内嵌" in readme_para
     assert "系统默认程序" in readme_para
 
-    # 用户指南：配套工具一节有四条，F LUT 包排在色彩图鉴前面
+    # 用户指南：配套工具一节有五条，F LUT 包排在色彩图鉴前面，最后是快门声剪辑工具
     tools_block = guide.split("### 配套工具", 1)[1].split("## 六、", 1)[0]
     bullets = [line for line in tools_block.splitlines() if line.startswith("   - ")]
-    assert len(bullets) == 4
+    assert len(bullets) == 5
     assert "滤镜槽管理（Nikon Slot Manager）" in bullets[0]
     assert "LUT 转 NP3 工具（LUT → NP3）" in bullets[1]
     assert "后期 F LUT 包（NikonFirmwarePatch）" in bullets[2]
@@ -376,6 +376,10 @@ def test_docs_describe_the_f_lut_package():
     assert "系统默认程序" in bullets[2]
     assert "解压" in bullets[2]
     assert "色彩图鉴（Chroma Atlas）" in bullets[3]
+    assert "快门声剪辑工具" in bullets[4]
+    assert "CUSTOM_SOUND" in bullets[4]
+    assert "复制" in bullets[4]
+    assert "2 ms" in bullets[4]
     assert "2. 点击对应卡片右侧的按钮：" in tools_block
     assert "点击对应卡片右侧的“打开工具”" not in tools_block
 

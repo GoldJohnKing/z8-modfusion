@@ -48,12 +48,13 @@ def _tmp_leftovers(directory: Path) -> list[Path]:
 
 
 def test_companion_tools_catalog_and_sources_match_expected_hashes():
-    assert len(COMPANION_TOOLS) == 4
+    assert len(COMPANION_TOOLS) == 5
     assert tuple(spec.key for spec in COMPANION_TOOLS) == (
         "slot_manager",
         "lut_to_np3",
         "nfp_f_lut",
         "chroma_atlas",
+        "shutter_clipper",
     )
     # 内嵌文件是前三张卡片：两份网页和一个压缩包。在线工具不在其中。
     assert len(EMBEDDED_TOOL_SPECS) == 3
@@ -111,6 +112,22 @@ def test_companion_tools_link_spec_opens_online_tool_without_embedded_file():
     assert chroma_spec.source_rel is None
     assert chroma_spec.staged_name is None
     assert chroma_spec not in EMBEDDED_TOOL_SPECS
+
+
+def test_companion_tools_native_shutter_clipper_spec_is_built_in():
+    spec = get_tool_spec("shutter_clipper")
+    assert spec.kind == "native"
+    assert spec.title == "快门声剪辑工具"
+    assert spec.action_label == "打开窗口"
+    assert spec.badges == (("内置窗口", "accent"), ("CUSTOM_SOUND", "neutral"))
+    assert "48 kHz" in spec.description and "CUSTOM_SOUND" in spec.description
+    assert "1.5 秒" in spec.note
+    assert spec.source_rel is None
+    assert spec.staged_name is None
+    assert spec.expected_size is None
+    assert spec.expected_sha256 is None
+    assert spec.url is None
+    assert spec not in EMBEDDED_TOOL_SPECS
 
 
 def test_companion_tools_file_spec_is_the_nfp_f_lut_zip():

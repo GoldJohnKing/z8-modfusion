@@ -117,6 +117,18 @@ COMPANION_TOOLS: tuple[CompanionToolSpec, ...] = (
         action_label="打开工具",
         url="https://legend-authentication-phoenix-assess.trycloudflare.com",
     ),
+    CompanionToolSpec(
+        key="shutter_clipper",
+        title="快门声剪辑工具",
+        kind="native",
+        badges=(("内置窗口", "accent"), ("CUSTOM_SOUND", "neutral")),
+        description=(
+            "裁剪音频、添加淡入淡出并统一音量，按 z8-card-wav 要求转码为 "
+            "48 kHz 立体声 16-bit PCM WAV，导出到程序目录的 CUSTOM_SOUND 文件夹。"
+        ),
+        note="支持拖放或打开 WAV 文件，裁剪范围最长 1.5 秒；其他格式需要系统安装 ffmpeg。",
+        action_label="打开窗口",
+    ),
 )
 
 # 内嵌文件的两种类型：网页和压缩包都先同步到缓存目录，再交给系统默认程序打开。
