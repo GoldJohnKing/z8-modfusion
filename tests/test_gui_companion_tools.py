@@ -1,0 +1,323 @@
+"""配套工具注册表、缓存目录解析与安全同步测试（z8aio_gui.companion_tools）。"""
+
+from __future__ import annotations
+
+import os
+import stat
+import sys
+from pathlib import Path
+
+import pytest
+
+from z8aio.release import sha256_file
+from z8aio_gui.companion_tools import (
+    COMPANION_TOOLS,
+    HTML_TOOL_FILES,
+    HTML_TOOL_SPECS,
+    CompanionToolError,
+    default_tools_cache_dir,
+    default_tools_cache_root,
+    get_tool_spec,
+    sync_html_tool,
+)
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SLOT_MANAGER_LICENSE_SIZE = 1062
+SLOT_MANAGER_LICENSE_SHA256 = (
+    "e8266762d2086fede045ec781dd827f4d9f0ff7c7cd3e819613a8bb673275518"
+)
+
+
+def _tmp_leftovers(directory: Path) -> list[Path]:
+    if not directory.is_dir():
+        return []
+    return [entry for entry in directory.iterdir() if entry.name.endswith(".tmp")]
+
+
+def test_companion_tools_catalog_and_submodules_match_expected_hashes():
+    assert len(COMPANION_TOOLS) == 2
+    assert tuple(spec.key for spec in COMPANION_TOOLS) == ("slot_manager", "lut_to_np3")
+    assert HTML_TOOL_SPECS == COMPANION_TOOLS
+    assert HTML_TOOL_FILES == ("Nikon-Slot-Manager.html", "LUT-to-NP3.html")
+
+    slot_spec = get_tool_spec("slot_manager")
+    assert slot_spec.kind == "html"
+    assert slot_spec.action_label == "打开工具"
+    assert slot_spec.badges == (("离线", "accent"), ("FENESTRA", "neutral"))
+
+    lut_spec = get_tool_spec("lut_to_np3")
+    assert lut_spec.kind == "html"
+    assert lut_spec.action_label == "打开工具"
+    assert lut_spec.badges == (("离线", "accent"), ("导出 .NP3", "neutral"))
+
+    with pytest.raises(KeyError):
+        get_tool_spec("unknown_tool")
+
+    for spec in HTML_TOOL_SPECS:
+        assert spec.source_rel is not None
+        assert spec.staged_name is not None
+        assert spec.expected_size is not None
+        assert spec.expected_sha256 is not None
+        real_path = REPO_ROOT / spec.source_rel
+        assert real_path.is_file(), f"缺少上游子模块文件：{real_path}"
+        assert real_path.stat().st_size == spec.expected_size
+        assert sha256_file(real_path) == spec.expected_sha256
+
+    license_path = REPO_ROOT / "refs" / "nikon-slot-manager" / "LICENSE"
+    assert license_path.is_file()
+    assert license_path.stat().st_size == SLOT_MANAGER_LICENSE_SIZE
+    assert sha256_file(license_path) == SLOT_MANAGER_LICENSE_SHA256
+
+
+def test_default_tools_cache_dir_windows_and_posix(monkeypatch, tmp_path):
+    fake_home = tmp_path / "home"
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: fake_home))
+
+    # Windows：有 LOCALAPPDATA
+    monkeypatch.setattr(sys, "platform", "win32")
+    win_local = tmp_path / "win_local"
+    monkeypatch.setenv("LOCALAPPDATA", str(win_local))
+    assert default_tools_cache_root() == win_local
+    assert default_tools_cache_dir() == win_local / "Z8ModFusion" / "tools"
+
+    # Windows：无 LOCALAPPDATA，回落到 home/AppData/Local
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
+    assert default_tools_cache_root() == fake_home / "AppData" / "Local"
+    assert (
+        default_tools_cache_dir()
+        == fake_home / "AppData" / "Local" / "Z8ModFusion" / "tools"
+    )
+
+    # Linux：有 XDG_CACHE_HOME
+    monkeypatch.setattr(sys, "platform", "linux")
+    xdg_cache = tmp_path / "xdg_cache"
+    monkeypatch.setenv("XDG_CACHE_HOME", str(xdg_cache))
+    assert default_tools_cache_root() == xdg_cache
+    assert default_tools_cache_dir() == xdg_cache / "Z8ModFusion" / "tools"
+
+    # Linux：无 XDG_CACHE_HOME，回落到 home/.cache
+    monkeypatch.delenv("XDG_CACHE_HOME", raising=False)
+    assert default_tools_cache_root() == fake_home / ".cache"
+    assert default_tools_cache_dir() == fake_home / ".cache" / "Z8ModFusion" / "tools"
+
+
+def test_sync_html_tool_copies_and_skips_unchanged(tmp_path):
+    src = tmp_path / "src" / "Nikon-Slot-Manager.html"
+    src.parent.mkdir()
+    payload = b"<!doctype html><title>v1</title>"
+    src.write_bytes(payload)
+
+    boundary = tmp_path / "cache_root"
+    cache_dir = boundary / "Z8ModFusion" / "tools"
+
+    dst = sync_html_tool(
+        src, cache_dir, "Nikon-Slot-Manager.html", boundary_root=boundary
+    )
+    assert dst == cache_dir / "Nikon-Slot-Manager.html"
+    assert dst.read_bytes() == payload
+    assert _tmp_leftovers(cache_dir) == []
+
+    old_ts = 1_600_000_000.0
+    os.utime(dst, (old_ts, old_ts))
+    assert dst.stat().st_mtime == pytest.approx(old_ts)
+
+    dst_again = sync_html_tool(
+        src, cache_dir, "Nikon-Slot-Manager.html", boundary_root=boundary
+    )
+    assert dst_again == dst
+    assert dst.stat().st_mtime == pytest.approx(old_ts)
+    assert _tmp_leftovers(cache_dir) == []
+
+
+def test_sync_html_tool_replaces_outdated_corrupt_and_readonly_target(
+    monkeypatch, tmp_path
+):
+    src = tmp_path / "src" / "LUT-to-NP3.html"
+    src.parent.mkdir()
+    new_payload = b"<!doctype html><title>new-version-payload</title>"
+    src.write_bytes(new_payload)
+
+    boundary = tmp_path / "cache_root"
+    cache_dir = boundary / "Z8ModFusion" / "tools"
+    cache_dir.mkdir(parents=True)
+    dst = cache_dir / "LUT-to-NP3.html"
+
+    # 先验证同长度篡改内容（只靠大小无法区分，必须走哈希比对替换）
+    corrupt_same_size = b"X" * len(new_payload)
+    dst.write_bytes(corrupt_same_size)
+    out = sync_html_tool(src, cache_dir, "LUT-to-NP3.html", boundary_root=boundary)
+    assert out == dst
+    assert dst.read_bytes() == new_payload
+    assert _tmp_leftovers(cache_dir) == []
+
+    # 再验证旧版且设为只读 0o444 的目标文件：必须显式调用 os.chmod 清除只读属性再替换
+    old_payload = b"<!doctype html><title>old</title>"
+    dst.write_bytes(old_payload)
+    os.chmod(dst, 0o444)
+
+    real_chmod = os.chmod
+    chmod_calls: list[tuple[Path, int]] = []
+
+    def spy_chmod(path, mode, *args, **kwargs):
+        chmod_calls.append((Path(path), mode))
+        return real_chmod(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr(os, "chmod", spy_chmod)
+
+    try:
+        out = sync_html_tool(src, cache_dir, "LUT-to-NP3.html", boundary_root=boundary)
+    finally:
+        if dst.exists():
+            real_chmod(dst, 0o644)
+
+    assert out == dst
+    assert dst.read_bytes() == new_payload
+    assert any(
+        called_path == dst and bool(mode & stat.S_IWRITE)
+        for called_path, mode in chmod_calls
+    ), f"预期对只读目标调用 os.chmod 清除只读位，实际调用记录：{chmod_calls}"
+    assert _tmp_leftovers(cache_dir) == []
+
+
+def test_sync_html_tool_rejects_reparse_links_within_boundary_only(
+    monkeypatch, tmp_path
+):
+    src = tmp_path / "src" / "tool.html"
+    src.parent.mkdir()
+    src.write_bytes(b"<html>fresh</html>")
+
+    # 1) dst_path 为符号链接时拒绝覆盖，且不改动链接目标
+    boundary1 = tmp_path / "case_dst_symlink"
+    cache1 = boundary1 / "Z8ModFusion" / "tools"
+    cache1.mkdir(parents=True)
+    external_target = tmp_path / "outside.txt"
+    external_target.write_bytes(b"do-not-touch")
+    (cache1 / "tool.html").symlink_to(external_target)
+
+    with pytest.raises(CompanionToolError):
+        sync_html_tool(src, cache1, "tool.html", boundary_root=boundary1)
+    assert external_target.read_bytes() == b"do-not-touch"
+
+    # 2) cache_dir 为符号链接时拒绝写入
+    boundary2 = tmp_path / "case_cache_symlink"
+    (boundary2 / "Z8ModFusion").mkdir(parents=True)
+    real_dir2 = tmp_path / "real_dir2"
+    real_dir2.mkdir()
+    cache2 = boundary2 / "Z8ModFusion" / "tools"
+    cache2.symlink_to(real_dir2)
+
+    with pytest.raises(CompanionToolError):
+        sync_html_tool(src, cache2, "tool.html", boundary_root=boundary2)
+    with pytest.raises(CompanionToolError):
+        sync_html_tool(src, cache2, "tool.html")
+    assert not (real_dir2 / "tool.html").exists()
+
+    # 3) 中间自有层级 boundary_root / "Z8ModFusion" 为符号链接时拒绝写入
+    boundary3 = tmp_path / "case_mid_symlink"
+    boundary3.mkdir()
+    real_mid3 = tmp_path / "real_mid3"
+    real_mid3.mkdir()
+    (boundary3 / "Z8ModFusion").symlink_to(real_mid3)
+    cache3 = boundary3 / "Z8ModFusion" / "tools"
+
+    with pytest.raises(CompanionToolError):
+        sync_html_tool(src, cache3, "tool.html", boundary_root=boundary3)
+    assert not (real_mid3 / "tools").exists()
+
+    # 4) cache_dir 模拟为 NTFS 目录联接（Path.is_junction 返回 True）时拒绝写入
+    boundary4 = tmp_path / "case_junction"
+    cache4 = boundary4 / "Z8ModFusion" / "tools"
+    cache4.mkdir(parents=True)
+    orig_is_junction = getattr(Path, "is_junction", lambda self: False)
+    monkeypatch.setattr(
+        Path,
+        "is_junction",
+        lambda self: True if self == cache4 else orig_is_junction(self),
+    )
+
+    with pytest.raises(CompanionToolError):
+        sync_html_tool(src, cache4, "tool.html", boundary_root=boundary4)
+    assert not (cache4 / "tool.html").exists()
+
+    # 5) cache_dir 不在 boundary_root 之下（含 .. 越界）时拒绝写入
+    boundary5 = tmp_path / "case_outside_boundary"
+    outside_cache = tmp_path / "elsewhere" / "tools"
+    with pytest.raises(CompanionToolError):
+        sync_html_tool(src, outside_cache, "tool.html", boundary_root=boundary5)
+    with pytest.raises(CompanionToolError):
+        sync_html_tool(
+            src,
+            boundary5 / ".." / "elsewhere" / "tools",
+            "tool.html",
+            boundary_root=boundary5,
+        )
+
+    # 6) boundary_root 位于符号链接目录之下，而自有子目录为普通目录时不应误报
+    real_parent = tmp_path / "real_parent"
+    (real_parent / "base").mkdir(parents=True)
+    link_parent = tmp_path / "link_parent"
+    link_parent.symlink_to(real_parent)
+    boundary6 = link_parent / "base"
+    cache6 = boundary6 / "Z8ModFusion" / "tools"
+
+    dst6 = sync_html_tool(src, cache6, "tool.html", boundary_root=boundary6)
+    assert dst6 == cache6 / "tool.html"
+    assert dst6.read_bytes() == b"<html>fresh</html>"
+    # 二次命中跳过路径也不应误报
+    assert sync_html_tool(src, cache6, "tool.html", boundary_root=boundary6) == dst6
+
+
+def test_sync_html_tool_rejects_bad_source_dir_target_and_cleans_tmp_on_replace_error(
+    monkeypatch, tmp_path
+):
+    boundary = tmp_path / "cache_root"
+    cache_dir = boundary / "Z8ModFusion" / "tools"
+
+    # 1) 源文件不存在
+    with pytest.raises(CompanionToolError):
+        sync_html_tool(
+            tmp_path / "missing.html", cache_dir, "tool.html", boundary_root=boundary
+        )
+
+    # 2) 源路径是目录
+    src_dir = tmp_path / "src_dir"
+    src_dir.mkdir()
+    with pytest.raises(CompanionToolError):
+        sync_html_tool(src_dir, cache_dir, "tool.html", boundary_root=boundary)
+
+    src = tmp_path / "ok.html"
+    src.write_bytes(b"<html>ok</html>")
+
+    # 3) cache_dir 是普通文件
+    file_cache_boundary = tmp_path / "file_cache_root"
+    file_cache_boundary.mkdir()
+    file_cache = file_cache_boundary / "Z8ModFusion"
+    file_cache.write_bytes(b"not-a-dir")
+    with pytest.raises(CompanionToolError):
+        sync_html_tool(src, file_cache, "tool.html", boundary_root=file_cache_boundary)
+
+    # 4) dst_path 是目录
+    dir_target_cache = boundary / "dir_target" / "tools"
+    (dir_target_cache / "tool.html").mkdir(parents=True)
+    with pytest.raises(CompanionToolError):
+        sync_html_tool(src, dir_target_cache, "tool.html", boundary_root=boundary)
+
+    # 5) os.replace 抛 PermissionError 时抛出 CompanionToolError 且不残留 .tmp 文件
+    replace_cache = boundary / "replace_err" / "tools"
+    replace_cache.mkdir(parents=True)
+
+    def boom_replace(src_tmp, dst_target):
+        raise PermissionError("target file locked")
+
+    monkeypatch.setattr(os, "replace", boom_replace)
+
+    with pytest.raises(CompanionToolError):
+        sync_html_tool(src, replace_cache, "tool.html", boundary_root=boundary)
+    assert _tmp_leftovers(replace_cache) == []
+    assert not (replace_cache / "tool.html").exists()
+
+    # 6) 非法 staged_name（路径穿越或空名）时拒绝写入
+    with pytest.raises(CompanionToolError):
+        sync_html_tool(src, replace_cache, "../escape.html", boundary_root=boundary)
+    with pytest.raises(CompanionToolError):
+        sync_html_tool(src, replace_cache, "", boundary_root=boundary)

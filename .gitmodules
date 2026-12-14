@@ -22,3 +22,9 @@
 [submodule "refs/expeed7-models"]
 	path = refs/expeed7-models
 	url = https://github.com/YCX81/expeed7-models.git
+[submodule "refs/nikon-slot-manager"]
+	path = refs/nikon-slot-manager
+	url = https://github.com/YCX81/nikon-slot-manager.git
+[submodule "refs/lut-to-np3"]
+	path = refs/lut-to-np3
+	url = https://github.com/YCX81/lut-to-np3.git

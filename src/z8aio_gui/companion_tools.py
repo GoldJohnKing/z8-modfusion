@@ -1,0 +1,292 @@
+"""配套工具注册表、本机缓存目录解析与安全原子同步。
+
+本模块仅依赖 Python 标准库与 z8aio.release.sha256_file，不依赖 Qt，
+供构建脚本 scripts/build_gui_data.py、资源装载器 z8aio_gui.resources
+以及图形界面主窗口共用。
+"""
+
+from __future__ import annotations
+
+import os
+import secrets
+import shutil
+import stat
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal
+
+from z8aio.release import sha256_file
+
+APP_CACHE_DIR_NAME = "Z8ModFusion"
+TOOLS_CACHE_SUBDIR = "tools"
+
+
+class CompanionToolError(RuntimeError):
+    """配套工具校验或缓存同步失败。"""
+
+
+@dataclass(frozen=True)
+class CompanionToolSpec:
+    """单个配套工具的元数据与分发校验信息。"""
+
+    key: str
+    title: str
+    kind: Literal["html", "native"]
+    badges: tuple[tuple[str, str], ...]
+    description: str
+    note: str
+    action_label: str
+    source_rel: str | None = None
+    staged_name: str | None = None
+    expected_size: int | None = None
+    expected_sha256: str | None = None
+
+
+COMPANION_TOOLS: tuple[CompanionToolSpec, ...] = (
+    CompanionToolSpec(
+        key="slot_manager",
+        title="滤镜槽管理（Nikon Slot Manager）",
+        kind="html",
+        badges=(("离线", "accent"), ("FENESTRA", "neutral")),
+        description=(
+            "直接读写存储卡 FENESTRA 目录中的 C-10 到 C-64 扩展优化校准槽，"
+            "内置 39 套胶片预设，支持批量导入 .NP3 与 .cube。"
+        ),
+        note="直写存储卡建议使用 Edge 或 Chrome，Firefox 下自动转为导出 ZIP。",
+        action_label="打开工具",
+        source_rel="refs/nikon-slot-manager/Nikon-Slot-Manager.html",
+        staged_name="Nikon-Slot-Manager.html",
+        expected_size=507419,
+        expected_sha256=(
+            "5101b1be78f524ca42c6d77fbddd0f7e41d8f3afcf6c7b09fa4817915cb3bf07"
+        ),
+    ),
+    CompanionToolSpec(
+        key="lut_to_np3",
+        title="LUT 转 NP3 工具（LUT → NP3）",
+        kind="html",
+        badges=(("离线", "accent"), ("导出 .NP3", "neutral")),
+        description=(
+            "将 .cube 3D LUT 转换为尼康云创 .NP3 配方，"
+            "支持照片与 RAW 实时效果对比、双 LUT 混调和机内参数微调。"
+        ),
+        note="导出的 .NP3 文件可直接拖入上方「滤镜槽管理」写入存储卡。",
+        action_label="打开工具",
+        source_rel="refs/lut-to-np3/LUT-to-NP3.html",
+        staged_name="LUT-to-NP3.html",
+        expected_size=11938038,
+        expected_sha256=(
+            "09366200cd875f633b4f447ce10196eb3838c644c093adef179a53723c74822b"
+        ),
+    ),
+)
+
+HTML_TOOL_SPECS: tuple[CompanionToolSpec, ...] = tuple(
+    spec for spec in COMPANION_TOOLS if spec.kind == "html"
+)
+HTML_TOOL_FILES: tuple[str, ...] = tuple(
+    spec.staged_name for spec in HTML_TOOL_SPECS if spec.staged_name is not None
+)
+
+_TOOLS_BY_KEY: dict[str, CompanionToolSpec] = {
+    spec.key: spec for spec in COMPANION_TOOLS
+}
+
+
+def get_tool_spec(key: str) -> CompanionToolSpec:
+    """按唯一标识返回配套工具配置，不存在时抛出 KeyError。"""
+    return _TOOLS_BY_KEY[key]
+
+
+def default_tools_cache_root() -> Path:
+    """返回应用缓存根目录所在的系统基准路径。"""
+    if sys.platform == "win32":
+        local_app_data = os.environ.get("LOCALAPPDATA", "").strip()
+        if local_app_data:
+            return Path(local_app_data)
+        return Path.home() / "AppData" / "Local"
+    xdg_cache = os.environ.get("XDG_CACHE_HOME", "").strip()
+    if xdg_cache:
+        return Path(xdg_cache)
+    return Path.home() / ".cache"
+
+
+def default_tools_cache_dir() -> Path:
+    """返回配套 HTML 工具的默认本机缓存目录。"""
+    return default_tools_cache_root() / APP_CACHE_DIR_NAME / TOOLS_CACHE_SUBDIR
+
+
+def _is_reparse_link(path: Path) -> bool:
+    """判断路径是否为符号链接或 NTFS 目录联接。"""
+    return path.is_symlink() or bool(getattr(path, "is_junction", lambda: False)())
+
+
+def _check_cache_dir_node(node: Path) -> None:
+    """检查单个缓存目录层级节点，禁止符号链接、目录联接与普通文件占位。"""
+    if _is_reparse_link(node):
+        raise CompanionToolError(
+            f"缓存目录层级包含符号链接或目录联接，已拒绝写入：{node}"
+        )
+    if node.exists() and not node.is_dir():
+        raise CompanionToolError(f"缓存目录路径已被普通文件占用，无法创建目录：{node}")
+
+
+def _validate_cache_dir(cache_dir: Path, boundary_root: Path | None) -> None:
+    """按基准目录边界校验缓存目录及其应用自有层级节点。"""
+    if boundary_root is not None:
+        base = Path(boundary_root)
+        target = cache_dir
+        if base.is_absolute() != target.is_absolute():
+            base = Path(os.path.abspath(base))
+            target = Path(os.path.abspath(target))
+        else:
+            base = Path(os.path.normpath(base))
+            target = Path(os.path.normpath(target))
+        try:
+            rel = target.relative_to(base)
+        except ValueError as exc:
+            raise CompanionToolError(
+                f"缓存目录不在允许的基准目录之下：{cache_dir}"
+            ) from exc
+        if ".." in rel.parts:
+            raise CompanionToolError(f"缓存目录不在允许的基准目录之下：{cache_dir}")
+        if rel.parts:
+            current = base
+            for part in rel.parts:
+                current = current / part
+                _check_cache_dir_node(current)
+        elif target.exists() and not target.is_dir():
+            raise CompanionToolError(
+                f"缓存目录路径已被普通文件占用，无法创建目录：{cache_dir}"
+            )
+    else:
+        _check_cache_dir_node(cache_dir)
+
+
+def _validate_dst_path(dst_path: Path) -> None:
+    """校验目标缓存文件路径不是符号链接、目录联接、目录或特殊文件。"""
+    if _is_reparse_link(dst_path):
+        raise CompanionToolError(
+            f"目标缓存文件是符号链接或目录联接，已拒绝覆盖：{dst_path}"
+        )
+    if dst_path.exists():
+        try:
+            dst_lstat = dst_path.lstat()
+        except OSError as exc:
+            raise CompanionToolError(
+                f"无法读取目标缓存文件状态：{dst_path}（{exc}）"
+            ) from exc
+        if stat.S_ISLNK(dst_lstat.st_mode):
+            raise CompanionToolError(f"目标缓存文件是符号链接，已拒绝覆盖：{dst_path}")
+        if stat.S_ISDIR(dst_lstat.st_mode):
+            raise CompanionToolError(f"目标缓存路径是目录，无法覆盖为文件：{dst_path}")
+        if not stat.S_ISREG(dst_lstat.st_mode):
+            raise CompanionToolError(f"目标缓存路径不是普通文件，无法覆盖：{dst_path}")
+
+
+def sync_html_tool(
+    src_path: Path,
+    cache_dir: Path,
+    staged_name: str,
+    *,
+    boundary_root: Path | None = None,
+) -> Path:
+    """将内嵌 HTML 工具按 SHA-256 原子同步到本机缓存目录并返回目标路径。"""
+    if (
+        not staged_name
+        or staged_name in (".", "..")
+        or "/" in staged_name
+        or "\\" in staged_name
+        or Path(staged_name).name != staged_name
+    ):
+        raise CompanionToolError(f"工具缓存文件名无效：{staged_name!r}")
+
+    src = Path(src_path)
+    cache = Path(cache_dir)
+
+    try:
+        src_stat = src.stat()
+    except OSError as exc:
+        raise CompanionToolError(f"内嵌工具源文件无法访问：{src}（{exc}）") from exc
+    if not stat.S_ISREG(src_stat.st_mode):
+        raise CompanionToolError(f"内嵌工具源文件不是普通文件：{src}")
+
+    try:
+        src_size = src_stat.st_size
+        src_sha256 = sha256_file(src)
+    except OSError as exc:
+        raise CompanionToolError(f"读取内嵌工具源文件失败：{src}（{exc}）") from exc
+
+    _validate_cache_dir(cache, boundary_root)
+    dst_path = cache / staged_name
+    _validate_dst_path(dst_path)
+
+    if dst_path.exists():
+        try:
+            dst_lstat = dst_path.lstat()
+            if (
+                not stat.S_ISLNK(dst_lstat.st_mode)
+                and stat.S_ISREG(dst_lstat.st_mode)
+                and dst_lstat.st_size == src_size
+                and sha256_file(dst_path) == src_sha256
+            ):
+                return dst_path
+        except OSError as exc:
+            raise CompanionToolError(
+                f"校验现有缓存文件失败：{dst_path}（{exc}）"
+            ) from exc
+
+    try:
+        cache.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise CompanionToolError(f"创建工具缓存目录失败：{cache}（{exc}）") from exc
+
+    _validate_cache_dir(cache, boundary_root)
+    _validate_dst_path(dst_path)
+
+    tmp_path = cache / f".{staged_name}.{os.getpid()}.{secrets.token_hex(4)}.tmp"
+    replaced = False
+    try:
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+        fd = os.open(tmp_path, flags, 0o644)
+        try:
+            dst_handle = os.fdopen(fd, "wb")
+        except BaseException:
+            os.close(fd)
+            raise
+        with dst_handle, open(src, "rb") as src_handle:
+            shutil.copyfileobj(src_handle, dst_handle, length=1 << 20)
+
+        tmp_sha256 = sha256_file(tmp_path)
+        if tmp_sha256 != src_sha256:
+            raise CompanionToolError(
+                f"同步工具文件后校验不一致，已放弃写入：{dst_path}"
+            )
+
+        _validate_dst_path(dst_path)
+        try:
+            dst_lstat = dst_path.lstat()
+        except FileNotFoundError:
+            dst_lstat = None
+        if dst_lstat is not None:
+            if stat.S_ISLNK(dst_lstat.st_mode):
+                raise CompanionToolError(
+                    f"目标缓存文件是符号链接，已拒绝覆盖：{dst_path}"
+                )
+            if not (dst_lstat.st_mode & stat.S_IWRITE):
+                os.chmod(dst_path, stat.S_IWRITE | stat.S_IREAD)
+
+        os.replace(tmp_path, dst_path)
+        replaced = True
+        return dst_path
+    except CompanionToolError:
+        raise
+    except OSError as exc:
+        raise CompanionToolError(f"写入工具缓存文件失败：{dst_path}（{exc}）") from exc
+    finally:
+        if not replaced:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
