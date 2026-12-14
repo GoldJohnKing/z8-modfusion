@@ -130,6 +130,8 @@ LABEL_FONT_PT: dict[str, tuple[float, str]] = {
     "step_badge": (11, "bold"),
     "help_body": (11.5, "normal"),
     "help_note": (11.5, "normal"),
+    # 配套工具卡片标签胶囊
+    "badge": (10.5, "normal"),
 }
 PAINTER_FONT_PT: dict[str, tuple[float, str]] = {
     "step": (11, "normal"),
@@ -285,6 +287,55 @@ QPushButton#primary:hover {{ background: {p.accent_hover}; }}
 QPushButton#primary:pressed {{ background: {p.accent}; }}
 QPushButton#primary:disabled {{ background: {p.accent_disabled}; color: {p.accent_disabled_text}; }}
 QPushButton#icon {{ padding: 0; }}
+
+/* 顶部双模式切换栏与配套工具页 */
+QFrame#modeSwitcher {{
+    background: {p.rail};
+    border: 1px solid {p.border};
+    border-radius: 8px;
+}}
+QPushButton#modeTab {{
+    background: transparent;
+    color: {p.secondary};
+    border: none;
+    border-radius: 6px;
+    padding: 6px 14px;
+    font-weight: normal;
+}}
+QPushButton#modeTab:hover {{
+    color: {p.text};
+}}
+QPushButton#modeTab:pressed {{
+    background: {p.panel};
+    color: {p.text};
+}}
+QPushButton#modeTab:checked {{
+    background: {p.panel};
+    color: {p.text};
+    font-weight: bold;
+}}
+QPushButton#modeTab:disabled {{
+    color: {p.disabled};
+}}
+QLabel#toolBadgeAccent {{
+    background: {p.accent_soft};
+    color: {p.accent};
+    border: 1px solid transparent;
+    border-radius: 9px;
+    padding: 2px 8px;
+}}
+QLabel#toolBadgeNeutral {{
+    background: {p.window};
+    color: {p.secondary};
+    border: 1px solid {p.border};
+    border-radius: 9px;
+    padding: 2px 8px;
+}}
+QFrame#toolTipBox {{
+    background: {p.panel};
+    border: 1px solid {p.border};
+    border-radius: 8px;
+}}
 
 /* 帮助窗口与许可弹窗 */
 QFrame#helpRail {{

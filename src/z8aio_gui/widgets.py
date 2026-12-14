@@ -1,4 +1,4 @@
-"""自绘控件：步骤条、状态点、页面栈、拖放区、卡片、进度条。
+"""界面控件：步骤条、状态点、页面栈、拖放区、卡片、进度条、模式切换栏与配套工具列表。
 
 样式表管不到的图形（圆、对勾、分隔线）在这里用 QPainter 画，全部开抗锯齿。
 """
@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
@@ -22,6 +23,7 @@ from PySide6.QtGui import (
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QApplication,
+    QButtonGroup,
     QComboBox,
     QFrame,
     QGridLayout,
@@ -39,6 +41,7 @@ from PySide6.QtWidgets import (
 
 from z8aio.pcnnp import CATEGORIES, DEFAULT_SELECTION
 
+from .companion_tools import CompanionToolSpec
 from .theme import LIGHT, Palette, font
 
 
@@ -872,3 +875,234 @@ class ModelSelectorCard(Card):
             self.popover.dismiss()
             return
         self.popover.show_category(self._category_info(category_key), anchor, pin=True)
+
+
+TOOL_BUSY_LABEL = "正在准备…"
+COMPANION_OFFLINE_NOTE = (
+    "配套工具均已离线内嵌在程序内，首次点击打开时会同步到本机缓存目录并在默认浏览器中打开。"
+    "关闭本程序后，浏览器里已打开的工具仍可继续使用和刷新。"
+)
+
+
+class ModeSwitcher(QFrame):
+    """主窗口顶部的双模式分段切换栏。"""
+
+    mode_changed = Signal(str)
+
+    def __init__(
+        self,
+        modes: Sequence[tuple[str, str, int | None]],
+        palette: Palette = LIGHT,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        if not modes:
+            raise ValueError("modes must not be empty")
+        self._palette = palette
+        self._labels: dict[str, str] = {}
+        self._badges: dict[str, int | None] = {}
+        self._buttons: dict[str, QPushButton] = {}
+        self._group = QButtonGroup(self)
+        self._group.setExclusive(True)
+
+        self.setObjectName("modeSwitcher")
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(4, 4, 4, 4)
+        layout.setSpacing(4)
+
+        first_key: str | None = None
+        for key, label, count in modes:
+            if key in self._buttons:
+                raise ValueError(f"duplicate mode key: {key!r}")
+            if first_key is None:
+                first_key = key
+            self._labels[key] = label
+            self._badges[key] = count
+            button = QPushButton(self._format_label(label, count), self)
+            button.setObjectName("modeTab")
+            button.setCheckable(True)
+            button.setAutoDefault(False)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setSizePolicy(
+                QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+            )
+            button.clicked.connect(lambda _checked=False, k=key: self.set_mode(k))
+            self._group.addButton(button)
+            self._buttons[key] = button
+            layout.addWidget(button, 1)
+
+        assert first_key is not None
+        self._current = first_key
+        self._buttons[first_key].setChecked(True)
+
+    @staticmethod
+    def _format_label(label: str, count: int | None) -> str:
+        if count is None:
+            return label
+        return f"{label} · {count}"
+
+    @property
+    def current_mode(self) -> str:
+        return self._current
+
+    def set_mode(self, key: str) -> None:
+        if key not in self._buttons:
+            raise KeyError(key)
+        self._buttons[key].setChecked(True)
+        if key == self._current:
+            return
+        self._current = key
+        self.mode_changed.emit(key)
+
+    def set_badge(self, key: str, count: int | None) -> None:
+        if key not in self._buttons:
+            raise KeyError(key)
+        self._badges[key] = count
+        self._buttons[key].setText(self._format_label(self._labels[key], count))
+
+    def set_palette(self, palette: Palette) -> None:
+        self._palette = palette
+        self.update()
+
+    def button_for(self, key: str) -> QPushButton:
+        return self._buttons[key]
+
+
+class CompanionToolsView(QWidget):
+    """「配套工具」页：按工具注册表渲染卡片列表与底部离线说明条。"""
+
+    tool_requested = Signal(str)
+
+    def __init__(
+        self,
+        specs: Sequence[CompanionToolSpec],
+        palette: Palette = LIGHT,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setObjectName("row")
+        self._palette = palette
+        self._specs: dict[str, CompanionToolSpec] = {}
+        self._cards: dict[str, Card] = {}
+        self._buttons: dict[str, QPushButton] = {}
+        self._busy: dict[str, bool] = {}
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(12)
+
+        order: list[str] = []
+        for spec in specs:
+            if spec.key in self._specs:
+                raise ValueError(f"duplicate tool key: {spec.key!r}")
+            card, button = self._build_card(spec)
+            self._specs[spec.key] = spec
+            self._cards[spec.key] = card
+            self._buttons[spec.key] = button
+            self._busy[spec.key] = False
+            order.append(spec.key)
+            root.addWidget(card)
+        self._order = tuple(order)
+
+        tip_box = QFrame(self)
+        tip_box.setObjectName("toolTipBox")
+        tip_layout = QVBoxLayout(tip_box)
+        tip_layout.setContentsMargins(16, 12, 16, 12)
+        tip_layout.setSpacing(0)
+        tip_label = QLabel(COMPANION_OFFLINE_NOTE, tip_box)
+        tip_label.setProperty("role", "small")
+        tip_label.setProperty("tone", "secondary")
+        tip_label.setWordWrap(True)
+        tip_layout.addWidget(tip_label)
+        root.addWidget(tip_box)
+
+    def _build_card(self, spec: CompanionToolSpec) -> tuple[Card, QPushButton]:
+        card = Card(self)
+        card.body.setSpacing(8)
+
+        top_row = QHBoxLayout()
+        top_row.setContentsMargins(0, 0, 0, 0)
+        top_row.setSpacing(12)
+
+        header_col = QVBoxLayout()
+        header_col.setContentsMargins(0, 0, 0, 0)
+        header_col.setSpacing(6)
+
+        title = QLabel(spec.title, card)
+        title.setProperty("role", "card_title")
+        title.setWordWrap(True)
+        header_col.addWidget(title)
+
+        if spec.badges:
+            badges_row = QHBoxLayout()
+            badges_row.setContentsMargins(0, 0, 0, 0)
+            badges_row.setSpacing(6)
+            for badge_text, style_kind in spec.badges:
+                badge = QLabel(badge_text, card)
+                badge.setProperty("role", "badge")
+                badge.setObjectName(
+                    "toolBadgeAccent" if style_kind == "accent" else "toolBadgeNeutral"
+                )
+                badge.setSizePolicy(
+                    QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed
+                )
+                badges_row.addWidget(badge)
+            badges_row.addStretch(1)
+            header_col.addLayout(badges_row)
+
+        top_row.addLayout(header_col, 1)
+
+        button = QPushButton(spec.action_label, card)
+        button.setObjectName("primary")
+        button.setAutoDefault(False)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        button.clicked.connect(
+            lambda _checked=False, k=spec.key: self._on_tool_clicked(k)
+        )
+        top_row.addWidget(button, 0, Qt.AlignmentFlag.AlignVCenter)
+
+        card.body.addLayout(top_row)
+
+        if spec.description:
+            desc = QLabel(spec.description, card)
+            desc.setProperty("role", "card_body")
+            desc.setWordWrap(True)
+            card.body.addWidget(desc)
+
+        if spec.note:
+            note = QLabel(spec.note, card)
+            note.setProperty("role", "small")
+            note.setProperty("tone", "hint")
+            note.setWordWrap(True)
+            card.body.addWidget(note)
+
+        return card, button
+
+    def _on_tool_clicked(self, key: str) -> None:
+        if self._busy[key]:
+            return
+        self.tool_requested.emit(key)
+
+    def card_keys(self) -> tuple[str, ...]:
+        return self._order
+
+    def button_for(self, key: str) -> QPushButton:
+        return self._buttons[key]
+
+    def set_tool_busy(self, key: str, busy: bool) -> None:
+        button = self._buttons[key]
+        spec = self._specs[key]
+        is_busy = bool(busy)
+        self._busy[key] = is_busy
+        button.setEnabled(not is_busy)
+        button.setText(TOOL_BUSY_LABEL if is_busy else spec.action_label)
+
+    def is_tool_busy(self, key: str) -> bool:
+        return self._busy[key]
+
+    def set_palette(self, palette: Palette) -> None:
+        self._palette = palette
+        self.update()

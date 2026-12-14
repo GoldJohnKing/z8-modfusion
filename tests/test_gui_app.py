@@ -37,6 +37,7 @@ from PySide6.QtGui import (
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QApplication,
+    QFrame,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -65,7 +66,7 @@ from z8aio_gui import (
 from z8aio_gui import app as gui_app
 from z8aio_gui import help_window as gui_help
 from z8aio_gui import resources as gui_resources
-from z8aio_gui.companion_tools import HTML_TOOL_FILES
+from z8aio_gui.companion_tools import COMPANION_TOOLS, HTML_TOOL_FILES
 from z8aio_gui.model_catalog import (
     BENCHMARK_FILES,
     MODEL_FILES,
@@ -3404,3 +3405,175 @@ def test_help_window_mentions_pcnnp744_v4_and_custom_models():
     assert "PCNNP744_V4" in joined
     assert "PCNNP744_V3_CAL" not in joined
     assert "自定义" in joined
+
+
+def test_theme_stylesheet_includes_companion_mode_and_tool_selectors():
+    assert theme.LABEL_FONT_PT["badge"] == (10.5, "normal")
+    for palette in (theme.LIGHT, theme.DARK):
+        css = theme.stylesheet(palette)
+        for selector in (
+            "QFrame#modeSwitcher",
+            "QPushButton#modeTab",
+            "QLabel#toolBadgeAccent",
+            "QLabel#toolBadgeNeutral",
+            "QFrame#toolTipBox",
+            'QLabel[role="badge"]',
+        ):
+            assert selector in css
+        switcher_rule = css.split("QFrame#modeSwitcher")[1].split("}")[0]
+        assert palette.rail in switcher_rule
+        assert palette.border in switcher_rule
+        tab_rule = css.split("QPushButton#modeTab {")[1].split("}")[0]
+        assert palette.secondary in tab_rule
+        checked_rule = css.split("QPushButton#modeTab:checked")[1].split("}")[0]
+        assert palette.panel in checked_rule
+        assert palette.text in checked_rule
+        accent_rule = css.split("QLabel#toolBadgeAccent")[1].split("}")[0]
+        assert palette.accent_soft in accent_rule
+        assert palette.accent in accent_rule
+        neutral_rule = css.split("QLabel#toolBadgeNeutral")[1].split("}")[0]
+        assert palette.window in neutral_rule
+        assert palette.secondary in neutral_rule
+        assert palette.border in neutral_rule
+        tip_rule = css.split("QFrame#toolTipBox")[1].split("}")[0]
+        assert palette.panel in tip_rule
+        assert palette.border in tip_rule
+
+
+def test_mode_switcher_switches_mode_emits_signal_and_updates_badge(qapp):
+    switcher = widgets.ModeSwitcher(
+        [("firmware", "固件生成", None), ("tools", "配套工具", 2)],
+        theme.LIGHT,
+    )
+    try:
+        assert switcher.objectName() == "modeSwitcher"
+        assert switcher.current_mode == "firmware"
+        assert switcher.button_for("firmware").objectName() == "modeTab"
+        assert switcher.button_for("firmware").isChecked() is True
+        assert switcher.button_for("tools").isChecked() is False
+        assert switcher.button_for("firmware").text() == "固件生成"
+        assert "配套工具" in switcher.button_for("tools").text()
+        assert "2" in switcher.button_for("tools").text()
+
+        received: list[str] = []
+        switcher.mode_changed.connect(received.append)
+
+        switcher.button_for("tools").click()
+        qapp.processEvents()
+        assert received == ["tools"]
+        assert switcher.current_mode == "tools"
+        assert switcher.button_for("tools").isChecked() is True
+        assert switcher.button_for("firmware").isChecked() is False
+
+        # 重复点击当前模式不重复发射信号
+        switcher.button_for("tools").click()
+        qapp.processEvents()
+        assert received == ["tools"]
+
+        switcher.set_mode("firmware")
+        qapp.processEvents()
+        assert received == ["tools", "firmware"]
+        assert switcher.current_mode == "firmware"
+        assert switcher.button_for("firmware").isChecked() is True
+
+        switcher.set_mode("firmware")
+        qapp.processEvents()
+        assert received == ["tools", "firmware"]
+
+        switcher.set_badge("tools", 3)
+        assert "配套工具" in switcher.button_for("tools").text()
+        assert "3" in switcher.button_for("tools").text()
+        assert "2" not in switcher.button_for("tools").text()
+
+        switcher.set_badge("tools", 0)
+        assert "0" in switcher.button_for("tools").text()
+
+        switcher.set_badge("tools", None)
+        assert switcher.button_for("tools").text() == "配套工具"
+
+        switcher.set_palette(theme.DARK)
+
+        with pytest.raises(KeyError):
+            switcher.button_for("unknown")
+        with pytest.raises(KeyError):
+            switcher.set_mode("unknown")
+        with pytest.raises(KeyError):
+            switcher.set_badge("unknown", 1)
+    finally:
+        switcher.close()
+        switcher.deleteLater()
+        qapp.processEvents()
+
+
+def test_companion_tools_view_renders_cards_emits_key_and_tracks_busy_state(qapp):
+    view = widgets.CompanionToolsView(COMPANION_TOOLS, theme.LIGHT)
+    try:
+        assert view.card_keys() == ("slot_manager", "lut_to_np3")
+
+        label_texts = [lbl.text() for lbl in view.findChildren(QLabel)]
+        for spec in COMPANION_TOOLS:
+            assert spec.title in label_texts
+            assert spec.description in label_texts
+            assert spec.note in label_texts
+            for badge_text, _style in spec.badges:
+                assert badge_text in label_texts
+
+        assert (
+            "配套工具均已离线内嵌在程序内，首次点击打开时会同步到本机缓存目录并在默认浏览器中打开。"
+            "关闭本程序后，浏览器里已打开的工具仍可继续使用和刷新。"
+        ) in label_texts
+
+        accent_badges = [
+            lbl for lbl in view.findChildren(QLabel) if lbl.objectName() == "toolBadgeAccent"
+        ]
+        neutral_badges = [
+            lbl for lbl in view.findChildren(QLabel) if lbl.objectName() == "toolBadgeNeutral"
+        ]
+        assert len(accent_badges) == 2
+        assert len(neutral_badges) == 2
+        for badge in (*accent_badges, *neutral_badges):
+            assert badge.property("role") == "badge"
+
+        tip_boxes = [
+            frame for frame in view.findChildren(QFrame) if frame.objectName() == "toolTipBox"
+        ]
+        assert len(tip_boxes) == 1
+
+        slot_btn = view.button_for("slot_manager")
+        lut_btn = view.button_for("lut_to_np3")
+        assert slot_btn.objectName() == "primary"
+        assert lut_btn.objectName() == "primary"
+        assert slot_btn.text() == "打开工具"
+        assert lut_btn.text() == "打开工具"
+
+        requested: list[str] = []
+        view.tool_requested.connect(requested.append)
+        slot_btn.click()
+        qapp.processEvents()
+        assert requested == ["slot_manager"]
+
+        view.set_tool_busy("slot_manager", True)
+        assert view.is_tool_busy("slot_manager") is True
+        assert slot_btn.isEnabled() is False
+        assert slot_btn.text() == "正在准备…"
+        assert view.is_tool_busy("lut_to_np3") is False
+        assert lut_btn.isEnabled() is True
+        assert lut_btn.text() == "打开工具"
+
+        view.set_tool_busy("slot_manager", False)
+        assert view.is_tool_busy("slot_manager") is False
+        assert slot_btn.isEnabled() is True
+        assert slot_btn.text() == "打开工具"
+
+        view.set_palette(theme.DARK)
+
+        with pytest.raises(KeyError):
+            view.button_for("unknown")
+        with pytest.raises(KeyError):
+            view.set_tool_busy("unknown", True)
+        with pytest.raises(KeyError):
+            view.is_tool_busy("unknown")
+    finally:
+        view.close()
+        view.deleteLater()
+        qapp.processEvents()
