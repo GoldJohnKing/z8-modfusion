@@ -266,10 +266,12 @@ def sync_html_tool(
     _validate_dst_path(dst_path)
 
     tmp_path = cache / f".{staged_name}.{os.getpid()}.{secrets.token_hex(4)}.tmp"
+    tmp_created = False
     replaced = False
     try:
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
         fd = os.open(tmp_path, flags, 0o644)
+        tmp_created = True
         try:
             dst_handle = os.fdopen(fd, "wb")
         except BaseException:
@@ -296,7 +298,7 @@ def sync_html_tool(
     except OSError as exc:
         raise CompanionToolError(f"写入工具缓存文件失败：{dst_path}（{exc}）") from exc
     finally:
-        if not replaced:
+        if tmp_created and not replaced:
             try:
                 tmp_path.unlink(missing_ok=True)
             except OSError:

@@ -44,6 +44,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QSizePolicy,
     QWidget,
 )
 
@@ -3475,6 +3476,7 @@ def test_mode_switcher_switches_mode_emits_signal_and_updates_badge(qapp):
     )
     try:
         assert switcher.objectName() == "modeSwitcher"
+        assert not hasattr(switcher, "_badges")
         assert switcher.current_mode == "firmware"
         assert switcher.button_for("firmware").objectName() == "modeTab"
         assert switcher.button_for("firmware").isChecked() is True
@@ -3643,8 +3645,15 @@ def test_app_mode_switcher_toggles_pages_relayouts_and_blocks_drop_in_tools_mode
         assert abs(window.height() - expected_tools_h) <= 4
         assert window.height() != fw_height
 
-        # 离开固件页时已展开的模型说明卡片应自动收起
-        window.set_mode(gui_app.MODE_FIRMWARE)
+        # 编程调用 App.set_mode 时由 QSignalBlocker 阻断切换栏信号，不发生同步重入
+        reentrant_signals: list[str] = []
+        window._mode_switcher.mode_changed.connect(reentrant_signals.append)
+        try:
+            # 离开固件页时已展开的模型说明卡片应自动收起
+            window.set_mode(gui_app.MODE_FIRMWARE)
+            assert reentrant_signals == []
+        finally:
+            window._mode_switcher.mode_changed.disconnect(reentrant_signals.append)
         window.model_selector.set_expanded(True)
         qapp.processEvents()
         window.model_selector.help_button("744").click()
@@ -4494,4 +4503,146 @@ def test_close_confirm_race_with_concurrent_tool_sync(tmp_path, qapp, monkeypatc
     finally:
         w5.close()
         w5.deleteLater()
+        qapp.processEvents()
+
+
+def test_pages_ignores_hidden_widgets_and_restores_policy_on_remove(qapp):
+    stack = widgets.Pages()
+    first = QWidget()
+    second = QWidget()
+    inserted = QWidget()
+    first.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+    second.setSizePolicy(QSizePolicy.Policy.MinimumExpanding, QSizePolicy.Policy.Maximum)
+    inserted.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
+
+    try:
+        stack.addWidget(first)
+        assert stack.currentWidget() is first
+        assert first.sizePolicy().horizontalPolicy() == QSizePolicy.Policy.Expanding
+        assert first.sizePolicy().verticalPolicy() == QSizePolicy.Policy.Preferred
+
+        stack.addWidget(second)
+        assert stack.currentWidget() is first
+        assert first.sizePolicy().horizontalPolicy() == QSizePolicy.Policy.Expanding
+        assert first.sizePolicy().verticalPolicy() == QSizePolicy.Policy.Preferred
+        assert second.sizePolicy().horizontalPolicy() == QSizePolicy.Policy.Ignored
+        assert second.sizePolicy().verticalPolicy() == QSizePolicy.Policy.Ignored
+
+        stack.insertWidget(0, inserted)
+        assert stack.currentWidget() is first
+        assert inserted.sizePolicy().horizontalPolicy() == QSizePolicy.Policy.Ignored
+        assert inserted.sizePolicy().verticalPolicy() == QSizePolicy.Policy.Ignored
+        assert first.sizePolicy().horizontalPolicy() == QSizePolicy.Policy.Expanding
+        assert first.sizePolicy().verticalPolicy() == QSizePolicy.Policy.Preferred
+
+        stack.setCurrentWidget(second)
+        assert second.sizePolicy().horizontalPolicy() == QSizePolicy.Policy.MinimumExpanding
+        assert second.sizePolicy().verticalPolicy() == QSizePolicy.Policy.Maximum
+        assert first.sizePolicy().horizontalPolicy() == QSizePolicy.Policy.Ignored
+        assert first.sizePolicy().verticalPolicy() == QSizePolicy.Policy.Ignored
+        assert inserted.sizePolicy().horizontalPolicy() == QSizePolicy.Policy.Ignored
+        assert inserted.sizePolicy().verticalPolicy() == QSizePolicy.Policy.Ignored
+
+        # removeWidget 必须恢复原始策略并清理记录，即使该页当前处于隐藏态
+        stack.removeWidget(inserted)
+        assert inserted.sizePolicy().horizontalPolicy() == QSizePolicy.Policy.Fixed
+        assert inserted.sizePolicy().verticalPolicy() == QSizePolicy.Policy.Preferred
+        assert id(inserted) not in stack._original_policies
+
+        stack.removeWidget(second)
+        assert second.sizePolicy().horizontalPolicy() == QSizePolicy.Policy.MinimumExpanding
+        assert second.sizePolicy().verticalPolicy() == QSizePolicy.Policy.Maximum
+        assert id(second) not in stack._original_policies
+        assert stack.currentWidget() is first
+        assert first.sizePolicy().horizontalPolicy() == QSizePolicy.Policy.Expanding
+        assert first.sizePolicy().verticalPolicy() == QSizePolicy.Policy.Preferred
+
+        # 子页被直接销毁时也应自动清理记录，避免残留悬空键
+        ephemeral = QWidget()
+        ephemeral_id = id(ephemeral)
+        stack.addWidget(ephemeral)
+        assert ephemeral_id in stack._original_policies
+        ephemeral.deleteLater()
+        qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        qapp.processEvents()
+        assert ephemeral_id not in stack._original_policies
+        assert ephemeral_id not in stack._destroy_tokens
+    finally:
+        for widget in (first, second, inserted, stack):
+            widget.close()
+            widget.deleteLater()
+        qapp.processEvents()
+
+
+def test_tools_mode_height_is_not_stretched_by_hidden_firmware_page(
+    tmp_path, qapp, monkeypatch
+):
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    box = _FakeMessageBox()
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+    monkeypatch.setattr(
+        gui_app.controller, "generate", _fake_generate(_pass_result(resources.manifest))
+    )
+    window = gui_app.App(resources, tmp_path / "out")
+    window.show()
+
+    def _settle() -> None:
+        _wait_until(lambda: not window._relayout_timer.isActive())
+        qapp.processEvents()
+        qapp.processEvents()
+
+    try:
+        _settle()
+        initial_fw_height = window.height()
+
+        # 1) 干净态下切到「配套工具」页，记录窗口与页面栈基准高度
+        window.set_mode(gui_app.MODE_TOOLS)
+        _settle()
+        clean_tools_height = window.height()
+        clean_tools_pages_height = window._mode_pages.height()
+
+        # 2) 切回固件页展开模型选择卡片使固件页变高，再切到「配套工具」页不应被撑高
+        window.set_mode(gui_app.MODE_FIRMWARE)
+        _settle()
+        window.model_selector.set_expanded(True)
+        _settle()
+        assert window.height() > initial_fw_height
+        assert window.height() > clean_tools_height
+
+        window.set_mode(gui_app.MODE_TOOLS)
+        _settle()
+        assert abs(window.height() - clean_tools_height) <= 2
+        assert abs(window._mode_pages.height() - clean_tools_pages_height) <= 2
+
+        # 3) 进入第二步并生成成功显示结果卡片后，点击「前往配套工具」也不应被撑高；
+        #    切回固件页后应恢复完整结果卡片高度。
+        window.set_mode(gui_app.MODE_FIRMWARE)
+        _settle()
+        window.model_selector.set_expanded(False)
+        _settle()
+        _select(window, stock, monkeypatch)
+        window.generate()
+        _wait_until(lambda: bool(box.info) and not window.is_generating)
+        _settle()
+        result_card_height = window.height()
+        assert window._card.isVisible() is True
+        assert result_card_height > clean_tools_height
+
+        goto_btn = _button(window, gui_app.GOTO_TOOLS_LABEL)
+        goto_btn.click()
+        _settle()
+        assert window.current_mode == gui_app.MODE_TOOLS
+        assert abs(window.height() - clean_tools_height) <= 2
+        assert abs(window._mode_pages.height() - clean_tools_pages_height) <= 2
+
+        window.set_mode(gui_app.MODE_FIRMWARE)
+        _settle()
+        assert window.current_mode == gui_app.MODE_FIRMWARE
+        assert window._card.isVisible() is True
+        assert abs(window.height() - result_card_height) <= 2
+    finally:
+        _wait_until(lambda: not window._workers)
+        window.close()
+        window.deleteLater()
         qapp.processEvents()

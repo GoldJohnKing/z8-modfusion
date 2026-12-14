@@ -9,7 +9,7 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtCore import QSignalBlocker, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
@@ -965,10 +965,8 @@ class App(QWidget):
         if mode not in (MODE_FIRMWARE, MODE_TOOLS):
             raise ValueError(f"unsupported mode: {mode!r}")
         if self._mode_switcher.current_mode != mode:
-            self._mode_switcher.set_mode(mode)
-            target_index = 0 if mode == MODE_FIRMWARE else 1
-            if self._mode_pages.currentIndex() == target_index:
-                return
+            with QSignalBlocker(self._mode_switcher):
+                self._mode_switcher.set_mode(mode)
         if mode != MODE_FIRMWARE:
             self._model_selector.popover.dismiss()
         target_index = 0 if mode == MODE_FIRMWARE else 1

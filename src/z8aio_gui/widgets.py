@@ -218,14 +218,74 @@ class StepIndicator(QWidget):
 
 class Pages(QStackedWidget):
     """跟着当前页定高度的页面栈。默认的 QStackedWidget 按最高的一页定高度，
-    第一步下面会留出第二步的空白。"""
+    第一步下面会留出第二步的空白；切页时把非当前页的尺寸策略设为 Ignored，
+    避免隐藏页的 minimumSize 在 heightForWidth 计算时撑高容器。"""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self._original_policies: dict[int, QSizePolicy] = {}
+        self._destroy_tokens: dict[int, object] = {}
         self.currentChanged.connect(self._on_page_changed)
 
-    def _on_page_changed(self, _index: int) -> None:
+    def _remember_policy(self, widget: QWidget) -> None:
+        wid = id(widget)
+        if wid in self._original_policies:
+            return
+        self._original_policies[wid] = QSizePolicy(widget.sizePolicy())
+        token = object()
+        self._destroy_tokens[wid] = token
+        policies = self._original_policies
+        tokens = self._destroy_tokens
+
+        def _cleanup(_obj=None, key: int = wid, expected: object = token) -> None:
+            if tokens.get(key) is expected:
+                tokens.pop(key, None)
+                policies.pop(key, None)
+
+        widget.destroyed.connect(_cleanup)
+
+    def _sync_page_policies(self) -> None:
+        current = self.currentWidget()
+        for index in range(self.count()):
+            widget = self.widget(index)
+            if widget is None:
+                continue
+            wid = id(widget)
+            if widget is current:
+                original = self._original_policies.get(wid)
+                if original is not None:
+                    widget.setSizePolicy(QSizePolicy(original))
+            else:
+                widget.setSizePolicy(
+                    QSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+                )
+            widget.updateGeometry()
         self.updateGeometry()
+
+    def addWidget(self, w: QWidget) -> int:
+        self._remember_policy(w)
+        index = super().addWidget(w)
+        self._sync_page_policies()
+        return index
+
+    def insertWidget(self, index: int, w: QWidget) -> int:
+        self._remember_policy(w)
+        inserted = super().insertWidget(index, w)
+        self._sync_page_policies()
+        return inserted
+
+    def removeWidget(self, w: QWidget) -> None:
+        wid = id(w)
+        original = self._original_policies.pop(wid, None)
+        self._destroy_tokens.pop(wid, None)
+        super().removeWidget(w)
+        if original is not None:
+            w.setSizePolicy(QSizePolicy(original))
+            w.updateGeometry()
+        self._sync_page_policies()
+
+    def _on_page_changed(self, _index: int) -> None:
+        self._sync_page_policies()
 
     def sizeHint(self) -> QSize:
         current = self.currentWidget()
@@ -900,7 +960,6 @@ class ModeSwitcher(QFrame):
             raise ValueError("modes must not be empty")
         self._palette = palette
         self._labels: dict[str, str] = {}
-        self._badges: dict[str, int | None] = {}
         self._buttons: dict[str, QPushButton] = {}
         self._group = QButtonGroup(self)
         self._group.setExclusive(True)
@@ -919,7 +978,6 @@ class ModeSwitcher(QFrame):
             if first_key is None:
                 first_key = key
             self._labels[key] = label
-            self._badges[key] = count
             button = QPushButton(self._format_label(label, count), self)
             button.setObjectName("modeTab")
             button.setCheckable(True)
@@ -959,7 +1017,6 @@ class ModeSwitcher(QFrame):
     def set_badge(self, key: str, count: int | None) -> None:
         if key not in self._buttons:
             raise KeyError(key)
-        self._badges[key] = count
         self._buttons[key].setText(self._format_label(self._labels[key], count))
 
     def set_palette(self, palette: Palette) -> None:

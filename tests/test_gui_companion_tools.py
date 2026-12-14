@@ -371,3 +371,27 @@ def test_sync_html_tool_wraps_permission_error_on_unreadable_dirs(tmp_path):
             sync_html_tool(src, cache2, "tool.html")
     finally:
         os.chmod(cache2, 0o755)
+
+
+def test_sync_html_tool_does_not_unlink_preexisting_tmp_on_excl_collision(
+    monkeypatch, tmp_path
+):
+    import z8aio_gui.companion_tools as companion_tools_mod
+
+    src = tmp_path / "src.html"
+    src.write_bytes(b"<html>fresh</html>")
+    boundary = tmp_path / "cache_root"
+    cache_dir = boundary / "Z8ModFusion" / "tools"
+    cache_dir.mkdir(parents=True)
+
+    fixed_token = "deadbeef"
+    monkeypatch.setattr(companion_tools_mod.secrets, "token_hex", lambda _n=4: fixed_token)
+
+    colliding_tmp = cache_dir / f".tool.html.{os.getpid()}.{fixed_token}.tmp"
+    colliding_tmp.write_bytes(b"other-process-tmp")
+
+    with pytest.raises(CompanionToolError):
+        sync_html_tool(src, cache_dir, "tool.html", boundary_root=boundary)
+
+    assert colliding_tmp.is_file()
+    assert colliding_tmp.read_bytes() == b"other-process-tmp"
