@@ -22,6 +22,10 @@ from z8aio_gui.companion_tools import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+_POSIX_CHMOD_GUARD = pytest.mark.skipif(
+    sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+    reason="POSIX chmod 权限测试需要非 root POSIX 环境",
+)
 SLOT_MANAGER_LICENSE_SIZE = 1062
 SLOT_MANAGER_LICENSE_SHA256 = (
     "e8266762d2086fede045ec781dd827f4d9f0ff7c7cd3e819613a8bb673275518"
@@ -252,6 +256,21 @@ def test_sync_html_tool_rejects_reparse_links_within_boundary_only(
             boundary_root=boundary5,
         )
 
+    # 5b) 边界内 symlink/.. 逃逸路径必须被拒绝，不能通过 normpath 绕过符号链接检查
+    boundary5b = tmp_path / "case_symlink_dotdot"
+    (boundary5b / "Z8ModFusion").mkdir(parents=True)
+    escape_root = tmp_path / "escape_root"
+    escape_child = escape_root / "nested"
+    escape_child.mkdir(parents=True)
+    (boundary5b / "Z8ModFusion" / "sneaky").symlink_to(escape_child)
+    sneaky_cache = boundary5b / "Z8ModFusion" / "sneaky" / ".." / "tools"
+    with pytest.raises(CompanionToolError):
+        sync_html_tool(src, sneaky_cache, "tool.html", boundary_root=boundary5b)
+    with pytest.raises(CompanionToolError):
+        sync_html_tool(src, sneaky_cache, "tool.html")
+    assert not (escape_root / "tools").exists()
+    assert not (boundary5b / "Z8ModFusion" / "tools").exists()
+
     # 6) boundary_root 位于符号链接目录之下，而自有子目录为普通目录时不应误报
     real_parent = tmp_path / "real_parent"
     (real_parent / "base").mkdir(parents=True)
@@ -321,3 +340,34 @@ def test_sync_html_tool_rejects_bad_source_dir_target_and_cleans_tmp_on_replace_
         sync_html_tool(src, replace_cache, "../escape.html", boundary_root=boundary)
     with pytest.raises(CompanionToolError):
         sync_html_tool(src, replace_cache, "", boundary_root=boundary)
+
+
+@_POSIX_CHMOD_GUARD
+def test_sync_html_tool_wraps_permission_error_on_unreadable_dirs(tmp_path):
+    src = tmp_path / "src.html"
+    src.write_bytes(b"<html>ok</html>")
+
+    # 1) 上级自有目录 Z8ModFusion 无权限（0o000），校验阶段应包装为 CompanionToolError
+    boundary1 = tmp_path / "perm_parent"
+    mid1 = boundary1 / "Z8ModFusion"
+    cache1 = mid1 / "tools"
+    cache1.mkdir(parents=True)
+    os.chmod(mid1, 0o000)
+    try:
+        with pytest.raises(CompanionToolError):
+            sync_html_tool(src, cache1, "tool.html", boundary_root=boundary1)
+    finally:
+        os.chmod(mid1, 0o755)
+
+    # 2) 缓存目录 tools 无权限（0o000），校验目标文件阶段应包装为 CompanionToolError
+    boundary2 = tmp_path / "perm_tools"
+    cache2 = boundary2 / "Z8ModFusion" / "tools"
+    cache2.mkdir(parents=True)
+    os.chmod(cache2, 0o000)
+    try:
+        with pytest.raises(CompanionToolError):
+            sync_html_tool(src, cache2, "tool.html", boundary_root=boundary2)
+        with pytest.raises(CompanionToolError):
+            sync_html_tool(src, cache2, "tool.html")
+    finally:
+        os.chmod(cache2, 0o755)

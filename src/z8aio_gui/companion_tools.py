@@ -119,7 +119,22 @@ def default_tools_cache_dir() -> Path:
 
 def _is_reparse_link(path: Path) -> bool:
     """判断路径是否为符号链接或 NTFS 目录联接。"""
-    return path.is_symlink() or bool(getattr(path, "is_junction", lambda: False)())
+    try:
+        if path.is_symlink():
+            return True
+        return bool(getattr(path, "is_junction", lambda: False)())
+    except OSError as exc:
+        raise CompanionToolError(f"无法检查路径属性：{path}（{exc}）") from exc
+
+
+def _lstat_or_none(path: Path, label: str) -> os.stat_result | None:
+    """读取路径自身元数据（不跟随符号链接），不存在时返回 None。"""
+    try:
+        return path.lstat()
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        raise CompanionToolError(f"无法访问{label}：{path}（{exc}）") from exc
 
 
 def _check_cache_dir_node(node: Path) -> None:
@@ -128,61 +143,72 @@ def _check_cache_dir_node(node: Path) -> None:
         raise CompanionToolError(
             f"缓存目录层级包含符号链接或目录联接，已拒绝写入：{node}"
         )
-    if node.exists() and not node.is_dir():
+    node_stat = _lstat_or_none(node, "缓存目录")
+    if node_stat is None:
+        return
+    if stat.S_ISLNK(node_stat.st_mode):
+        raise CompanionToolError(f"缓存目录层级包含符号链接，已拒绝写入：{node}")
+    if not stat.S_ISDIR(node_stat.st_mode):
         raise CompanionToolError(f"缓存目录路径已被普通文件占用，无法创建目录：{node}")
 
 
 def _validate_cache_dir(cache_dir: Path, boundary_root: Path | None) -> None:
     """按基准目录边界校验缓存目录及其应用自有层级节点。"""
+    if ".." in cache_dir.parts:
+        raise CompanionToolError(
+            f"缓存目录路径包含上级目录引用，已拒绝写入：{cache_dir}"
+        )
     if boundary_root is not None:
         base = Path(boundary_root)
-        target = cache_dir
-        if base.is_absolute() != target.is_absolute():
-            base = Path(os.path.abspath(base))
-            target = Path(os.path.abspath(target))
-        else:
-            base = Path(os.path.normpath(base))
-            target = Path(os.path.normpath(target))
+        if ".." in base.parts:
+            raise CompanionToolError(
+                f"基准目录路径包含上级目录引用，已拒绝写入：{boundary_root}"
+            )
         try:
-            rel = target.relative_to(base)
+            rel = cache_dir.relative_to(base)
         except ValueError as exc:
             raise CompanionToolError(
                 f"缓存目录不在允许的基准目录之下：{cache_dir}"
             ) from exc
-        if ".." in rel.parts:
-            raise CompanionToolError(f"缓存目录不在允许的基准目录之下：{cache_dir}")
         if rel.parts:
             current = base
             for part in rel.parts:
                 current = current / part
                 _check_cache_dir_node(current)
-        elif target.exists() and not target.is_dir():
-            raise CompanionToolError(
-                f"缓存目录路径已被普通文件占用，无法创建目录：{cache_dir}"
-            )
+        else:
+            try:
+                base_stat = cache_dir.stat()
+            except FileNotFoundError:
+                pass
+            except OSError as exc:
+                raise CompanionToolError(
+                    f"无法访问缓存目录：{cache_dir}（{exc}）"
+                ) from exc
+            else:
+                if not stat.S_ISDIR(base_stat.st_mode):
+                    raise CompanionToolError(
+                        f"缓存目录路径已被普通文件占用，无法创建目录：{cache_dir}"
+                    )
     else:
         _check_cache_dir_node(cache_dir)
 
 
-def _validate_dst_path(dst_path: Path) -> None:
+def _validate_dst_path(dst_path: Path) -> os.stat_result | None:
     """校验目标缓存文件路径不是符号链接、目录联接、目录或特殊文件。"""
     if _is_reparse_link(dst_path):
         raise CompanionToolError(
             f"目标缓存文件是符号链接或目录联接，已拒绝覆盖：{dst_path}"
         )
-    if dst_path.exists():
-        try:
-            dst_lstat = dst_path.lstat()
-        except OSError as exc:
-            raise CompanionToolError(
-                f"无法读取目标缓存文件状态：{dst_path}（{exc}）"
-            ) from exc
-        if stat.S_ISLNK(dst_lstat.st_mode):
-            raise CompanionToolError(f"目标缓存文件是符号链接，已拒绝覆盖：{dst_path}")
-        if stat.S_ISDIR(dst_lstat.st_mode):
-            raise CompanionToolError(f"目标缓存路径是目录，无法覆盖为文件：{dst_path}")
-        if not stat.S_ISREG(dst_lstat.st_mode):
-            raise CompanionToolError(f"目标缓存路径不是普通文件，无法覆盖：{dst_path}")
+    dst_lstat = _lstat_or_none(dst_path, "目标缓存文件")
+    if dst_lstat is None:
+        return None
+    if stat.S_ISLNK(dst_lstat.st_mode):
+        raise CompanionToolError(f"目标缓存文件是符号链接，已拒绝覆盖：{dst_path}")
+    if stat.S_ISDIR(dst_lstat.st_mode):
+        raise CompanionToolError(f"目标缓存路径是目录，无法覆盖为文件：{dst_path}")
+    if not stat.S_ISREG(dst_lstat.st_mode):
+        raise CompanionToolError(f"目标缓存路径不是普通文件，无法覆盖：{dst_path}")
+    return dst_lstat
 
 
 def sync_html_tool(
@@ -220,17 +246,11 @@ def sync_html_tool(
 
     _validate_cache_dir(cache, boundary_root)
     dst_path = cache / staged_name
-    _validate_dst_path(dst_path)
+    dst_lstat = _validate_dst_path(dst_path)
 
-    if dst_path.exists():
+    if dst_lstat is not None and dst_lstat.st_size == src_size:
         try:
-            dst_lstat = dst_path.lstat()
-            if (
-                not stat.S_ISLNK(dst_lstat.st_mode)
-                and stat.S_ISREG(dst_lstat.st_mode)
-                and dst_lstat.st_size == src_size
-                and sha256_file(dst_path) == src_sha256
-            ):
+            if sha256_file(dst_path) == src_sha256:
                 return dst_path
         except OSError as exc:
             raise CompanionToolError(
@@ -264,18 +284,9 @@ def sync_html_tool(
                 f"同步工具文件后校验不一致，已放弃写入：{dst_path}"
             )
 
-        _validate_dst_path(dst_path)
-        try:
-            dst_lstat = dst_path.lstat()
-        except FileNotFoundError:
-            dst_lstat = None
-        if dst_lstat is not None:
-            if stat.S_ISLNK(dst_lstat.st_mode):
-                raise CompanionToolError(
-                    f"目标缓存文件是符号链接，已拒绝覆盖：{dst_path}"
-                )
-            if not (dst_lstat.st_mode & stat.S_IWRITE):
-                os.chmod(dst_path, stat.S_IWRITE | stat.S_IREAD)
+        dst_lstat = _validate_dst_path(dst_path)
+        if dst_lstat is not None and not (dst_lstat.st_mode & stat.S_IWRITE):
+            os.chmod(dst_path, stat.S_IWRITE | stat.S_IREAD)
 
         os.replace(tmp_path, dst_path)
         replaced = True
