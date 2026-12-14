@@ -28,6 +28,7 @@ pytest.importorskip("PySide6.QtWidgets", reason="需要 PySide6（构建环境�
 
 from PySide6.QtCore import QEvent, QMimeData, QPoint, Qt, QTimer, QUrl
 from PySide6.QtGui import (
+    QCloseEvent,
     QColor,
     QDragEnterEvent,
     QDropEvent,
@@ -4247,3 +4248,240 @@ def test_verify_bundle_checks_companion_tools_and_strict_hash_mode(
     assert mismatch_code == 1
     assert "界面: FAIL" in mismatch_text
     assert "配套工具卡片不符" in mismatch_text
+
+def test_close_confirm_race_with_concurrent_tool_sync(tmp_path, qapp, monkeypatch):
+    """固件生成与配套工具同步并发期间触发关闭确认框：点「是」丢弃工具回调，点「否」按序回放。"""
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    real_sync = gui_companion_tools.sync_html_tool
+
+    def run_case(
+        name: str,
+        *,
+        confirm_yes: bool,
+        tool_modes: dict[str, str],
+        finish_gen_during_question: bool,
+        open_url_ok: bool = True,
+        close_on_info: bool = False,
+    ):
+        cache_root = tmp_path / f"cache-{name}"
+        cache_dir = cache_root / "Z8ModFusion" / "tools"
+        gen_started = threading.Event()
+        gen_release = threading.Event()
+        tool_started = {k: threading.Event() for k in tool_modes}
+        tool_release = {k: threading.Event() for k in tool_modes}
+
+        def slow_generate(stock, resources, out_dir, on_step=None, **_extra):
+            gen_started.set()
+            gen_release.wait(timeout=5)
+            return _pass_result(resources.manifest)
+
+        def controlled_sync(
+            src_path, target_cache_dir, staged_name, *, boundary_root=None
+        ):
+            key = (
+                "slot_manager"
+                if staged_name == "Nikon-Slot-Manager.html"
+                else "lut_to_np3"
+            )
+            tool_started[key].set()
+            tool_release[key].wait(timeout=5)
+            if tool_modes[key] == "fail":
+                raise gui_companion_tools.CompanionToolError("磁盘已满")
+            return real_sync(
+                src_path, target_cache_dir, staged_name, boundary_root=boundary_root
+            )
+
+        events: list[str] = []
+        opened: list[Path] = []
+
+        window = gui_app.App(
+            resources,
+            tmp_path / f"out-{name}",
+            tools_cache_dir=cache_dir,
+            tools_cache_root=cache_root,
+        )
+        window.show()
+
+        def fake_open_local_url(path: Path) -> bool:
+            resolved = Path(path)
+            opened.append(resolved)
+            events.append(f"open:{resolved.name}")
+            return open_url_ok
+
+        monkeypatch.setattr(window, "_open_local_url", fake_open_local_url)
+
+        class _RacingMessageBox(_FakeMessageBox):
+            def __init__(self):
+                super().__init__(yes=confirm_yes)
+                self.opened_during_question: list[Path] = []
+                self.warnings_during_question: list[tuple[str, str]] = []
+                self.info_during_question: list[tuple[str, str]] = []
+
+            def information(self, parent, title, text, *args):
+                events.append(f"info:{title}")
+                super().information(parent, title, text, *args)
+                if close_on_info:
+                    QApplication.sendEvent(window, QCloseEvent())
+
+            def warning(self, parent, title, text, *args):
+                events.append(f"warning:{title}")
+                super().warning(parent, title, text, *args)
+
+            def question(self, _parent, title, text, *_args):
+                self.questions.append((title, text))
+                for key in tool_modes:
+                    tool_release[key].set()
+                    _wait_until(lambda k=key: k not in window._syncing_tools)
+                if finish_gen_during_question:
+                    gen_release.set()
+                    _wait_until(lambda: not window._workers)
+                self.opened_during_question = list(opened)
+                self.warnings_during_question = list(self.warnings)
+                self.info_during_question = list(self.info)
+                if self.yes:
+                    return QMessageBox.StandardButton.Yes
+                return QMessageBox.StandardButton.No
+
+        box = _RacingMessageBox()
+        monkeypatch.setattr(gui_app, "QMessageBox", box)
+        monkeypatch.setattr(gui_app.controller, "generate", slow_generate)
+        monkeypatch.setattr(gui_app, "sync_html_tool", controlled_sync)
+
+        try:
+            _select(window, stock, monkeypatch)
+            window.generate()
+            _wait_until(lambda: gen_started.is_set() and window.is_generating)
+
+            window.set_mode(gui_app.MODE_TOOLS)
+            qapp.processEvents()
+            for key in tool_modes:
+                window.open_companion_tool(key)
+                _wait_until(lambda k=key: tool_started[k].is_set())
+
+            closed = window.close()
+            gen_release.set()
+            for ev in tool_release.values():
+                ev.set()
+            _wait_until(lambda: not window._workers)
+            qapp.processEvents()
+            return window, box, closed, opened, events, cache_dir
+        finally:
+            gen_release.set()
+            for ev in tool_release.values():
+                ev.set()
+            _wait_until(lambda: not window._workers)
+
+    # 情形 1：确认关闭且工具同步在确认框期间成功完成 -> 不拉浏览器、不弹警告
+    w1, box1, closed1, opened1, events1, _dir1 = run_case(
+        "yes-ok",
+        confirm_yes=True,
+        tool_modes={"slot_manager": "ok"},
+        finish_gen_during_question=False,
+    )
+    try:
+        assert closed1 is True
+        assert box1.opened_during_question == []
+        assert box1.warnings_during_question == []
+        assert opened1 == []
+        assert box1.warnings == []
+        assert box1.info == []
+        assert events1 == []
+        assert w1._pending_tool_results == []
+        assert not w1.isVisible()
+        assert qapp.quitOnLastWindowClosed() is True
+    finally:
+        w1.close()
+        w1.deleteLater()
+        qapp.processEvents()
+
+    # 情形 2：确认关闭且工具同步在确认框期间失败 -> 不叠弹警告框
+    w2, box2, closed2, opened2, events2, _dir2 = run_case(
+        "yes-fail",
+        confirm_yes=True,
+        tool_modes={"slot_manager": "fail"},
+        finish_gen_during_question=False,
+    )
+    try:
+        assert closed2 is True
+        assert box2.warnings_during_question == []
+        assert box2.warnings == []
+        assert opened2 == []
+        assert events2 == []
+        assert w2._pending_tool_results == []
+        assert qapp.quitOnLastWindowClosed() is True
+    finally:
+        w2.close()
+        w2.deleteLater()
+        qapp.processEvents()
+
+    # 情形 3：取消关闭且生成完成与两个工具同步（一成功一失败）都在确认框期间结束 -> 按序回放
+    w3, box3, closed3, opened3, events3, dir3 = run_case(
+        "no-both",
+        confirm_yes=False,
+        tool_modes={"slot_manager": "ok", "lut_to_np3": "fail"},
+        finish_gen_during_question=True,
+    )
+    try:
+        assert closed3 is False
+        assert box3.opened_during_question == []
+        assert box3.warnings_during_question == []
+        assert box3.info_during_question == []
+        assert w3.isVisible() is True
+        assert w3.current_mode == gui_app.MODE_FIRMWARE
+        assert events3 == [
+            "info:生成完成",
+            "open:Nikon-Slot-Manager.html",
+            "warning:无法打开工具",
+        ]
+        assert opened3 == [dir3 / "Nikon-Slot-Manager.html"]
+        assert len(box3.warnings) == 1
+        assert "磁盘已满" in box3.warnings[0][1]
+        assert w3._pending_tool_results == []
+    finally:
+        w3.close()
+        w3.deleteLater()
+        qapp.processEvents()
+
+    # 情形 4：取消关闭且浏览器拉起失败（生成仍在后台继续）-> 确认框结束后弹出浏览器失败警告
+    w4, box4, closed4, opened4, events4, dir4 = run_case(
+        "no-open-fail",
+        confirm_yes=False,
+        tool_modes={"slot_manager": "ok"},
+        finish_gen_during_question=False,
+        open_url_ok=False,
+    )
+    try:
+        assert closed4 is False
+        assert box4.opened_during_question == []
+        assert box4.warnings_during_question == []
+        assert opened4 == [dir4 / "Nikon-Slot-Manager.html"]
+        assert len(box4.warnings) == 1
+        assert str(dir4 / "Nikon-Slot-Manager.html") in box4.warnings[0][1]
+        assert events4[:2] == ["open:Nikon-Slot-Manager.html", "warning:无法打开浏览器"]
+        assert len(box4.info) == 1
+        assert w4._pending_tool_results == []
+    finally:
+        w4.close()
+        w4.deleteLater()
+        qapp.processEvents()
+
+    # 情形 5：取消关闭后回放生成完成弹窗期间窗口再次被关闭 -> 中止剩余工具回放
+    w5, box5, closed5, opened5, events5, _dir5 = run_case(
+        "no-close-during-replay",
+        confirm_yes=False,
+        tool_modes={"slot_manager": "ok", "lut_to_np3": "fail"},
+        finish_gen_during_question=True,
+        close_on_info=True,
+    )
+    try:
+        assert closed5 is False
+        assert events5 == ["info:生成完成"]
+        assert opened5 == []
+        assert box5.warnings == []
+        assert w5._closing is True
+        assert w5._pending_tool_results == []
+    finally:
+        w5.close()
+        w5.deleteLater()
+        qapp.processEvents()

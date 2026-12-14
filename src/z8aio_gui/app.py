@@ -154,6 +154,7 @@ class App(QWidget):
         self._closing = False
         self._confirming_close = False
         self._pending_generated: object | None = None
+        self._pending_tool_results: list[tuple[str, object]] = []
         self._color_scheme_connected = False
         self._step_count = 0
         self._status_kind: str | None = None
@@ -996,8 +997,43 @@ class App(QWidget):
             resolved = path
         return bool(QDesktopServices.openUrl(QUrl.fromLocalFile(str(resolved))))
 
-    def open_companion_tool(self, key: str) -> None:
+    def _finish_companion_tool_sync(self, title: str, payload: object) -> None:
         if self._closing:
+            return
+        if isinstance(payload, _Failed):
+            detail = (
+                str(payload.exc)
+                if isinstance(payload.exc, CompanionToolError)
+                else f"意外错误：{payload.exc}"
+            )
+            QMessageBox.warning(
+                self,
+                "无法打开工具",
+                f"准备{title}失败：{detail}",
+            )
+            return
+        synced_path = Path(payload)
+        if not self._open_local_url(synced_path):
+            QMessageBox.warning(
+                self,
+                "无法打开浏览器",
+                f"未能启动系统默认浏览器打开{title}。\n"
+                f"工具已同步到以下位置，请手动用浏览器打开：\n{synced_path}",
+            )
+
+    def _replay_pending_tool_results(
+        self, items: list[tuple[str, object]]
+    ) -> None:
+        for idx, (tool_title, tool_payload) in enumerate(items):
+            if self._closing:
+                return
+            if self._confirming_close:
+                self._pending_tool_results.extend(items[idx:])
+                return
+            self._finish_companion_tool_sync(tool_title, tool_payload)
+
+    def open_companion_tool(self, key: str) -> None:
+        if self._closing or self._confirming_close:
             return
         existing = self._native_tool_windows.get(key)
         if existing is not None:
@@ -1059,26 +1095,10 @@ class App(QWidget):
             self._companion_view.set_tool_busy(key, False)
             if self._closing:
                 return
-            if isinstance(payload, _Failed):
-                detail = (
-                    str(payload.exc)
-                    if isinstance(payload.exc, CompanionToolError)
-                    else f"意外错误：{payload.exc}"
-                )
-                QMessageBox.warning(
-                    self,
-                    "无法打开工具",
-                    f"准备{title}失败：{detail}",
-                )
+            if self._confirming_close:
+                self._pending_tool_results.append((title, payload))
                 return
-            synced_path = Path(payload)
-            if not self._open_local_url(synced_path):
-                QMessageBox.warning(
-                    self,
-                    "无法打开浏览器",
-                    f"未能启动系统默认浏览器打开{title}。\n"
-                    f"工具已同步到以下位置，请手动用浏览器打开：\n{synced_path}",
-                )
+            self._finish_companion_tool_sync(title, payload)
 
         self._start_worker(
             lambda: sync_html_tool(
@@ -1129,32 +1149,36 @@ class App(QWidget):
         if self._confirming_close:
             event.ignore()
             return
+        if self._workers and self._generating:
+            self._confirming_close = True
+            try:
+                answer = QMessageBox.question(
+                    self,
+                    "正在生成",
+                    CLOSE_CONFIRM_TEXT,
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+            finally:
+                self._confirming_close = False
+            pending = self._pending_generated
+            self._pending_generated = None
+            pending_tools = self._pending_tool_results
+            self._pending_tool_results = []
+            if answer != QMessageBox.StandardButton.Yes:
+                event.ignore()
+                if pending is not None:
+                    self._on_generated(pending)
+                if pending_tools:
+                    self._replay_pending_tool_results(pending_tools)
+                return
+        # 窗口马上关。后台任务还在跑，Qt 不允许在线程运行时销毁它，
+        # 所以先关掉「最后一个窗口关了就退出」，等任务结束后再退出进程。
+        # 弹确认框的那段时间里任务可能已经结束，所以要再看一次。
+        self._closing = True
+        self._pending_tool_results.clear()
         if self._workers:
-            if self._generating:
-                self._confirming_close = True
-                try:
-                    answer = QMessageBox.question(
-                        self,
-                        "正在生成",
-                        CLOSE_CONFIRM_TEXT,
-                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                        QMessageBox.StandardButton.No,
-                    )
-                finally:
-                    self._confirming_close = False
-                pending = self._pending_generated
-                self._pending_generated = None
-                if answer != QMessageBox.StandardButton.Yes:
-                    event.ignore()
-                    if pending is not None:
-                        self._on_generated(pending)
-                    return
-            # 窗口马上关。后台任务还在跑，Qt 不允许在线程运行时销毁它，
-            # 所以先关掉「最后一个窗口关了就退出」，等任务结束后再退出进程。
-            # 弹确认框的那段时间里任务可能已经结束，所以要再看一次。
-            self._closing = True
-            if self._workers:
-                QApplication.instance().setQuitOnLastWindowClosed(False)
+            QApplication.instance().setQuitOnLastWindowClosed(False)
         self._relayout_timer.stop()
         self._disconnect_color_scheme()
         if self._help_window is not None:
