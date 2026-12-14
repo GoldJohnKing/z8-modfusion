@@ -4,7 +4,7 @@
 
 ### 1. FENESTRA 扩展
 
-上游：[YCX81/fenestra-z8](https://github.com/YCX81/fenestra-z8)，整合版本 `V71.7-r31`（提交 `ee81d180`）。这一版不再使用 EL0 插件机制，全部功能在内核态实现，存储卡上只需要一个空的 `FENESTRA` 目录。入口在「设定菜单」第 0 行 `Z8 Extensions`（`Z8 扩展设置`，页面 `0x5D5`）。`05.01.p1` 已于 2026-12-13 在 Nikon Z8 真机通过 D1 到 D7 分阶段验证，不含动态 Zf 颗粒功能。动态 Zf 颗粒需要用户自备 `ZF_GRAIN.BIN`，目前没有公开的 `ZF_GRAIN.BIN` 获取方法和途径，所以这项功能没有在真机上验证。本节截图来自上游 `fenestra-z8` 仓库。
+上游：[YCX81/fenestra-z8](https://github.com/YCX81/fenestra-z8)，整合版本 `V71.7-r31`（提交 `ee81d180`）。这一版不再使用 EL0 插件机制，全部功能在内核态实现，存储卡上只需要一个空的 `FENESTRA` 目录。入口在「设定菜单」第 0 行 `Z8 Extensions`（`Z8 扩展设置`，页面 `0x5D5`）。`05.01.p1` 基线构建（Build ID `0x1F84ADA1`）已于 2026-12-13 在 Nikon Z8 真机通过 D1 到 D7 分阶段验证，合入单点主体侦测默认全开后的当前冻结版（Build ID `0x35236C7C`）已于 2026-12-14 通过真机复验，不含动态 Zf 颗粒功能。动态 Zf 颗粒需要用户自备 `ZF_GRAIN.BIN`，目前没有公开的 `ZF_GRAIN.BIN` 获取方法和途径，所以这项功能没有在真机上验证。本节截图来自上游 `fenestra-z8` 仓库。
 
 | 功能 | 截图 | 项目来源 |
 |---|---|---|
@@ -80,5 +80,5 @@ WAV 格式要求：48 kHz、双声道、16-bit PCM，时长不超过 1.5 秒。
 |---|---|---|
 | N-RAW 画质行为恢复：恢复整合后 N-RAW 画质选择的快照归一化行为，使 Fine 对应 High、Basic 对应 Normal，避免与原有拍摄设置的画质记录行为不一致。 | 无截图 | [Z8 ModFusion：r31 整合设计](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/superpowers/specs/2026-12-13-fenestra-r31-integration-design.md) |
 | Live Photo 与自定义快门音协调：Live Photo 录制期间由 FENESTRA 接管快门声音请求，自定义 WAV 在 Live Photo 录制期间不播放；Live Photo 关闭时，自定义 WAV 快门音恢复正常。 | 无截图 | [Z8 ModFusion：r31 整合设计](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/superpowers/specs/2026-12-13-fenestra-r31-integration-design.md) |
-| 单点主体侦测默认全开：上游单点主体侦测在首次刷机或恢复出厂设置后默认关闭全部对焦模式的主体识别。本项目在不修改上游子模块的前提下通过合成期初始化逻辑改为默认开启照片全部 10 项和视频全部 7 项，旧版已有非 0 勾选配置升级后原样保留，用户手动关闭后掉电重启仍保持关闭。 | 无截图 | [Z8 ModFusion：默认全开设计](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/superpowers/specs/2026-12-13-spaf-default-all-on-design.md) |
+| 单点主体侦测默认全开：上游单点主体侦测在设置块初始全零（例如首次刷机）时默认关闭全部对焦模式的主体识别。本项目在不修改上游子模块的前提下通过合成期初始化逻辑改为首次刷机默认开启照片全部 10 项与视频全部 7 项（已在真机验证），旧版已有非 0 勾选配置升级后原样保留，用户手动关闭后掉电重启仍保持关闭。如果重设清零该设置块，也会按同样逻辑重新全开，但「重设全部设置」是否清零该块尚未实测。 | 无截图 | [Z8 ModFusion：默认全开设计](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/superpowers/specs/2026-12-13-spaf-default-all-on-design.md) |
 | GUI 一键固件生成与验证工具：提供 Windows 图形界面，用户选择自备的官方 Z8 C 3.11 固件后，即可执行输入校验、预编译补丁应用、升级包生成和最终结果验证，并在输出目录里生成一个空的 `FENESTRA` 文件夹。普通用户无需克隆源码仓库，也无需安装 Python、LLVM 或 QEMU。 | 无截图 | [Z8 ModFusion：GUI 实现](https://github.com/GoldJohnKing/z8-modfusion/tree/main/src/z8aio_gui) · [用户使用说明](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/release-user-guide.md) |

@@ -43,7 +43,7 @@ try:
     from z8aio import release
 
     # 保留绝对导入：直接运行 __main__.py 时没有父包，相对导入会失败；Nuitka 构建以包目录为入口。
-    from z8aio_gui import app, controller, theme
+    from z8aio_gui import app, controller, help_window, theme
     from z8aio_gui.resources import ResourceError, exe_dir, load_resources
 except BaseException as exc:
     _startup_failed(exc)
@@ -74,11 +74,13 @@ def _verify_bundle(report_path: Path, stock: Path | None = None) -> int:
         lines.append(f"资源: FAIL ({exc})")
         failed = True
 
+    expected_features = sum(len(g.items) for g in help_window.FEATURE_GROUPS)
     _make_application()
     if resources is None:
         lines.append("界面: SKIP (资源缺失)")
     else:
         window = None
+        hw = None
         try:
             # 字体文件完整性已在 build_gui_data.py 按 SHA-256 校验，
             # 且 Windows offscreen 平台无字体数据库，此处只通过 App 初始化验证界面装配。
@@ -87,11 +89,22 @@ def _verify_bundle(report_path: Path, stock: Path | None = None) -> int:
                 raise RuntimeError("GitHub 图标没有加载")
             if window.help_button_icon().isNull():
                 raise RuntimeError("帮助图标没有加载")
+            hw = help_window.HelpWindow(resources, window.palette)
+            feature_count = len(hw.visible_feature_titles())
+            if feature_count != expected_features:
+                raise RuntimeError(
+                    f"帮助功能条目数不符：期望 {expected_features}，实际 {feature_count}"
+                )
+            for lic_path in resources.licenses.values():
+                if not lic_path.read_text(encoding="utf-8").strip():
+                    raise RuntimeError(f"许可文本为空：{lic_path.name}")
             lines.append("界面: PASS")
         except Exception as exc:  # noqa: BLE001
             lines.append(f"界面: FAIL ({exc})")
             failed = True
         finally:
+            if hw is not None:
+                hw.close()
             if window is not None:
                 window.close()
 
@@ -135,6 +148,10 @@ def _verify_bundle(report_path: Path, stock: Path | None = None) -> int:
 
     lines.append(f"argv0: {sys.argv[0]}")
     lines.append(f"out: {exe_dir() / 'out'}")
+    if resources is not None:
+        lines.append(f"build_id: 0x{resources.manifest.build_id:08X}")
+        lines.append(f"device_verified: {resources.manifest.device_verified}")
+        lines.append(f"features: {expected_features}")
     try:
         report_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     except OSError as exc:

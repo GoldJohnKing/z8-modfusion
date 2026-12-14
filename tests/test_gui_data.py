@@ -348,6 +348,26 @@ def test_build_data_rejects_patch_mismatch(tmp_path, script, monkeypatch):
     assert not out.exists()
 
 
+def test_build_data_keeps_existing_output_when_validation_fails(
+    tmp_path, script, monkeypatch
+):
+    repo, patch = _fake_repo(tmp_path)
+    _expected_for(script, monkeypatch)
+    out = tmp_path / "data"
+
+    assert script.build_data(repo, out, patch) == out
+    sentinel = out / "sentinel.txt"
+    sentinel.write_text("keep-me", encoding="utf-8")
+
+    patch.write_bytes(b"tampered patch bytes")
+    with pytest.raises(RuntimeError, match="补丁"):
+        script.build_data(repo, out, patch)
+
+    assert out.is_dir()
+    assert sentinel.is_file()
+    assert sentinel.read_text(encoding="utf-8") == "keep-me"
+
+
 def test_build_data_rejects_missing_or_mismatched_font(tmp_path, script, monkeypatch):
     repo, patch = _fake_repo(tmp_path)
     _expected_for(script, monkeypatch)

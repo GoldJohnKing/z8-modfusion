@@ -1442,6 +1442,9 @@ def test_verify_bundle_writes_report(tmp_path, qapp, monkeypatch):
     assert "界面: PASS" in text
     assert "z8cardwav: PASS" in text
     assert f"out: {Path(sys.argv[0]).resolve().parent / 'out'}" in text
+    assert "build_id: 0x35236C7C" in text
+    assert "device_verified: False" in text
+    assert "features: 32" in text
     assert "tkdnd" not in text
 
 
@@ -1456,6 +1459,34 @@ def test_verify_bundle_fails_when_the_window_cannot_build(tmp_path, qapp, monkey
     assert code == 1
     assert "界面: FAIL" in text
     assert "界面构造失败" in text
+
+
+def test_verify_bundle_fails_when_help_window_cannot_build(
+    tmp_path, qapp, monkeypatch
+):
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("帮助窗口构造失败")
+
+    monkeypatch.setattr(gui_main.help_window, "HelpWindow", broken)
+
+    code, text = _verify(tmp_path, monkeypatch)
+
+    assert code == 1
+    assert "界面: FAIL" in text
+    assert "帮助窗口构造失败" in text
+
+
+def test_verify_bundle_fails_when_license_utf8_is_corrupt(tmp_path, qapp, monkeypatch):
+    data, _stock = _fake_data(tmp_path)
+    (data / "licenses" / "LICENSE").write_bytes(b"\xff\xfe\x80")
+    monkeypatch.setenv("Z8AIO_GUI_DATA", str(data))
+    report = tmp_path / "report.txt"
+
+    code = gui_main.main(["--verify-bundle", str(report)])
+    text = report.read_text(encoding="utf-8")
+
+    assert code == 1
+    assert "界面: FAIL" in text
 
 
 def test_verify_bundle_rejects_missing_report_dir(tmp_path, qapp, monkeypatch):
@@ -2428,6 +2459,9 @@ def test_help_catalog_matches_spec_counts_and_licenses():
         "竖屏录像（Portrait Video）",
         "原生慢与快动作（S&Q）",
     ]
+    grain = fenestra.items[1]
+    assert "没有公开" in grain.description
+    assert "没有在真机上验证" in grain.description
     assert [group.key for group in gui_help.FEATURE_GROUPS] == [
         "fenestra",
         "nfp",

@@ -41,7 +41,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 ## 已知限制
 
 - 颗粒功能需要用户自备 `ZF_GRAIN.BIN`，本项目不分发这个文件。目前没有公开的 `ZF_GRAIN.BIN` 获取方法和途径，所以这项功能没有在真机上验证。
-- 上游单点主体侦测（`z8-single-point-subject-detection`）在首次刷机或恢复出厂设置后，默认关闭所有对焦模式的主体识别开关。Z8 ModFusion 已额外处理这一问题，默认开启照片全部 10 项与视频全部 7 项，同时保留旧版已有配置，详情见 [功能清单（ModFusion 自有适配与工具）](docs/feature-catalog.md#4-modfusion-自有适配与工具)。
+- 上游单点主体侦测（`z8-single-point-subject-detection`）在设置块初始全零时默认关闭所有对焦模式的主体识别开关。Z8 ModFusion 已额外处理这一问题，首次刷机默认开启照片全部 10 项与视频全部 7 项（已在真机验证），同时保留旧版已有配置。如果重设清零该设置块，也会按同样逻辑重新全开，但“重设全部设置”是否清零该块尚未实测。详情见 [功能清单（ModFusion 自有适配与工具）](docs/feature-catalog.md#4-modfusion-自有适配与工具)。
 - A/B 设置银行切换后，单点主体侦测的勾选状态可能丢失。
 - “重设全部设置”对单点主体侦测选项的影响尚未测试。
 - Live Photo 录制期间不播放自定义 WAV 快门音，关闭 Live Photo 后恢复。
@@ -93,7 +93,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 - **[XinmiaoZhao/NikonFirmwarePatch](https://github.com/XinmiaoZhao/NikonFirmwarePatch)**：感谢 **Xinmiao Zhao** 及该项目的所有贡献者。该项目实现了 N-RAW 3:2 / Open Gate、ProRes 画质选项、H.265 码率控制、Log 色彩模式扩展、SDR HEIF、照片画幅比例扩展、机内 Pixel Shift 像素位移合成和 C15 / C30 RAW 预拍等功能。
 - **[South-Bridge/z8-single-point-subject-detection](https://github.com/South-Bridge/z8-single-point-subject-detection)**：感谢 **South-Bridge** 提供的单点 AF 主体侦测补丁，使单点自动对焦模式也能够使用相机原有的主体识别引擎，并支持 AF 对焦框与主体识别框同时显示，以及主体侦测选项的状态持久化。
 - **[PIPA12344/z8-card-wav](https://github.com/PIPA12344/z8-card-wav)**：感谢 **PIPA12344** 提供的存储卡自定义 WAV 快门音功能，使用户能够从存储卡加载和管理自己的快门声音。同时感谢该项目所继承的上游实现作者 **s3lemming**，以及 [z9-firmware-patch](https://github.com/s3lemming/z9-firmware-patch) 项目的相关贡献者。
-- **[YCX81/expeed7-models](https://github.com/YCX81/expeed7-models)**：感谢 **YCX81** 和 **RdWing** 提供的 EXPEED 7 主体识别模型优化权重。本项目整合了人物、动物、鸟类、车辆（和飞机五类主体识别模型的优化版本，为 Z8 的主体识别能力带来了进一步的改进。
+- **[YCX81/expeed7-models](https://github.com/YCX81/expeed7-models)**：感谢 **YCX81** 和 **RdWing** 提供的 EXPEED 7 主体识别模型优化权重。本项目整合了人物、动物、鸟类、车辆和飞机五类主体识别模型的优化版本，为 Z8 的主体识别能力带来了进一步的改进。
 
 除上述上游成果外，本项目的固件版本整合、补丁冲突处理、功能适配、构建工具、图形界面及自动化验证工作由 Z8 ModFusion 项目维护者 GoldJohnKing 完成。
 
@@ -103,6 +103,6 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 Z8 ModFusion integrates several public firmware modifications for the Nikon Z8 on top of official firmware C 3.11. Firmware 5.01 (internal identity 05.01.p1) uses fenestra-z8 V71.7-r31 as its base. The camera Firmware Version screen displays 05.01. This version passed z8-qemu checks and real-device verification on a Nikon Z8, including the five subject-detection models, custom WAV shutter sounds, and default-all-on subject detection. The verification did not include dynamic Zf film grain. That feature needs a user-supplied `ZF_GRAIN.BIN`, and there is currently no public method or channel to obtain this file.
 
-Windows users generate the upgrade package with `z8-modfusion-gui-v1.1.0-win64.exe`. The GUI includes the precompiled patch and passed standalone bundle verification on Windows. It also creates an empty `FENESTRA` folder, which you copy to the memory card next to the upgrade package. Users provide their own official `Z_8_0311.bin`, and the program generates and checks the package locally. You do not need Python, a source checkout, or command-line steps.
+Windows users generate the upgrade package with `z8-modfusion-gui-v1.1.0-win64.exe`. The GUI includes the precompiled patch. It also creates an empty `FENESTRA` folder, which you copy to the memory card next to the upgrade package. Users provide their own official `Z_8_0311.bin`, and the program generates and checks the package locally. You do not need Python, a source checkout, or command-line steps.
 
 This project does not distribute the complete upgrade package or Nikon stock firmware. It is unofficial and has no link to Nikon. Read the [user guide](docs/release-user-guide.md) for installation steps, known limitations, and rollback instructions.

@@ -66,9 +66,6 @@ def build_data(
     font_src = Path(fonts_dir) if fonts_dir is not None else repo_root / FONT_REL
     manifest = load_manifest(repo_root / "release-manifest.json")
 
-    if out_dir.exists():
-        shutil.rmtree(out_dir)
-
     if not patch.is_file():
         raise RuntimeError(f"补丁文件不存在：{patch}")
     if (
@@ -93,6 +90,9 @@ def build_data(
     for name in ICON_FILES:
         if not (repo_root / "assets" / name).is_file():
             raise RuntimeError(f"界面图标不存在：assets/{name}")
+
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
 
     out_dir.mkdir(parents=True)
     shutil.copy2(

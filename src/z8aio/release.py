@@ -99,7 +99,13 @@ def _require_file_section(payload: dict, key: str, manifest_path: Path) -> FileS
                 f"{manifest_path}: section '{key}' missing field '{field}'"
             )
     filename = section["filename"]
-    if not isinstance(filename, str) or not filename or "/" in filename or "\\" in filename:
+    if (
+        not isinstance(filename, str)
+        or not filename
+        or "/" in filename
+        or "\\" in filename
+        or filename in (".", "..")
+    ):
         raise ManifestError(f"{manifest_path}: section '{key}' has invalid filename")
     size = section["size"]
     if not isinstance(size, int) or isinstance(size, bool) or size <= 0:

@@ -2,7 +2,7 @@
 
 本文面向不打算配置开发环境的 Nikon Z8 用户。普通用户使用 Windows 图形界面程序，配合自行取得的官方固件包，在本地生成并校验升级包 `Z_8_AIO_0501p1.bin`。
 
-当前固件版本为 5.01（内部版本身份为 05.01.p1），相机“固件版本”页显示为 05.01。本版本以 fenestra-z8 V71.7-r31 为底座，已完成 z8-qemu 核验以及 Nikon Z8 真机验证，覆盖五类主体识别模型、自定义快门音和单点主体侦测默认全开。模型来源和整合说明见 [主体识别模型分析](analysis/pcnnp-r17.md)，其中 r17 底座时期 04.06.p1 的记录作为历史归档保留。
+当前固件版本为 5.01（内部版本身份为 05.01.p1），相机“固件版本”页显示为 05.01。本版本以 fenestra-z8 V71.7-r31 为底座，已完成 z8-qemu 核验以及 Nikon Z8 真机验证，覆盖五类主体识别模型、自定义快门音和单点主体侦测默认全开。模型来源和整合说明见 [主体识别模型分析](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/analysis/pcnnp-r17.md)，其中 r17 底座时期 04.06.p1 的记录作为历史归档保留。
 
 这是第三方修改固件，不是 Nikon 官方产品。刷写前请阅读第七节的风险和回退说明。
 
@@ -21,7 +21,7 @@
 |---|---|
 | `Z_8_0311.bin` | Nikon 官方 Z8 固件 C 3.11 升级包，本项目不分发 |
 
-图形界面程序不需要安装 Python 或其他开发环境，不需要管理员权限，生成过程也不联网。v1.1.0 Windows 单文件程序（`z8-modfusion-gui-v1.1.0-win64.exe`）已在 Windows 11 上通过独立 `--verify-bundle --stock` 自检。请准备约 500 MB 可用磁盘空间，并把 exe 放在一个可以写入的文件夹里。
+图形界面程序不需要安装 Python 或其他开发环境，不需要管理员权限，生成过程也不联网。请准备约 500 MB 可用磁盘空间，并把 exe 放在一个可以写入的文件夹里。
 
 官方固件必须恰好是 C 3.11。Nikon 官方下载中心在 2026 年 12 月主推 C 3.12，C 3.11 官方页面已经下线。请通过可信渠道取得 C 3.11 原包，不要使用其他版本。
 
@@ -115,13 +115,14 @@ V71.7-r31 不再加载旧的插件文件，存储卡的准备方式和 05.00.p1 
 ## 六、已知限制
 
 - 颗粒功能需要用户自备 `ZF_GRAIN.BIN`，本项目不分发这个文件。目前没有公开的 `ZF_GRAIN.BIN` 获取方法和途径，所以这项功能没有在真机上验证。
+- 上游单点主体侦测（`z8-single-point-subject-detection`）在存储块初始全零时默认关闭全部对焦模式的主体识别。本项目已改为首次刷机默认开启照片全部 10 项与视频全部 7 项，旧版至少勾选一项的配置升级后保留，手动全关并重启仍保持关闭。如果重设清零该设置块，也会按同样逻辑重新全开，但“重设全部设置”是否清零该块尚未实测。
 - A/B 设置银行切换后，单点主体侦测的勾选状态可能丢失。
 - “重设全部设置”对单点主体侦测选项的影响尚未测试。
 - Live Photo 录制期间不播放自定义 WAV 快门音。关闭 Live Photo 后，自定义快门音恢复。
-- 鸟类和车辆模型采用阈值校准版本。上游离线测量中的检出与误报取舍见 [主体识别模型分析](analysis/pcnnp-r17.md)，这些数字不是 ModFusion 的真机测量结果。
-- 上一版底座（V71.7-r17）的 LUT 选择页有黑色露边问题，返回分类页时个别行也可能短暂被黑框遮住。V71.7-r31 换了 LUT 页的实现，这个问题在新底座上是否还存在还没有核验。详见 [LUT 浏览器页的黑色露边分析](analysis/lut-page-frame.md)。
-- 胶片颗粒与高光柔焦 HDF 对 HIF 照片（包括 SDR HEIF 与原厂 HLG）不生效。这些效果仅在实时取景中显示，保存的 `.HIF` 文件不含颗粒或 HDF。这个限制来自上游 fenestra-z8，详见 [HIF 胶片颗粒、HDF 与自动回看分析](analysis/hif-filmsim-and-auto-review.md)。
-- 拍摄完成后立即触发的自动回看不会显示胶片模拟、HDF 或 3D LUT 预览效果，需要手动按下 Playback 按钮进入回看界面才能看到已写入 JPEG 文件的效果。这个限制来自上游 fenestra-z8，详见 [HIF 胶片颗粒、HDF 与自动回看分析](analysis/hif-filmsim-and-auto-review.md)。
+- 鸟类和车辆模型采用阈值校准版本。上游离线测量中的检出与误报取舍见 [主体识别模型分析](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/analysis/pcnnp-r17.md)，这些数字不是 ModFusion 的真机测量结果。
+- 上一版底座（V71.7-r17）的 LUT 选择页有黑色露边问题，返回分类页时个别行也可能短暂被黑框遮住。V71.7-r31 换了 LUT 页的实现，这个问题在新底座上是否还存在还没有核验。详见 [LUT 浏览器页的黑色露边分析](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/analysis/lut-page-frame.md)。
+- 胶片颗粒与高光柔焦 HDF 对 HIF 照片（包括 SDR HEIF 与原厂 HLG）不生效。这些效果仅在实时取景中显示，保存的 `.HIF` 文件不含颗粒或 HDF。这个限制来自上游 fenestra-z8，详见 [HIF 胶片颗粒、HDF 与自动回看分析](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/analysis/hif-filmsim-and-auto-review.md)。
+- 拍摄完成后立即触发的自动回看不会显示胶片模拟、HDF 或 3D LUT 预览效果，需要手动按下 Playback 按钮进入回看界面才能看到已写入 JPEG 文件的效果。这个限制来自上游 fenestra-z8，详见 [HIF 胶片颗粒、HDF 与自动回看分析](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/analysis/hif-filmsim-and-auto-review.md)。
 
 ## 七、风险与回退
 

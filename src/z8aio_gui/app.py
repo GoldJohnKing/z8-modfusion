@@ -41,7 +41,6 @@ STEP_TWO = "生成并校验"
 STEP_TITLES = (STEP_ONE, STEP_TWO)
 SELECT_LABEL = "选择原厂固件…"
 DROP_HINT_TEMPLATE = "或把 {filename} 拖进窗口"
-DROP_HINT = DROP_HINT_TEMPLATE.format(filename="Z_8_0311.bin")
 GENERATE_LABEL = "生成并校验"
 HELP_LABEL = "帮助"
 GITHUB_FALLBACK_LABEL = "GitHub"

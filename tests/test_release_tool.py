@@ -52,6 +52,8 @@ FROZEN_PATCH_SIZE = 7_420_825
 FROZEN_PATCH_SHA = (
     "53cd67e5d9cee0744444aca7cd1f9e761b3c1c459247ed63ce263fbcd4a16987"
 )
+FROZEN_PATCH_RECORDS = 2_028_165
+FROZEN_PATCH_DATA_BYTES = 6_772_777
 
 RUNTIME_ID_OFF = 0x14EAA90  # VA 0x4164AA90（identity 运行时身份 9 字节）
 
@@ -219,6 +221,16 @@ def test_manifest_rejects_bad_size(tmp_path):
 def test_manifest_missing_file(tmp_path):
     with pytest.raises(release.ManifestError, match="manifest"):
         release.load_manifest(tmp_path / "nope.json")
+
+
+@pytest.mark.parametrize("section", ["patch", "stock_package", "output"])
+@pytest.mark.parametrize("bad_name", [".", ".."])
+def test_manifest_rejects_dot_filename(tmp_path, section, bad_name):
+    payload = _manifest_dict()
+    payload[section]["filename"] = bad_name
+    path = _write_manifest(tmp_path, payload)
+    with pytest.raises(release.ManifestError, match="filename"):
+        release.load_manifest(path)
 
 
 # ---------- 补丁记录模型与生成（合成样本） ----------
@@ -404,9 +416,12 @@ def test_real_patch_no_stock_leak():
     header_check = patch["stock_leak_check"]
     assert header_check["min_match"] == 16
     assert header_check["leak_bytes"] == 0
+    assert len(patch["records"]) == FROZEN_PATCH_RECORDS
+    assert header_check["data_bytes"] == FROZEN_PATCH_DATA_BYTES
     stats = release.stock_leak_stats(stock, patch["records"])
     assert stats["leak_bytes"] == 0
     assert stats["leak_segments"] == 0
+    assert stats["data_bytes"] == header_check["data_bytes"]
     assert stats["data_bytes"] > 2_000_000
 
 
@@ -1300,6 +1315,14 @@ def test_kit_builder(tmp_path):
         assert release.sha256_file(kit_dir / rel) == release.sha256_file(
             REPO_ROOT / rel
         ), f"kit file diverged: {rel}"
+    # 套件内独立分发的用户指南不得存在在 kit_dir 内悬空的相对链接
+    kit_guide = kit_dir / "docs" / "release-user-guide.md"
+    kit_root = kit_dir.resolve()
+    for target in _relative_links(kit_guide.read_text(encoding="utf-8")):
+        resolved = (kit_guide.parent / target).resolve()
+        assert resolved.is_relative_to(kit_root) and resolved.exists(), (
+            f"kit release-user-guide.md: dangling relative link {target}"
+        )
     # 冻结补丁原样进入套件
     assert release.sha256_file(kit_dir / "inputs" / "Z_8_AIO_0501p1.patch") == FROZEN_PATCH_SHA
     # 套件不含任何合成固件二进制
@@ -1424,7 +1447,8 @@ def test_doc_files_exist_and_nonempty():
 def test_doc_relative_links_resolve(doc):
     text = doc.read_text(encoding="utf-8")
     links = list(_relative_links(text))
-    assert links, f"{doc.name} should link to project docs"
+    if doc.name != "release-user-guide.md":
+        assert links, f"{doc.name} should link to project docs"
     for target in links:
         resolved = (doc.parent / target).resolve()
         assert resolved.exists(), f"{doc.name}: broken link {target}"
@@ -1467,8 +1491,22 @@ def test_doc_release_assets_align_kit_dir_and_p1_residuals():
 
     assert "发布前须对该项重测" not in assets
     assert "发布前须重测并记录" not in assets
-    for token in ("3,660", "49,353", "18,434", "187,634"):
+    for token in (
+        "3,660",
+        "49,353",
+        "18,434",
+        "187,634",
+        "2,028,165",
+        "6,772,777",
+        "126,261",
+        "142,039",
+    ):
         assert token in assets
+    for stale in ("2,028,152", "6,772,600", "126,279", "142,057"):
+        assert stale not in assets
+    assert assets.count("## 一、推荐资产") == 1
+    recommended = assets.split("## 一、推荐资产", 1)[1].split("## 二、", 1)[0]
+    assert "516f4af8" not in recommended
 
 
 def test_doc_user_guide_rollback_section_agrees_with_flash_steps():
