@@ -12,6 +12,7 @@ from z8aio.chain import (
     CARDWAV_ID_DELTA,
     CARDWAV_ID_FIRST,
     CARDWAV_ID_LAST_EXCL,
+    STOCK_134_WORD,
     apply_chain,
     derive_chain,
     migrate_unit_ids,
@@ -19,8 +20,8 @@ from z8aio.chain import (
 from z8aio.compose import SPAF_NEW_ID
 from z8aio.harvest.cardwav import harvest_cardwav
 from z8aio.harvest.spaf import harvest_spaf
-from z8aio.relocate import plan_relocation, relocate
-from z8aio.writeset import diff_images
+from z8aio.relocate import plan_relocation, reencode_branch, relocate
+from z8aio.writeset import Write, diff_images
 
 VA_BASE = 0x40160000
 CHAIN_VA = 0x4032E130
@@ -79,6 +80,44 @@ def _build_pipeline():
 @pytest.fixture(scope="module")
 def pipeline():
     return _build_pipeline()
+
+
+def test_derive_chain_rejects_nonstock_base_word_at_chain_cont(pipeline):
+    """H1（r32 整合设计 9.10）：底座在 0x4032E134 的字必须仍是原厂字。
+
+    链的落空路径最后经 fenestra 处理器尾跳重放原厂首指令、回到 0x4032E134；
+    底座若在此已有别的字（上游挪了序言或钩形），落空回环断裂，构建期报错。
+    此前 STOCK_134_WORD 只用来核对 spaf 落空块数据，不核对底座本身。
+    fixture 的 spaf/cardwav 已被 apply_chain 两级落空重编码，这里深拷贝后
+    还原两个字（reencode_branch 保留 op 位，可从 spec 复原原件），回到
+    derive_chain 的原件输入形态。
+    """
+    import copy
+
+    spec = pipeline["spec"]
+    spaf = copy.deepcopy(pipeline["spaf"])
+    cw = copy.deepcopy(pipeline["cardwav"])
+    # spaf 落空块首指令还原为原厂字
+    core = spaf.units["core"]
+    data = bytearray(core.data)
+    struct.pack_into("<I", data, spec.spaf_miss[0], STOCK_134_WORD)
+    spaf.units["core"] = type(core)(core.name, core.file_offset, core.va, bytes(data))
+    # card-wav 落空分支还原为指向 0x4032E134 的原分支（op 位取自 spec 里保留的 op）
+    unit_w = cw.appended[1]
+    unit = bytearray(unit_w.new)
+    miss_pc = VA_BASE + unit_w.offset + spec.cardwav_miss[0]
+    orig_op = spec.cardwav_miss[1] & 0xFC000000
+    struct.pack_into(
+        "<I", unit, spec.cardwav_miss[0], reencode_branch(orig_op, miss_pc, CHAIN_VA + 4)
+    )
+    cw.appended[1] = Write(unit_w.offset, unit_w.old, bytes(unit), unit_w.owner, unit_w.tag)
+
+    base = bytearray(pipeline["base"])
+    off = CHAIN_OFF + 4  # 0x4032E134：F 的续行（原厂 movz x9），落空回环终点
+    assert struct.unpack_from("<I", base, off)[0] == STOCK_134_WORD  # r31/r32 底座实测均为原厂字
+    base[off : off + 4] = struct.pack("<I", STOCK_134_WORD + 1)
+    with pytest.raises(RuntimeError, match="0x4032e134"):
+        derive_chain(bytes(base), spaf, cw, spec.shim_va)
 
 
 def test_chain_head_and_rewires(pipeline):

@@ -940,3 +940,46 @@ def test_compose_cwburst_patches(composed):
     # 跳板区之前的零区仍为零（未越界写入）
     gap = main[cwburst.SHIM_BASE - VA_BASE - 0x20 : cwburst.SHIM_BASE - VA_BASE]
     assert not any(gap)
+
+
+# ---- H2（r32 整合设计 9.10）：换窗窗口必须容纳四个硬编码跳板 ----
+
+
+def test_assert_shim_window_pins_hardcoded_shims():
+    """H2：四个硬编码跳板必须都在换窗窗口内，且都高于 arena 与链跳板。
+
+    nraw/liveguard/spaf_defaults/cwburst 四个跳板地址写死在各自模块里；窗口
+    起点前移或窗口收缩时，跳板会落出零区，此前要到冒烟阶段才暴露，现在
+    compose() 在 plan_relocation 返回后构建期报错。正例用 r31/r32 实测布局
+    （core 0x40A32000、arena 0x40A33000 长 0x1DB0、窗口 0x40A32000..0x40A40F00、
+    链跳板 0x40A35000..0x40A35020）。
+    """
+    from z8aio.compose import assert_shim_window
+    from z8aio.relocate import RelocationPlan
+
+    real = RelocationPlan(
+        core=(0x8D2000, 0x40A32000),
+        arena=(0x8D3000, 0x40A33000),
+        window=(0x8D2000, 0x8E0F00),
+    )
+    assert_shim_window(real, 0x1DB0)  # 实测布局：不抛
+
+    # 窗口右端缩到 nraw 跳板之前：nraw 跳板出窗
+    with pytest.raises(RuntimeError, match="outside relocation window"):
+        assert_shim_window(
+            RelocationPlan(core=real.core, arena=real.arena, window=(0x8D2000, 0x8D5F00)),
+            0x1DB0,
+        )
+    # arena 膨胀盖过跳板区：nraw 跳板在 arena 结束之下
+    with pytest.raises(RuntimeError, match="not above arena end"):
+        assert_shim_window(real, 0x6000)
+    # 链跳板（arena 后 0x2000 + 32 字节）盖过 nraw 跳板
+    with pytest.raises(RuntimeError, match="chain shim end"):
+        assert_shim_window(
+            RelocationPlan(
+                core=(0x8D5F00, 0x40A35F00),
+                arena=(0x8D6000, 0x40A36000),
+                window=real.window,
+            ),
+            0x100,
+        )

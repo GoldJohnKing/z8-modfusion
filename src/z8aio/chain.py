@@ -107,6 +107,15 @@ def derive_chain(
     fen_handler = _branch_target(fen_word, CHAIN_VA)
     if fen_handler is None:
         raise RuntimeError(f"base hook at {hex(CHAIN_VA)} is not a branch: {fen_word:08x}")
+    # H1 加固（r32 整合设计 9.10）：链落空路径最终经 fenestra 处理器尾跳重放
+    # 原厂首指令、回到 0x4032E134，底座在此必须仍是原厂字。此前 STOCK_134_WORD
+    # 只核对 spaf 落空块数据，不核对底座本身。
+    if _word_at_off(base_main, CHAIN_OFF + 4) != STOCK_134_WORD:
+        raise RuntimeError(
+            f"base word at {hex(CHAIN_VA + 4)} is "
+            f"{_word_at_off(base_main, CHAIN_OFF + 4):08x}, expected stock "
+            f"{STOCK_134_WORD:08x}"
+        )
 
     # 2) card-wav 钩字（in_main 写入的 0x4032E130）→ 桩入口
     cw_hook = [w for w in cardwav.in_main if w.offset == CHAIN_OFF]

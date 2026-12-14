@@ -85,11 +85,17 @@ from .extbank import (
 from .harvest.cardwav import class_table_copy_offset, harvest_cardwav
 from .harvest.spaf import SpafLayer, harvest_spaf
 from .identity import DEFAULT_VERSION, stamp_identity
-from .liveguard import PATCH_ORIG, PATCH_VA, apply_liveguard, derive_liveguard
+from .liveguard import (
+    PATCH_ORIG,
+    PATCH_VA,
+    SHIM_VA as LIVEGUARD_SHIM_VA,
+    apply_liveguard,
+    derive_liveguard,
+)
 from .menus import derive_menu_dispositions, drop_passthrough_hooks
-from .nraw import apply_nraw, derive_nraw
+from .nraw import NRAW_SHIM_VA, apply_nraw, derive_nraw
 from .pcnnp import assert_all_applied, assert_submodule_pin, derive_pcnnp, pcnnp_report
-from .relocate import plan_relocation, relocate
+from .relocate import RelocationPlan, plan_relocation, relocate
 from .rules import (
     Entry,
     UncoveredConflict,
@@ -114,6 +120,9 @@ from .spaf_defaults import (
 )
 from .spaf_defaults import (
     MASK_BASE_VA as SPAF_DEFAULTS_MASK_BASE,
+)
+from .spaf_defaults import (
+    SHIM_VA as SPAF_DEFAULTS_SHIM_VA,
 )
 from .writeset import Write, diff_images
 
@@ -396,6 +405,37 @@ def _register(bucket: dict[str, list[Write]], owner: str, w: Write) -> None:
     bucket.setdefault(owner, []).append(w)
 
 
+def assert_shim_window(plan: RelocationPlan, arena_len: int) -> None:
+    """H2 加固（r32 整合设计 9.10）：四个硬编码跳板必须都落在换窗窗口内。
+
+    nraw/liveguard/spaf_defaults/cwburst 的跳板地址写死在各自模块里；窗口起点
+    前移或窗口收缩时，跳板会落出零区，此前要到冒烟阶段才暴露，现在构建期
+    报错。四个跳板还必须都在 arena 结束与链跳板（arena 后 0x2000，8 条指令
+    32 字节，见 compose 的 shim_va 公式）之后。
+    """
+    arena_end = plan.arena[0] + arena_len
+    chain_shim_end = plan.arena[0] + 0x2000 + 8 * 4
+    floor = max(arena_end, chain_shim_end)
+    for owner, va in (
+        ("z8aio/nraw", NRAW_SHIM_VA),
+        ("z8aio/liveguard", LIVEGUARD_SHIM_VA),
+        ("z8aio/spaf_defaults", SPAF_DEFAULTS_SHIM_VA),
+        ("z8aio/cwburst", CWBURST_SHIM_BASE),
+    ):
+        off = va - VA_BASE
+        if not plan.window[0] <= off < plan.window[1]:
+            raise RuntimeError(
+                f"hardcoded {owner} shim {hex(va)} outside relocation window "
+                f"[{hex(VA_BASE + plan.window[0])}, {hex(VA_BASE + plan.window[1])})"
+            )
+        if off <= floor:
+            raise RuntimeError(
+                f"hardcoded {owner} shim {hex(va)} not above arena end "
+                f"{hex(VA_BASE + arena_end)} and chain shim end "
+                f"{hex(VA_BASE + chain_shim_end)}"
+            )
+
+
 def compose(
     out_dir: Path = DEFAULT_OUT,
     version: str = DEFAULT_VERSION,
@@ -426,6 +466,9 @@ def compose(
     need = len(spaf.units["core"].data) + len(spaf.units["arena"].data) + 0x100
     wins = free_windows(occ, need=need, hook_sites=hook_sites, base=base)
     plan = plan_relocation(spaf, wins, stock=stock, base=base)
+    # H2 加固：四个硬编码跳板（nraw/liveguard/spaf_defaults/cwburst）必须在
+    # 选出的窗口内且高于 arena 与链跳板（只读断言，先于任何写入）。
+    assert_shim_window(plan, len(spaf.units["arena"].data))
     spaf: SpafLayer = relocate(spaf, plan)
 
     menu_disp = derive_menu_dispositions(base, stock, spaf)
