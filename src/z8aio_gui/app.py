@@ -487,9 +487,13 @@ class App(QWidget):
         if root is not None:
             root.invalidate()
             root.activate()
+        self.setMinimumHeight(0)
         self.adjustSize()
         if root is not None:
             root.activate()
+        target_h = self.sizeHint().height()
+        if target_h > 0:
+            self.resize(self.width(), target_h)
 
     def _center(self) -> None:
         screen = self.screen()

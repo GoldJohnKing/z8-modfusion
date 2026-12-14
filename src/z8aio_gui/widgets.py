@@ -235,6 +235,7 @@ class DropZone(QFrame):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("dropZone")
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.body = QVBoxLayout(self)
         self.body.setContentsMargins(24, 22, 24, 22)
         self.body.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -643,7 +644,8 @@ class ModelSelectorCard(Card):
 
         self.popover = BenchmarkPopover(benchmarks_dir, palette=palette, parent=self)
 
-        self.body.setContentsMargins(16, 12, 16, 12)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.body.setContentsMargins(14, 10, 14, 10)
         self.body.setSpacing(0)
 
         header = QWidget()
@@ -665,6 +667,10 @@ class ModelSelectorCard(Card):
 
         header_layout.addStretch(1)
 
+        self._hint_label = QLabel("默认使用推荐组合")
+        self._hint_label.setProperty("role", "small")
+        header_layout.addWidget(self._hint_label)
+
         self.reset_button = QPushButton("恢复默认")
         self.reset_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.reset_button.clicked.connect(self.reset_defaults)
@@ -673,11 +679,17 @@ class ModelSelectorCard(Card):
 
         self.body.addWidget(header)
 
+        self._divider = QFrame()
+        self._divider.setFrameShape(QFrame.Shape.HLine)
+        self._divider.setFixedHeight(1)
+        self._divider.hide()
+
         self._content = QWidget()
         self._content.setObjectName("row")
         content_layout = QVBoxLayout(self._content)
-        content_layout.setContentsMargins(0, 10, 0, 0)
+        content_layout.setContentsMargins(0, 10, 0, 2)
         content_layout.setSpacing(8)
+        content_layout.addWidget(self._divider)
 
         categories_info = model_info.get("categories", {})
         for key in sorted(CATEGORIES):
@@ -733,11 +745,14 @@ class ModelSelectorCard(Card):
         self._toggle_button.setText(
             "▾ 自定义主体识别模型" if self._expanded else "▸ 自定义主体识别模型"
         )
+        self._divider.setVisible(self._expanded)
         self._content.setVisible(self._expanded)
         self.reset_button.setVisible(self._expanded)
+        self._hint_label.setVisible(not self._expanded and not self.is_customized())
         if not self._expanded:
             self._hover_timer.stop()
             self.popover.dismiss()
+        self.updateGeometry()
         self.toggled.emit(self._expanded)
 
     def selection(self) -> dict[str, str]:
@@ -785,12 +800,43 @@ class ModelSelectorCard(Card):
         self._palette = palette
         self._toggle_button.setStyleSheet(
             f"QPushButton {{ border: none; background: transparent; color: {palette.text}; "
-            f"font-weight: bold; text-align: left; padding: 2px 0; }}"
+            f"font-size: 11.5pt; font-weight: bold; text-align: left; padding: 2px 0; }}"
+        )
+        self._hint_label.setStyleSheet(
+            f"QLabel {{ color: {palette.hint}; font-size: 10.5pt; }}"
         )
         self.badge_label.setStyleSheet(
             f"QLabel {{ background-color: {palette.accent_soft}; color: {palette.accent}; "
-            f"border-radius: 4px; padding: 2px 6px; }}"
+            f"border-radius: 9px; padding: 1px 8px; font-size: 10pt; }}"
         )
+        self.reset_button.setStyleSheet(
+            f"QPushButton {{ background: {palette.button}; color: {palette.text}; "
+            f"border: 1px solid {palette.button_border}; border-radius: 5px; "
+            f"padding: 3px 10px; font-size: 10.5pt; min-height: 0px; }}"
+            f"QPushButton:hover {{ border-color: {palette.button_hover}; }}"
+        )
+        self._divider.setStyleSheet(f"background-color: {palette.border}; border: none;")
+        combo_qss = (
+            f"QComboBox {{ font-size: 11pt; padding: 4px 10px; min-height: 22px; "
+            f"border: 1px solid {palette.button_border}; border-radius: 6px; "
+            f"background: {palette.button}; color: {palette.text}; }}"
+            f"QComboBox:hover {{ border-color: {palette.button_hover}; }}"
+            f"QComboBox QAbstractItemView {{ font-size: 11pt; background: {palette.panel}; "
+            f"color: {palette.text}; selection-background-color: {palette.accent_soft}; "
+            f"selection-color: {palette.text}; }}"
+        )
+        for combo in self._combos.values():
+            combo.setStyleSheet(combo_qss)
+        help_qss = (
+            f"QPushButton {{ min-width: 24px; max-width: 24px; min-height: 24px; max-height: 24px; "
+            f"padding: 0px; border-radius: 12px; border: 1.5px solid {palette.accent}; "
+            f"background: transparent; color: {palette.accent}; "
+            f"font-size: 10.5pt; font-weight: bold; }}"
+            f"QPushButton:hover {{ background: {palette.accent_soft}; }}"
+        )
+        for btn in self._help_buttons.values():
+            btn.setFixedSize(24, 24)
+            btn.setStyleSheet(help_qss)
         self.popover.set_palette(palette)
 
     def _variant_info(self, category_key: str) -> dict:
@@ -799,7 +845,9 @@ class ModelSelectorCard(Card):
         return cat_info.get("variants", {}).get(variant_key, {})
 
     def _update_custom_badge(self) -> None:
-        self.badge_label.setVisible(self.is_customized())
+        customized = self.is_customized()
+        self.badge_label.setVisible(customized)
+        self._hint_label.setVisible(not self._expanded and not customized)
 
     def _on_combo_changed(self, category_key: str) -> None:
         self._update_custom_badge()
