@@ -1,23 +1,29 @@
-"""合成器全流水线：底座 → spaf 变换 → 菜单处置 → 链 → card-wav → 身份 → 重封。
+"""合成器全流水线：底座 → spaf 变换 → 链与跳板 → card-wav → 单元与审计 → 身份 → 重封。
 
-写序（每步带前像断言与 owner 登记）：
-1. 底座：image = base.main（fenestra 层全部在内）。
-2. spaf 变换：harvest → 3137 id 迁移 → 换窗（Task 10）→ 32 钩直通桩剔除
-   （Task 3）。层写入按对账表裁决落地：预像匹配即写；失配位点的字节
-   由对账表条目裁决（R4/R2 → 跳过该写入，R7 → 无条件写）；任何失配
-   字节无条目覆盖即构建失败。
-3. 链（Task 12）：derive_chain + apply_chain（链首 0x4032E130 一个字、
-   解栈跳板 32 字节、两级落空重编码与 card-wav id 迁移在层数据内）。
-4. card-wav 层：in_main 同规则落地（链位幂等、身份跳过、BSS 直写）；
-   追加区（表 + 单元）落位并增长镜像。随后做新 id 审计（H1）。
-5. Live 录音保护（H2）：card-wav 单元 m2_api 的一条指令换成跳板入口，跳板
-   放在 spaf 窗内零区 0x40A37000（z8aio/liveguard）。
+写序（每步带前像断言与 owner 登记，与 compose() 函数体编号一一对应）：
+1. spaf 变换：harvest → 3137 id 迁移 → 换窗（Task 10）→ 32 钩直通桩剔除（Task 3）。
+2. 底座与 spaf 落地：image = base.main（fenestra 层全部在内），spaf 层写入按对账表
+   裁决落地（预像匹配即写；失配位点由对账条目裁决，R4/R2 跳过、R7 无条件写；
+   任何失配字节无条目覆盖或无归因即构建失败）。
+3. 链（Task 12）：derive_chain + apply_chain（链首 0x4032E130 一个字、解栈跳板
+   32 字节、两级落空重编码与 card-wav id 迁移在层数据内）。
+3b. N-RAW 快照重映射恢复（z8aio/nraw）：spaf blob 等价存储点 0x40F3D814 挂跳板至
+   0x40A36000（40 字节）。
+3c. spaf 默认全开跳板（z8aio/spaf_defaults）：AF 门控与菜单绘制/切换三处挂钩至
+   0x40A38000（192 字节，延迟初始化 0xA03D49D04..0C）。
+4. card-wav 层：in_main 同规则落地（链位幂等、身份跳过、BSS 直写）。
+5. 单元与追加区落位：spaf core/arena 与 card-wav 追加区（表 + 单元）落位并增长镜像。
+5b. 新 id 审计（H1）：复核 choose_free_id 与 assert_new_ids（含 21 个 card-wav id）。
+5c. Live 录音保护（H2）：card-wav 单元 m2_api 的一条指令换成跳板入口，跳板放在
+   spaf 窗内零区 0x40A37000（z8aio/liveguard）。
 5d. PCNNP 主体检测模型权重（z8aio/pcnnp）：五条 PCNNP 记录 body 等长覆盖，
    走对账 decide 落地（写于身份终写之前）。
 6. 身份（Task 14）：stamp_identity 终写（Build ID 最后盖）。
-7. 构建期对账：单写者与对账覆盖（L3），启动拷贝终点不低于零区内的单元与
-   跳板（L12），RAM 别名普查与自有代码落位检查（M5）。
-8. 重封：envelope.repack（变长模块、模块名 eg2070_0501p1.bi）。
+6b. 构建期对账与启动拷贝范围：单写者与对账覆盖（L3），启动拷贝终点不低于零区内的
+   单元与四个跳板（L12）。
+6c. RAM 别名普查（M5）：自有代码与跳板不落入初始化数据段别名窗口，记录交叉引用。
+7. 重封与落盘：envelope.repack（变长模块、模块名 eg2070_0501p1.bi），全部校验通过
+   后再清理并写出 out_dir。
 """
 
 from __future__ import annotations
@@ -47,7 +53,7 @@ from .audit.stringids import (
 )
 from .audit.windows import free_windows
 from .base import reproduce_base
-from .chain import apply_chain, derive_chain
+from .chain import CARDWAV_ID_FIRST, CARDWAV_ID_LAST_EXCL, apply_chain, derive_chain
 from .envelope import repack
 from .harvest.cardwav import class_table_copy_offset, harvest_cardwav
 from .harvest.spaf import SpafLayer, harvest_spaf
@@ -62,7 +68,7 @@ from .rules import (
     UncoveredConflict,
     assert_coverage,
     assert_single_writer,
-    conflict_intervals,
+    conflict_spans,
     identity_whitelist,
     load_rules,
     parse_site,
@@ -86,10 +92,11 @@ from .writeset import Write, diff_images
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 VA_BASE = 0x40160000
-# spaf 标题 id（Task 9 裁决，2026-12-10 独立评审后改定）。0xCB7 是 fenestra 模块页第 0 页
-# 序号 1（第 2 个控件的标签），交付的 5 个模块里 4 个会请求它。0xFAD 是第 9 页序号 75：
-# fenestra 只给序号 74 取模块名，序号 75 没有任何界面表达式会请求。构建期由
-# choose_free_id 复核（见 compose 的「新 id 审计」）。
+# spaf 标题 id（Task 9 裁决，沿用 r17 历史规则作 r31 保守兼容）。
+# r31（No-Fenestra Pure EL1）已移除全部 5 个 EL0 .wlm 模块页，此处仍保守保留 0xFAD
+# （原 r17 模块页第 9 页序号 75，不超过 0xFFF），既避开 NFP [0xC41, 0xCB2) 与 r31
+# 保留区间 R31_ID_CLAIMS，也避开 r17 固定串与模块控件区间（旧值 0xCB7）。构建期由
+# choose_free_id 与 assert_new_ids 复核（见 compose 的「新 id 审计」）。
 SPAF_NEW_ID = 0xFAD
 MAIN_STOCK_LEN = 81_807_709
 DEFAULT_OUT = REPO_ROOT / "build" / "aio"
@@ -248,7 +255,7 @@ def audit_applied(
     sets = {fenestra: list(fen_ws)}
     for owner, writes in applied.items():
         sets[owner] = writes
-    assert_coverage(entries, conflict_intervals(pairwise_conflicts(sets)))
+    assert_coverage(entries, conflict_spans(pairwise_conflicts(sets)))
 
 
 class _Reconciler:
@@ -282,26 +289,32 @@ class _Reconciler:
     def _attributed(self, off: int) -> bool:
         return any(lo <= off < hi for lo, hi in self._attributable)
 
+    @staticmethod
+    def _is_r4_identity(e: Entry | None) -> bool:
+        return e is not None and e.rule == "R4" and "z8aio/identity" in e.parties
+
     def decide(self, image: bytearray, w: Write, owner: str) -> str:
         """applied / idempotent / skip；失配无覆盖或无归因即抛错。"""
         cur = bytes(image[w.offset : w.offset + len(w.new)])
         if cur == w.new:
             return "idempotent"
         if cur == w.old:
-            # R4 身份区非 identity 写者：整写入落入身份区则跳过（防止 0xEB2A01 命中
-            # 前像落入 applied，同时保留 cur == w.new 优先分支以保全 CardWAV 的 3 个
-            # 幂等身份字节）；仅部分跨边界交叠则抛错，避免静默污染身份区。
+            # R4 身份区非 identity 写者：整写入落入身份区且 owner 属于覆盖条目 parties
+            # 时跳过（防止 0xEB2A01 命中前像落入 applied，同时保留 cur == w.new 优先分支
+            # 以保全 CardWAV 的 3 个幂等身份字节）；非 party 或部分跨边界交叠则抛错。
             if owner != "z8aio/identity" and w.new:
-                id_hits = [
-                    (
-                        e is not None
-                        and e.rule == "R4"
-                        and "z8aio/identity" in e.parties
-                    )
-                    for off in range(w.offset, w.offset + len(w.new))
-                    for e in (self.byte_entry.get(off),)
-                ]
+                offs = range(w.offset, w.offset + len(w.new))
+                entries_hit = [self.byte_entry.get(off) for off in offs]
+                id_hits = [self._is_r4_identity(e) for e in entries_hit]
                 if all(id_hits):
+                    for off, e in zip(offs, entries_hit, strict=True):
+                        assert e is not None
+                        if owner not in e.parties:
+                            raise UncoveredConflict(
+                                f"{owner} write ({w.tag}) in R4 identity region at "
+                                f"{hex(VA_BASE + off)} ruled by entry without {owner} "
+                                f"in parties ({e.site})"
+                            )
                     return "skip"
                 if any(id_hits):
                     raise UncoveredConflict(
@@ -333,6 +346,13 @@ class _Reconciler:
                 )
             rules.add(e.rule)
         if rules == {"R7"}:
+            if owner != "z8aio/identity":
+                for off in range(w.offset, w.offset + len(w.new)):
+                    if self._is_r4_identity(self.byte_entry.get(off)):
+                        raise UncoveredConflict(
+                            f"{owner} write ({w.tag}) with R7 conflict overlaps R4 identity "
+                            f"region at {hex(VA_BASE + off)}"
+                        )
             return "applied"  # 语义取舍：本层无条件获胜
         if rules <= {"R4", "R2"}:
             return "skip"  # 单写者保底座 / 链管辖
@@ -350,9 +370,6 @@ def compose(
 ) -> ComposeResult:
     """全流水线合成；任何前像/裁决不变式不符即抛错（不产半成品包）。"""
     out_dir = Path(out_dir)
-    if out_dir.exists():
-        shutil.rmtree(out_dir)
-    out_dir.mkdir(parents=True)
 
     # ---------- 输入 ----------
     stock = fixtures.ensure_stock_main().read_bytes()
@@ -428,31 +445,23 @@ def compose(
     nraw_hook_off = nraw_spec.hook_va - VA_BASE
     nraw_hook_pre = bytes(image[nraw_hook_off : nraw_hook_off + 4])  # blob 的 str 字
     apply_nraw(image, nraw_spec)
-    _register(
-        applied,
+    nraw_hook_w = Write(
+        nraw_hook_off,
+        nraw_hook_pre,
+        struct.pack("<I", nraw_spec.hook_word),
         "z8aio/nraw",
-        Write(
-            nraw_hook_off,
-            nraw_hook_pre,
-            struct.pack("<I", nraw_spec.hook_word),
-            "z8aio/nraw",
-            "nraw-hook",
-        ),
+        "nraw-hook",
     )
-    _register(
-        applied,
+    nraw_shim_w = Write(
+        nraw_spec.shim_va - VA_BASE,
+        b"\x00" * len(nraw_spec.shim),
+        nraw_spec.shim,
         "z8aio/nraw",
-        Write(
-            nraw_spec.shim_va - VA_BASE,
-            b"\x00" * len(nraw_spec.shim),
-            nraw_spec.shim,
-            "z8aio/nraw",
-            "nraw-shim",
-        ),
+        "nraw-shim",
     )
-    reconciler.note_applied(
-        Write(nraw_hook_off, nraw_hook_pre, struct.pack("<I", nraw_spec.hook_word), "z8aio/nraw", "nraw-hook")
-    )
+    for w in (nraw_hook_w, nraw_shim_w):
+        _register(applied, "z8aio/nraw", w)
+        reconciler.note_applied(w)
 
     # ---------- 3c) spaf 默认全开跳板（延迟初始化 0xA03D49D04..0C）----------
     spaf_defaults_spec = derive_spaf_defaults(base, bytes(image), stock)
@@ -505,11 +514,9 @@ def compose(
                 f"spaf {name} window not zero before placement at {hex(u.file_offset)}"
             )
         image[u.file_offset : u.file_offset + len(u.data)] = u.data
-        _register(
-            applied,
-            "spaf",
-            Write(u.file_offset, b"\x00" * len(u.data), u.data, "spaf", f"unit:{name}"),
-        )
+        unit_w = Write(u.file_offset, b"\x00" * len(u.data), u.data, "spaf", f"unit:{name}")
+        _register(applied, "spaf", unit_w)
+        reconciler.note_applied(unit_w)
     for w in cardwav.appended:
         region = bytes(image[w.offset : w.offset + len(w.new)])
         if any(region):
@@ -518,6 +525,7 @@ def compose(
             )
         image[w.offset : w.offset + len(w.new)] = w.new
         _register(applied, "cardwav", w)
+        reconciler.note_applied(w)
 
     # ---------- 5b) 新 id 审计（H1）----------
     # 选 id 规则复核：序号 75、不超过 0xFFF、4 字节出现位置与原厂一致的最高 id。
@@ -530,7 +538,13 @@ def compose(
     entry = spec.cardwav_entry - VA_BASE
     cw_lo = (struct.unpack_from("<I", image, entry)[0] >> 10) & 0xFFF
     cw_hi = (struct.unpack_from("<I", image, entry + 8)[0] >> 10) & 0xFFF
-    assert_new_ids(image, SPAF_NEW_ID, range(cw_lo, cw_hi), class_table_copy_offset(cardwav, stock))
+    assert_new_ids(
+        image,
+        SPAF_NEW_ID,
+        range(cw_lo, cw_hi),
+        class_table_copy_offset(cardwav, stock),
+        expected_cardwav_count=CARDWAV_ID_LAST_EXCL - CARDWAV_ID_FIRST,
+    )
 
     # ---------- 5c) Live 录音保护（H2）：card-wav 单元落位之后、身份之前 ----------
     liveguard = derive_liveguard(base, bytes(image), stock)
@@ -570,20 +584,21 @@ def compose(
     assert_all_applied(applied, idempotent, skipped, pcnnp_writes)
 
     # ---------- 6) 身份终写（Build ID 最后盖）----------
-    build_id = stamp_identity(image, version=version)
     tail_lo = len(image) - 13
-    for off, n, tag, old_src in (
-        (0xEB29FC, 12, "identity:pub_ver", base),
-        (0x14EAA90, 9, "identity:runtime", base),
-        (0x4E04954, 9, "identity:trailer", base),
-        (0x9E060, 4, "identity:build_id", base),
-        (tail_lo, 13, "identity:tail_banner", bytes(image)),  # 前像 = 盖章前尾部
+    pre_tail = bytes(image[tail_lo:])
+    build_id = stamp_identity(image, version=version)
+    for off, n, tag, old_bytes in (
+        (0xEB29FC, 12, "identity:pub_ver", base[0xEB29FC : 0xEB29FC + 12]),
+        (0x14EAA90, 9, "identity:runtime", base[0x14EAA90 : 0x14EAA90 + 9]),
+        (0x4E04954, 9, "identity:trailer", base[0x4E04954 : 0x4E04954 + 9]),
+        (0x9E060, 4, "identity:build_id", base[0x9E060 : 0x9E060 + 4]),
+        (tail_lo, 13, "identity:tail_banner", pre_tail),
     ):
         _register(
             applied,
             "z8aio/identity",
             Write(
-                off, old_src[off : off + n], bytes(image[off : off + n]),
+                off, old_bytes, bytes(image[off : off + n]),
                 "z8aio/identity", tag,
             ),
         )
@@ -617,6 +632,9 @@ def compose(
     # ---------- 7) 重封 ----------
     main_bytes = bytes(image)
     pkg_bytes = repack(main_bytes, stock_pkg, version=version)
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True)
     main_path = out_dir / "main.main"
     pkg_path = out_dir / f"Z_8_AIO_{version.replace('.', '')}.bin"
     main_path.write_bytes(main_bytes)

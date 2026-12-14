@@ -1,13 +1,12 @@
 """N-RAW 画质快照重映射恢复测试（终审 R7 修正项，compose 集成验证）。"""
 
 import struct
-from pathlib import Path
 
 import pytest
 
 from z8aio.base import reproduce_base
 from z8aio.compose import compose
-from z8aio.nraw import BLOB_CONT_VA, NRAW_HOOK_VA, NRAW_HANDLER, NRAW_SHIM_VA
+from z8aio.nraw import BLOB_CONT_VA, NRAW_HANDLER, NRAW_HOOK_VA, NRAW_SHIM_VA
 from z8aio.relocate import reencode_branch
 
 VA_BASE = 0x40160000
@@ -86,11 +85,11 @@ def test_nraw_execution_mapping(composed):
         uc.mem_write(field, b"\xFF" * 4)
         seen = {"cont": False}
 
-        def hook(uc_, address, size, user_data):
+        def hook(uc_, address, size, user_data, _seen=seen):
             if address == BLOB_CONT_VA:
-                seen["cont"] = True
-                seen["stored"] = struct.unpack("<I", uc_.mem_read(field, 4))[0]
-                seen["w0"] = uc_.reg_read(arm64_const.UC_ARM64_REG_W0) & 0xFFFFFFFF
+                _seen["cont"] = True
+                _seen["stored"] = struct.unpack("<I", uc_.mem_read(field, 4))[0]
+                _seen["w0"] = uc_.reg_read(arm64_const.UC_ARM64_REG_W0) & 0xFFFFFFFF
                 uc_.emu_stop()
 
         uc.hook_add(unicorn.UC_HOOK_CODE, hook)

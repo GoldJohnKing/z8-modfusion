@@ -1,4 +1,4 @@
-"""身份盖章：Build ID 公式（fenestra 重实现）+ 六处终写。
+"""身份盖章：Build ID 公式（fenestra 重实现）+ 五处终写加一处 CRC16 邻域守恒断言。
 
 公式与形态依据（全部从 refs/fenestra-z8 from-stock-v71r7/build.py 与
 r31 底座镜像实测提取）：
@@ -19,9 +19,9 @@ r31 底座镜像实测提取）：
   envelope（Task 15）落笔；module_name() 在此提供派生
   （"05.01.p1" → "eg2070_0501p1.bi"）供其调用。
 
-写序约束：Build ID 必须最后盖（它哈希的是含版本三处的整镜像）；
-六处只此模块写（对账表 R4：上游 spaf 04.47.l1 / card-wav 04.23.w0
-全部跳过）。
+写序约束：Build ID 必须最后盖（它哈希的是含前面版本位的整镜像）；
+五处终写只此模块落笔，加一处 CRC16 邻域守恒断言（对账表 R4：上游 spaf 04.47.l1 /
+card-wav 04.23.w0 全部跳过）。
 """
 
 from __future__ import annotations
@@ -93,10 +93,10 @@ def module_name(version: str = DEFAULT_VERSION) -> bytes:
 def stamp_identity(
     main: bytearray, version: str = DEFAULT_VERSION
 ) -> int:
-    """终写六处身份（版本三处 + Build ID；CRC16 邻域守恒断言）。
+    """五处终写加一处 CRC16 邻域守恒断言（版本四处 + Build ID；CRC16 邻域只断言不写入）。
 
     只此函数写这些位点（对账表 R4：上游版本号全部跳过覆盖）。
-    Build ID 最后盖（哈希面含版本三处）；返回所盖 Build ID。
+    Build ID 最后盖（哈希面含前面四处版本位）；返回所盖 Build ID。
     """
     if len(version) != 8:
         raise ValueError(f"version must be 8 chars (e.g. {DEFAULT_VERSION!r}): {version!r}")
@@ -115,7 +115,7 @@ def stamp_identity(
     ident = version.encode("ascii") + b"\x00"
     main[RUNTIME_ID_OFF : RUNTIME_ID_OFF + 9] = ident
     main[TRAILER_ID_OFF : TRAILER_ID_OFF + 9] = ident
-    # 4) 变长模块尾部横幅（第六身份位；终审补全——card-wav 收取会把上游
+    # 4) 变长模块尾部横幅（第四处版本终写；终审补全——card-wav 收取会把上游
     #    Ver.04.23.w0 横幅随追加单元带入，此处终写覆盖）
     main[-TAIL_BANNER_LEN:] = _tail_banner(version)
     # 5) Build ID（最后盖：哈希面含上述全部身份位）

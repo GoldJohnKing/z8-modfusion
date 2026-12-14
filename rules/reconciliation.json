@@ -7,19 +7,20 @@
       "parties": [
         "fenestra",
         "cardwav",
-        "spaf"
+        "spaf",
+        "z8aio/chain"
       ],
       "rule": "R2",
       "action": "三方链（Task 12 实测派生，r31 适配）：链首 b card-wav 单元入口；card-wav 落空分支重编码指向 spaf 新 core+0x40；spaf 落空出口重编码指向解栈跳板，跳板恢复参数后跳 r31 纯 EL1 文本处理器 0x401EC470。0x401EC470 压 48 字节栈帧，匹配 r31 区间（0x1F40..0x1F4A 与 0x1F50..0x1F6F）则处理返回，未命中则弹出 48 字节栈帧恢复 w0..x3 后尾跳 0x401FDE38，重放原厂首条指令 mov x9,#0xac48 回到原厂续行 0x4032E134（该字保持底座原样 d299ab88）。底座仅改 0x4032E130 一个字。card-wav 的标签 id 区间随链迁移到 [0xFAE,0xFC3)（见 id:3137 条目）。",
       "expected": {
-        "fenestra_word": "17faf8d0",
+        "fenestra_word": "d0f8fa17",
         "fenestra_handler": "0x401EC470",
         "spaf_preimage": "098995d2",
         "cardwav_word": "f2fb3015"
       }
     },
     {
-      "site": "va:0x401680E8",
+      "site": "range:0x401680E8-0x401680F0",
       "parties": [
         "cardwav"
       ],

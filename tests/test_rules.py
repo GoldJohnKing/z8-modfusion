@@ -7,15 +7,16 @@ import pytest
 
 from z8aio.rules import (
     R2_CHAIN,
-    R4_SINGLE_WRITER,
     Entry,
-    UncoveredConflict,
     SingleWriterError,
+    UncoveredConflict,
     assert_coverage,
     assert_single_writer,
     conflict_intervals,
+    conflict_spans,
     identity_whitelist,
     load_rules,
+    parse_site,
 )
 from z8aio.writeset import Write
 
@@ -43,7 +44,7 @@ def test_coverage_exactly_one_entry_per_conflict():
     assert_coverage(entries, conflicts)  # 唯一覆盖：通过
     dup = entries + [_entry("va:0x4032E130")]
     with pytest.raises(UncoveredConflict):
-        assert_coverage(entries + [_entry("va:0x4032E130")], conflicts)
+        assert_coverage(dup, conflicts)
 
 
 def test_conflict_intervals_flattens_pairs():
@@ -72,7 +73,10 @@ def test_load_real_rules_table():
     assert entries, "reconciliation table empty"
     sites = {e.site for e in entries}
     assert "va:0x4032E130" in sites
-    assert "va:0x401680E8" in sites
+    assert "range:0x401680E8-0x401680F0" in sites
+    chain_entry = next(e for e in entries if e.site == "va:0x4032E130")
+    assert "z8aio/chain" in chain_entry.parties
+    assert chain_entry.expected["fenestra_word"] == "d0f8fa17"
     assert "id:3137" in sites
     assert any(e.site.startswith("range:0x401A0000") for e in entries)
     # 身份三处（0xEB29FC 12 字节族 / 0x14EAA90 / 0x44F64954，compose 审计放宽为
@@ -91,3 +95,39 @@ def test_load_real_rules_table():
     # JSON 可序列化回写（round-trip）
     data = json.loads(path.read_text())
     assert data["schema"].startswith("z8aio-reconciliation/")
+
+
+@pytest.mark.parametrize(
+    "bad_site",
+    [
+        "range:0x40200000-0x401A0000",  # 逆序区间
+        "range:0x401A0000-0x401A0000",  # 空区间
+        "range:0x40150000-0x401A0000",  # 起点低于 VA_BASE
+        "range:0x401A0000",  # 缺少上界
+        "range:0x401A0000-0x401B0000-0x401C0000",  # 多于两段
+        "va:0x40150000",  # 低于 VA_BASE
+    ],
+)
+def test_parse_site_rejects_invalid_bounds(bad_site):
+    with pytest.raises(ValueError):
+        parse_site(bad_site)
+
+
+def test_parse_site_accepts_valid_boundaries():
+    assert parse_site("va:0x40160000") == (0, 4)
+    assert parse_site("range:0x401680E8-0x401680F0") == (0x80E8, 0x80F0)
+    assert parse_site("id:3137") == "id:3137"
+
+
+def test_conflict_spans_and_assert_coverage_parties():
+    a = Write(0x10, b"\x00" * 4, b"\x11" * 4, "fenestra", "t")
+    b = Write(0x12, b"\x00" * 4, b"\x22" * 4, "z8aio/chain", "t")
+    spans = conflict_spans({("fenestra", "z8aio/chain"): [(a, b)]})
+    assert spans == [(0x12, 0x14, "fenestra", "z8aio/chain")]
+
+    ok_entry = [_entry("range:0x40160010-0x40160018", parties=("fenestra", "z8aio/chain"))]
+    assert_coverage(ok_entry, spans)
+
+    missing_party = [_entry("range:0x40160010-0x40160018", parties=("fenestra", "spaf"))]
+    with pytest.raises(UncoveredConflict, match="parties"):
+        assert_coverage(missing_party, spans)

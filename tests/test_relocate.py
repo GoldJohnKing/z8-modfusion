@@ -6,7 +6,6 @@ import pytest
 
 from z8aio.harvest.spaf import SpafLayer, UnitPlacement, harvest_spaf
 from z8aio.relocate import (
-    AbsRef,
     RelocationPlan,
     plan_relocation,
     reencode_branch,
@@ -163,8 +162,6 @@ def test_real_relocation_static_completeness():
 
 @pytest.mark.slow
 def test_execution_equivalence():
-    import unicorn
-
     from z8aio import fixtures
 
     stock = fixtures.ensure_stock_main().read_bytes()
@@ -234,11 +231,13 @@ def _trace(image: bytes, entry: int, norm, max_instr=200):
         trace.append((norm(address), regs))
         if len(trace) >= max_instr:
             uc.emu_stop()
-        if not (OLD_ARENA_VA <= address < OLD_ARENA_VA + 0x2000 or
-                0x61000000 <= norm(address) < 0x61000000 + 0x2000):
+        if not (
+            OLD_ARENA_VA <= address < OLD_ARENA_VA + 0x2000
+            or 0x61000000 <= norm(address) < 0x61000000 + 0x2000
+            or 0x401E4000 <= address < 0x401E4000 + 0x2000
+        ):
             # 离开 arena（按规范化后的归属判断）
-            if not (0x401E4000 <= address < 0x401E4000 + 0x2000):
-                uc.emu_stop()
+            uc.emu_stop()
 
     uc.hook_add(unicorn.UC_HOOK_CODE, hook_code)
     try:
@@ -252,6 +251,7 @@ def test_real_relocation_structural_word_equivalence():
     """终审 #8：换窗前后每个变化字的指令形态与绝对目标保持（终审员
     手工复核过 40 个变化字，此处固化为机械断言）。"""
     import capstone
+
     from z8aio import fixtures
     from z8aio.audit.intersect import occupancy_map
     from z8aio.audit.windows import free_windows
@@ -319,4 +319,4 @@ def test_real_relocation_structural_word_equivalence():
             # 无需重编码（重编码发生在钩与 arena）——实测零变化
             assert changed == 0, f"core unexpectedly changed {changed} words"
         else:
-            assert changed > 0, f"arena: relocation changed no words?"
+            assert changed > 0, "arena: relocation changed no words?"

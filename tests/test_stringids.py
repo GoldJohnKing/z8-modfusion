@@ -67,7 +67,8 @@ def test_enumerate_touchpoints_exact_set(spaf_layer):
 
 def test_fixed_string_range_is_26_ids():
     """fenestra 固定串是 26 个 id：0xC52 到 0xC6B（源码 TEXT 到 TEXT+25）。
-    底座 0x401FF140 起用 `sub w8,w1,#0xc52; ccmp w8,#0x19; b.hi` 判定，0xC6B 在内。"""
+    该规则源自 r17 底座历史地址 0x401FF140 起的 `sub w8,w1,#0xc52; ccmp w8,#0x19; b.hi`
+    判定（0xC6B 在内），r31 底座保守保留此约束。"""
     assert FENESTRA_FIXED_ID_CLAIMS == [(0xC52, 0xC6C), (0xC6C, 0xCB6)]
     class_off = 0x4E04B40
     img = bytearray(class_off + 0x2000)
@@ -110,7 +111,7 @@ def test_choose_free_id_is_unrequested_module_slot():
     # 选定值的 4 字节出现位置在四个参照镜像与底座里完全一致
     ref = set(_word32_positions(stock, chosen))
     assert set(_word32_positions(base, chosen)) == ref
-    for name, img in others.items():
+    for img in others.values():
         assert set(_word32_positions(img, chosen)) == ref
 
 
@@ -243,3 +244,37 @@ def test_assert_new_ids_rejects_nonzero_r31_class_table_zone(bad_id):
     img = _FakeImage(class_off + 0x2000, nonzero_at=(class_off + bad_id,))
     with pytest.raises(RuntimeError, match="r31"):
         assert_new_ids(img.data, SPAF_NEW_ID, range(0xFAE, 0xFC3), class_off)
+
+
+@pytest.mark.parametrize("bad_spaf_id", [-15, -1])
+def test_assert_new_ids_rejects_negative_ids(bad_spaf_id):
+    """负数 spaf_id 或负数 card-wav id 必须立即拒绝，不得回绕下标。"""
+    class_off = 0x4E04B40
+    img = _FakeImage(class_off + 0x2000)
+    with pytest.raises(RuntimeError, match="non-negative"):
+        assert_new_ids(img.data, bad_spaf_id, range(0xFAE, 0xFC3), class_off)
+
+
+@pytest.mark.parametrize("stock_slot75_id", [0x3D, 0xC1D])
+def test_assert_new_ids_rejects_negative_module_page(stock_slot75_id):
+    """落于原厂区间（page < 0）即使满足 slot == 75 也必须拒绝。"""
+    class_off = 0x4E04B40
+    img = _FakeImage(class_off + 0x2000)
+    with pytest.raises(RuntimeError, match="module page"):
+        assert_new_ids(img.data, stock_slot75_id, range(0xFAE, 0xFC3), class_off)
+
+
+def test_assert_new_ids_rejects_negative_class_table_off():
+    """负 class_table_off 必须拒绝。"""
+    img = _FakeImage(0x4000)
+    with pytest.raises(RuntimeError, match="non-negative"):
+        assert_new_ids(img.data, SPAF_NEW_ID, range(0xFAE, 0xFC3), -0x10)
+
+
+def test_assert_new_ids_expected_cardwav_count():
+    """传入 expected_cardwav_count=21 时拒绝单元素区间并接受 21 元素区间。"""
+    class_off = 0x4E04B40
+    img = _FakeImage(class_off + 0x2000)
+    with pytest.raises(RuntimeError, match="expected 21"):
+        assert_new_ids(img.data, SPAF_NEW_ID, range(0xFAE, 0xFAF), class_off, expected_cardwav_count=21)
+    assert_new_ids(img.data, SPAF_NEW_ID, range(0xFAE, 0xFC3), class_off, expected_cardwav_count=21)

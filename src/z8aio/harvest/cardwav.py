@@ -25,7 +25,6 @@ VA_BASE = 0x40160000
 MAIN_LEN = 81_807_709
 BSS_OFF = 0x401680E8 - VA_BASE
 UNIT_VA = 0x44F6C000
-UNIT_FILE_OFF = UNIT_VA - VA_BASE  # 0x4E0C000
 
 # 标签分类表：原表在 ROM 0x4320A3CC（0xC40 字节）。上游 builder 把它逐字节拷进追加区
 # 并后接 41 字节（覆盖 id 0xC40..0xC68），再把代码里指向原表的 movz/movk 全部改指副本
@@ -100,7 +99,7 @@ def _unpack_grown_eg(packet: bytes) -> bytes:
     stock_raw = fixtures.STOCK_PACKAGE.read_bytes()
     sys.path.insert(0, str(CARDWAV))
     try:
-        from z8cardwav import envelope, stack  # noqa: PLC0415
+        from z8cardwav import envelope, stack
 
         package = envelope.Package(stock_raw)
         return stack.unpack(package, packet, OUTPUT_EG_NAME)

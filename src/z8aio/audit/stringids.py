@@ -10,7 +10,6 @@ span 数据字），判定空闲目标 id，做编码感知的迁移，并在合
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 
 import capstone
 import numpy as np
@@ -19,18 +18,16 @@ from ..harvest.spaf import SpafLayer, UnitPlacement
 from ..writeset import Write
 
 VA_BASE = 0x40160000
-DOC_PATH = Path(__file__).resolve().parents[3] / "docs" / "analysis" / "3137-touchpoints.md"
 
-# id 区间声明（语义级，非值出现）。区间判定的出处是 core 段 fx_z8_menu_text_impl
-# （core-overlay menu.c L946/L950，编译后为 0x401CD49C/0x401CD4DC 的 sub+cmp）：
+# id 区间声明（语义级，非值出现）。
+# 历史来源与保守兼容约束（r17 底座时期 core-overlay menu.c L946/L950，当时编译地址为
+# 0x401CD49C/0x401CD4DC 的 sub+cmp；r31 底座已移除全部 EL0 .wlm 模块页，此处保守保留）：
 # 固定串 [0xC52,0xC6C)（26 个 id，源码 TEXT 到 TEXT+25），管理页 [0xC6C,0xCB6)。
-#   0x401CD414：subs w23,w21,#0xcb6 → 其上是模块页，每页 76 个 id，页号 = 模块槽位
-#                （0x401CD43C 起的 umull 是除以 76；0x401CD474 的 msub 求页内序号）。
-#   0x401CD578：序号 > 0x49(73) 的分支里只有 0x4a(74) 取模块名，序号 75 直接走
-#                空串出口。界面侧会请求的最大序号是 74（模块名，menu.c 的 Apps
-#                条目）；没有任何表达式请求序号 75（native_ui.c 的 text_base
-#                表达式最大到 +73）。
-# r31（No-Fenestra Pure EL1）在 0x4032E130 改挂 0x401EC470（纯 EL1 文本处理器），
+#   r17 0x401CD414：subs w23,w21,#0xcb6 → 其上是模块页，每页 76 个 id，页号 = 模块槽位
+#                    （r17 0x401CD43C 起的 umull 除以 76；0x401CD474 的 msub 求页内序号）。
+#   r17 0x401CD578：序号 > 0x49(73) 的分支里只有 0x4a(74) 取模块名，序号 75 直接走
+#                    空串出口。界面侧会请求的最大序号是 74（Apps 条目），无表达式请求 75。
+# r31 现行约束：r31（No-Fenestra Pure EL1）在 0x4032E130 改挂 0x401EC470（纯 EL1 文本处理器），
 # 处理照片 LUT 菜单 [0x1F40, 0x1F4B)、扩展菜单 [0x1F50, 0x1F60) 与 S&Q 菜单
 # [0x1F60, 0x1F70)（未命中则解帧尾跳 0x401FDE38 重放首指令回到原厂 0x4032E134）。
 # SPAF core_lite.bin 重定位后在 0x40A324E0 仍保留对 0xC40 的空串拦截（原厂与
@@ -41,9 +38,6 @@ DOC_PATH = Path(__file__).resolve().parents[3] / "docs" / "analysis" / "3137-tou
 FENESTRA_FIXED_ID_CLAIMS = [(0xC52, 0xC6C), (0xC6C, 0xCB6)]
 FENESTRA_MODULE_TEXT_BASE = 0xCB6
 FENESTRA_MODULE_TEXT_STRIDE = 76
-FENESTRA_ID_CLAIMS = FENESTRA_FIXED_ID_CLAIMS + [
-    (FENESTRA_MODULE_TEXT_BASE, 0x10000)  # 模块页 0xCB6 起到 0xFFFF（含分页窗口 0xA4B6 起）
-]
 NFP_ID_CLAIMS = [(0xC41, 0xCB2)]
 R31_ID_CLAIMS = [(0x1F40, 0x1F4B), (0x1F50, 0x1F70)]
 FIXED_ID_CLAIMS = NFP_ID_CLAIMS + FENESTRA_FIXED_ID_CLAIMS  # 任何新 id 都不得落入
@@ -102,18 +96,22 @@ def _imm12_positions(data: bytes, base_va: int, value: int) -> list[int]:
     out: list[int] = []
     for i in range(0, len(data) - 3, 4):
         for ins in _MD.disasm(data[i : i + 4], base_va + i):
-            if ins.address == base_va + i and ins.size == 4:
-                if ins.mnemonic in _CMP_FAMILY and "#" in ins.op_str:
-                    for token in ins.op_str.split(","):
-                        token = token.strip()
-                        if token.startswith("#"):
-                            try:
-                                imm = int(token[1:], 0)
-                            except ValueError:
-                                continue
-                            if imm == value:
-                                out.append(i)
-                            break
+            if (
+                ins.address == base_va + i
+                and ins.size == 4
+                and ins.mnemonic in _CMP_FAMILY
+                and "#" in ins.op_str
+            ):
+                for token in ins.op_str.split(","):
+                    token = token.strip()
+                    if token.startswith("#"):
+                        try:
+                            imm = int(token[1:], 0)
+                        except ValueError:
+                            continue
+                        if imm == value:
+                            out.append(i)
+                        break
             break
     return out
 
@@ -125,7 +123,6 @@ def enumerate_id_touchpoints(spaf: SpafLayer, target_id: int = 3137) -> list[Tou
     for unit_name in ("core", "arena"):
         unit: UnitPlacement = spaf.units[unit_name]
         data = unit.data
-        ctx = lambda i: data[max(0, i - 4) : i + 12]  # noqa: E731
         for off in _word32_positions(data, target_id):
             tps.append(
                 TouchPoint(
@@ -133,7 +130,7 @@ def enumerate_id_touchpoints(spaf: SpafLayer, target_id: int = 3137) -> list[Tou
                     offset=unit.file_offset + off,
                     va=unit.va + off,
                     encoding="word32",
-                    context=ctx(off),
+                    context=data[max(0, off - 4) : off + 12],
                 )
             )
         for off in _imm12_positions(data, unit.va, target_id):
@@ -143,7 +140,7 @@ def enumerate_id_touchpoints(spaf: SpafLayer, target_id: int = 3137) -> list[Tou
                     offset=unit.file_offset + off,
                     va=unit.va + off,
                     encoding="cmp-imm12",
-                    context=ctx(off),
+                    context=data[max(0, off - 4) : off + 12],
                 )
             )
 
@@ -218,19 +215,25 @@ def same_positions(img: bytes, val: int, stock: bytes) -> bool:
 
 
 def assert_new_ids(
-    image: bytes | bytearray, spaf_id: int, cardwav_ids: range, class_table_off: int
+    image: bytes | bytearray,
+    spaf_id: int,
+    cardwav_ids: range,
+    class_table_off: int,
+    expected_cardwav_count: int | None = None,
 ) -> None:
     """合成镜像上的新 id 审计（构建期强制；任何一条不符即构建失败）。
 
-    - 每个 id 不落在 r31 保留区间（R31_ID_CLAIMS）、不超过 0xFFF，且不落在 NFP 与
+    - 每个 id 非负、不落在 r31 保留区间（R31_ID_CLAIMS）、不超过 0xFFF，且不落在 NFP 与
       fenestra 固定串、管理页区间内；
     - 合成镜像在分类表副本（card-wav 追加区，class_table_off 起）加 id 处的字节是 0；
-    - 分类表零区边界：class_table_off + 0x1F70 不越入 CardWAV 代码单元（0x4E0C000），
-      且 [class_table_off + 0x1F40 : class_table_off + 0x1F70] 全零；
-    - spaf 的 id 落在模块页序号 75，且不在 card-wav 的区间内；
-    - card-wav 的 id 个数等于区间长度，整段落在同一模块页，页号不小于
-      CARDWAV_MIN_MODULE_PAGE。
+    - 分类表零区边界：class_table_off 非负且 class_table_off + 0x1F70 不越入 CardWAV
+      代码单元（0x4E0C000），且 [class_table_off + 0x1F40 : class_table_off + 0x1F70] 全零；
+    - spaf 的 id 落在非负模块页的序号 75，且不在 card-wav 的区间内；
+    - card-wav 的 id 连续、整段落在同一模块页且页号不小于 CARDWAV_MIN_MODULE_PAGE；
+      传入 expected_cardwav_count 时同时要求数量精确相等。
     """
+    if class_table_off < 0:
+        raise RuntimeError(f"class_table_off {class_table_off:#x} must be non-negative")
     ids = list(cardwav_ids)
     if not ids or ids != list(range(ids[0], ids[0] + len(ids))):
         raise RuntimeError(f"card-wav ids are not a contiguous range: {[hex(i) for i in ids]}")
@@ -245,6 +248,8 @@ def assert_new_ids(
             f"{hex(class_table_off + R31_CLASS_TABLE_HI)}"
         )
     for v in [spaf_id, *ids]:
+        if v < 0:
+            raise RuntimeError(f"id {v:#x} must be non-negative")
         # 必须在 v > ID_MAX（0xFFF）之前检查 R31_ID_CLAIMS，避免不可达分支
         if any(clo <= v < chi for clo, chi in R31_ID_CLAIMS):
             raise RuntimeError(f"id {v:#x} falls inside an r31 reserved string ID range")
@@ -276,10 +281,10 @@ def assert_new_ids(
             f"(offset {hex(class_table_off + bad_id)}, byte {r31_slice[bad_idx]:#x})"
         )
     page, slot = divmod(spaf_id - FENESTRA_MODULE_TEXT_BASE, FENESTRA_MODULE_TEXT_STRIDE)
-    if slot != MODULE_SLOT_NEVER_REQUESTED:
+    if page < 0 or slot != MODULE_SLOT_NEVER_REQUESTED:
         raise RuntimeError(
             f"spaf id {spaf_id:#x} is module page {page} slot {slot}; "
-            f"only slot {MODULE_SLOT_NEVER_REQUESTED} is never requested by the UI"
+            f"only non-negative module page slot {MODULE_SLOT_NEVER_REQUESTED} is never requested by the UI"
         )
     if spaf_id in ids:
         raise RuntimeError(f"spaf id {spaf_id:#x} lies inside the card-wav id range")
@@ -290,6 +295,10 @@ def assert_new_ids(
     if cw_page < CARDWAV_MIN_MODULE_PAGE:
         raise RuntimeError(
             f"card-wav ids sit on module page {cw_page}; page must be >= {CARDWAV_MIN_MODULE_PAGE}"
+        )
+    if expected_cardwav_count is not None and len(ids) != expected_cardwav_count:
+        raise RuntimeError(
+            f"expected {expected_cardwav_count} card-wav ids, got {len(ids)}"
         )
 
 

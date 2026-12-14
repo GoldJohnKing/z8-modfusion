@@ -526,17 +526,49 @@ def test_has_const_load_clears_clobbered_register():
     assert liveguard._has_const_load(clobbered_ldr, start_va, start_va + 16, target) is False
 
 
+def test_cbz_signed_19bit_boundaries():
+    """_cbz 19 位有符号分支偏移编码与越界/非法寄存器校验。"""
+    import capstone
+
+    md = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_LITTLE_ENDIAN)
+    pc = 0x40200000
+    for delta in (0x0C, 0, -4, -0x100000, 0xFFFFC):
+        word = liveguard._cbz(0, delta)
+        ins = list(md.disasm(struct.pack("<I", word), pc))
+        assert len(ins) == 1
+        assert ins[0].mnemonic == "cbz"
+        assert ins[0].op_str == f"w0, #{hex(pc + delta)}"
+        assert liveguard._cbz_target(word, pc) == pc + delta
+    assert liveguard._cbz(0, 0x0C) == 0x34000060
+
+    for bad_delta in (0x100000, -0x100004, 2, -2):
+        with pytest.raises(ValueError):
+            liveguard._cbz(0, bad_delta)
+    for bad_reg in (-1, 32):
+        with pytest.raises(ValueError):
+            liveguard._cbz(bad_reg, 0x0C)
+
+
 @pytest.mark.parametrize(
-    "terminator",
+    "terminator,expected_mnemonic",
     [
-        pytest.param(0x14000002, id="b"),
-        pytest.param(0xD61F0200, id="br"),
-        pytest.param(0xD65F03C0, id="ret"),
-        pytest.param(0xD69F03E0, id="eret"),
+        pytest.param(0x14000002, "b", id="b"),
+        pytest.param(0xD61F0200, "br", id="br"),
+        pytest.param(0xD65F03C0, "ret", id="ret"),
+        pytest.param(0xD69F03E0, "eret", id="eret"),
+        pytest.param(0x00000000, "udf", id="udf"),
+        pytest.param(0xD4000001, "svc", id="svc"),
+        pytest.param(0xD4200000, "brk", id="brk"),
+        pytest.param(0xD65F0BFF, "retaa", id="retaa"),
     ],
 )
-def test_has_const_load_rejects_split_across_unconditional_terminator(terminator):
-    """movz 与 movk 被无条件控制流终结符隔开时属于不同基本块，不得拼出伪常数。"""
+def test_has_const_load_rejects_split_across_unconditional_terminator(terminator, expected_mnemonic):
+    """movz 与 movk 被无条件控制流或异常终结符隔开时属于不同基本块，不得拼出伪常数。"""
+    import capstone
+
+    md = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_LITTLE_ENDIAN)
+    ins = next(md.disasm(struct.pack("<I", terminator), liveguard.VA_BASE + 0x104), None)
+    assert ins is not None and ins.mnemonic == expected_mnemonic
     target = 0xA03BD062C
     start_va = liveguard.VA_BASE + 0x100
 

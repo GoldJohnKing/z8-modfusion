@@ -17,7 +17,6 @@ from dataclasses import dataclass
 
 import capstone
 
-from .audit.intersect import Region
 from .harvest.spaf import SpafLayer, UnitPlacement
 from .writeset import Write
 

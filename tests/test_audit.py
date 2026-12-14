@@ -1,6 +1,6 @@
 """交叉分析引擎测试：合成数据 + 真实四层（slow）。"""
 
-from pathlib import Path
+import itertools
 
 import pytest
 
@@ -38,7 +38,7 @@ def test_occupancy_map_merges_and_attributes():
     # 区间按 start 排序且互不重叠
     starts = [r.start for r in regions]
     assert starts == sorted(starts)
-    for r1, r2 in zip(regions, regions[1:]):
+    for r1, r2 in itertools.pairwise(regions):
         assert r1.end <= r2.start
 
 

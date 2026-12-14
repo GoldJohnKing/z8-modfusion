@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -53,10 +54,17 @@ def parse_site(site: str) -> tuple[int, int] | str:
     """va:/range: 键转文件偏移区间；id: 键原样返回标签。"""
     if site.startswith("va:"):
         va = int(site[3:], 16)
+        if va < VA_BASE:
+            raise ValueError(f"site VA below VA_BASE ({hex(VA_BASE)}): {site}")
         return (va - VA_BASE, va - VA_BASE + 4)
     if site.startswith("range:"):
-        lo_s, hi_s = site[6:].split("-")
-        return (int(lo_s, 16) - VA_BASE, int(hi_s, 16) - VA_BASE)
+        parts = site[6:].split("-")
+        if len(parts) != 2:
+            raise ValueError(f"bad range site key: {site}")
+        lo, hi = int(parts[0], 16), int(parts[1], 16)
+        if not (VA_BASE <= lo < hi):
+            raise ValueError(f"invalid range site bounds (require VA_BASE <= lo < hi): {site}")
+        return (lo - VA_BASE, hi - VA_BASE)
     if site.startswith("id:"):
         return site
     raise ValueError(f"bad site key: {site}")
@@ -93,20 +101,52 @@ def conflict_intervals(conflicts: dict[tuple[str, str], list[tuple[Write, Write]
     return out
 
 
-def assert_coverage(entries: list[Entry], conflict_intervals: list[tuple[int, int]]) -> None:
-    """每个交叠区间必须被恰好一条 Entry 覆盖（va/range 键）。"""
+def conflict_spans(
+    conflicts: dict[tuple[str, str], list[tuple[Write, Write]]]
+) -> list[tuple[int, int, str, str]]:
+    """成对冲突 → 携带冲突双方 owner 的交叠区间清单 (lo, hi, a, b)。"""
+    out: list[tuple[int, int, str, str]] = []
+    for (a, b), pairs in conflicts.items():
+        for x, y in pairs:
+            lo, hi = max(x.start, y.start), min(x.end, y.end)
+            if lo < hi:
+                out.append((lo, hi, a, b))
+    return out
+
+
+def assert_coverage(
+    entries: list[Entry],
+    conflict_intervals: Sequence[tuple[int, int] | tuple[int, int, str, str]],
+) -> None:
+    """每个交叠区间必须被恰好一条 Entry 覆盖（va/range 键）；4 元组同时核验 parties。"""
     spans = []
     for e in entries:
         parsed = parse_site(e.site)
         if isinstance(parsed, tuple):
             spans.append((parsed, e))
-    for lo, hi in conflict_intervals:
+    for item in conflict_intervals:
+        if len(item) == 2:
+            lo, hi = item
+            parties_pair: tuple[str, str] | None = None
+        elif len(item) == 4:
+            lo, hi, a, b = item
+            parties_pair = (a, b)
+        else:
+            raise ValueError(f"conflict item must be 2-tuple or 4-tuple, got len={len(item)}")
         hits = [e for (s, t), e in spans if s <= lo and hi <= t]
         if len(hits) != 1:
             kind = "no" if not hits else f"{len(hits)} duplicate"
             raise UncoveredConflict(
                 f"{kind} reconciliation entry for conflict at {hex(VA_BASE + lo)}..{hex(VA_BASE + hi)}"
             )
+        if parties_pair is not None:
+            hit = hits[0]
+            a, b = parties_pair
+            if a not in hit.parties or b not in hit.parties:
+                raise UncoveredConflict(
+                    f"reconciliation entry {hit.site} covers {hex(VA_BASE + lo)}..{hex(VA_BASE + hi)} "
+                    f"with parties {hit.parties}, missing conflict pair ({a}, {b})"
+                )
 
 
 def identity_whitelist() -> list[tuple[int, int]]:

@@ -4,6 +4,7 @@ import struct
 
 import pytest
 
+from z8aio.audit.intersect import occupancy_map
 from z8aio.audit.stringids import enumerate_id_touchpoints, migrate_id
 from z8aio.audit.windows import free_windows
 from z8aio.base import reproduce_base
@@ -19,7 +20,6 @@ from z8aio.compose import SPAF_NEW_ID
 from z8aio.harvest.cardwav import harvest_cardwav
 from z8aio.harvest.spaf import harvest_spaf
 from z8aio.relocate import plan_relocation, relocate
-from z8aio.audit.intersect import occupancy_map
 from z8aio.writeset import diff_images
 
 VA_BASE = 0x40160000
@@ -121,7 +121,7 @@ def test_chain_cardwav_id_migration(pipeline):
     entry = spec.cardwav_entry - (VA_BASE + pipeline["cardwav"].appended[1].offset)
     lo = struct.unpack_from("<I", unit, entry)[0]
     hi = struct.unpack_from("<I", unit, entry + 8)[0]
-    imm = lambda w: (w >> 10) & 0xFFF  # noqa: E731
+    imm = lambda w: (w >> 10) & 0xFFF
     assert imm(lo) == CARDWAV_ID_FIRST + CARDWAV_ID_DELTA
     assert imm(hi) == CARDWAV_ID_LAST_EXCL + CARDWAV_ID_DELTA
     # 表区 word32 0xC54 已迁移

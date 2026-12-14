@@ -10,8 +10,10 @@ audio/live_shutter_z8.c）：
   走私有通道，不跑原厂 prepare/route 脚本。
 - card-wav 的 m2_api（0x44F6C2E0）在选中自定义 WAV 时把 args[3]（回调）换成自己的
   回调槽。fenestra 因此认不出请求，原厂 START 脚本在录音期间完整执行。
-- wanted()（0x4019FB10，r31 较 r17 后移 8 字节）在「Live 开启（requested）+ 照片模式
-  + 预滚音频环在跑（audio.active）」的窗口为真，正是 fenestra 要接管的全部情形。
+- wanted()（0x4019FB10，r31 较 r17 后移 8 字节）在全部 7 项条件同时成立时为真：
+  r != NULL、!shutdown、requested、!crumb_pad、照片模式（0xA03BD062C == 0）、
+  audio.active、!audio.cancelled（live_shutter_dispatch 另受 allowed(r) 约束），
+  正是 fenestra 要接管的全部窗口。
 
 做法一（改动最小）：m2_api 在 selected 判非零之后（0x44F6C330）先问 fenestra 的
 wanted()。成立就直接从 m2_api 的「返回 0」出口（0x44F6C654）出去，args 与状态都
@@ -64,7 +66,7 @@ class LiveguardSpec:
     hook_va: int
 
 
-def _word(img: bytes | bytearray, va: int) -> int:
+def _word_at_va(img: bytes | bytearray, va: int) -> int:
     return struct.unpack_from("<I", img, va - VA_BASE)[0]
 
 
@@ -93,8 +95,9 @@ def _reg_index(name: str) -> int | None:
 def _has_const_load(img: bytes | bytearray, start_va: int, end_va: int, target: int) -> bool:
     """扫描 [start_va, end_va) 的 64 位 movz/movk 序列，判断是否存在加载 target 的寄存器。
 
-    遇到无条件控制流终结符（b、br、ret、eret）清空跟踪值：线性扫描在这里越过基本块
-    边界，movz 与 movk 两半不得跨块拼接。
+    遇到无条件控制流或异常终结符（b、br、ret、eret、retaa、retab、drps、svc、
+    hvc、smc、brk、udf）清空跟踪值：线性扫描在这里越过基本块边界，movz 与 movk
+    两半不得跨块拼接。
     """
     import capstone
 
@@ -102,7 +105,7 @@ def _has_const_load(img: bytes | bytearray, start_va: int, end_va: int, target: 
     md.detail = True
     regs: dict[int, int] = {}
     for va in range(start_va, end_va, 4):
-        w = _word(img, va)
+        w = _word_at_va(img, va)
         op = w & 0xFF800000
         if op in (0xD2800000, 0xF2800000):
             rd = w & 31
@@ -123,7 +126,20 @@ def _has_const_load(img: bytes | bytearray, start_va: int, end_va: int, target: 
         if ins is None:
             regs.clear()
             continue
-        if ins.mnemonic in ("b", "br", "ret", "eret"):
+        if ins.mnemonic in (
+            "b",
+            "br",
+            "ret",
+            "eret",
+            "retaa",
+            "retab",
+            "drps",
+            "svc",
+            "hvc",
+            "smc",
+            "brk",
+            "udf",
+        ):
             regs.clear()
             continue
         if ins.mnemonic in ("bl", "blr"):
@@ -152,9 +168,14 @@ def _ldr_x0_post16() -> int:
 
 def _cbz(wreg: int, delta: int) -> int:
     """cbz wreg, pc+delta（32 位寄存器形式，操作码字节 0x34）"""
-    if delta % 4 or not (delta // 4) & 0x7FFFF == (delta // 4):
-        raise ValueError("cbz delta out of range")
-    return 0x34000000 | (((delta // 4) & 0x7FFFF) << 5) | wreg
+    if not (0 <= wreg <= 31):
+        raise ValueError(f"cbz register out of range: {wreg}")
+    if delta % 4 != 0:
+        raise ValueError(f"cbz delta not multiple of 4: {delta}")
+    off = delta // 4
+    if not (-0x40000 <= off < 0x40000):
+        raise ValueError(f"cbz delta out of signed 19-bit range: {delta}")
+    return 0x34000000 | ((off & 0x7FFFF) << 5) | wreg
 
 
 def derive_liveguard(base_main: bytes, image: bytes | bytearray, stock: bytes) -> LiveguardSpec:
@@ -166,14 +187,14 @@ def derive_liveguard(base_main: bytes, image: bytes | bytearray, stock: bytes) -
 
     # 2) fenestra runtime()：stp x29,x30,[sp,#-0x10]! 开头，ldp;ret 收尾（非叶函数，
     #    它调用 live_ui_engine_get；被调方保存寄存器由调用约定保证）
-    if _word(base_main, FEN_RUNTIME_VA) != _RUNTIME_HEAD:
+    if _word_at_va(base_main, FEN_RUNTIME_VA) != _RUNTIME_HEAD:
         raise RuntimeError(f"fenestra runtime() head changed at {hex(FEN_RUNTIME_VA)}")
     tail_va = FEN_RUNTIME_VA + 0x3C
-    if [_word(base_main, tail_va), _word(base_main, tail_va + 4)] != _RUNTIME_TAIL:
+    if [_word_at_va(base_main, tail_va), _word_at_va(base_main, tail_va + 4)] != _RUNTIME_TAIL:
         raise RuntimeError(f"fenestra runtime() tail changed at {hex(tail_va)}")
 
     # 3) fenestra wanted()：cbz x0,<ret> 开头，目标处是 ret，且函数体加载 0xA03BD062C
-    w0 = _word(base_main, FEN_WANTED_VA)
+    w0 = _word_at_va(base_main, FEN_WANTED_VA)
     wt = _cbz_target(w0, FEN_WANTED_VA)
     if (
         wt is None
@@ -182,7 +203,7 @@ def derive_liveguard(base_main: bytes, image: bytes | bytearray, stock: bytes) -
         or wt <= FEN_WANTED_VA
         or wt - FEN_WANTED_VA > 0x200
         or wt - VA_BASE + 4 > len(base_main)
-        or _word(base_main, wt) != 0xD65F03C0
+        or _word_at_va(base_main, wt) != 0xD65F03C0
     ):
         raise RuntimeError(f"fenestra wanted() head changed at {hex(FEN_WANTED_VA)}")
     if not _has_const_load(base_main, FEN_WANTED_VA, wt, _PHOTO_MODE_VA):
@@ -192,13 +213,15 @@ def derive_liveguard(base_main: bytes, image: bytes | bytearray, stock: bytes) -
         )
 
     # 4) 补丁位点及其前后（card-wav 单元内，m2_api）
-    if _word(image, PATCH_VA - 8) != _SELECTED_LOAD:
+    if _word_at_va(image, PATCH_VA - 8) != _SELECTED_LOAD:
         raise RuntimeError(f"card-wav m2_api: selected load not found at {hex(PATCH_VA - 8)}")
-    if _cbz_target(_word(image, PATCH_VA - 4), PATCH_VA - 4) != RETURN0_VA:
+    if _cbz_target(_word_at_va(image, PATCH_VA - 4), PATCH_VA - 4) != RETURN0_VA:
         raise RuntimeError(f"card-wav m2_api: selected zero-branch not found at {hex(PATCH_VA - 4)}")
-    if _word(image, PATCH_VA) != PATCH_ORIG:
-        raise RuntimeError(f"card-wav m2_api: patch site word {_word(image, PATCH_VA):08x} != {PATCH_ORIG:08x}")
-    got = [_word(image, RETURN0_VA + 4 * i) for i in range(len(_RETURN0_WORDS))]
+    if _word_at_va(image, PATCH_VA) != PATCH_ORIG:
+        raise RuntimeError(
+            f"card-wav m2_api: patch site word {_word_at_va(image, PATCH_VA):08x} != {PATCH_ORIG:08x}"
+        )
+    got = [_word_at_va(image, RETURN0_VA + 4 * i) for i in range(len(_RETURN0_WORDS))]
     if got != _RETURN0_WORDS:
         raise RuntimeError(f"card-wav m2_api: return-0 exit changed at {hex(RETURN0_VA)}: {[hex(w) for w in got]}")
 

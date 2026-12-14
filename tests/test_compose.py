@@ -122,7 +122,7 @@ def test_compose_audit_single_writer_and_coverage(composed):
     from z8aio.rules import (
         assert_coverage,
         assert_single_writer,
-        conflict_intervals,
+        conflict_spans,
         identity_whitelist,
         load_rules,
     )
@@ -180,7 +180,7 @@ def test_compose_audit_single_writer_and_coverage(composed):
                 for y in sets[b]
                 if x.start < y.end and y.start < x.end
             ]
-            intervals.extend(conflict_intervals({(a, b): pairs}))
+            intervals.extend(conflict_spans({(a, b): pairs}))
     assert_coverage(entries, intervals)
 
 
@@ -288,8 +288,13 @@ def test_compose_identity_and_chain_sites(composed):
     assert main[0xEB29FC : 0xEB29FC + 12] != base[0xEB29FC : 0xEB29FC + 12]
     assert main[0x14EAA90 : 0x14EAA90 + 9] == b"05.01.p1\x00"
     assert main[0x4E04954 : 0x4E04954 + 9] == b"05.01.p1\x00"
-    # 尾部横幅（终审 C2：card-wav 的 04.23 横幅被 identity 终写覆盖）
+    # 尾部横幅（终审 C2：card-wav 的 04.23 横幅被 identity 终写覆盖，且 Write.old 保留前像）
     assert main[-13:] == b"Ver.05.01.p1\x00"
+    tail_w = next(
+        w for w in composed["result"].applied["z8aio/identity"] if w.tag == "identity:tail_banner"
+    )
+    assert tail_w.old == b"Ver.04.23.w0\x00"
+    assert tail_w.new == b"Ver.05.01.p1\x00"
     # 0x9C5A6 在 r31 为运行数据，身份盖章不得触碰
     assert main[0x9C5A6 : 0x9C5A6 + 16] == base[0x9C5A6 : 0x9C5A6 + 16]
     # 整镜像上游版本字样零残留（5 字节串；终审：原检查只扫三处邻域）
@@ -443,7 +448,10 @@ def test_compose_passes_real_write_sets_to_reconciliation(tmp_path, monkeypatch)
     from z8aio.rules import load_rules
 
     captured = []
+    noted_tags: list[str] = []
+    noted_ranges: list[tuple[str, int, int]] = []
     real = c.audit_applied
+    real_note = c._Reconciler.note_applied
 
     def spy(main_len, fen_ws, applied, entries, whitelist=None):
         captured.append(
@@ -451,7 +459,13 @@ def test_compose_passes_real_write_sets_to_reconciliation(tmp_path, monkeypatch)
         )
         return real(main_len, fen_ws, applied, entries, whitelist=whitelist)
 
+    def spy_note(self, w):
+        noted_tags.append(w.tag)
+        noted_ranges.append((w.tag, w.offset, w.offset + len(w.new)))
+        return real_note(self, w)
+
     monkeypatch.setattr(c, "audit_applied", spy)
+    monkeypatch.setattr(c._Reconciler, "note_applied", spy_note)
     c.compose(out_dir=tmp_path / "aio")
 
     assert len(captured) == 1, f"audit_applied called {len(captured)} times"
@@ -472,6 +486,10 @@ def test_compose_passes_real_write_sets_to_reconciliation(tmp_path, monkeypatch)
     assert len(got["fen_ws"]) >= 1000, f"only {len(got['fen_ws'])} fenestra writes passed"
     assert got["entries"] == load_rules(c.REPO_ROOT / "rules" / "reconciliation.json")
     assert got["main_len"] >= fixtures.MAIN_LEN
+    assert "nraw-shim" in noted_tags
+    assert "nraw-hook" in noted_tags
+    assert "unit:core" in noted_tags and "unit:arena" in noted_tags
+    assert ("nraw-shim", 0x40A36000 - VA_BASE, 0x40A36028 - VA_BASE) in noted_ranges
 
 
 # ---- L12：启动拷贝终点 ----
@@ -503,7 +521,12 @@ def test_copy_end_site_must_survive_overlays():
 def test_copy_end_assertion_rejects_short_extent():
     from z8aio.compose import assert_copy_end
 
-    assert assert_copy_end(0x40C00000, [0x40A32610, 0x40A34DB0, 0x40A35020, 0x40A36028, 0x40A37024]) is None
+    assert (
+        assert_copy_end(
+            0x40C00000, [0x40A32610, 0x40A34DB0, 0x40A35020, 0x40A36028, 0x40A37024, 0x40A380C0]
+        )
+        is None
+    )
     with pytest.raises(RuntimeError, match="copy end"):
         assert_copy_end(0x40A00000, [0x40A32610, 0x40A37024])
 
@@ -702,3 +725,112 @@ def test_reconciler_decide_r4_identity_skip_preserves_idempotent_order():
     w_intruder = Write(0xEB2A02, b"\x11", b"\x22", "z8aio/pcnnp", "intruder_id")
     with pytest.raises(UncoveredConflict, match="parties"):
         rec_attr.decide(img, w_intruder, "z8aio/pcnnp")
+
+
+def test_reconciler_decide_r4_identity_probes_abc():
+    """AUD-07 Probe A/B/C：非 party 写 R4 身份区与跨界 R7+R4 身份区必须抛 UncoveredConflict。"""
+    from z8aio.compose import _Reconciler
+    from z8aio.rules import Entry, UncoveredConflict
+
+    entries = [
+        Entry(
+            site="va:0x410129D0",
+            parties=["z8aio/identity"],
+            rule="R4",
+            action="CRC16 hood",
+        ),
+        Entry(
+            site="range:0x410129FC-0x41012A08",
+            parties=["fenestra", "spaf", "cardwav", "z8aio/identity"],
+            rule="R4",
+            action="public version",
+        ),
+        Entry(
+            site="va:0x40161000",
+            parties=["fenestra", "spaf"],
+            rule="R7",
+            action="r7 test site",
+        ),
+        Entry(
+            site="va:0x40161004",
+            parties=["fenestra", "spaf", "z8aio/identity"],
+            rule="R4",
+            action="adjacent r4 identity",
+        ),
+    ]
+    rec = _Reconciler(
+        entries,
+        fen_ws=[Write(0x1000, b"\x00" * 4, b"\x99" * 4, "fenestra", "fen_r7")],
+    )
+    img = bytearray(0xEB2A10)
+
+    # Probe A: 非 party（cardwav）写 CRC16 邻域 0xEB29D0 且 cur == w.old
+    img[0xEB29D0:0xEB29D4] = b"\xd2\xff\xff\x17"
+    w_probe_a = Write(0xEB29D0, b"\xd2\xff\xff\x17", b"\x00\x00\x00\x00", "cardwav", "probe_a")
+    with pytest.raises(UncoveredConflict, match="parties"):
+        rec.decide(img, w_probe_a, "cardwav")
+
+    # Probe B: 非 party（z8aio/pcnnp）写 0xEB2A01 且 cur == w.old
+    img[0xEB2A01] = 0x25
+    w_probe_b = Write(0xEB2A01, b"\x25", b"\x45", "z8aio/pcnnp", "probe_b")
+    with pytest.raises(UncoveredConflict, match="parties"):
+        rec.decide(img, w_probe_b, "z8aio/pcnnp")
+
+    # Probe C: 跨界 R7（0x1000..0x1004 冲突）+ R4 身份区（0x1004..0x1008 cur == w.old）
+    img[0x1000:0x1004] = b"\x99" * 4
+    img[0x1004:0x1008] = b"\x11" * 4
+    w_probe_c = Write(
+        0x1000,
+        b"\x00" * 4 + b"\x11" * 4,
+        b"\xAA" * 8,
+        "spaf",
+        "probe_c",
+    )
+    with pytest.raises(UncoveredConflict, match="R4 identity"):
+        rec.decide(img, w_probe_c, "spaf")
+
+
+def test_reconciler_nraw_shim_attribution():
+    """nraw-shim 经 note_applied 登记后，其区间内的后续冲突可正确归因。"""
+    from z8aio.compose import _Reconciler
+    from z8aio.rules import Entry, UncoveredConflict
+
+    shim_off = 0x40A36000 - VA_BASE
+    entry = [
+        Entry(
+            site="range:0x40A32000-0x40A40F00",
+            parties=["spaf", "z8aio/nraw", "cardwav"],
+            rule="R4",
+            action="spaf window",
+        )
+    ]
+    rec = _Reconciler(entry, fen_ws=[])
+    img = bytearray(shim_off + 0x40)
+    img[shim_off : shim_off + 0x28] = b"\xAB" * 0x28
+    later = Write(shim_off, b"\x00" * 4, b"\xCD" * 4, "cardwav", "overlap_nraw_shim")
+
+    with pytest.raises(UncoveredConflict, match="not attributable"):
+        rec.decide(img, later, "cardwav")
+
+    rec.note_applied(Write(shim_off, b"\x00" * 0x28, b"\xAB" * 0x28, "z8aio/nraw", "nraw-shim"))
+    assert rec.decide(img, later, "cardwav") == "skip"
+
+
+def test_compose_failure_preserves_existing_out_dir(tmp_path, monkeypatch):
+    """compose() 中途校验或读取失败时，不得先删除既有 out_dir。"""
+    import z8aio.compose as c
+
+    out_dir = tmp_path / "existing-aio"
+    out_dir.mkdir()
+    sentinel = out_dir / "keep.txt"
+    sentinel.write_text("do not delete")
+
+    def boom():
+        raise RuntimeError("simulated early failure")
+
+    monkeypatch.setattr(c.fixtures, "ensure_stock_main", boom)
+    with pytest.raises(RuntimeError, match="simulated early failure"):
+        c.compose(out_dir=out_dir)
+
+    assert out_dir.is_dir()
+    assert sentinel.read_text() == "do not delete"

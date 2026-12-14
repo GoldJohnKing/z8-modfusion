@@ -13,7 +13,7 @@
   0x40F3E78C 不复存在（处于 blob 内部），blob 内等价存储点唯一：
   0x40F3D814 `str w0,[x19,#0x378]`，续行 `b 0x40F4101C`（blob 函数
   收尾）。终版处置：等价点接管——0x40F3D814 改写为跳板入口，
-  跳板为底座 0x40951510..+0x24 的 9 条指令原样拷贝（末条分支重编码
+  跳板为底座 0x40951510..+0x24 的 10 条指令原样拷贝（末条分支重编码
   到 blob 续行 0x40F4101C），置于 spaf 窗空闲区 0x40A36000。
 - 对账表：原 va:0x40F3E78C 条目的 R7 处置更新为「spaf blob 直落 +
   等价点跳板恢复重映射」；新增 va:0x40F3D814 条目（R2：spaf 与
@@ -51,9 +51,7 @@ _HANDLER_SHAPE = [
 ]
 
 # blob 等价存储点形态（合成镜像实测）
-_BLOB_STORE_WORD = None  # 由 derive 从指令解码断言
 _STORE_MNEMONIC, _STORE_OPERANDS = "str", "w0, [x19, #0x378]"
-_CONT_MNEMONIC = "b"
 
 
 @dataclass
@@ -64,7 +62,7 @@ class NrawSpec:
     hook_va: int
 
 
-def _word(img: bytes, va: int) -> int:
+def _word_at_va(img: bytes, va: int) -> int:
     return struct.unpack_from("<I", img, va - VA_BASE)[0]
 
 
@@ -89,7 +87,7 @@ def _one(img: bytes, va: int):
 
 def derive_nraw(base_main: bytes, image: bytes) -> NrawSpec:
     """从实测字节推导跳板参数；任何不变式不符即抛错。"""
-    # 1) 底座处理器形态（9 条指令逐条）
+    # 1) 底座处理器形态（10 条指令逐条）
     body = base_main[
         NRAW_HANDLER - VA_BASE : NRAW_HANDLER - VA_BASE + NRAW_HANDLER_LEN
     ]
@@ -107,7 +105,7 @@ def derive_nraw(base_main: bytes, image: bytes) -> NrawSpec:
             )
     # 2) 处理器末条分支原目标 = stock 续行 0x40F3E790
     tail_va = NRAW_HANDLER + NRAW_HANDLER_LEN - 4
-    tail_tgt = _bt(_word(base_main, tail_va), tail_va)
+    tail_tgt = _bt(_word_at_va(base_main, tail_va), tail_va)
     if tail_tgt != NRAW_HANDLER_TAIL_B:
         raise RuntimeError(
             f"nraw handler tail branch target {hex(tail_tgt or 0)} != {hex(NRAW_HANDLER_TAIL_B)}"
@@ -119,7 +117,7 @@ def derive_nraw(base_main: bytes, image: bytes) -> NrawSpec:
             "blob equivalent store site mismatch at 0x40F3D814: "
             f"{ins.mnemonic + ' ' + ins.op_str if ins else 'undecodable'}"
         )
-    cont_tgt = _bt(_word(image, NRAW_HOOK_VA + 4), NRAW_HOOK_VA + 4)
+    cont_tgt = _bt(_word_at_va(image, NRAW_HOOK_VA + 4), NRAW_HOOK_VA + 4)
     if cont_tgt != BLOB_CONT_VA:
         raise RuntimeError(
             f"blob continuation mismatch: {hex(cont_tgt or 0)} != {hex(BLOB_CONT_VA)}"
@@ -132,7 +130,7 @@ def derive_nraw(base_main: bytes, image: bytes) -> NrawSpec:
     # 5) 跳板 = 处理器 10 条指令，末条分支以「跳板自身地址」为 pc 重编码到 blob 续行
     shim = bytearray(body)
     shim_tail_va = NRAW_SHIM_VA + NRAW_HANDLER_LEN - 4
-    new_tail = reencode_branch(_word(base_main, tail_va), shim_tail_va, BLOB_CONT_VA)
+    new_tail = reencode_branch(_word_at_va(base_main, tail_va), shim_tail_va, BLOB_CONT_VA)
     struct.pack_into("<I", shim, NRAW_HANDLER_LEN - 4, new_tail)
     # 6) 钩字：b → 跳板
     hook_word = reencode_branch(0x14000000, NRAW_HOOK_VA, NRAW_SHIM_VA)

@@ -8,6 +8,7 @@ research/z8-live/from-stock-v71r7/build.py（--variant nofenestra，只调用，
 from __future__ import annotations
 
 import hashlib
+import os
 import shutil
 import sys
 from dataclasses import dataclass
@@ -25,6 +26,7 @@ BASE_PACKAGE_SHA = "f3805d446033e5410eb499588ac8458c433aa52f6d2c2101512173ede89a
 BASE_BUILD_ID = 0xB99C5FF2
 
 DEFAULT_OUT = REPO_ROOT / "build" / "base-r31"
+DEFAULT_FONT = Path("/mnt/c/Windows/Fonts/msyh.ttc")
 
 
 @dataclass
@@ -44,12 +46,13 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def reproduce_base(out_dir: Path = DEFAULT_OUT) -> BaseResult:
+def reproduce_base(out_dir: Path = DEFAULT_OUT, font: Path | None = None) -> BaseResult:
     """跑 fenestra r31（--variant nofenestra）from-stock 流水线，校验固定哈希（幂等）。
 
     输出目录已有正确哈希的产物时直接复用（下游任务免重跑）；
     存在但哈希不符或产物缺失时报错并保留现场（不静默重建）。
     """
+    out_dir = Path(out_dir)
     main = out_dir / "main.main"
     package = out_dir / "Z_8_0416.bin"
     if main.is_file() and package.is_file():
@@ -67,12 +70,27 @@ def reproduce_base(out_dir: Path = DEFAULT_OUT) -> BaseResult:
         )
     if out_dir.exists():
         raise RuntimeError(f"incomplete base artifacts at {out_dir}; remove the dir and retry")
-    out_dir.parent.mkdir(parents=True, exist_ok=True)
-    log_path = out_dir / "build.log"
     core_clang = REPO_ROOT / "tools" / "llvm-18.1.8-noble" / "usr" / "lib" / "llvm-18" / "bin" / "clang-18"
     live_clang = (
         REPO_ROOT / "tools" / "llvm-21.1.8-ubuntu" / "usr" / "lib" / "llvm-21" / "bin" / "clang-21"
     )
+    if font is not None:
+        font_path = Path(font)
+    elif env_font := os.environ.get("Z8AIO_BASE_FONT"):
+        font_path = Path(env_font)
+    else:
+        font_path = DEFAULT_FONT
+    for path, label in (
+        (core_clang, "core clang-18"),
+        (live_clang, "live clang-21"),
+        (font_path, "base build font"),
+    ):
+        if not path.is_file():
+            raise FileNotFoundError(
+                f"missing required {label} for reproducible base build: {path}"
+            )
+    out_dir.parent.mkdir(parents=True, exist_ok=True)
+    log_path = out_dir / "build.log"
     llvm_bin = live_clang.parent
     proc = env.run_tool(
         [
@@ -93,6 +111,8 @@ def reproduce_base(out_dir: Path = DEFAULT_OUT) -> BaseResult:
             str(live_clang),
             "--llvm-bin",
             str(llvm_bin),
+            "--font",
+            str(font_path),
         ],
         cwd=FENESTRA,
         check=False,

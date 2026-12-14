@@ -9,7 +9,8 @@
 - 原厂不初始化这块存储（条目默认模板全零），所以首次刷机或恢复出厂后掩码全 0，
   菜单显示全部未勾选，所有对焦模式都没有主体识别。上游文档
   docs/05-known-issues.md 第 2 节记为「No default-value fallback」。
-- 上游代码里访问掩码的只有三处，都在 AF 压缩块（span[23]）内，并且三处的前一条
+- 上游代码里直接从字面量池加载基址并访问掩码的入口共三处，都在 AF 压缩块（span[23]）内；
+  arena 保存桩仅在菜单切换入口之后经寄存器读取并比较地址。上述三处入口的前一条
   指令都把基址 0xA03D49D04 装进了寄存器：
     AF 门控   0x40F411E8  ldr w9, [x14, #4]   （x14 来自 0x40F411E4；临时 w9/w11/w12）
     菜单绘制  0x40F413B0  cmp w8, #0x1ab      （x9  来自 0x40F413AC；临时 w10/w11/w12）
@@ -131,7 +132,7 @@ class SpafDefaultsSpec:
     hooks: tuple[tuple[int, int, int, str], ...]
 
 
-def _word(img: bytes | bytearray, va: int) -> int:
+def _word_at_va(img: bytes | bytearray, va: int) -> int:
     return struct.unpack_from("<I", img, va - VA_BASE)[0]
 
 
@@ -228,7 +229,7 @@ def _entry(site: HookSite) -> bytes:
 
 
 def _check_word(img: bytes | bytearray, va: int, want: int, what: str) -> None:
-    got = _word(img, va)
+    got = _word_at_va(img, va)
     if got != want:
         raise RuntimeError(
             f"spaf_defaults: {what} at {hex(va)} changed: {got:08x} != {want:08x}"
@@ -247,7 +248,7 @@ def _check_mask_literals(image: bytes | bytearray) -> None:
 def _bits_or(image: bytes | bytearray, va: int, count: int) -> int:
     acc = 0
     for i in range(count):
-        acc |= _word(image, va + 4 * i)
+        acc |= _word_at_va(image, va + 4 * i)
     return acc
 
 
