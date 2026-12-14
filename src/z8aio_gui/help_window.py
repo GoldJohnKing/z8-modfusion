@@ -37,7 +37,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import APP_NAME, APP_VERSION, REPO_URL
-from .resources import Resources, device_verified_status, firmware_short_version
+from .resources import Resources, firmware_short_version
 from .theme import Palette, stylesheet
 
 QT_SOURCE_URL = "https://download.qt.io"
@@ -972,14 +972,7 @@ class HelpWindow(QDialog):
         fw_label.setWordWrap(True)
         layout.addWidget(fw_label)
         layout.addSpacing(2)
-        # 真机验证状态行：与主窗口同源，文字只由清单里的 device_verified 决定。
-        verified_label = self._label(
-            device_verified_status(self._resources.manifest.device_verified),
-            "small",
-            "hint",
-        )
-        verified_label.setWordWrap(True)
-        layout.addWidget(verified_label)
+
         layout.addSpacing(12)
         layout.addWidget(self._divider())
         layout.addSpacing(12)

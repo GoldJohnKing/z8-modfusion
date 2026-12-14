@@ -29,7 +29,7 @@ from z8aio.pcnnp import CATEGORIES, DEFAULT_SELECTION
 from . import APP_AUTHOR, APP_NAME, APP_VERSION, REPO_URL, controller, theme
 from .help_window import HelpWindow
 from .model_catalog import load_model_info
-from .resources import Resources, device_verified_status, firmware_short_version
+from .resources import Resources, firmware_short_version
 from .widgets import (
     Card,
     Dot,
@@ -242,9 +242,7 @@ class App(QWidget):
         # 多个版本的 exe 并存时，界面能对上各自内嵌的补丁。
         fw_line = f"内嵌 {firmware_short_version(self._resources.manifest.version)} 版本固件补丁"
         title_layout.addWidget(self._label(fw_line, "author", "secondary"))
-        # 真机验证状态行：与帮助窗口左侧栏同源，文字只由清单里的 device_verified 决定。
-        verified_line = device_verified_status(self._resources.manifest.device_verified)
-        title_layout.addWidget(self._label(verified_line, "author", "secondary"))
+
         header_layout.addWidget(title_box)
         header_layout.addStretch(1)
         self._github_button = self._make_header_button(REPO_URL, self.open_github)

@@ -564,51 +564,21 @@ def test_embedded_firmware_line_follows_manifest_version(tmp_path, qapp):
     window.close()
 
 
-@pytest.mark.parametrize(
-    ("device_verified", "status_text", "other_text"),
-    [
-        (False, "真机验证状态：尚未完成真机验证", "真机验证状态：已完成真机验证"),
-        (True, "真机验证状态：已完成真机验证", "真机验证状态：尚未完成真机验证"),
-    ],
-)
-def test_device_verified_status_label_in_main_window_and_help_rail(
-    tmp_path, qapp, device_verified, status_text, other_text
+@pytest.mark.parametrize("device_verified", [False, True])
+def test_device_verified_status_label_removed_from_main_window_and_help_rail(
+    tmp_path, qapp, device_verified
 ):
-    """主窗口和帮助页左侧栏按清单的 device_verified 显示同一句真机验证状态。
-
-    两种取值都要覆盖：清单写 false 时界面上不能出现「已完成」的说法，写 true 时
-    才显示它。状态行紧跟在固件补丁版本行下面。
-    """
+    """主窗口和帮助页左侧栏不再显示「真机验证状态」段落。"""
     data, _stock = _fake_data(tmp_path, device_verified=device_verified)
     window = gui_app.App(load_resources(data), tmp_path / "out")
     window.show()
     qapp.processEvents()
 
-    fw_text = "内嵌 5.01 版本固件补丁"
-    # 打开帮助窗之前先查主窗口：帮助窗以主窗口为父对象，打开后 findChildren 会连子窗口一起扫。
-    main_texts = _labels(window)
-    assert main_texts.count(status_text) == 1
-    assert other_text not in main_texts
-    main_labels = {label.text(): label for label in window.findChildren(QLabel)}
-    assert main_labels[status_text].parentWidget() is main_labels[fw_text].parentWidget()
-    assert (
-        main_labels[status_text].y()
-        >= main_labels[fw_text].y() + main_labels[fw_text].height()
-    )
+    assert not any("真机验证状态" in text for text in _labels(window))
 
     help_window = window.show_help()
     qapp.processEvents()
-    help_texts = _labels(help_window)
-    assert help_texts.count(status_text) == 1
-    assert other_text not in help_texts
-    rail = help_window.findChild(QWidget, "helpRail")
-    assert rail is not None
-    rail_labels = {label.text(): label for label in rail.findChildren(QLabel)}
-    assert rail_labels[status_text].parentWidget() is rail_labels[fw_text].parentWidget()
-    assert (
-        rail_labels[status_text].y()
-        >= rail_labels[fw_text].y() + rail_labels[fw_text].height()
-    )
+    assert not any("真机验证状态" in text for text in _labels(help_window))
     help_window.close()
     window.close()
 

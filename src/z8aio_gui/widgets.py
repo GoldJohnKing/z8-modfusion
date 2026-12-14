@@ -27,9 +27,11 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QProgressBar,
+    QProxyStyle,
     QPushButton,
     QSizePolicy,
     QStackedWidget,
+    QStyle,
     QVBoxLayout,
     QWidget,
 )
@@ -566,6 +568,21 @@ class BenchmarkPopover(QFrame):
         super().closeEvent(event)
 
 
+class _PaddedComboStyle(QProxyStyle):
+    """保留系统原生下拉框与箭头绘制，仅给文字区补左侧内边距。"""
+
+    LEFT_PAD_PX = 8
+
+    def subControlRect(self, cc, opt, sc, widget=None):
+        rect = super().subControlRect(cc, opt, sc, widget)
+        if (
+            cc == QStyle.ComplexControl.CC_ComboBox
+            and sc == QStyle.SubControl.SC_ComboBoxEditField
+        ):
+            return rect.adjusted(self.LEFT_PAD_PX, 0, 0, 0)
+        return rect
+
+
 class _ModelHelpButton(QPushButton):
     """模型行尾的 ? 按钮：与右上角帮助按钮同款 icon 样式，支持悬停与点击锁定。"""
 
@@ -686,6 +703,9 @@ class ModelSelectorCard(Card):
             row_layout.addWidget(label)
 
             combo = QComboBox()
+            combo_style = _PaddedComboStyle()
+            combo_style.setParent(combo)
+            combo.setStyle(combo_style)
             combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             combo.setFixedHeight(30)
             default_index = 0
