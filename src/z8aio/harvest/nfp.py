@@ -20,7 +20,7 @@ from ..writeset import Write, WriteSet, diff_images
 REPO_ROOT = Path(__file__).resolve().parents[3]
 TOOLKIT = REPO_ROOT / "build" / "inputs" / "nfp-v0.5.1" / "NikonFirmwarePatch-v0.5.1"
 DEFAULT_OUT = REPO_ROOT / "build" / "nfp-ref"
-NFP_PARITY_DOC = REPO_ROOT / "docs" / "analysis" / "nfp-parity-r31.md"
+NFP_PARITY_DOC = REPO_ROOT / "docs" / "analysis" / "nfp-parity-r32.md"
 
 NFP_REF_PACKAGE_SHA = "73a151f7ce1f033a5eaadb44cfcf5e37c74bc250addc7841061a3a606fc4bab5"
 FOUR_GROUPS = "video-recording+log-colour+still-photo-tools+raw-precapture"
@@ -57,7 +57,7 @@ class ParityReport:
 
     def write_doc(self, path: Path = NFP_PARITY_DOC) -> Path:
         lines = [
-            "# NFP v0.5.1 × fenestra r31 底座等价审计",
+            "# NFP v0.5.1 × fenestra r32 底座等价审计",
             "",
             (
                 f"配方位点总数：{self.total}；已覆盖：{self.covered_count}；"

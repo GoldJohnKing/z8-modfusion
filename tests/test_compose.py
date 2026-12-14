@@ -68,7 +68,7 @@ def test_compose_audit_diff_decomposition(composed):
     """合成 main 对底座的 diff 恰等于已登记写入（spaf/cardwav/链/身份）。"""
     main = composed["main"]
     base_res = reproduce_base()
-    assert base_res.main.parent.name == "base-r31"
+    assert base_res.main.parent.name == "base-r32"
     base = base_res.main.read_bytes()
     r = composed["result"]
 
@@ -279,14 +279,14 @@ def test_compose_identity_and_chain_sites(composed):
     imm = head & 0x03FFFFFF
     tgt = CHAIN_VA + imm * 4
     assert tgt == 0x44F6D0F8  # card-wav 桩入口（Task 12 实测）
-    # 链尾跳板末指令反汇编指向 r31 纯 EL1 处理器 0x401EC470
+    # 链尾跳板末指令反汇编指向 r32 纯 EL1 处理器 0x401EC618
     import capstone
 
     shim_w = next(w for w in composed["result"].applied["z8aio/chain"] if w.tag == "chain-shim")
     md = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_LITTLE_ENDIAN)
     shim_ins = list(md.disasm(main[shim_w.offset : shim_w.offset + len(shim_w.new)], VA_BASE + shim_w.offset))
     assert sum(i.size for i in shim_ins) == len(shim_w.new)
-    assert shim_ins and shim_ins[-1].mnemonic == "b" and shim_ins[-1].op_str == "#0x401ec470"
+    assert shim_ins and shim_ins[-1].mnemonic == "b" and shim_ins[-1].op_str == "#0x401ec618"
     # 身份三处：公共版本指令族（05.01）由 identity 终写（不再复用 base 的 04.16 编码）；运行时/尾身份 = 05.01.p1
     assert main[0xEB29FC : 0xEB29FC + 12] == pub_ver_words("05.01")
     assert main[0xEB29FC : 0xEB29FC + 12] != base[0xEB29FC : 0xEB29FC + 12]
@@ -308,7 +308,7 @@ def test_compose_identity_and_chain_sites(composed):
 
     bid = struct.unpack_from("<I", main, BUILD_ID_OFF)[0]
     assert bid == compute_build_id(main)
-    assert bid != 0xB99C5FF2  # 与 r31 底座不同（镜像内容已变）
+    assert bid != 0xB5D0BEF5  # 与 r32 底座不同（镜像内容已变）
     # 菜单两位点在 r31 保持原厂字节（无 Fenestra 菜单分支）
     for site in (0x403DB694, 0x403AF53C):
         off = site - VA_BASE
@@ -623,7 +623,7 @@ def test_idempotent_bucket_contents(composed):
     # 总登记数 159（spaf 100 + cardwav 39 + 自有 15 + pcnnp 5）不变
     base_res = reproduce_base()
     base = base_res.main.read_bytes()
-    assert base_res.main.parent.name == "base-r31" and base_res.main.name == "main.main"
+    assert base_res.main.parent.name == "base-r32" and base_res.main.name == "main.main"
     assert len(r.skipped.get("spaf", [])) == 45
     cw_applied = r.applied.get("cardwav", [])
     cw_in_main = [w for w in cw_applied if w.offset < len(base)]

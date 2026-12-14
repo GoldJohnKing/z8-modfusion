@@ -1,6 +1,6 @@
-"""menu 位点与 32 钩直通桩处置测试（r31 底座实测 + unicorn 执行断言）。
+"""menu 位点与 32 钩直通桩处置测试（r32 底座实测 + unicorn 执行断言）。
 
-r31（No-Fenestra Pure EL1）不再挂钩 0x403DB694（menu_page）与 0x403AF53C
+r32（No-Fenestra Pure EL1）不再挂钩 0x403DB694（menu_page）与 0x403AF53C
 （menu_navigate），两处与原厂逐字节一致。spaf 的 33 个钩子里仅 0x4032E130
 承担功能，其余 32 个均为 Fenestra-lite 残留直通桩，在合成第 1 步由
 drop_passthrough_hooks 精确剔除。
@@ -74,7 +74,7 @@ def composed(pipeline, disposed):
 
 
 def test_base_menu_sites_match_stock(pipeline, disposed):
-    """r31 底座 0x403DB694 起 16 指令（64 B）与 0x403AF53C 起 0x2000 B 与原厂逐字节一致。"""
+    """r32 底座 0x403DB694 起 16 指令（64 B）与 0x403AF53C 起 0x2000 B 与原厂逐字节一致。"""
     base, stock = pipeline["base"], pipeline["stock"]
     page_lo = MENU_PAGE_SITE - VA_BASE
     assert base[page_lo : page_lo + 64] == stock[page_lo : page_lo + 64]
@@ -87,7 +87,7 @@ def test_base_menu_sites_match_stock(pipeline, disposed):
 
 
 def test_spaf_menu_assets_no_base_overlap(pipeline, disposed):
-    """ASSET_RANGES 8 处菜单资产区间与 r31 底座零交叠。"""
+    """ASSET_RANGES 8 处菜单资产区间与 r32 底座零交叠。"""
     assert len(ASSET_RANGES) == 8
     fen_ws = diff_images(pipeline["stock"], pipeline["base"], "fenestra")
     for va, n, name in ASSET_RANGES:

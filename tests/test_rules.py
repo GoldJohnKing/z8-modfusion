@@ -76,7 +76,7 @@ def test_load_real_rules_table():
     assert "range:0x401680E8-0x401680F0" in sites
     chain_entry = next(e for e in entries if e.site == "va:0x4032E130")
     assert "z8aio/chain" in chain_entry.parties
-    assert chain_entry.expected["fenestra_word"] == "d0f8fa17"
+    assert chain_entry.expected["fenestra_word"] == "3af9fa17"
     assert "id:3137" in sites
     assert any(e.site.startswith("range:0x401A0000") for e in entries)
     # 身份三处（0xEB29FC 12 字节族 / 0x14EAA90 / 0x44F64954，compose 审计放宽为

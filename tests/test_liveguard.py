@@ -65,7 +65,7 @@ def _decode_engine_get_va(base_main: bytes | bytearray) -> int:
     word = struct.unpack_from("<I", base_main, bl_pc - VA_BASE)[0]
     assert (word >> 26) == 0x25, f"expected bl at {hex(bl_pc)}, got {word:#010x}"
     target = _bt(word, bl_pc)
-    assert target == 0x401EC150, f"expected live_ui_engine_get at 0x401EC150, got {hex(target)}"
+    assert target == 0x401EC2F8, f"expected live_ui_engine_get at 0x401EC2F8, got {hex(target)}"
     return target
 
 
@@ -585,11 +585,11 @@ def test_has_const_load_rejects_split_across_unconditional_terminator(terminator
     assert liveguard._has_const_load(conditional, start_va, start_va + 16, target) is True
 
 
-def test_liveguard_execution_unpatched_r31_preinit(liveguard_inputs):
-    """在最小 r31 镜像上直接运行未打桩的真实 runtime -> 0x401EC150 -> wanted 路径。
+def test_liveguard_execution_unpatched_r32_preinit(liveguard_inputs):
+    """在最小 r32 镜像上直接运行未打桩的真实 runtime -> 0x401EC2F8 -> wanted 路径。
 
     映射 0xA1171B000（4 KiB，清零）模拟启动前 [0xA1171B080] == 0 状态，断言：
-    - 动态解码得到的 live_ui_engine_get == 0x401EC150 且真实执行到 0x401EC1EC；
+    - 动态解码得到的 live_ui_engine_get == 0x401EC2F8 且真实执行到 0x401EC394；
     - runtime() 返回 0，wanted(0) 返回 0；
     - 自定义快门音路径继续执行，且不破坏任何被调者保存寄存器（x19..x29、SP、x30）。
     """
@@ -597,7 +597,7 @@ def test_liveguard_execution_unpatched_r31_preinit(liveguard_inputs):
     from unicorn import arm64_const as R
 
     engine_get_va = _decode_engine_get_va(liveguard_inputs["base"])
-    assert engine_get_va == 0x401EC150
+    assert engine_get_va == 0x401EC2F8
 
     image = bytearray(liveguard_inputs["image"])
     spec = liveguard.derive_liveguard(liveguard_inputs["base"], image, liveguard_inputs["stock"])
@@ -606,7 +606,7 @@ def test_liveguard_execution_unpatched_r31_preinit(liveguard_inputs):
     uc = unicorn.Uc(unicorn.UC_ARCH_ARM64, unicorn.UC_MODE_ARM)
     uc.mem_map(0x40000000, 0x10000000)
     uc.mem_map(0xA03BD0000, 0x1000)  # 照片/短片模式字 0xA03BD062C
-    uc.mem_map(0xA1171B000, 0x1000)  # r31 控制页（清零，供 0x401EC1EC 读 [0xA1171B080]）
+    uc.mem_map(0xA1171B000, 0x1000)  # r32 控制页（清零，供 0x401EC394 读 [0xA1171B080]）
     uc.mem_map(STATE_VA, 0x1000)  # card-wav 状态结构
     uc.mem_map(0xA0FF0000, 0x10000)  # 参数数组与栈
     uc.mem_map(0x50000000, 0x1000)  # LR 魔法页
@@ -646,7 +646,7 @@ def test_liveguard_execution_unpatched_r31_preinit(liveguard_inputs):
     def _hook_code(_uc, address, _size, _user_data):
         if address == engine_get_va:
             obs["visited_engine_get"] = True
-        elif address == 0x401EC1EC:
+        elif address == 0x401EC394:
             obs["visited_engine_read"] = True
         elif address == SHIM_VA + 0x04:
             obs["shim_before"] = _read_callee_and_sp()
@@ -659,8 +659,8 @@ def test_liveguard_execution_unpatched_r31_preinit(liveguard_inputs):
     uc.hook_add(unicorn.UC_HOOK_CODE, _hook_code)
     uc.emu_start(CARDWAV_API_VA, lr0, count=8000)
 
-    assert obs["visited_engine_get"] is True, "real r31 0x401EC150 was not executed"
-    assert obs["visited_engine_read"] is True, "real r31 0x401EC1EC ([0xA1171B080] reader) was not executed"
+    assert obs["visited_engine_get"] is True, "real r32 0x401EC2F8 was not executed"
+    assert obs["visited_engine_read"] is True, "real r32 0x401EC394 ([0xA1171B080] reader) was not executed"
     assert obs["runtime_ret"] == 0, f"expected runtime() == 0 pre-init, got {obs['runtime_ret']:#x}"
     assert obs["wanted_ret"] == 0, f"expected wanted(0) == 0, got {obs['wanted_ret']:#x}"
     assert obs["shim_before"] is not None

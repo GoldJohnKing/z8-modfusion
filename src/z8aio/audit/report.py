@@ -16,7 +16,7 @@ from .pointers import ds_audit, ds_mask_unit, pointer_census
 from .windows import free_windows
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-CONFLICT_DOC = REPO_ROOT / "docs" / "analysis" / "conflicts-r31.md"
+CONFLICT_DOC = REPO_ROOT / "docs" / "analysis" / "conflicts-r32.md"
 VA_BASE = 0x40160000
 CHAIN_OFF = 0x4032E130 - VA_BASE
 
@@ -89,7 +89,7 @@ def write_conflict_report(doc_path: Path = CONFLICT_DOC) -> Path:
     )
 
     lines = [
-        "# r31 底座 × 三层交叉分析（P2 实测）",
+        "# r32 底座 × 三层交叉分析（P2 实测）",
         "",
         (
             "写入集：fenestra（diff 底座 vs 原厂）、spaf（v36-lite 扁平化，重组对拍上游全等）、"
@@ -104,7 +104,7 @@ def write_conflict_report(doc_path: Path = CONFLICT_DOC) -> Path:
     pair_notes = {
         ("cardwav", "fenestra"): "card-wav 就地编辑与底座冲突（BSS、0x4032E130 标签钩等）",
         ("cardwav", "nfp(参考)"): "参考对照，不叠加",
-        ("fenestra", "nfp(参考)"): "等价审计已覆盖（见 docs/analysis/nfp-parity-r31.md 与 r31 整合设计 6.1 节），非冲突",
+        ("fenestra", "nfp(参考)"): "等价审计已覆盖（见 docs/analysis/nfp-parity-r32.md 与 r32 整合设计 6.1 节），非冲突",
         ("fenestra", "spaf"): "spaf 就地编辑与底座冲突（掩码族、钩子、单元区）",
         ("nfp(参考)", "spaf"): "参考对照，不叠加",
         ("cardwav", "spaf"): "两叠加层互交（0x4032E130 链等）",
@@ -142,7 +142,7 @@ def write_conflict_report(doc_path: Path = CONFLICT_DOC) -> Path:
         "",
         (
             "spaf 侧 0x4032E130 钩子（前像 098995d2 → b core+0x40）与 card-wav 侧"
-            " mark2_discovery_label 钩均指向本位点，三方链设计见 r31 整合设计 5.2 节。"
+            " mark2_discovery_label 钩均指向本位点，三方链设计见 r32 整合设计 5.2 节。"
         ),
         "",
         "## 三、spaf 单元换窗候选（free windows）",

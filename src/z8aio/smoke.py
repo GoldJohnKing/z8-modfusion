@@ -47,7 +47,7 @@ SENSOR_RAW = Z8Q / ".local" / "sensor-14bit.raw"
 
 MIN_CHECKS = 200  # 参照系 208（实测与 Nikon_Z8_RE 记录一致）
 
-# r31 No-Fenestra Pure-EL1 控制块（0xA1171B090，112 字节，见 z8_nf_shared.h）
+# r32 No-Fenestra Pure-EL1 控制块（0xA1171B090，112 字节，见 z8_nf_shared.h）
 NF_CTRL_VA = 0xA1171B090
 NF_CTRL_SIZE = 112
 NF_CTRL_MAGIC = 0x31464E5A  # 'ZNF1'
@@ -787,8 +787,8 @@ def menu_walk_smoke(
 
 # ---- 执行证据探针（六级链门禁 + 可选带卡控制态读取）----
 
-# 断点计数位点：链上六级（含 r31 处理器 0x401EC470）+ 四个事件驱动位。
-# 无卡旁路与带卡激活态下，0x4032E130 文本链均会执行到 0x401EC470；
+# 断点计数位点：链上六级（含 r32 处理器 0x401EC618）+ 四个事件驱动位。
+# 无卡旁路与带卡激活态下，0x4032E130 文本链均会执行到 0x401EC618；
 # nraw 跳板、liveguard 跳板、spaf-defaults 跳板、spaf arena 在静置流预期不命中，如实记录。
 # 另两处 spaf-defaults 菜单入口为 0x40A38040、0x40A38080（同属事件驱动位）。
 PROBE_SITES = {
@@ -797,7 +797,7 @@ PROBE_SITES = {
     0x44F6D0F8: "chain-cardwav-stub",
     0x40A32040: "chain-spaf-entry",
     0x40A35000: "chain-shim",
-    0x401EC470: "chain-r31-handler",
+    0x401EC618: "chain-base-handler",
     0x40A36000: "nraw-shim",
     0x40A37000: "liveguard-shim",
     0x40A38000: "spaf-defaults-shim",
@@ -812,7 +812,7 @@ CHAIN_GATES = {
     "chain-cardwav-stub",
     "chain-spaf-entry",
     "chain-shim",
-    "chain-r31-handler",
+    "chain-base-handler",
 }
 
 
@@ -827,7 +827,7 @@ def execution_probe(
 ) -> dict:
     """以断点计数证明合成新增代码在整机引导/菜单流中被执行，并在带卡时读取控制态。
 
-    无卡和带卡均将 0x401EC470 ("chain-r31-handler") 纳入 6 级链门禁。
+    无卡和带卡均将 0x401EC618 ("chain-base-handler") 纳入 6 级链门禁。
     当 card 不为 None 时，在 6 个链断点全部命中并摘除后，通过 qtest
     read_nf_ctrl(g) 轮询等待 boot_phase in (2, 3) 终态（单次 stream_run
     时长 35 秒墙钟，避免 10 秒切片反复重置 phase=0），校验 magic ==
