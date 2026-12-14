@@ -1,20 +1,20 @@
 {
   "schema": "z8-modfusion-release/v4",
   "firmware_version": "05.01.p1",
-  "build_id": "0x97FB20DB",
-  "base_build_id": "0x95543D2B",
-  "device_verified": true,
+  "build_id": "0x6BBE681E",
+  "base_build_id": "0x17A8D8B4",
+  "device_verified": false,
   "patch": {
     "filename": "Z_8_AIO_0501p1.patch",
-    "size": 1922835,
-    "sha256": "d1eb47b6aecade909057bd6e8d4e52a896c649a16c00f580f189039e98b2a957",
+    "size": 1922812,
+    "sha256": "8c490331ce3ac90f554ef06006cd8fc562fa481eebd23145d8d249414abe3dd5",
     "role": "预编译基础补丁：对原厂 MAIN 的 copy/data 修改记录（不含 5 段 PCNNP 主体检测模型，≥16 字节原厂子串一律编码为复制指令，不携带原厂固件内容）",
     "source": "本仓库 Release 资产（开发侧从冻结产物生成的补丁，套件默认附带）"
   },
   "combinations": {
     "filename": "pcnnp-combinations.json",
     "size": 37389,
-    "sha256": "e94a2f79952c681bee78a690a28922b15b8ad96457f6efec8ecec8be610119de",
+    "sha256": "2db78e09e96a1ab4dd59da07a6d3a624b3115f078b3fb01b60e97107e4da7d4b",
     "count": 120,
     "default": "700:opt|740:opt|744:v4|750:cal|754:opt",
     "role": "全部 120 种 PCNNP 主体检测模型组合的 Build ID、合成 MAIN 与最终升级包 SHA-256 预置映射表"
@@ -33,18 +33,18 @@
   },
   "base_main": {
     "size": 81856277,
-    "sha256": "66336c0c048af1a51a74f253e675472ffce4cc75d5726e3f01ca52449ed11d1f",
+    "sha256": "edab289e5aa1dda33c8909ee2b159f0083beaa0f37400383eaff3afb5b801919",
     "role": "基础补丁应用后的不含 5 段 PCNNP 模型的合成 MAIN"
   },
   "target_main": {
     "size": 81856277,
-    "sha256": "bc0dc1ee85c398923ee7b68dc18e523e3e73f4ce9cfee03f0d2f0658810fc714",
+    "sha256": "fc802b5fa42bce327aebe2ed5640cfaa771204302a910a7c579b6ca37874920e",
     "role": "默认推荐模型组合应用后的合成 MAIN"
   },
   "output": {
     "filename": "Z_8_AIO_0501p1.bin",
     "size": 99099685,
-    "sha256": "7496c16805e1b97f6bb9f74daf41779dc958d4cdfd02d9a4b0beeb1b28964d35",
+    "sha256": "b2994624d6523e9b86ad2ecc6ccff5e40586ee79bdae3ef49189a5f1e7dcb29b",
     "role": "生成的 Nikon Z8 升级包（变长容器，比原厂包多 48568 字节）",
     "source": "由本工具从上述输入生成并校验"
   },

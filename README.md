@@ -67,7 +67,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 ## 发布方式与许可证
 
-图形界面程序内嵌预编译基础补丁、9 个可选主体识别模型和 `pcnnp-combinations.json` 120 组合校验表。用户提供官方 C 3.11 固件后，程序在本地应用补丁、写入所选模型（默认推荐组合为 `700:opt|740:opt|744:v4|750:cal|754:opt`，鸟类默认使用 `PCNNP744_V4`）、生成升级包并校验结果。本项目不直接分发完整的升级包，也不分发 Nikon 原厂固件。默认推荐组合升级包的 SHA-256 前缀为 `7496c168…`，补丁格式和完整冻结哈希见 [release-manifest.json](release-manifest.json) 与 [Release 资产清单](docs/release-assets.md)。
+图形界面程序内嵌预编译基础补丁、9 个可选主体识别模型和 `pcnnp-combinations.json` 120 组合校验表。用户提供官方 C 3.11 固件后，程序在本地应用补丁、写入所选模型（默认推荐组合为 `700:opt|740:opt|744:v4|750:cal|754:opt`，鸟类默认使用 `PCNNP744_V4`）、生成升级包并校验结果。本项目不直接分发完整的升级包，也不分发 Nikon 原厂固件。默认推荐组合升级包的 SHA-256 前缀为 `b2994624…`，补丁格式和完整冻结哈希见 [release-manifest.json](release-manifest.json) 与 [Release 资产清单](docs/release-assets.md)。
 
 本项目自有代码采用 AGPL-3.0 许可证，见 [LICENSE](LICENSE)。各子模块保留原许可证，包括 fenestra-z8 的 CC BY-NC-SA 4.0、z8-card-wav 的 GPL-3.0-only、spaf 的 GPL-3.0、NikonFirmwarePatch 的 GPL-3.0-only 和 z8-qemu 的 GPL-2.0-or-later。expeed7-models 的权重没有许可授予，并且派生自厂方固件数据，分发约束见 [Release 资产清单](docs/release-assets.md)。图形界面程序使用的 Qt 和 PySide6 采用 LGPLv3，界面图标使用的 Primer Octicons 采用 MIT 许可证，内嵌界面字体 Sarasa UI SC（Sarasa Gothic）采用 SIL OFL 1.1 许可证。
 
@@ -81,6 +81,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 | [release-manifest.json](release-manifest.json) | 当前发布版本的文件大小和 SHA-256 |
 | [Release 资产清单](docs/release-assets.md) | 发布文件、许可和分发注意事项 |
 | [主体识别模型分析](docs/analysis/pcnnp-r17.md) | 模型来源与整合方式，以及 r17 底座时期（04.06.p1）的真机验证结论 |
+| [扩展拍摄菜单库持久化分析](docs/analysis/extbank-persistence.md) | 开关跨重启回 OFF 的根因（spaf 层劫持 DS 条目表字段）、修复与验证状态 |
 | [LUT 黑色露边分析](docs/analysis/lut-page-frame.md) | 上一版底座（r17）上 LUT 页黑色露边的现象、成因和归属 |
 | [HIF 胶片颗粒、HDF 与自动回看分析](docs/analysis/hif-filmsim-and-auto-review.md) | HIF 效果不生效、自动回看差异、补丁可行性与 XM6 工具链调研 |
 | [图形界面程序构建记录](docs/analysis/gui-exe-build.md) | Windows 程序的构建和验证记录 |

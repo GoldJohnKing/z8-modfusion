@@ -25,14 +25,14 @@
 
 官方固件必须恰好是 C 3.11。Nikon 官方下载中心在 2026 年 12 月主推 C 3.12，C 3.11 官方页面已经下线。请通过可信渠道取得 C 3.11 原包，不要使用其他版本。
 
-当前版本默认推荐模型组合（`700:opt|740:opt|744:v4|750:cal|754:opt`，鸟类默认使用 `PCNNP744_V4`）的 Build ID 为 `0x97FB20DB`。关键文件的 SHA-256 如下：
+当前版本默认推荐模型组合（`700:opt|740:opt|744:v4|750:cal|754:opt`，鸟类默认使用 `PCNNP744_V4`）的 Build ID 为 `0x6BBE681E`。关键文件的 SHA-256 如下：
 
 | 文件 | 大小 | SHA-256 |
 |---|---:|---|
 | `Z_8_0311.bin` | 99,051,117 字节 | `d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96` |
-| GUI 内嵌的基础补丁 `Z_8_AIO_0501p1.patch` | 1,922,835 字节 | `d1eb47b6aecade909057bd6e8d4e52a896c649a16c00f580f189039e98b2a957` |
-| 120 组合校验表 `pcnnp-combinations.json` | 37,389 字节 | `e94a2f79952c681bee78a690a28922b15b8ad96457f6efec8ecec8be610119de` |
-| 默认推荐组合生成的 `Z_8_AIO_0501p1.bin` | 99,099,685 字节 | `7496c16805e1b97f6bb9f74daf41779dc958d4cdfd02d9a4b0beeb1b28964d35` |
+| GUI 内嵌的基础补丁 `Z_8_AIO_0501p1.patch` | 1,922,812 字节 | `8c490331ce3ac90f554ef06006cd8fc562fa481eebd23145d8d249414abe3dd5` |
+| 120 组合校验表 `pcnnp-combinations.json` | 37,389 字节 | `2db78e09e96a1ab4dd59da07a6d3a624b3115f078b3fb01b60e97107e4da7d4b` |
+| 默认推荐组合生成的 `Z_8_AIO_0501p1.bin` | 99,099,685 字节 | `b2994624d6523e9b86ad2ecc6ccff5e40586ee79bdae3ef49189a5f1e7dcb29b` |
 
 官方 `Z_8_0311.bin` 既提供升级包结构，也提供应用补丁所需的原厂 MAIN。文件被修改或版本不正确时，程序会拒绝生成。
 
@@ -203,7 +203,7 @@ python scripts/release_firmware.py verify
 sha256sum out/Z_8_AIO_0501p1.bin
 ```
 
-默认推荐组合的结果必须为 `7496c16805e1b97f6bb9f74daf41779dc958d4cdfd02d9a4b0beeb1b28964d35`（自定义模型组合时可查阅 `pcnnp-combinations.json` 中对应组合的预期值）。
+默认推荐组合的结果必须为 `b2994624d6523e9b86ad2ecc6ccff5e40586ee79bdae3ef49189a5f1e7dcb29b`（自定义模型组合时可查阅 `pcnnp-combinations.json` 中对应组合的预期值）。
 
 ### 命令参数
 

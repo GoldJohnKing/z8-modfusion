@@ -31,18 +31,18 @@ SCRIPT_PATH = REPO_ROOT / "scripts" / "release_firmware.py"
 
 # BASELINE.md 冻结值（独立对照，不取自 manifest）
 FROZEN_VERSION = "05.01.p1"
-FROZEN_BUILD_ID = 0x97FB20DB
-FROZEN_BASE_BUILD_ID = 0x95543D2B
+FROZEN_BUILD_ID = 0x6BBE681E
+FROZEN_BASE_BUILD_ID = 0x17A8D8B4
 FROZEN_MAIN_SIZE = 81_856_277
 FROZEN_BASE_MAIN_SHA = (
-    "66336c0c048af1a51a74f253e675472ffce4cc75d5726e3f01ca52449ed11d1f"
+    "edab289e5aa1dda33c8909ee2b159f0083beaa0f37400383eaff3afb5b801919"
 )
 FROZEN_MAIN_SHA = (
-    "bc0dc1ee85c398923ee7b68dc18e523e3e73f4ce9cfee03f0d2f0658810fc714"
+    "fc802b5fa42bce327aebe2ed5640cfaa771204302a910a7c579b6ca37874920e"
 )
 FROZEN_PACKAGE_SIZE = 99_099_685
 FROZEN_PACKAGE_SHA = (
-    "7496c16805e1b97f6bb9f74daf41779dc958d4cdfd02d9a4b0beeb1b28964d35"
+    "b2994624d6523e9b86ad2ecc6ccff5e40586ee79bdae3ef49189a5f1e7dcb29b"
 )
 STOCK_SIZE = 99_051_117
 STOCK_SHA = (
@@ -52,16 +52,19 @@ STOCK_MAIN_SIZE = 81_807_709
 STOCK_MAIN_SHA = (
     "2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853"
 )
-FROZEN_PATCH_SIZE = 1_922_835
+FROZEN_PATCH_SIZE = 1_922_812
 FROZEN_PATCH_SHA = (
-    "d1eb47b6aecade909057bd6e8d4e52a896c649a16c00f580f189039e98b2a957"
+    "8c490331ce3ac90f554ef06006cd8fc562fa481eebd23145d8d249414abe3dd5"
 )
 FROZEN_COMBINATIONS_SIZE = 37_389
 FROZEN_COMBINATIONS_SHA = (
-    "e94a2f79952c681bee78a690a28922b15b8ad96457f6efec8ecec8be610119de"
+    "2db78e09e96a1ab4dd59da07a6d3a624b3115f078b3fb01b60e97107e4da7d4b"
 )
-FROZEN_PATCH_RECORDS = 2_028_165
-FROZEN_PATCH_DATA_BYTES = 6_772_777
+# 拆分基础补丁（不含 5 段 PCNNP 模型）的真实统计；2_028_165 / 6_772_777
+# 是拆分前合并补丁（含模型，7,420,825 B，53cd67e5…）的旧值，82b626b 拆分
+# 后未同步，本次重冻结一并纠正。
+FROZEN_PATCH_RECORDS = 491_752
+FROZEN_PATCH_DATA_BYTES = 2_278_969
 
 RUNTIME_ID_OFF = 0x14EAA90  # VA 0x4164AA90（identity 运行时身份 9 字节）
 
@@ -137,7 +140,8 @@ def test_manifest_loads_and_matches_baseline():
     m = release.load_manifest(ROOT_MANIFEST)
     assert m.version == FROZEN_VERSION
     assert m.build_id == FROZEN_BUILD_ID
-    assert m.device_verified is True
+    # 随 extbank 修复重冻结：复验通过前置回 false，复验通过后随发布提交同步改回
+    assert m.device_verified is False
     assert m.patch.filename == "Z_8_AIO_0501p1.patch"
     assert (m.patch.size, m.patch.sha256) == (FROZEN_PATCH_SIZE, FROZEN_PATCH_SHA)
     assert m.stock.filename == "Z_8_0311.bin"
@@ -1563,13 +1567,20 @@ def test_doc_release_assets_align_kit_dir_and_p1_residuals():
         "49,353",
         "18,434",
         "187,634",
-        "2,028,165",
-        "6,772,777",
+        "491,752",
+        "2,278,969",
         "126,261",
         "142,039",
     ):
         assert token in assets
-    for stale in ("2,028,152", "6,772,600", "126,279", "142,057"):
+    for stale in (
+        "2,028,152",
+        "6,772,600",
+        "126,279",
+        "142,057",
+        "2,028,165",
+        "6,772,777",
+    ):
         assert stale not in assets
     assert assets.count("## 一、推荐资产") == 1
     recommended = assets.split("## 一、推荐资产", 1)[1].split("## 二、", 1)[0]
@@ -1623,10 +1634,11 @@ def test_kit_readme_attributes_model_weights():
 def test_kit_readme_honest_when_unverified_and_verified():
     """真机验证表述随 device_verified 双向切换，未验证时不得残留旧结论。"""
     m = release.load_manifest(ROOT_MANIFEST)
-    assert m.device_verified is True
+    # 随 extbank 修复重冻结：复验通过前置回 false，复验通过后随发布提交同步改回
+    assert m.device_verified is False
     real_text = release._kit_readme(m)
-    assert "已通过真机验证" in real_text
-    assert "尚未完成真机验证" not in real_text
+    assert "尚未完成真机验证" in real_text
+    assert "已通过真机验证" not in real_text
 
     unverified = dataclasses.replace(m, device_verified=False)
     text = release._kit_readme(unverified)
