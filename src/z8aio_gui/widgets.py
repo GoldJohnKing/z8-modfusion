@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QProgressBar,
@@ -569,9 +570,7 @@ class BenchmarkPopover(QFrame):
 
 
 class _PaddedComboStyle(QProxyStyle):
-    """保留系统原生下拉框与箭头绘制，仅给文字区补左侧内边距。"""
-
-    LEFT_PAD_PX = 8
+    """保留系统原生下拉框与箭头绘制，按当前字体度量给文字区补自适应左侧内边距。"""
 
     def subControlRect(self, cc, opt, sc, widget=None):
         rect = super().subControlRect(cc, opt, sc, widget)
@@ -579,7 +578,12 @@ class _PaddedComboStyle(QProxyStyle):
             cc == QStyle.ComplexControl.CC_ComboBox
             and sc == QStyle.SubControl.SC_ComboBoxEditField
         ):
-            return rect.adjusted(self.LEFT_PAD_PX, 0, 0, 0)
+            pad = (
+                max(2, widget.fontMetrics().horizontalAdvance(" "))
+                if widget is not None
+                else 4
+            )
+            return rect.adjusted(pad, 0, 0, 0)
         return rect
 
 
@@ -685,22 +689,26 @@ class ModelSelectorCard(Card):
         content_layout.setSpacing(8)
         content_layout.addWidget(self._divider)
 
+        grid_wrap = QWidget()
+        grid_wrap.setObjectName("row")
+        grid = QGridLayout(grid_wrap)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(10)
+        grid.setVerticalSpacing(8)
+        grid.setColumnStretch(1, 1)
+
         categories_info = model_info.get("categories", {})
-        for key in sorted(CATEGORIES):
+        for row_idx, key in enumerate(sorted(CATEGORIES)):
             cat = CATEGORIES[key]
             cat_info = categories_info.get(key, {})
             variants_info = cat_info.get("variants", {})
 
-            row = QWidget()
-            row.setObjectName("row")
-            row_layout = QHBoxLayout(row)
-            row_layout.setContentsMargins(0, 0, 0, 0)
-            row_layout.setSpacing(8)
-
             label = QLabel(cat.label)
-            label.setFixedWidth(48)
             label.setProperty("role", "small")
-            row_layout.addWidget(label)
+            label.setAlignment(
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+            )
+            grid.addWidget(label, row_idx, 0)
 
             combo = QComboBox()
             combo_style = _PaddedComboStyle()
@@ -720,16 +728,16 @@ class ModelSelectorCard(Card):
                 lambda _idx, k=key: self._on_combo_changed(k)
             )
             self._combos[key] = combo
-            row_layout.addWidget(combo, 1)
+            grid.addWidget(combo, row_idx, 1)
 
             help_btn = _ModelHelpButton(key)
             help_btn.hovered_in.connect(self._on_help_hover_in)
             help_btn.hovered_out.connect(self._on_help_hover_out)
             help_btn.pinned_clicked.connect(self._on_help_clicked)
             self._help_buttons[key] = help_btn
-            row_layout.addWidget(help_btn)
+            grid.addWidget(help_btn, row_idx, 2)
 
-            content_layout.addWidget(row)
+        content_layout.addWidget(grid_wrap)
 
         self._content.hide()
         self.body.addWidget(self._content)
