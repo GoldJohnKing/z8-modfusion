@@ -1034,3 +1034,10 @@ def test_load_resources_rejects_missing_pcnnp_assets(
     (out / rel_path).unlink()
     with pytest.raises(resources_mod.ResourceError, match=match):
         resources_mod.load_resources(out)
+
+
+def test_build_gui_exe_ps1_includes_model_bins_and_verifies_packed_data():
+    """防止 Nuitka --include-data-dir 静默忽略 .BIN 文件的回归测试。"""
+    ps1 = (REPO_ROOT / "scripts" / "build_gui_exe.ps1").read_text("utf-8-sig")
+    assert "z8aio_gui_data\\models\\*.BIN=z8aio_gui_data/models/" in ps1
+    assert "Nuitka 打包漏掉了数据文件" in ps1

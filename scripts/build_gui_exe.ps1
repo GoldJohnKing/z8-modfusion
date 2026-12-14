@@ -89,6 +89,7 @@ try {
         "--include-package=z8cardwav",
         "--nofollow-import-to=numpy",
         "--include-data-dir=$stage\z8aio_gui_data=z8aio_gui_data",
+        "--include-data-files=$stage\z8aio_gui_data\models\*.BIN=z8aio_gui_data/models/",
         "--include-data-files=$stage\refs\z8-card-wav\resources\input.json=resources/input.json",
         # Qt 插件：Nuitka 默认带一整套，--include-qt-plugins 只会往上加，往下减要用
         # --noinclude-qt-plugins（按类）和 --noinclude-dlls（按文件，匹配发布目录里的路径）。
@@ -122,6 +123,21 @@ try {
     )
     & uv run --project $project python -m nuitka @nuitkaArgs
     if ($LASTEXITCODE -ne 0) { throw "Nuitka 构建失败" }
+
+    # 4.5 核验打包内容：比对 z8aio_gui.dist\z8aio_gui_data 与暂存目录逐文件一致，防止 Nuitka 静默漏打（如 .BIN）
+    $stagedData = Join-Path $stage "z8aio_gui_data"
+    $packedData = Join-Path $dist "z8aio_gui.dist\z8aio_gui_data"
+    if (-not (Test-Path $packedData)) { throw "Nuitka 产物缺少数据目录：$packedData" }
+    $expectedFiles = Get-ChildItem -Path $stagedData -Recurse -File
+    foreach ($f in $expectedFiles) {
+        $rel = $f.FullName.Substring($stagedData.Length).TrimStart('\', '/')
+        $dst = Join-Path $packedData $rel
+        if (-not (Test-Path $dst)) { throw "Nuitka 打包漏掉了数据文件：$rel" }
+        $h1 = (Get-FileHash $f.FullName -Algorithm SHA256).Hash
+        $h2 = (Get-FileHash $dst -Algorithm SHA256).Hash
+        if ($h1 -ne $h2) { throw "Nuitka 打包数据文件哈希不一致：$rel" }
+    }
+    "打包核验通过：$($expectedFiles.Count) 个数据文件全部一致"
 
     # 5. 取回产物
     New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
