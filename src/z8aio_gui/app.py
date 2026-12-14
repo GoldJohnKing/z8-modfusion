@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, QThread, QUrl, Signal
+from PySide6.QtCore import QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
@@ -300,6 +300,7 @@ class App(QWidget):
             model_info,
             self._resources.benchmarks_dir,
             palette=self.palette,
+            help_svg_path=self._resources.root / "help.svg",
         )
         self._model_selector.toggled.connect(lambda _exp: self._relayout())
         model_row_layout.addWidget(self._model_selector)
@@ -479,10 +480,16 @@ class App(QWidget):
     def _relayout(self) -> None:
         """内容变了就按内容调整窗口大小。不挪位置：用户把窗口拖到哪就留在哪。"""
         # 隐藏或显示子控件后，内层布局的缓存要等下一次事件循环才刷新；
-        # 同步失效并重算一遍，adjustSize() 才会按最新内容缩紧窗口。
+        # 同步失效并重算一遍，同时在事件循环下一拍再对齐一次 sizeHint，确保一定缩回。
         for child_layout in self.findChildren(QLayout):
             child_layout.invalidate()
+        self._page_one.updateGeometry()
         self._pages.updateGeometry()
+        self.updateGeometry()
+        self._apply_size_hint()
+        QTimer.singleShot(0, self._apply_size_hint)
+
+    def _apply_size_hint(self) -> None:
         root = self.layout()
         if root is not None:
             root.invalidate()
@@ -492,7 +499,7 @@ class App(QWidget):
         if root is not None:
             root.activate()
         target_h = self.sizeHint().height()
-        if target_h > 0:
+        if target_h > 0 and self.height() != target_h:
             self.resize(self.width(), target_h)
 
     def _center(self) -> None:

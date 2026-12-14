@@ -3289,7 +3289,7 @@ def test_model_selector_expand_customize_and_reset(qapp, tmp_path):
         app.close()
 
 
-def test_model_selector_popover_updates_with_variant_and_closes_on_esc(qapp, tmp_path):
+def test_model_selector_popover_shows_all_category_variants_and_closes_on_esc(qapp, tmp_path):
     data, _stock = _fake_data(tmp_path)
     res = load_resources(data)
     app = gui_app.App(res, tmp_path / "out")
@@ -3306,23 +3306,50 @@ def test_model_selector_popover_updates_with_variant_and_closes_on_esc(qapp, tmp
         popover = selector.popover
         assert popover.isVisible() is True
         assert popover.is_pinned() is True
-        assert "PCNNP744_V4" in popover.title_text()
-        assert popover.current_image_path is not None
-        assert popover.current_image_path.name == "cmp_07_bird_pose_v4.png"
+        assert "鸟类" in popover.title_text()
+        body = popover.body_text()
+        assert "原厂" in body
+        assert "PCNNP744_V4" in body
+        assert "PCNNP744_V3_CAL" in body
+        assert "PCNNP744_V3" in body
+        assert "PCNNP744_V2" in body
 
-        # 切换到原厂，再点问号：应显示原厂说明且不显示对比图
+        # 切换下拉选项后，问号卡片内容保持该类全部模型说明，不随当前选择切换
         selector.set_variant("744", "stock")
-        help_btn.click()
         qapp.processEvents()
-        assert popover.isVisible() is True
-        assert "原厂" in popover.title_text()
-        assert popover.current_image_path is None
-        assert popover.thumbnail_visible() is False
+        assert popover.body_text() == body
 
         # 按 Esc 关闭
         QTest.keyClick(popover, Qt.Key.Key_Escape)
         qapp.processEvents()
         assert popover.isVisible() is False
+    finally:
+        app.close()
+
+
+def test_model_selector_collapse_after_change_restores_height(qapp, tmp_path):
+    data, _stock = _fake_data(tmp_path)
+    res = load_resources(data)
+    app = gui_app.App(res, tmp_path / "out")
+    app.show()
+    try:
+        qapp.processEvents()
+        qapp.processEvents()
+        init_h = app.height()
+
+        app.model_selector.set_expanded(True)
+        qapp.processEvents()
+        qapp.processEvents()
+        assert app.height() > init_h
+
+        app.model_selector.set_variant("744", "stock")
+        qapp.processEvents()
+        qapp.processEvents()
+
+        app.model_selector.set_expanded(False)
+        qapp.processEvents()
+        qapp.processEvents()
+        assert app.height() == init_h
     finally:
         app.close()
 

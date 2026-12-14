@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
@@ -12,21 +13,21 @@ from PySide6.QtGui import (
     QColor,
     QFontMetricsF,
     QGuiApplication,
+    QIcon,
     QPainter,
     QPainterPath,
     QPen,
     QPixmap,
 )
+from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
-    QDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
     QProgressBar,
     QPushButton,
-    QScrollArea,
     QSizePolicy,
     QStackedWidget,
     QVBoxLayout,
@@ -271,76 +272,43 @@ class ProgressBar(QProgressBar):
 
 
 
-class _ImagePreviewDialog(QDialog):
-    """点击评测缩略图后弹出的大图查看窗口。"""
-
-    def __init__(
-        self,
-        image_path: Path,
-        title: str,
-        palette: Palette = LIGHT,
-        parent: QWidget | None = None,
-    ) -> None:
-        super().__init__(parent)
-        self.setWindowTitle(title)
-        self.setModal(True)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 12, 12, 12)
-        scroll = QScrollArea(self)
-        scroll.setWidgetResizable(True)
-        label = QLabel()
-        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        pixmap = QPixmap(str(image_path))
-        if not pixmap.isNull():
-            screen = QGuiApplication.primaryScreen()
-            if screen is not None:
-                avail = screen.availableGeometry()
-                max_w = max(480, int(avail.width() * 0.85))
-                max_h = max(360, int(avail.height() * 0.85))
-                if pixmap.width() > max_w or pixmap.height() > max_h:
-                    pixmap = pixmap.scaled(
-                        max_w,
-                        max_h,
-                        Qt.AspectRatioMode.KeepAspectRatio,
-                        Qt.TransformationMode.SmoothTransformation,
-                    )
-            label.setPixmap(pixmap)
-            self.resize(min(pixmap.width() + 40, 1200), min(pixmap.height() + 40, 860))
-        scroll.setWidget(label)
-        layout.addWidget(scroll)
-        self.setStyleSheet(
-            f"QDialog {{ background-color: {palette.window}; color: {palette.text}; }}"
-        )
-
-
-class _ClickableThumbnail(QLabel):
-    """可点击的评测对比缩略图。"""
-
-    clicked = Signal()
-
-    def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
-
-    def mousePressEvent(self, event) -> None:
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.clicked.emit()
-        super().mousePressEvent(event)
+def _render_tinted_svg_icon(
+    svg_path: Path | None, color: str, icon_px: int = 16
+) -> QIcon | None:
+    """把 SVG 按指定文字颜色填色并渲染为 1x/2x QIcon，与主窗口右上角图标一致。"""
+    if svg_path is None or not svg_path.is_file():
+        return None
+    try:
+        source = svg_path.read_text(encoding="utf-8")
+        source = re.sub(r'fill="[^"]*"', f'fill="{color}"', source, count=1)
+        renderer = QSvgRenderer(source.encode("utf-8"))
+        if not renderer.isValid():
+            return None
+        icon = QIcon()
+        for scale in (1, 2):
+            side = icon_px * scale
+            pixmap = QPixmap(side, side)
+            pixmap.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(pixmap)
+            renderer.render(painter)
+            painter.end()
+            pixmap.setDevicePixelRatio(scale)
+            icon.addPixmap(pixmap)
+        return icon
+    except OSError:
+        return None
 
 
 class BenchmarkPopover(QFrame):
-    """模型评测悬浮卡片：悬停 250 ms 显示、移入保持、点击锁定、Esc/点外部关闭。"""
+    """同类别全部模型的纯文字说明悬浮卡片：悬停 250 ms 显示、移入保持、点击锁定、Esc/点外部关闭。"""
 
     HOVER_DELAY_MS = 250
     HIDE_DELAY_MS = 180
-    POPOVER_WIDTH = 360
-    THUMBNAIL_WIDTH = 328
-    THUMBNAIL_MAX_HEIGHT = 200
+    POPOVER_WIDTH = 420
 
     def __init__(
         self,
-        benchmarks_dir: Path,
+        benchmarks_dir: Path | None = None,
         palette: Palette = LIGHT,
         parent: QWidget | None = None,
     ) -> None:
@@ -350,12 +318,10 @@ class BenchmarkPopover(QFrame):
             | Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint,
         )
-        self._benchmarks_dir = Path(benchmarks_dir)
+        self._benchmarks_dir = Path(benchmarks_dir) if benchmarks_dir is not None else None
         self._palette = palette
         self._pinned = False
         self._anchor: QWidget | None = None
-        self._current_image_path: Path | None = None
-        self._current_title = ""
         self._filter_installed = False
 
         self._hide_timer = QTimer(self)
@@ -366,55 +332,33 @@ class BenchmarkPopover(QFrame):
         self.setFixedWidth(self.POPOVER_WIDTH)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 12, 14, 12)
-        layout.setSpacing(6)
+        self._layout = QVBoxLayout(self)
+        self._layout.setContentsMargins(14, 12, 14, 12)
+        self._layout.setSpacing(6)
 
         self._title_label = QLabel("")
         self._title_label.setWordWrap(True)
         self._title_label.setProperty("role", "card_title")
-        layout.addWidget(self._title_label)
+        self._layout.addWidget(self._title_label)
 
-        self._summary_label = QLabel("")
-        self._summary_label.setWordWrap(True)
-        self._summary_label.setProperty("role", "small")
-        layout.addWidget(self._summary_label)
+        self._body_container = QWidget(self)
+        self._body_container.setObjectName("row")
+        self._body_layout = QVBoxLayout(self._body_container)
+        self._body_layout.setContentsMargins(0, 4, 0, 0)
+        self._body_layout.setSpacing(8)
+        self._layout.addWidget(self._body_container)
 
-        self._scenarios_label = QLabel("")
-        self._scenarios_label.setWordWrap(True)
-        self._scenarios_label.setProperty("role", "small")
-        layout.addWidget(self._scenarios_label)
-
-        self._metrics_label = QLabel("")
-        self._metrics_label.setWordWrap(True)
-        self._metrics_label.setProperty("role", "small")
-        layout.addWidget(self._metrics_label)
-
-        self._thumbnail = _ClickableThumbnail(self)
-        self._thumbnail.clicked.connect(self._open_full_image)
-        self._thumbnail.hide()
-        layout.addWidget(self._thumbnail)
-
-        self._thumb_hint = QLabel("点击对比图查看大图")
-        self._thumb_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._thumb_hint.setProperty("role", "small")
-        self._thumb_hint.hide()
-        layout.addWidget(self._thumb_hint)
-
+        self._body_text = ""
         self.set_palette(palette)
-
-    @property
-    def current_image_path(self) -> Path | None:
-        return self._current_image_path
 
     def title_text(self) -> str:
         return self._title_label.text()
 
+    def body_text(self) -> str:
+        return self._body_text
+
     def is_pinned(self) -> bool:
         return self._pinned
-
-    def thumbnail_visible(self) -> bool:
-        return self._thumbnail.isVisible()
 
     def set_palette(self, palette: Palette) -> None:
         self._palette = palette
@@ -429,14 +373,23 @@ class BenchmarkPopover(QFrame):
                 background: transparent;
                 color: {palette.text};
             }}
+            QFrame#benchmarkPopover QFrame#popoverDivider {{
+                background-color: {palette.border};
+                border: none;
+            }}
             """
         )
-        self._scenarios_label.setStyleSheet(f"color: {palette.secondary};")
-        self._thumb_hint.setStyleSheet(f"color: {palette.hint};")
 
-    def show_variant(
+    def _clear_body(self) -> None:
+        while self._body_layout.count():
+            item = self._body_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+
+    def show_category(
         self,
-        variant_info: dict,
+        category_info: dict,
         anchor: QWidget,
         *,
         pin: bool = False,
@@ -444,46 +397,83 @@ class BenchmarkPopover(QFrame):
         self._hide_timer.stop()
         self._anchor = anchor
         self._pinned = pin
-        self._current_title = str(variant_info.get("name", ""))
-        self._title_label.setText(self._current_title)
-        self._summary_label.setText(str(variant_info.get("summary", "")))
-        scenarios = str(variant_info.get("scenarios", ""))
-        self._scenarios_label.setText(f"适用场景：{scenarios}" if scenarios else "")
-        self._scenarios_label.setVisible(bool(scenarios))
 
-        metrics = variant_info.get("metrics") or ()
-        if metrics:
-            self._metrics_label.setText("\n".join(f"• {m}" for m in metrics))
-            self._metrics_label.show()
+        cat_key = str(category_info.get("key", ""))
+        cat_label = str(category_info.get("label", ""))
+        self._title_label.setText(f"{cat_label}模型说明" if cat_label else "模型说明")
+
+        self._clear_body()
+        variants_info = category_info.get("variants") or {}
+        if cat_key in CATEGORIES:
+            ordered_keys = list(CATEGORIES[cat_key].variants.keys())
         else:
-            self._metrics_label.setText("")
-            self._metrics_label.hide()
+            ordered_keys = list(variants_info.keys())
 
-        image_name = variant_info.get("image")
-        image_path = (
-            self._benchmarks_dir / image_name
-            if isinstance(image_name, str) and image_name
-            else None
-        )
-        if image_path is not None and image_path.is_file():
-            pixmap = QPixmap(str(image_path))
-            if not pixmap.isNull():
-                scaled = pixmap.scaled(
-                    self.THUMBNAIL_WIDTH,
-                    self.THUMBNAIL_MAX_HEIGHT,
-                    Qt.AspectRatioMode.KeepAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation,
-                )
-                self._current_image_path = image_path
-                self._thumbnail.setPixmap(scaled)
-                self._thumbnail.show()
-                self._thumb_hint.show()
-            else:
-                self._clear_thumbnail()
+        text_parts: list[str] = []
+        for idx, var_key in enumerate(ordered_keys):
+            v_info = variants_info.get(var_key, {})
+            if not v_info:
+                continue
+            if idx > 0:
+                divider = QFrame(self._body_container)
+                divider.setObjectName("popoverDivider")
+                divider.setFrameShape(QFrame.Shape.HLine)
+                divider.setFixedHeight(1)
+                self._body_layout.addWidget(divider)
+
+            block = QWidget(self._body_container)
+            block.setObjectName("row")
+            block_layout = QVBoxLayout(block)
+            block_layout.setContentsMargins(0, 0, 0, 0)
+            block_layout.setSpacing(2)
+
+            name = str(v_info.get("name", var_key))
+            name_label = QLabel(name, block)
+            name_label.setWordWrap(True)
+            name_label.setStyleSheet(
+                f"color: {self._palette.text}; font-weight: bold; font-size: 10.5pt;"
+            )
+            block_layout.addWidget(name_label)
+            text_parts.append(name)
+
+            summary = str(v_info.get("summary", ""))
+            if summary:
+                summary_label = QLabel(summary, block)
+                summary_label.setWordWrap(True)
+                summary_label.setProperty("role", "small")
+                block_layout.addWidget(summary_label)
+                text_parts.append(summary)
+
+            scenarios = str(v_info.get("scenarios", ""))
+            if scenarios:
+                scen_text = f"适用场景：{scenarios}"
+                scen_label = QLabel(scen_text, block)
+                scen_label.setWordWrap(True)
+                scen_label.setProperty("role", "small")
+                scen_label.setStyleSheet(f"color: {self._palette.secondary};")
+                block_layout.addWidget(scen_label)
+                text_parts.append(scen_text)
+
+            metrics = v_info.get("metrics") or ()
+            if metrics:
+                metrics_text = "\n".join(f"• {m}" for m in metrics)
+                metrics_label = QLabel(metrics_text, block)
+                metrics_label.setWordWrap(True)
+                metrics_label.setProperty("role", "small")
+                metrics_label.setStyleSheet(f"color: {self._palette.hint};")
+                block_layout.addWidget(metrics_label)
+                text_parts.append(metrics_text)
+
+            self._body_layout.addWidget(block)
+
+        self._body_text = "\n".join(text_parts)
+        self._body_layout.activate()
+        self._layout.activate()
+        target_h = self._layout.totalHeightForWidth(self.POPOVER_WIDTH)
+        if target_h > 0:
+            self.setFixedHeight(target_h)
         else:
-            self._clear_thumbnail()
-
-        self.adjustSize()
+            self.adjustSize()
         self._position_near(anchor)
         self._install_app_filter()
         self.show()
@@ -491,12 +481,6 @@ class BenchmarkPopover(QFrame):
             self.raise_()
             self.activateWindow()
             self.setFocus()
-
-    def _clear_thumbnail(self) -> None:
-        self._current_image_path = None
-        self._thumbnail.clear()
-        self._thumbnail.hide()
-        self._thumb_hint.hide()
 
     def _position_near(self, anchor: QWidget) -> None:
         top_right = anchor.mapToGlobal(QPoint(anchor.width() + 8, 0))
@@ -532,17 +516,6 @@ class BenchmarkPopover(QFrame):
     def _on_hide_timeout(self) -> None:
         if not self._pinned and not self.underMouse():
             self.dismiss()
-
-    def _open_full_image(self) -> None:
-        if self._current_image_path is None or not self._current_image_path.is_file():
-            return
-        dialog = _ImagePreviewDialog(
-            self._current_image_path,
-            self._current_title or "评测对比图",
-            palette=self._palette,
-            parent=self,
-        )
-        dialog.exec()
 
     def _install_app_filter(self) -> None:
         app = QApplication.instance()
@@ -594,18 +567,20 @@ class BenchmarkPopover(QFrame):
 
 
 class _ModelHelpButton(QPushButton):
-    """模型行尾的 ? 按钮：支持悬停 250 ms 信号与点击锁定信号。"""
+    """模型行尾的 ? 按钮：与右上角帮助按钮同款 icon 样式，支持悬停与点击锁定。"""
 
     hovered_in = Signal(str, object)
     hovered_out = Signal()
     pinned_clicked = Signal(str, object)
 
     def __init__(self, category_key: str, parent: QWidget | None = None) -> None:
-        super().__init__("?", parent)
+        super().__init__(parent)
         self._category_key = category_key
-        self.setFixedSize(26, 26)
+        self.setObjectName("icon")
+        self.setFixedSize(30, 30)
+        self.setIconSize(QSize(16, 16))
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip("查看当前所选模型的评测说明与对比图")
+        self.setToolTip("查看该类别全部模型的说明")
         self.clicked.connect(lambda: self.pinned_clicked.emit(self._category_key, self))
 
     def enterEvent(self, event) -> None:
@@ -626,12 +601,14 @@ class ModelSelectorCard(Card):
     def __init__(
         self,
         model_info: dict,
-        benchmarks_dir: Path,
+        benchmarks_dir: Path | None = None,
         palette: Palette = LIGHT,
+        help_svg_path: Path | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._model_info = model_info
+        self._help_svg_path = help_svg_path
         self._palette = palette
         self._expanded = False
         self._combos: dict[str, QComboBox] = {}
@@ -710,6 +687,7 @@ class ModelSelectorCard(Card):
 
             combo = QComboBox()
             combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            combo.setFixedHeight(30)
             default_index = 0
             for idx, var_key in enumerate(cat.variants):
                 v_info = variants_info.get(var_key, {})
@@ -816,52 +794,27 @@ class ModelSelectorCard(Card):
             f"QPushButton:hover {{ border-color: {palette.button_hover}; }}"
         )
         self._divider.setStyleSheet(f"background-color: {palette.border}; border: none;")
-        combo_qss = (
-            f"QComboBox {{ font-size: 11pt; padding: 4px 10px; min-height: 22px; "
-            f"border: 1px solid {palette.button_border}; border-radius: 6px; "
-            f"background: {palette.button}; color: {palette.text}; }}"
-            f"QComboBox:hover {{ border-color: {palette.button_hover}; }}"
-            f"QComboBox QAbstractItemView {{ font-size: 11pt; background: {palette.panel}; "
-            f"color: {palette.text}; selection-background-color: {palette.accent_soft}; "
-            f"selection-color: {palette.text}; }}"
-        )
-        for combo in self._combos.values():
-            combo.setStyleSheet(combo_qss)
-        help_qss = (
-            f"QPushButton {{ min-width: 24px; max-width: 24px; min-height: 24px; max-height: 24px; "
-            f"padding: 0px; border-radius: 12px; border: 1.5px solid {palette.accent}; "
-            f"background: transparent; color: {palette.accent}; "
-            f"font-size: 10.5pt; font-weight: bold; }}"
-            f"QPushButton:hover {{ background: {palette.accent_soft}; }}"
-        )
+
+        icon = _render_tinted_svg_icon(self._help_svg_path, palette.text, icon_px=16)
         for btn in self._help_buttons.values():
-            btn.setFixedSize(24, 24)
-            btn.setStyleSheet(help_qss)
+            btn.setIcon(icon or QIcon())
+            btn.setText("" if icon is not None else "?")
         self.popover.set_palette(palette)
 
-    def _variant_info(self, category_key: str) -> dict:
-        variant_key = str(self._combos[category_key].currentData())
+    def _category_info(self, category_key: str) -> dict:
         cat_info = self._model_info.get("categories", {}).get(category_key, {})
-        return cat_info.get("variants", {}).get(variant_key, {})
+        if not cat_info and category_key in CATEGORIES:
+            return {"key": category_key, "label": CATEGORIES[category_key].label, "variants": {}}
+        return cat_info
 
     def _update_custom_badge(self) -> None:
         customized = self.is_customized()
         self.badge_label.setVisible(customized)
         self._hint_label.setVisible(not self._expanded and not customized)
 
-    def _on_combo_changed(self, category_key: str) -> None:
+    def _on_combo_changed(self, _category_key: str) -> None:
         self._update_custom_badge()
         self.selection_changed.emit(self.selection())
-        # 若悬浮卡片正锚定在这一行，立即刷新内容
-        if (
-            self.popover.isVisible()
-            and self.popover._anchor is self._help_buttons[category_key]
-        ):
-            self.popover.show_variant(
-                self._variant_info(category_key),
-                self._help_buttons[category_key],
-                pin=self.popover.is_pinned(),
-            )
 
     def _on_help_hover_in(self, category_key: str, anchor: QWidget) -> None:
         if self.popover.is_pinned():
@@ -879,7 +832,7 @@ class ModelSelectorCard(Card):
         if self._hover_target is None or self.popover.is_pinned():
             return
         category_key, anchor = self._hover_target
-        self.popover.show_variant(self._variant_info(category_key), anchor, pin=False)
+        self.popover.show_category(self._category_info(category_key), anchor, pin=False)
 
     def _on_help_clicked(self, category_key: str, anchor: QWidget) -> None:
         self._hover_timer.stop()
@@ -890,4 +843,4 @@ class ModelSelectorCard(Card):
         ):
             self.popover.dismiss()
             return
-        self.popover.show_variant(self._variant_info(category_key), anchor, pin=True)
+        self.popover.show_category(self._category_info(category_key), anchor, pin=True)
