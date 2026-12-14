@@ -3,7 +3,7 @@
 
 移植自上游 refs/fenestra-z8@ee81d180:
   research/z8-live/build-tools/livediag/feat-onemov/v71r7-nofenestra/verify_nf/run_nofenestra_qemu.py
-第 101 到 214 行的 exfat_put_tree 算法，并修补两项边界条件：
+第 101 到 214 行的 exfat_put_tree 算法，并修补三项边界条件：
 1. 0 字节文件条目：len(val) == 0 时设 first_cluster = 0、Stream Extension
    flags = 0x01 且不分配数据簇（符合 exFAT 规范 7.6.6 节，避免 fsck.exfat 报错）。
 2. 目标目录已存在时（例如 blank-card.raw 自带 CUSTOM_SOUND/）：直接合并进既有
@@ -12,7 +12,7 @@
    写入并抛 ValueError，不再静默合并。
 
 每张生成的虚拟卡均经两项硬门禁验收：
-- 提取 MBR 首分区执行 fsck.exfat -v，必须返回退出码 0；
+- 提取 MBR 首分区执行 fsck.exfat -n -v，必须返回退出码 0；
 - 调用 z8-qemu/tools/inspect_virtual_exfat.py 与 VirtualExfatFile 核对目录结构、
   文件大小与逐文件 SHA-256。
 
@@ -22,6 +22,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import errno
 import hashlib
 import io
@@ -29,6 +30,7 @@ import json
 import math
 import os
 import shutil
+import stat
 import struct
 import subprocess
 import sys
@@ -60,7 +62,29 @@ R17_LEGACY_FILES = (
     "slotcard.wlm",
 )
 
+_EXFAT_ILLEGAL_CHARS = frozenset('\\/:*?"<>|')
+
 TreeDict = dict[str, "bytes | bytearray | TreeDict"]
+
+
+def _check_regular_or_symlink_target(src_resolved: Path, dst: Path) -> os.stat_result | None:
+    """检查目标路径类型，拒绝非普通文件/符号链接目标，并防覆盖源模板自身。"""
+    try:
+        dst_st = dst.lstat()
+    except FileNotFoundError:
+        return None
+    mode = dst_st.st_mode
+    if not (stat.S_ISREG(mode) or stat.S_ISLNK(mode)):
+        raise ValueError(f"refusing to overwrite non-regular target: {dst}")
+    try:
+        dst_target = dst.resolve(strict=True)
+    except (OSError, RuntimeError):
+        dst_target = None
+    if dst_target is not None and (
+        dst_target == src_resolved or os.path.samefile(src_resolved, dst_target)
+    ):
+        raise ValueError(f"refusing to copy card onto itself: {src_resolved}")
+    return dst_st
 
 
 def sparse_copy_card(src: Path, dst: Path, *, overwrite: bool = True) -> Path:
@@ -69,10 +93,10 @@ def sparse_copy_card(src: Path, dst: Path, *, overwrite: bool = True) -> Path:
     dst = Path(dst)
     if not src.is_file():
         raise FileNotFoundError(f"missing template card: {src}")
-    if src.resolve() == dst.resolve():
-        raise ValueError(f"refusing to copy card onto itself: {src}")
+    src_resolved = src.resolve()
+    dst_st = _check_regular_or_symlink_target(src_resolved, dst)
     dst.parent.mkdir(parents=True, exist_ok=True)
-    if overwrite and dst.exists():
+    if overwrite and dst_st is not None:
         dst.unlink()
     with src.open("rb", buffering=0) as fsrc, dst.open("xb") as fdst:
         size = src.stat().st_size
@@ -108,6 +132,23 @@ def sparse_copy_card(src: Path, dst: Path, *, overwrite: bool = True) -> Path:
     return dst
 
 
+def _validate_exfat_name(name: str) -> bytes:
+    """校验 exFAT 目录项文件名并返回其 UTF-16LE 编码字节。"""
+    if not isinstance(name, str) or not name or name in (".", ".."):
+        raise ValueError(f"invalid exFAT entry name: {name!r}")
+    for ch in name:
+        if ord(ch) < 0x20 or ch in _EXFAT_ILLEGAL_CHARS:
+            raise ValueError(f"illegal character {ch!r} in exFAT entry name: {name!r}")
+    utf16 = name.encode("utf-16le")
+    code_units = len(utf16) // 2
+    if not (1 <= code_units <= 255):
+        raise ValueError(
+            f"exFAT entry name UTF-16 length must be 1..255 code units "
+            f"(got {code_units}): {name!r}"
+        )
+    return utf16
+
+
 def _exfat_name_hash(name: str) -> int:
     h = 0
     for b in name.upper().encode("utf-16le"):
@@ -129,8 +170,8 @@ def _exfat_entry_set(
     当写入 0 字节普通文件（attr 无 0x10 且 size == 0）时，自动强制
     cluster = 0、Stream Extension flags = 0x01（AllocationPossible=1, NoFatChain=0）。
     """
-    if not name or "/" in name or "\\" in name:
-        raise ValueError(f"invalid exFAT entry name: {name!r}")
+    utf16 = _validate_exfat_name(name)
+    code_units = len(utf16) // 2
     is_dir = bool(attr & 0x10)
     if not is_dir and size == 0:
         if flags is not None and flags != 0x01:
@@ -142,7 +183,7 @@ def _exfat_entry_set(
     else:
         eff_flags = 0x03 if flags is None else flags
 
-    chunks = [name[i : i + 15] for i in range(0, len(name), 15)]
+    chunks = [utf16[i : i + 30] for i in range(0, len(utf16), 30)]
     e0 = bytearray(32)
     e0[0] = 0x85
     e0[1] = 1 + len(chunks)
@@ -155,15 +196,14 @@ def _exfat_entry_set(
     e1 = bytearray(32)
     e1[0] = 0xC0
     e1[1] = eff_flags
-    e1[3] = len(name)
+    e1[3] = code_units
     struct.pack_into("<H", e1, 4, _exfat_name_hash(name))
     struct.pack_into("<QIIQ", e1, 8, size, 0, cluster, size)
 
     rows = [e0, e1]
-    for ch in chunks:
+    for enc in chunks:
         r = bytearray(32)
         r[0] = 0xC1
-        enc = ch.encode("utf-16le")
         r[2 : 2 + len(enc)] = enc
         rows.append(r)
 
@@ -217,32 +257,74 @@ def exfat_put_tree(card_path: Path, top_dirname: str, tree: TreeDict) -> dict:
     """向整盘 MBR+exFAT 虚拟卡写入目录树。
 
     支持空目录、0 字节文件与既有目录合并；同一次调用内名字 upper() 之后相同的目录项
-    视为重复，抛 ValueError。
+    视为重复，抛 ValueError。全树校验、分配和目录项构造全部无错完成后才一次性落盘，
+    中途抛异常时不改写原卡任何字节。
     """
+    _validate_exfat_name(top_dirname)
     card_path = Path(card_path)
+    file_size = card_path.stat().st_size
     with card_path.open("r+b") as f:
         f.seek(0)
         mbr = f.read(512)
         if len(mbr) != 512 or mbr[510:512] != b"\x55\xaa":
             raise ValueError(f"not an MBR virtual card: {card_path}")
-        start_lba = struct.unpack_from("<I", mbr, 0x1C6)[0]
-        if start_lba < 1:
-            raise ValueError(f"invalid MBR partition 1 LBA ({start_lba}): {card_path}")
+        if mbr[0x1C2] != 0x07:
+            raise ValueError(
+                f"invalid MBR partition 1 type ({mbr[0x1C2]:#x}, expected 0x07): {card_path}"
+            )
+        start_lba, part_secs = struct.unpack_from("<II", mbr, 0x1C6)
+        if start_lba < 1 or part_secs == 0:
+            raise ValueError(
+                f"invalid MBR partition 1 ({start_lba}, {part_secs}): {card_path}"
+            )
         part = start_lba * 512
+        part_end = (start_lba + part_secs) * 512
+        if part_end > file_size:
+            raise ValueError(
+                f"MBR partition 1 exceeds file size ({part_end} > {file_size}): {card_path}"
+            )
 
         f.seek(part)
         vbr = f.read(512)
-        if len(vbr) != 512 or vbr[3:11] != b"EXFAT   ":
+        if (
+            len(vbr) != 512
+            or vbr[3:11] != b"EXFAT   "
+            or vbr[510:512] != b"\x55\xaa"
+        ):
             raise ValueError(f"partition 1 is not exFAT: {card_path}")
+        if not (9 <= vbr[108] <= 12) or (vbr[108] + vbr[109] > 25):
+            raise ValueError(
+                f"unsupported exFAT shift geometry ({vbr[108]}, {vbr[109]}): {card_path}"
+            )
         _, _, heap, cluster_count, root = struct.unpack_from("<IIIII", vbr, 80)
         ss = 1 << vbr[108]
         sc = ss << vbr[109]
+        if cluster_count == 0 or not (2 <= root < cluster_count + 2):
+            raise ValueError(f"invalid exFAT cluster geometry: {card_path}")
+        if part + heap * ss + cluster_count * sc > part_end:
+            raise ValueError(f"exFAT cluster heap exceeds partition: {card_path}")
 
         def co(cluster: int) -> int:
             return part + heap * ss + (cluster - 2) * sc
 
-        f.seek(co(root))
-        rd_buf = bytearray(f.read(sc))
+        pending_writes: list[tuple[int, bytes]] = []
+        staged_clusters: dict[int, bytes] = {}
+
+        def stage_write(offset: int, payload: bytes) -> None:
+            pending_writes.append((offset, payload))
+            staged_clusters[offset] = payload
+
+        def read_cluster(cluster: int) -> bytearray:
+            off = co(cluster)
+            if off in staged_clusters:
+                return bytearray(staged_clusters[off])
+            f.seek(off)
+            buf = f.read(sc)
+            if len(buf) != sc:
+                raise EOFError(f"short read at cluster {cluster} of {card_path}")
+            return bytearray(buf)
+
+        rd_buf = read_cluster(root)
         bm = None
         i = 0
         while i < sc and rd_buf[i] != 0:
@@ -252,25 +334,44 @@ def exfat_put_tree(card_path: Path, top_dirname: str, tree: TreeDict) -> dict:
         if bm is None:
             raise ValueError(f"no exFAT allocation bitmap found in {card_path}")
         fc, blen = bm
+        if not (2 <= fc < cluster_count + 2):
+            raise ValueError(f"invalid exFAT allocation bitmap cluster {fc}: {card_path}")
+        if blen == 0 or blen > sc or blen * 8 < cluster_count:
+            raise ValueError(
+                f"unsupported exFAT allocation bitmap length {blen} (cluster_size={sc}): {card_path}"
+            )
         f.seek(co(fc))
         bitmap = bytearray(f.read(blen))
+        if len(bitmap) != blen:
+            raise EOFError(f"short read reading exFAT allocation bitmap in {card_path}")
         nxt = 2
 
-        def alloc(n: int) -> int:
+        def _is_free(start: int, n: int) -> bool:
+            return all(
+                not (bitmap[(start + k - 2) // 8] & (1 << ((start + k - 2) % 8)))
+                for k in range(n)
+            )
+
+        def _claim(start: int, n: int) -> int:
             nonlocal nxt
+            for k in range(n):
+                bitmap[(start + k - 2) // 8] |= 1 << ((start + k - 2) % 8)
+            nxt = start + n
+            return start
+
+        def alloc(n: int) -> int:
             if n <= 0:
                 raise ValueError("alloc cluster count must be >= 1")
-            while nxt + n - 2 <= cluster_count:
-                if all(
-                    not (bitmap[(nxt + k - 2) // 8] & (1 << ((nxt + k - 2) % 8)))
-                    for k in range(n)
-                ):
-                    start = nxt
-                    for k in range(n):
-                        bitmap[(start + k - 2) // 8] |= 1 << ((start + k - 2) % 8)
-                    nxt = start + n
-                    return start
-                nxt += 1
+            max_start = cluster_count + 2 - n
+            if max_start < 2:
+                raise RuntimeError(f"exFAT volume out of {n} contiguous free clusters")
+            for c in range(nxt, max_start + 1):
+                if _is_free(c, n):
+                    return _claim(c, n)
+            wrap_limit = min(nxt + n - 1, cluster_count + 2)
+            for c in range(2, wrap_limit - n + 1):
+                if _is_free(c, n):
+                    return _claim(c, n)
             raise RuntimeError(f"exFAT volume out of {n} contiguous free clusters")
 
         summary: dict[str, int] = {}
@@ -288,6 +389,7 @@ def exfat_put_tree(card_path: Path, top_dirname: str, tree: TreeDict) -> dict:
             # 不算重复，合并进既有目录仍然允许。
             seen_in_batch: set[str] = set()
             for name, val in entries.items():
+                _validate_exfat_name(name)
                 key = name.upper()
                 if key in seen_in_batch:
                     raise ValueError(
@@ -303,8 +405,7 @@ def exfat_put_tree(card_path: Path, top_dirname: str, tree: TreeDict) -> dict:
                                 f"cannot merge directory over existing entry {prefix}/{name}"
                             )
                         sub_dc = info["first_cluster"]
-                        f.seek(co(sub_dc))
-                        sub_buf = bytearray(f.read(sc))
+                        sub_buf = read_cluster(sub_dc)
                         sub_existing, sub_pos = _scan_dir_entries(sub_buf)
                         write_children(
                             sub_dc, sub_buf, sub_existing, sub_pos, val, f"{prefix}/{name}"
@@ -334,11 +435,11 @@ def exfat_put_tree(card_path: Path, top_dirname: str, tree: TreeDict) -> dict:
                     else:
                         ncl = (len(val) + sc - 1) // sc
                         c = alloc(ncl)
-                        f.seek(co(c))
-                        f.write(val)
-                        pad = ncl * sc - len(val)
+                        payload = bytes(val)
+                        pad = ncl * sc - len(payload)
                         if pad:
-                            f.write(b"\x00" * pad)
+                            payload += b"\x00" * pad
+                        pending_writes.append((co(c), payload))
                         es = _exfat_entry_set(name, 0x20, c, len(val), flags=0x03)
                         first_c, eff_flags = c, 0x03
                     new_info = {
@@ -355,8 +456,7 @@ def exfat_put_tree(card_path: Path, top_dirname: str, tree: TreeDict) -> dict:
                 db[pos : pos + len(es)] = es
                 existing[key] = new_info
                 pos += len(es)
-            f.seek(co(dc))
-            f.write(db)
+            stage_write(co(dc), bytes(db))
 
         root_entries, root_end = _scan_dir_entries(rd_buf)
         top_key = top_dirname.upper()
@@ -367,8 +467,7 @@ def exfat_put_tree(card_path: Path, top_dirname: str, tree: TreeDict) -> dict:
                     f"root entry {top_dirname!r} already exists and is not a single-cluster dir"
                 )
             top_dc = info["first_cluster"]
-            f.seek(co(top_dc))
-            top_buf = bytearray(f.read(sc))
+            top_buf = read_cluster(top_dc)
             top_existing, top_pos = _scan_dir_entries(top_buf)
             write_children(top_dc, top_buf, top_existing, top_pos, tree, top_dirname)
         else:
@@ -379,11 +478,14 @@ def exfat_put_tree(card_path: Path, top_dirname: str, tree: TreeDict) -> dict:
             if root_end + len(es_top) > sc:
                 raise RuntimeError("root directory cluster full")
             rd_buf[root_end : root_end + len(es_top)] = es_top
-            f.seek(co(root))
-            f.write(rd_buf)
+            stage_write(co(root), bytes(rd_buf))
 
-        f.seek(co(fc))
-        f.write(bitmap)
+        pending_writes.append((co(fc), bytes(bitmap)))
+
+        # 全树校验与构造全部通过后再一次性落盘
+        for off, payload in pending_writes:
+            f.seek(off)
+            f.write(payload)
 
     return {
         "directory": top_dirname,
@@ -403,8 +505,9 @@ def _find_fsck_exfat() -> str:
 
 
 def verify_card_fsck(card_path: Path) -> str:
-    """稀疏提取 MBR 首分区并执行 fsck.exfat -v，要求退出码 0。"""
+    """稀疏提取 MBR 首分区并执行 fsck.exfat -n -v，要求退出码 0。"""
     card_path = Path(card_path)
+    file_size = card_path.stat().st_size
     with card_path.open("rb") as f:
         mbr = f.read(512)
         if len(mbr) != 512 or mbr[510:512] != b"\x55\xaa":
@@ -414,10 +517,12 @@ def verify_card_fsck(card_path: Path) -> str:
             raise ValueError(f"invalid MBR partition 1 ({start_lba}, {part_secs})")
         part_off = start_lba * 512
         part_len = part_secs * 512
+    if part_off + part_len > file_size:
+        raise ValueError(
+            f"MBR partition 1 exceeds file size ({part_off + part_len} > {file_size}): {card_path}"
+        )
 
-    tmp_base = Path("/tmp/opencode")
-    tmp_base.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=tmp_base, prefix="fsck-r31-") as td:
+    with tempfile.TemporaryDirectory(prefix="fsck-r31-") as td:
         vol_path = Path(td) / "part1.exfat"
         with card_path.open("rb", buffering=0) as fsrc, vol_path.open("xb") as fdst:
             fdst.truncate(part_len)
@@ -442,7 +547,9 @@ def verify_card_fsck(card_path: Path) -> str:
                         while left:
                             chunk = fsrc.read(min(left, 1 << 20))
                             if not chunk:
-                                break
+                                raise EOFError(
+                                    f"short read extracting partition 1 from {card_path}"
+                                )
                             fdst.write(chunk)
                             left -= len(chunk)
                         pos = end
@@ -460,13 +567,15 @@ def verify_card_fsck(card_path: Path) -> str:
                 while left:
                     chunk = fsrc.read(min(left, 1 << 20))
                     if not chunk:
-                        break
+                        raise EOFError(
+                            f"short read extracting partition 1 from {card_path}"
+                        )
                     fdst.write(chunk)
                     left -= len(chunk)
 
         fsck_bin = _find_fsck_exfat()
         proc = subprocess.run(
-            [fsck_bin, "-v", str(vol_path)],
+            [fsck_bin, "-n", "-v", str(vol_path)],
             capture_output=True,
             text=True,
             timeout=300,
@@ -474,7 +583,7 @@ def verify_card_fsck(card_path: Path) -> str:
         )
         if proc.returncode != 0:
             raise RuntimeError(
-                f"fsck.exfat -v failed (exit {proc.returncode}) for {card_path}:\n"
+                f"fsck.exfat -n -v failed (exit {proc.returncode}) for {card_path}:\n"
                 f"stdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
             )
         return proc.stdout.strip()
@@ -493,15 +602,17 @@ def verify_card_catalog(
 
         cat = catalog(card_path)
         rows = cat["files"]
-        by_path = {r["path"]: r for r in rows}
+        by_path = {r["path"].upper(): r for r in rows}
 
         for d in sorted(expected_dirs):
-            if d not in by_path or not by_path[d]["directory"]:
+            key = d.upper()
+            if key not in by_path or not by_path[key]["directory"]:
                 raise RuntimeError(f"missing expected directory {d!r} in {card_path}")
         for rel, want_bytes in sorted(expected_files.items()):
-            if rel not in by_path or by_path[rel]["directory"]:
+            key = rel.upper()
+            if key not in by_path or by_path[key]["directory"]:
                 raise RuntimeError(f"missing expected file {rel!r} in {card_path}")
-            row = by_path[rel]
+            row = by_path[key]
             if row["bytes"] != len(want_bytes):
                 raise RuntimeError(
                     f"size mismatch for {rel!r}: got {row['bytes']}, want {len(want_bytes)}"
@@ -512,7 +623,7 @@ def verify_card_catalog(
                         f"zero-byte file {rel!r} has invalid cluster/flags: {row}"
                     )
                 continue
-            vf = VirtualExfatFile(card_path, rel)
+            vf = VirtualExfatFile(card_path, row["path"])
             try:
                 got = bytearray()
                 while len(got) < vf.size:
@@ -524,6 +635,22 @@ def verify_card_catalog(
                 vf.close()
             if hashlib.sha256(bytes(got)).hexdigest() != hashlib.sha256(want_bytes).hexdigest():
                 raise RuntimeError(f"SHA-256 mismatch reading back {rel!r} from {card_path}")
+
+        injected_tops = {d.split("/", 1)[0].upper() for d in expected_dirs if d}
+        expected_upper = {p.upper() for p in expected_dirs} | {
+            p.upper() for p in expected_files
+        }
+        unexpected = [
+            r["path"]
+            for r in rows
+            if r["path"].split("/", 1)[0].upper() in injected_tops
+            and r["path"].upper() not in expected_upper
+        ]
+        if unexpected:
+            raise RuntimeError(
+                f"unexpected entries under injected directories {sorted(injected_tops)} "
+                f"in {card_path}: {sorted(unexpected)}"
+            )
         return rows
     finally:
         if sys.path and sys.path[0] == str(Z8Q_TOOLS):
@@ -535,6 +662,8 @@ def verify_card_catalog(
 
 def make_warmfilm_3d_cube(grid: int = 9) -> bytes:
     """生成符合 r31 photo_catalog 2 MiB 上限与命名规则的 3D .cube 测试文件。"""
+    if isinstance(grid, bool) or not isinstance(grid, int) or not (2 <= grid <= 33):
+        raise ValueError(f"grid must be an integer in 2..33 (got {grid!r})")
     lines = [
         'TITLE "WarmFilm 3D Test"',
         f"LUT_3D_SIZE {grid}",
@@ -557,11 +686,31 @@ def make_warmfilm_3d_cube(grid: int = 9) -> bytes:
 
 def make_test_wav(duration_s: float = 0.25, freq_hz: float = 1000.0) -> bytes:
     """生成符合 z8-card-wav 规格的测试 WAV（48 kHz、立体声、16-bit LE PCM、192 B 对齐）。"""
+    if (
+        isinstance(duration_s, bool)
+        or not isinstance(duration_s, (int, float))
+        or not math.isfinite(duration_s)
+        or not (0.0 < duration_s <= 1.5)
+    ):
+        raise ValueError(
+            f"duration_s must be finite and in (0, 1.5] (got {duration_s!r})"
+        )
+    if (
+        isinstance(freq_hz, bool)
+        or not isinstance(freq_hz, (int, float))
+        or not math.isfinite(freq_hz)
+        or not (0.0 < freq_hz < 24000.0)
+    ):
+        raise ValueError(
+            f"freq_hz must be finite and in (0, 24000) (got {freq_hz!r})"
+        )
     sample_rate = 48000
     # 1 帧 = 4 B（2 ch * 2 B）；48 帧 = 192 B，确保 PCM 字节数是 192 的整数倍且 <= 288,000 B
     frames = round(sample_rate * duration_s)
     frames = max(48, (frames // 48) * 48)
     pcm = bytearray(frames * 4)
+    if len(pcm) > 288_000:
+        raise ValueError(f"WAV PCM payload exceeds 288,000 B limit: {len(pcm)}")
     for i in range(frames):
         env = min(1.0, i / 240.0, (frames - 1 - i) / 240.0)
         val = round(12000.0 * env * math.sin(2.0 * math.pi * freq_hz * i / sample_rate))
@@ -627,25 +776,38 @@ def build_card(
     template: Path = DEFAULT_TEMPLATE,
     verify: bool = True,
 ) -> dict:
-    """从空白模板卡稀疏复制到 output，注入指定目录树并执行双门禁验收。"""
+    """从空白模板卡稀疏复制到同目录临时文件，注入并验收通过后原子替换到 output。"""
     output = Path(output)
-    sparse_copy_card(template, output, overwrite=True)
-    injected = {}
-    for top_dir, subtree in trees.items():
-        injected[top_dir] = exfat_put_tree(output, top_dir, subtree)
+    template = Path(template)
+    if not template.is_file():
+        raise FileNotFoundError(f"missing template card: {template}")
+    _check_regular_or_symlink_target(template.resolve(), output)
 
-    info: dict = {
-        "card": str(output),
-        "bytes": output.stat().st_size,
-        "injected": injected,
-    }
-    if verify:
-        info["fsck_stdout"] = verify_card_fsck(output)
-        exp_dirs, exp_files = _collect_expected(trees)
-        rows = verify_card_catalog(output, exp_dirs, exp_files)
-        info["catalog_paths"] = [r["path"] for r in rows]
-    with output.open("rb") as fh:
-        info["sha256"] = hashlib.file_digest(fh, "sha256").hexdigest()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = output.with_name(f".{output.name}.tmp.{os.getpid()}.{os.urandom(4).hex()}")
+    try:
+        sparse_copy_card(template, tmp_path, overwrite=False)
+        injected = {}
+        for top_dir, subtree in trees.items():
+            injected[top_dir] = exfat_put_tree(tmp_path, top_dir, subtree)
+
+        info: dict = {
+            "card": str(output),
+            "bytes": tmp_path.stat().st_size,
+            "injected": injected,
+        }
+        if verify:
+            info["fsck_stdout"] = verify_card_fsck(tmp_path)
+            exp_dirs, exp_files = _collect_expected(trees)
+            rows = verify_card_catalog(tmp_path, exp_dirs, exp_files)
+            info["catalog_paths"] = [r["path"] for r in rows]
+        with tmp_path.open("rb") as fh:
+            info["sha256"] = hashlib.file_digest(fh, "sha256").hexdigest()
+        os.replace(tmp_path, output)
+    except BaseException:
+        with contextlib.suppress(FileNotFoundError):
+            tmp_path.unlink()
+        raise
     return info
 
 
@@ -715,6 +877,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--no-verify", action="store_true", help="跳过 fsck.exfat 与 catalog 验收")
     args = ap.parse_args(argv)
+
+    if args.preset is not None and (
+        args.empty_fenestra or args.safe_flag or args.add_file
+    ):
+        ap.error(
+            "--preset cannot be combined with --empty-fenestra, --safe-flag, or --add-file"
+        )
 
     results = []
     if args.preset == "all":

@@ -1,3 +1,5 @@
+// 仅作 r17 历史归档，r31 请使用 tools-src/exfat-inject/build_r31_card.py。
+
 using System;
 using System.IO;
 using System.Security.Cryptography;

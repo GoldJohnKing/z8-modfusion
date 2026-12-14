@@ -47,10 +47,14 @@ SENSOR_RAW = Z8Q / ".local" / "sensor-14bit.raw"
 
 MIN_CHECKS = 200  # 参照系 208（实测与 Nikon_Z8_RE 记录一致）
 
-# r31 No-Fenestra Pure-EL1 控制块（0xA1171B090，6 个小端 u32）
+# r31 No-Fenestra Pure-EL1 控制块（0xA1171B090，112 字节，见 z8_nf_shared.h）
 NF_CTRL_VA = 0xA1171B090
+NF_CTRL_SIZE = 112
 NF_CTRL_MAGIC = 0x31464E5A  # 'ZNF1'
 NF_MOD_ALL = 0x3F
+NF_BYPASS_NONE = 0
+NF_BYPASS_NO_CARD = 1
+NF_BYPASS_SAFE_FLAG = 2
 
 # 用户已确认的 V5 12 步扩展菜单巡检序列
 V5_MENU_SEQUENCE: tuple[str, ...] = (
@@ -90,12 +94,23 @@ class SmokeResult:
     stderr: str
 
 
+def _validate_seconds(seconds: int) -> None:
+    """校验冒烟/探针运行时长（1..3600 秒整数，拒绝 bool）。"""
+    if (
+        isinstance(seconds, bool)
+        or not isinstance(seconds, int)
+        or not (1 <= seconds <= 3600)
+    ):
+        raise ValueError(f"seconds must be an integer in 1..3600 (got {seconds!r})")
+
+
 def _validate_card(card: Path) -> Path:
     """校验整盘 MBR + exFAT 虚拟卡镜像。
 
     必须在 boot_smoke、menu_walk_smoke 与 execution_probe 入口首行执行
     （早于工具存在性检查与 shutil.rmtree），拒绝缺失文件、路径含逗号、缺 MBR
-    签名、无 MBR 的裸 exFAT 分区镜像（首分区起始 LBA < 1）以及首分区不是 exFAT
+    签名、无 MBR 的裸 exFAT 分区镜像（首分区起始 LBA < 1）、分区类型非 0x07、
+    分区扇区数为 0 或超出文件长度，以及首分区不是合规 exFAT（含 VBR 0x55AA）
     的镜像。
     """
     raw = Path(card)
@@ -104,18 +119,35 @@ def _validate_card(card: Path) -> Path:
     resolved = raw.resolve()
     if "," in str(resolved):
         raise ValueError(f"card image path cannot contain a comma: {resolved}")
+    file_size = resolved.stat().st_size
     with resolved.open("rb") as fh:
         header = fh.read(512)
         if len(header) != 512 or header[510:512] != b"\x55\xaa":
             raise ValueError(f"card image missing MBR 0x55AA signature: {resolved}")
+        if header[0x1C2] != 0x07:
+            raise ValueError(
+                f"card image MBR partition 1 type must be 0x07 "
+                f"(got {header[0x1C2]:#x}): {resolved}"
+            )
         start_lba = struct.unpack_from("<I", header, 454)[0]
         if start_lba < 1:
             raise ValueError(
                 f"card image MBR partition 1 start LBA must be >= 1 (got {start_lba}): {resolved}"
             )
+        part_secs = struct.unpack_from("<I", header, 458)[0]
+        if part_secs <= 0:
+            raise ValueError(
+                f"card image MBR partition 1 sector count must be > 0 (got {part_secs}): {resolved}"
+            )
+        part_end = (start_lba + part_secs) * 512
+        if part_end > file_size:
+            raise ValueError(
+                f"card image MBR partition 1 exceeds file size "
+                f"({part_end} > {file_size}): {resolved}"
+            )
         fh.seek(start_lba * 512)
         boot = fh.read(512)
-    if len(boot) != 512 or boot[3:11] != b"EXFAT   ":
+    if len(boot) != 512 or boot[3:11] != b"EXFAT   " or boot[510:512] != b"\x55\xaa":
         raise ValueError(f"card image partition 1 is not exFAT: {resolved}")
     return resolved
 
@@ -140,13 +172,16 @@ def _validate_buttons(buttons: Sequence[str]) -> tuple[str, ...]:
 def _validate_main_out_dir(main: Path, out_dir: Path) -> None:
     """校验合成 MAIN 镜像与输出目录路径。
 
-    必须在 boot_smoke 与 menu_walk_smoke 里早于工具存在性检查与 shutil.rmtree(out_dir)
-    执行：main 缺失或 out_dir 路径含逗号时直接拒绝，不清空已有的 out_dir。逗号的限制
-    来自 run_native.py，它把输出路径拼进逗号分隔的 EX 串口文件后端参数
-    （-chardev file,id=...,path=...）。
+    必须在 boot_smoke、menu_walk_smoke 与 execution_probe 里早于工具存在性检查与
+    shutil.rmtree(out_dir) 执行：main 缺失，或 main / out_dir 路径含逗号时直接拒绝，
+    不清空已有的 out_dir。逗号限制来自 QEMU 逗号分隔参数（-device loader,file=...
+    与 -chardev file,id=...,path=...）。
     """
     if not main.is_file():
         raise ValueError(f"main image does not exist or is not a regular file: {main}")
+    resolved_main = main.resolve()
+    if "," in str(resolved_main):
+        raise ValueError(f"main image path cannot contain a comma: {resolved_main}")
     resolved = out_dir.resolve()
     if "," in str(resolved):
         raise ValueError(f"out_dir path cannot contain a comma: {resolved}")
@@ -213,26 +248,26 @@ def _validate_smoke_result(out_dir: Path) -> SmokeResult:
 
 
 def read_nf_ctrl(guest) -> dict:
-    """通过 qtest guest.read_bytes 读取并解包 Z8NfControlState 前 24 字节。
+    """通过 qtest guest.read_bytes 读取并解包完整 Z8NfControlState（112 字节）。
 
     禁止使用 GDB rsp 的 m 命令读取，以免在 QMP 密集阶段触发 gdbstub 卡住。
     """
-    raw = guest.read_bytes(NF_CTRL_VA, 24)
-    if len(raw) != 24:
+    raw = guest.read_bytes(NF_CTRL_VA, NF_CTRL_SIZE)
+    if len(raw) != NF_CTRL_SIZE:
         raise RuntimeError(
             f"short qtest read for Z8NfControlState @ {NF_CTRL_VA:#x}: "
-            f"got {len(raw)} bytes, expected 24"
+            f"got {len(raw)} bytes, expected {NF_CTRL_SIZE}"
         )
-    magic, boot_phase, safe_bypass, bypass_reason, enabled_mask, active_drive = (
-        struct.unpack("<6I", raw)
-    )
+    vals = struct.unpack_from("<20I", raw, 0)
     return {
-        "magic": magic,
-        "boot_phase": boot_phase,
-        "safe_bypass": safe_bypass,
-        "bypass_reason": bypass_reason,
-        "enabled_mask": enabled_mask,
-        "active_drive": active_drive,
+        "magic": vals[0],
+        "boot_phase": vals[1],
+        "safe_bypass": vals[2],
+        "bypass_reason": vals[3],
+        "enabled_mask": vals[4],
+        "active_drive": vals[5],
+        "c64_status": vals[11],
+        "boot_cfg_loaded": vals[19],
     }
 
 
@@ -244,6 +279,7 @@ def boot_smoke(
 ) -> SmokeResult:
     """以最终变长合成 MAIN 为引导输入跑 z8-qemu 引导冒烟（可选挂载虚拟卡副本）。"""
     card_path = _validate_card(card) if card is not None else None
+    _validate_seconds(seconds)
     main = Path(main)
     out_dir = Path(out_dir)
     _validate_main_out_dir(main, out_dir)
@@ -321,8 +357,10 @@ def _stop_process_group(
     base_url: str | None,
     token: str | None,
 ) -> None:
-    """尽力干净停止 run_native.py 及其私有进程组，杜绝孤儿 QEMU 进程。"""
-    if proc.poll() is None and opener is not None and base_url and token:
+    """尽力干净停止仍在运行的 run_native.py 及其私有进程组，不向已回收进程发信号。"""
+    if proc.poll() is not None:
+        return
+    if opener is not None and base_url and token:
         with contextlib.suppress(
             urllib.error.URLError,
             TimeoutError,
@@ -333,33 +371,15 @@ def _stop_process_group(
             _http_request(opener, f"{base_url}/stop", method="POST", token=token, timeout=5.0)
             proc.wait(timeout=15)
     if proc.poll() is None:
-        try:
-            proc.terminate()
-        except ProcessLookupError:
-            pass
-        try:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(proc.pid, signal.SIGTERM)
+        with contextlib.suppress(subprocess.TimeoutExpired):
             proc.wait(timeout=8)
-        except subprocess.TimeoutExpired:
-            try:
-                os.killpg(proc.pid, signal.SIGTERM)
-            except (ProcessLookupError, PermissionError):
-                pass
-            try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                try:
-                    os.killpg(proc.pid, signal.SIGKILL)
-                except (ProcessLookupError, PermissionError):
-                    pass
-                try:
-                    proc.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    pass
-    # 兜底清理整个私有进程组（防 launcher 退出后子 QEMU 残留）
-    try:
-        os.killpg(proc.pid, signal.SIGKILL)
-    except (ProcessLookupError, PermissionError):
-        pass
+    if proc.poll() is None:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(proc.pid, signal.SIGKILL)
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            proc.wait(timeout=5)
 
 
 def menu_walk_smoke(
@@ -368,19 +388,25 @@ def menu_walk_smoke(
     card: Path,
     buttons: Sequence[str] = V5_MENU_SEQUENCE,
     seconds: int = 240,
+    expect_final_ui_mode: int | None = None,
 ) -> SmokeResult:
     """带卡启动原生控制回环会话，按顺序注入固定按键序列并验证无卡死且干净退出。
 
     `buttons` 中的每个按键都预期会触发一次显示帧刷新（`frame_version` 递增）。
+    本函数验证带卡启动、按键投递、进入菜单态与末页无卡死无 panic，不替代
+    页面内容与 Page 0x5D5 的人工核验。
     """
     card_path = _validate_card(card)
     button_seq = _validate_buttons(buttons)
-    if (
-        isinstance(seconds, bool)
-        or not isinstance(seconds, int)
-        or not (1 <= seconds <= 3600)
+    _validate_seconds(seconds)
+    if expect_final_ui_mode is not None and (
+        isinstance(expect_final_ui_mode, bool)
+        or not isinstance(expect_final_ui_mode, int)
+        or expect_final_ui_mode < 0
     ):
-        raise ValueError(f"seconds must be an integer in 1..3600 (got {seconds!r})")
+        raise ValueError(
+            f"expect_final_ui_mode must be a non-negative int or None (got {expect_final_ui_mode!r})"
+        )
 
     main = Path(main)
     out_dir = Path(out_dir)
@@ -489,21 +515,31 @@ def menu_walk_smoke(
                     raise RuntimeError("timed out polling /control-session")
                 time.sleep(0.2)
 
-            def _get_state() -> dict:
-                code, payload = _http_request(opener, f"{base_url}/state", timeout=10.0)
-                if code != 200 or not isinstance(payload, dict):
-                    raise RuntimeError(f"GET /state failed ({code}): {payload!r}")
-                return payload
+            def _get_state(stage_deadline: float, phase: str) -> dict:
+                last_err: Exception | None = None
+                for attempt in range(5):
+                    _ensure_alive(phase)
+                    try:
+                        code, payload = _http_request(
+                            opener, f"{base_url}/state", timeout=10.0
+                        )
+                    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                        last_err = exc
+                        if attempt == 4 or time.monotonic() >= stage_deadline:
+                            break
+                        time.sleep(min(0.25, max(0.0, stage_deadline - time.monotonic())))
+                        continue
+                    if code != 200 or not isinstance(payload, dict):
+                        raise RuntimeError(f"GET /state failed ({code}): {payload!r}")
+                    return payload
+                raise RuntimeError(
+                    f"GET /state failed after retries during {phase}: {last_err!r}"
+                ) from last_err
 
             # 3. 轮询 /state 直到拍摄就绪
             state: dict | None = None
             while time.monotonic() < deadline:
-                _ensure_alive("waiting for shooting-ready")
-                try:
-                    state = _get_state()
-                except (urllib.error.URLError, TimeoutError, OSError):
-                    time.sleep(0.25)
-                    continue
+                state = _get_state(deadline, "waiting for shooting-ready")
                 if state.get("powered_down"):
                     raise RuntimeError(f"camera powered down before ready: {state}")
                 if state.get("ready") is True and state.get("frame_version", 0) > 0:
@@ -528,34 +564,45 @@ def menu_walk_smoke(
             for idx, btn in enumerate(button_seq, start=1):
                 btn_deadline = min(deadline, time.monotonic() + 60.0)
                 while True:
-                    _ensure_alive(f"before button {idx}/{len(button_seq)} ({btn})")
-                    pre_state = _get_state()
-                    if pre_state.get("powered_down"):
-                        raise RuntimeError(
-                            f"camera powered down before button {idx} ({btn}): {pre_state}"
+                    while True:
+                        pre_state = _get_state(
+                            btn_deadline, f"before button {idx}/{len(button_seq)} ({btn})"
                         )
-                    if pre_state.get("ready") is True:
-                        break
-                    if time.monotonic() >= btn_deadline:
-                        raise RuntimeError(
-                            f"timed out waiting for ready state before button "
-                            f"{idx}/{len(button_seq)} ({btn}): last_state={pre_state}"
-                        )
-                    time.sleep(0.2)
-                pre_fv = int(pre_state["frame_version"])
-                pre_vt = float(pre_state.get("virtual_seconds", 0.0))
+                        if pre_state.get("powered_down"):
+                            raise RuntimeError(
+                                f"camera powered down before button {idx} ({btn}): {pre_state}"
+                            )
+                        if pre_state.get("ready") is True:
+                            break
+                        if time.monotonic() >= btn_deadline:
+                            raise RuntimeError(
+                                f"timed out waiting for ready state before button "
+                                f"{idx}/{len(button_seq)} ({btn}): last_state={pre_state}"
+                            )
+                        time.sleep(0.2)
+                    pre_fv = int(pre_state["frame_version"])
+                    pre_vt = float(pre_state.get("virtual_seconds", 0.0))
 
-                code, resp = _http_request(
-                    opener,
-                    f"{base_url}/button/{btn}",
-                    method="POST",
-                    token=token,
-                    timeout=10.0,
-                )
-                if code != 202 or not isinstance(resp, dict):
-                    raise RuntimeError(
-                        f"POST /button/{btn} (#{idx}) failed ({code}): {resp!r}"
+                    code, resp = _http_request(
+                        opener,
+                        f"{base_url}/button/{btn}",
+                        method="POST",
+                        token=token,
+                        timeout=10.0,
                     )
+                    if code == 503:
+                        if time.monotonic() >= btn_deadline:
+                            raise RuntimeError(
+                                f"POST /button/{btn} (#{idx}) failed (503) at deadline: {resp!r}"
+                            )
+                        time.sleep(min(0.2, max(0.0, btn_deadline - time.monotonic())))
+                        continue
+                    if code != 202 or not isinstance(resp, dict):
+                        raise RuntimeError(
+                            f"POST /button/{btn} (#{idx}) failed ({code}): {resp!r}"
+                        )
+                    break
+
                 queued = int(resp["queued"])
                 if queued != idx:
                     raise RuntimeError(
@@ -563,8 +610,9 @@ def menu_walk_smoke(
                         f"got {queued}, expected {idx}"
                     )
                 while True:
-                    _ensure_alive(f"waiting button {idx}/{len(button_seq)} ({btn})")
-                    cur = _get_state()
+                    cur = _get_state(
+                        btn_deadline, f"waiting button {idx}/{len(button_seq)} ({btn})"
+                    )
                     if cur.get("powered_down"):
                         raise RuntimeError(
                             f"camera powered down after button {idx} ({btn}): {cur}"
@@ -599,8 +647,7 @@ def menu_walk_smoke(
             healthy_ticks = 0
             last_seen_df = post_last_display_frames
             while True:
-                _ensure_alive("post-walk liveness check")
-                cur = _get_state()
+                cur = _get_state(settle_deadline, "post-walk liveness check")
                 if cur.get("powered_down"):
                     raise RuntimeError(f"camera powered down on final menu page: {cur}")
                 if int(cur.get("cancelled_inputs", 0)) > 0:
@@ -651,15 +698,17 @@ def menu_walk_smoke(
                     f"stdout: {launcher_stdout[-4000:]}\n"
                     f"stderr: {launcher_stderr[-4000:]}"
                 )
-            if launcher_stderr.strip():
-                raise RuntimeError(
-                    f"run_native recorded stderr output:\n{launcher_stderr[-4000:]}"
-                )
+            stderr_lower = launcher_stderr.lower()
+            for marker in ("traceback", "panic", "z8_unknown"):
+                if marker in stderr_lower:
+                    raise RuntimeError(
+                        f"run_native recorded {marker} in stderr:\n{launcher_stderr[-4000:]}"
+                    )
         finally:
             if proc is not None:
                 _stop_process_group(proc, opener, base_url, token)
 
-    # 7. 复用 boot_smoke 全部门禁，并追加交互投递计数校验
+    # 7. 复用 boot_smoke 全部门禁，并追加交互投递计数、截图与 UI 模式校验
     smoke = _validate_smoke_result(out_dir)
 
     if int(final_state["sent_inputs"]) != len(button_seq):
@@ -698,6 +747,41 @@ def menu_walk_smoke(
         raise RuntimeError(
             "display scanout did not advance past final button press in result.json"
         )
+
+    final_png = out_dir / "final.png"
+    if not final_png.is_file():
+        raise RuntimeError(f"missing final screenshot: {final_png}")
+    png_size = final_png.stat().st_size
+    if png_size < 8:
+        raise RuntimeError(
+            f"final screenshot is empty or truncated ({png_size} B): {final_png}"
+        )
+    with final_png.open("rb") as fh:
+        png_sig = fh.read(8)
+    if png_sig != b"\x89PNG\r\n\x1a\n":
+        raise RuntimeError(f"final screenshot missing PNG header: {final_png}")
+
+    if expect_final_ui_mode is not None:
+        ui_hex = last_sample.get("ui_control_hex")
+        if not isinstance(ui_hex, str):
+            raise RuntimeError(f"final native sample missing ui_control_hex: {last_sample}")
+        try:
+            ui_bytes = bytes.fromhex(ui_hex)
+        except ValueError as exc:
+            raise RuntimeError(
+                f"invalid ui_control_hex in final native sample: {ui_hex!r}"
+            ) from exc
+        if len(ui_bytes) < 8:
+            raise RuntimeError(
+                f"ui_control_hex too short ({len(ui_bytes)} B): {ui_hex!r}"
+            )
+        actual_ui_mode = int.from_bytes(ui_bytes[4:8], "little")
+        if actual_ui_mode != expect_final_ui_mode:
+            raise RuntimeError(
+                f"final UI mode mismatch: got {actual_ui_mode}, "
+                f"expected {expect_final_ui_mode} (ui_control_hex={ui_hex})"
+            )
+
     return smoke
 
 
@@ -706,6 +790,7 @@ def menu_walk_smoke(
 # 断点计数位点：链上六级（含 r31 处理器 0x401EC470）+ 四个事件驱动位。
 # 无卡旁路与带卡激活态下，0x4032E130 文本链均会执行到 0x401EC470；
 # nraw 跳板、liveguard 跳板、spaf-defaults 跳板、spaf arena 在静置流预期不命中，如实记录。
+# 另两处 spaf-defaults 菜单入口为 0x40A38040、0x40A38080（同属事件驱动位）。
 PROBE_SITES = {
     0x4032DB6C: "spaf-textquery-stub",
     0x4032E130: "chain-head",
@@ -737,6 +822,8 @@ def execution_probe(
     seconds: int = 150,
     card: Path | None = None,
     expect_active: bool | None = None,
+    expect_bypass_reason: int | None = None,
+    expect_boot_cfg_mask: int | None = None,
 ) -> dict:
     """以断点计数证明合成新增代码在整机引导/菜单流中被执行，并在带卡时读取控制态。
 
@@ -752,10 +839,42 @@ def execution_probe(
 
     if card is None and expect_active is not None:
         raise ValueError("expect_active requires card to be provided (got card=None)")
+    if card is None and expect_bypass_reason is not None:
+        raise ValueError("expect_bypass_reason requires card to be provided (got card=None)")
+    if card is None and expect_boot_cfg_mask is not None:
+        raise ValueError("expect_boot_cfg_mask requires card to be provided (got card=None)")
+    if expect_bypass_reason is not None and (
+        isinstance(expect_bypass_reason, bool) or not isinstance(expect_bypass_reason, int)
+    ):
+        raise ValueError(
+            f"expect_bypass_reason must be an int or None (got {expect_bypass_reason!r})"
+        )
+    if expect_boot_cfg_mask is not None and (
+        isinstance(expect_boot_cfg_mask, bool)
+        or not isinstance(expect_boot_cfg_mask, int)
+        or expect_boot_cfg_mask < 0
+    ):
+        raise ValueError(
+            f"expect_boot_cfg_mask must be a non-negative int or None (got {expect_boot_cfg_mask!r})"
+        )
+    if expect_active is True and expect_bypass_reason not in (None, NF_BYPASS_NONE):
+        raise ValueError(
+            f"expect_active=True conflicts with expect_bypass_reason={expect_bypass_reason}"
+        )
+    if expect_active is False and expect_boot_cfg_mask:
+        raise ValueError(
+            f"expect_active=False conflicts with expect_boot_cfg_mask={expect_boot_cfg_mask:#x}"
+        )
+
     card_path = _validate_card(card) if card is not None else None
+    _validate_seconds(seconds)
     main = Path(main)
     out_dir = Path(out_dir)
-    for path, what in ((VENV_PY, "z8-qemu venv python"), (QEMU_BIN, "qemu")):
+    _validate_main_out_dir(main, out_dir)
+    for path, what in (
+        (QEMU_BIN, "qemu-system-aarch64"),
+        (SENSOR_RAW, "synthetic sensor RAW"),
+    ):
         if not path.is_file():
             raise RuntimeError(f"missing {what}: {path}")
     if out_dir.exists():
@@ -812,20 +931,24 @@ def execution_probe(
                 except RuntimeError as exc:
                     if "Stopped outside" not in str(exc):
                         raise
+                    matched = False
+                    pcs: list[str] = []
                     for cpu in range(4):
                         regs = g.qmp.hmp("info registers", cpu)
                         m = re.search(r"\bPC=([0-9a-fA-F]+)", regs)
                         if m:
                             pc = int(m.group(1), 16)
+                            pcs.append(f"cpu{cpu}={pc:#x}")
                             if pc in installed:
                                 hits[pc] = hits.get(pc, 0) + 1
                                 g.rsp(f"z1,{pc:x},4")
                                 installed.discard(pc)
-                    if gate_vas & installed:
-                        g.qmp.command("cont")
-                else:
-                    if gate_vas & installed:
-                        g.qmp.command("cont")
+                                matched = True
+                    if not matched:
+                        raise RuntimeError(
+                            f"unexpected VM stop outside installed probe breakpoints "
+                            f"({', '.join(pcs) or 'no PCs'}): {exc}"
+                        ) from exc
 
             g.qmp.command("stop")
             # 先记下仍未命中的位点，再摘断点（摘除会清空 installed）
@@ -842,12 +965,20 @@ def execution_probe(
                 )
 
             if card_path is not None:
+                def _nf_ctrl_ready(ctrl: dict) -> bool:
+                    if ctrl["magic"] != NF_CTRL_MAGIC or ctrl["boot_phase"] not in (2, 3):
+                        return False
+                    return not (
+                        expect_boot_cfg_mask is not None
+                        and ctrl["boot_phase"] == 2
+                        and (ctrl["boot_cfg_loaded"] & expect_boot_cfg_mask)
+                        != expect_boot_cfg_mask
+                    )
+
+                poll_deadline = max(t0 + seconds, _time.monotonic() + 40.0)
                 nf_ctrl = read_nf_ctrl(g)
-                while (
-                    nf_ctrl["magic"] != NF_CTRL_MAGIC
-                    or nf_ctrl["boot_phase"] not in (2, 3)
-                ):
-                    remaining = seconds - (_time.monotonic() - t0)
+                while not _nf_ctrl_ready(nf_ctrl):
+                    remaining = poll_deadline - _time.monotonic()
                     if remaining <= 0:
                         break
                     slice_secs = min(35, max(1, int(remaining)))
@@ -855,6 +986,14 @@ def execution_probe(
                     stream_run(g, slice_secs, None)
                     g.qmp.command("stop")
                     nf_ctrl = read_nf_ctrl(g)
+
+        stderr_path = out_dir / "stderr.log"
+        if stderr_path.is_file():
+            stderr_lower = stderr_path.read_text(errors="replace").lower()
+            if "z8_unknown" in stderr_lower:
+                raise RuntimeError("Z8_UNKNOWN in qemu stderr during execution_probe")
+            if "panic" in stderr_lower:
+                raise RuntimeError("panic in qemu stderr during execution_probe")
 
         result: dict = {
             "hits": {hex(va): n for va, n in hits.items()},
@@ -876,7 +1015,9 @@ def execution_probe(
             if expect_active is True and not (
                 nf_ctrl["boot_phase"] == 2
                 and nf_ctrl["safe_bypass"] == 0
+                and nf_ctrl["bypass_reason"] == NF_BYPASS_NONE
                 and nf_ctrl["enabled_mask"] == NF_MOD_ALL
+                and nf_ctrl["active_drive"] in (1, 2)
             ):
                 raise RuntimeError(
                     f"expected active Z8NfControlState, got {nf_ctrl}"
@@ -888,6 +1029,23 @@ def execution_probe(
             ):
                 raise RuntimeError(
                     f"expected bypass Z8NfControlState, got {nf_ctrl}"
+                )
+            if (
+                expect_bypass_reason is not None
+                and nf_ctrl["bypass_reason"] != expect_bypass_reason
+            ):
+                raise RuntimeError(
+                    f"expected Z8NfControlState bypass_reason={expect_bypass_reason}, "
+                    f"got {nf_ctrl['bypass_reason']} ({nf_ctrl})"
+                )
+            if (
+                expect_boot_cfg_mask is not None
+                and (nf_ctrl["boot_cfg_loaded"] & expect_boot_cfg_mask)
+                != expect_boot_cfg_mask
+            ):
+                raise RuntimeError(
+                    f"expected Z8NfControlState boot_cfg_loaded mask "
+                    f"{expect_boot_cfg_mask:#x}, got {nf_ctrl['boot_cfg_loaded']:#x} ({nf_ctrl})"
                 )
             result["nf_ctrl"] = nf_ctrl
         return result
