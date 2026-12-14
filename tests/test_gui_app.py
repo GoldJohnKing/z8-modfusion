@@ -5353,7 +5353,7 @@ def test_close_confirm_race_with_concurrent_tool_sync(tmp_path, qapp, monkeypatc
         assert opened4 == [dir4 / "Nikon-Slot-Manager.html"]
         assert len(box4.warnings) == 1
         assert str(dir4 / "Nikon-Slot-Manager.html") in box4.warnings[0][1]
-        assert events4[:2] == ["open:Nikon-Slot-Manager.html", "warning:无法打开浏览器"]
+        assert events4[:2] == ["open:Nikon-Slot-Manager.html", "warning:无法打开工具"]
         assert len(box4.info) == 1
         assert w4._pending_tool_results == []
     finally:

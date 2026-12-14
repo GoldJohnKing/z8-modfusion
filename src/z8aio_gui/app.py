@@ -1026,9 +1026,9 @@ class App(QWidget):
         if not self._open_local_url(synced_path):
             QMessageBox.warning(
                 self,
-                "无法打开浏览器",
-                f"未能启动系统默认浏览器打开{title}。\n"
-                f"工具已同步到以下位置，请手动用浏览器打开：\n{synced_path}",
+                "无法打开工具",
+                f"未能用系统默认程序打开{title}。\n"
+                f"文件已同步到以下位置，请手动打开：\n{synced_path}",
             )
 
     def _replay_pending_tool_results(

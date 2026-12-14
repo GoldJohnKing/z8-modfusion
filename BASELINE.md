@@ -6,6 +6,8 @@
 
 2026-12-14 新增 nikon-slot-manager 与 lut-to-np3 两个子模块，供图形界面程序离线内嵌配套工具，固件冻结值不变。
 
+2026-12-15 图形界面程序新增内嵌 NikonFirmwarePatch v0.5.1 发布的后期 F LUT 压缩包（`build/inputs/lut/NikonFirmwarePatch-v0.5.1-F-LUT.zip`，1,586,899 字节，SHA-256 `a88ecb13365f6c16b777d755e80a4ce7e1dcd8ee0de2351329a5afdb005eed92`，GPL-3.0-only）。该文件不入 git，构建前从 NikonFirmwarePatch 的 v0.5.1 Release 下载放入。
+
 ## 十个子模块
 
 | 仓库 | URL | 引用 | 固定提交 | 备注 |
