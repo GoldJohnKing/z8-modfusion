@@ -21,6 +21,11 @@
 5b. 新 id 审计（H1）：复核 choose_free_id 与 assert_new_ids（含 21 个 card-wav id）。
 5c. Live 录音保护（H2）：card-wav 单元 m2_api 的一条指令换成跳板入口，跳板放在
    spaf 窗内零区 0x40A37000（z8aio/liveguard）。
+5c2. card-wav 连拍修复（z8aio/cwburst）：m2_api 的两道 kind 门（只认 kind 6）
+   扩展为原厂分派的循环连拍 kind 集合 {6,13,17,21,25}（位掩码 0x2222040，
+   按快门音类型 A-E 索引），槽 kind 恢复实际值；尾段释放点从帘级 stop
+   0x40F9D00C 迁到拍摄序列收尾 0x40F9D06C（唯一清 0xA03BC7014 的函数入口）。
+   跳板放 spaf 窗内零区 0x40A38200（详见 docs/analysis/cardwav-burst.md）。
 5d. PCNNP 主体检测模型权重（z8aio/pcnnp）：五条 PCNNP 记录 body 等长覆盖，
    走对账 decide 落地（写于身份终写之前）。
 6. 身份（Task 14）：stamp_identity 终写（Build ID 最后盖）。
@@ -59,6 +64,18 @@ from .audit.stringids import (
 from .audit.windows import free_windows
 from .base import reproduce_base
 from .chain import CARDWAV_ID_FIRST, CARDWAV_ID_LAST_EXCL, apply_chain, derive_chain
+from .cwburst import (
+    FRAME_STOP_HOOK_VA as CWBURST_FRAME_STOP_VA,
+    GATE1_VA as CWBURST_GATE1_VA,
+    GATE2_VA as CWBURST_GATE2_VA,
+    KIND_CONST_VA as CWBURST_KIND_CONST_VA,
+    SEQ_END_VA as CWBURST_SEQ_END_VA,
+    SHIM_BASE as CWBURST_SHIM_BASE,
+    SHIM_END as CWBURST_SHIM_END,
+    apply_cwburst,
+    assert_cwburst,
+    derive_cwburst,
+)
 from .envelope import repack
 from .extbank import (
     assert_extbank_integrity,
@@ -125,6 +142,10 @@ SANCTIONED_MULTI_WRITERS = [
     (0x40F413B0, 4, "spaf blob 的菜单绘制比较指令被 z8aio/spaf_defaults 钩替换（R2）"),
     (0x40F41468, 4, "spaf blob 的菜单切换比较指令被 z8aio/spaf_defaults 钩替换（R2）"),
     (0x44F6C330, 4, "card-wav 单元指令被 z8aio/liveguard 钩替换（R2）"),
+    (0x44F6C3D8, 4, "card-wav 单元 m2_api 的 cxx_pending kind 门被 z8aio/cwburst 换成集合测试跳板入口（R2）"),
+    (0x44F6C44C, 4, "card-wav 单元 m2_api 的 bootstrap kind 门被 z8aio/cwburst 换成集合测试跳板入口（R2）"),
+    (0x44F6C454, 4, "card-wav 单元 m2_api 的槽 kind 常量传播字被 z8aio/cwburst 恢复为 ldr w11,[x0]（R2）"),
+    (0x40F9D00C, 4, "card-wav 的帘级 stop 钩字被 z8aio/cwburst 还原为原厂指令（R2，尾段释放点迁至 0x40F9D06C）"),
 ]
 
 
@@ -588,6 +609,31 @@ def compose(
         _register(applied, "z8aio/liveguard", w)
         reconciler.note_applied(w)
 
+    # ---------- 5c2) card-wav 连拍修复（kind 集合 + 尾段释放点） ----------
+    # 两道 kind 门（cmp x8,#6）换成集合测试跳板、槽 kind 常量恢复源码语义；
+    # 帘级 stop 钩位还原为原厂指令，序列收尾位点（唯一清 0xA03BC7014 的函数入口）
+    # 挂释放跳板。见 z8aio/cwburst.py 与 docs/analysis/cardwav-burst.md。
+    cwburst_spec = derive_cwburst(bytes(image), stock)
+    apply_cwburst(image, cwburst_spec)
+    for va, pre, word, tag in (
+        (CWBURST_GATE1_VA, cwburst_spec.gate1_pre, cwburst_spec.gate1_word, "cwburst-gate1"),
+        (CWBURST_GATE2_VA, cwburst_spec.gate2_pre, cwburst_spec.gate2_word, "cwburst-gate2"),
+        (CWBURST_KIND_CONST_VA, cwburst_spec.kind_const_pre, cwburst_spec.kind_const_word, "cwburst-slot-kind"),
+        (CWBURST_FRAME_STOP_VA, cwburst_spec.frame_stop_pre, cwburst_spec.frame_stop_stock_word, "cwburst-frame-stop-revert"),
+        (CWBURST_SEQ_END_VA, cwburst_spec.seq_end_pre, cwburst_spec.seq_end_word, "cwburst-seq-end"),
+    ):
+        cw_w = Write(va - VA_BASE, struct.pack("<I", pre), struct.pack("<I", word), "z8aio/cwburst", tag)
+        _register(applied, "z8aio/cwburst", cw_w)
+        reconciler.note_applied(cw_w)
+    for shim_va, shim, tag in (
+        (cwburst_spec.shim_a_va, cwburst_spec.shim_a, "cwburst-shim-a"),
+        (cwburst_spec.shim_b_va, cwburst_spec.shim_b, "cwburst-shim-b"),
+        (cwburst_spec.shim_c_va, cwburst_spec.shim_c, "cwburst-shim-c"),
+    ):
+        cw_shim_w = Write(shim_va - VA_BASE, b"\x00" * len(shim), shim, "z8aio/cwburst", tag)
+        _register(applied, "z8aio/cwburst", cw_shim_w)
+        reconciler.note_applied(cw_shim_w)
+
     # ---------- 5d) PCNNP 主体检测模型权重（等长 body 覆盖；身份终写之前）----------
     pcnnp_writes: list[Write] = []
     if include_pcnnp:
@@ -633,11 +679,14 @@ def compose(
         nraw_spec.shim_va + len(nraw_spec.shim),
         spaf_defaults_spec.shim_va + len(spaf_defaults_spec.shim),
         liveguard.shim_va + len(liveguard.shim),
+        CWBURST_SHIM_END,
     ]
     assert_copy_end(copy_end_unchanged(base, image), tops)
     audit_applied(len(image), fen_ws, applied, entries)
     # extbank 终检：两个条目表字段与原厂逐字节一致、保存桩 acquire 位已作废
     assert_extbank_integrity(bytes(image), stock, spaf)
+    # cwburst 终检：五处补丁字与三段跳板就位、帘级 stop 位点已还原原厂
+    cwburst_report = assert_cwburst(bytes(image), stock)
 
     # ---------- 6c) RAM 别名普查（M5）----------
     # 自有代码与跳板不得落在初始化数据段的别名窗口 [0x4B13000, 0x4DC0000) 内；
@@ -648,6 +697,9 @@ def compose(
         (nraw_spec.shim_va, nraw_spec.shim),
         (spaf_defaults_spec.shim_va, spaf_defaults_spec.shim),
         (liveguard.shim_va, liveguard.shim),
+        (cwburst_spec.shim_a_va, cwburst_spec.shim_a),
+        (cwburst_spec.shim_b_va, cwburst_spec.shim_b),
+        (cwburst_spec.shim_c_va, cwburst_spec.shim_c),
     ):
         own_ranges.append((shim_va - VA_BASE, shim_va - VA_BASE + len(shim)))
     own_ranges += [(w.offset, w.offset + len(w.new)) for w in cardwav.appended]
@@ -721,6 +773,7 @@ def compose(
             ],
             "toggle_stub_neutralized": stub_neutralized,
         },
+        "cwburst": cwburst_report,
         "ram_alias": {
             "window": [hex(INIT_DATA_OFF), hex(INIT_DATA_END), hex(INIT_DATA_VA)],
             "window_bytes": alias.window_bytes,

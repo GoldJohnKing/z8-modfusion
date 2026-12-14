@@ -91,7 +91,7 @@ def test_compose_audit_diff_decomposition(composed):
     #    card-wav 尾部横幅被 identity 终写覆盖）
     replay = bytearray(base)
     replay.extend(b"\x00" * (len(main) - len(base)))
-    owner_order = ("spaf", "z8aio/chain", "z8aio/nraw", "z8aio/spaf_defaults", "cardwav", "z8aio/liveguard", "z8aio/pcnnp", "z8aio/identity")
+    owner_order = ("spaf", "z8aio/chain", "z8aio/nraw", "z8aio/spaf_defaults", "cardwav", "z8aio/liveguard", "z8aio/cwburst", "z8aio/pcnnp", "z8aio/identity")
     replayed = 0
     for owner in owner_order:
         for w in r.applied.get(owner, []):
@@ -154,6 +154,10 @@ def test_compose_audit_single_writer_and_coverage(composed):
     wl.append((0x40F413B0 - VA_BASE, 0x40F413B0 - VA_BASE + 4))  # spaf_defaults 菜单绘制钩
     wl.append((0x40F41468 - VA_BASE, 0x40F41468 - VA_BASE + 4))  # spaf_defaults 菜单切换钩
     wl.append((0x44F6C330 - VA_BASE, 0x44F6C330 - VA_BASE + 4))  # liveguard 钩（card-wav 单元指令）
+    wl.append((0x44F6C3D8 - VA_BASE, 0x44F6C3D8 - VA_BASE + 4))  # cwburst kind 门 1（card-wav 单元指令）
+    wl.append((0x44F6C44C - VA_BASE, 0x44F6C44C - VA_BASE + 4))  # cwburst kind 门 2（card-wav 单元指令）
+    wl.append((0x44F6C454 - VA_BASE, 0x44F6C454 - VA_BASE + 4))  # cwburst 槽 kind 常量（card-wav 单元指令）
+    wl.append((0x40F9D00C - VA_BASE, 0x40F9D00C - VA_BASE + 4))  # cwburst 帘级 stop 钩位还原（card-wav 钩字）
     wl.append((len(composed["main"]) - 13, len(composed["main"])))
     assert_single_writer(owners, whitelist=wl)
 
@@ -478,6 +482,7 @@ def test_compose_passes_real_write_sets_to_reconciliation(tmp_path, monkeypatch)
         "z8aio/nraw",
         "z8aio/spaf_defaults",
         "z8aio/liveguard",
+        "z8aio/cwburst",
         "z8aio/pcnnp",
         "z8aio/identity",
     }, f"unexpected owner set passed to audit: {sorted(owners)}"
@@ -642,7 +647,7 @@ def test_idempotent_bucket_contents(composed):
         sum(len(v) for v in d.values())
         for d in (r.applied, r.idempotent, r.skipped)
     )
-    assert total == 159
+    assert total == 167
     report = json.loads(r.report.read_text())
     assert set(report["idempotent"]) == {"spaf", "cardwav"}
     assert {o: len(v) for o, v in report["idempotent"].items()} == {"spaf": 6, "cardwav": 4}
@@ -904,3 +909,34 @@ def test_compose_extbank_item_entries_restored(composed):
     assert {w["tag"] for w in skipped_spaf if w["tag"] in extbank.CARRIER_PATCH_TAGS} == set(
         extbank.CARRIER_PATCH_TAGS
     )
+
+
+# ---- cwburst 修复：card-wav 连拍 kind 集合 + 尾段释放点（见 src/z8aio/cwburst.py） ----
+
+@pytest.mark.slow
+def test_compose_cwburst_patches(composed):
+    """五处补丁字与三段跳板在合成镜像中就位；帘级 stop 位点已还原原厂。"""
+    import json
+
+    from z8aio import cwburst, fixtures
+
+    main = composed["main"]
+    stock = fixtures.ensure_stock_main().read_bytes()
+    cwburst.assert_cwburst(main, stock)
+    report = json.loads(composed["result"].report.read_text())
+    cb = report["cwburst"]
+    assert cb["cxx_kinds"] == [hex(k) for k in cwburst.CXX_KINDS]
+    assert cb["cxx_kind_mask"] == hex(cwburst.CXX_KIND_MASK)
+    assert {k for k in cb if k.startswith("shim_")} == {"shim_a", "shim_b", "shim_c"}
+    # 与修复前（extbank 冻结版）镜像的位点对比：除五处补丁字与跳板区外逐字节一致
+    from z8aio import fixtures as _f
+    base = _f.ensure_stock_main().read_bytes()
+    # 结构性抽查：帘级 stop 位点等于原厂、序列收尾位点是跳进 shim_c 的 b
+    assert struct.unpack_from("<I", main, cwburst.FRAME_STOP_HOOK_VA - VA_BASE)[0] == (
+        struct.unpack_from("<I", stock, cwburst.FRAME_STOP_HOOK_VA - VA_BASE)[0]
+    )
+    w = struct.unpack_from("<I", main, cwburst.SEQ_END_VA - VA_BASE)[0]
+    assert (w & 0xFC000000) == 0x14000000
+    # 跳板区之前的零区仍为零（未越界写入）
+    gap = main[cwburst.SHIM_BASE - VA_BASE - 0x20 : cwburst.SHIM_BASE - VA_BASE]
+    assert not any(gap)

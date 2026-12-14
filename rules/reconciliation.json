@@ -1,281 +1,352 @@
 {
-  "schema": "z8aio-reconciliation/v1",
-  "note": "对账表：每个交点有且仅有一条处置。2026-12-10 起 compose() 在每次构建末尾调用 assert_coverage 与 assert_single_writer（此前只在 tests/test_compose.py 里执行）。条目按设计文档 6.3 节规则分类；action 记录处置依据。expected 字段是说明性记录，没有代码读取它，也不参与断言。",
-  "entries": [
-    {
-      "site": "va:0x4032E130",
-      "parties": [
-        "fenestra",
-        "cardwav",
-        "spaf",
-        "z8aio/chain"
-      ],
-      "rule": "R2",
-      "action": "三方链（Task 12 实测派生，r31 适配）：链首 b card-wav 单元入口；card-wav 落空分支重编码指向 spaf 新 core+0x40；spaf 落空出口重编码指向解栈跳板，跳板恢复参数后跳 r31 纯 EL1 文本处理器 0x401EC470。0x401EC470 压 48 字节栈帧，匹配 r31 区间（0x1F40..0x1F4A 与 0x1F50..0x1F6F）则处理返回，未命中则弹出 48 字节栈帧恢复 w0..x3 后尾跳 0x401FDE38，重放原厂首条指令 mov x9,#0xac48 回到原厂续行 0x4032E134（该字保持底座原样 d299ab88）。底座仅改 0x4032E130 一个字。card-wav 的标签 id 区间随链迁移到 [0xFAE,0xFC3)（见 id:3137 条目）。",
-      "expected": {
-        "fenestra_word": "d0f8fa17",
-        "fenestra_handler": "0x401EC470",
-        "spaf_preimage": "098995d2",
-        "cardwav_word": "f2fb3015"
-      }
+ "schema": "z8aio-reconciliation/v1",
+ "note": "对账表：每个交点有且仅有一条处置。2026-12-10 起 compose() 在每次构建末尾调用 assert_coverage 与 assert_single_writer（此前只在 tests/test_compose.py 里执行）。条目按设计文档 6.3 节规则分类；action 记录处置依据。expected 字段是说明性记录，没有代码读取它，也不参与断言。",
+ "entries": [
+  {
+   "site": "va:0x4032E130",
+   "parties": [
+    "fenestra",
+    "cardwav",
+    "spaf",
+    "z8aio/chain"
+   ],
+   "rule": "R2",
+   "action": "三方链（Task 12 实测派生，r31 适配）：链首 b card-wav 单元入口；card-wav 落空分支重编码指向 spaf 新 core+0x40；spaf 落空出口重编码指向解栈跳板，跳板恢复参数后跳 r31 纯 EL1 文本处理器 0x401EC470。0x401EC470 压 48 字节栈帧，匹配 r31 区间（0x1F40..0x1F4A 与 0x1F50..0x1F6F）则处理返回，未命中则弹出 48 字节栈帧恢复 w0..x3 后尾跳 0x401FDE38，重放原厂首条指令 mov x9,#0xac48 回到原厂续行 0x4032E134（该字保持底座原样 d299ab88）。底座仅改 0x4032E130 一个字。card-wav 的标签 id 区间随链迁移到 [0xFAE,0xFC3)（见 id:3137 条目）。",
+   "expected": {
+    "fenestra_word": "d0f8fa17",
+    "fenestra_handler": "0x401EC470",
+    "spaf_preimage": "098995d2",
+    "cardwav_word": "f2fb3015"
+   }
+  },
+  {
+   "site": "range:0x401680E8-0x401680F0",
+   "parties": [
+    "cardwav"
+   ],
+   "rule": "R3",
+   "action": "启动 BSS 尺寸字段 +8192。r31 底座未触碰该字段，card-wav 的字段值按前像匹配直接落地。规则引擎没有实现 R3 加法合成的代码路径：该位点若出现字节冲突，构建以 mixed rulings 失败而不是自动合成；将来底座也改此字段时需要先补合成逻辑（用户决定：本轮不实现）。",
+   "expected": {
+    "field_width": 8,
+    "delta": 8192
+   }
+  },
+  {
+   "site": "range:0x410129FC-0x41012A08",
+   "parties": [
+    "fenestra",
+    "spaf",
+    "cardwav",
+    "z8aio/identity"
+   ],
+   "rule": "R4",
+   "action": "身份 public version 指令族：上游全部跳过（spaf 04.47.l1、card-wav 04.23.w0），identity.py 终写 05.01.p1。",
+   "expected": {
+    "final": "05.01.p1"
+   }
+  },
+  {
+   "site": "range:0x4164AA90-0x4164AA99",
+   "parties": [
+    "fenestra",
+    "spaf",
+    "cardwav",
+    "z8aio/identity"
+   ],
+   "rule": "R4",
+   "action": "identity_runtime：上游全部跳过，identity.py 终写 05.01.p1。",
+   "expected": {
+    "final": "05.01.p1"
+   }
+  },
+  {
+   "site": "range:0x44F64954-0x44F6495D",
+   "parties": [
+    "fenestra",
+    "spaf",
+    "cardwav",
+    "z8aio/identity"
+   ],
+   "rule": "R4",
+   "action": "identity_trailer：上游全部跳过，identity.py 终写 05.01.p1。",
+   "expected": {
+    "final": "05.01.p1"
+   }
+  },
+  {
+   "site": "va:0x410129D0",
+   "parties": [
+    "z8aio/identity"
+   ],
+   "rule": "R4",
+   "action": "CRC16 邻域由重封器与 identity 统一管辖，上游跳过。",
+   "expected": {}
+  },
+  {
+   "site": "id:3137",
+   "parties": [
+    "spaf",
+    "nfp",
+    "fenestra"
+   ],
+   "rule": "R6",
+   "action": "spaf 标题 id 0xC41 与内嵌 NFP v0.5.1 首字符串 id 相撞：二进制迁移到 4013（0xFAD）。触点 18 处（word32 7 处 + cmp-imm12 11 处：core 1 + AF blob 换串桩/区间旁路桩 10），编码感知改写。r31 规则要求全部新 id（spaf 0xFAD 与 card-wav [0xFAE,0xFC3)）满足：不落入 R31_ID_CLAIMS（[0x1F40,0x1F4B) 与 [0x1F50,0x1F70)），不超过 0xFFF（12 位立即数比较），不落入 NFP_ID_CLAIMS（[0xC41,0xCB2)，共 113 个 id），4 字节出现位置与原厂及各参照镜像完全一致，且 CardWAV 分类表零区 [class_off+0x1F40 : class_off+0x1F70] 全零且终点不越入 0x4E0C000。规则在 src/z8aio/audit/stringids.py 的 choose_free_id 与 assert_new_ids 中实现，compose 每次构建复核。",
+   "expected": {
+    "old": 3137,
+    "new": 4013,
+    "new_hex": "0xFAD",
+    "touchpoints": 18,
+    "nfp_claims": [
+     "0xC41..0xCB1"
+    ],
+    "r31_claims": [
+     "0x1F40..0x1F4A",
+     "0x1F50..0x1F6F"
+    ]
+   }
+  },
+  {
+   "site": "range:0x401A0000-0x401E6000",
+   "parties": [
+    "spaf",
+    "fenestra"
+   ],
+   "rule": "R6",
+   "action": "spaf core/arena 原窗与 r31 显示库及扩展菜单占用区间整窗重叠：换窗重编码（目标窗按 r31 占用图零区约束选取，执行等价已验）。",
+   "expected": {
+    "old_core": "0x401A0000",
+    "old_arena": "0x401E4000"
+   }
+  },
+  {
+   "site": "range:0x40A32000-0x40A40F00",
+   "parties": [
+    "spaf",
+    "z8aio/chain",
+    "z8aio/nraw",
+    "z8aio/liveguard",
+    "z8aio/spaf_defaults",
+    "z8aio/cwburst"
+   ],
+   "rule": "R6",
+   "action": "spaf 新窗（候选族之一，plan_relocation 实选）：换窗后的 core（0x40A32000，1,552 B）与 arena（0x40A33000，7,600 B）落位区。窗内零区另放五个跳板：链解栈跳板 0x40A35000（32 B，z8aio/chain）、N-RAW 等价点跳板 0x40A36000（40 B，z8aio/nraw）、Live 录音保护跳板 0x40A37000（36 B，z8aio/liveguard）、spaf 默认全开延迟初始化跳板 0x40A38000（192 B，z8aio/spaf_defaults）、card-wav 连拍修复跳板 0x40A38200（0xC0 B，z8aio/cwburst：kind 集合测试 ×2 + 尾段释放）。整窗在原厂代码段末尾的零区 [0x408BF8F0, 0x40C00000) 内，靠底座把启动拷贝终点设为 0x40C00000 进入 RAM（compose 构建期断言拷贝终点不低于这些单元和跳板的最高地址）。",
+   "expected": {}
+  },
+  {
+   "site": "id:menu-rows",
+   "parties": [
+    "fenestra",
+    "spaf",
+    "cardwav"
+   ],
+   "rule": "R5",
+   "action": "菜单行表实测为直落，无需重建合成（见 docs/superpowers/specs/2026-12-13-fenestra-r31-integration-design.md 第 6.4 节与第 9.3 节）：spaf 两张大菜单表（range:0x43279498-0x4327AA64 勾选页数据、range:0x43A99DD8-0x43A9AE58 custom96 行表、range:0x43A9AE58-0x43A9B158 事件指针表）与四条 custom state 指针（0x44D69D08/D30/F48/F70）全部与 r31 底座零交叠、逐字节直落；r31 照片/视频/自定义扩展菜单行与 card-wav 快门音类型行互不相撞，无行号位移、无指针改写。",
+   "expected": {
+    "row_table": "0x43A99DD8",
+    "event_ptrs": "0x43A9AE58",
+    "spaf_row_index": 17,
+    "overlap_fenestra": 0
+   }
+  },
+  {
+   "site": "range:0x4327C6B8-0x4327C6C0",
+   "parties": [
+    "spaf",
+    "fenestra"
+   ],
+   "rule": "R4",
+   "action": "Language35 目录项：跳过 spaf 指针保 r31 底座指针（spaf 字符串走链式处理器，不依赖该目录）。依据 docs/superpowers/specs/2026-12-13-fenestra-r31-integration-design.md。",
+   "expected": {}
+  },
+  {
+   "site": "va:0x40F3E78C",
+   "parties": [
+    "spaf",
+    "fenestra"
+   ],
+   "rule": "R7",
+   "action": "NFP opengate-nraw 的 Q3 derived_update（捕获能力快照 0x05001261 单项更新值归一化，映射 {0:0,1:1,2:1,3:0}，拍摄端把 Fine 当 High、Basic 当 Normal）：r31 底座钩位 0x40F3E78C 处于 spaf 41,680 B AF blob（R7 直落）内部，原落点不复存在；处置 = blob 直落 + 等价存储点 0x40F3D814 跳板恢复重映射（z8aio/nraw，见 va:0x40F3D814 条目）。批量路径 0x40F38EA8 在 blob 外原样保留。依据 NFP quality.py DERIVED 与 docs/superpowers/specs/2026-12-13-fenestra-r31-integration-design.md 第 5.4 节。",
+   "expected": {
+    "mapping": {
+     "0": 0,
+     "1": 1,
+     "2": 1,
+     "3": 0
     },
-    {
-      "site": "range:0x401680E8-0x401680F0",
-      "parties": [
-        "cardwav"
-      ],
-      "rule": "R3",
-      "action": "启动 BSS 尺寸字段 +8192。r31 底座未触碰该字段，card-wav 的字段值按前像匹配直接落地。规则引擎没有实现 R3 加法合成的代码路径：该位点若出现字节冲突，构建以 mixed rulings 失败而不是自动合成；将来底座也改此字段时需要先补合成逻辑（用户决定：本轮不实现）。",
-      "expected": {
-        "field_width": 8,
-        "delta": 8192
-      }
-    },
-    {
-      "site": "range:0x410129FC-0x41012A08",
-      "parties": [
-        "fenestra",
-        "spaf",
-        "cardwav",
-        "z8aio/identity"
-      ],
-      "rule": "R4",
-      "action": "身份 public version 指令族：上游全部跳过（spaf 04.47.l1、card-wav 04.23.w0），identity.py 终写 05.01.p1。",
-      "expected": {
-        "final": "05.01.p1"
-      }
-    },
-    {
-      "site": "range:0x4164AA90-0x4164AA99",
-      "parties": [
-        "fenestra",
-        "spaf",
-        "cardwav",
-        "z8aio/identity"
-      ],
-      "rule": "R4",
-      "action": "identity_runtime：上游全部跳过，identity.py 终写 05.01.p1。",
-      "expected": {
-        "final": "05.01.p1"
-      }
-    },
-    {
-      "site": "range:0x44F64954-0x44F6495D",
-      "parties": [
-        "fenestra",
-        "spaf",
-        "cardwav",
-        "z8aio/identity"
-      ],
-      "rule": "R4",
-      "action": "identity_trailer：上游全部跳过，identity.py 终写 05.01.p1。",
-      "expected": {
-        "final": "05.01.p1"
-      }
-    },
-    {
-      "site": "va:0x410129D0",
-      "parties": [
-        "z8aio/identity"
-      ],
-      "rule": "R4",
-      "action": "CRC16 邻域由重封器与 identity 统一管辖，上游跳过。",
-      "expected": {}
-    },
-    {
-      "site": "id:3137",
-      "parties": [
-        "spaf",
-        "nfp",
-        "fenestra"
-      ],
-      "rule": "R6",
-      "action": "spaf 标题 id 0xC41 与内嵌 NFP v0.5.1 首字符串 id 相撞：二进制迁移到 4013（0xFAD）。触点 18 处（word32 7 处 + cmp-imm12 11 处：core 1 + AF blob 换串桩/区间旁路桩 10），编码感知改写。r31 规则要求全部新 id（spaf 0xFAD 与 card-wav [0xFAE,0xFC3)）满足：不落入 R31_ID_CLAIMS（[0x1F40,0x1F4B) 与 [0x1F50,0x1F70)），不超过 0xFFF（12 位立即数比较），不落入 NFP_ID_CLAIMS（[0xC41,0xCB2)，共 113 个 id），4 字节出现位置与原厂及各参照镜像完全一致，且 CardWAV 分类表零区 [class_off+0x1F40 : class_off+0x1F70] 全零且终点不越入 0x4E0C000。规则在 src/z8aio/audit/stringids.py 的 choose_free_id 与 assert_new_ids 中实现，compose 每次构建复核。",
-      "expected": {
-        "old": 3137,
-        "new": 4013,
-        "new_hex": "0xFAD",
-        "touchpoints": 18,
-        "nfp_claims": [
-          "0xC41..0xCB1"
-        ],
-        "r31_claims": [
-          "0x1F40..0x1F4A",
-          "0x1F50..0x1F6F"
-        ]
-      }
-    },
-    {
-      "site": "range:0x401A0000-0x401E6000",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R6",
-      "action": "spaf core/arena 原窗与 r31 显示库及扩展菜单占用区间整窗重叠：换窗重编码（目标窗按 r31 占用图零区约束选取，执行等价已验）。",
-      "expected": {
-        "old_core": "0x401A0000",
-        "old_arena": "0x401E4000"
-      }
-    },
-    {
-      "site": "range:0x40A32000-0x40A40F00",
-      "parties": [
-        "spaf",
-        "z8aio/chain",
-        "z8aio/nraw",
-        "z8aio/liveguard",
-        "z8aio/spaf_defaults"
-      ],
-      "rule": "R6",
-      "action": "spaf 新窗（候选族之一，plan_relocation 实选）：换窗后的 core（0x40A32000，1,552 B）与 arena（0x40A33000，7,600 B）落位区。窗内零区另放四个跳板：链解栈跳板 0x40A35000（32 B，z8aio/chain）、N-RAW 等价点跳板 0x40A36000（40 B，z8aio/nraw）、Live 录音保护跳板 0x40A37000（36 B，z8aio/liveguard）、spaf 默认全开延迟初始化跳板 0x40A38000（192 B，z8aio/spaf_defaults）。整窗在原厂代码段末尾的零区 [0x408BF8F0, 0x40C00000) 内，靠底座把启动拷贝终点设为 0x40C00000 进入 RAM（compose 构建期断言拷贝终点不低于这些单元和跳板的最高地址）。",
-      "expected": {}
-    },
-    {
-      "site": "id:menu-rows",
-      "parties": [
-        "fenestra",
-        "spaf",
-        "cardwav"
-      ],
-      "rule": "R5",
-      "action": "菜单行表实测为直落，无需重建合成（见 docs/superpowers/specs/2026-12-13-fenestra-r31-integration-design.md 第 6.4 节与第 9.3 节）：spaf 两张大菜单表（range:0x43279498-0x4327AA64 勾选页数据、range:0x43A99DD8-0x43A9AE58 custom96 行表、range:0x43A9AE58-0x43A9B158 事件指针表）与四条 custom state 指针（0x44D69D08/D30/F48/F70）全部与 r31 底座零交叠、逐字节直落；r31 照片/视频/自定义扩展菜单行与 card-wav 快门音类型行互不相撞，无行号位移、无指针改写。",
-      "expected": {
-        "row_table": "0x43A99DD8",
-        "event_ptrs": "0x43A9AE58",
-        "spaf_row_index": 17,
-        "overlap_fenestra": 0
-      }
-    },
-    {
-      "site": "range:0x4327C6B8-0x4327C6C0",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R4",
-      "action": "Language35 目录项：跳过 spaf 指针保 r31 底座指针（spaf 字符串走链式处理器，不依赖该目录）。依据 docs/superpowers/specs/2026-12-13-fenestra-r31-integration-design.md。",
-      "expected": {}
-    },
-    {
-      "site": "va:0x40F3E78C",
-      "parties": [
-        "spaf",
-        "fenestra"
-      ],
-      "rule": "R7",
-      "action": "NFP opengate-nraw 的 Q3 derived_update（捕获能力快照 0x05001261 单项更新值归一化，映射 {0:0,1:1,2:1,3:0}，拍摄端把 Fine 当 High、Basic 当 Normal）：r31 底座钩位 0x40F3E78C 处于 spaf 41,680 B AF blob（R7 直落）内部，原落点不复存在；处置 = blob 直落 + 等价存储点 0x40F3D814 跳板恢复重映射（z8aio/nraw，见 va:0x40F3D814 条目）。批量路径 0x40F38EA8 在 blob 外原样保留。依据 NFP quality.py DERIVED 与 docs/superpowers/specs/2026-12-13-fenestra-r31-integration-design.md 第 5.4 节。",
-      "expected": {
-        "mapping": {
-          "0": 0,
-          "1": 1,
-          "2": 1,
-          "3": 0
-        },
-        "batch_path": "0x40F38EA8 -> 0x409514D8（blob 外，保留）",
-        "single_restore": "0x40F3D814 -> z8aio/nraw shim"
-      }
-    },
-    {
-      "site": "range:0x401FE060-0x401FE064",
-      "parties": [
-        "fenestra",
-        "z8aio/identity"
-      ],
-      "rule": "R4",
-      "action": "Build ID（文件 0x9E060）：identity.py 终写（Task 14 公式：清零后整镜像 SHA-256 前 4 字节小端 | 0x01000000）。底座值 0xB99C5FF2 被合成镜像新值覆盖。",
-      "expected": {
-        "base_build_id": "0xB99C5FF2",
-        "identity_owner": "z8aio/identity"
-      }
-    },
-    {
-      "site": "range:0x44F70708-0x44F70715",
-      "parties": [
-        "cardwav",
-        "z8aio/identity"
-      ],
-      "rule": "R4",
-      "action": "变长模块尾部横幅（13 字节，'Ver.'+身份+NUL，CRC 之前）：card-wav 收取的追加单元携带上游 Ver.04.23.w0 横幅；identity.py 终写 Ver.05.01.p1（stock/base 同位为其自身身份）。位置 = 合成镜像末 13 字节（0x4E10708 起，随增长长度定，本冻结形态固定）。",
-      "expected": {
-        "upstream_banner": "Ver.04.23.w0\\x00",
-        "final": "Ver.05.01.p1\\x00",
-        "len": 13
-      }
-    },
-    {
-      "site": "va:0x40F3D814",
-      "parties": [
-        "spaf",
-        "z8aio/nraw"
-      ],
-      "rule": "R2",
-      "action": "N-RAW 单项更新等价存储点接管（终审 R7 修正）：spaf blob 内唯一写 [x19,#0x378] 的位点 0x40F3D814 改写为 b → 0x40A36000 跳板；跳板为底座 0x40951510 十条指令原样拷贝（值重映射 mov w8,w0; cmp#2→1/cmp#3→0; str w8,[x19,#0x378]），末条分支重编码到 blob 续行 0x40F4101C。恢复底座（NFP）的快照归一化行为。",
-      "expected": {
-        "shim_va": "0x40A36000",
-        "shim_len": 40,
-        "blob_cont": "0x40F4101C",
-        "handler_src": "0x40951510"
-      }
-    },
-    {
-      "site": "va:0x44F6C330",
-      "parties": [
-        "cardwav",
-        "z8aio/liveguard"
-      ],
-      "rule": "R2",
-      "action": "Live 录音保护（H2，2026-12-10）：card-wav v0.1.1 单元 m2_api（0x44F6C2E0）在 selected 判非零之后的第一条指令（ldur w8,[x19,#-0xc]）改写为 b → 0x40A37000 跳板。跳板调用 fenestra 的 runtime（0x4019F020）与 wanted（0x4019FB10）：成立（Live 开启且预滚音频在跑）就从 m2_api 的返回 0 出口 0x44F6C654 出去，args 与 card-wav 状态都不动，原厂请求带着原厂回调 0x40F9D194 入队，fenestra 在出队时照常接管；不成立则重放被换指令回 m2_api 原路径。不改 fenestra 字节。",
-      "expected": {
-        "shim_va": "0x40A37000",
-        "shim_len": 36,
-        "patch_orig": "0xB85F4268",
-        "return0": "0x44F6C654",
-        "fen_runtime": "0x4019F020",
-        "fen_wanted": "0x4019FB10"
-      }
-    },
-    {
-      "site": "va:0x40F411E8",
-      "parties": [
-        "spaf",
-        "z8aio/spaf_defaults"
-      ],
-      "rule": "R2",
-      "action": "spaf 默认全开 AF 门控入口接管：原指令 ldr w9,[x14,#4] 替换为 b 0x40A38000，跳板检查 0xA03D49D04 的 ZAF2 标记并在首次全 0 时写入照片 0x5FF / 视频 0x6F1 后重放原指令回 0x40F411EC。",
-      "expected": {
-        "shim_va": "0x40A38000",
-        "orig_word": "0xB94005C9",
-        "return_va": "0x40F411EC"
-      }
-    },
-    {
-      "site": "va:0x40F413B0",
-      "parties": [
-        "spaf",
-        "z8aio/spaf_defaults"
-      ],
-      "rule": "R2",
-      "action": "spaf 默认全开菜单绘制入口接管：原指令 cmp w8,#0x1ab 替换为 b 0x40A38040，跳板检查 0xA03D49D04 的 ZAF2 标记并在首次全 0 时写入照片 0x5FF / 视频 0x6F1 后重放原指令回 0x40F413B4。",
-      "expected": {
-        "shim_va": "0x40A38040",
-        "orig_word": "0x7106AD1F",
-        "return_va": "0x40F413B4"
-      }
-    },
-    {
-      "site": "va:0x40F41468",
-      "parties": [
-        "spaf",
-        "z8aio/spaf_defaults"
-      ],
-      "rule": "R2",
-      "action": "spaf 默认全开菜单切换入口接管：原指令 cmp w8,#0x1ab 替换为 b 0x40A38080，跳板检查 0xA03D49D04 的 ZAF2 标记并在首次全 0 时写入照片 0x5FF / 视频 0x6F1 后重放原指令回 0x40F4146C。",
-      "expected": {
-        "shim_va": "0x40A38080",
-        "orig_word": "0x7106AD1F",
-        "return_va": "0x40F4146C"
-      }
-    }
-  ]
+    "batch_path": "0x40F38EA8 -> 0x409514D8（blob 外，保留）",
+    "single_restore": "0x40F3D814 -> z8aio/nraw shim"
+   }
+  },
+  {
+   "site": "range:0x401FE060-0x401FE064",
+   "parties": [
+    "fenestra",
+    "z8aio/identity"
+   ],
+   "rule": "R4",
+   "action": "Build ID（文件 0x9E060）：identity.py 终写（Task 14 公式：清零后整镜像 SHA-256 前 4 字节小端 | 0x01000000）。底座值 0xB99C5FF2 被合成镜像新值覆盖。",
+   "expected": {
+    "base_build_id": "0xB99C5FF2",
+    "identity_owner": "z8aio/identity"
+   }
+  },
+  {
+   "site": "range:0x44F70708-0x44F70715",
+   "parties": [
+    "cardwav",
+    "z8aio/identity"
+   ],
+   "rule": "R4",
+   "action": "变长模块尾部横幅（13 字节，'Ver.'+身份+NUL，CRC 之前）：card-wav 收取的追加单元携带上游 Ver.04.23.w0 横幅；identity.py 终写 Ver.05.01.p1（stock/base 同位为其自身身份）。位置 = 合成镜像末 13 字节（0x4E10708 起，随增长长度定，本冻结形态固定）。",
+   "expected": {
+    "upstream_banner": "Ver.04.23.w0\\x00",
+    "final": "Ver.05.01.p1\\x00",
+    "len": 13
+   }
+  },
+  {
+   "site": "va:0x40F3D814",
+   "parties": [
+    "spaf",
+    "z8aio/nraw"
+   ],
+   "rule": "R2",
+   "action": "N-RAW 单项更新等价存储点接管（终审 R7 修正）：spaf blob 内唯一写 [x19,#0x378] 的位点 0x40F3D814 改写为 b → 0x40A36000 跳板；跳板为底座 0x40951510 十条指令原样拷贝（值重映射 mov w8,w0; cmp#2→1/cmp#3→0; str w8,[x19,#0x378]），末条分支重编码到 blob 续行 0x40F4101C。恢复底座（NFP）的快照归一化行为。",
+   "expected": {
+    "shim_va": "0x40A36000",
+    "shim_len": 40,
+    "blob_cont": "0x40F4101C",
+    "handler_src": "0x40951510"
+   }
+  },
+  {
+   "site": "va:0x44F6C330",
+   "parties": [
+    "cardwav",
+    "z8aio/liveguard"
+   ],
+   "rule": "R2",
+   "action": "Live 录音保护（H2，2026-12-10）：card-wav v0.1.1 单元 m2_api（0x44F6C2E0）在 selected 判非零之后的第一条指令（ldur w8,[x19,#-0xc]）改写为 b → 0x40A37000 跳板。跳板调用 fenestra 的 runtime（0x4019F020）与 wanted（0x4019FB10）：成立（Live 开启且预滚音频在跑）就从 m2_api 的返回 0 出口 0x44F6C654 出去，args 与 card-wav 状态都不动，原厂请求带着原厂回调 0x40F9D194 入队，fenestra 在出队时照常接管；不成立则重放被换指令回 m2_api 原路径。不改 fenestra 字节。",
+   "expected": {
+    "shim_va": "0x40A37000",
+    "shim_len": 36,
+    "patch_orig": "0xB85F4268",
+    "return0": "0x44F6C654",
+    "fen_runtime": "0x4019F020",
+    "fen_wanted": "0x4019FB10"
+   }
+  },
+  {
+   "site": "va:0x44F6C3D8",
+   "parties": [
+    "cardwav",
+    "z8aio/cwburst"
+   ],
+   "rule": "R2",
+   "action": "card-wav 连拍修复一：单元 m2_api 的 cxx_pending 触发 kind 门（cmp x8,#6，位于 ldr x8,[x0] 之后）换成 b → 0x40A38200 跳板。跳板按原厂分派位掩码 0x2222040 做 (1<<kind)&mask 成员测试，产回与 cmp x8,#6 等价的标志位后回到 0x44F6C3DC 的 b.ne；kind ∈ {6,13,17,21,25}（快门音类型 A-E 的循环连拍 kinds）均通过，其余 kind 语义不变。x8/x9/x10 在该点后均为死寄存器（所有后继路径先覆写）。",
+   "expected": {
+    "patch_orig": "0xF100191F",
+    "shim": "0x40A38200",
+    "return": "0x44F6C3DC",
+    "mask": "0x2222040"
+   }
+  },
+  {
+   "site": "va:0x44F6C44C",
+   "parties": [
+    "cardwav",
+    "z8aio/cwburst"
+   ],
+   "rule": "R2",
+   "action": "card-wav 连拍修复一（第二处）：单元 m2_api 的 bootstrap 判定 kind 门（cmp x8,#6）换成 b → 0x40A38240 跳板，集合测试同上，回到 0x44F6C450 的 b.ne。配套 0x44F6C454 的 mov w11,#6（该分支上槽 kind 与 p->kind 的常量传播值）换回 ldr w11,[x0]，恢复源码 s->kind=(uint32_t)args[0] 的语义；否则原生通知携带的实际 kind（13/17/21/25）与槽 kind（6）失配，m2_notice_slot 会拒绝通知。",
+   "expected": {
+    "patch_orig": "0xF100191F",
+    "shim": "0x40A38240",
+    "return": "0x44F6C450",
+    "kind_const": "va:0x44F6C454"
+   }
+  },
+  {
+   "site": "va:0x44F6C454",
+   "parties": [
+    "cardwav",
+    "z8aio/cwburst"
+   ],
+   "rule": "R2",
+   "action": "card-wav 连拍修复一配套：mov w11,#6（常量传播的槽 kind）→ ldr w11,[x0]（实际 kind）。写入路径与语义见 va:0x44F6C44C 条目。",
+   "expected": {
+    "patch_orig": "0x528000CB",
+    "patch_new": "0xB940016B"
+   }
+  },
+  {
+   "site": "va:0x40F9D00C",
+   "parties": [
+    "cardwav",
+    "z8aio/cwburst"
+   ],
+   "rule": "R2",
+   "action": "card-wav 连拍修复二（释放点迁移之一）：帘级 stop 鈎位（m2_cxx_stop，逐帧拍摄状态机 0x40F801F4 调用、[x20+0x44]!=2 时触发）的 card-wav 钩字还原为原厂指令 movz x9,#0x7009。该点连拍中途也会到达，不是序列终点，不能作为「补播尾段」的信号；释放逻辑迁至 0x40F9D06C（见下一条）。",
+   "expected": {
+    "patch_orig": "card-wav 钩字 b → hook_cxx_stop",
+    "patch_new": "0xD28E0129"
+   }
+  },
+  {
+   "site": "va:0x40F9D06C",
+   "parties": [
+    "z8aio/cwburst"
+   ],
+   "rule": "R7",
+   "action": "card-wav 连拍修复二（释放点迁移之二）：拍摄序列收尾函数（唯一清 0xA03BC7014 的入口，仅被 0x40F746F8/0x40F78294 两个收尾函数调用）首指令 movz x8,#0x7014 换成 b → 0x40A38280 跳板。跳板执行原 m2_cxx_stop 的释放体（cxx_enabled && !cxx_release 时置 cxx_release=1、cxx_stops++，状态基址 0xA04B9594 与编译产物一致），重放被换指令后回到 0x40F9D070 继续清 0xA03BC7014。该位点原厂与底座均未触碰，z8aio/cwburst 为唯一写者，无字节冲突。",
+   "expected": {
+    "patch_orig": "0xD28E0288",
+    "shim": "0x40A38280",
+    "return": "0x40F9D070",
+    "state_base": "0xA04B9594"
+   }
+  },
+  {
+   "site": "va:0x40F411E8",
+   "parties": [
+    "spaf",
+    "z8aio/spaf_defaults"
+   ],
+   "rule": "R2",
+   "action": "spaf 默认全开 AF 门控入口接管：原指令 ldr w9,[x14,#4] 替换为 b 0x40A38000，跳板检查 0xA03D49D04 的 ZAF2 标记并在首次全 0 时写入照片 0x5FF / 视频 0x6F1 后重放原指令回 0x40F411EC。",
+   "expected": {
+    "shim_va": "0x40A38000",
+    "orig_word": "0xB94005C9",
+    "return_va": "0x40F411EC"
+   }
+  },
+  {
+   "site": "va:0x40F413B0",
+   "parties": [
+    "spaf",
+    "z8aio/spaf_defaults"
+   ],
+   "rule": "R2",
+   "action": "spaf 默认全开菜单绘制入口接管：原指令 cmp w8,#0x1ab 替换为 b 0x40A38040，跳板检查 0xA03D49D04 的 ZAF2 标记并在首次全 0 时写入照片 0x5FF / 视频 0x6F1 后重放原指令回 0x40F413B4。",
+   "expected": {
+    "shim_va": "0x40A38040",
+    "orig_word": "0x7106AD1F",
+    "return_va": "0x40F413B4"
+   }
+  },
+  {
+   "site": "va:0x40F41468",
+   "parties": [
+    "spaf",
+    "z8aio/spaf_defaults"
+   ],
+   "rule": "R2",
+   "action": "spaf 默认全开菜单切换入口接管：原指令 cmp w8,#0x1ab 替换为 b 0x40A38080，跳板检查 0xA03D49D04 的 ZAF2 标记并在首次全 0 时写入照片 0x5FF / 视频 0x6F1 后重放原指令回 0x40F4146C。",
+   "expected": {
+    "shim_va": "0x40A38080",
+    "orig_word": "0x7106AD1F",
+    "return_va": "0x40F4146C"
+   }
+  }
+ ]
 }
