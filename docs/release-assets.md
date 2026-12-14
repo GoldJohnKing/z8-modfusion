@@ -8,10 +8,10 @@ SHA-256 与分发许可状态。发布执行时按「组装步骤」操作，产
 版本与固件身份的复合形式），命令行套件名跟 GUI 工具版本
 （`z8-modfusion-kit-v1.1.0.zip`）；发布说明、
 `release-manifest.json`、脚本内版本信息与产物文件名同源于固件冻结值
-（固件身份 `05.01.p1`，对外版本 5.01，默认推荐组合 Build ID `0x97FB20DB`，基础补丁 Build ID `0x95543D2B`，见 [BASELINE.md](../BASELINE.md)）。
+（固件身份 `05.01.p1`，对外版本 5.01，默认推荐组合 Build ID `0x3F36A3C0`，基础补丁 Build ID `0x49CC93BF`，见 [BASELINE.md](../BASELINE.md)）。
 固件版本号是内嵌内容线，在发布说明中单独写明。
 
-当前状态（2026-12-14）：05.01.p1 以 fenestra-z8 V71.7-r31 为底座，相机「固件版本」页显示 `05.01`（内部身份 `05.01.p1`）。v4 清单将预编译补丁拆分为不含 5 段 PCNNP 模型的基础补丁（1,922,835 B）与 9 个独立 IPU 模型，并通过 `pcnnp-combinations.json` 预置全部 120 种组合的强校验哈希，默认推荐组合为 `700:opt|740:opt|744:v4|750:cal|754:opt`（鸟类默认升级为 `PCNNP744_V4`，Build ID `0x97FB20DB`）。Windows GUI 程序待在 Windows 侧随 v4 基础补丁与 9 个模型重新构建。
+当前状态（2026-12-15）：05.01.p1 以 fenestra-z8 V71.7-r31 为底座，相机「固件版本」页显示 `05.01`（内部身份 `05.01.p1`）。v4 清单将预编译补丁拆分为不含 5 段 PCNNP 模型的基础补丁（1,922,950 B）与 9 个独立 IPU 模型，并通过 `pcnnp-combinations.json` 预置全部 120 种组合的强校验哈希，默认推荐组合为 `700:opt|740:opt|744:v4|750:cal|754:opt`（鸟类默认升级为 `PCNNP744_V4`，Build ID `0x3F36A3C0`）。Windows GUI 程序已于 2026-12-15 随重冻结补丁、9 个模型与配套工具重新构建并通过 `--verify-bundle --stock` 自检（生成哈希等于 `e58a94fc…`），桌面双击人工验收待做。
 
 发布形态（2026-12-11 维护者决定）：只分发预编译补丁，不分发任何携带原厂固件内容的二进制。补丁的 copy/data 记录设计使原厂内容不出现在补丁中（≥16 字节的原厂子串一律编码为「从用户原厂文件复制」的指令）。用户自备官方 C 3.11 原厂包，在本地应用补丁生成升级包。
 
@@ -19,7 +19,7 @@ SHA-256 与分发许可状态。发布执行时按「组装步骤」操作，产
 
 | 资产名称 | 格式 | 大小 | SHA-256 | 用途 | 是否公开分发 |
 |---|---|---:|---|---|---|
-| `z8-modfusion-gui-v1.1.0-win64.exe` | exe | 待 Windows 侧随 `9af6501d…` 补丁重建后填入（见 [gui-exe-build.md](analysis/gui-exe-build.md)） | 待 Windows 侧随 `9af6501d…` 补丁重建后填入 | 普通用户推荐的 Windows 图形界面程序：内嵌预编译基础补丁、9 个主体识别模型、120 组合校验表和许可文本，生成后会在输出目录建一个空的 `FENESTRA` 目录，界面用 PySide6，Nuitka 打包成单文件 | 是（不含原厂内容） |
+| `z8-modfusion-gui-v1.1.0-win64.exe` | exe | 65,153,024 B | `1b79368610a4518ac5f622042c56213053b7d838d94a26537a5394172338cf62`（见 [gui-exe-build.md](analysis/gui-exe-build.md)） | 普通用户推荐的 Windows 图形界面程序：内嵌预编译基础补丁、9 个主体识别模型、120 组合校验表和许可文本，生成后会在输出目录建一个空的 `FENESTRA` 目录，界面用 PySide6，Nuitka 打包成单文件 | 是（不含原厂内容） |
 | `z8-modfusion-kit-v1.1.0.zip` | zip | 组装时生成 | 组装时生成 | 高级用户备用的命令行固件生成套件：脚本 + 基础补丁 + 9 个主体识别模型 + `pcnnp-combinations.json` + vendor 封包代码 + manifest | 是（补丁不含原厂内容） |
 | `Z_8_AIO_0501p1.patch` | bin | 1,922,950 B | `9af6501d2bb9b8cf8d89925798392b8e5c8e9412017905d5e1fe2096b70f5a27` | 预编译基础补丁（不含 5 段 PCNNP 模型，套件内已附带；单独资产供重新下载） | 是 |
 | `pcnnp-combinations.json` | json | 37,389 B | `eb309438bba202d0316ab863bcc0478031fca99c238b7c97c4793ee8f53c65e5` | 全部 120 种 PCNNP 模型组合的 Build ID、合成 MAIN 与升级包 SHA-256 预置映射表 | 是 |
@@ -157,7 +157,7 @@ V71.7-r31 不再需要 FENESTRA 存储卡文件。存储卡根目录有一个空
 9. 套件 README 模板同步与本地套件组装（待随 `0x3F36A3C0` 重建）。
    `_kit_readme` 模板的真机验证表述由清单的 `device_verified`（当前为 `false`）控制。`0x35236C7C` 时代的套件曾按第五节步骤组装并通过 `sha256sum -c SHA256SUMS.txt`；随扩展拍摄菜单库修复重冻结后，需用新补丁（`9af6501d…`）按同一第五节步骤重新组装并校验。
 10. GUI 程序重新构建与验收（待随 `0x3F36A3C0` 补丁重建）。
-    上一冻结构建（`0x1F84ADA1`）已于 2026-12-13 在 Windows 11 构建并完成 `--verify-bundle` 自检。随扩展拍摄菜单库修复重冻结后需重新构建 `z8-modfusion-gui-v1.1.0-win64.exe` 以内嵌新补丁（`9af6501d…`）与 32 项帮助目录，运行 `--verify-bundle --stock` 确认生成哈希等于新冻结值 `e58a94fc…`，再做桌面双击人工验收。
+    上一冻结构建（`0x1F84ADA1`）已于 2026-12-13 在 Windows 11 构建并完成 `--verify-bundle` 自检。随扩展拍摄菜单库修复重冻结后已于 2026-12-15 重新构建 `z8-modfusion-gui-v1.1.0-win64.exe`，内嵌新补丁（`9af6501d…`）、32 项帮助目录与配套工具，`--verify-bundle --stock` 自检退出码 0，生成哈希等于新冻结值 `e58a94fc…`。桌面双击人工验收待做。
 
 ## 五、组装步骤（发布执行时照做）
 
