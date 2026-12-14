@@ -2,6 +2,8 @@
 
 日期：2026-12-13。本文对应基于 fenestra-z8 V71.7-r31（No-Fenestra Pure EL1）底座整合的 05.01.p1 版本。被测产物为 `build/aio/Z_8_AIO_0501p1.bin`（99,099,685 字节，Build ID `0x35236C7C`），完整冻结表见 `BASELINE.md` 与 `release-manifest.json`。
 
+当前验证状态（2026-12-14 扩展拍摄菜单库修复重冻结，复验待做）：上一轮的基线（Build ID `0x1F84ADA1`，2026-12-13）与 spaf 默认全开重冻结版（`0x35236C7C`，2026-12-14 复验签收）与发布拆分版（`0x97FB20DB`）均已结项，记录见下文与 `docs/manual-verification.md`。2026-12-14 修复「扩展拍摄菜单库开关不持久化」（spaf 层劫持 DS 条目 `0x0200054B`/`0x02001D76`，分析见 `docs/analysis/extbank-persistence.md`）并重冻结为 Build ID `0x6BBE681E` 后，z8-qemu 自动化冒烟已全部通过（`tests/test_smoke.py` 28 项），拍摄就绪人工核验与真机复验待做。本轮复验除原有 D1 到 D7 外，新增回归项 D8：「扩展拍摄菜单库」设 ON 后关机、等 2 秒再开机，确认开关仍为 ON；随后设 OFF 重复一次，确认恢复 OFF。建议同场顺带复验 spaf 勾选持久化（全部取消勾选 → 关机 → 开机仍全关）与 A/B 库切换后勾选状态。
+
 当前验证状态（2026-12-14 复验已结项）：上一冻结构建（Build ID `0x1F84ADA1`）已于 2026-12-13 在 Nikon Z8 真机完成 D1 到 D7 分阶段验证（含 D4 五类主体识别模型与 D5 自定义快门音 V7，不含需要自备 `ZF_GRAIN.BIN` 的动态 Zf 颗粒）。2026-12-14 合入 `spaf` 默认全开跳板并重冻结为 Build ID `0x35236C7C` 后，新固件已通过 z8-qemu 自动化冒烟探针（V1、V2、V3）、拍摄就绪模式人工核验与真机复验并由用户签收，`release-manifest.json` 中的 `device_verified` 已更新为 `true`，命令行套件已重建并通过校验，Windows GUI 程序待在 Windows 侧随新补丁重新构建。上游 `fenestra-z8` V71.7-r31 在其 `PUBLICATION.json` 中仍标注 `physical_camera_verified: false`，本方案 D1 到 D7 的真机结论仅针对本仓整合产物 05.01.p1。
 
 前置条件：`docs/manual-verification.md` 中的 z8-qemu 核验全部满足放行条件。2026-12-13 基线已完成 V1 到 V4、会话甲、会话丙与 V5 巡检；2026-12-14 重冻结版 `0x35236C7C` 已完成 V1、V2、V3 自动化冒烟探针与拍摄就绪模式人工交互核验（V6 默认全开）。

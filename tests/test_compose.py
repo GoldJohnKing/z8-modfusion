@@ -612,12 +612,14 @@ def test_idempotent_bucket_contents(composed):
     ]
     assert cw_offs == [0x1CE130, 0xEB29FD, 0x14EAA91, 0x4E04955], [hex(x) for x in cw_offs]
     assert set(idem) == {"spaf", "cardwav"}
-    # r31 分桶与总量断言：spaf 跳过 41（含 32 直通桩剔钩）；cardwav 落地 29（in_main 27 + appended 2）、
-    # 跳过 6（含 0xEB2A01）、幂等 4，合计 39；总登记数 159（spaf 100 + cardwav 39 + 自有 15 + pcnnp 5）
+    # r31 分桶与总量断言：spaf 跳过 45（32 直通桩剔钩 + 4 条 carrier 重定向剔除
+    # （z8aio/extbank.py，原入 applied，现为桶转移）+ 9 其它）；cardwav 落地 29
+    # （in_main 27 + appended 2）、跳过 6（含 0xEB2A01）、幂等 4，合计 39；
+    # 总登记数 159（spaf 100 + cardwav 39 + 自有 15 + pcnnp 5）不变
     base_res = reproduce_base()
     base = base_res.main.read_bytes()
     assert base_res.main.parent.name == "base-r31" and base_res.main.name == "main.main"
-    assert len(r.skipped.get("spaf", [])) == 41
+    assert len(r.skipped.get("spaf", [])) == 45
     cw_applied = r.applied.get("cardwav", [])
     cw_in_main = [w for w in cw_applied if w.offset < len(base)]
     cw_appended = [w for w in cw_applied if w.offset >= len(base)]
@@ -863,3 +865,42 @@ def test_compose_include_pcnnp_false(tmp_path_factory):
     actual_bid = struct.unpack_from("<I", main, BUILD_ID_OFF)[0]
     assert r.build_id == expected_bid
     assert actual_bid == expected_bid
+
+
+# ---- extbank 修复：扩展拍摄菜单库开关持久化（见 src/z8aio/extbank.py） ----
+
+@pytest.mark.slow
+def test_compose_extbank_item_entries_restored(composed):
+    """两条被 spaf carrier 补丁劫持的 DS 条目表字段逐字节回归原厂；保存桩事务已作废。"""
+    import json
+
+    from z8aio import extbank, fixtures
+
+    main = composed["main"]
+    stock = fixtures.ensure_stock_main().read_bytes()
+    for entry_va in (extbank.PHOTO_ITEM_ENTRY_VA, extbank.EXTBANK_ITEM_ENTRY_VA):
+        off = entry_va - VA_BASE
+        assert bytes(main[off : off + extbank.ITEM_ENTRY_LEN]) == bytes(
+            stock[off : off + extbank.ITEM_ENTRY_LEN]
+        ), f"DS item entry at {hex(entry_va)} diverges from stock"
+    # 具体到关键字段：开关（DS 0x0200054B）storage 应回到 0xA03D481C8
+    ext_off = extbank.EXTBANK_ITEM_ENTRY_VA - VA_BASE
+    assert struct.unpack_from("<Q", main, ext_off + 8)[0] == 0xA03D481C8
+    assert struct.unpack_from("<Q", main, ext_off + 16)[0] == 0x4402E3F0
+    # 照片侧条目（DS 0x02001D76）同样回归
+    photo_off = extbank.PHOTO_ITEM_ENTRY_VA - VA_BASE
+    assert struct.unpack_from("<Q", main, photo_off + 8)[0] == 0xA03D702F4
+    assert struct.unpack_from("<Q", main, photo_off + 16)[0] == 0x440393C4
+    # 报告登记：4 条 carrier 补丁入 skipped、保存桩 acquire 位已替换
+    report = json.loads(composed["result"].report.read_text())
+    eb = report["extbank"]
+    assert {w["tag"] for w in eb["dropped_carriers"]} == set(extbank.CARRIER_PATCH_TAGS)
+    stub = eb["toggle_stub_neutralized"]
+    assert stub["new_word"] == hex(extbank.MOV_X0_XZR)
+    va = int(stub["va"], 16)
+    assert struct.unpack_from("<I", main, va - VA_BASE)[0] == extbank.MOV_X0_XZR
+    # skipped 桶里能看到 4 条剔除登记
+    skipped_spaf = report["skipped"]["spaf"]
+    assert {w["tag"] for w in skipped_spaf if w["tag"] in extbank.CARRIER_PATCH_TAGS} == set(
+        extbank.CARRIER_PATCH_TAGS
+    )

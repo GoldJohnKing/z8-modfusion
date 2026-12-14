@@ -1,7 +1,12 @@
 """合成器全流水线：底座 → spaf 变换 → 链与跳板 → card-wav → 单元与审计 → 身份 → 重封。
 
 写序（每步带前像断言与 owner 登记，与 compose() 函数体编号一一对应）：
-1. spaf 变换：harvest → 3137 id 迁移 → 换窗（Task 10）→ 32 钩直通桩剔除（Task 3）。
+1. spaf 变换：harvest → 3137 id 迁移 → 换窗（Task 10）→ 32 钩直通桩剔除（Task 3）
+   → carrier 重定向剔除 + 保存桩事务作废（extbank 修复，见 z8aio/extbank.py：
+   spaf 的 4 条 carrier 数据字改指了原厂 DS 条目 0x0200054B（扩展拍摄菜单库
+   开关）与 0x02001D76 的条目表 storage 字段，令开关只能写进每次开机被模板
+   覆盖的初始化段影子位，真存储恒 0、重启回 OFF；剔除重定向并作废保存桩里
+   借用这两条 id 的设置事务，开关与照片侧条目恢复原厂持久化）。
 2. 底座与 spaf 落地：image = base.main（fenestra 层全部在内），spaf 层写入按对账表
    裁决落地（预像匹配即写；失配位点由对账条目裁决，R4/R2 跳过、R7 无条件写；
    任何失配字节无条目覆盖或无归因即构建失败）。
@@ -55,6 +60,11 @@ from .audit.windows import free_windows
 from .base import reproduce_base
 from .chain import CARDWAV_ID_FIRST, CARDWAV_ID_LAST_EXCL, apply_chain, derive_chain
 from .envelope import repack
+from .extbank import (
+    assert_extbank_integrity,
+    drop_carrier_repoints,
+    neutralize_toggle_stub,
+)
 from .harvest.cardwav import class_table_copy_offset, harvest_cardwav
 from .harvest.spaf import SpafLayer, harvest_spaf
 from .identity import DEFAULT_VERSION, stamp_identity
@@ -400,14 +410,23 @@ def compose(
     menu_disp = derive_menu_dispositions(base, stock, spaf)
     spaf, dropped_hooks = drop_passthrough_hooks(spaf, menu_disp)
 
+    # ---------- 1b) extbank 修复：carrier 重定向剔除 + 保存桩事务作废 ----------
+    # 先剔除 4 条 carrier 数据字（两个原厂 DS 条目的 storage/模板字段回归原厂），
+    # 再把保存桩内「借用 id 记录掩码值」的事务三连作废（acquire 恒 NULL）。
+    # 顺序不可对调：作废发生在换窗重编码之后的 arena 单元上。
+    spaf, dropped_carriers = drop_carrier_repoints(spaf)
+    spaf, stub_neutralized = neutralize_toggle_stub(spaf)
+
     # ---------- 2) 镜像 = 底座；spaf 层按对账落地 ----------
     image = bytearray(base)
     applied: dict[str, list[Write]] = {}
     skipped: dict[str, list[Write]] = {}
     idempotent: dict[str, list[Write]] = {}
-    # 32 条直通桩钩剔除全部入 skipped 登记
+    # 32 条直通桩钩剔除全部入 skipped 登记；extbank 剔除的 4 条 carrier 补丁同登记
     for h in dropped_hooks:
         _register(skipped, "spaf", h)
+    for w in dropped_carriers:
+        _register(skipped, "spaf", w)
 
     for w in spaf.spans + spaf.patches + spaf.hooks:
         verdict = reconciler.decide(image, w, "spaf")
@@ -617,6 +636,8 @@ def compose(
     ]
     assert_copy_end(copy_end_unchanged(base, image), tops)
     audit_applied(len(image), fen_ws, applied, entries)
+    # extbank 终检：两个条目表字段与原厂逐字节一致、保存桩 acquire 位已作废
+    assert_extbank_integrity(bytes(image), stock, spaf)
 
     # ---------- 6c) RAM 别名普查（M5）----------
     # 自有代码与跳板不得落在初始化数据段的别名窗口 [0x4B13000, 0x4DC0000) 内；
@@ -693,6 +714,13 @@ def compose(
             ],
         },
         "pcnnp": pcnnp_report(pcnnp_writes),
+        "extbank": {
+            "dropped_carriers": [
+                {"offset": hex(w.offset), "len": len(w.new), "tag": w.tag}
+                for w in dropped_carriers
+            ],
+            "toggle_stub_neutralized": stub_neutralized,
+        },
         "ram_alias": {
             "window": [hex(INIT_DATA_OFF), hex(INIT_DATA_END), hex(INIT_DATA_VA)],
             "window_bytes": alias.window_bytes,
