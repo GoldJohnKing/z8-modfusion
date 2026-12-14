@@ -137,6 +137,8 @@ def _resources(tmp_path):
     model_info_path.write_text("{}", encoding="utf-8")
     benchmarks_dir = data / "benchmarks"
     benchmarks_dir.mkdir()
+    tools_dir = data / "tools"
+    tools_dir.mkdir()
     return Resources(
         root=data,
         manifest=manifest,
@@ -146,6 +148,7 @@ def _resources(tmp_path):
         combinations_path=comb_path,
         model_info_path=model_info_path,
         benchmarks_dir=benchmarks_dir,
+        tools_dir=tools_dir,
     )
 
 

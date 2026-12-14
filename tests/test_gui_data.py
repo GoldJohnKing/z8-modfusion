@@ -18,6 +18,7 @@ from z8aio.release import (
     ReleaseError,
 )
 from z8aio_gui import APP_AUTHOR, APP_NAME, APP_VERSION, EXE_NAME
+from z8aio_gui.companion_tools import HTML_TOOL_FILES, HTML_TOOL_SPECS
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_PATH = REPO_ROOT / "scripts" / "build_gui_data.py"
@@ -38,6 +39,7 @@ LICENSE_SOURCES = {
     "assets/LICENSE-GPL-3.0.txt": "gpl text",
     "assets/LICENSE-Octicons-MIT.txt": "octicons mit text",
     "assets/LICENSE-Sarasa-OFL-1.1.txt": "sarasa ofl text",
+    "refs/nikon-slot-manager/LICENSE": "nikon slot manager mit license",
 }
 STAGED_LICENSES = [
     "GPL-3.0.txt",
@@ -50,9 +52,14 @@ STAGED_LICENSES = [
     "fenestra-LICENSE-Z8.md",
     "fenestra-NOTICE",
     "nfp-NOTICE.md",
+    "nikon-slot-manager-LICENSE",
     "z8-card-wav-LICENSE",
     "z8-card-wav-NOTICE",
 ]
+
+
+def _fake_tool_bytes(staged_name: str) -> bytes:
+    return f"<!doctype html><title>{staged_name}</title>".encode()
 
 
 def _sha(data: bytes) -> str:
@@ -115,7 +122,7 @@ MODEL_NAMES = tuple(
 
 
 def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
-    """假仓库：合法 v4 清单、补丁、映射表、9 个模型、7 张评测图、十二份许可文本和两个 SVG 图标。"""
+    """假仓库：合法 v4 清单、补丁、映射表、9 个模型、7 张评测图、2 份配套工具网页、十三份许可文本和两个 SVG 图标。"""
     repo = tmp_path / "repo"
     repo.mkdir(parents=True)
     patch_bytes = b"fake patch bytes"
@@ -195,6 +202,11 @@ def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
         path = repo / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(f"png {staged}".encode())
+    for spec in HTML_TOOL_SPECS:
+        assert spec.source_rel is not None and spec.staged_name is not None
+        path = repo / spec.source_rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(_fake_tool_bytes(spec.staged_name))
     return repo, patch
 
 
@@ -220,6 +232,7 @@ def _fake_stage_repo(tmp_path: Path):
         "__init__.py",
         "__main__.py",
         "app.py",
+        "companion_tools.py",
         "controller.py",
         "help_window.py",
         "resources.py",
@@ -269,6 +282,19 @@ def _expected_for(script, monkeypatch):
             script,
             "BENCHMARK_EXPECTED",
             {n: _sha(f"png {n}".encode()) for n in BENCHMARK_NAMES},
+        )
+    if hasattr(script, "TOOL_EXPECTED"):
+        monkeypatch.setattr(
+            script,
+            "TOOL_EXPECTED",
+            {
+                spec.staged_name: (
+                    len(_fake_tool_bytes(spec.staged_name)),
+                    _sha(_fake_tool_bytes(spec.staged_name)),
+                )
+                for spec in HTML_TOOL_SPECS
+                if spec.staged_name is not None
+            },
         )
 
 
@@ -336,10 +362,14 @@ def test_bundled_license_texts_are_the_real_ones():
     assert "SIL Open Font License" in sarasa and "Belleve Invis" in sarasa
     assert (REPO_ROOT / "refs" / "fenestra-z8" / "EXCEPTIONS.md").is_file()
     assert (REPO_ROOT / "refs" / "NikonFirmwarePatch" / "NOTICE.md").is_file()
+    slot_lic = (REPO_ROOT / "refs" / "nikon-slot-manager" / "LICENSE").read_text(
+        encoding="utf-8"
+    )
+    assert "MIT License" in slot_lic and "YCX81" in slot_lic
 
 
 def test_license_manifest_is_single_sourced(script, resources_mod):
-    assert len(z8aio_gui.LICENSE_SOURCES) == 12
+    assert len(z8aio_gui.LICENSE_SOURCES) == 13
     assert z8aio_gui.LICENSE_NAMES == tuple(
         staged for _rel, staged in z8aio_gui.LICENSE_SOURCES
     )
@@ -352,9 +382,16 @@ def test_license_manifest_is_single_sourced(script, resources_mod):
     assert z8aio_gui.ICON_FILES == ("github.svg", "help.svg")
     assert resources_mod.ICON_FILES == z8aio_gui.ICON_FILES
     assert script.ICON_FILES == z8aio_gui.ICON_FILES
+    assert resources_mod.HTML_TOOL_FILES == HTML_TOOL_FILES
+    assert script.HTML_TOOL_FILES == HTML_TOOL_FILES
+    assert script.TOOL_EXPECTED == {
+        spec.staged_name: (spec.expected_size, spec.expected_sha256)
+        for spec in HTML_TOOL_SPECS
+    }
     for name in (
         "fenestra-EXCEPTIONS.md",
         "nfp-NOTICE.md",
+        "nikon-slot-manager-LICENSE",
         "Octicons-MIT.txt",
         "Sarasa-OFL-1.1.txt",
     ):
@@ -376,9 +413,15 @@ def test_build_data_stages_manifest_patch_and_licenses(tmp_path, script, monkeyp
     assert not (out / "FENESTRA").exists()
     assert sorted(p.name for p in (out / "licenses").iterdir()) == STAGED_LICENSES
     assert sorted(p.name for p in (out / "fonts").iterdir()) == sorted(FONT_NAMES)
+    assert sorted(p.name for p in (out / "tools").iterdir()) == sorted(HTML_TOOL_FILES)
+    for name in ("Nikon-Slot-Manager.html", "LUT-to-NP3.html"):
+        assert (out / "tools" / name).read_bytes() == _fake_tool_bytes(name)
     assert (out / "licenses" / "LICENSE").read_text(encoding="utf-8") == (
         "project license"
     )
+    assert (out / "licenses" / "nikon-slot-manager-LICENSE").read_text(
+        encoding="utf-8"
+    ) == "nikon slot manager mit license"
 
 
 def test_gui_no_longer_bundles_fenestra_card_files(script, resources_mod):
@@ -491,6 +534,9 @@ def test_load_resources_resolves_patch_from_manifest(tmp_path, script, resources
     assert res.manifest.patch.filename == "fake.patch"
     assert sorted(res.licenses) == STAGED_LICENSES
     assert all(p.is_file() for p in res.licenses.values())
+    assert res.tools_dir == out / "tools"
+    for name in ("Nikon-Slot-Manager.html", "LUT-to-NP3.html"):
+        assert (res.tools_dir / name).is_file()
     assert tuple(p.name for p in res.fonts) == FONT_NAMES
     assert all(p.is_file() for p in res.fonts)
 
@@ -679,6 +725,9 @@ def test_prepare_nuitka_stage_copies_only_whitelist_and_returns_metadata(
     assert sorted(p.name for p in (stage_dir / "z8aio_gui_data" / "fonts").iterdir()) == sorted(
         FONT_NAMES
     )
+    assert sorted(
+        p.name for p in (stage_dir / "z8aio_gui_data" / "tools").iterdir()
+    ) == sorted(HTML_TOOL_FILES)
 
 
 def test_prepare_nuitka_stage_cli_prints_single_line_json(
@@ -848,6 +897,7 @@ def test_prepare_nuitka_stage_copies_only_whitelisted_data_files(
     (data_dir / "FENESTRA" / "extra.wlm").write_bytes(b"extra card")
     (data_dir / "fonts" / "extra.ttf").write_bytes(b"extra font")
     (data_dir / "licenses" / "EXTRA.txt").write_text("extra lic", encoding="utf-8")
+    (data_dir / "tools" / "extra.html").write_text("<html/>", encoding="utf-8")
     (data_dir / "debug").mkdir()
     (data_dir / "debug" / "notes.txt").write_text("debug", encoding="utf-8")
 
@@ -867,19 +917,23 @@ def test_prepare_nuitka_stage_copies_only_whitelisted_data_files(
             "model-info.json",
             *(f"models/{name}" for name in MODEL_NAMES),
             *(f"benchmarks/{name}" for name in BENCHMARK_NAMES),
+            *(f"tools/{name}" for name in HTML_TOOL_FILES),
             *(f"fonts/{name}" for name in FONT_NAMES),
             *(f"licenses/{name}" for name in STAGED_LICENSES),
             "github.svg",
             "help.svg",
         ]
     )
-    assert len(staged_data) == 36
+    assert len(staged_data) == 39
     assert staged_data == expected_data
+    assert "tools/Nikon-Slot-Manager.html" in staged_data
+    assert "tools/LUT-to-NP3.html" in staged_data
     assert not (stage_dir / "z8aio_gui_data" / "Z_8_AIO_old.patch").exists()
     assert not (stage_dir / "z8aio_gui_data" / "Thumbs.db").exists()
     assert not (stage_dir / "z8aio_gui_data" / "FENESTRA").exists()
     assert not (stage_dir / "z8aio_gui_data" / "fonts" / "extra.ttf").exists()
     assert not (stage_dir / "z8aio_gui_data" / "licenses" / "EXTRA.txt").exists()
+    assert not (stage_dir / "z8aio_gui_data" / "tools" / "extra.html").exists()
     assert not (stage_dir / "z8aio_gui_data" / "debug").exists()
 
 
@@ -1036,8 +1090,108 @@ def test_load_resources_rejects_missing_pcnnp_assets(
         resources_mod.load_resources(out)
 
 
+@pytest.mark.parametrize(
+    ("mutator", "match"),
+    [
+        ("missing", r"不存在.*Nikon-Slot-Manager\.html"),
+        ("size_mismatch", r"大小.*LUT-to-NP3\.html"),
+        ("hash_mismatch", r"哈希.*LUT-to-NP3\.html"),
+    ],
+)
+def test_build_data_rejects_missing_or_corrupt_companion_tool(
+    tmp_path, script, monkeypatch, mutator, match
+):
+    repo, patch = _fake_repo(tmp_path)
+    _expected_for(script, monkeypatch)
+    slot_src = repo / "refs" / "nikon-slot-manager" / "Nikon-Slot-Manager.html"
+    lut_src = repo / "refs" / "lut-to-np3" / "LUT-to-NP3.html"
+
+    if mutator == "missing":
+        slot_src.unlink()
+    elif mutator == "size_mismatch":
+        lut_src.write_bytes(b"short")
+    elif mutator == "hash_mismatch":
+        orig = lut_src.read_bytes()
+        tampered = bytes([orig[0] ^ 0x01]) + orig[1:]
+        assert len(tampered) == len(orig)
+        lut_src.write_bytes(tampered)
+
+    out = tmp_path / "data"
+    with pytest.raises(RuntimeError, match=match):
+        script.build_data(repo, out, patch)
+    assert not out.exists()
+
+
+@pytest.mark.parametrize(
+    ("mutator", "match"),
+    [
+        ("missing_staged", r"缺少.*Nikon-Slot-Manager\.html"),
+        ("bad_staged_size", r"大小.*LUT-to-NP3\.html"),
+        ("bad_staged_hash", r"哈希.*LUT-to-NP3\.html"),
+        ("repo_mismatch", r"不一致.*Nikon-Slot-Manager\.html"),
+        ("repo_mismatch_same_size", r"不一致.*Nikon-Slot-Manager\.html"),
+        ("missing_repo", r"不存在.*Nikon-Slot-Manager\.html"),
+    ],
+)
+def test_prepare_stage_rejects_stale_or_missing_companion_tool(
+    tmp_path, script, monkeypatch, mutator, match
+):
+    repo, patch = _fake_stage_repo(tmp_path)
+    _expected_for(script, monkeypatch)
+    data_dir = tmp_path / "data"
+    script.build_data(repo, data_dir, patch)
+    stage_dir = tmp_path / "stage"
+
+    staged_slot = data_dir / "tools" / "Nikon-Slot-Manager.html"
+    staged_lut = data_dir / "tools" / "LUT-to-NP3.html"
+    repo_slot = repo / "refs" / "nikon-slot-manager" / "Nikon-Slot-Manager.html"
+
+    if mutator == "missing_staged":
+        staged_slot.unlink()
+    elif mutator == "bad_staged_size":
+        staged_lut.write_bytes(b"short")
+    elif mutator == "bad_staged_hash":
+        orig = staged_lut.read_bytes()
+        tampered = bytes([orig[0] ^ 0x01]) + orig[1:]
+        assert len(tampered) == len(orig)
+        staged_lut.write_bytes(tampered)
+    elif mutator == "repo_mismatch":
+        repo_slot.write_bytes(b"<!doctype html><title>drifted</title>")
+    elif mutator == "repo_mismatch_same_size":
+        orig = repo_slot.read_bytes()
+        tampered = bytes([orig[0] ^ 0x01]) + orig[1:]
+        assert len(tampered) == len(orig)
+        repo_slot.write_bytes(tampered)
+    elif mutator == "missing_repo":
+        repo_slot.unlink()
+
+    with pytest.raises(RuntimeError, match=match):
+        script.prepare_nuitka_stage(repo, data_dir, stage_dir)
+    assert not stage_dir.exists()
+
+
+@pytest.mark.parametrize("tool_name", HTML_TOOL_FILES)
+def test_load_resources_fails_when_companion_tool_missing(
+    tmp_path, script, resources_mod, monkeypatch, tool_name
+):
+    repo, patch = _fake_repo(tmp_path)
+    _expected_for(script, monkeypatch)
+    out = tmp_path / "data"
+    script.build_data(repo, out, patch)
+
+    (out / "tools" / tool_name).unlink()
+    with pytest.raises(resources_mod.ResourceError, match=tool_name):
+        resources_mod.load_resources(out)
+
+
 def test_build_gui_exe_ps1_includes_model_bins_and_verifies_packed_data():
-    """防止 Nuitka --include-data-dir 静默忽略 .BIN 文件的回归测试。"""
-    ps1 = (REPO_ROOT / "scripts" / "build_gui_exe.ps1").read_text("utf-8-sig")
+    """防止 Nuitka --include-data-dir 静默忽略 .BIN 或 .html 文件的回归测试。"""
+    ps1_path = REPO_ROOT / "scripts" / "build_gui_exe.ps1"
+    assert ps1_path.read_bytes().startswith(b"\xef\xbb\xbf")
+    ps1 = ps1_path.read_text("utf-8-sig")
     assert "z8aio_gui_data\\models\\*.BIN=z8aio_gui_data/models/" in ps1
+    assert (
+        "--include-data-files=$stage\\z8aio_gui_data\\tools\\*.html=z8aio_gui_data/tools/"
+        in ps1
+    )
     assert "Nuitka 打包漏掉了数据文件" in ps1

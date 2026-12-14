@@ -6,7 +6,7 @@
     python scripts/build_gui_data.py --repo-root . --data-dir build/gui-data \
                                      --prepare-stage <TEMP>/z8modfusion-gui-build
 
-逐项校验补丁、两份内嵌字体、十二份许可文本和两个界面图标；
+逐项校验补丁、两份内嵌字体、十三份许可文本、两份配套工具网页和两个界面图标；
 使用 --prepare-stage 时额外核验数据目录与仓库根目录一致及 refs/z8-card-wav 上游哈希，
 按白名单复制到暂存目录并在标准输出打印单行 JSON 元数据。
 数据目录不带 FENESTRA 卡文件：V71.7-r31 只要求存储卡上有一个空的 FENESTRA 目录，
@@ -42,6 +42,7 @@ from z8aio_gui import (
     ICON_FILES,
 )
 from z8aio_gui import LICENSE_SOURCES as _LICENSE_SOURCES
+from z8aio_gui.companion_tools import HTML_TOOL_FILES, HTML_TOOL_SPECS
 from z8aio_gui.model_catalog import (
     BENCHMARK_EXPECTED as _BENCHMARK_EXPECTED,
 )
@@ -65,7 +66,11 @@ FONT_EXPECTED = {
 }
 MODEL_EXPECTED = dict(_MODEL_EXPECTED)
 BENCHMARK_EXPECTED = dict(_BENCHMARK_EXPECTED)
-# 十二份许可文本的来源与暂存名，与 resources.py 共用 z8aio_gui 里的同一份清单。
+TOOL_EXPECTED = {
+    spec.staged_name: (spec.expected_size, spec.expected_sha256)
+    for spec in HTML_TOOL_SPECS
+}
+# 十三份许可文本的来源与暂存名，与 resources.py 共用 z8aio_gui 里的同一份清单。
 LICENSE_SOURCES = dict(_LICENSE_SOURCES)
 
 
@@ -119,6 +124,18 @@ def build_data(
         if sha256_file(src) != BENCHMARK_EXPECTED[staged]:
             raise RuntimeError(f"评测对比图与期望哈希不符：{staged}")
 
+    for spec in HTML_TOOL_SPECS:
+        if spec.source_rel is None or spec.staged_name is None:
+            raise RuntimeError(f"配套工具配置缺少文件路径：{spec.key}")
+        src = repo_root / spec.source_rel
+        if not src.is_file():
+            raise RuntimeError(f"配套工具文件不存在：{spec.source_rel}")
+        expected_size, expected_sha256 = TOOL_EXPECTED[spec.staged_name]
+        if src.stat().st_size != expected_size:
+            raise RuntimeError(f"配套工具文件大小与期望不符：{spec.staged_name}")
+        if sha256_file(src) != expected_sha256:
+            raise RuntimeError(f"配套工具文件与期望哈希不符：{spec.staged_name}")
+
     for name in FONT_FILES:
         src = font_src / name
         if not src.is_file():
@@ -156,6 +173,12 @@ def build_data(
     bench_dst.mkdir()
     for rel, staged in BENCHMARK_SOURCES:
         shutil.copy2(repo_root / rel, bench_dst / staged)
+    tools_dst = out_dir / "tools"
+    tools_dst.mkdir()
+    for spec in HTML_TOOL_SPECS:
+        if spec.source_rel is None or spec.staged_name is None:
+            raise RuntimeError(f"配套工具配置缺少文件路径：{spec.key}")
+        shutil.copy2(repo_root / spec.source_rel, tools_dst / spec.staged_name)
     font_dst = out_dir / "fonts"
     font_dst.mkdir()
     for name in FONT_FILES:
@@ -276,6 +299,32 @@ def prepare_nuitka_stage(
         if staged_png.read_bytes() != repo_png.read_bytes():
             raise RuntimeError(f"数据目录评测对比图与仓库源文件不一致：{staged}")
 
+    for spec in HTML_TOOL_SPECS:
+        if spec.source_rel is None or spec.staged_name is None:
+            raise RuntimeError(f"配套工具配置缺少文件路径：{spec.key}")
+        repo_tool = repo_root / spec.source_rel
+        if not repo_tool.is_file():
+            raise RuntimeError(f"配套工具文件不存在：{spec.source_rel}")
+        staged_tool = data_dir / "tools" / spec.staged_name
+        if not staged_tool.is_file():
+            raise RuntimeError(f"数据目录缺少配套工具文件：{staged_tool}")
+        expected_size, expected_sha256 = TOOL_EXPECTED[spec.staged_name]
+        if staged_tool.stat().st_size != expected_size:
+            raise RuntimeError(
+                f"数据目录配套工具文件大小与期望不符：{spec.staged_name}"
+            )
+        if sha256_file(staged_tool) != expected_sha256:
+            raise RuntimeError(
+                f"数据目录配套工具文件与期望哈希不符：{spec.staged_name}"
+            )
+        if (
+            staged_tool.stat().st_size != repo_tool.stat().st_size
+            or staged_tool.read_bytes() != repo_tool.read_bytes()
+        ):
+            raise RuntimeError(
+                f"数据目录配套工具文件与仓库源文件不一致：{spec.staged_name}"
+            )
+
     for name in FONT_FILES:
         font_path = data_dir / "fonts" / name
         if not font_path.is_file():
@@ -342,8 +391,8 @@ def prepare_nuitka_stage(
     dst_assets.mkdir(parents=True)
     shutil.copy2(app_ico, dst_assets / "app.ico")
 
-    # 白名单一共 36 个文件：清单 1 个、补丁 1 个、组合映射表 1 个、模型说明 1 个、
-    # 优化模型 9 个、评测对比图 7 张、字体 2 个、许可文本 12 个、图标 2 个。
+    # 白名单一共 39 个文件：清单 1 个、补丁 1 个、组合映射表 1 个、模型说明 1 个、
+    # 优化模型 9 个、评测对比图 7 张、配套工具 2 个、字体 2 个、许可文本 13 个、图标 2 个。
     # 不含 FENESTRA 目录：r31 只要求卡上有这个空目录，程序生成成功后自己创建。
     staged_data_files = (
         Path("release-manifest.json"),
@@ -352,6 +401,7 @@ def prepare_nuitka_stage(
         Path(MODEL_INFO_FILENAME),
         *(Path("models") / name for name in MODEL_FILES),
         *(Path("benchmarks") / name for name in BENCHMARK_FILES),
+        *(Path("tools") / name for name in HTML_TOOL_FILES),
         *(Path("fonts") / name for name in FONT_FILES),
         *(Path("licenses") / staged for staged in LICENSE_SOURCES.values()),
         *(Path(name) for name in ICON_FILES),

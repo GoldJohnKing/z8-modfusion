@@ -11,6 +11,7 @@ from pathlib import Path
 from z8aio.release import Manifest, load_manifest
 
 from . import FONT_FILES, ICON_FILES, LICENSE_NAMES
+from .companion_tools import HTML_TOOL_FILES
 from .model_catalog import BENCHMARK_FILES, MODEL_FILES, MODEL_INFO_FILENAME
 
 DATA_ENV = "Z8AIO_GUI_DATA"
@@ -31,6 +32,7 @@ class Resources:
     combinations_path: Path
     model_info_path: Path
     benchmarks_dir: Path
+    tools_dir: Path
     fonts: tuple[Path, ...] = ()
 
 
@@ -115,6 +117,7 @@ def load_resources(root: Path | None = None) -> Resources:
     combinations_path = root / manifest.combinations.filename
     model_info_path = root / MODEL_INFO_FILENAME
     benchmarks_dir = root / "benchmarks"
+    tools_dir = root / "tools"
     licenses = {name: root / "licenses" / name for name in LICENSE_NAMES}
     fonts = tuple(root / "fonts" / name for name in FONT_FILES)
     required = [
@@ -123,6 +126,7 @@ def load_resources(root: Path | None = None) -> Resources:
         model_info_path,
         *(models_dir / name for name in MODEL_FILES),
         *(benchmarks_dir / name for name in BENCHMARK_FILES),
+        *(tools_dir / name for name in HTML_TOOL_FILES),
         *(root / name for name in ICON_FILES),
     ]
     required.extend(licenses.values())
@@ -139,5 +143,6 @@ def load_resources(root: Path | None = None) -> Resources:
         combinations_path=combinations_path,
         model_info_path=model_info_path,
         benchmarks_dir=benchmarks_dir,
+        tools_dir=tools_dir,
         fonts=fonts,
     )

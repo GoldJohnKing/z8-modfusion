@@ -65,6 +65,7 @@ from z8aio_gui import (
 from z8aio_gui import app as gui_app
 from z8aio_gui import help_window as gui_help
 from z8aio_gui import resources as gui_resources
+from z8aio_gui.companion_tools import HTML_TOOL_FILES
 from z8aio_gui.model_catalog import (
     BENCHMARK_FILES,
     MODEL_FILES,
@@ -81,7 +82,7 @@ def qapp():
 
 
 def _fake_data(tmp_path, version="05.01.p1", *, device_verified=False):
-    """最小数据目录：清单、补丁、两份字体、十二份许可文本，外加一个匹配的原厂包。
+    """最小数据目录：清单、补丁、两份字体、十三份许可文本和两份配套工具网页，外加一个匹配的原厂包。
 
     version 用于构造假清单的固件身份串，供「界面版本行随清单动态派生」的用例
     传入非默认版本，防止界面把短版本硬编码。device_verified 是假清单里的真机验证
@@ -93,6 +94,7 @@ def _fake_data(tmp_path, version="05.01.p1", *, device_verified=False):
     (data / "licenses").mkdir()
     (data / "models").mkdir()
     (data / "benchmarks").mkdir()
+    (data / "tools").mkdir()
     stock_bytes = b"stock bytes"
     comb_bytes = json.dumps(
         {
@@ -157,6 +159,10 @@ def _fake_data(tmp_path, version="05.01.p1", *, device_verified=False):
     img.fill(QColor("#0067c0"))
     for name in BENCHMARK_FILES:
         assert img.save(str(data / "benchmarks" / name), "PNG")
+    for name in HTML_TOOL_FILES:
+        (data / "tools" / name).write_text(
+            f"<!doctype html><title>{name}</title>", encoding="utf-8"
+        )
     for name in FONT_FILES:
         (data / "fonts" / name).write_bytes(b"fake-ttf")
     for name in LICENSE_NAMES:
@@ -1215,13 +1221,39 @@ def test_help_licenses_page_maps_components_and_reuses_single_license_dialog(
         for _link_label, url in comp.links:
             assert url in urls
 
-    # 遍历全部许可按钮：单一弹窗实例复用，14 个按钮覆盖 12 份内嵌许可正文
+    slot_comp = _component("nikon_slot_manager")
+    assert slot_comp.licenses == (
+        gui_help.LicenseDoc(label="MIT", resource_key="nikon-slot-manager-LICENSE"),
+    )
+    lut_comp = _component("lut_to_np3")
+    assert lut_comp.licenses == ()
+
+    cards = help_window._pages["licenses"].findChildren(QWidget, "helpCard")
+    lut_cards = [
+        card
+        for card in cards
+        if any(label.text() == lut_comp.name for label in card.findChildren(QLabel))
+    ]
+    assert len(lut_cards) == 1
+    lut_badges = [
+        label.text()
+        for label in lut_cards[0].findChildren(QLabel)
+        if label.objectName() == "badgeNone"
+    ]
+    assert lut_badges == ["上游无 LICENSE"]
+    assert not [
+        button
+        for button in lut_cards[0].findChildren(QPushButton)
+        if button.objectName() == "licenseBtn"
+    ]
+
+    # 遍历全部许可按钮：单一弹窗实例复用，15 个按钮覆盖 13 份内嵌许可正文
     buttons = [
         button
         for button in help_window.findChildren(QPushButton)
         if button.objectName() == "licenseBtn"
     ]
-    assert len(buttons) == 14
+    assert len(buttons) == 15
     expected = [(comp, doc) for comp in gui_help.COMPONENTS for doc in comp.licenses]
     dialog = None
     bodies = set()
@@ -2480,7 +2512,7 @@ def test_help_catalog_matches_spec_counts_and_licenses():
         "models",
         "compat",
     ]
-    assert len(gui_help.COMPONENTS) == 9
+    assert len(gui_help.COMPONENTS) == 11
     assert [comp.key for comp in gui_help.COMPONENTS] == [
         "z8modfusion",
         "fenestra",
@@ -2488,6 +2520,8 @@ def test_help_catalog_matches_spec_counts_and_licenses():
         "spaf",
         "cardwav",
         "models",
+        "nikon_slot_manager",
+        "lut_to_np3",
         "qt",
         "octicons",
         "sarasa",

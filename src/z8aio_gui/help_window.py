@@ -455,6 +455,22 @@ COMPONENTS: tuple[ComponentEntry, ...] = (
         licenses=(),
     ),
     ComponentEntry(
+        key="nikon_slot_manager",
+        name="Nikon Slot Manager",
+        description="存储卡 FENESTRA 滤镜槽管理工具（YCX81）",
+        links=(("仓库", "https://github.com/YCX81/nikon-slot-manager"),),
+        licenses=(
+            LicenseDoc(label="MIT", resource_key="nikon-slot-manager-LICENSE"),
+        ),
+    ),
+    ComponentEntry(
+        key="lut_to_np3",
+        name="LUT → NP3",
+        description="离线 .cube LUT 转尼康 .NP3 配方工具（YCX81）",
+        links=(("仓库", "https://github.com/YCX81/lut-to-np3"),),
+        licenses=(),
+    ),
+    ComponentEntry(
         key="qt",
         name="Qt / PySide6",
         description=(
