@@ -26,7 +26,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 普通用户使用 Windows 图形界面程序生成固件，不需要安装 Python，不需要克隆本仓库，也不需要执行命令行。
 
-1. 打开本仓库的 GitHub Releases 页面，下载 `z8-modfusion-gui-v1.1.0-win64.exe` 和 `SHA256SUMS.txt`，并核对下载文件的 SHA-256。
+1. 打开本仓库的 GitHub Releases 页面，下载 `z8-modfusion-gui-v1.1.0-win64.exe` 和 `SHA256SUMS.txt`，并核对下载文件的 SHA-256。程序文件名在换底座前后不变，都是 `z8-modfusion-gui-v1.1.0-win64.exe`。r32 底座的构建靠 `SHA256SUMS.txt` 里的程序哈希和它生成的升级包哈希 `71d5a6f1…` 识别。此前的构建（程序 SHA-256 `1b793686…`）内嵌 r31 底座的补丁，生成 `e58a94fc…`，用它生成的是 r31 底座的固件，不是本版。
 2. 自行取得官方 `Z_8_0311.bin`。文件必须恰好是 C 3.11，其他版本会被程序拒绝。
 3. 双击运行图形界面程序，选择官方 `Z_8_0311.bin`，然后点击“生成并校验”。
 4. 校验通过后，把 `out` 文件夹里的 `.bin` 升级包复制到存储卡根目录。再在根目录放一个空的 `FENESTRA` 文件夹，程序已经在 `out` 文件夹里建好了它，直接复制过去也可以。卡上只保留一个用于升级的 `.bin` 文件。
@@ -117,6 +117,6 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 Z8 ModFusion integrates several public firmware modifications for the Nikon Z8 on top of official firmware C 3.11. Firmware 5.01 (internal identity 05.01.p1) uses fenestra-z8 V71.7-r32 as its base. The camera Firmware Version screen displays 05.01. This version passed the automated z8-qemu smoke checks. It has not been verified on a real device yet. The version number is the same as the previous freeze, so the two builds are told apart by Build ID (`0x81EF5A99` for this build). The last build that passed real-device verification on a Nikon Z8 is Build ID `0x35236C7C` (2026-12-14, r31 base), including the five subject-detection models, custom WAV shutter sounds, and default-all-on subject detection. That verification did not include dynamic Zf film grain. That feature needs a user-supplied `ZF_GRAIN.BIN`, and there is currently no public method or channel to obtain this file.
 
-Windows users generate the upgrade package with `z8-modfusion-gui-v1.1.0-win64.exe`. The GUI includes the precompiled patch. It also creates an empty `FENESTRA` folder, which you copy to the memory card next to the upgrade package. Users provide their own official `Z_8_0311.bin`, and the program generates and checks the package locally. You do not need Python, a source checkout, or command-line steps.
+Windows users generate the upgrade package with `z8-modfusion-gui-v1.1.0-win64.exe`. The GUI includes the precompiled patch. It also creates an empty `FENESTRA` folder, which you copy to the memory card next to the upgrade package. Users provide their own official `Z_8_0311.bin`, and the program generates and checks the package locally. You do not need Python, a source checkout, or command-line steps. The exe name did not change with the base swap. The r32-base build is identified by the exe hash in `SHA256SUMS.txt` and by the package hash `71d5a6f1…` that it generates. The earlier build (exe SHA-256 `1b793686…`) embeds the r31 patch and generates `e58a94fc…`. That package is the r31-base firmware, not this version.
 
 This project does not distribute the complete upgrade package or Nikon stock firmware. It is unofficial and has no link to Nikon. Read the [user guide](docs/release-user-guide.md) for installation steps, known limitations, and rollback instructions.

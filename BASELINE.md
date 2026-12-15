@@ -109,7 +109,7 @@ r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0
 - 构建期：静态检查和全部审计通过（底座哈希复现、单写者与对账覆盖、字符串 ID 审计、RAM 别名普查、extbank 终检、双跑一致性，`tests/test_compose.py` 与 `tests/test_extbank.py`）；与修复前镜像 A/B 对比恰 6 处 22 字节。
 - z8-qemu 自动化冒烟已过：`tests/test_smoke.py` 全部 28 项（含变长包引导、带卡探针、`SAFE.FLAG` 旁路、链上执行证据）。拍摄就绪模式人工核验与扩展拍摄菜单库开关的交互验证待做。
 - 真机复验待做：重点新增「扩展拍摄菜单库设 ON → 关机 2 秒 → 开机仍为 ON」回归项；建议连同 spaf 勾选持久化与 A/B 库切换一并复验。`release-manifest.json` 的 `device_verified` 已按重冻结先例置回 `false`，复验通过后再更新为 `true`。
-- 发布构建物：预编译补丁与 120 组合表已由 `scripts/build_release_patch.py` 重生成；命令行套件与 Windows GUI 程序待随新补丁（`8c490331…`）重建。
+- 发布构建物：预编译补丁与 120 组合表已由 `scripts/build_release_patch.py` 重生成；命令行套件与 Windows GUI 程序待随新补丁（`8c490331…`）重建。（2026-12-15 订正：该冻结的补丁是 `9af6501d…`，`8c490331…` 属 0x6BBE681E）
 
 2026-12-14 当时的复现命令是 `uv run python -c "from pathlib import Path; from z8aio.compose import compose; r = compose(Path('build/aio'))"`。底座换成 r32 之后，同一条命令在当前源码上生成的是上一节的当前冻结，不是本版。合成报告在 `build/aio/report.json`（新增 `extbank` 节，记录剔除的 4 条 carrier 补丁与保存桩作废位点）。预编译补丁由 `uv run python scripts/build_release_patch.py` 重生成。发布侧冻结常量在 `release-manifest.json` 与 `tests/test_release_tool.py`。产物文件在 gitignored 的 `build/` 下。
 
