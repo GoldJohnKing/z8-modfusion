@@ -715,7 +715,7 @@ class ModelSelectorCard(Card):
         header_layout.setContentsMargins(0, 0, 0, 0)
         header_layout.setSpacing(8)
 
-        self._toggle_button = QPushButton("▸ 自定义主体识别模型")
+        self._toggle_button = QPushButton("▶ 自定义主体识别模型")
         self._toggle_button.setFlat(True)
         self._toggle_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self._toggle_button.clicked.connect(lambda: self.set_expanded(not self._expanded))
@@ -812,7 +812,7 @@ class ModelSelectorCard(Card):
     def set_expanded(self, expanded: bool) -> None:
         self._expanded = bool(expanded)
         self._toggle_button.setText(
-            "▾ 自定义主体识别模型" if self._expanded else "▸ 自定义主体识别模型"
+            "▼ 自定义主体识别模型" if self._expanded else "▶ 自定义主体识别模型"
         )
         self._divider.setVisible(self._expanded)
         self._content.setVisible(self._expanded)

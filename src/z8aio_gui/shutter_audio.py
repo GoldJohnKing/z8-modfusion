@@ -576,6 +576,8 @@ def compute_peaks(
     audio: AudioData,
     points: int = 1600,
     *,
+    start_frame: int | None = None,
+    end_frame: int | None = None,
     should_cancel=None,
 ) -> list[tuple[float, float]]:
     """按段计算波形的最小值和最大值，供自绘波形使用。"""
@@ -584,16 +586,21 @@ def compute_peaks(
     frames = audio.frame_count
     if frames <= 0 or not audio.channels:
         return []
-    count = min(int(points), frames)
+    first = 0 if start_frame is None else max(0, min(frames, int(start_frame)))
+    last = frames if end_frame is None else max(first, min(frames, int(end_frame)))
+    span = last - first
+    if span <= 0:
+        return []
+    count = min(int(points), span)
     peaks: list[tuple[float, float]] = []
     channels = audio.channels
     for bucket in range(count):
         if should_cancel is not None and should_cancel():
             raise AudioError("操作已取消")
-        start = bucket * frames // count
-        end = (bucket + 1) * frames // count
+        start = first + bucket * span // count
+        end = first + (bucket + 1) * span // count
         if end <= start:
-            end = start + 1
+            end = min(last, start + 1)
         low = 1.0
         high = -1.0
         for channel in channels:

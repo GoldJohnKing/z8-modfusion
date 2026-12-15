@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import shutil
 import subprocess
@@ -311,9 +312,10 @@ def _discard_load_worker(worker: _LoadWorker) -> None:
 
 
 class WaveformView(QWidget):
-    """波形与裁剪选区。左右手柄可拖动，选区外波形变暗，选区内高亮。"""
+    """波形与裁剪选区。支持滚轮缩放、视图平移和拖拽选区整体平移。"""
 
     selection_changed = Signal(float, float)
+    view_changed = Signal(float, float)
 
     PAD_X = 16.0
     WAVE_TOP = 12.0
@@ -323,6 +325,9 @@ class WaveformView(QWidget):
     HANDLE_WIDTH = 14.0
     HANDLE_HEIGHT = 24.0
     PEAK_POINTS = 1600
+    MIN_VISIBLE_SECONDS = 0.05
+    ZOOM_STEP = 1.6
+    DETAIL_PEAK_FRAMES = 300_000
 
     def __init__(
         self,
@@ -333,11 +338,21 @@ class WaveformView(QWidget):
         self._palette = palette
         self._audio: AudioData | None = None
         self._peaks: list[tuple[float, float]] = []
+        self._peak_abs = 0.0
         self._duration = 0.0
         self._start_seconds = 0.0
         self._end_seconds = 0.0
+        self._view_start_seconds = 0.0
+        self._view_end_seconds = 0.0
+        self._view_peaks: list[tuple[float, float]] = []
+        self._view_peaks_key: tuple[int, int, int, int] | None = None
         self._active_handle: str | None = None
         self._hover_handle: str | None = None
+        self._drag_origin_x = 0.0
+        self._drag_origin_start = 0.0
+        self._drag_origin_end = 0.0
+        self._drag_origin_view_start = 0.0
+        self._drag_origin_view_span = 0.0
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -360,6 +375,45 @@ class WaveformView(QWidget):
     def audio(self) -> AudioData | None:
         return self._audio
 
+    @property
+    def view_start_seconds(self) -> float:
+        return self._view_start_seconds
+
+    @property
+    def view_end_seconds(self) -> float:
+        return self._view_end_seconds
+
+    @property
+    def visible_duration(self) -> float:
+        if self._audio is None or self._view_end_seconds <= self._view_start_seconds:
+            return 0.0
+        return self._view_end_seconds - self._view_start_seconds
+
+    @property
+    def zoom_factor(self) -> float:
+        visible = self.visible_duration
+        if self._duration <= 0 or visible <= 0:
+            return 1.0
+        return self._duration / visible
+
+    @property
+    def max_zoom_factor(self) -> float:
+        if self._duration <= 0:
+            return 1.0
+        min_visible = min(self.MIN_VISIBLE_SECONDS, self._duration)
+        return max(1.0, self._duration / min_visible)
+
+    @property
+    def can_zoom_in(self) -> bool:
+        return (
+            self._audio is not None
+            and self.zoom_factor < self.max_zoom_factor - 1e-9
+        )
+
+    @property
+    def can_zoom_out(self) -> bool:
+        return self._audio is not None and self.zoom_factor > 1.0 + 1e-9
+
     def sizeHint(self) -> QSize:
         return QSize(640, self.HEIGHT)
 
@@ -376,12 +430,17 @@ class WaveformView(QWidget):
         peaks: list[tuple[float, float]] | None = None,
     ) -> None:
         self._audio = audio
+        self._view_peaks = []
+        self._view_peaks_key = None
         if audio is None or audio.frame_count <= 0 or audio.duration <= 0:
             self._audio = None
             self._peaks = []
+            self._peak_abs = 0.0
             self._duration = 0.0
             self._start_seconds = 0.0
             self._end_seconds = 0.0
+            self._view_start_seconds = 0.0
+            self._view_end_seconds = 0.0
         else:
             self._duration = audio.duration
             self._peaks = (
@@ -389,17 +448,23 @@ class WaveformView(QWidget):
                 if peaks is not None
                 else compute_peaks(audio, self.PEAK_POINTS)
             )
+            self._peak_abs = 0.0
+            for low, high in self._peaks:
+                self._peak_abs = max(self._peak_abs, abs(low), abs(high))
             initial_end = min(MAX_DURATION_SECONDS, self._duration)
             self._start_seconds = 0.0
             self._end_seconds = initial_end
             self._start_seconds, self._end_seconds = self._clamp_selection(
                 0.0, initial_end
             )
+            self._view_start_seconds = 0.0
+            self._view_end_seconds = self._duration
         self._active_handle = None
         self._hover_handle = None
         self.setCursor(Qt.CursorShape.ArrowCursor)
         self.updateGeometry()
         self.update()
+        self.view_changed.emit(self._view_start_seconds, self._view_end_seconds)
 
     def _clamp_selection(self, start: float, end: float) -> tuple[float, float]:
         duration = self._duration
@@ -418,7 +483,27 @@ class WaveformView(QWidget):
             start = max(0.0, end - min_len)
         return start, end
 
-    def set_selection(self, start: float, end: float, *, emit: bool = True) -> tuple[float, float]:
+    def _clamp_view(self, start: float, end: float) -> tuple[float, float]:
+        duration = self._duration
+        if duration <= 0:
+            return 0.0, 0.0
+        min_span = min(self.MIN_VISIBLE_SECONDS, duration)
+        span = float(end) - float(start)
+        if not math.isfinite(span) or span <= 0:
+            span = min_span
+        span = min(max(span, min_span), duration)
+        if span >= duration - 1e-12:
+            return 0.0, duration
+        start_value = min(max(0.0, float(start)), duration - span)
+        return start_value, start_value + span
+
+    def set_selection(
+        self,
+        start: float,
+        end: float,
+        *,
+        emit: bool = True,
+    ) -> tuple[float, float]:
         if self._audio is None:
             return 0.0, 0.0
         clamped = self._clamp_selection(start, end)
@@ -430,39 +515,209 @@ class WaveformView(QWidget):
             self.selection_changed.emit(self._start_seconds, self._end_seconds)
         return clamped
 
+    def set_view(
+        self,
+        start: float,
+        end: float,
+        *,
+        emit: bool = True,
+    ) -> tuple[float, float]:
+        if self._audio is None:
+            return 0.0, 0.0
+        clamped = self._clamp_view(start, end)
+        changed = clamped != (
+            self._view_start_seconds,
+            self._view_end_seconds,
+        )
+        if changed:
+            self._view_start_seconds, self._view_end_seconds = clamped
+            self._view_peaks = []
+            self._view_peaks_key = None
+            self.update()
+        if emit and changed:
+            self.view_changed.emit(
+                self._view_start_seconds, self._view_end_seconds
+            )
+        return clamped
+
+    def _default_zoom_anchor(self) -> float:
+        if self._audio is None or self._duration <= 0:
+            return 0.0
+        selection_center = (self._start_seconds + self._end_seconds) / 2.0
+        if (
+            self._view_start_seconds - 1e-9
+            <= selection_center
+            <= self._view_end_seconds + 1e-9
+        ):
+            return selection_center
+        return (self._view_start_seconds + self._view_end_seconds) / 2.0
+
+    def set_zoom_factor(
+        self,
+        factor: float,
+        anchor_time: float | None = None,
+        *,
+        emit: bool = True,
+    ) -> float:
+        if self._audio is None or self._duration <= 0:
+            return 1.0
+        try:
+            target = float(factor)
+        except (TypeError, ValueError):
+            target = 1.0
+        if not math.isfinite(target) or target <= 0:
+            target = 1.0
+        target = min(max(target, 1.0), self.max_zoom_factor)
+        if target <= 1.0 + 1e-9:
+            self.set_view(0.0, self._duration, emit=emit)
+            return self.zoom_factor
+        current_span = self.visible_duration
+        new_span = self._duration / target
+        anchor = (
+            self._default_zoom_anchor()
+            if anchor_time is None
+            else float(anchor_time)
+        )
+        anchor = min(max(anchor, 0.0), self._duration)
+        if current_span > 0:
+            ratio = (anchor - self._view_start_seconds) / current_span
+            ratio = min(max(ratio, 0.0), 1.0)
+        else:
+            ratio = 0.5
+        new_start = anchor - ratio * new_span
+        self.set_view(new_start, new_start + new_span, emit=emit)
+        return self.zoom_factor
+
+    def zoom_in(self, factor: float | None = None) -> float:
+        step = self.ZOOM_STEP if factor is None else float(factor)
+        return self.set_zoom_factor(self.zoom_factor * step)
+
+    def zoom_out(self, factor: float | None = None) -> float:
+        step = self.ZOOM_STEP if factor is None else float(factor)
+        return self.set_zoom_factor(self.zoom_factor / step)
+
+    def reset_zoom(self) -> float:
+        return self.set_zoom_factor(1.0)
+
+    def pan_view_seconds(self, delta: float) -> float:
+        if self._audio is None or self._duration <= 0:
+            return 0.0
+        span = self.visible_duration
+        if span <= 0 or span >= self._duration - 1e-12:
+            return self._view_start_seconds
+        try:
+            shift = float(delta)
+        except (TypeError, ValueError):
+            return self._view_start_seconds
+        if not math.isfinite(shift) or shift == 0:
+            return self._view_start_seconds
+        self.set_view(
+            self._view_start_seconds + shift,
+            self._view_start_seconds + shift + span,
+        )
+        return self._view_start_seconds
+
+    def reveal_time_range(self, start: float, end: float) -> None:
+        if self._audio is None or self.zoom_factor <= 1.0 + 1e-9:
+            return
+        span = self.visible_duration
+        if span <= 0:
+            return
+        start_value = float(start)
+        end_value = float(end)
+        if end_value - start_value >= span:
+            center = (start_value + end_value) / 2.0
+            new_start = center - span / 2.0
+        elif start_value < self._view_start_seconds - 1e-9:
+            new_start = start_value
+        elif end_value > self._view_end_seconds + 1e-9:
+            new_start = end_value - span
+        else:
+            return
+        self.set_view(new_start, new_start + span)
+
+    def reveal_selection(self) -> None:
+        self.reveal_time_range(self._start_seconds, self._end_seconds)
+
     def _plot_rect(self) -> QRectF:
         width = max(1.0, self.width() - 2.0 * self.PAD_X)
         height = max(1.0, self.height() - self.WAVE_TOP - self.WAVE_BOTTOM)
         return QRectF(self.PAD_X, self.WAVE_TOP, width, height)
 
+    def _raw_x_for_time(self, seconds: float) -> float:
+        plot = self._plot_rect()
+        if self._duration <= 0:
+            return plot.left()
+        span = self._view_end_seconds - self._view_start_seconds
+        if span <= 0:
+            return plot.left()
+        ratio = (float(seconds) - self._view_start_seconds) / span
+        return plot.left() + ratio * plot.width()
+
     def x_for_time(self, seconds: float) -> float:
         plot = self._plot_rect()
         if self._duration <= 0:
             return plot.left()
-        ratio = min(max(0.0, float(seconds) / self._duration), 1.0)
+        span = self._view_end_seconds - self._view_start_seconds
+        if span <= 0:
+            return plot.left()
+        ratio = (float(seconds) - self._view_start_seconds) / span
+        ratio = min(max(ratio, 0.0), 1.0)
         return plot.left() + ratio * plot.width()
 
     def time_for_x(self, x: float) -> float:
         plot = self._plot_rect()
-        if self._duration <= 0 or plot.width() <= 0:
+        span = self._view_end_seconds - self._view_start_seconds
+        if self._duration <= 0 or span <= 0 or plot.width() <= 0:
             return 0.0
-        ratio = min(max(0.0, (float(x) - plot.left()) / plot.width()), 1.0)
-        return ratio * self._duration
+        ratio = (float(x) - plot.left()) / plot.width()
+        ratio = min(max(ratio, 0.0), 1.0)
+        return self._view_start_seconds + ratio * span
 
     def _near_handle(self, x: float) -> str | None:
         if self._audio is None:
             return None
-        start_dx = abs(x - self.x_for_time(self._start_seconds))
-        end_dx = abs(x - self.x_for_time(self._end_seconds))
-        candidates = []
-        if start_dx <= self.HANDLE_HIT_PX:
-            candidates.append((start_dx, "start"))
-        if end_dx <= self.HANDLE_HIT_PX:
-            candidates.append((end_dx, "end"))
+        plot = self._plot_rect()
+        candidates: list[tuple[float, str]] = []
+        for name, seconds in (
+            ("start", self._start_seconds),
+            ("end", self._end_seconds),
+        ):
+            raw_x = self._raw_x_for_time(seconds)
+            if raw_x < plot.left() - 0.5 or raw_x > plot.right() + 0.5:
+                continue
+            dx = abs(x - raw_x)
+            if dx <= self.HANDLE_HIT_PX:
+                candidates.append((dx, name))
         if not candidates:
             return None
         candidates.sort(key=lambda item: item[0])
         return candidates[0][1]
+
+    def _inside_selection(self, x: float) -> bool:
+        if self._audio is None:
+            return False
+        plot = self._plot_rect()
+        if x < plot.left() or x > plot.right():
+            return False
+        start_x = self._raw_x_for_time(self._start_seconds)
+        end_x = self._raw_x_for_time(self._end_seconds)
+        return start_x <= x <= end_x
+
+    def _hit_test(self, x: float) -> str | None:
+        near = self._near_handle(x)
+        if near is not None:
+            return near
+        if self._inside_selection(x):
+            return "selection"
+        return None
+
+    def _cursor_for_handle(self, handle: str | None) -> Qt.CursorShape:
+        if handle in ("start", "end"):
+            return Qt.CursorShape.SizeHorCursor
+        if handle == "selection":
+            return Qt.CursorShape.OpenHandCursor
+        return Qt.CursorShape.ArrowCursor
 
     def _update_handle_from_x(self, handle: str, x: float) -> None:
         if self._audio is None or self._duration <= 0:
@@ -479,7 +734,10 @@ class WaveformView(QWidget):
                 self._start_seconds = new_start
                 changed = True
         else:
-            new_end = max(min(self._duration, time_value), self._start_seconds + min_len)
+            new_end = max(
+                min(self._duration, time_value),
+                self._start_seconds + min_len,
+            )
             new_end = min(new_end, self._start_seconds + max_len)
             new_end = min(self._duration, new_end)
             if abs(new_end - self._end_seconds) > 1e-12:
@@ -487,9 +745,63 @@ class WaveformView(QWidget):
                 changed = True
         if changed:
             self.update()
-            self.selection_changed.emit(self._start_seconds, self._end_seconds)
+            self.selection_changed.emit(
+                self._start_seconds, self._end_seconds
+            )
+
+    def _update_selection_drag_from_x(self, x: float) -> None:
+        if self._audio is None or self._duration <= 0:
+            return
+        span = self.visible_duration
+        plot = self._plot_rect()
+        if span <= 0 or plot.width() <= 0:
+            return
+        delta = (x - self._drag_origin_x) / plot.width() * span
+        length = self._drag_origin_end - self._drag_origin_start
+        length = min(max(0.0, length), self._duration)
+        max_start = max(0.0, self._duration - length)
+        new_start = min(max(self._drag_origin_start + delta, 0.0), max_start)
+        if new_start >= max_start - 1e-12:
+            new_start = max_start
+            new_end = self._duration
+        else:
+            new_end = new_start + length
+        changed = (
+            abs(new_start - self._start_seconds) > 1e-12
+            or abs(new_end - self._end_seconds) > 1e-12
+        )
+        if not changed:
+            return
+        self._start_seconds = new_start
+        self._end_seconds = new_end
+        if self.zoom_factor > 1.0 + 1e-9:
+            self.reveal_time_range(new_start, new_end)
+        self.update()
+        self.selection_changed.emit(self._start_seconds, self._end_seconds)
+
+    def _update_view_drag_from_x(self, x: float) -> None:
+        if self._audio is None or self._drag_origin_view_span <= 0:
+            return
+        plot = self._plot_rect()
+        if plot.width() <= 0:
+            return
+        delta = -(x - self._drag_origin_x) / plot.width() * self._drag_origin_view_span
+        start = self._drag_origin_view_start + delta
+        self.set_view(start, start + self._drag_origin_view_span)
 
     def mousePressEvent(self, event) -> None:
+        if (
+            event.button() == Qt.MouseButton.MiddleButton
+            and self._audio is not None
+            and self.zoom_factor > 1.0 + 1e-9
+        ):
+            self._active_handle = "view"
+            self._drag_origin_x = event.position().x()
+            self._drag_origin_view_start = self._view_start_seconds
+            self._drag_origin_view_span = self.visible_duration
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+            event.accept()
+            return
         if event.button() != Qt.MouseButton.LeftButton or self._audio is None:
             super().mousePressEvent(event)
             return
@@ -497,37 +809,99 @@ class WaveformView(QWidget):
         near = self._near_handle(x)
         if near is not None:
             self._active_handle = near
+            self._drag_origin_x = x
+            event.accept()
+            return
+        if self._inside_selection(x):
+            self._active_handle = "selection"
+            self._drag_origin_x = x
+            self._drag_origin_start = self._start_seconds
+            self._drag_origin_end = self._end_seconds
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
             event.accept()
             return
         start_x = self.x_for_time(self._start_seconds)
         end_x = self.x_for_time(self._end_seconds)
         if x < start_x:
             self._active_handle = "start"
+            self._drag_origin_x = x
             self._update_handle_from_x("start", x)
             event.accept()
             return
         if x > end_x:
             self._active_handle = "end"
+            self._drag_origin_x = x
             self._update_handle_from_x("end", x)
             event.accept()
             return
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event) -> None:
+        x = event.position().x()
         if self._active_handle is not None:
-            self._update_handle_from_x(self._active_handle, event.position().x())
+            if self._active_handle in ("start", "end"):
+                self._update_handle_from_x(self._active_handle, x)
+            elif self._active_handle == "selection":
+                self._update_selection_drag_from_x(x)
+            elif self._active_handle == "view":
+                self._update_view_drag_from_x(x)
             event.accept()
             return
-        self._set_hover(self._near_handle(event.position().x()))
+        self._set_hover(self._hit_test(x))
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event) -> None:
-        if event.button() == Qt.MouseButton.LeftButton and self._active_handle is not None:
-            self._active_handle = None
-            self._set_hover(self._near_handle(event.position().x()))
+        if self._active_handle is not None:
+            matching = (
+                self._active_handle == "view"
+                and event.button() == Qt.MouseButton.MiddleButton
+            ) or (
+                self._active_handle != "view"
+                and event.button() == Qt.MouseButton.LeftButton
+            )
+            if matching:
+                self._active_handle = None
+                self._set_hover(self._hit_test(event.position().x()))
+                event.accept()
+                return
+        super().mouseReleaseEvent(event)
+
+    def wheelEvent(self, event) -> None:
+        if self._audio is None or self._duration <= 0:
+            super().wheelEvent(event)
+            return
+        angle = event.angleDelta()
+        dx, dy = angle.x(), angle.y()
+        if dx == 0 and dy == 0:
+            pixel = event.pixelDelta()
+            dx, dy = pixel.x(), pixel.y()
+        if dx == 0 and dy == 0:
+            event.ignore()
+            return
+        span = self.visible_duration
+        if span <= 0:
+            event.ignore()
+            return
+        if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+            if dx != 0:
+                delta = dx / 120.0 * span * 0.12
+            else:
+                delta = -dy / 120.0 * span * 0.12
+            self.pan_view_seconds(delta)
             event.accept()
             return
-        super().mouseReleaseEvent(event)
+        if abs(dx) > abs(dy):
+            self.pan_view_seconds(dx / 120.0 * span * 0.12)
+            event.accept()
+            return
+        if angle.y() != 0:
+            steps = dy / 120.0
+        else:
+            steps = dy / 40.0
+        factor = 1.25 ** steps
+        anchor = self.time_for_x(event.position().x())
+        self.set_zoom_factor(self.zoom_factor * factor, anchor_time=anchor)
+        event.accept()
 
     def leaveEvent(self, event) -> None:
         if self._active_handle is None:
@@ -535,14 +909,76 @@ class WaveformView(QWidget):
         super().leaveEvent(event)
 
     def _set_hover(self, handle: str | None) -> None:
-        if handle == self._hover_handle:
-            return
         self._hover_handle = handle
-        self.setCursor(
-            Qt.CursorShape.SizeHorCursor
-            if handle is not None
-            else Qt.CursorShape.ArrowCursor
+        if self._active_handle is None:
+            self.setCursor(self._cursor_for_handle(handle))
+
+    def _peaks_for_view(self, columns: int) -> list[tuple[float, float]]:
+        if self._audio is None or not self._peaks:
+            return []
+        key = (
+            round(self._view_start_seconds, 9),
+            round(self._view_end_seconds, 9),
+            columns,
+            len(self._peaks),
         )
+        if key == self._view_peaks_key:
+            return self._view_peaks
+        if self.zoom_factor <= 1.0 + 1e-9:
+            peaks = self._peaks
+        else:
+            audio = self._audio
+            total_frames = audio.frame_count
+            sample_rate = audio.sample_rate
+            start_frame = max(
+                0,
+                min(
+                    total_frames - 1,
+                    math.floor(self._view_start_seconds * sample_rate),
+                ),
+            )
+            end_frame = max(
+                start_frame + 1,
+                min(
+                    total_frames,
+                    math.ceil(self._view_end_seconds * sample_rate),
+                ),
+            )
+            if end_frame - start_frame <= self.DETAIL_PEAK_FRAMES:
+                peaks = compute_peaks(
+                    audio,
+                    points=max(1, columns),
+                    start_frame=start_frame,
+                    end_frame=end_frame,
+                )
+            else:
+                total = len(self._peaks)
+                start_index = max(
+                    0,
+                    min(
+                        total - 1,
+                        int(
+                            self._view_start_seconds
+                            / self._duration
+                            * total
+                        ),
+                    ),
+                )
+                end_index = max(
+                    start_index + 1,
+                    min(
+                        total,
+                        math.ceil(
+                            self._view_end_seconds
+                            / self._duration
+                            * total
+                        ),
+                    ),
+                )
+                peaks = self._peaks[start_index:end_index]
+        self._view_peaks = list(peaks)
+        self._view_peaks_key = key
+        return self._view_peaks
 
     def paintEvent(self, _event) -> None:
         palette = self._palette
@@ -569,22 +1005,30 @@ class WaveformView(QWidget):
             return
 
         plot = self._plot_rect()
-        x1 = self.x_for_time(self._start_seconds)
-        x2 = self.x_for_time(self._end_seconds)
-        highlight = QColor(palette.accent)
-        highlight.setAlpha(30)
-        painter.fillRect(QRectF(x1, plot.top(), max(1.0, x2 - x1), plot.height()), highlight)
+        selection_start_x = self._raw_x_for_time(self._start_seconds)
+        selection_end_x = self._raw_x_for_time(self._end_seconds)
+        visible_start = max(self._view_start_seconds, self._start_seconds)
+        visible_end = min(self._view_end_seconds, self._end_seconds)
+        if visible_end > visible_start:
+            xa = self.x_for_time(visible_start)
+            xb = self.x_for_time(visible_end)
+            highlight = QColor(palette.accent)
+            highlight.setAlpha(30)
+            painter.fillRect(
+                QRectF(xa, plot.top(), max(1.0, xb - xa), plot.height()),
+                highlight,
+            )
 
         mid = plot.center().y()
         painter.setPen(QPen(QColor(palette.separator), 1.0))
-        painter.drawLine(QPointF(plot.left(), mid), QPointF(plot.right(), mid))
+        painter.drawLine(
+            QPointF(plot.left(), mid), QPointF(plot.right(), mid)
+        )
 
-        peak_abs = 0.0
-        for low, high in self._peaks:
-            peak_abs = max(peak_abs, abs(low), abs(high))
         amplitude = plot.height() * 0.46
-        scale = amplitude / peak_abs if peak_abs > 1e-7 else 0.0
+        scale = amplitude / self._peak_abs if self._peak_abs > 1e-7 else 0.0
         columns = max(1, int(plot.width()))
+        view_peaks = self._peaks_for_view(columns)
         selected_color = QColor(palette.accent)
         dim_color = QColor(palette.secondary)
         dim_color.setAlpha(115)
@@ -592,15 +1036,27 @@ class WaveformView(QWidget):
             x = plot.left() + column
             if columns > 1:
                 x = plot.left() + column * plot.width() / (columns - 1)
-            index = min(len(self._peaks) - 1, column * len(self._peaks) // columns)
-            low, high = self._peaks[index]
+            if view_peaks:
+                index = min(
+                    len(view_peaks) - 1,
+                    column * len(view_peaks) // columns,
+                )
+                low, high = view_peaks[index]
+            else:
+                low = high = 0.0
             y_top = mid - high * scale
             y_bottom = mid - low * scale
             if y_bottom - y_top < 1.0:
                 y_top = mid - 0.5
                 y_bottom = mid + 0.5
-            inside = x1 - 0.5 <= x <= x2 + 0.5
-            painter.setPen(QPen(selected_color if inside else dim_color, 1.0))
+            inside = (
+                selection_start_x - 0.5
+                <= x
+                <= selection_end_x + 0.5
+            )
+            painter.setPen(
+                QPen(selected_color if inside else dim_color, 1.0)
+            )
             painter.drawLine(QPointF(x, y_top), QPointF(x, y_bottom))
 
         label_font = font("small")
@@ -612,15 +1068,23 @@ class WaveformView(QWidget):
         painter.drawText(
             QRectF(plot.left(), label_y, plot.width() / 2.0, label_height),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-            "0.000 s",
+            f"{self._view_start_seconds:.3f} s",
         )
         painter.drawText(
-            QRectF(plot.left() + plot.width() / 2.0, label_y, plot.width() / 2.0, label_height),
+            QRectF(
+                plot.left() + plot.width() / 2.0,
+                label_y,
+                plot.width() / 2.0,
+                label_height,
+            ),
             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
-            f"{self._duration:.3f} s",
+            f"{self._view_end_seconds:.3f} s",
         )
 
-        for handle_x in (x1, x2):
+        for handle_time in (self._start_seconds, self._end_seconds):
+            handle_x = self._raw_x_for_time(handle_time)
+            if handle_x < plot.left() - 0.5 or handle_x > plot.right() + 0.5:
+                continue
             painter.setPen(QPen(QColor(palette.accent), 2.0))
             painter.drawLine(
                 QPointF(handle_x, 6.0),
@@ -796,6 +1260,22 @@ class ShutterSoundDialog(QDialog):
         wave_header.setSpacing(10)
         wave_header.addWidget(self._label("裁剪范围", "card_title"))
         wave_header.addStretch(1)
+        self.zoom_out_button = self._button("缩小")
+        self.zoom_out_button.setObjectName("waveZoom")
+        self.zoom_out_button.setToolTip("缩小波形（在波形上滚动滚轮也可缩放）")
+        self.zoom_out_button.setEnabled(False)
+        wave_header.addWidget(self.zoom_out_button)
+        self.zoom_in_button = self._button("放大")
+        self.zoom_in_button.setObjectName("waveZoom")
+        self.zoom_in_button.setToolTip("放大波形（在波形上滚动滚轮也可缩放）")
+        self.zoom_in_button.setEnabled(False)
+        wave_header.addWidget(self.zoom_in_button)
+        self.zoom_fit_button = self._button("适应")
+        self.zoom_fit_button.setObjectName("waveZoom")
+        self.zoom_fit_button.setToolTip("显示整段波形")
+        self.zoom_fit_button.setEnabled(False)
+        wave_header.addWidget(self.zoom_fit_button)
+        wave_header.addSpacing(4)
         self.choose_button = self._button("选择文件…")
         self.choose_button.clicked.connect(self.open_file)
         wave_header.addWidget(self.choose_button)
@@ -855,7 +1335,14 @@ class ShutterSoundDialog(QDialog):
         self.preview_stack.addWidget(self.loading_page)
 
         self.waveform = WaveformView(self._palette, self.preview_stack)
+        self.waveform.setToolTip(
+            "滚轮缩放波形，Shift+滚轮或按住中键拖动平移视图；拖拽高亮选区整体平移"
+        )
         self.waveform.selection_changed.connect(self._on_waveform_selection)
+        self.waveform.view_changed.connect(self._on_waveform_view_changed)
+        self.zoom_out_button.clicked.connect(lambda: self.waveform.zoom_out())
+        self.zoom_in_button.clicked.connect(lambda: self.waveform.zoom_in())
+        self.zoom_fit_button.clicked.connect(lambda: self.waveform.reset_zoom())
         self.preview_stack.addWidget(self.waveform)
         self.preview_stack.setCurrentWidget(self.empty_page)
         wave_card.body.addWidget(self.preview_stack)
@@ -864,7 +1351,8 @@ class ShutterSoundDialog(QDialog):
         info_row.setContentsMargins(0, 0, 0, 0)
         info_row.setSpacing(8)
         wave_hint = self._label(
-            "拖动波形两端的蓝色手柄调整起点和终点，所选片段最长 1.500 秒。",
+            "滚轮缩放波形，Shift+滚轮平移视图；拖动两端手柄调整起止点，"
+            "拖拽高亮选区整体平移。",
             "small",
             "hint",
         )
@@ -1012,6 +1500,7 @@ class ShutterSoundDialog(QDialog):
         self.start_spin.setEnabled(False)
         self.end_spin.setEnabled(False)
         self.filename_edit.setEnabled(False)
+        self._update_zoom_controls()
         self.file_name_label.setText(path.name)
         self.file_meta_label.setText("")
         self.loading_label.setText("正在解析音轨并生成波形…")
@@ -1085,6 +1574,7 @@ class ShutterSoundDialog(QDialog):
             self.play_button.setEnabled(True)
             self.export_button.setEnabled(True)
             self.preview_stack.setCurrentWidget(self.waveform)
+        self._update_zoom_controls()
 
     def _on_async_load_finished(self, worker: _LoadWorker, payload: object) -> None:
         if worker is not self._load_worker:
@@ -1125,6 +1615,7 @@ class ShutterSoundDialog(QDialog):
         self.play_button.setEnabled(True)
         self.export_button.setEnabled(True)
         self.preview_stack.setCurrentWidget(self.waveform)
+        self._update_zoom_controls()
         if audio.duration > MAX_DURATION_SECONDS:
             self._set_status(
                 f"已载入 {audio.duration:.3f} 秒音频，默认选取开头 "
@@ -1216,6 +1707,7 @@ class ShutterSoundDialog(QDialog):
 
     def _apply_selection(self, start: float, end: float) -> tuple[float, float]:
         clamped = self.waveform.set_selection(start, end, emit=False)
+        self.waveform.reveal_selection()
         self._sync_selection_controls(*clamped)
         if self._preview_playing:
             self.stop_preview()
@@ -1225,6 +1717,22 @@ class ShutterSoundDialog(QDialog):
         self._sync_selection_controls(start, end)
         if self._preview_playing:
             self.stop_preview()
+
+    def _on_waveform_view_changed(self, _start: float, _end: float) -> None:
+        self._update_zoom_controls()
+
+    def _update_zoom_controls(self) -> None:
+        waveform = getattr(self, "waveform", None)
+        if waveform is None or not hasattr(self, "zoom_in_button"):
+            return
+        ready = (
+            not self._loading
+            and self._audio is not None
+            and waveform.audio is not None
+        )
+        self.zoom_in_button.setEnabled(ready and waveform.can_zoom_in)
+        self.zoom_out_button.setEnabled(ready and waveform.can_zoom_out)
+        self.zoom_fit_button.setEnabled(ready and waveform.can_zoom_out)
 
     def set_selection(self, start: float, end: float) -> tuple[float, float]:
         if self._audio is None:

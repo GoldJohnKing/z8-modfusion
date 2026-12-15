@@ -10,6 +10,7 @@ import re
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QSignalBlocker, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QIcon, QPainter, QPixmap
@@ -41,11 +42,8 @@ from .companion_tools import (
     get_tool_spec,
     sync_tool_file,
 )
-from .help_window import HelpWindow
 from .model_catalog import load_model_info
 from .resources import Resources, exe_dir, firmware_short_version
-from .shutter_audio import CUSTOM_SOUND_DIR_NAME
-from .shutter_sound import ShutterSoundDialog
 from .widgets import (
     Card,
     CompanionToolsView,
@@ -57,6 +55,19 @@ from .widgets import (
     ProgressBar,
     StepIndicator,
 )
+
+if TYPE_CHECKING:
+    from .help_window import HelpWindow
+
+
+def __getattr__(name: str):
+    """按需解析帮助窗口类，避免正常启动时加载整套帮助内容。"""
+    if name == "HelpWindow":
+        from .help_window import HelpWindow
+
+        return HelpWindow
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 MODE_FIRMWARE = "firmware"
 MODE_TOOLS = "tools"
@@ -193,11 +204,15 @@ class App(QWidget):
         theme.load_embedded_fonts(resources.fonts)
         mode = theme.system_theme()
         self.palette = theme.palette_for(mode)
+        # 先套全局调色板与样式，避免控件先用默认字体构建后再整棵树重刷。
+        application = QApplication.instance()
+        if application is not None:
+            theme.apply_palette(application, mode)
         self.setWindowTitle(APP_NAME)
         self.setAcceptDrops(True)
         self.setFixedWidth(WINDOW_WIDTH)
         self._build()
-        self._apply_theme(mode)
+        self._apply_theme(mode, apply_palette=False)
         self._firmware_expanded_max_height = (
             self._compute_firmware_expanded_max_height()
         )
@@ -480,10 +495,7 @@ class App(QWidget):
                 if not old_message:
                     self._status_message.setText("SHA-256 与期望值一致")
                 self._status_row.setVisible(True)
-                layout = self._firmware_page.layout()
-                if layout is not None:
-                    layout.invalidate()
-                    layout.activate()
+                self._activate_firmware_layouts()
                 self._firmware_page.updateGeometry()
                 height = self._firmware_page.sizeHint().height()
             finally:
@@ -491,12 +503,25 @@ class App(QWidget):
                 self._status_name.setText(old_name)
                 self._status_message.setText(old_message)
                 self._status_row.setVisible(not status_hidden)
-                layout = self._firmware_page.layout()
-                if layout is not None:
-                    layout.invalidate()
-                    layout.activate()
+                self._activate_firmware_layouts()
                 self._firmware_page.updateGeometry()
         return max(1, height)
+
+    def _activate_firmware_layouts(self) -> None:
+        """展开或收起模型区域后，从内到外激活整页布局并刷新尺寸缓存。"""
+        self._pages.updateGeometry()
+
+        def visit(widget: QWidget) -> None:
+            for child in widget.children():
+                if isinstance(child, QWidget):
+                    visit(child)
+            widget.updateGeometry()
+            layout = widget.layout()
+            if layout is not None:
+                layout.invalidate()
+                layout.activate()
+
+        visit(self._firmware_page)
 
     def _build_card(self) -> None:
         title_row = self._row()
@@ -568,9 +593,10 @@ class App(QWidget):
 
     # ---------- 主题 ----------
 
-    def _apply_theme(self, mode: str) -> None:
+    def _apply_theme(self, mode: str, *, apply_palette: bool = True) -> None:
         self.palette = theme.palette_for(mode)
-        theme.apply_palette(QApplication.instance(), mode)
+        if apply_palette:
+            theme.apply_palette(QApplication.instance(), mode)
         palette = self.palette
         self._mode_switcher.set_palette(palette)
         self._companion_view.set_palette(palette)
@@ -1066,6 +1092,9 @@ class App(QWidget):
         self._native_tool_handlers[key] = handler
 
     def _create_shutter_sound_tool(self) -> QWidget:
+        from .shutter_audio import CUSTOM_SOUND_DIR_NAME
+        from .shutter_sound import ShutterSoundDialog
+
         tool = ShutterSoundDialog(
             self,
             export_dir=exe_dir() / CUSTOM_SOUND_DIR_NAME,
@@ -1274,6 +1303,8 @@ class App(QWidget):
             self._help_window.raise_()
             self._help_window.activateWindow()
             return self._help_window
+        from .help_window import HelpWindow
+
         self._help_window = HelpWindow(self._resources, self.palette, self)
         self._help_window.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         self._help_window.finished.connect(self._forget_help)

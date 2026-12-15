@@ -375,6 +375,11 @@ def test_compute_peaks_shape_and_values(tmp_path):
     lo1, hi1 = peaks[1]
     assert lo1 == pytest.approx(-0.6, abs=0.002)
     assert hi1 == pytest.approx(0.5, abs=0.002)
+    ranged = compute_peaks(audio, points=2, start_frame=2, end_frame=4)
+    assert len(ranged) == 2
+    assert ranged[0] == pytest.approx((0.2, 0.5), abs=0.002)
+    assert ranged[1] == pytest.approx((-0.6, 0.0), abs=0.002)
+    assert compute_peaks(audio, points=2, start_frame=4, end_frame=4) == []
     assert compute_peaks(AudioData(Path("x"), 48000, (array.array("f"),), 16, "PCM")) == []
 
 

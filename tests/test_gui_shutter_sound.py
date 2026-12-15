@@ -20,8 +20,8 @@ import pytest
 
 pytest.importorskip("PySide6.QtWidgets", reason="需要 PySide6（构建环境依赖）")
 
-from PySide6.QtCore import QEvent, QMimeData, QPoint, Qt, QUrl
-from PySide6.QtGui import QColor, QDragEnterEvent, QDropEvent
+from PySide6.QtCore import QEvent, QMimeData, QPoint, QPointF, Qt, QUrl
+from PySide6.QtGui import QColor, QDragEnterEvent, QDropEvent, QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QApplication,
@@ -744,6 +744,204 @@ def test_cancel_button_stops_loading_and_restores_previous_view(tmp_path, qapp, 
             qapp.processEvents()
             time.sleep(0.01)
         assert not shutter_sound._ACTIVE_LOAD_WORKERS
+    finally:
+        dialog.close()
+        dialog.deleteLater()
+        qapp.processEvents()
+
+
+def _audio_with_sine(duration: float = 3.0, rate: int = 48000):
+    import array
+
+    from z8aio_gui.shutter_audio import AudioData
+
+    frames = round(duration * rate)
+    samples = array.array(
+        "f",
+        (0.4 * math.sin(2.0 * math.pi * 440.0 * i / rate) for i in range(frames)),
+    )
+    return AudioData(Path("fake.wav"), rate, (samples,), 16, "PCM")
+
+
+def test_waveform_wheel_zoom_keeps_anchor_and_resets(qapp):
+    audio = _audio_with_sine(3.0)
+    view = WaveformView(palette=theme.LIGHT)
+    view.resize(600, WaveformView.HEIGHT)
+    view.set_audio(audio)
+    view.show()
+    qapp.processEvents()
+    try:
+        changes: list[tuple[float, float]] = []
+        view.view_changed.connect(lambda a, b: changes.append((a, b)))
+        assert view.zoom_factor == pytest.approx(1.0)
+        assert not view.can_zoom_out
+        assert view.can_zoom_in
+        assert (view.view_start_seconds, view.view_end_seconds) == pytest.approx(
+            (0.0, 3.0)
+        )
+
+        anchor_x = view.x_for_time(1.1)
+        anchor_time = view.time_for_x(anchor_x)
+        wheel = QWheelEvent(
+            QPointF(anchor_x, 80.0),
+            QPointF(anchor_x, 80.0),
+            QPoint(0, 0),
+            QPoint(0, 120),
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+            Qt.ScrollPhase.NoScrollPhase,
+            False,
+        )
+        QApplication.sendEvent(view, wheel)
+        assert wheel.isAccepted()
+        assert view.zoom_factor > 1.2
+        assert view.visible_duration < view.duration
+        assert view.time_for_x(anchor_x) == pytest.approx(anchor_time, abs=1e-6)
+        assert changes
+
+        # 缩放到上限后继续放大不会超过最小可见时长。
+        for _ in range(20):
+            view.zoom_in()
+        assert view.visible_duration == pytest.approx(
+            view.MIN_VISIBLE_SECONDS, abs=1e-9
+        )
+        assert view.zoom_factor == pytest.approx(view.max_zoom_factor)
+
+        # Shift+滚轮平移视图，不改变缩放比例。
+        before_zoom = view.zoom_factor
+        before_start = view.view_start_seconds
+        pan_wheel = QWheelEvent(
+            QPointF(anchor_x, 80.0),
+            QPointF(anchor_x, 80.0),
+            QPoint(0, 0),
+            QPoint(0, -120),
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.ShiftModifier,
+            Qt.ScrollPhase.NoScrollPhase,
+            False,
+        )
+        QApplication.sendEvent(view, pan_wheel)
+        assert pan_wheel.isAccepted()
+        assert view.zoom_factor == pytest.approx(before_zoom)
+        assert view.view_start_seconds > before_start
+
+        view.reset_zoom()
+        assert view.zoom_factor == pytest.approx(1.0)
+        assert (view.view_start_seconds, view.view_end_seconds) == pytest.approx(
+            (0.0, 3.0)
+        )
+    finally:
+        view.close()
+        view.deleteLater()
+        qapp.processEvents()
+
+
+def test_waveform_drag_highlight_pans_selection_with_fixed_length(qapp):
+    audio = _audio_with_sine(3.0)
+    view = WaveformView(palette=theme.LIGHT)
+    view.resize(600, WaveformView.HEIGHT)
+    view.set_audio(audio)
+    view.set_selection(0.5, 1.2)
+    view.show()
+    qapp.processEvents()
+    emitted: list[tuple[float, float]] = []
+    view.selection_changed.connect(lambda a, b: emitted.append((a, b)))
+    try:
+        y = WaveformView.HEIGHT // 2
+        start_x = view.x_for_time(0.5)
+        end_x = view.x_for_time(1.2)
+        press_x = round((start_x + end_x) / 2.0)
+        move_x = press_x + 80
+        plot = view._plot_rect()
+        expected_delta = (move_x - press_x) / plot.width() * view.visible_duration
+
+        QTest.mousePress(
+            view, Qt.MouseButton.LeftButton, pos=QPoint(press_x, y)
+        )
+        QTest.mouseMove(view, QPoint(move_x, y))
+        QTest.mouseRelease(
+            view, Qt.MouseButton.LeftButton, pos=QPoint(move_x, y)
+        )
+        qapp.processEvents()
+
+        length = view.end_seconds - view.start_seconds
+        assert length == pytest.approx(0.7, abs=1e-9)
+        assert view.start_seconds == pytest.approx(0.5 + expected_delta, abs=0.03)
+        assert view.end_seconds == pytest.approx(1.2 + expected_delta, abs=0.03)
+        assert emitted
+        assert emitted[-1] == pytest.approx(
+            (view.start_seconds, view.end_seconds)
+        )
+
+        # 拖向最右端时夹在音频终点，选区总时长保持不变。
+        current_start = view.x_for_time(view.start_seconds)
+        current_end = view.x_for_time(view.end_seconds)
+        press_x = round((current_start + current_end) / 2.0)
+        QTest.mousePress(
+            view, Qt.MouseButton.LeftButton, pos=QPoint(press_x, y)
+        )
+        QTest.mouseMove(view, QPoint(590, y))
+        QTest.mouseRelease(
+            view, Qt.MouseButton.LeftButton, pos=QPoint(590, y)
+        )
+        qapp.processEvents()
+        assert view.end_seconds == pytest.approx(3.0, abs=1e-9)
+        assert view.start_seconds == pytest.approx(2.3, abs=1e-9)
+
+        # 缩放后拖拽高亮区域仍保持总时长，并跟随选区保持在视野内。
+        view.set_selection(0.5, 1.2)
+        view.set_zoom_factor(3.0, anchor_time=0.85)
+        assert view.zoom_factor == pytest.approx(3.0)
+        start_x = view.x_for_time(0.5)
+        end_x = view.x_for_time(1.2)
+        press_x = round((start_x + end_x) / 2.0)
+        QTest.mousePress(
+            view, Qt.MouseButton.LeftButton, pos=QPoint(press_x, y)
+        )
+        QTest.mouseMove(view, QPoint(press_x + 60, y))
+        QTest.mouseRelease(
+            view, Qt.MouseButton.LeftButton, pos=QPoint(press_x + 60, y)
+        )
+        qapp.processEvents()
+        assert view.end_seconds - view.start_seconds == pytest.approx(0.7, abs=1e-9)
+        assert view.zoom_factor == pytest.approx(3.0)
+    finally:
+        view.close()
+        view.deleteLater()
+        qapp.processEvents()
+
+
+def test_dialog_zoom_controls_follow_audio_and_zoom_state(tmp_path, qapp):
+    source = _write_wav(tmp_path / "zoom.wav", 3.0, rate=48000, channels=2)
+    dialog = ShutterSoundDialog(export_dir=tmp_path / "out", palette=theme.LIGHT)
+    dialog.show()
+    qapp.processEvents()
+    try:
+        assert not dialog.zoom_in_button.isEnabled()
+        assert not dialog.zoom_out_button.isEnabled()
+        assert not dialog.zoom_fit_button.isEnabled()
+        assert dialog.zoom_in_button.autoDefault() is False
+        assert "滚轮缩放" in dialog.waveform.toolTip()
+
+        assert dialog.load_audio(source) is True
+        qapp.processEvents()
+        assert dialog.zoom_in_button.isEnabled()
+        assert not dialog.zoom_out_button.isEnabled()
+        assert not dialog.zoom_fit_button.isEnabled()
+
+        dialog.zoom_in_button.click()
+        qapp.processEvents()
+        assert dialog.waveform.zoom_factor > 1.0
+        assert dialog.zoom_out_button.isEnabled()
+        assert dialog.zoom_fit_button.isEnabled()
+
+        dialog.zoom_out_button.click()
+        qapp.processEvents()
+        assert dialog.waveform.zoom_factor == pytest.approx(1.0)
+        dialog.zoom_in_button.click()
+        dialog.zoom_fit_button.click()
+        qapp.processEvents()
+        assert dialog.waveform.zoom_factor == pytest.approx(1.0)
     finally:
         dialog.close()
         dialog.deleteLater()

@@ -12,6 +12,15 @@ from pathlib import Path
 VERIFY_FLAG = "--verify-bundle"
 
 
+def __getattr__(name: str):
+    """按需提供自检与测试用到的子模块，正常启动不提前加载。"""
+    if name in ("help_window", "shutter_audio"):
+        import importlib
+
+        return importlib.import_module(f"z8aio_gui.{name}")
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 def _startup_failed(exc: BaseException) -> None:
     """启动阶段的异常没有控制台可看：自检模式写进报告，普通模式弹错误框。"""
     text = "启动失败:\n" + "".join(traceback.format_exception(exc))
@@ -47,8 +56,6 @@ try:
         app,
         companion_tools,
         controller,
-        help_window,
-        shutter_audio,
         theme,
     )
     from z8aio_gui.resources import ResourceError, Resources, exe_dir, load_resources
@@ -109,6 +116,8 @@ def _verify_companion_tools(resources: Resources, *, strict_hashes: bool) -> Non
 
 def _verify_bundle(report_path: Path, stock: Path | None = None) -> int:
     """不开窗口，检查打包后的内容并写报告。给了原厂包就把生成流程真跑一遍。"""
+    from z8aio_gui import help_window, shutter_audio
+
     if not report_path.parent.is_dir():
         print(f"ERROR: 报告目录不存在：{report_path.parent}", file=sys.stderr)
         return 2

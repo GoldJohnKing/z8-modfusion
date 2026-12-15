@@ -152,6 +152,7 @@ BODY_FAMILY_PREFERENCE = (
 )
 FONT_FAMILIES = {"mono": ("Cascadia Mono", "Consolas")}
 _LOADED_FONT_PATHS: set[Path] = set()
+_LOADED_FONT_FAMILIES: set[str] = set()
 
 
 def palette_for(mode: str) -> Palette:
@@ -194,7 +195,9 @@ def load_embedded_fonts(font_paths: Sequence[Path]) -> tuple[str, ...]:
         font_id = QFontDatabase.addApplicationFont(str(path))
         if font_id >= 0:
             _LOADED_FONT_PATHS.add(path)
-            registered.extend(QFontDatabase.applicationFontFamilies(font_id))
+            families = tuple(QFontDatabase.applicationFontFamilies(font_id))
+            _LOADED_FONT_FAMILIES.update(families)
+            registered.extend(families)
     return tuple(dict.fromkeys(registered))
 
 
@@ -202,6 +205,10 @@ def body_families() -> tuple[str, ...]:
     """按优先顺序返回当前系统或已加载字体库中可用的正文字体栈。"""
     if QGuiApplication.instance() is None:
         return ()
+    # 已注册的内嵌字体优先，直接命中首选字体，不必枚举系统全部字体。
+    for name in BODY_FAMILY_PREFERENCE:
+        if name in _LOADED_FONT_FAMILIES:
+            return (name,)
     available = set(QFontDatabase.families())
     return tuple(name for name in BODY_FAMILY_PREFERENCE if name in available)
 
@@ -221,16 +228,17 @@ def font(role: str) -> QFont:
         if family is not None:
             result.setFamily(family)
     else:
-        families = body_families()
-        if families:
-            result.setFamilies(list(families))
+        family = body_family()
+        if family is not None:
+            result.setFamily(family)
     return result
 
 
 def stylesheet(p: Palette) -> str:
     """整套样式表。圆角统一由 Qt 抗锯齿绘制。"""
-    families = body_families() or (_default_family(),)
-    body_css = ", ".join(f'"{name}"' for name in families)
+    # Qt 在 Windows 上解析多字体回退列表会明显拖慢首次布局，这里只指定首选字体。
+    body_family_name = body_family() or _default_family()
+    body_css = f'"{body_family_name}"'
     mono = _available_family(FONT_FAMILIES["mono"])
     mono_css = ", ".join(f'"{name}"' for name in (mono, "monospace") if name)
     mono_pt = f"{LABEL_FONT_PT['mono'][0]:g}"
@@ -291,6 +299,7 @@ QPushButton#primary:disabled {{ background: {p.accent_disabled}; color: {p.accen
 /* 忙碌中的主按钮虽然禁用，背景保持平时的强调色 */
 QPushButton#primary[busy="true"]:disabled {{ background: {p.accent}; }}
 QPushButton#icon {{ padding: 0; }}
+QPushButton#waveZoom {{ padding: 4px 10px; }}
 
 /* 顶部双模式切换栏与配套工具页 */
 QFrame#modeSwitcher {{
