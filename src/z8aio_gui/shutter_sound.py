@@ -382,7 +382,9 @@ class WaveformView(QWidget):
     WAVE_TOP = 12.0
     WAVE_BOTTOM = 24.0
     HEIGHT = 164
-    HANDLE_HIT_PX = 14.0
+    HANDLE_HIT_PX = 9.0
+    HANDLE_MIN_HIT_PX = 2.0
+    PAN_MIN_ZONE_PX = 8.0
     HANDLE_WIDTH = 14.0
     HANDLE_HEIGHT = 24.0
     PEAK_POINTS = 1600
@@ -735,10 +737,24 @@ class WaveformView(QWidget):
         ratio = min(max(ratio, 0.0), 1.0)
         return self._view_start_seconds + ratio * span
 
+    def _selection_pixel_width(self) -> float:
+        return abs(
+            self._raw_x_for_time(self._end_seconds)
+            - self._raw_x_for_time(self._start_seconds)
+        )
+
+    def _handle_hit_radius(self) -> float:
+        """手柄命中半径随选区宽度收缩，给中间的高亮区域留出平移空间。"""
+        width = self._selection_pixel_width()
+        available = (width - self.PAN_MIN_ZONE_PX) / 2.0
+        radius = min(self.HANDLE_HIT_PX, max(self.HANDLE_MIN_HIT_PX, available))
+        return radius
+
     def _near_handle(self, x: float) -> str | None:
         if self._audio is None:
             return None
         plot = self._plot_rect()
+        hit_radius = self._handle_hit_radius()
         candidates: list[tuple[float, str]] = []
         for name, seconds in (
             ("start", self._start_seconds),
@@ -748,7 +764,7 @@ class WaveformView(QWidget):
             if raw_x < plot.left() - 0.5 or raw_x > plot.right() + 0.5:
                 continue
             dx = abs(x - raw_x)
-            if dx <= self.HANDLE_HIT_PX:
+            if dx <= hit_radius:
                 candidates.append((dx, name))
         if not candidates:
             return None
@@ -1397,7 +1413,7 @@ class ShutterSoundDialog(QDialog):
 
         self.waveform = WaveformView(self._palette, self.preview_stack)
         self.waveform.setToolTip(
-            "滚轮缩放波形，Shift+滚轮或按住中键拖动平移视图；拖拽高亮选区整体平移"
+            "滚轮缩放波形，Shift+滚轮或按下鼠标滚轮并拖拽平移视图；拖拽高亮选区整体平移"
         )
         self.waveform.selection_changed.connect(self._on_waveform_selection)
         self.waveform.view_changed.connect(self._on_waveform_view_changed)
@@ -1409,7 +1425,7 @@ class ShutterSoundDialog(QDialog):
         info_row.setContentsMargins(0, 0, 0, 0)
         info_row.setSpacing(6)
         self.wave_hint_label = self._label(
-            "滚轮缩放波形，Shift+滚轮平移视图。",
+            "滚轮缩放波形，Shift+滚轮或按下鼠标滚轮并拖拽可平移视图。",
             "small",
             "hint",
         )

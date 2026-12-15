@@ -297,7 +297,9 @@ def test_dialog_loads_audio_export_popup_and_theme(tmp_path, qapp, monkeypatch):
             button.y() == dialog.wave_hint_label.y() for button in wave_buttons
         )
         assert dialog.wave_hint_label.height() == shutter_sound.WAVE_BUTTON_PX
-        assert dialog.wave_hint_label.text() == "滚轮缩放波形，Shift+滚轮平移视图。"
+        assert dialog.wave_hint_label.text() == (
+            "滚轮缩放波形，Shift+滚轮或按下鼠标滚轮并拖拽可平移视图。"
+        )
         # 起点、终点的“秒”是独立标签，不可编辑也不可选中。
         for spin, unit in (
             (dialog.start_spin, dialog.start_unit_label),
@@ -354,7 +356,7 @@ def test_dialog_loads_audio_export_popup_and_theme(tmp_path, qapp, monkeypatch):
         assert max(label.x() + label.width() for label in badge_labels) <= dialog.width() - 24
         all_texts = [label.text() for label in dialog.findChildren(QLabel)]
         assert "裁剪音频并转码为 Z8 自定义快门声" in all_texts
-        assert "滚轮缩放波形，Shift+滚轮平移视图。" in all_texts
+        assert "滚轮缩放波形，Shift+滚轮或按下鼠标滚轮并拖拽可平移视图。" in all_texts
         assert not any("手柄" in text or "高亮" in text for text in all_texts)
         assert not any("已选 " in text or "已选时长" in text for text in all_texts)
         assert not any("：48 kHz" in text for text in all_texts)
@@ -984,6 +986,60 @@ def test_waveform_drag_highlight_pans_selection_with_fixed_length(qapp):
         qapp.processEvents()
 
 
+def test_waveform_narrow_selection_keeps_center_pan_zone_and_handle_edges(qapp):
+    audio = _audio_with_sine(3.0)
+    view = WaveformView(palette=theme.LIGHT)
+    view.resize(600, WaveformView.HEIGHT)
+    view.set_audio(audio)
+    view.set_selection(1.0, 1.06)
+    view.show()
+    qapp.processEvents()
+    try:
+        start_x = view.x_for_time(view.start_seconds)
+        end_x = view.x_for_time(view.end_seconds)
+        selection_width = end_x - start_x
+        # 选区只有十几像素宽时，仍应给中间区域留出可拖拽平移的空间。
+        assert selection_width < 2 * WaveformView.HANDLE_HIT_PX
+        assert view._handle_hit_radius() <= WaveformView.HANDLE_HIT_PX
+        assert view._handle_hit_radius() < selection_width / 2.0
+        center_x = round((start_x + end_x) / 2.0)
+        assert view._hit_test(center_x) == "selection"
+        assert view._hit_test(round(start_x)) == "start"
+        assert view._hit_test(round(end_x)) == "end"
+
+        y = WaveformView.HEIGHT // 2
+        QTest.mousePress(
+            view, Qt.MouseButton.LeftButton, pos=QPoint(center_x, y)
+        )
+        QTest.mouseMove(view, QPoint(center_x + 8, y))
+        QTest.mouseRelease(
+            view, Qt.MouseButton.LeftButton, pos=QPoint(center_x + 8, y)
+        )
+        qapp.processEvents()
+        assert view.start_seconds > 1.0
+        assert view.end_seconds > 1.06
+        assert view.end_seconds - view.start_seconds == pytest.approx(0.06, abs=1e-9)
+
+        # 靠近两端手柄仍然可以单独调整终点。
+        view.set_selection(1.0, 1.06)
+        start_x = view.x_for_time(view.start_seconds)
+        end_x = view.x_for_time(view.end_seconds)
+        QTest.mousePress(
+            view, Qt.MouseButton.LeftButton, pos=QPoint(round(end_x), y)
+        )
+        QTest.mouseMove(view, QPoint(round(end_x) + 5, y))
+        QTest.mouseRelease(
+            view, Qt.MouseButton.LeftButton, pos=QPoint(round(end_x) + 5, y)
+        )
+        qapp.processEvents()
+        assert view.start_seconds == pytest.approx(1.0, abs=1e-9)
+        assert view.end_seconds > 1.06
+    finally:
+        view.close()
+        view.deleteLater()
+        qapp.processEvents()
+
+
 def test_dialog_zoom_controls_follow_audio_and_zoom_state(tmp_path, qapp):
     source = _write_wav(tmp_path / "zoom.wav", 3.0, rate=48000, channels=2)
     dialog = ShutterSoundDialog(export_dir=tmp_path / "out", palette=theme.LIGHT)
@@ -995,6 +1051,7 @@ def test_dialog_zoom_controls_follow_audio_and_zoom_state(tmp_path, qapp):
         assert not dialog.zoom_fit_button.isEnabled()
         assert dialog.zoom_in_button.autoDefault() is False
         assert "滚轮缩放" in dialog.waveform.toolTip()
+        assert "按下鼠标滚轮并拖拽" in dialog.waveform.toolTip()
         for button in (
             dialog.zoom_out_button,
             dialog.zoom_in_button,
