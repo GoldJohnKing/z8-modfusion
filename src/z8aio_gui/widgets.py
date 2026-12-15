@@ -375,17 +375,19 @@ def _repolish(widget: QWidget) -> None:
     widget.update()
 
 
-def _render_chevron(pointing: str, color: str, px: int = 12) -> QIcon:
+def _render_chevron(
+    pointing: str,
+    color: str,
+    px: int = 12,
+    disabled_color: str | None = None,
+) -> QIcon:
     """用抗锯齿画实心等腰三角形，返回 1x/2x 的折叠箭头图标。"""
     icon = QIcon()
+    modes = [(color, QIcon.Mode.Normal)]
+    if disabled_color is not None:
+        modes.append((disabled_color, QIcon.Mode.Disabled))
     for scale in (1, 2):
         side = px * scale
-        pixmap = QPixmap(side, side)
-        pixmap.fill(Qt.GlobalColor.transparent)
-        painter = QPainter(pixmap)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(color))
         path = QPainterPath()
         if pointing == "down":
             path.moveTo(px * 0.18 * scale, px * 0.28 * scale)
@@ -396,10 +398,17 @@ def _render_chevron(pointing: str, color: str, px: int = 12) -> QIcon:
             path.lineTo(px * 0.78 * scale, px * 0.50 * scale)
             path.lineTo(px * 0.28 * scale, px * 0.82 * scale)
         path.closeSubpath()
-        painter.drawPath(path)
-        painter.end()
-        pixmap.setDevicePixelRatio(scale)
-        icon.addPixmap(pixmap)
+        for draw_color, mode in modes:
+            pixmap = QPixmap(side, side)
+            pixmap.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(pixmap)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(draw_color))
+            painter.drawPath(path)
+            painter.end()
+            pixmap.setDevicePixelRatio(scale)
+            icon.addPixmap(pixmap, mode)
     return icon
 
 
@@ -525,6 +534,17 @@ class ModelInfoPopover(QFrame):
                 padding: 0 6px;
                 font-size: 9.5pt;
             }}
+            QFrame#benchmarkPopover QLabel[kind="variantName"] {{
+                color: {palette.text};
+                font-weight: bold;
+                font-size: 10.5pt;
+            }}
+            QFrame#benchmarkPopover QLabel[kind="scenario"] {{
+                color: {palette.secondary};
+            }}
+            QFrame#benchmarkPopover QLabel[kind="metrics"] {{
+                color: {palette.hint};
+            }}
             """
         )
 
@@ -598,9 +618,7 @@ class ModelInfoPopover(QFrame):
             name_row.setSpacing(6)
             name_label = QLabel(name, block)
             name_label.setWordWrap(True)
-            name_label.setStyleSheet(
-                f"color: {self._palette.text}; font-weight: bold; font-size: 10.5pt;"
-            )
+            name_label.setProperty("kind", "variantName")
             name_row.addWidget(name_label)
             self._name_labels.append(name_label)
             fresh.append(name_label)
@@ -631,7 +649,7 @@ class ModelInfoPopover(QFrame):
                 scen_label = QLabel(scen_text, block)
                 scen_label.setWordWrap(True)
                 scen_label.setProperty("role", "small")
-                scen_label.setStyleSheet(f"color: {self._palette.secondary};")
+                scen_label.setProperty("kind", "scenario")
                 block_layout.addWidget(scen_label)
                 fresh.append(scen_label)
                 text_parts.append(scen_text)
@@ -642,7 +660,7 @@ class ModelInfoPopover(QFrame):
                 metrics_label = QLabel(metrics_text, block)
                 metrics_label.setWordWrap(True)
                 metrics_label.setProperty("role", "small")
-                metrics_label.setStyleSheet(f"color: {self._palette.hint};")
+                metrics_label.setProperty("kind", "metrics")
                 block_layout.addWidget(metrics_label)
                 fresh.append(metrics_label)
                 text_parts.append(metrics_text)
@@ -667,7 +685,9 @@ class ModelInfoPopover(QFrame):
             inner -= self.SCROLLBAR_WIDTH
             total, body_h = self._needed_height(inner)
             total = min(total, max_h)
+        body_h = max(body_h, 0)
         self._body_container.setMinimumHeight(body_h)
+        self._scroll.verticalScrollBar().setValue(0)
         self.setFixedHeight(total)
         self._position_near(anchor)
         self._install_app_filter()
@@ -779,6 +799,27 @@ class ModelInfoPopover(QFrame):
             self.dismiss()
             event.accept()
             return
+        if self._pinned:
+            bar = self._scroll.verticalScrollBar()
+            if bar.maximum() > bar.minimum():
+                key = event.key()
+                if key == Qt.Key.Key_Up:
+                    bar.setValue(bar.value() - bar.singleStep())
+                elif key == Qt.Key.Key_Down:
+                    bar.setValue(bar.value() + bar.singleStep())
+                elif key == Qt.Key.Key_PageUp:
+                    bar.setValue(bar.value() - bar.pageStep())
+                elif key == Qt.Key.Key_PageDown:
+                    bar.setValue(bar.value() + bar.pageStep())
+                elif key == Qt.Key.Key_Home:
+                    bar.setValue(bar.minimum())
+                elif key == Qt.Key.Key_End:
+                    bar.setValue(bar.maximum())
+                else:
+                    super().keyPressEvent(event)
+                    return
+                event.accept()
+                return
         super().keyPressEvent(event)
 
     def closeEvent(self, event) -> None:
@@ -1112,8 +1153,12 @@ class ModelSelectorCard(Card):
 
     def set_palette(self, palette: Palette) -> None:
         self._palette = palette
-        self._collapsed_icon = _render_chevron("right", palette.text)
-        self._expanded_icon = _render_chevron("down", palette.text)
+        self._collapsed_icon = _render_chevron(
+            "right", palette.text, disabled_color=palette.disabled
+        )
+        self._expanded_icon = _render_chevron(
+            "down", palette.text, disabled_color=palette.disabled
+        )
         self._toggle_button.setIcon(
             self._expanded_icon if self._expanded else self._collapsed_icon
         )

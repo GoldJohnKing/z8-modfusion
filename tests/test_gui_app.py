@@ -3584,15 +3584,15 @@ def test_popover_reshown_while_visible_keeps_full_height(qapp, tmp_path, monkeyp
     monkeypatch.setattr(popover, "_max_height", lambda _anchor: 10**6)
     btn = selector.help_button("744")
     popover.show_category(selector._category_info("744"), btn, pin=False)
-    qapp.processEvents()
+    QTest.qWait(1)
     assert popover.height() == popover._needed_height(popover._body_container.width())[0]
     # 卡片已显示时再次显示（悬停后再点击，或换一个问号），高度必须仍然正确
     popover.show_category(selector._category_info("744"), btn, pin=True)
-    qapp.processEvents()
-    assert popover.isVisible() is True
+    QTest.qWait(1)
     assert _labels_fit(popover)
+    assert popover.isVisible() is True
     popover.show_category(selector._category_info("qdata_ani"), selector.help_button("qdata_ani"), pin=True)
-    qapp.processEvents()
+    QTest.qWait(1)
     assert _labels_fit(popover)
 
 
@@ -3606,11 +3606,23 @@ def test_popover_height_is_capped_to_screen_and_scrolls(qapp, tmp_path, monkeypa
     popover = selector.popover
     monkeypatch.setattr(popover, "_max_height", lambda _anchor: 400)
     popover.show_category(selector._category_info("744"), selector.help_button("744"), pin=True)
-    qapp.processEvents()
+    QTest.qWait(1)
     assert popover.height() == 400
     assert popover._scroll.verticalScrollBar().isVisible() is True
     assert popover._body_container.height() > popover._scroll.viewport().height()
     assert _labels_fit(popover)
+    bar = popover._scroll.verticalScrollBar()
+    bar.setValue(bar.maximum())
+    popover.show_category(selector._category_info("qdata_ani"), selector.help_button("qdata_ani"), pin=True)
+    QTest.qWait(1)
+    assert popover._scroll.verticalScrollBar().value() == 0
+    bar = popover._scroll.verticalScrollBar()
+    QTest.keyClick(popover, Qt.Key.Key_End)
+    QTest.qWait(1)
+    assert bar.value() == bar.maximum()
+    QTest.keyClick(popover, Qt.Key.Key_Home)
+    QTest.qWait(1)
+    assert bar.value() == 0
 
 
 def test_popover_title_and_order_follow_the_group_and_variant_order(qapp, tmp_path):
@@ -3622,7 +3634,7 @@ def test_popover_title_and_order_follow_the_group_and_variant_order(qapp, tmp_pa
     qapp.processEvents()
     popover = selector.popover
     popover.show_category(selector._category_info("qdata_ani"), selector.help_button("qdata_ani"), pin=True)
-    qapp.processEvents()
+    QTest.qWait(1)
     assert popover.title_text() == "对象分类模型 · 动物模型说明"
     assert popover.variant_names() == [
         "动物 V2 (QDATA_ANI_V2，推荐)",
@@ -3632,7 +3644,7 @@ def test_popover_title_and_order_follow_the_group_and_variant_order(qapp, tmp_pa
     ]
     assert [tag.text() for tag in popover.default_tags()] == ["默认"]
     popover.show_category(selector._category_info("744"), selector.help_button("744"), pin=True)
-    qapp.processEvents()
+    QTest.qWait(1)
     assert popover.title_text() == "主体识别模型 · 鸟类模型说明"
     assert popover.variant_names()[0].startswith("鸟类 V4")
     assert popover.variant_names()[-1] == "原厂鸟类模型"
@@ -3650,7 +3662,7 @@ def test_popover_falls_back_to_the_primary_screen(qapp, tmp_path, monkeypatch):
     monkeypatch.setattr(widgets, "_screen_at", lambda _pos: None)
     monkeypatch.setattr(popover, "_position_near", lambda _anchor: None)
     popover.show_category(selector._category_info("700"), selector.help_button("700"), pin=True)
-    qapp.processEvents()
+    QTest.qWait(1)
     assert popover.isVisible() is True
     assert popover._max_height(selector.help_button("700")) == qapp.primaryScreen().availableGeometry().height() - 32
 
@@ -3664,11 +3676,17 @@ def test_popover_closes_when_the_card_collapses_and_survives_theme_change(qapp, 
     qapp.processEvents()
     popover = selector.popover
     popover.show_category(selector._category_info("744"), selector.help_button("744"), pin=True)
-    qapp.processEvents()
+    QTest.qWait(1)
     height = popover.height()
     app.on_color_scheme_changed(Qt.ColorScheme.Dark)
     qapp.processEvents()
     assert popover.isVisible() is True and popover.height() == height
+    assert all(label.styleSheet() == "" for label in popover.findChildren(QLabel))
+    assert theme.DARK.text in popover.styleSheet()
+    assert theme.DARK.hint in popover.styleSheet()
+    app.on_color_scheme_changed(Qt.ColorScheme.Light)
+    qapp.processEvents()
+    assert theme.LIGHT.text in popover.styleSheet()
     selector.set_expanded(False)
     qapp.processEvents()
     assert popover.isVisible() is False
@@ -3685,7 +3703,7 @@ def test_popover_stays_inside_the_screen(qapp, tmp_path):
     qapp.processEvents()
     popover = selector.popover
     popover.show_category(selector._category_info("700"), selector.help_button("700"), pin=True)
-    qapp.processEvents()
+    QTest.qWait(1)
     geo = popover.frameGeometry()
     assert geo.left() >= screen.left() + 8 and geo.right() <= screen.right() - 8
     assert geo.top() >= screen.top() + 8 and geo.bottom() <= screen.bottom() - 8
@@ -3819,6 +3837,7 @@ def test_model_selector_disable_and_restore_controls(qapp, tmp_path):
     selector.set_controls_enabled(False)
     controls = [selector._toggle_button, selector.reset_button, *selector._combos.values(), *selector._help_buttons.values()]
     assert all(not w.isEnabled() for w in controls)
+    assert not selector._toggle_button.icon().pixmap(12, 12, QIcon.Mode.Disabled).isNull()
     selector.set_controls_enabled(True)
     assert all(w.isEnabled() for w in controls)
 

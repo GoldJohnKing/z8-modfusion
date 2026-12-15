@@ -1491,6 +1491,18 @@ def test_model_catalog_variant_order_is_newest_first_with_default_on_top():
         assert ordered_variants(key)[0] == cat.default_variant
 
 
+def test_model_catalog_rejects_a_duplicate_in_the_variant_order(tmp_path, monkeypatch):
+    import z8aio_gui.model_catalog as catalog
+
+    path = tmp_path / "model-info.json"
+    path.write_text(catalog.render_model_info_json(), encoding="utf-8")
+    monkeypatch.setitem(catalog.VARIANT_ORDER, "qdata_ani", ("v2", "cal", "v1", "stock", "v2"))
+    with pytest.raises(ValueError):
+        catalog.build_model_info_payload()
+    with pytest.raises(ValueError):
+        catalog.load_model_info(path)
+
+
 def test_model_catalog_rejects_a_broken_variant_order(monkeypatch):
     import z8aio_gui.model_catalog as catalog
 
