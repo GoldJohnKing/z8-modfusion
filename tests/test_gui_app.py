@@ -3539,7 +3539,6 @@ def test_model_selector_popover_shows_all_category_variants_and_closes_on_esc(qa
 
         popover = selector.popover
         assert popover.isVisible() is True
-        assert popover.is_pinned() is True
         assert popover.title_text() == "主体识别模型 · 鸟类模型说明"
         body = popover.body_text()
         assert "原厂" in body
@@ -3583,15 +3582,15 @@ def test_popover_reshown_while_visible_keeps_full_height(qapp, tmp_path, monkeyp
     popover = selector.popover
     monkeypatch.setattr(popover, "_max_height", lambda _anchor: 10**6)
     btn = selector.help_button("744")
-    popover.show_category(selector._category_info("744"), btn, pin=False)
+    popover.show_category(selector._category_info("744"), btn)
     QTest.qWait(1)
     assert popover.height() == popover._needed_height(popover._body_container.width())[0]
     # 卡片已显示时再次显示（悬停后再点击，或换一个问号），高度必须仍然正确
-    popover.show_category(selector._category_info("744"), btn, pin=True)
+    popover.show_category(selector._category_info("744"), btn)
     QTest.qWait(1)
     assert _labels_fit(popover)
     assert popover.isVisible() is True
-    popover.show_category(selector._category_info("qdata_ani"), selector.help_button("qdata_ani"), pin=True)
+    popover.show_category(selector._category_info("qdata_ani"), selector.help_button("qdata_ani"))
     QTest.qWait(1)
     assert _labels_fit(popover)
 
@@ -3605,7 +3604,7 @@ def test_popover_height_is_capped_to_screen_and_scrolls(qapp, tmp_path, monkeypa
     qapp.processEvents()
     popover = selector.popover
     monkeypatch.setattr(popover, "_max_height", lambda _anchor: 400)
-    popover.show_category(selector._category_info("744"), selector.help_button("744"), pin=True)
+    popover.show_category(selector._category_info("744"), selector.help_button("744"))
     QTest.qWait(1)
     assert popover.height() == 400
     assert popover._scroll.verticalScrollBar().isVisible() is True
@@ -3613,7 +3612,7 @@ def test_popover_height_is_capped_to_screen_and_scrolls(qapp, tmp_path, monkeypa
     assert _labels_fit(popover)
     bar = popover._scroll.verticalScrollBar()
     bar.setValue(bar.maximum())
-    popover.show_category(selector._category_info("qdata_ani"), selector.help_button("qdata_ani"), pin=True)
+    popover.show_category(selector._category_info("qdata_ani"), selector.help_button("qdata_ani"))
     QTest.qWait(1)
     assert popover._scroll.verticalScrollBar().value() == 0
     bar = popover._scroll.verticalScrollBar()
@@ -3633,7 +3632,7 @@ def test_popover_title_and_order_follow_the_group_and_variant_order(qapp, tmp_pa
     selector.set_expanded(True)
     qapp.processEvents()
     popover = selector.popover
-    popover.show_category(selector._category_info("qdata_ani"), selector.help_button("qdata_ani"), pin=True)
+    popover.show_category(selector._category_info("qdata_ani"), selector.help_button("qdata_ani"))
     QTest.qWait(1)
     assert popover.title_text() == "对象分类模型 · 动物模型说明"
     assert popover.variant_names() == [
@@ -3643,7 +3642,7 @@ def test_popover_title_and_order_follow_the_group_and_variant_order(qapp, tmp_pa
         "原厂动物模型",
     ]
     assert [tag.text() for tag in popover.default_tags()] == ["默认"]
-    popover.show_category(selector._category_info("744"), selector.help_button("744"), pin=True)
+    popover.show_category(selector._category_info("744"), selector.help_button("744"))
     QTest.qWait(1)
     assert popover.title_text() == "主体识别模型 · 鸟类模型说明"
     assert popover.variant_names()[0].startswith("鸟类 V4")
@@ -3661,7 +3660,7 @@ def test_popover_falls_back_to_the_primary_screen(qapp, tmp_path, monkeypatch):
     popover = selector.popover
     monkeypatch.setattr(widgets, "_screen_at", lambda _pos: None)
     monkeypatch.setattr(popover, "_position_near", lambda _anchor: None)
-    popover.show_category(selector._category_info("700"), selector.help_button("700"), pin=True)
+    popover.show_category(selector._category_info("700"), selector.help_button("700"))
     QTest.qWait(1)
     assert popover.isVisible() is True
     assert popover._max_height(selector.help_button("700")) == qapp.primaryScreen().availableGeometry().height() - 32
@@ -3675,7 +3674,7 @@ def test_popover_closes_when_the_card_collapses_and_survives_theme_change(qapp, 
     selector.set_expanded(True)
     qapp.processEvents()
     popover = selector.popover
-    popover.show_category(selector._category_info("744"), selector.help_button("744"), pin=True)
+    popover.show_category(selector._category_info("744"), selector.help_button("744"))
     QTest.qWait(1)
     height = popover.height()
     app.on_color_scheme_changed(Qt.ColorScheme.Dark)
@@ -3702,12 +3701,76 @@ def test_popover_stays_inside_the_screen(qapp, tmp_path):
     selector.set_expanded(True)
     qapp.processEvents()
     popover = selector.popover
-    popover.show_category(selector._category_info("700"), selector.help_button("700"), pin=True)
+    popover.show_category(selector._category_info("700"), selector.help_button("700"))
     QTest.qWait(1)
     geo = popover.frameGeometry()
     assert geo.left() >= screen.left() + 8 and geo.right() <= screen.right() - 8
     assert geo.top() >= screen.top() + 8 and geo.bottom() <= screen.bottom() - 8
     assert geo.right() < selector.help_button("700").mapToGlobal(QPoint(0, 0)).x()
+
+
+def test_popover_name_rows_stay_on_one_line_and_tag_follows_the_name(qapp, tmp_path, monkeypatch):
+    data, _stock = _fake_data(tmp_path)
+    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app.show()
+    selector = app.model_selector
+    selector.set_expanded(True)
+    qapp.processEvents()
+    popover = selector.popover
+    for key, capped in (("qdata_veh", False), ("qdata_veh", True), ("744", False)):
+        monkeypatch.setattr(popover, "_max_height", lambda _anchor, c=capped: 400 if c else 10**6)
+        popover.show_category(selector._category_info(key), selector.help_button(key))
+        QTest.qWait(1)
+        for name in popover._name_labels:
+            assert name.height() <= name.fontMetrics().height() + 2, (key, name.text())
+        tags = popover.default_tags()
+        assert len(tags) == 1
+        first = popover._name_labels[0]
+        assert tags[0].x() == first.x() + first.width() + widgets.ModelInfoPopover.NAME_ROW_GAP
+    monkeypatch.setattr(popover, "_max_height", lambda _anchor: 10**6)
+
+
+def test_popover_long_name_wraps_inside_the_row(qapp, tmp_path):
+    data, _stock = _fake_data(tmp_path)
+    info = json.loads((data / "model-info.json").read_text(encoding="utf-8"))
+    info["categories"]["700"]["variants"]["opt"]["name"] = "人物优化版" * 12
+    (data / "model-info.json").write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
+    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app.show()
+    selector = app.model_selector
+    selector.set_expanded(True)
+    qapp.processEvents()
+    popover = selector.popover
+    popover.show_category(selector._category_info("700"), selector.help_button("700"))
+    QTest.qWait(1)
+    name = popover._name_labels[0]
+    assert name.height() > name.fontMetrics().height() + 2
+    assert name.width() <= popover._body_container.width()
+    assert not popover._scroll.horizontalScrollBar().isVisible()
+
+
+def test_popover_click_shows_at_once_and_leaving_hides(qapp, tmp_path):
+    data, _stock = _fake_data(tmp_path)
+    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app.show()
+    selector = app.model_selector
+    selector.set_expanded(True)
+    qapp.processEvents()
+    popover = selector.popover
+    btn = selector.help_button("744")
+    btn.click()
+    QTest.qWait(1)
+    assert popover.isVisible() is True
+    QTest.mouseMove(btn, QPoint(btn.width() // 2, btn.height() // 2))
+    QTest.qWait(260)
+    assert popover.isVisible() is True
+    QTest.mouseMove(popover, QPoint(20, 30))
+    QTest.qWait(260)
+    assert popover.isVisible() is True
+    QTest.mouseMove(selector._combos["744"], QPoint(5, 5))
+    QTest.qWait(260)
+    assert popover.isVisible() is False
+    assert not hasattr(popover, "is_pinned")
 
 
 def test_model_selector_collapse_after_change_restores_height(qapp, tmp_path):

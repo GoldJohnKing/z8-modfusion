@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Sequence
 from pathlib import Path
@@ -418,11 +419,12 @@ def _screen_at(global_pos: QPoint) -> QScreen | None:
 
 
 class ModelInfoPopover(QFrame):
-    """同类别全部模型的纯文字说明悬浮卡片：悬停 250 ms 显示、移入保持、点击锁定、Esc/点外部关闭。"""
+    """同类别全部模型的纯文字说明悬浮卡片：悬停 250 ms 或点击显示，鼠标离开问号按钮和卡片后关闭，Esc 和点击外部也关闭。"""
 
     HOVER_DELAY_MS = 250
     HIDE_DELAY_MS = 180
     POPOVER_WIDTH = 420
+    NAME_ROW_GAP = 6
     # 与 theme.stylesheet 里 QScrollBar:vertical 的 width: 10px 一致。
     SCROLLBAR_WIDTH = 10
     SCREEN_MARGIN = 8
@@ -440,7 +442,6 @@ class ModelInfoPopover(QFrame):
             | Qt.WindowType.WindowStaysOnTopHint,
         )
         self._palette = palette
-        self._pinned = False
         self._anchor: QWidget | None = None
         self._filter_installed = False
 
@@ -481,6 +482,7 @@ class ModelInfoPopover(QFrame):
 
         self._body_text = ""
         self._name_labels: list[QLabel] = []
+        self._name_rows: list[tuple[QLabel, int, QLabel | None]] = []
         self.set_palette(palette)
 
     def title_text(self) -> str:
@@ -488,9 +490,6 @@ class ModelInfoPopover(QFrame):
 
     def body_text(self) -> str:
         return self._body_text
-
-    def is_pinned(self) -> bool:
-        return self._pinned
 
     def variant_names(self) -> list[str]:
         """按显示顺序返回各版本名称。"""
@@ -559,12 +558,9 @@ class ModelInfoPopover(QFrame):
         self,
         category_info: dict,
         anchor: QWidget,
-        *,
-        pin: bool = False,
     ) -> None:
         self._hide_timer.stop()
         self._anchor = anchor
-        self._pinned = pin
 
         cat_key = str(category_info.get("key", ""))
         cat_label = str(category_info.get("label", ""))
@@ -581,6 +577,7 @@ class ModelInfoPopover(QFrame):
 
         self._clear_body()
         self._name_labels = []
+        self._name_rows = []
         fresh: list[QWidget] = []
         variants_info = category_info.get("variants") or {}
         if cat_key in VARIANT_ORDER:
@@ -615,13 +612,19 @@ class ModelInfoPopover(QFrame):
             name = str(v_info.get("name", var_key))
             name_row = QHBoxLayout()
             name_row.setContentsMargins(0, 0, 0, 0)
-            name_row.setSpacing(6)
+            name_row.setSpacing(self.NAME_ROW_GAP)
             name_label = QLabel(name, block)
             name_label.setWordWrap(True)
             name_label.setProperty("kind", "variantName")
+            name_label.ensurePolished()
+            # Qt 文本布局按整像素向上取整，这里用 ceil 才能保证一行名称不换行。
+            text_width = math.ceil(
+                QFontMetricsF(name_label.font()).horizontalAdvance(name)
+            )
             name_row.addWidget(name_label)
             self._name_labels.append(name_label)
             fresh.append(name_label)
+            tag = None
             if var_key == default_var:
                 tag = QLabel("默认", block)
                 tag.setObjectName("popoverDefaultTag")
@@ -630,6 +633,7 @@ class ModelInfoPopover(QFrame):
                 )
                 name_row.addWidget(tag)
                 fresh.append(tag)
+            self._name_rows.append((name_label, text_width, tag))
             name_row.addStretch(1)
             block_layout.addLayout(name_row)
             text_parts.append(name)
@@ -667,6 +671,7 @@ class ModelInfoPopover(QFrame):
 
             self._body_layout.addWidget(block)
             shown += 1
+        self._body_layout.addStretch(1)
 
         self._body_text = "\n".join(text_parts)
         for widget in fresh:
@@ -679,10 +684,12 @@ class ModelInfoPopover(QFrame):
             - margins.left()
             - margins.right()
         )
+        self._fit_name_rows(inner)
         total, body_h = self._needed_height(inner)
         max_h = self._max_height(anchor)
         if total > max_h:
             inner -= self.SCROLLBAR_WIDTH
+            self._fit_name_rows(inner)
             total, body_h = self._needed_height(inner)
             total = min(total, max_h)
         body_h = max(body_h, 0)
@@ -692,10 +699,15 @@ class ModelInfoPopover(QFrame):
         self._position_near(anchor)
         self._install_app_filter()
         self.show()
-        if pin:
-            self.raise_()
-            self.activateWindow()
-            self.setFocus()
+
+    def _fit_name_rows(self, text_width: int) -> None:
+        """按可用文字宽度设置名称标签的最小宽度，标签跟在一行名称后面。"""
+        for name_label, label_width, tag in self._name_rows:
+            available = text_width
+            if tag is not None:
+                tag.ensurePolished()
+                available -= tag.sizeHint().width() + self.NAME_ROW_GAP
+            name_label.setMinimumWidth(max(0, min(label_width, available)))
 
     def _needed_height(self, text_width: int) -> tuple[int, int]:
         """按给定文字宽度返回卡片总高度和正文高度。"""
@@ -741,20 +753,18 @@ class ModelInfoPopover(QFrame):
         self.move(x, y)
 
     def schedule_hide(self) -> None:
-        if not self._pinned:
-            self._hide_timer.start(self.HIDE_DELAY_MS)
+        self._hide_timer.start(self.HIDE_DELAY_MS)
 
     def cancel_hide(self) -> None:
         self._hide_timer.stop()
 
     def dismiss(self) -> None:
         self._hide_timer.stop()
-        self._pinned = False
         self._remove_app_filter()
         self.hide()
 
     def _on_hide_timeout(self) -> None:
-        if not self._pinned and not self.underMouse():
+        if not self.underMouse():
             self.dismiss()
 
     def _install_app_filter(self) -> None:
@@ -799,27 +809,26 @@ class ModelInfoPopover(QFrame):
             self.dismiss()
             event.accept()
             return
-        if self._pinned:
-            bar = self._scroll.verticalScrollBar()
-            if bar.maximum() > bar.minimum():
-                key = event.key()
-                if key == Qt.Key.Key_Up:
-                    bar.setValue(bar.value() - bar.singleStep())
-                elif key == Qt.Key.Key_Down:
-                    bar.setValue(bar.value() + bar.singleStep())
-                elif key == Qt.Key.Key_PageUp:
-                    bar.setValue(bar.value() - bar.pageStep())
-                elif key == Qt.Key.Key_PageDown:
-                    bar.setValue(bar.value() + bar.pageStep())
-                elif key == Qt.Key.Key_Home:
-                    bar.setValue(bar.minimum())
-                elif key == Qt.Key.Key_End:
-                    bar.setValue(bar.maximum())
-                else:
-                    super().keyPressEvent(event)
-                    return
-                event.accept()
+        bar = self._scroll.verticalScrollBar()
+        if bar.maximum() > bar.minimum():
+            key = event.key()
+            if key == Qt.Key.Key_Up:
+                bar.setValue(bar.value() - bar.singleStep())
+            elif key == Qt.Key.Key_Down:
+                bar.setValue(bar.value() + bar.singleStep())
+            elif key == Qt.Key.Key_PageUp:
+                bar.setValue(bar.value() - bar.pageStep())
+            elif key == Qt.Key.Key_PageDown:
+                bar.setValue(bar.value() + bar.pageStep())
+            elif key == Qt.Key.Key_Home:
+                bar.setValue(bar.minimum())
+            elif key == Qt.Key.Key_End:
+                bar.setValue(bar.maximum())
+            else:
+                super().keyPressEvent(event)
                 return
+            event.accept()
+            return
         super().keyPressEvent(event)
 
     def closeEvent(self, event) -> None:
@@ -846,11 +855,11 @@ class _PaddedComboStyle(QProxyStyle):
 
 
 class _ModelHelpButton(QPushButton):
-    """模型行尾的 ? 按钮：与右上角帮助按钮同款 icon 样式，支持悬停与点击锁定。"""
+    """模型行尾的 ? 按钮：与右上角帮助按钮同款 icon 样式，支持悬停与点击显示。"""
 
     hovered_in = Signal(str, object)
     hovered_out = Signal()
-    pinned_clicked = Signal(str, object)
+    help_clicked = Signal(str, object)
 
     def __init__(self, category_key: str, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -860,7 +869,7 @@ class _ModelHelpButton(QPushButton):
         self.setIconSize(QSize(16, 16))
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip("查看该类别全部模型的说明")
-        self.clicked.connect(lambda: self.pinned_clicked.emit(self._category_key, self))
+        self.clicked.connect(lambda: self.help_clicked.emit(self._category_key, self))
 
     def enterEvent(self, event) -> None:
         self.hovered_in.emit(self._category_key, self)
@@ -1070,7 +1079,7 @@ class ModelSelectorCard(Card):
                 help_btn = _ModelHelpButton(key)
                 help_btn.hovered_in.connect(self._on_help_hover_in)
                 help_btn.hovered_out.connect(self._on_help_hover_out)
-                help_btn.pinned_clicked.connect(self._on_help_clicked)
+                help_btn.help_clicked.connect(self._on_help_clicked)
                 self._help_buttons[key] = help_btn
                 row_layout.addWidget(help_btn)
                 panel_layout.addWidget(row)
@@ -1203,8 +1212,6 @@ class ModelSelectorCard(Card):
         self.selection_changed.emit(self.selection())
 
     def _on_help_hover_in(self, category_key: str, anchor: QWidget) -> None:
-        if self.popover.is_pinned():
-            return
         self.popover.cancel_hide()
         self._hover_target = (category_key, anchor)
         self._hover_timer.start(ModelInfoPopover.HOVER_DELAY_MS)
@@ -1215,21 +1222,14 @@ class ModelSelectorCard(Card):
         self.popover.schedule_hide()
 
     def _on_hover_timeout(self) -> None:
-        if self._hover_target is None or self.popover.is_pinned():
+        if self._hover_target is None:
             return
         category_key, anchor = self._hover_target
-        self.popover.show_category(self._category_info(category_key), anchor, pin=False)
+        self.popover.show_category(self._category_info(category_key), anchor)
 
     def _on_help_clicked(self, category_key: str, anchor: QWidget) -> None:
         self._hover_timer.stop()
-        if (
-            self.popover.isVisible()
-            and self.popover.is_pinned()
-            and self.popover._anchor is anchor
-        ):
-            self.popover.dismiss()
-            return
-        self.popover.show_category(self._category_info(category_key), anchor, pin=True)
+        self.popover.show_category(self._category_info(category_key), anchor)
 
 
 # 工具按钮忙碌时不显示文字，这句话只留给读屏软件和悬停提示。
