@@ -273,6 +273,7 @@ V4 不在 pytest 套件里，按 r31 先例单独执行。做法：把 `build/ca
 
 - 快速：`uv run pytest -m "not slow" -q`，398 通过，1 跳过，62 项慢速未选。跳过的是 `tests/test_gui_app.py` 整个模块，因为 WSL 的项目环境没有 PySide6。文档同步任务用 `uv run --with PySide6-Essentials==6.12.1` 临时叠加界面库跑过三份界面测试文件，259 项全过。这个库不在项目锁文件里，Windows 侧仍要按原流程跑一遍界面测试。
 - 慢速全量：`uv run pytest -m slow -v`，62 通过，1 跳过，398 项快速未选，墙钟 1,101 秒（2026-12-15 10:10 到 10:29）。跳过的是同一个模块。当天 09:47 的第一次全量慢速运行有 1 项失败。失败的 1 项是 `test_compose_independent_envelope_decode`，它找不到 `nikon-fw-key-tool/decrypt_firmware.py`，原因是本 worktree 没有检出 `nikon-fw-key-tool` 子模块。从主检出的模块库只读检出该子模块（提交 `33426e89`）之后全量重跑，得到上面的结果。
+- rebase 到 `main`（`8b46831`）之后复跑（2026-12-15，提交 `25ce661`）。项目环境里的全量 `uv run pytest -v -rs` 是 491 通过、3 跳过，墙钟 1,231 秒（18:42 到 19:02）。跳过的 3 项是两个需要 PySide6 的模块（`tests/test_gui_app.py`、`tests/test_gui_shutter_sound.py`）和 1 项只在 Windows 执行的 FFmpeg 测试。随后用 `uv run --with PySide6-Essentials==6.12.1` 叠加界面库跑六份界面测试文件，326 通过、1 跳过，18 秒，跳过的仍是那项 Windows 专用测试。六份文件是 `test_gui_app.py`、`test_gui_controller.py`、`test_gui_data.py`、`test_gui_companion_tools.py`、`test_gui_shutter_audio.py`、`test_gui_shutter_sound.py`。慢速测试重新合成的 `main.main` 与升级包哈希等于冻结值（`09b80487…` 与 `71d5a6f1…`）。
 - 用户侧重建：`scripts/release_firmware.py build` 用补丁 `f17853cd…` 与原厂包重建，7 步全过，产物哈希等于 `71d5a6f1…`，`verification.json` 的 `result` 是 `PASS`。
 
 ## 七、r32 新功能的人工核验步骤
