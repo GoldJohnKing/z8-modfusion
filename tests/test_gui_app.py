@@ -3439,21 +3439,24 @@ def test_model_selector_expand_customize_and_reset(qapp, tmp_path):
         selector = app.model_selector
         selector.set_expanded(True)
         qapp.processEvents()
-        assert selector.is_expanded() is True
-        assert selector.is_customized() is False
-        assert selector.badge_label.isVisible() is False
+        assert selector.badge_label.text() == "默认"
+        assert selector.badge_label.property("state") == "default"
+        assert selector.badge_label.isVisible() is True
+        assert selector.reset_button.isHidden() is True
 
         selector.set_variant("744", "v3_cal")
         qapp.processEvents()
-        assert selector.is_customized() is True
-        assert selector.badge_label.isVisible() is True
-        assert selector.badge_label.text() == "已自定义"
-        assert selector.selection()["744"] == "v3_cal"
+        assert selector.badge_label.text() == "自定义"
+        assert selector.badge_label.property("state") == "custom"
+        assert selector.reset_button.isVisible() is True
 
+        selector.set_expanded(False)
+        qapp.processEvents()
+        assert selector.reset_button.isVisible() is True
         selector.reset_button.click()
         qapp.processEvents()
-        assert selector.is_customized() is False
-        assert selector.badge_label.isVisible() is False
+        assert selector.badge_label.text() == "默认"
+        assert selector.reset_button.isHidden() is True
         assert selector.selection() == dict(DEFAULT_SELECTION)
     finally:
         app.close()
@@ -3471,14 +3474,17 @@ def test_model_selector_new_title_and_two_groups_with_qdata_first(qapp, tmp_path
         assert selector.selection() == dict(DEFAULT_SELECTION)
         assert selector.selection()["qdata_ani"] == "v2"
         assert selector.selection()["qdata_veh"] == "v2"
-        assert "▶ 自定义对焦优化模型" == selector._toggle_button.text()
+        collapsed_icon = selector._toggle_button.icon().cacheKey()
+        assert "自定义对焦优化模型" == selector._toggle_button.text()
         selector.set_expanded(True)
         qapp.processEvents()
-        assert "▼ 自定义对焦优化模型" == selector._toggle_button.text()
+        assert "自定义对焦优化模型" == selector._toggle_button.text()
+        assert selector._toggle_button.icon().cacheKey() != collapsed_icon
         labels = [label.text() for label in selector.findChildren(QLabel)]
-        assert "对象分类模型" in labels
-        assert "Auto 模式下的动物与车辆检测模型" in labels
-        assert "主体识别模型" in labels
+        assert "自动模式下的对象类型检测模型" in labels
+        assert "各类对焦主体的识别模型" in labels
+        assert "自动模式动物" not in labels
+        assert labels.count("动物") == 2 and labels.count("车辆") == 2
         assert labels.index("对象分类模型") < labels.index("主体识别模型")
         assert set(selector.selection()) == set(DEFAULT_SELECTION)
         assert len(DEFAULT_SELECTION) == 7
@@ -3493,7 +3499,7 @@ def test_model_selector_new_title_and_two_groups_with_qdata_first(qapp, tmp_path
         selector.help_button("qdata_ani").click()
         qapp.processEvents()
         popover = selector.popover
-        assert "自动模式动物" in popover.title_text()
+        assert "动物" in popover.title_text()
         body = popover.body_text()
         assert "QDATA_ANI_V2" in body
         assert "QDATA_ANI_CAL" in body
@@ -3569,6 +3575,110 @@ def test_model_selector_collapse_after_change_restores_height(qapp, tmp_path):
         assert app.height() == init_h
     finally:
         app.close()
+
+
+def test_model_selector_header_geometry_is_stable_across_states(qapp, tmp_path):
+    data, _stock = _fake_data(tmp_path)
+    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app.show()
+    qapp.processEvents()
+    selector = app.model_selector
+    assert selector.header.height() == widgets.ModelSelectorCard.HEADER_HEIGHT == 38
+
+    def box(widget):
+        top_left = widget.mapTo(selector, QPoint(0, 0))
+        return (top_left.x(), top_left.y(), widget.width(), widget.height())
+
+    def geometry():
+        return tuple(box(w) for w in (selector.header, selector._toggle_button, selector.badge_label))
+
+    collapsed_default = geometry()
+    collapsed_height = selector.height()
+    selector.set_expanded(True)
+    qapp.processEvents()
+    expanded_default = geometry()
+    selector.set_variant("744", "v3_cal")
+    qapp.processEvents()
+    expanded_custom = geometry()
+    reset_expanded = box(selector.reset_button)
+    selector.set_expanded(False)
+    qapp.processEvents()
+    collapsed_custom = geometry()
+    assert collapsed_default == collapsed_custom == expanded_default == expanded_custom
+    assert selector.height() == collapsed_height
+    assert box(selector.reset_button) == reset_expanded
+
+
+def test_model_selector_rows_are_left_aligned_and_fill_width(qapp, tmp_path):
+    data, _stock = _fake_data(tmp_path)
+    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app.show()
+    selector = app.model_selector
+    selector.set_expanded(True)
+    qapp.processEvents()
+    assert len(selector._panels) == 2
+    widths = set()
+    for key, combo in selector._combos.items():
+        label = selector._row_labels[key]
+        help_btn = selector.help_button(key)
+        panel = label.parentWidget().parentWidget()
+        assert label.alignment() & Qt.AlignmentFlag.AlignLeft
+        label_x = label.mapTo(selector, QPoint(0, 0)).x()
+        assert label_x == panel.mapTo(selector, QPoint(0, 0)).x() + 14
+        assert combo.x() - (label.x() + label.width()) == widgets.ModelSelectorCard.ROW_GAP
+        assert help_btn.x() - (combo.x() + combo.width()) == widgets.ModelSelectorCard.ROW_GAP
+        assert combo.height() == 32
+        widths.add(label.width())
+    assert len(widths) == 1
+    assert widths.pop() <= label.fontMetrics().horizontalAdvance("动物") + 8
+
+
+def test_model_selector_aligns_labels_to_the_widest_name(qapp, tmp_path):
+    data, _stock = _fake_data(tmp_path)
+    info = json.loads((data / "model-info.json").read_text(encoding="utf-8"))
+    info["categories"]["754"]["label"] = "飞机飞机"
+    (data / "model-info.json").write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
+    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app.show()
+    selector = app.model_selector
+    selector.set_expanded(True)
+    qapp.processEvents()
+    left_edges = {combo.x() for combo in selector._combos.values()}
+    assert left_edges == {selector._combos["754"].x()}
+    assert selector._row_labels["754"].width() == selector._row_labels["700"].width()
+
+
+def test_model_selector_combo_lists_newest_first(qapp, tmp_path):
+    data, _stock = _fake_data(tmp_path)
+    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app.show()
+    selector = app.model_selector
+    from z8aio_gui.model_catalog import ordered_variants
+    for key, combo in selector._combos.items():
+        assert [combo.itemData(i) for i in range(combo.count())] == list(ordered_variants(key))
+        assert combo.currentIndex() == 0
+        assert "推荐" in combo.itemText(0)
+    ani = selector._combos["qdata_ani"]
+    assert [ani.itemText(i) for i in range(ani.count())] == [
+        "动物 V2 (QDATA_ANI_V2，推荐)",
+        "动物 CAL (QDATA_ANI_CAL)",
+        "动物 V1 (QDATA_ANI)",
+        "原厂动物模型",
+    ]
+    assert selector._row_labels["qdata_ani"].text() == "动物"
+
+
+def test_model_selector_disable_and_restore_controls(qapp, tmp_path):
+    data, _stock = _fake_data(tmp_path)
+    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app.show()
+    selector = app.model_selector
+    selector.set_expanded(True)
+    selector.set_controls_enabled(False)
+    controls = [selector._toggle_button, selector.reset_button, *selector._combos.values(), *selector._help_buttons.values()]
+    assert all(not w.isEnabled() for w in controls)
+    selector.set_controls_enabled(True)
+    assert all(w.isEnabled() for w in controls)
 
 
 def test_generation_result_shows_model_summary(qapp, tmp_path, monkeypatch):

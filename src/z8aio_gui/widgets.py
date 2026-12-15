@@ -26,7 +26,6 @@ from PySide6.QtWidgets import (
     QButtonGroup,
     QComboBox,
     QFrame,
-    QGridLayout,
     QHBoxLayout,
     QLabel,
     QProgressBar,
@@ -42,6 +41,7 @@ from PySide6.QtWidgets import (
 from z8aio.models import CATEGORIES, DEFAULT_SELECTION
 
 from .companion_tools import CompanionToolSpec
+from .model_catalog import ordered_variants
 from .theme import LIGHT, Palette, font
 
 
@@ -365,6 +365,42 @@ def _render_tinted_svg_icon(
         return None
 
 
+def _repolish(widget: QWidget) -> None:
+    """动态属性改了要让样式表重新套一遍。"""
+    style = widget.style()
+    style.unpolish(widget)
+    style.polish(widget)
+    widget.update()
+
+
+def _render_chevron(pointing: str, color: str, px: int = 12) -> QIcon:
+    """用抗锯齿画实心等腰三角形，返回 1x/2x 的折叠箭头图标。"""
+    icon = QIcon()
+    for scale in (1, 2):
+        side = px * scale
+        pixmap = QPixmap(side, side)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(color))
+        path = QPainterPath()
+        if pointing == "down":
+            path.moveTo(px * 0.18 * scale, px * 0.28 * scale)
+            path.lineTo(px * 0.82 * scale, px * 0.28 * scale)
+            path.lineTo(px * 0.50 * scale, px * 0.78 * scale)
+        else:
+            path.moveTo(px * 0.28 * scale, px * 0.18 * scale)
+            path.lineTo(px * 0.78 * scale, px * 0.50 * scale)
+            path.lineTo(px * 0.28 * scale, px * 0.82 * scale)
+        path.closeSubpath()
+        painter.drawPath(path)
+        painter.end()
+        pixmap.setDevicePixelRatio(scale)
+        icon.addPixmap(pixmap)
+    return icon
+
+
 class ModelInfoPopover(QFrame):
     """同类别全部模型的纯文字说明悬浮卡片：悬停 250 ms 显示、移入保持、点击锁定、Esc/点外部关闭。"""
 
@@ -678,10 +714,13 @@ MODEL_CARD_TITLE = "自定义对焦优化模型"
 
 
 class ModelSelectorCard(Card):
-    """第一步卡片下方的独立可折叠「自定义对焦优化模型」卡片（方案 A）。"""
+    """第一步卡片下方的独立可折叠「自定义对焦优化模型」卡片（方案 B）。"""
 
     selection_changed = Signal(dict)
     toggled = Signal(bool)
+    HEADER_HEIGHT = 38
+    ROW_GAP = 8
+    PANEL_GAP = 12
 
     def __init__(
         self,
@@ -697,6 +736,10 @@ class ModelSelectorCard(Card):
         self._expanded = False
         self._combos: dict[str, QComboBox] = {}
         self._help_buttons: dict[str, _ModelHelpButton] = {}
+        self._row_labels: dict[str, QLabel] = {}
+        self._panels: list[QFrame] = []
+        self._collapsed_icon = QIcon()
+        self._expanded_icon = QIcon()
         self._hover_target: tuple[str, QWidget] | None = None
 
         self._hover_timer = QTimer(self)
@@ -706,41 +749,58 @@ class ModelSelectorCard(Card):
         self.popover = ModelInfoPopover(palette=palette, parent=self)
 
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.body.setContentsMargins(14, 10, 14, 10)
+        self.body.setContentsMargins(14, 0, 14, 0)
         self.body.setSpacing(0)
 
-        header = QWidget()
-        header.setObjectName("row")
-        header_layout = QHBoxLayout(header)
+        self.header = QWidget()
+        self.header.setObjectName("row")
+        self.header.setFixedHeight(self.HEADER_HEIGHT)
+        header_layout = QHBoxLayout(self.header)
         header_layout.setContentsMargins(0, 0, 0, 0)
         header_layout.setSpacing(8)
 
-        self._toggle_button = QPushButton(f"▶ {MODEL_CARD_TITLE}")
+        self._toggle_button = QPushButton(MODEL_CARD_TITLE)
+        self._toggle_button.setObjectName("modelToggle")
         self._toggle_button.setFlat(True)
+        self._toggle_button.setIconSize(QSize(12, 12))
         self._toggle_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._toggle_button.clicked.connect(lambda: self.set_expanded(not self._expanded))
+        self._toggle_button.clicked.connect(
+            lambda: self.set_expanded(not self._expanded)
+        )
         header_layout.addWidget(self._toggle_button)
 
-        self.badge_label = QLabel("已自定义")
-        self.badge_label.setProperty("role", "small")
-        self.badge_label.hide()
+        self.badge_label = QLabel("默认")
+        self.badge_label.setObjectName("modelStateBadge")
+        self.badge_label.setFixedHeight(22)
+        self.badge_label.setSizePolicy(
+            QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed
+        )
+        widest_badge = 0
+        for text, state in (("默认", "default"), ("自定义", "custom")):
+            self.badge_label.setText(text)
+            self.badge_label.setProperty("state", state)
+            _repolish(self.badge_label)
+            widest_badge = max(widest_badge, self.badge_label.sizeHint().width())
+        self.badge_label.setText("默认")
+        self.badge_label.setProperty("state", "default")
+        _repolish(self.badge_label)
+        # 按较长的文字固定宽度，切换状态时标题行里的元素不位移。
+        self.badge_label.setFixedWidth(widest_badge)
         header_layout.addWidget(self.badge_label)
 
         header_layout.addStretch(1)
 
-        self._hint_label = QLabel("默认使用推荐组合")
-        self._hint_label.setProperty("role", "small")
-        header_layout.addWidget(self._hint_label)
-
         self.reset_button = QPushButton("恢复默认")
+        self.reset_button.setObjectName("modelReset")
+        self.reset_button.setFixedHeight(26)
         self.reset_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.reset_button.clicked.connect(self.reset_defaults)
-        self.reset_button.hide()
         header_layout.addWidget(self.reset_button)
 
-        self.body.addWidget(header)
+        self.body.addWidget(self.header)
 
         self._divider = QFrame()
+        self._divider.setObjectName("modelDivider")
         self._divider.setFrameShape(QFrame.Shape.HLine)
         self._divider.setFixedHeight(1)
         self._divider.hide()
@@ -748,17 +808,15 @@ class ModelSelectorCard(Card):
         self._content = QWidget()
         self._content.setObjectName("row")
         content_layout = QVBoxLayout(self._content)
-        content_layout.setContentsMargins(0, 10, 0, 2)
-        content_layout.setSpacing(8)
+        content_layout.setContentsMargins(0, 0, 0, 0)
+        content_layout.setSpacing(0)
         content_layout.addWidget(self._divider)
 
-        grid_wrap = QWidget()
-        grid_wrap.setObjectName("row")
-        grid = QGridLayout(grid_wrap)
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.setHorizontalSpacing(10)
-        grid.setVerticalSpacing(8)
-        grid.setColumnStretch(1, 1)
+        panels = QWidget()
+        panels.setObjectName("row")
+        panels_layout = QVBoxLayout(panels)
+        panels_layout.setContentsMargins(0, 12, 0, 12)
+        panels_layout.setSpacing(self.PANEL_GAP)
 
         categories_info = model_info.get("categories", {})
         groups = model_info.get("groups")
@@ -770,28 +828,35 @@ class ModelSelectorCard(Card):
                     "categories": sorted(CATEGORIES),
                 }
             ]
-        row_idx = 0
         for group in groups:
             if not isinstance(group, dict):
                 continue
             title = str(group.get("title", ""))
             description = str(group.get("description", ""))
+            panel = QFrame()
+            panel.setObjectName("modelGroup")
+            panel_layout = QVBoxLayout(panel)
+            panel_layout.setContentsMargins(14, 10, 14, 12)
+            panel_layout.setSpacing(8)
             if title:
-                section = QWidget()
-                section.setObjectName("row")
-                section_layout = QVBoxLayout(section)
-                section_layout.setContentsMargins(0, 8 if row_idx > 0 else 0, 0, 0)
-                section_layout.setSpacing(1)
+                head = QWidget()
+                head.setObjectName("row")
+                head_layout = QHBoxLayout(head)
+                head_layout.setContentsMargins(0, 0, 0, 0)
+                head_layout.setSpacing(10)
                 title_label = QLabel(title)
                 title_label.setProperty("role", "model_group_title")
-                section_layout.addWidget(title_label)
-                if description:
-                    desc_label = QLabel(description)
-                    desc_label.setProperty("role", "model_group_desc")
-                    desc_label.setProperty("tone", "hint")
-                    section_layout.addWidget(desc_label)
-                grid.addWidget(section, row_idx, 0, 1, 3)
-                row_idx += 1
+                head_layout.addWidget(
+                    title_label, 0, Qt.AlignmentFlag.AlignVCenter
+                )
+                desc_label = QLabel(description)
+                desc_label.setProperty("role", "model_group_desc")
+                desc_label.setProperty("tone", "hint")
+                head_layout.addWidget(
+                    desc_label, 0, Qt.AlignmentFlag.AlignVCenter
+                )
+                head_layout.addStretch(1)
+                panel_layout.addWidget(head)
             for key in group.get("categories", []):
                 if key not in CATEGORIES:
                     continue
@@ -799,21 +864,33 @@ class ModelSelectorCard(Card):
                 cat_info = categories_info.get(key, {})
                 variants_info = cat_info.get("variants", {})
 
-                label = QLabel(cat.label)
-                label.setProperty("role", "small")
+                row = QWidget()
+                row.setObjectName("row")
+                row_layout = QHBoxLayout(row)
+                row_layout.setContentsMargins(0, 0, 0, 0)
+                row_layout.setSpacing(self.ROW_GAP)
+
+                label = QLabel(cat_info.get("label") or cat.label)
+                label.setProperty("role", "card_body")
                 label.setAlignment(
-                    Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
                 )
-                grid.addWidget(label, row_idx, 0)
+                label.setSizePolicy(
+                    QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed
+                )
+                row_layout.addWidget(label)
+                self._row_labels[key] = label
 
                 combo = QComboBox()
                 combo_style = _PaddedComboStyle()
                 combo_style.setParent(combo)
                 combo.setStyle(combo_style)
-                combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-                combo.setFixedHeight(30)
+                combo.setSizePolicy(
+                    QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+                )
+                combo.setFixedHeight(32)
                 default_index = 0
-                for idx, var_key in enumerate(cat.variants):
+                for idx, var_key in enumerate(ordered_variants(key)):
                     v_info = variants_info.get(var_key, {})
                     display = v_info.get("name") or cat.variants[var_key].label
                     combo.addItem(display, var_key)
@@ -824,34 +901,44 @@ class ModelSelectorCard(Card):
                     lambda _idx, k=key: self._on_combo_changed(k)
                 )
                 self._combos[key] = combo
-                grid.addWidget(combo, row_idx, 1)
+                row_layout.addWidget(combo, 1)
 
                 help_btn = _ModelHelpButton(key)
                 help_btn.hovered_in.connect(self._on_help_hover_in)
                 help_btn.hovered_out.connect(self._on_help_hover_out)
                 help_btn.pinned_clicked.connect(self._on_help_clicked)
                 self._help_buttons[key] = help_btn
-                grid.addWidget(help_btn, row_idx, 2)
-                row_idx += 1
+                row_layout.addWidget(help_btn)
+                panel_layout.addWidget(row)
+            panels_layout.addWidget(panel)
+            self._panels.append(panel)
 
-        content_layout.addWidget(grid_wrap)
+        if self._row_labels:
+            for label in self._row_labels.values():
+                label.ensurePolished()
+            widest_label = max(
+                label.sizeHint().width() for label in self._row_labels.values()
+            )
+            for label in self._row_labels.values():
+                label.setFixedWidth(widest_label)
+
+        content_layout.addWidget(panels)
 
         self._content.hide()
         self.body.addWidget(self._content)
         self.set_palette(palette)
+        self._update_custom_badge()
 
     def is_expanded(self) -> bool:
         return self._expanded
 
     def set_expanded(self, expanded: bool) -> None:
         self._expanded = bool(expanded)
-        self._toggle_button.setText(
-            f"▼ {MODEL_CARD_TITLE}" if self._expanded else f"▶ {MODEL_CARD_TITLE}"
+        self._toggle_button.setIcon(
+            self._expanded_icon if self._expanded else self._collapsed_icon
         )
         self._divider.setVisible(self._expanded)
         self._content.setVisible(self._expanded)
-        self.reset_button.setVisible(self._expanded)
-        self._hint_label.setVisible(not self._expanded and not self.is_customized())
         if not self._expanded:
             self._hover_timer.stop()
             self.popover.dismiss()
@@ -901,24 +988,11 @@ class ModelSelectorCard(Card):
 
     def set_palette(self, palette: Palette) -> None:
         self._palette = palette
-        self._toggle_button.setStyleSheet(
-            f"QPushButton {{ border: none; background: transparent; color: {palette.text}; "
-            f"font-size: 11.5pt; font-weight: bold; text-align: left; padding: 2px 0; }}"
+        self._collapsed_icon = _render_chevron("right", palette.text)
+        self._expanded_icon = _render_chevron("down", palette.text)
+        self._toggle_button.setIcon(
+            self._expanded_icon if self._expanded else self._collapsed_icon
         )
-        self._hint_label.setStyleSheet(
-            f"QLabel {{ color: {palette.hint}; font-size: 10.5pt; }}"
-        )
-        self.badge_label.setStyleSheet(
-            f"QLabel {{ background-color: {palette.accent_soft}; color: {palette.accent}; "
-            f"border-radius: 9px; padding: 1px 8px; font-size: 10pt; }}"
-        )
-        self.reset_button.setStyleSheet(
-            f"QPushButton {{ background: {palette.button}; color: {palette.text}; "
-            f"border: 1px solid {palette.button_border}; border-radius: 5px; "
-            f"padding: 3px 10px; font-size: 10.5pt; min-height: 0px; }}"
-            f"QPushButton:hover {{ border-color: {palette.button_hover}; }}"
-        )
-        self._divider.setStyleSheet(f"background-color: {palette.border}; border: none;")
 
         icon = _render_tinted_svg_icon(self._help_svg_path, palette.text, icon_px=16)
         for btn in self._help_buttons.values():
@@ -927,15 +1001,33 @@ class ModelSelectorCard(Card):
         self.popover.set_palette(palette)
 
     def _category_info(self, category_key: str) -> dict:
+        group_title = ""
+        groups = self._model_info.get("groups")
+        if isinstance(groups, list):
+            for group in groups:
+                if not isinstance(group, dict):
+                    continue
+                if category_key in group.get("categories", []):
+                    group_title = str(group.get("title", ""))
+                    break
         cat_info = self._model_info.get("categories", {}).get(category_key, {})
         if not cat_info and category_key in CATEGORIES:
-            return {"key": category_key, "label": CATEGORIES[category_key].label, "variants": {}}
-        return cat_info
+            return {
+                "key": category_key,
+                "label": CATEGORIES[category_key].label,
+                "variants": {},
+                "group_title": group_title,
+            }
+        return {**cat_info, "group_title": group_title}
 
     def _update_custom_badge(self) -> None:
         customized = self.is_customized()
-        self.badge_label.setVisible(customized)
-        self._hint_label.setVisible(not self._expanded and not customized)
+        self.badge_label.setText("自定义" if customized else "默认")
+        self.badge_label.setProperty(
+            "state", "custom" if customized else "default"
+        )
+        _repolish(self.badge_label)
+        self.reset_button.setVisible(customized)
 
     def _on_combo_changed(self, _category_key: str) -> None:
         self._update_custom_badge()
@@ -1288,7 +1380,4 @@ class CompanionToolsView(QWidget):
     @staticmethod
     def _repolish(widget: QWidget) -> None:
         """动态属性改了要让样式表重新套一遍，按属性写的规则才会生效。"""
-        style = widget.style()
-        style.unpolish(widget)
-        style.polish(widget)
-        widget.update()
+        _repolish(widget)
