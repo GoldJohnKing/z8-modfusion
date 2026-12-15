@@ -83,7 +83,7 @@ COMPANION_TOOLS: tuple[CompanionToolSpec, ...] = (
     ),
     CompanionToolSpec(
         key="nfp_f_lut",
-        title="后期 F LUT 包（NikonFirmwarePatch）",
+        title="视频后期 F LUT 包（NikonFirmwarePatch）",
         kind="file",
         badges=(("离线", "accent"), ("Log3G10 调色", "neutral")),
         description=(

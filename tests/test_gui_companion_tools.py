@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from z8aio.release import sha256_file
+from z8aio_gui import help_window as gui_help
 from z8aio_gui.companion_tools import (
     COMPANION_TOOLS,
     EMBEDDED_TOOL_FILES,
@@ -134,12 +135,21 @@ def test_companion_tools_native_shutter_clipper_spec_is_built_in():
     assert spec not in EMBEDDED_TOOL_SPECS
 
 
+def test_companion_tool_titles_use_the_video_post_name():
+    titles = [spec.title for spec in COMPANION_TOOLS]
+    assert "视频后期 F LUT 包（NikonFirmwarePatch）" in titles
+    assert not any(title.startswith("后期 F LUT 包") for title in titles)
+    descriptions = " ".join(entry.description for entry in gui_help.COMPONENTS)
+    assert "视频后期 F LUT 包" in descriptions
+    assert "另附后期 F LUT 包" not in descriptions
+
+
 def test_companion_tools_file_spec_is_the_nfp_f_lut_zip():
     """第三张卡片是内嵌压缩包：登记下载地址、期望大小与 SHA-256，不带提示行。"""
     spec = get_tool_spec("nfp_f_lut")
     assert spec == CompanionToolSpec(
         key="nfp_f_lut",
-        title="后期 F LUT 包（NikonFirmwarePatch）",
+        title="视频后期 F LUT 包（NikonFirmwarePatch）",
         kind="file",
         badges=(("离线", "accent"), ("Log3G10 调色", "neutral")),
         description=(

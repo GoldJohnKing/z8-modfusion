@@ -38,7 +38,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 扩展功能靠存储卡上的空 `FENESTRA` 文件夹启用，存储卡上不再需要 `STARTUP-Z8.0` 和 `.wlm` 文件。旧版本留下的配置文件可以继续使用。老存储卡的迁移步骤和 `SAFE.FLAG` 的说明见 [普通用户使用说明](docs/release-user-guide.md)。
 
-图形界面程序顶部还可以切换到“配套工具”，离线打开滤镜槽管理（Nikon Slot Manager）与 LUT 转 NP3 工具（LUT → NP3）。前者用于管理存储卡 `FENESTRA` 目录中的 C-10 到 C-64 滤镜槽，后者用于将 `.cube` 文件转换为 `.NP3` 配方。同一页面还内嵌了 NikonFirmwarePatch 发布的后期 F LUT 包，点击“打开”后由系统默认程序打开。在线工具色彩图鉴（Chroma Atlas）在系统默认浏览器中打开，这个工具需要联网。配套工具页的最大高度与固件生成页选中固件并展开“自定义对焦优化模型”区域时一致，内容超出时可用鼠标滚轮滚动。
+图形界面程序顶部还可以切换到“配套工具”，离线打开滤镜槽管理（Nikon Slot Manager）与 LUT 转 NP3 工具（LUT → NP3）。前者用于管理存储卡 `FENESTRA` 目录中的 C-10 到 C-64 滤镜槽，后者用于将 `.cube` 文件转换为 `.NP3` 配方。同一页面还内嵌了 NikonFirmwarePatch 发布的视频后期 F LUT 包，点击“打开”后由系统默认程序打开。在线工具色彩图鉴（Chroma Atlas）在系统默认浏览器中打开，这个工具需要联网。配套工具页的最大高度与固件生成页选中固件并展开“自定义对焦优化模型”区域时一致，内容超出时可用鼠标滚轮滚动。
 
 内置的“快门声剪辑工具”可以拖放或打开音频和视频，并从视频自动提取音轨。窗口在波形上用起止手柄选择最长 1.5 秒的片段，也可以试听处理结果并导出到程序目录的 `CUSTOM_SOUND` 文件夹。波形右下角有放大、缩小、自适应和播放预览图标按钮。滚轮缩放波形，Shift+滚轮或按下鼠标滚轮并拖拽可以平移视图。拖动高亮选区可以同时平移起点和终点，选区总时长保持不变。导入较长的视频或音频时，裁剪区域会显示旋转动画和取消按钮，音轨解析和波形生成在后台完成。程序内嵌精简构建的 FFmpeg 9.0.2，不需要另行安装。导出的文件为 48 kHz、立体声、16-bit PCM WAV，首尾自动添加 2 ms 淡入淡出，并把峰值统一到 -0.3 dBFS。
 
@@ -76,7 +76,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 ## 发布方式与许可证
 
-图形界面程序内嵌预编译基础补丁、15 个可选修改版模型、`model-combinations.json` 1920 组合校验表、两份离线配套工具网页、一份后期 F LUT 压缩包，以及本项目用 LLVM-MinGW 精简构建的 FFmpeg 9.0.2 可执行文件。用户提供官方 C 3.11 固件后，程序在本地应用补丁、写入所选模型（默认推荐组合为 `700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2`，鸟类默认使用 `PCNNP744_V4`，自动模式动物和车辆默认使用 V2）、生成升级包并校验结果。本项目不直接分发完整的升级包，也不分发 Nikon 原厂固件。默认推荐组合升级包的 SHA-256 前缀为 `1abff5b6`，补丁格式和完整冻结哈希见 [release-manifest.json](release-manifest.json) 与 [Release 资产清单](docs/release-assets.md)。
+图形界面程序内嵌预编译基础补丁、15 个可选修改版模型、`model-combinations.json` 1920 组合校验表、两份离线配套工具网页、一份视频后期 F LUT 压缩包，以及本项目用 LLVM-MinGW 精简构建的 FFmpeg 9.0.2 可执行文件。用户提供官方 C 3.11 固件后，程序在本地应用补丁、写入所选模型（默认推荐组合为 `700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2`，鸟类默认使用 `PCNNP744_V4`，自动模式动物和车辆默认使用 V2）、生成升级包并校验结果。本项目不直接分发完整的升级包，也不分发 Nikon 原厂固件。默认推荐组合升级包的 SHA-256 前缀为 `1abff5b6`，补丁格式和完整冻结哈希见 [release-manifest.json](release-manifest.json) 与 [Release 资产清单](docs/release-assets.md)。
 
 本项目自有代码采用 AGPL-3.0 许可证，见 [LICENSE](LICENSE)。各子模块保留原许可证，包括 fenestra-z8 的 CC BY-NC-SA 4.0、z8-card-wav 的 GPL-3.0-only、spaf 的 GPL-3.0、NikonFirmwarePatch 的 GPL-3.0-only、z8-qemu 的 GPL-2.0-or-later 和 nikon-slot-manager 的 MIT 许可证。expeed7-models 的权重没有许可授予，并且派生自厂方固件数据。lut-to-np3 上游仓库同样没有许可授予，这两项的分发约束见 [Release 资产清单](docs/release-assets.md)。图形界面程序使用的 Qt 和 PySide6 采用 LGPLv3，界面图标使用的 Primer Octicons 采用 MIT 许可证，内嵌正文界面字体 Sarasa UI SC（Sarasa Gothic）和等宽字体 Cascadia Mono 均采用 SIL OFL 1.1 许可证。图形界面程序内嵌的精简 FFmpeg 9.0.2 使用 LGPL-2.1-or-later 许可证，许可原文、构建来源和校验值随程序内嵌，并在帮助窗口「组件与许可」中展示。
 
