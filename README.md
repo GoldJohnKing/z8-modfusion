@@ -4,7 +4,7 @@
 
 Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官方固件 C 3.11 为基础，把多个公开的功能扩展和优化补丁整合到同一个升级包中。
 
-当前固件版本为 5.01（内部版本身份为 05.01.p1），相机“固件版本”页显示为 05.01。本版本以 fenestra-z8 V71.7-r32 为底座，默认推荐组合的 Build ID 为 `0xF9CAEA98`。本版在 r32 底座上加入自动模式动物与自动模式车辆两类对象分类模型的替换选项，可在图形界面第一步「自定义对焦优化模型」中选择。本版还没有做 z8-qemu 冒烟与真机验证。版本号与上一冻结相同，两版靠 Build ID 区分。最近一次通过 Nikon Z8 真机验证的是 Build ID `0x35236C7C`（2026-12-14，r31 底座），覆盖五类主体识别模型、自定义快门音和单点主体侦测默认全开。验证记录见 [人工核验清单](docs/manual-verification.md) 与 [真机分阶段刷写方案](docs/plan-device-stages.md)。
+当前固件版本为 5.01（内部版本身份为 05.01.p1），相机“固件版本”页显示为 05.01。本版本以 fenestra-z8 V71.7-r32 为底座，默认推荐组合的 Build ID 为 `0xF9CAEA98`。本版在 r32 底座上加入自动模式动物与自动模式车辆两类对象分类模型的替换选项，可在图形界面第一步「自定义对焦优化模型」中选择。本版已通过 z8-qemu 自动化冒烟与人工核验，并由用户于 2026-12-15 在 Nikon Z8 真机上验证后签收，覆盖五类主体识别模型、两类自动模式对象分类模型、自定义快门音和单点主体侦测默认全开。这次验证不是严谨的全覆盖测试，发现的问题列在「已知限制」。版本号与上一冻结相同，两版靠 Build ID 区分。验证记录见 [人工核验清单](docs/manual-verification.md) 与 [真机分阶段刷写方案](docs/plan-device-stages.md)。
 
 本项目与 Nikon 没有任何关联，也未获得 Nikon 的认可或支持。这不是官方固件。
 
@@ -52,17 +52,18 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 - “重设全部设置”对单点主体侦测选项的影响尚未测试。
 - Live Photo 录制期间不播放自定义 WAV 快门音，关闭 Live Photo 后恢复。
 - 鸟类默认采用姿态均衡版（`PCNNP744_V4`），车辆默认采用阈值校准版（`PCNNP750_CAL`），自动模式动物与自动模式车辆默认采用推荐版本 `QDATA_ANI_V2` 与 `QDATA_VEH_V2`。在图形界面第一步展开「自定义对焦优化模型」，可以在「对象分类模型」和「主体识别模型」两组中按需切换版本或恢复原厂。下拉按版本从新到旧排列，默认推荐在最上面。标题旁显示状态标签：默认时是「默认」，改动后是「自定义」，并出现「恢复默认」按钮。问号按钮弹出纯文字说明。详见 [功能清单](docs/feature-catalog.md)。
-- LUT 选择页的黑色露边问题待真机确认。r17 底座的 LUT 选择页有黑色露边，返回分类页时个别行也可能短暂被黑框遮住，分析见 [LUT 浏览器页的黑色露边分析](docs/analysis/lut-page-frame.md)。V71.7-r31 换了 LUT 页的实现，这个问题在 r31 上是否还存在没有核验。上游 V71.7-r32 声称已修复 LUT 页外圈黑边（上游 Issue #2），这个修复在本版本上还没有真机确认。
-- 胶片颗粒与高光柔焦 HDF 对 HIF 照片（包括 SDR HEIF 与原厂 HLG）是否生效待真机确认。r31 底座上这些效果只在实时取景中显示，保存的 `.HIF` 文件不含颗粒或 HDF。上游 V71.7-r32 声称 10-bit `.HIF` 照片已经可以写入颗粒与 HDF，这个改动在本版本上还没有真机确认。详见 [HIF 胶片颗粒、HDF 与自动回看分析](docs/analysis/hif-filmsim-and-auto-review.md)。
-- 拍摄完成后立即触发的自动回看是否显示胶片模拟、HDF 或 3D LUT 预览效果待真机确认。r31 底座上自动回看不显示这些效果，要手动按下 Playback 按钮进入回看界面才能看到已写入 JPEG 文件的效果。上游 V71.7-r32 声称已修复这个问题（上游 Issue #3），这个修复在本版本上还没有真机确认。确认之前，如果自动回看不显示这些效果，手动按 Playback 按钮查看。详见 [HIF 胶片颗粒、HDF 与自动回看分析](docs/analysis/hif-filmsim-and-auto-review.md)。
-- 上游 r32 的新改动都还没有真机结论，包括 HDF 异步处理、HEIF（HIF）实况照片、实况照片关闭时连拍 9 张以上的卡死、S&Q 的制式与帧率联动、S&Q 录像固定静音和慢动作影片回放。它们列在真机验证的 D8 阶段，见 [真机分阶段刷写方案](docs/plan-device-stages.md)。
+- LUT 选择页的黑色露边问题在模拟器里没有再出现，真机上没有单独结论。r17 底座的 LUT 选择页有黑色露边，返回分类页时个别行也可能短暂被黑框遮住，分析见 [LUT 浏览器页的黑色露边分析](docs/analysis/lut-page-frame.md)。V71.7-r31 换了 LUT 页的实现，这个问题在 r31 上是否还存在没有核验。上游 V71.7-r32 声称已修复 LUT 页外圈黑边（上游 Issue #2）。本版（Build ID `0xF9CAEA98`）在 2026-12-15 的 z8-qemu 人工核验里页面外圈没有黑边，返回分类页时没有行被黑框遮住。真机上没有单独记录这一项。
+- 胶片颗粒与高光柔焦 HDF 对 HIF 照片不生效，或者时生效时不生效。这是用户 2026-12-15 在 Nikon Z8 真机上的报告（Build ID `0xF9CAEA98`），涉及原厂 HLG 照片和 NFP 的 SDR HEIF（`.HIF`）照片。r31 底座上这些效果只在实时取景中显示，保存的 `.HIF` 文件不含颗粒或 HDF。上游 V71.7-r32 声称 10-bit `.HIF` 照片已经可以写入颗粒与 HDF，这个说法在本版本上没有得到真机证实。详见 [HIF 胶片颗粒、HDF 与自动回看分析](docs/analysis/hif-filmsim-and-auto-review.md)。
+- 连续拍摄 JPEG 时 HDF 时而生效、时而不生效，一组连拍里只有部分照片带 HDF。这是用户 2026-12-15 在真机上的报告（Build ID `0xF9CAEA98`）。r31 底座上启用 HDF 后连续拍摄会让相机假死，不响应用户操作，要等很久才恢复，这个问题在本版没有再出现。用户推测原因是后台处理队列排满后，新照片被直接丢弃、不再处理。这是推测，没有证实。详见 [HIF 胶片颗粒、HDF 与自动回看分析](docs/analysis/hif-filmsim-and-auto-review.md)。
+- 拍摄完成后立即触发的自动回看是否显示胶片模拟、HDF 或 3D LUT 预览效果待真机确认。r31 底座上自动回看不显示这些效果，要手动按下 Playback 按钮进入回看界面才能看到已写入 JPEG 文件的效果。上游 V71.7-r32 声称已修复这个问题（上游 Issue #3），2026-12-15 的真机验证（Build ID `0xF9CAEA98`）没有单独记录这一项，所以还没有真机结论。确认之前，如果自动回看不显示这些效果，手动按 Playback 按钮查看。详见 [HIF 胶片颗粒、HDF 与自动回看分析](docs/analysis/hif-filmsim-and-auto-review.md)。
+- 上游 r32 的新改动有了初步的真机结论，但不是严谨的全覆盖测试。它们包括 HDF 异步处理、HEIF（HIF）实况照片、实况照片关闭时连拍 9 张以上的卡死、S&Q 的制式与帧率联动、S&Q 录像固定静音和慢动作影片回放。2026-12-15 用户在 Build ID `0xF9CAEA98` 上验证了 D8 的八个场景，没有出现卡顿或死机。用户明确报告的有三条。第一，启用 HDF 后连续拍摄会让相机假死的问题在本版没有再出现，但一组连拍里只有部分照片带 HDF。第二，胶片颗粒与 HDF 对 HIF 照片不生效或不稳定生效。第三，S&Q 视频无法在机内回放的问题在本版没有再出现。其余场景没有逐项结论。它们列在真机验证的 D8 阶段，见 [真机分阶段刷写方案](docs/plan-device-stages.md)。
 - “RAW 预览应用”是上游 r32 新增的选项。回退到 r31 底座的固件之前，先把这一项设回“关闭”，或者删除卡上 `FENESTRA` 目录里的 `FLMSIM0.CFG` 与 `FLMSIM1.CFG`。r31 会拒绝带有这项设置的胶片模拟配置。
 
 ## 风险与免责声明
 
 - 刷写第三方固件可能造成相机故障、数据丢失或无法开机。使用者自行承担由此产生的后果。
 - 本项目只支持 Nikon Z8 和官方 C 3.11 基线。不要把其他机型或其他版本的固件用于本项目。
-- 本升级包比原厂包长 48,568 字节。Nikon 官方文档没有确认这种变长包格式。同样长度的变长包已经在 Nikon Z8 真机完成刷入与运行验证（2026-12-13 与 2026-12-14，r31 底座的 05.01.p1 各冻结版）。当前 r32 底座的冻结版还没有做真机验证。
+- 本升级包比原厂包长 48,568 字节。Nikon 官方文档没有确认这种变长包格式。同样长度的变长包已经在 Nikon Z8 真机完成刷入与运行验证（2026-12-13 与 2026-12-14，r31 底座的 05.01.p1 各冻结版）。r32 底座的当前冻结版（Build ID `0xF9CAEA98`）已于 2026-12-15 由用户在真机上验证并签收，这次验证不是严谨的全覆盖测试。
 - 刷写前请备份存储卡内容，确保电池满电，并准备回退文件。回退方法见 [普通用户使用说明](docs/release-user-guide.md)，从本版本回退的路径还没有经过真机测试。
 - 仿真和真机验证只代表本项目完成的测试，不构成对任何设备状态的承诺。
 - 本项目不提供保修、官方支持或任何形式的安全承诺。使用即表示你已理解并接受这些风险。
@@ -115,7 +116,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 ## English summary
 
-Z8 ModFusion integrates several public firmware modifications for the Nikon Z8 on top of official firmware C 3.11. Firmware 5.01 (internal identity 05.01.p1) uses fenestra-z8 V71.7-r32 as its base. The camera Firmware Version screen displays 05.01. This build adds replacement options for the two Auto-mode object classification models, animal and vehicle, under the "自定义对焦优化模型" card in the GUI. It has not gone through z8-qemu smoke checks or real-device verification yet. The version number is the same as the previous freeze, so the builds are told apart by Build ID (`0xF9CAEA98` for this build). The last build that passed real-device verification on a Nikon Z8 is Build ID `0x35236C7C` (2026-12-14, r31 base), including the five subject-detection models, the two Auto-mode object classification models, custom WAV shutter sounds, and default-all-on subject detection. That verification did not include dynamic Zf film grain. That feature needs a user-supplied `ZF_GRAIN.BIN`, and there is currently no public method or channel to obtain this file.
+Z8 ModFusion integrates several public firmware modifications for the Nikon Z8 on top of official firmware C 3.11. Firmware 5.01 (internal identity 05.01.p1) uses fenestra-z8 V71.7-r32 as its base. The camera Firmware Version screen displays 05.01. This build adds replacement options for the two Auto-mode object classification models, animal and vehicle, under the "自定义对焦优化模型" card in the GUI. This build passed the automated z8-qemu smoke checks and the manual checks in the simulator. The user verified this build on a Nikon Z8 on 2026-12-15 and signed it off. That verification was not a rigorous, full-coverage test. The version number is the same as the previous freeze, so the builds are told apart by Build ID (`0xF9CAEA98` for this build). The verification covered the five subject-detection models, the two Auto-mode object classification models, custom WAV shutter sounds, and default-all-on subject detection. The user reported two open issues. First, film grain and HDF do not apply, or apply at random, to HIF pictures (stock HLG and NFP SDR HEIF). Second, HDF applies to only some pictures in a JPEG burst. Read the "已知限制" (Known limitations) section above for the full list. Dynamic Zf film grain needs a user-supplied `ZF_GRAIN.BIN`, and there is currently no public method or channel to obtain this file.
 
 Windows users generate the upgrade package with `z8-modfusion-gui-v1.1.0-win64.exe`. The GUI includes the precompiled patch. It also creates an empty `FENESTRA` folder, which you copy to the memory card next to the upgrade package. Users provide their own official `Z_8_0311.bin`, and the program generates and checks the package locally. You do not need Python, a source checkout, or command-line steps. The exe name did not change with the base swap. This build is identified by the exe hash in `SHA256SUMS.txt` and by the package hash `1abff5b6` that it generates. Earlier builds with the same exe name generate the r31-base firmware (the 2026-12-15 builds generate `e58a94fc…`) or the earlier r32-base freeze (`71d5a6f1…`). Those packages are not this version.
 

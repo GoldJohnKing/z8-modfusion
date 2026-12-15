@@ -8,7 +8,9 @@
 
 2026-12-15 图形界面程序新增内嵌 NikonFirmwarePatch v0.5.1 发布的后期 F LUT 压缩包（`build/inputs/lut/NikonFirmwarePatch-v0.5.1-F-LUT.zip`，1,586,899 字节，SHA-256 `a88ecb13365f6c16b777d755e80a4ce7e1dcd8ee0de2351329a5afdb005eed92`，GPL-3.0-only）。该文件不入 git，构建前从 NikonFirmwarePatch 的 v0.5.1 Release 下载放入。
 
-2026-12-15 把 fenestra-z8 子模块升到 V71.7-r32（tag `v71.7-r32`），固件身份保持 05.01.p1 重新冻结。版本号不变，所以升级包、补丁与组合表的文件名都和 r31 底座的上一冻结（Build ID `0x3F36A3C0`）相同，两版靠 Build ID 与 SHA-256 区分。新冻结的默认推荐组合 Build ID 是 `0x81EF5A99`。本版还没有做真机验证，`release-manifest.json` 的 `device_verified` 为 `false`。设计与实施计划见 `docs/superpowers/specs/2026-12-15-fenestra-z8-V71.7-r32-integration-design.md` 与 `docs/superpowers/plans/2026-12-15-fenestra-z8-V71.7-r32-integration.md`。
+2026-12-15 把 fenestra-z8 子模块升到 V71.7-r32（tag `v71.7-r32`），固件身份保持 05.01.p1 重新冻结。版本号不变，所以升级包、补丁与组合表的文件名都和 r31 底座的上一冻结（Build ID `0x3F36A3C0`）相同，两版靠 Build ID 与 SHA-256 区分。新冻结的默认推荐组合 Build ID 是 `0x81EF5A99`。该冻结没有做真机验证，当时 `release-manifest.json` 的 `device_verified` 为 `false`。设计与实施计划见 `docs/superpowers/specs/2026-12-15-fenestra-z8-V71.7-r32-integration-design.md` 与 `docs/superpowers/plans/2026-12-15-fenestra-z8-V71.7-r32-integration.md`。
+
+2026-12-15 用户在 z8-qemu 与 Nikon Z8 真机上核验 Build ID `0xF9CAEA98`（默认推荐组合，r32 底座加自动模式对象分类模型）并签收，2026-12-16 把 `release-manifest.json` 的 `device_verified` 改回 `true`。这次验证不是严谨的全覆盖测试，发现的问题记在 `docs/manual-verification.md` 第九节与 `README.md` 的「已知限制」。
 
 ## 十个子模块
 
@@ -69,7 +71,7 @@ r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0
 |---|---|---|
 | `/mnt/c/Windows/Fonts/msyh.ttc` | 19,704,352 B | `d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e4cb07a3f` |
 
-## 合成产物冻结（2026-12-15：加入自动模式对象分类模型，Build ID `0xF9CAEA98`，待真机复验）
+## 合成产物冻结（2026-12-15：加入自动模式对象分类模型，Build ID `0xF9CAEA98`，2026-12-15 用户真机验证签收）
 
 本版在 V71.7-r32 底座与既有叠加层之上加入 2 类 NeuPro-S 自动模式对象分类模型：QData Animal 位于 MAIN 偏移 `0x1CAF7E0`（裸载荷 1,083,248 B），QData Vehicle 位于 `0x1BB0E30`（裸载荷 1,042,864 B）。每类提供原厂、V1、CAL、V2 四个选项，默认 V2。基础补丁继续跳过全部 7 类对焦优化模型，字节与哈希保持 r32 冻结值；GUI 与命令行套件改为携带 15 个修改版模型和 1920 组合映射表 `model-combinations.json`（schema v2）。问号说明卡片只显示文字，GUI 数据目录不再打包对比图。
 
@@ -82,7 +84,7 @@ r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0
 | 1920 组合校验表 model-combinations.json | 647,495 B | `69f42cb32f3d86cd877ca179a61685616d0af0ecd689b29cd2f5ea69351a6e60` |
 | 默认推荐组合 Build ID / 基础 Build ID | 无 | `0xF9CAEA98` / `0x97D1176C` |
 
-本版完成了合成、合成报告和组合表生成；z8-qemu 冒烟、真机复验与 Windows GUI 可执行文件重建待做。`release-manifest.json` 的 `device_verified` 为 `false`。
+本版完成了合成、合成报告和组合表生成。z8-qemu 自动化冒烟与人工核验已通过，用户于 2026-12-15 在真机上验证并签收，这次验证不是严谨的全覆盖测试。`release-manifest.json` 的 `device_verified` 已于 2026-12-16 改为 `true`。Windows GUI 可执行文件的界面核验待做。结果明细见 `docs/manual-verification.md` 第九节。
 
 ## 合成产物冻结（2026-12-15：05.01.p1 换 V71.7-r32 底座重冻结，Build ID `0x81EF5A99`，待真机验证）
 
