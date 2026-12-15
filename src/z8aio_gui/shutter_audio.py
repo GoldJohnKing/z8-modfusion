@@ -357,8 +357,19 @@ def _decode_wav(path: Path) -> AudioData:
     )
 
 
+def _bundled_data_ffmpeg_path() -> Path | None:
+    """返回冻结程序数据目录内嵌的精简 FFmpeg 路径。"""
+    try:
+        from .resources import data_root
+
+        candidate = data_root() / "ffmpeg.exe"
+    except Exception:  # noqa: BLE001 - 源码脚本独立导入或资源缺失时回落到其它查找方式
+        return None
+    return candidate if candidate.is_file() else None
+
+
 def _package_ffmpeg_path() -> Path | None:
-    """返回 imageio-ffmpeg 随包分发的 FFmpeg 可执行文件路径。"""
+    """返回 imageio-ffmpeg 随包分发的 FFmpeg 可执行文件路径（源码环境回退）。"""
     try:
         import imageio_ffmpeg
         from imageio_ffmpeg._definitions import FNAME_PER_PLATFORM, get_platform
@@ -388,7 +399,10 @@ def _package_ffmpeg_path() -> Path | None:
 
 
 def find_ffmpeg_executable() -> str | None:
-    """优先返回内嵌 FFmpeg；其次使用 imageio-ffmpeg 的查找结果，最后查系统 PATH。"""
+    """优先返回冻结程序内嵌的精简 FFmpeg，其次用开发环境封装或系统 PATH。"""
+    data_bundled = _bundled_data_ffmpeg_path()
+    if data_bundled is not None:
+        return str(data_bundled)
     bundled = _package_ffmpeg_path()
     if bundled is not None:
         return str(bundled)
@@ -444,6 +458,9 @@ def _decode_with_ffmpeg(path: Path, *, should_cancel=None) -> AudioData:
         "-nostdin",
         "-i",
         str(path),
+        "-vn",
+        "-sn",
+        "-dn",
         "-f",
         "f32le",
         "-acodec",

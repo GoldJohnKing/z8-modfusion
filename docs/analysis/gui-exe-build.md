@@ -1,8 +1,9 @@
 # 图形界面程序构建记录（v1.1.0，PySide6 版）
 
 日期：2026-12-11 首版，2026-12-12 完成帮助窗口改版、字体嵌入与 v1.0.0 改版重编，2026-12-13 升级底座至 fenestra-z8 V71.7-r31、固件改版 05.01.p1（真机验证完成）并升版 GUI 为 v1.1.0 后重编，2026-12-15 随 `0x3F36A3C0` 重冻结补丁重新构建并内嵌四个配套工具。2026-12-15 下午再编，加入快门声剪辑工具、内嵌 FFmpeg 9.0.2 与配套工具页滚动导航。
-本次构建（2026-12-15 下午，Build ID `0x3F36A3C0`，快门声剪辑工具与内嵌 FFmpeg 9.0.2）：`z8-modfusion-gui-v1.1.0-win64.exe`，95,421,952 字节，SHA-256 `1ea60308ad48da11bc4c7c3edf5ada87cd77de4f6c658c802c7cc2a22b97971d`。数据目录 42 个白名单文件（新增第 14、15 份许可文本 `imageio-ffmpeg-LICENSE` 与 `FFmpeg-NOTICE.md`），Nuitka 打包核验 42 个数据文件与内嵌 `ffmpeg-win-x86_64-v9.0.2.exe` 全部一致。隔离自检 `--verify-bundle --stock` 退出码 0，耗时 7.10 秒，资源、界面、配套工具、z8cardwav、ffmpeg 和生成各项全部通过，FFmpeg 版本为 `9.0.2-essentials_build-www.gyan.dev`，生成哈希等于新冻结值 `e58a94fc21105c843beceffc57b3a8bfecd201b27ab80444d0a963340b3eae00`。配套工具页最大高度限制为固件生成页选中固件并展开自定义主体识别模型区域时的页面高度，超出内容使用鼠标滚轮滚动；快门声剪辑工具对视频和较大文件在后台解码并显示旋转动画。
-本次构建（2026-12-15，Build ID `0x3F36A3C0`，重冻结补丁加配套工具）：`z8-modfusion-gui-v1.1.0-win64.exe`，65,153,024 字节，SHA-256 `1b79368610a4518ac5f622042c56213053b7d838d94a26537a5394172338cf62`。数据目录 40 个白名单文件（新增 `tools/Nikon-Slot-Manager.html`、`tools/LUT-to-NP3.html`、`tools/NikonFirmwarePatch-v0.5.1-F-LUT.zip` 与第 13 份许可 `nikon-slot-manager-LICENSE`），隔离自检 `--verify-bundle --stock` 退出码 0，耗时 7.08 秒，生成哈希等于新冻结值 `e58a94fc21105c843beceffc57b3a8bfecd201b27ab80444d0a963340b3eae00`。桌面双击人工验收待做。
+本次构建（2026-12-15 下午，Build ID `0x3F36A3C0`，合并裁剪界面、精简 FFmpeg 9.0.2 与主体识别模型选择展开上限）：`z8-modfusion-gui-v1.1.0-win64.exe`，67,164,672 字节，SHA-256 `e0a97283a26ef2b47610b3f4d8e279f874a653ff97b8005e52d0d0480d8595a7`。数据目录 43 个白名单文件（新增 `imageio-ffmpeg-LICENSE`、`FFmpeg-NOTICE.md` 与 `LGPL-2.1.txt`），Nuitka 单文件负载 159,959,700 字节压缩到 66,918,040 字节，比内嵌完整 FFmpeg 的上一版缩小约 28.2 MB；内嵌精简 `ffmpeg.exe` 4,755,968 字节，打包阶段逐字节核对哈希与 8 MB 上限通过。隔离自检 `--verify-bundle --stock` 退出码 0，耗时 7.12 秒，资源、界面、配套工具、z8cardwav、ffmpeg（9.0.2）和生成全部通过，生成哈希等于新冻结值 `e58a94fc21105c843beceffc57b3a8bfecd201b27ab80444d0a963340b3eae00`。配套工具页最大高度限制为固件生成页选中固件并展开自定义主体识别模型区域时的页面高度并支持滚轮滚动；快门声剪辑工具合并为单张裁剪范围卡片，长视频后台解析时在裁剪区域显示旋转动画、说明和取消按钮。
+上一版构建（2026-12-15 下午，Build ID `0x3F36A3C0`，快门声剪辑工具与内嵌 FFmpeg 9.0.2）：`z8-modfusion-gui-v1.1.0-win64.exe`，95,421,952 字节，SHA-256 `1ea60308ad48da11bc4c7c3edf5ada87cd77de4f6c658c802c7cc2a22b97971d`。数据目录 42 个白名单文件（新增第 14、15 份许可文本 `imageio-ffmpeg-LICENSE` 与 `FFmpeg-NOTICE.md`），Nuitka 打包核验 42 个数据文件与内嵌 `ffmpeg-win-x86_64-v9.0.2.exe` 全部一致。隔离自检 `--verify-bundle --stock` 退出码 0，耗时 7.10 秒，资源、界面、配套工具、z8cardwav、ffmpeg 和生成各项全部通过，FFmpeg 版本为 `9.0.2-essentials_build-www.gyan.dev`，生成哈希等于新冻结值 `e58a94fc21105c843beceffc57b3a8bfecd201b27ab80444d0a963340b3eae00`。配套工具页最大高度限制为固件生成页选中固件并展开自定义主体识别模型区域时的页面高度，超出内容使用鼠标滚轮滚动；快门声剪辑工具对视频和较大文件在后台解码并显示旋转动画。
+更早构建（2026-12-15，Build ID `0x3F36A3C0`，重冻结补丁加配套工具）：`z8-modfusion-gui-v1.1.0-win64.exe`，65,153,024 字节，SHA-256 `1b79368610a4518ac5f622042c56213053b7d838d94a26537a5394172338cf62`。数据目录 40 个白名单文件（新增 `tools/Nikon-Slot-Manager.html`、`tools/LUT-to-NP3.html`、`tools/NikonFirmwarePatch-v0.5.1-F-LUT.zip` 与第 13 份许可 `nikon-slot-manager-LICENSE`），隔离自检 `--verify-bundle --stock` 退出码 0，耗时 7.08 秒，生成哈希等于新冻结值 `e58a94fc21105c843beceffc57b3a8bfecd201b27ab80444d0a963340b3eae00`。桌面双击人工验收待做。
 上一冻结构建产物（2026-12-13，Build ID `0x1F84ADA1`，已被合入 spaf 默认全开的 `0x35236C7C` 与后续重冻结取代）：`z8-modfusion-gui-v1.1.0-win64.exe`，46,848,000 字节，SHA-256
 `516f4af83fd521cc9afe378297cd6795ebfac18f7ab13d3707a8c013ed36bd3e`。
 更早的历史产物：2026-12-12 的 v1.0.0（05.00.p1）为 `f1c68b1ca92ae36ce6cdbebaf6e43c96c21f2fc5171689d0fbc7fe279620feaf`（46,977,024 字节）；同日 v0.0.1 依次为 `7d516852…`（首次改版，28,039,680 字节）、`83f883c1…`（最终修复波，28,040,704 字节）、`75d8e096…`（次要项清理，28,040,704 字节）、`d68920bf…`（内嵌 Sarasa UI SC 字体后，47,416,320 字节）、`e26754fa…`（全面评审三批次修复后，46,974,976 字节）与 `826ff9f3…`（最终评审修复重编，46,974,976 字节）；2026-12-11 首版为 27,961,344 字节（`140d1596d400c5846d0d60aaeb6efa77419a51121bdc14f891e9e1e19488f63d`）。
@@ -18,7 +19,7 @@
 | Nuitka | 4.4.2（`nuitka[onefile]`，带 zstandard 0.26.0） |
 | 界面库 | PySide6-Essentials 6.12.1（Qt 6.12.1） |
 | 构建环境 | `tools-src/gui-build/`（`pyproject.toml` 加 `uv.lock`，不含 numpy） |
-| 音频解码 | imageio-ffmpeg 0.8.2（内嵌 FFmpeg 9.0.2 Windows 可执行文件） |
+| 音频解码 | 本项目精简构建的 FFmpeg 9.0.2（LLVM-MinGW 20261202 交叉编译，LGPL-2.1-or-later；imageio-ffmpeg 0.8.2 提供封装定位） |
 
 ## 二、构建命令
 
@@ -48,6 +49,8 @@ Windows 临时目录 `%TEMP%\z8modfusion-gui-build`，再用 `uv sync --locked`
 自动删除临时暂存目录。需要排查编译产物时可以传 `-KeepStage` 保留暂存目录。
 `-Mode standalone` 生成一个目录，用来核对程序里带了哪些文件。
 
+精简 FFmpeg 构建：`scripts/build_gui_exe.ps1` 在 `build_gui_data.py --prepare-stage` 之前通过 `wsl.exe` 调用 `scripts/build_ffmpeg_slim.py`，使用 `tools/mingw-w64/bin` 中的 LLVM-MinGW 20261202 工具链，从固定 SHA-256 的 FFmpeg 9.0.2 源码（`8c385028…`）交叉编译 `build/ffmpeg-slim/win64/ffmpeg.exe`。脚本只启用常见容器解复用、音频解码、`aresample` 滤镜和 `pcm_f32le` 输出，关闭视频解码、GPL 组件、网络、硬件加速和外部库；产物约 4.76 MB、LGPL-2.1-or-later，构建清单写入 `build/ffmpeg-slim/manifest.json`。缓存命中时脚本核对 manifest 后复用，配置或源码变化时自动重建。
+
 ## 三、Nuitka 参数
 
 | 参数 | 作用 |
@@ -61,7 +64,7 @@ Windows 临时目录 `%TEMP%\z8modfusion-gui-build`，再用 `uv sync --locked`
 | `--noinclude-dlls=...` | 去掉软件 OpenGL 渲染器、三个多余的平台插件、八个用不到的图片格式插件 |
 | `--windows-icon-from-ico=assets/app.ico` | 程序图标 |
 | `--windows-console-mode=disable` | 不显示控制台窗口 |
-| `--include-package=imageio_ffmpeg`、`--include-package-data=imageio_ffmpeg` | 把 imageio-ffmpeg 0.8.2 的 Windows 版 `ffmpeg-win-x86_64-v9.0.2.exe` 及封装代码带入单文件程序，自检执行 `ffmpeg -version` 并报告 `ffmpeg: PASS` |
+| `--include-package=imageio_ffmpeg`、`--include-data-files=$slimFfmpeg=imageio_ffmpeg/binaries/ffmpeg-win-x86_64-v9.0.2.exe` | 只带入 imageio-ffmpeg 0.8.2 的 Python 封装和本项目精简构建的 FFmpeg 9.0.2 可执行文件，不再打包 wheel 自带的 105 MB ffmpeg.exe；构建脚本核对内嵌哈希和 8 MB 上限，自检执行 `ffmpeg -version` 并报告 `ffmpeg: PASS` |
 
 两个要知道的行为：
 

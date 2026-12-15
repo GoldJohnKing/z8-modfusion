@@ -504,16 +504,16 @@ COMPONENTS: tuple[ComponentEntry, ...] = (
         key="ffmpeg",
         name="FFmpeg / imageio-ffmpeg",
         description=(
-            "音频与视频音轨解码（内嵌 Windows 版 FFmpeg 9.0.2，由 imageio-ffmpeg 0.8.2 打包，"
-            "用于读取 WAV 以外的 MP3、FLAC、M4A 等常见音频格式和视频音轨）"
+            "音频与视频音轨解码（内嵌本项目精简构建的 Windows 版 FFmpeg 9.0.2，"
+            "源码环境可选回退使用 imageio-ffmpeg 0.8.2，无需手动安装 ffmpeg）"
         ),
         links=(
             ("FFmpeg 源码", "https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz"),
-            ("FFmpeg 构建", "https://github.com/GyanD/codexffmpeg/releases/tag/9.0.2"),
+            ("精简构建脚本", f"{REPO_URL}/blob/main/scripts/build_ffmpeg_slim.py"),
             ("imageio-ffmpeg", "https://github.com/imageio/imageio-ffmpeg"),
         ),
         licenses=(
-            LicenseDoc(label="GPL-3.0", resource_key="GPL-3.0.txt"),
+            LicenseDoc(label="LGPL-2.1", resource_key="LGPL-2.1.txt"),
             LicenseDoc(label="BSD-2-Clause", resource_key="imageio-ffmpeg-LICENSE"),
             LicenseDoc(label="NOTICE", resource_key="FFmpeg-NOTICE.md"),
         ),

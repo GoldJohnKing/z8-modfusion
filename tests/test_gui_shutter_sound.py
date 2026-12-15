@@ -285,25 +285,38 @@ def test_dialog_loads_audio_export_popup_and_theme(tmp_path, qapp, monkeypatch):
                 node = node.parentWidget()
             assert node is dialog
 
-        # 页首标签与导出设置中不再显示导出路径或旧提示
-        badge_texts = [
-            label.text()
+        # 页首标签单行、全部中性样式，副标题不再重复标签内容，导出路径不显示在界面
+        badge_labels = [
+            label
             for label in dialog.findChildren(QLabel)
             if label.objectName() in ("toolBadgeAccent", "toolBadgeNeutral")
         ]
-        assert "支持 z8-card-wav" in badge_texts
-        assert "z8-card-wav 兼容" not in badge_texts
-        assert "首尾 2 ms 淡入淡出" in badge_texts
-        assert "峰值统一 -0.3 dBFS" in badge_texts
+        badge_texts = [label.text() for label in badge_labels]
+        assert badge_texts == [
+            "wav 格式",
+            "48 kHz",
+            "立体声",
+            "16-bit PCM",
+            "≤1.5 秒",
+            "2 ms 淡入淡出",
+            "峰值 -0.3 dBFS",
+        ]
+        assert all(label.objectName() == "toolBadgeNeutral" for label in badge_labels)
+        assert len({label.y() for label in badge_labels}) == 1
+        assert max(label.x() + label.width() for label in badge_labels) <= dialog.width() - 24
         all_texts = [label.text() for label in dialog.findChildren(QLabel)]
+        assert "裁剪音频并转码为 Z8 自定义快门声" in all_texts
+        assert not any("：48 kHz" in text for text in all_texts)
         assert not any("导出位置" in text for text in all_texts)
         assert not any(str(export_dir) in text for text in all_texts)
         assert not any("添加 2 ms" in text for text in all_texts)
+        assert dialog.preview_stack.currentWidget() is dialog.empty_page
 
         assert dialog.handle_drop([QUrl.fromLocalFile(str(source))]) is True
         assert dialog.audio is not None
         assert dialog.audio_path == source
         assert dialog.file_name_label.text() == source.name
+        assert dialog.preview_stack.currentWidget() is dialog.waveform
         assert "44.1 kHz" in dialog.file_meta_label.text()
         assert "单声道" in dialog.file_meta_label.text()
         assert dialog.filename_edit.text() == "My Source.wav"
@@ -577,10 +590,14 @@ def test_async_load_shows_animated_spinner_and_blocks_second_import(
         qapp.processEvents()
         assert dialog.is_loading is True
         assert dialog.audio is None
+        assert dialog.preview_stack.currentWidget() is dialog.loading_page
         assert dialog.loading_spinner.isVisible() is True
         assert dialog.loading_spinner.is_spinning()
-        assert "正在解析" in dialog.status_label.text()
-        assert "正在解析" in dialog.file_meta_label.text()
+        assert "正在解析" in dialog.loading_label.text()
+        assert dialog.cancel_load_button.isVisible() is True
+        assert dialog.cancel_load_button.isEnabled() is True
+        assert dialog.status_label.text() == ""
+        assert dialog.file_name_label.text() == "long.mp4"
         assert dialog.choose_button.isEnabled() is False
         assert dialog.export_button.isEnabled() is False
         assert dialog.play_button.isEnabled() is False
@@ -592,10 +609,11 @@ def test_async_load_shows_animated_spinner_and_blocks_second_import(
             time.sleep(0.02)
         assert dialog.loading_spinner._angle != angle
 
-        # 加载中再次拖入文件时提示稍候
+        # 加载中再次拖入文件时只在载入区域提示，不写左下角状态行
         other = _write_wav(tmp_path / "other.wav", 0.2, rate=48000)
         assert dialog.handle_drop([QUrl.fromLocalFile(str(other))]) is False
-        assert "请稍候" in dialog.status_label.text()
+        assert "请稍候" in dialog.loading_label.text()
+        assert dialog.status_label.text() == ""
 
         release.set()
         deadline = time.monotonic() + 3.0
@@ -605,9 +623,10 @@ def test_async_load_shows_animated_spinner_and_blocks_second_import(
         qapp.processEvents()
         assert dialog.is_loading is False
         assert dialog.audio is audio
+        assert dialog.preview_stack.currentWidget() is dialog.waveform
+        assert dialog.loading_label.text() == "正在解析音轨并生成波形…"
         assert dialog.file_name_label.text() == "long.mp4"
         assert dialog.file_meta_label.text() == audio.metadata_text
-        assert dialog.loading_spinner.isVisible() is False
         assert dialog.loading_spinner.is_spinning() is False
         assert dialog.choose_button.isEnabled() is True
         assert dialog.play_button.isEnabled() is True
@@ -682,3 +701,50 @@ def test_closing_dialog_cancels_async_worker(tmp_path, qapp, monkeypatch):
     assert not shutter_sound._ACTIVE_LOAD_WORKERS
     dialog.deleteLater()
     qapp.processEvents()
+
+
+def test_cancel_button_stops_loading_and_restores_previous_view(tmp_path, qapp, monkeypatch):
+    source = _write_wav(tmp_path / "good.wav", 0.3, rate=48000, channels=1)
+    video = tmp_path / "long.mp4"
+    video.write_bytes(b"fake video")
+    started = threading.Event()
+
+    def slow_decode(_path, *, should_cancel=None):
+        started.set()
+        while True:
+            if should_cancel and should_cancel():
+                raise shutter_sound.AudioError("操作已取消")
+            time.sleep(0.01)
+
+    dialog = ShutterSoundDialog(export_dir=tmp_path / "out", palette=theme.LIGHT)
+    dialog.show()
+    qapp.processEvents()
+    try:
+        # 先加载一段音频，再开始载入长视频，取消后应回到原来的波形
+        assert dialog.load_audio(source) is True
+        monkeypatch.setattr(shutter_sound, "decode_audio", slow_decode)
+        assert dialog.handle_drop([QUrl.fromLocalFile(str(video))]) is True
+        assert started.wait(2.0)
+        qapp.processEvents()
+        assert dialog.preview_stack.currentWidget() is dialog.loading_page
+        dialog.cancel_load_button.click()
+        qapp.processEvents()
+        assert dialog.is_loading is False
+        assert dialog.audio_path == source
+        assert dialog.preview_stack.currentWidget() is dialog.waveform
+        assert dialog.loading_spinner.is_spinning() is False
+        assert dialog.status_label.text() == "已取消载入。"
+        assert dialog.file_name_label.text() == source.name
+        assert dialog.file_meta_label.text() == dialog.audio.metadata_text
+        assert dialog.choose_button.isEnabled() is True
+        assert dialog.play_button.isEnabled() is True
+        assert dialog.export_button.isEnabled() is True
+        deadline = time.monotonic() + 3.0
+        while shutter_sound._ACTIVE_LOAD_WORKERS and time.monotonic() < deadline:
+            qapp.processEvents()
+            time.sleep(0.01)
+        assert not shutter_sound._ACTIVE_LOAD_WORKERS
+    finally:
+        dialog.close()
+        dialog.deleteLater()
+        qapp.processEvents()

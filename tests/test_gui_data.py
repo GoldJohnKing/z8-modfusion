@@ -42,10 +42,12 @@ LICENSE_SOURCES = {
     "refs/nikon-slot-manager/LICENSE": "nikon slot manager mit license",
     "assets/LICENSE-imageio-ffmpeg.txt": "imageio ffmpeg bsd license",
     "assets/FFmpeg-NOTICE.md": "ffmpeg notice",
+    "assets/LICENSE-LGPL-2.1.txt": "lgpl 2.1 text",
 }
 STAGED_LICENSES = [
     "FFmpeg-NOTICE.md",
     "GPL-3.0.txt",
+    "LGPL-2.1.txt",
     "LGPL-3.0.txt",
     "LICENSE",
     "Octicons-MIT.txt",
@@ -139,7 +141,7 @@ MODEL_NAMES = tuple(
 
 
 def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
-    """假仓库：合法 v4 清单、补丁、映射表、9 个模型、7 张评测图、2 份配套工具网页、十五份许可文本和两个 SVG 图标。"""
+    """假仓库：合法 v4 清单、补丁、映射表、9 个模型、7 张评测图、2 份配套工具网页、十六份许可文本和两个 SVG 图标。"""
     repo = tmp_path / "repo"
     repo.mkdir(parents=True)
     patch_bytes = b"fake patch bytes"
@@ -393,10 +395,10 @@ def test_docs_describe_the_f_lut_package():
     ]
     assert len(gui_rows) == 1
     assert "tools/NikonFirmwarePatch-v0.5.1-F-LUT.zip" in gui_rows[0]
-    assert "数据目录白名单总数为 42 个文件" in gui_rows[0]
+    assert "数据目录白名单总数为 43 个文件" in gui_rows[0]
     assert "imageio-ffmpeg 0.8.2" in gui_rows[0]
     assert "FFmpeg 9.0.2" in gui_rows[0]
-    assert "总数为 40 个文件" not in gui_rows[0]
+    assert "总数为 42 个文件" not in gui_rows[0]
     license_rows = [
         line
         for line in assets.splitlines()
@@ -452,17 +454,24 @@ def test_bundled_license_texts_are_the_real_ones():
     )
     assert imageio_lic.startswith("BSD 2-Clause License")
     assert "imageio" in imageio_lic
+    lgpl21 = (REPO_ROOT / "assets" / "LICENSE-LGPL-2.1.txt").read_text(
+        encoding="utf-8"
+    )
+    assert lgpl21.lstrip().startswith("GNU LESSER GENERAL PUBLIC LICENSE")
+    assert "Version 2.1, February 1999" in lgpl21
     ffmpeg_notice = (REPO_ROOT / "assets" / "FFmpeg-NOTICE.md").read_text(
         encoding="utf-8"
     )
     assert "FFmpeg 9.0.2" in ffmpeg_notice
-    assert "GPL-3.0" in ffmpeg_notice
-    assert "3256173f3f8bffd7df12227c68adf68025edb1832273a9530688a7bb1ed8edec" in ffmpeg_notice
+    assert "LGPL-2.1-or-later" in ffmpeg_notice
+    assert "8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e" in ffmpeg_notice
+    assert "build_ffmpeg_slim.py" in ffmpeg_notice
+    assert "LLVM-MinGW 20261202" in ffmpeg_notice
     assert "imageio-ffmpeg 0.8.2" in ffmpeg_notice
 
 
 def test_license_manifest_is_single_sourced(script, resources_mod):
-    assert len(z8aio_gui.LICENSE_SOURCES) == 15
+    assert len(z8aio_gui.LICENSE_SOURCES) == 16
     assert z8aio_gui.LICENSE_NAMES == tuple(
         staged for _rel, staged in z8aio_gui.LICENSE_SOURCES
     )
@@ -489,6 +498,7 @@ def test_license_manifest_is_single_sourced(script, resources_mod):
         "Sarasa-OFL-1.1.txt",
         "FFmpeg-NOTICE.md",
         "imageio-ffmpeg-LICENSE",
+        "LGPL-2.1.txt",
     ):
         assert name in z8aio_gui.LICENSE_NAMES
 
@@ -1027,8 +1037,8 @@ def test_prepare_nuitka_stage_copies_only_whitelisted_data_files(
         ]
     )
     # 清单 1、补丁 1、组合映射表 1、模型说明 1、模型 9、评测对比图 7、
-    # 配套工具 3（两份网页和一个压缩包）、字体 2、许可文本 15、图标 2
-    assert len(staged_data) == 42
+    # 配套工具 3（两份网页和一个压缩包）、字体 2、许可文本 16、图标 2
+    assert len(staged_data) == 43
     assert staged_data == expected_data
     assert "tools/Nikon-Slot-Manager.html" in staged_data
     assert "tools/LUT-to-NP3.html" in staged_data
@@ -1387,6 +1397,29 @@ def test_build_gui_exe_ps1_includes_model_bins_and_verifies_packed_data():
     )
     assert "z8aio_gui_data\\tools\\*.html" not in ps1
     assert "Nuitka 打包漏掉了数据文件" in ps1
-    assert "--include-package=imageio_ffmpeg" in ps1
-    assert "--include-package-data=imageio_ffmpeg" in ps1
+    assert "--nofollow-import-to=imageio_ffmpeg" in ps1
+    assert "--include-package-data=imageio_ffmpeg" not in ps1
+    assert "--include-data-files=$slimFfmpeg=z8aio_gui_data/ffmpeg.exe" in ps1
+    assert "build_ffmpeg_slim.py" in ps1
     assert "缺少内嵌 FFmpeg 可执行文件" in ps1
+
+
+def test_build_ffmpeg_slim_script_pins_source_toolchain_and_minimal_lgpl_build():
+    script = (REPO_ROOT / "scripts" / "build_ffmpeg_slim.py").read_text(
+        encoding="utf-8"
+    )
+    assert "8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e" in script
+    assert "a6e2251b0e80035795726afe6b8f5be7c095826ff28434188ce18c4b82f0802b" in script
+    assert "tools/mingw-w64" in script
+    assert "--disable-everything" in script
+    assert "--enable-filter=aresample" in script
+    assert "--enable-muxer=pcm_f32le" in script
+    assert "mov,matroska,webm,avi,mpegts" in script
+    assert "aac,aac_fixed,aac_latm" in script
+    assert "--enable-gpl" not in script
+    assert "LGPL-2.1-or-later" in script
+    ps1 = (REPO_ROOT / "scripts" / "build_gui_exe.ps1").read_text(
+        encoding="utf-8-sig"
+    )
+    assert "scripts/build_ffmpeg_slim.py" in ps1
+    assert "打包的精简 FFmpeg" in ps1

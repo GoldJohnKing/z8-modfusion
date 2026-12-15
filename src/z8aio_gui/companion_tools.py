@@ -49,7 +49,7 @@ COMPANION_TOOLS: tuple[CompanionToolSpec, ...] = (
         key="slot_manager",
         title="滤镜槽管理（Nikon Slot Manager）",
         kind="html",
-        badges=(("离线", "accent"), ("FENESTRA", "neutral")),
+        badges=(("离线", "accent"), ("滤镜槽扩展", "neutral")),
         description=(
             "直接读写存储卡 FENESTRA 目录中的 C-10 到 C-64 扩展优化校准槽，"
             "内置 39 套胶片预设，支持批量导入 .NP3 与 .cube。"

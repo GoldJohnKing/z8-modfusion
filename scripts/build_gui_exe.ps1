@@ -59,6 +59,26 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "构建环境里没有 PySide6" }
     "PySide6: $qtVersion"
 
+    # 3.1 精简 FFmpeg：按固定源码 SHA、LLVM-MinGW 与配置参数通过 WSL 重建或核对
+    $wsl = Get-Command wsl.exe -ErrorAction SilentlyContinue
+    if (-not $wsl) { throw "找不到 wsl.exe，无法运行 scripts/build_ffmpeg_slim.py" }
+    $repoWsl = (& wsl.exe -e wslpath -u $RepoRoot 2>$null | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or -not $repoWsl) {
+        if ($RepoRoot -like '\\wsl.localhost\*\*') {
+            $rest = $RepoRoot.Substring($RepoRoot.IndexOf('\', 2) + 1)
+            $slash = $rest.IndexOf('\')
+            if ($slash -gt 0) {
+                $repoWsl = '/' + ($rest.Substring($slash + 1) -replace '\', '/')
+            }
+        }
+        if (-not $repoWsl) { throw "无法把仓库路径转换为 WSL 路径：$RepoRoot" }
+    }
+    & wsl.exe -e python3 "$repoWsl/scripts/build_ffmpeg_slim.py" --repo-root "$repoWsl"
+    if ($LASTEXITCODE -ne 0) { throw "精简 FFmpeg 构建失败" }
+    $slimFfmpeg = Join-Path $RepoRoot "build\ffmpeg-slim\win64\ffmpeg.exe"
+    if (-not (Test-Path $slimFfmpeg)) { throw "找不到精简 FFmpeg 构建产物：$slimFfmpeg" }
+    "精简 FFmpeg: $slimFfmpeg ($((Get-Item $slimFfmpeg).Length) 字节)"
+
     # 3. 校验数据目录与上游源码哈希，按白名单暂存并读取单一来源元数据
     $stageScript = Join-Path $RepoRoot "scripts\build_gui_data.py"
     $metaLines = & uv run --project $project python $stageScript --repo-root $RepoRoot --data-dir $DataDir --prepare-stage $stage
@@ -87,9 +107,9 @@ try {
         "--include-package=z8aio",
         "--include-package=z8aio_gui",
         "--include-package=z8cardwav",
-        "--include-package=imageio_ffmpeg",
-        "--include-package-data=imageio_ffmpeg",
+        "--nofollow-import-to=imageio_ffmpeg",
         "--nofollow-import-to=numpy",
+        "--include-data-files=$slimFfmpeg=z8aio_gui_data/ffmpeg.exe",
         "--include-data-dir=$stage\z8aio_gui_data=z8aio_gui_data",
         "--include-data-files=$stage\z8aio_gui_data\models\*.BIN=z8aio_gui_data/models/",
         "--include-data-files=$stage\z8aio_gui_data\tools\*=z8aio_gui_data/tools/",
@@ -143,11 +163,14 @@ try {
     "打包核验通过：$($expectedFiles.Count) 个数据文件全部一致"
 
     $packedRoot = Join-Path $dist "z8aio_gui.dist"
-    $ffmpegPacked = Get-ChildItem -Path $packedRoot -Recurse -File |
-        Where-Object { $_.Directory.Name -eq "binaries" -and $_.Name -like "ffmpeg-*" } |
-        Select-Object -First 1
-    if (-not $ffmpegPacked) { throw "Nuitka 产物缺少内嵌 FFmpeg 可执行文件" }
-    "打包核验通过：内嵌 FFmpeg $($ffmpegPacked.Name)"
+    $ffmpegPacked = Join-Path $packedRoot "z8aio_gui_data\ffmpeg.exe"
+    if (-not (Test-Path $ffmpegPacked)) { throw "Nuitka 产物缺少内嵌 FFmpeg 可执行文件：$ffmpegPacked" }
+    $slimHash = (Get-FileHash $slimFfmpeg -Algorithm SHA256).Hash
+    $packedFfmpegHash = (Get-FileHash $ffmpegPacked -Algorithm SHA256).Hash
+    if ($slimHash -ne $packedFfmpegHash) { throw "Nuitka 打包的精简 FFmpeg 与构建产物哈希不一致" }
+    $ffmpegSize = (Get-Item $ffmpegPacked).Length
+    if ($ffmpegSize -gt 8MB) { throw "Nuitka 打包的 FFmpeg 超过精简上限 8 MB：$ffmpegSize 字节" }
+    "打包核验通过：内嵌精简 FFmpeg $ffmpegSize 字节，SHA-256 $($packedFfmpegHash.ToLower())"
 
     # 5. 取回产物
     New-Item -ItemType Directory -Path $OutDir -Force | Out-Null

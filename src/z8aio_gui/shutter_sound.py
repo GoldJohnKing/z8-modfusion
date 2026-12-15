@@ -44,6 +44,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QSizePolicy,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -207,7 +208,7 @@ class SystemPreviewBackend:
 class LoadingSpinner(QWidget):
     """加载中的旋转圆弧动画。"""
 
-    SIZE = 18
+    SIZE = 24
     FRAME_MS = 40
     ARC_DEGREES = 110
 
@@ -251,7 +252,7 @@ class LoadingSpinner(QWidget):
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         painter.setPen(pen)
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        inset = 2.2
+        inset = 2.6
         rect = QRectF(inset, inset, self.SIZE - inset * 2, self.SIZE - inset * 2)
         painter.drawArc(rect, -self._angle * 16, -self.ARC_DEGREES * 16)
 
@@ -739,11 +740,9 @@ class ShutterSoundDialog(QDialog):
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(6)
-        for text, kind in items:
+        for text in items:
             badge = self._label(text, "badge")
-            badge.setObjectName(
-                "toolBadgeAccent" if kind == "accent" else "toolBadgeNeutral"
-            )
+            badge.setObjectName("toolBadgeNeutral")
             badge.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
             row.addWidget(badge)
         row.addStretch(1)
@@ -769,88 +768,101 @@ class ShutterSoundDialog(QDialog):
         title = self._label(WINDOW_TITLE, "page_title")
         header.addWidget(title)
         subtitle = self._label(
-            "裁剪音频并转码为 Z8 自定义快门声：48 kHz · 立体声 · 16-bit PCM · 最长 1.5 秒",
+            "裁剪音频并转码为 Z8 自定义快门声",
             "small",
             "secondary",
         )
-        subtitle.setWordWrap(True)
         header.addWidget(subtitle)
 
         header.addLayout(
             self._badge_row(
                 (
-                    ("支持 z8-card-wav", "accent"),
-                    ("48 kHz", "neutral"),
-                    ("立体声", "neutral"),
-                    ("16-bit PCM", "neutral"),
-                    ("最长 1.5 秒", "neutral"),
-                )
-            )
-        )
-        header.addLayout(
-            self._badge_row(
-                (
-                    ("首尾 2 ms 淡入淡出", "neutral"),
-                    ("峰值统一 -0.3 dBFS", "neutral"),
+                    "wav 格式",
+                    "48 kHz",
+                    "立体声",
+                    "16-bit PCM",
+                    "≤1.5 秒",
+                    "2 ms 淡入淡出",
+                    "峰值 -0.3 dBFS",
                 )
             )
         )
         root.addLayout(header)
 
-        # 音频文件卡片
-        file_card = Card(self)
-        file_header = QHBoxLayout()
-        file_header.setContentsMargins(0, 0, 0, 0)
-        file_header.setSpacing(10)
-        file_header.addWidget(self._label("音频或视频文件", "card_title"))
-        file_header.addStretch(1)
-        self.choose_button = self._button("选择音频文件…")
-        self.choose_button.clicked.connect(self.open_file)
-        file_header.addWidget(self.choose_button)
-        file_card.body.addLayout(file_header)
-
-        zone = DropZone(file_card)
-        zone.body.setContentsMargins(18, 12, 18, 12)
-        zone.body.setSpacing(2)
-        zone.body.setAlignment(Qt.AlignmentFlag(0))
-        self.file_name_label = self._label("把音频或视频文件拖到这里", "card_body")
-        self.file_name_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.file_name_label.setWordWrap(True)
-        self.file_name_label.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
-        )
-        self.file_meta_label = self._label(
-            "支持常见音频和视频文件，内置 FFmpeg 自动提取音轨",
-            "small",
-            "hint",
-        )
-        self.file_meta_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.file_meta_label.setWordWrap(True)
-        self.file_meta_label.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
-        )
-        zone.body.addWidget(self.file_name_label)
-        zone.body.addWidget(self.file_meta_label)
-        file_card.body.addWidget(zone)
-        root.addWidget(file_card)
-
-        # 波形与裁剪卡片
+        # 合并后的导入、拖放、波形与裁剪卡片
         wave_card = Card(self)
         wave_header = QHBoxLayout()
         wave_header.setContentsMargins(0, 0, 0, 0)
         wave_header.setSpacing(10)
         wave_header.addWidget(self._label("裁剪范围", "card_title"))
         wave_header.addStretch(1)
-        self.duration_label = self._label(
-            f"已选 0.000 / {MAX_DURATION_SECONDS:.3f} 秒", "small", "secondary"
-        )
-        wave_header.addWidget(self.duration_label)
+        self.choose_button = self._button("选择文件…")
+        self.choose_button.clicked.connect(self.open_file)
+        wave_header.addWidget(self.choose_button)
         wave_card.body.addLayout(wave_header)
 
-        self.waveform = WaveformView(self._palette, wave_card)
-        self.waveform.selection_changed.connect(self._on_waveform_selection)
-        wave_card.body.addWidget(self.waveform)
+        file_info = QHBoxLayout()
+        file_info.setContentsMargins(0, 0, 0, 0)
+        file_info.setSpacing(8)
+        self.file_name_label = self._label("未选择文件", "small", "secondary")
+        self.file_meta_label = self._label("", "small", "hint")
+        file_info.addWidget(self.file_name_label)
+        file_info.addWidget(self.file_meta_label)
+        file_info.addStretch(1)
+        wave_card.body.addLayout(file_info)
 
+        self.preview_stack = QStackedWidget(self)
+        self.preview_stack.setObjectName("row")
+        self.preview_stack.setFixedHeight(WaveformView.HEIGHT)
+
+        self.empty_page = DropZone(self.preview_stack)
+        self.empty_page.setFixedHeight(WaveformView.HEIGHT)
+        self.empty_page.body.setContentsMargins(18, 12, 18, 12)
+        self.empty_page.body.setSpacing(4)
+        empty_title = self._label("把音频或视频文件拖到这里", "card_body")
+        empty_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        empty_hint = self._label(
+            "支持常见音频和视频文件，内置 FFmpeg 自动提取音轨",
+            "small",
+            "hint",
+        )
+        empty_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.empty_page.body.addWidget(empty_title)
+        self.empty_page.body.addWidget(empty_hint)
+        self.preview_stack.addWidget(self.empty_page)
+
+        self.loading_page = QWidget(self.preview_stack)
+        self.loading_page.setObjectName("row")
+        self.loading_page.setFixedHeight(WaveformView.HEIGHT)
+        loading_layout = QVBoxLayout(self.loading_page)
+        loading_layout.setContentsMargins(0, 0, 0, 0)
+        loading_layout.setSpacing(0)
+        loading_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.loading_spinner = LoadingSpinner(self._palette, self.loading_page)
+        self.loading_label = self._label("正在解析音轨并生成波形…", "small", "secondary")
+        self.loading_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.cancel_load_button = self._button("取消")
+        self.cancel_load_button.clicked.connect(self.cancel_loading)
+        loading_layout.addStretch(1)
+        loading_layout.addWidget(self.loading_spinner, 0, Qt.AlignmentFlag.AlignHCenter)
+        loading_layout.addSpacing(8)
+        loading_layout.addWidget(self.loading_label, 0, Qt.AlignmentFlag.AlignHCenter)
+        loading_layout.addSpacing(10)
+        loading_layout.addWidget(
+            self.cancel_load_button, 0, Qt.AlignmentFlag.AlignHCenter
+        )
+        loading_layout.addStretch(1)
+        self.preview_stack.addWidget(self.loading_page)
+
+        self.waveform = WaveformView(self._palette, self.preview_stack)
+        self.waveform.selection_changed.connect(self._on_waveform_selection)
+        self.preview_stack.addWidget(self.waveform)
+        self.preview_stack.setCurrentWidget(self.empty_page)
+        wave_card.body.addWidget(self.preview_stack)
+
+        info_row = QHBoxLayout()
+        info_row.setContentsMargins(0, 0, 0, 0)
+        info_row.setSpacing(8)
         wave_hint = self._label(
             "拖动波形两端的蓝色手柄调整起点和终点，所选片段最长 1.500 秒。",
             "small",
@@ -860,7 +872,12 @@ class ShutterSoundDialog(QDialog):
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
         )
         wave_hint.setWordWrap(True)
-        wave_card.body.addWidget(wave_hint)
+        info_row.addWidget(wave_hint, 1)
+        self.duration_label = self._label(
+            f"已选 0.000 / {MAX_DURATION_SECONDS:.3f} 秒", "small", "secondary"
+        )
+        info_row.addWidget(self.duration_label, 0, Qt.AlignmentFlag.AlignVCenter)
+        wave_card.body.addLayout(info_row)
 
         controls = QHBoxLayout()
         controls.setContentsMargins(0, 0, 0, 0)
@@ -911,8 +928,6 @@ class ShutterSoundDialog(QDialog):
         bottom_layout = QHBoxLayout(bottom)
         bottom_layout.setContentsMargins(0, 0, 0, 0)
         bottom_layout.setSpacing(8)
-        self.loading_spinner = LoadingSpinner(self._palette, bottom)
-        bottom_layout.addWidget(self.loading_spinner, 0, Qt.AlignmentFlag.AlignVCenter)
         self.status_label = self._label("", "small", "hint")
         self.status_label.setWordWrap(True)
         self.status_label.setTextInteractionFlags(
@@ -982,7 +997,7 @@ class ShutterSoundDialog(QDialog):
 
     def _load_from_ui(self, path: Path) -> bool:
         if self._loading or self._load_worker is not None:
-            self._set_status("正在解析音轨并生成波形，请稍候…", "hint")
+            self.loading_label.setText("正在解析当前文件，请稍候…")
             return False
         if self._should_load_async(path):
             return self._start_async_load(path)
@@ -998,9 +1013,11 @@ class ShutterSoundDialog(QDialog):
         self.end_spin.setEnabled(False)
         self.filename_edit.setEnabled(False)
         self.file_name_label.setText(path.name)
-        self.file_meta_label.setText("正在解析音轨并生成波形…")
+        self.file_meta_label.setText("")
+        self.loading_label.setText("正在解析音轨并生成波形…")
+        self.preview_stack.setCurrentWidget(self.loading_page)
         self.loading_spinner.start()
-        self._set_status("正在解析音轨并生成波形，请稍候…", "hint")
+        self._set_status("", "hint")
         worker = _LoadWorker(path)
         self._load_worker = worker
         _ACTIVE_LOAD_WORKERS.add(worker)
@@ -1011,7 +1028,12 @@ class ShutterSoundDialog(QDialog):
         worker.start()
         return True
 
-    def _cancel_async_load(self) -> None:
+    def _cancel_async_load(
+        self,
+        *,
+        restore_ui: bool = False,
+        message: str | None = None,
+    ) -> None:
         worker = self._load_worker
         self._load_worker = None
         if worker is not None:
@@ -1026,14 +1048,27 @@ class ShutterSoundDialog(QDialog):
                 self.loading_spinner.stop()
             if hasattr(self, "choose_button"):
                 self.choose_button.setEnabled(True)
+            if restore_ui:
+                self._restore_loaded_ui()
+            if message is not None:
+                self._set_status(message, "hint")
+
+    def cancel_loading(self) -> None:
+        if not self._loading and self._load_worker is None:
+            return
+        self.loading_label.setText("正在解析音轨并生成波形…")
+        self._cancel_async_load(restore_ui=True, message="已取消载入。")
 
     def _restore_loaded_ui(self) -> None:
         self._loading = False
         self.choose_button.setEnabled(True)
         self.loading_spinner.stop()
+        self.loading_label.setText("正在解析音轨并生成波形…")
+        self.file_meta_label.setText(
+            self._audio.metadata_text if self._audio is not None else ""
+        )
         if self._audio is None:
-            self.file_name_label.setText("把音频或视频文件拖到这里")
-            self.file_meta_label.setText(self._empty_file_hint())
+            self.file_name_label.setText("未选择文件")
             self.filename_edit.clear()
             self.filename_edit.setEnabled(False)
             self.start_spin.setEnabled(False)
@@ -1041,14 +1076,15 @@ class ShutterSoundDialog(QDialog):
             self.play_button.setEnabled(False)
             self.export_button.setEnabled(False)
             self.waveform.set_audio(None)
+            self.preview_stack.setCurrentWidget(self.empty_page)
         else:
             self.file_name_label.setText(self._audio.path.name)
-            self.file_meta_label.setText(self._audio.metadata_text)
             self.filename_edit.setEnabled(True)
             self.start_spin.setEnabled(True)
             self.end_spin.setEnabled(True)
             self.play_button.setEnabled(True)
             self.export_button.setEnabled(True)
+            self.preview_stack.setCurrentWidget(self.waveform)
 
     def _on_async_load_finished(self, worker: _LoadWorker, payload: object) -> None:
         if worker is not self._load_worker:
@@ -1072,6 +1108,7 @@ class ShutterSoundDialog(QDialog):
     ) -> None:
         self._loading = False
         self.loading_spinner.stop()
+        self.loading_label.setText("正在解析音轨并生成波形…")
         self.choose_button.setEnabled(True)
         self._audio = audio
         self._last_dir = file_path.parent
@@ -1087,6 +1124,7 @@ class ShutterSoundDialog(QDialog):
         self.filename_edit.setEnabled(True)
         self.play_button.setEnabled(True)
         self.export_button.setEnabled(True)
+        self.preview_stack.setCurrentWidget(self.waveform)
         if audio.duration > MAX_DURATION_SECONDS:
             self._set_status(
                 f"已载入 {audio.duration:.3f} 秒音频，默认选取开头 "
@@ -1098,7 +1136,7 @@ class ShutterSoundDialog(QDialog):
 
     def load_audio(self, path: Path | str) -> bool:
         """同步载入音频或视频，供测试和内部调用直接使用。"""
-        self._cancel_async_load()
+        self._cancel_async_load(restore_ui=True)
         file_path = Path(path)
         self.stop_preview()
         self._loading = False

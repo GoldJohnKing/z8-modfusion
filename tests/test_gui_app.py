@@ -110,7 +110,7 @@ FAKE_ZIP_BYTES = b"PK\x03\x04fake NikonFirmwarePatch F LUT zip payload"
 
 
 def _fake_data(tmp_path, version="05.01.p1", *, device_verified=False):
-    """最小数据目录：清单、补丁、两份字体、十五份许可文本、两份配套工具网页和一个假压缩包，
+    """最小数据目录：清单、补丁、两份字体、十六份许可文本、两份配套工具网页和一个假压缩包，
     外加一个匹配的原厂包。
 
     version 用于构造假清单的固件身份串，供「界面版本行随清单动态派生」的用例
@@ -1329,7 +1329,7 @@ def test_help_licenses_page_maps_components_and_reuses_single_license_dialog(
         if button.objectName() == "licenseBtn"
     ]
 
-    # 遍历全部许可按钮：单一弹窗实例复用，18 个按钮覆盖 15 份内嵌许可正文
+    # 遍历全部许可按钮：单一弹窗实例复用，18 个按钮覆盖 16 份内嵌许可正文
     buttons = [
         button
         for button in help_window.findChildren(QPushButton)
@@ -2662,14 +2662,16 @@ def test_help_ffmpeg_component_documents_license_and_sources():
     ffmpeg = _component("ffmpeg")
     assert "FFmpeg" in ffmpeg.name and "imageio-ffmpeg" in ffmpeg.name
     assert "9.0.2" in ffmpeg.description and "0.8.2" in ffmpeg.description
+    assert "精简构建" in ffmpeg.description
     assert ffmpeg.licenses == (
-        gui_help.LicenseDoc(label="GPL-3.0", resource_key="GPL-3.0.txt"),
+        gui_help.LicenseDoc(label="LGPL-2.1", resource_key="LGPL-2.1.txt"),
         gui_help.LicenseDoc(label="BSD-2-Clause", resource_key="imageio-ffmpeg-LICENSE"),
         gui_help.LicenseDoc(label="NOTICE", resource_key="FFmpeg-NOTICE.md"),
     )
     urls = [url for _label, url in ffmpeg.links]
     assert "https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz" in urls
     assert "https://github.com/imageio/imageio-ffmpeg" in urls
+    assert f"{gui_help.REPO_URL}/blob/main/scripts/build_ffmpeg_slim.py" in urls
 
 
 def test_license_dialog_displays_all_bundled_docs_and_switches_tabs(tmp_path, qapp):

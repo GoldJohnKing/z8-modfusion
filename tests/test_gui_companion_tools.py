@@ -72,7 +72,7 @@ def test_companion_tools_catalog_and_sources_match_expected_hashes():
     slot_spec = get_tool_spec("slot_manager")
     assert slot_spec.kind == "html"
     assert slot_spec.action_label == "打开"
-    assert slot_spec.badges == (("离线", "accent"), ("FENESTRA", "neutral"))
+    assert slot_spec.badges == (("离线", "accent"), ("滤镜槽扩展", "neutral"))
 
     lut_spec = get_tool_spec("lut_to_np3")
     assert lut_spec.kind == "html"
