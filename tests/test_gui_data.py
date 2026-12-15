@@ -1497,3 +1497,18 @@ def test_model_catalog_rejects_a_broken_variant_order(monkeypatch):
     monkeypatch.setitem(catalog.VARIANT_ORDER, "744", ("stock", "v4"))
     with pytest.raises(ValueError):
         catalog.build_model_info_payload()
+
+
+def test_model_catalog_rejects_a_wrong_default_on_top_in_payload_and_loader(
+    tmp_path, monkeypatch
+):
+    import z8aio_gui.model_catalog as catalog
+
+    path = tmp_path / "model-info.json"
+    path.write_text(catalog.render_model_info_json(), encoding="utf-8")
+    # 集合相同，但第一项不是默认版本
+    monkeypatch.setitem(catalog.VARIANT_ORDER, "qdata_ani", ("v1", "v2", "cal", "stock"))
+    with pytest.raises(ValueError):
+        catalog.build_model_info_payload()
+    with pytest.raises(ValueError):
+        catalog.load_model_info(path)

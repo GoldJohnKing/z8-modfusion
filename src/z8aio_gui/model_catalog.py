@@ -383,14 +383,20 @@ def ordered_variants(category_key: str) -> tuple[str, ...]:
     return VARIANT_ORDER[category_key]
 
 
+def _check_variant_order(category_key: str, cat) -> tuple[str, ...]:
+    """校验顺序表是版本集合的排列且默认版本排在第一项。"""
+    order = VARIANT_ORDER.get(category_key, ())
+    if set(order) != set(cat.variants) or order[0] != cat.default_variant:
+        raise ValueError(f"variant order invalid for category {category_key}")
+    return order
+
+
 def build_model_info_payload() -> dict:
     """将 CATALOG 序列化为可写入 model-info.json 的字典。"""
     categories_out: dict[str, dict] = {}
     for key in sorted(CATEGORIES):
         cat = CATALOG[key]
-        order = ordered_variants(key)
-        if set(order) != set(cat.variants) or order[0] != cat.default_variant:
-            raise ValueError(f"variant order invalid for category {key}")
+        order = _check_variant_order(key, cat)
         variants_out: dict[str, dict] = {}
         for var_key in order:
             info = cat.variants[var_key]
@@ -440,6 +446,7 @@ def load_model_info(path: Path) -> dict:
         variants = cat_info.get("variants") if isinstance(cat_info, dict) else None
         if not isinstance(variants, dict) or set(variants.keys()) != set(cat.variants.keys()):
             raise ValueError(f"model-info variants mismatch for category {key} in {path}")
+        _check_variant_order(key, cat)
     groups = payload.get("groups")
     if not isinstance(groups, list):
         raise TypeError(f"model-info groups missing in {path}")
