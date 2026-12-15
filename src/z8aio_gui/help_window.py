@@ -598,7 +598,6 @@ RAIL_WIDTH_PX = 200
 PAGE_MARGIN_H_PX = 26
 PAGE_MARGIN_V_PX = 22
 HELP_WINDOW_SIZE = (860, 620)
-HELP_WINDOW_MIN_SIZE = (740, 520)
 FEATURES_SEARCH_PLACEHOLDER = "搜索功能关键词，例如 LUT、Open Gate、快门音…"
 ALL_FILTER_LABEL = "全部"
 EMPTY_FEATURES_TEXT = "没有找到匹配的功能"
@@ -635,8 +634,7 @@ class LicenseDialog(QDialog):
         self._component = component
         self._doc_index = 0
         self._doc_buttons: list[QPushButton] = []
-        self.resize(700, 520)
-        self.setMinimumSize(520, 380)
+        self.setFixedSize(700, 520)
         self._build()
         self.load_component(component, doc_index)
         self.set_palette(palette)
@@ -1012,8 +1010,7 @@ class HelpWindow(QDialog):
         self._pages: dict[str, QScrollArea] = {}
 
         self.setWindowTitle(f"{APP_NAME} 帮助")
-        self.resize(*HELP_WINDOW_SIZE)
-        self.setMinimumSize(*HELP_WINDOW_MIN_SIZE)
+        self.setFixedSize(*HELP_WINDOW_SIZE)
 
         outer = QHBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)

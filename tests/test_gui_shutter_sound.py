@@ -254,6 +254,7 @@ def test_dialog_loads_audio_export_popup_and_theme(tmp_path, qapp, monkeypatch):
 
     dialog = ShutterSoundDialog(export_dir=export_dir, palette=theme.LIGHT)
     dialog.show()
+    assert dialog.minimumSize() == dialog.maximumSize() == dialog.size()
     qapp.processEvents()
     try:
         assert dialog.windowTitle() == "快门声剪辑工具"

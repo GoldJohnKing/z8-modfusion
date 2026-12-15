@@ -1058,7 +1058,7 @@ def test_help_window_navigation_and_scroll_reset(tmp_path, qapp):
     assert "内嵌 5.01 版本固件补丁" in " ".join(_labels(help_window))
     assert help_window.current_page == "features"
     bar = help_window.current_scroll_bar()
-    help_window.resize(740, 520)
+    assert help_window.size() == QSize(*gui_help.HELP_WINDOW_SIZE)
     qapp.processEvents()
     assert bar.maximum() >= 100, "功能列表页内容要高过视口，滚动条才有行程"
     bar.setValue(100)
@@ -2467,6 +2467,39 @@ def test_failed_multi_file_drop_does_not_leak_extra_count(tmp_path, qapp, monkey
     window.close()
 
 
+def test_main_window_size_is_fixed_and_follows_content(qapp, tmp_path):
+    data, _stock = _fake_data(tmp_path)
+    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app.show()
+    for _ in range(3):
+        qapp.processEvents()
+        QTest.qWait(1)
+    collapsed = app.size()
+    assert app.minimumSize() == app.maximumSize() == collapsed
+    app.model_selector.set_expanded(True)
+    for _ in range(3):
+        qapp.processEvents()
+        QTest.qWait(1)
+    expanded = app.size()
+    assert app.minimumSize() == app.maximumSize() == expanded
+    assert expanded.height() > collapsed.height()
+    app.model_selector.set_expanded(False)
+    for _ in range(3):
+        qapp.processEvents()
+        QTest.qWait(1)
+    assert app.minimumSize() == app.maximumSize() == collapsed
+
+
+def test_help_window_and_license_dialog_have_fixed_sizes(tmp_path, qapp):
+    data, _stock = _fake_data(tmp_path)
+    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app.show()
+    help_window = window = app.show_help()
+    qapp.processEvents()
+    assert window.minimumSize() == window.maximumSize() == QSize(*gui_help.HELP_WINDOW_SIZE)
+    assert not hasattr(gui_help, "HELP_WINDOW_MIN_SIZE")
+
+
 def test_help_window_deletes_on_close_and_closes_with_main_window(tmp_path, qapp):
     data, _stock = _fake_data(tmp_path)
     window = gui_app.App(load_resources(data), tmp_path / "out")
@@ -2542,7 +2575,7 @@ def test_help_window_keeps_scroll_position_on_theme_change(tmp_path, qapp):
     data, _stock = _fake_data(tmp_path)
     window = gui_app.App(load_resources(data), tmp_path / "out")
     hw = window.show_help()
-    hw.resize(800, 520)
+    assert hw.size() == QSize(*gui_help.HELP_WINDOW_SIZE)
     qapp.processEvents()
     bar = hw.current_scroll_bar()
     assert bar.maximum() >= 100
@@ -2723,6 +2756,7 @@ def test_license_dialog_displays_all_bundled_docs_and_switches_tabs(tmp_path, qa
     data, _stock = _fake_data(tmp_path)
     resources = load_resources(data)
     dialog = gui_help.LicenseDialog(resources, theme.LIGHT, _component("fenestra"))
+    assert dialog.minimumSize() == dialog.maximumSize() == QSize(700, 520)
 
     assert dialog.current_component_key == "fenestra"
     assert dialog.current_doc_label == "CC BY-NC-SA 4.0"
@@ -3005,16 +3039,16 @@ def test_help_window_reject_closes_open_license_dialog(tmp_path, qapp):
     assert window._help_window is None
 
 
-def test_license_dialog_at_min_size_keeps_pills_and_status_visible(tmp_path, qapp):
-    """520x380 最小尺寸下文档胶囊可折行、查找状态不裁切、布局最小宽不超标。"""
+def test_license_dialog_at_fixed_size_keeps_pills_and_status_visible(tmp_path, qapp):
+    """700x520 固定尺寸下文档胶囊可折行、查找状态不裁切、布局最小宽不超标。"""
     data, _stock = _fake_data(tmp_path)
     resources = load_resources(data)
     dialog = gui_help.LicenseDialog(resources, theme.LIGHT, _component("fenestra"))
-    dialog.resize(520, 380)
     dialog.show()
     qapp.processEvents()
 
-    assert dialog.minimumSizeHint().width() <= 520
+    assert dialog.size() == QSize(700, 520)
+    assert dialog.minimumSizeHint().width() <= 700
     assert dialog.search_text("不存在的词") is False
     qapp.processEvents()
 
@@ -3028,39 +3062,23 @@ def test_license_dialog_at_min_size_keeps_pills_and_status_visible(tmp_path, qap
     status = dialog._search_status
     assert status.height() >= status.heightForWidth(status.width())
     assert status.geometry().right() <= dialog.width() - 20, "查找状态不许越出右边距"
-
-    # 700x520 的正常尺寸：断言与字体度量无关——加宽后折行数不增（布局
-    # 真的随窗口宽度重排，而不是冻结在上一次的几何上），且仍然不裁切。
-    # offscreen 平台的字体比真实 Windows 宽得多，胶囊确实可能两行。
-    rows_520 = {button.geometry().y() for button in dialog._doc_buttons}
-    dialog.resize(700, 520)
-    qapp.processEvents()
-    rows_700 = {button.geometry().y() for button in dialog._doc_buttons}
-    assert len(rows_700) <= len(rows_520), "加宽窗口后胶囊折行数不能变多"
-    find_top = dialog._search_edit.geometry().y()
-    for button in dialog._doc_buttons:
-        geo = button.geometry()
-        assert geo.right() < dialog.width() - 20, "文档胶囊不许横向溢出内容区"
-        assert geo.bottom() < find_top, "折行后的胶囊不许压到查找行"
-    assert status.height() >= status.heightForWidth(status.width())
-    assert status.geometry().right() <= dialog.width() - 20
     dialog.close()
 
 
-def test_help_window_at_min_size_has_no_horizontal_scrollbars(tmp_path, qapp):
-    """740x520 最小窗口下，四个页面都不允许出现横向滚动条。"""
+def test_help_window_at_fixed_size_has_no_horizontal_scrollbars(tmp_path, qapp):
+    """860x620 固定窗口下，四个页面都不允许出现横向滚动条。"""
     data, _stock = _fake_data(tmp_path)
     resources = load_resources(data)
     help_window = gui_help.HelpWindow(resources, theme.LIGHT)
-    help_window.resize(740, 520)
     help_window.show()
     qapp.processEvents()
 
+    assert help_window.size() == QSize(*gui_help.HELP_WINDOW_SIZE)
     for page in gui_help.HelpWindow.PAGE_KEYS:
         help_window.show_page(page)
         qapp.processEvents()
         hbar = help_window._pages[page].horizontalScrollBar()
-        assert hbar.maximum() == 0, f"{page} 页在 740x520 出现了横向滚动"
+        assert hbar.maximum() == 0, f"{page} 页在 860x620 出现了横向滚动"
 
     help_window.close()
 
@@ -3118,7 +3136,6 @@ def test_help_rail_repo_link_is_left_aligned(tmp_path, qapp):
     data, _stock = _fake_data(tmp_path)
     window = gui_app.App(load_resources(data), tmp_path / "out")
     hw = window.show_help()
-    hw.resize(860, 620)
     qapp.processEvents()
 
     rail = hw.findChild(QWidget, "helpRail")
@@ -3143,7 +3160,6 @@ def test_help_component_descriptions_align_to_top(tmp_path, qapp):
     data, _stock = _fake_data(tmp_path)
     window = gui_app.App(load_resources(data), tmp_path / "out")
     hw = window.show_help()
-    hw.resize(860, 620)
     hw.show_page("licenses")
     qapp.processEvents()
 
@@ -3170,7 +3186,6 @@ def test_help_features_header_has_details_button_on_right(tmp_path, qapp, monkey
     monkeypatch.setattr(gui_help, "QDesktopServices", desktop)
     window = gui_app.App(load_resources(data), tmp_path / "out")
     hw = window.show_help()
-    hw.resize(860, 620)
     hw.show_page("features")
     qapp.processEvents()
 

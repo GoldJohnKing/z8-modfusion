@@ -1243,13 +1243,12 @@ class ShutterSoundDialog(QDialog):
 
         self.setWindowTitle(WINDOW_TITLE)
         self.setAcceptDrops(True)
-        self.setMinimumWidth(720)
         self._build()
         self.set_palette(palette)
         if self._export_dir_error is not None:
             message = self._export_dir_error
             QTimer.singleShot(0, lambda: self._warn(message))
-        self.resize(760, self.sizeHint().height())
+        self.setFixedSize(760, self.sizeHint().height())
 
     # ---------- 只读属性 ----------
 
