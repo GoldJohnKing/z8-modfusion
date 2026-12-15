@@ -30,7 +30,7 @@
 
 ---
 
-### 任务 1：模型目录的文字与顺序
+### Task 1: 模型目录的文字与顺序
 
 **Files:**
 - Modify: `src/z8aio_gui/model_catalog.py`
@@ -136,7 +136,7 @@ git commit -m "feat(gui): order the model catalog newest first and shorten the Q
 
 ---
 
-### 任务 2：卡片样式规则
+### Task 2: 卡片样式规则
 
 **Files:**
 - Modify: `src/z8aio_gui/theme.py`（`stylesheet` 函数）
@@ -208,7 +208,7 @@ git commit -m "feat(gui): add the focus model card rules to the theme stylesheet
 
 ---
 
-### 任务 3：卡片标题行与分组面板
+### Task 3: 卡片标题行与分组面板
 
 **Files:**
 - Modify: `src/z8aio_gui/widgets.py`（`ModelSelectorCard`，新增模块级 `_repolish`、`_render_chevron`）
@@ -407,7 +407,7 @@ def _repolish(widget: QWidget) -> None:
 4. 分隔线 `self._divider = QFrame()`，objectName `modelDivider`，`setFixedHeight(1)`。
 5. 展开区 `self._content = QWidget()`（objectName `row`），QVBoxLayout 边距 `(0, 0, 0, 0)`，间距 0。先加分隔线，再加 `panels = QWidget()`（objectName `row`），QVBoxLayout 边距 `(0, 12, 0, 12)`，间距 `PANEL_GAP`。
 6. 每个分组一个 `panel = QFrame()`，objectName `modelGroup`，记入 `self._panels`。QVBoxLayout 边距 `(10, 14, 12, 14)`，间距 8。分组有标题时先放一行 `head`（objectName `row`，QHBoxLayout 边距 0，间距 10）：标题 QLabel（role `model_group_title`）和副标题 QLabel（role `model_group_desc`，tone `hint`），都用 `Qt.AlignmentFlag.AlignVCenter` 加入，末尾 `addStretch(1)`。
-7. 每个类别一行 `row`（objectName `row`，QHBoxLayout 边距 0，间距 `ROW_GAP`）：
+7. 每个类别一行 `row`（objectName `row`，QHBoxLayout 边距 0，间距 `ROW_GAP`），直接加进该分组 panel 的 QVBoxLayout：
    - `label = QLabel(cat_info.get("label") or cat.label)`，role `card_body`，`AlignLeft | AlignVCenter`，尺寸策略 Maximum/Fixed，记入 `self._row_labels[key]`。
    - 下拉：高 32，条目按 `ordered_variants(key)` 加入，默认项选中。
    - 问号按钮不变。
@@ -431,7 +431,7 @@ git commit -m "feat(gui): redesign the focus model card header and group panels"
 
 ---
 
-### 任务 4：说明卡片
+### Task 4: 说明卡片
 
 **Files:**
 - Modify: `src/z8aio_gui/widgets.py`（`ModelInfoPopover`）
@@ -439,7 +439,7 @@ git commit -m "feat(gui): redesign the focus model card header and group panels"
 
 **Interfaces:**
 - Consumes: 任务 1 的 `ordered_variants`，任务 2 的 `QScrollArea#modelInfoScroll`，任务 3 的 `_category_info()["group_title"]`。
-- Produces: `ModelInfoPopover.SCROLLBAR_WIDTH = 10`、`SCREEN_MARGIN = 8`、`MAX_HEIGHT_INSET = 32`；属性 `_scroll: QScrollArea`（objectName `modelInfoScroll`，`widgetResizable=True`，无框，横向滚动条 AlwaysOff，纵向 AsNeeded）；方法 `_screen(global_pos: QPoint) -> QScreen | None`（`QGuiApplication.screenAt` 为空时返回主屏幕）、`_max_height(anchor: QWidget) -> int`（锚点所在屏幕可用高度减 `MAX_HEIGHT_INSET`，没有屏幕时返回 `10**6`）、`_needed_height(text_width: int) -> tuple[int, int]`（返回卡片总高度和正文高度）、`variant_names() -> list[str]`（按显示顺序返回各版本名称）、`default_tags() -> tuple[QLabel, ...]`（所有 objectName 为 `popoverDefaultTag` 的标签）。`show_category` 签名不变。
+- Produces: 模块级 `_screen_at(global_pos: QPoint) -> QScreen | None`（只调用 `QGuiApplication.screenAt`，测试可替换）。`ModelInfoPopover.SCROLLBAR_WIDTH = 10`、`SCREEN_MARGIN = 8`、`MAX_HEIGHT_INSET = 32`；属性 `_scroll: QScrollArea`（objectName `modelInfoScroll`，`widgetResizable=True`，无框，横向滚动条 AlwaysOff，纵向 AsNeeded）；方法 `_screen(global_pos: QPoint) -> QScreen | None`（`_screen_at` 为空时返回主屏幕）、`_max_height(anchor: QWidget) -> int`（锚点所在屏幕可用高度减 `MAX_HEIGHT_INSET`，没有屏幕时返回 `10**6`）、`_needed_height(text_width: int) -> tuple[int, int]`（返回卡片总高度和正文高度）、`variant_names() -> list[str]`（按显示顺序返回各版本名称）、`default_tags() -> tuple[QLabel, ...]`（所有 objectName 为 `popoverDefaultTag` 的标签）。`show_category` 签名不变。
 
 - [ ] **步骤 1：写失败的回归测试和功能测试**
 
@@ -532,7 +532,7 @@ def test_popover_falls_back_to_the_primary_screen(qapp, tmp_path, monkeypatch):
     selector.set_expanded(True)
     qapp.processEvents()
     popover = selector.popover
-    monkeypatch.setattr(popover, "_screen", lambda _pos: None)
+    monkeypatch.setattr(widgets, "_screen_at", lambda _pos: None)
     monkeypatch.setattr(popover, "_position_near", lambda _anchor: None)
     popover.show_category(selector._category_info("700"), selector.help_button("700"), pin=True)
     qapp.processEvents()
@@ -594,7 +594,7 @@ def test_popover_stays_inside_the_screen(qapp, tmp_path):
    - 量高度：`self.ensurePolished()`。`inner = POPOVER_WIDTH - 2 * frameWidth() - 左右边距`。`total, body_h = self._needed_height(inner)`。`max_h = self._max_height(anchor)`。若 `total` 大于 `max_h`，`inner -= SCROLLBAR_WIDTH` 后重量一次，`total = min(total, max_h)`。`self._body_container.setMinimumHeight(body_h)`，`self.setFixedHeight(total)`。
    - 其余（定位、装过滤器、`show`、锁定时的 `raise_/activateWindow/setFocus`）不变。
 4. `_needed_height(text_width)`：`chrome = 上下边距之和 + _layout.spacing() + 2 * frameWidth()`；`title_h = _title_label.heightForWidth(text_width)`；`body_h = _body_layout.totalHeightForWidth(text_width)`；返回 `(chrome + title_h + body_h, body_h)`。
-5. `_screen(global_pos)`：`QGuiApplication.screenAt(global_pos) or QGuiApplication.primaryScreen()`。`_max_height(anchor)`：先算锚点右上角的全局坐标，取 `_screen` 返回的屏幕的 `availableGeometry().height() - MAX_HEIGHT_INSET`。没有屏幕时返回 `10**6`。
+5. 模块级 `_screen_at(global_pos)` 只调用 `QGuiApplication.screenAt(global_pos)`。`_screen(global_pos)`：`_screen_at(global_pos) or QGuiApplication.primaryScreen()`。`_max_height(anchor)`：先算锚点右上角的全局坐标，取 `_screen` 返回的屏幕的 `availableGeometry().height() - MAX_HEIGHT_INSET`。没有屏幕时返回 `10**6`。
 6. `_position_near(anchor)`：沿用现有逻辑，把 `self.sizeHint().height()` 换成 `self.height()`。右侧放不下时放到问号左侧。
 7. `set_palette`：在卡片自身的样式表里加 `QFrame#benchmarkPopover QLabel#popoverDefaultTag {{ background-color: {accent_soft}; color: {accent}; border: none; border-radius: 8px; padding: 0 6px; font-size: 9.5pt; }}`。
 8. 新增 `variant_names()` 和 `default_tags()`，按正文布局顺序返回。
@@ -613,7 +613,7 @@ git commit -m "fix(gui): keep the model info popover full height and inside the 
 
 ---
 
-### 任务 5：帮助窗口说明与用户文档
+### Task 5: 帮助窗口说明与用户文档
 
 **Files:**
 - Modify: `src/z8aio_gui/help_window.py`（对焦优化模型分组的 `note`）
@@ -662,7 +662,7 @@ git commit -m "docs: describe the redesigned focus model card"
 
 ---
 
-### 任务 6：重建数据目录、构建可执行文件并记录
+### Task 6: 重建数据目录、构建可执行文件并记录
 
 **Files:**
 - Modify: `docs/analysis/gui-exe-build.md`（开头新增一条「本次构建」）
