@@ -268,7 +268,7 @@ def test_dialog_loads_audio_export_popup_and_theme(tmp_path, qapp, monkeypatch):
         assert not dialog.start_spin.isEnabled()
         assert dialog.open_folder_button.text() == "打开输出文件夹"
         assert dialog.open_folder_button.isEnabled() is True
-        assert dialog.export_button.text() == "导出 WAV"
+        assert dialog.export_button.text() == "导出"
         assert not hasattr(dialog, "destination_label")
         assert not hasattr(dialog, "duration_label")
         assert not hasattr(dialog, "status_label")
@@ -292,6 +292,28 @@ def test_dialog_loads_audio_export_popup_and_theme(tmp_path, qapp, monkeypatch):
             < dialog.zoom_fit_button.x()
             < dialog.play_button.x()
         )
+        # 四个图标按钮与操作提示同一行，提示文本行高与按钮一致。
+        assert all(
+            button.y() == dialog.wave_hint_label.y() for button in wave_buttons
+        )
+        assert dialog.wave_hint_label.height() == shutter_sound.WAVE_BUTTON_PX
+        assert dialog.wave_hint_label.text() == "滚轮缩放波形，Shift+滚轮平移视图。"
+        # 起点、终点的“秒”是独立标签，不可编辑也不可选中。
+        for spin, unit in (
+            (dialog.start_spin, dialog.start_unit_label),
+            (dialog.end_spin, dialog.end_unit_label),
+        ):
+            assert spin.suffix() == ""
+            assert "秒" not in spin.text()
+            assert unit.text() == "秒"
+            assert (
+                unit.textInteractionFlags()
+                == Qt.TextInteractionFlag.NoTextInteraction
+            )
+            assert unit.focusPolicy() == Qt.FocusPolicy.NoFocus
+            assert spin.height() == shutter_sound.TIME_INPUT_HEIGHT
+        assert dialog.filename_edit.height() == dialog.start_spin.height()
+        assert dialog.filename_edit.height() == dialog.end_spin.height()
         assert dialog.play_button.toolTip() == "播放预览"
         assert dialog.zoom_in_button.toolTip() == "放大波形"
         assert dialog.zoom_out_button.toolTip() == "缩小波形"
@@ -300,7 +322,7 @@ def test_dialog_loads_audio_export_popup_and_theme(tmp_path, qapp, monkeypatch):
             assert button.autoDefault() is False
             assert button.isDefault() is False
 
-        # 两个导出操作按钮在页面上方所有卡片之外，且“打开输出文件夹”在“导出 WAV”左侧
+        # 两个导出操作按钮在所有卡片之外，且“打开输出文件夹”在“导出”左侧
         assert dialog.open_folder_button.x() < dialog.export_button.x()
         for button in (dialog.open_folder_button, dialog.export_button):
             node = button
@@ -347,6 +369,20 @@ def test_dialog_loads_audio_export_popup_and_theme(tmp_path, qapp, monkeypatch):
         assert dialog.file_name_label.text() == source.name
         assert dialog.preview_stack.currentWidget() is dialog.waveform
         assert dialog.file_meta_label.text() == "总时长 2.000 秒"
+        qapp.processEvents()
+        meta_right = dialog.file_meta_label.mapTo(
+            dialog, QPoint(dialog.file_meta_label.width(), 0)
+        ).x()
+        choose_right = dialog.choose_button.mapTo(
+            dialog, QPoint(dialog.choose_button.width(), 0)
+        ).x()
+        assert abs(meta_right - choose_right) <= 2
+        assert dialog.file_meta_label.mapTo(dialog, QPoint(0, 0)).x() > (
+            dialog.file_name_label.mapTo(dialog, QPoint(0, 0)).x()
+            + dialog.file_name_label.width()
+            + 100
+        )
+        assert dialog.file_meta_label.alignment() & Qt.AlignmentFlag.AlignRight
         assert "44.1 kHz" not in dialog.file_meta_label.text()
         assert "单声道" not in dialog.file_meta_label.text()
         assert "16-bit" not in dialog.file_meta_label.text()

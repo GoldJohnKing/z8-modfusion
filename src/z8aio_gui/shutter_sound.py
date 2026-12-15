@@ -105,6 +105,7 @@ ASYNC_LOAD_BYTES = 1 << 20
 EXPORT_SUCCESS_TITLE = "导出完成"
 WAVE_BUTTON_PX = 30
 WAVE_ICON_PX = 16
+TIME_INPUT_HEIGHT = 32
 EXPORT_SUCCESS_TEMPLATE = (
     "导出完成。\n\n"
     "片段 {duration:.3f} 秒，{level}。\n\n"
@@ -1341,9 +1342,14 @@ class ShutterSoundDialog(QDialog):
         file_info.setSpacing(8)
         self.file_name_label = self._label("未选择文件", "small", "secondary")
         self.file_meta_label = self._label("", "small", "hint")
+        self.file_meta_label.setAlignment(
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        )
         file_info.addWidget(self.file_name_label)
-        file_info.addWidget(self.file_meta_label)
         file_info.addStretch(1)
+        file_info.addWidget(
+            self.file_meta_label, 0, Qt.AlignmentFlag.AlignVCenter
+        )
         wave_card.body.addLayout(file_info)
 
         self.preview_stack = QStackedWidget(self)
@@ -1401,32 +1407,21 @@ class ShutterSoundDialog(QDialog):
 
         info_row = QHBoxLayout()
         info_row.setContentsMargins(0, 0, 0, 0)
-        info_row.setSpacing(8)
-        wave_hint = self._label(
+        info_row.setSpacing(6)
+        self.wave_hint_label = self._label(
             "滚轮缩放波形，Shift+滚轮平移视图。",
             "small",
             "hint",
         )
-        wave_hint.setSizePolicy(
+        self.wave_hint_label.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
         )
-        wave_hint.setWordWrap(True)
-        info_row.addWidget(wave_hint, 1)
-        wave_card.body.addLayout(info_row)
-
-        controls = QHBoxLayout()
-        controls.setContentsMargins(0, 0, 0, 0)
-        controls.setSpacing(8)
-        controls.addWidget(self._label("起点", "small", "secondary"))
-        self.start_spin = self._time_spin()
-        self.start_spin.valueChanged.connect(self._on_start_spin_changed)
-        controls.addWidget(self.start_spin)
-        controls.addSpacing(6)
-        controls.addWidget(self._label("终点", "small", "secondary"))
-        self.end_spin = self._time_spin()
-        self.end_spin.valueChanged.connect(self._on_end_spin_changed)
-        controls.addWidget(self.end_spin)
-        controls.addStretch(1)
+        self.wave_hint_label.setMinimumHeight(WAVE_BUTTON_PX)
+        self.wave_hint_label.setAlignment(
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        )
+        self.wave_hint_label.setWordWrap(False)
+        info_row.addWidget(self.wave_hint_label, 1)
         self.zoom_out_button = self._icon_button("缩小波形")
         self.zoom_out_button.setEnabled(False)
         self.zoom_out_button.clicked.connect(lambda: self.waveform.zoom_out())
@@ -1445,7 +1440,26 @@ class ShutterSoundDialog(QDialog):
             self.zoom_fit_button,
             self.play_button,
         ):
-            controls.addWidget(button)
+            info_row.addWidget(button)
+        wave_card.body.addLayout(info_row)
+
+        controls = QHBoxLayout()
+        controls.setContentsMargins(0, 0, 0, 0)
+        controls.setSpacing(6)
+        controls.addWidget(self._label("起点", "small", "secondary"))
+        self.start_spin = self._time_spin()
+        self.start_spin.valueChanged.connect(self._on_start_spin_changed)
+        controls.addWidget(self.start_spin)
+        self.start_unit_label = self._unit_label()
+        controls.addWidget(self.start_unit_label)
+        controls.addSpacing(6)
+        controls.addWidget(self._label("终点", "small", "secondary"))
+        self.end_spin = self._time_spin()
+        self.end_spin.valueChanged.connect(self._on_end_spin_changed)
+        controls.addWidget(self.end_spin)
+        self.end_unit_label = self._unit_label()
+        controls.addWidget(self.end_unit_label)
+        controls.addStretch(1)
         wave_card.body.addLayout(controls)
         root.addWidget(wave_card)
 
@@ -1468,6 +1482,10 @@ class ShutterSoundDialog(QDialog):
         self.filename_edit.setMaxLength(MAX_FILENAME_LENGTH)
         self.filename_edit.setAcceptDrops(False)
         self.filename_edit.setEnabled(False)
+        self.filename_edit.setFixedHeight(TIME_INPUT_HEIGHT)
+        self.filename_edit.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
         name_row.addWidget(self.filename_edit, 1)
         export_card.body.addLayout(name_row)
         root.addWidget(export_card)
@@ -1482,7 +1500,7 @@ class ShutterSoundDialog(QDialog):
         self.open_folder_button = self._button("打开输出文件夹")
         self.open_folder_button.clicked.connect(self._open_output_folder)
         bottom_layout.addWidget(self.open_folder_button)
-        self.export_button = self._button("导出 WAV", primary=True)
+        self.export_button = self._button("导出", primary=True)
         self.export_button.setEnabled(False)
         self.export_button.clicked.connect(self.export_file)
         bottom_layout.addWidget(self.export_button)
@@ -1493,15 +1511,21 @@ class ShutterSoundDialog(QDialog):
         spin.setObjectName("soundTime")
         spin.setDecimals(3)
         spin.setSingleStep(0.01)
-        spin.setSuffix(" 秒")
         spin.setRange(0.0, 0.0)
         spin.setEnabled(False)
         spin.setKeyboardTracking(False)
         spin.setButtonSymbols(QDoubleSpinBox.ButtonSymbols.NoButtons)
         spin.setAlignment(Qt.AlignmentFlag.AlignRight)
         spin.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        spin.setFixedHeight(TIME_INPUT_HEIGHT)
         spin.setMinimumWidth(112)
         return spin
+
+    def _unit_label(self) -> QLabel:
+        label = self._label("秒", "small", "secondary")
+        label.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
+        label.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        return label
 
     # ---------- 主题 ----------
 
