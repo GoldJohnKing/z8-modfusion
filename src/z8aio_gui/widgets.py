@@ -39,7 +39,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from z8aio.pcnnp import CATEGORIES, DEFAULT_SELECTION
+from z8aio.models import CATEGORIES, DEFAULT_SELECTION
 
 from .companion_tools import CompanionToolSpec
 from .theme import LIGHT, Palette, font
@@ -365,7 +365,7 @@ def _render_tinted_svg_icon(
         return None
 
 
-class BenchmarkPopover(QFrame):
+class ModelInfoPopover(QFrame):
     """同类别全部模型的纯文字说明悬浮卡片：悬停 250 ms 显示、移入保持、点击锁定、Esc/点外部关闭。"""
 
     HOVER_DELAY_MS = 250
@@ -374,7 +374,6 @@ class BenchmarkPopover(QFrame):
 
     def __init__(
         self,
-        benchmarks_dir: Path | None = None,
         palette: Palette = LIGHT,
         parent: QWidget | None = None,
     ) -> None:
@@ -384,7 +383,6 @@ class BenchmarkPopover(QFrame):
             | Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint,
         )
-        self._benchmarks_dir = Path(benchmarks_dir) if benchmarks_dir is not None else None
         self._palette = palette
         self._pinned = False
         self._anchor: QWidget | None = None
@@ -676,8 +674,11 @@ class _ModelHelpButton(QPushButton):
         super().leaveEvent(event)
 
 
+MODEL_CARD_TITLE = "自定义对焦优化模型"
+
+
 class ModelSelectorCard(Card):
-    """第一步卡片下方的独立可折叠「自定义主体识别模型」卡片（方案 A）。"""
+    """第一步卡片下方的独立可折叠「自定义对焦优化模型」卡片（方案 A）。"""
 
     selection_changed = Signal(dict)
     toggled = Signal(bool)
@@ -685,7 +686,6 @@ class ModelSelectorCard(Card):
     def __init__(
         self,
         model_info: dict,
-        benchmarks_dir: Path | None = None,
         palette: Palette = LIGHT,
         help_svg_path: Path | None = None,
         parent: QWidget | None = None,
@@ -703,7 +703,7 @@ class ModelSelectorCard(Card):
         self._hover_timer.setSingleShot(True)
         self._hover_timer.timeout.connect(self._on_hover_timeout)
 
-        self.popover = BenchmarkPopover(benchmarks_dir, palette=palette, parent=self)
+        self.popover = ModelInfoPopover(palette=palette, parent=self)
 
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.body.setContentsMargins(14, 10, 14, 10)
@@ -715,7 +715,7 @@ class ModelSelectorCard(Card):
         header_layout.setContentsMargins(0, 0, 0, 0)
         header_layout.setSpacing(8)
 
-        self._toggle_button = QPushButton("▶ 自定义主体识别模型")
+        self._toggle_button = QPushButton(f"▶ {MODEL_CARD_TITLE}")
         self._toggle_button.setFlat(True)
         self._toggle_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self._toggle_button.clicked.connect(lambda: self.set_expanded(not self._expanded))
@@ -761,44 +761,78 @@ class ModelSelectorCard(Card):
         grid.setColumnStretch(1, 1)
 
         categories_info = model_info.get("categories", {})
-        for row_idx, key in enumerate(sorted(CATEGORIES)):
-            cat = CATEGORIES[key]
-            cat_info = categories_info.get(key, {})
-            variants_info = cat_info.get("variants", {})
+        groups = model_info.get("groups")
+        if not isinstance(groups, list) or not groups:
+            groups = [
+                {
+                    "title": "",
+                    "description": "",
+                    "categories": sorted(CATEGORIES),
+                }
+            ]
+        row_idx = 0
+        for group in groups:
+            if not isinstance(group, dict):
+                continue
+            title = str(group.get("title", ""))
+            description = str(group.get("description", ""))
+            if title:
+                section = QWidget()
+                section.setObjectName("row")
+                section_layout = QVBoxLayout(section)
+                section_layout.setContentsMargins(0, 8 if row_idx > 0 else 0, 0, 0)
+                section_layout.setSpacing(1)
+                title_label = QLabel(title)
+                title_label.setProperty("role", "model_group_title")
+                section_layout.addWidget(title_label)
+                if description:
+                    desc_label = QLabel(description)
+                    desc_label.setProperty("role", "model_group_desc")
+                    desc_label.setProperty("tone", "hint")
+                    section_layout.addWidget(desc_label)
+                grid.addWidget(section, row_idx, 0, 1, 3)
+                row_idx += 1
+            for key in group.get("categories", []):
+                if key not in CATEGORIES:
+                    continue
+                cat = CATEGORIES[key]
+                cat_info = categories_info.get(key, {})
+                variants_info = cat_info.get("variants", {})
 
-            label = QLabel(cat.label)
-            label.setProperty("role", "small")
-            label.setAlignment(
-                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
-            )
-            grid.addWidget(label, row_idx, 0)
+                label = QLabel(cat.label)
+                label.setProperty("role", "small")
+                label.setAlignment(
+                    Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+                )
+                grid.addWidget(label, row_idx, 0)
 
-            combo = QComboBox()
-            combo_style = _PaddedComboStyle()
-            combo_style.setParent(combo)
-            combo.setStyle(combo_style)
-            combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-            combo.setFixedHeight(30)
-            default_index = 0
-            for idx, var_key in enumerate(cat.variants):
-                v_info = variants_info.get(var_key, {})
-                display = v_info.get("name") or cat.variants[var_key].label
-                combo.addItem(display, var_key)
-                if var_key == DEFAULT_SELECTION[key]:
-                    default_index = idx
-            combo.setCurrentIndex(default_index)
-            combo.currentIndexChanged.connect(
-                lambda _idx, k=key: self._on_combo_changed(k)
-            )
-            self._combos[key] = combo
-            grid.addWidget(combo, row_idx, 1)
+                combo = QComboBox()
+                combo_style = _PaddedComboStyle()
+                combo_style.setParent(combo)
+                combo.setStyle(combo_style)
+                combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+                combo.setFixedHeight(30)
+                default_index = 0
+                for idx, var_key in enumerate(cat.variants):
+                    v_info = variants_info.get(var_key, {})
+                    display = v_info.get("name") or cat.variants[var_key].label
+                    combo.addItem(display, var_key)
+                    if var_key == DEFAULT_SELECTION[key]:
+                        default_index = idx
+                combo.setCurrentIndex(default_index)
+                combo.currentIndexChanged.connect(
+                    lambda _idx, k=key: self._on_combo_changed(k)
+                )
+                self._combos[key] = combo
+                grid.addWidget(combo, row_idx, 1)
 
-            help_btn = _ModelHelpButton(key)
-            help_btn.hovered_in.connect(self._on_help_hover_in)
-            help_btn.hovered_out.connect(self._on_help_hover_out)
-            help_btn.pinned_clicked.connect(self._on_help_clicked)
-            self._help_buttons[key] = help_btn
-            grid.addWidget(help_btn, row_idx, 2)
+                help_btn = _ModelHelpButton(key)
+                help_btn.hovered_in.connect(self._on_help_hover_in)
+                help_btn.hovered_out.connect(self._on_help_hover_out)
+                help_btn.pinned_clicked.connect(self._on_help_clicked)
+                self._help_buttons[key] = help_btn
+                grid.addWidget(help_btn, row_idx, 2)
+                row_idx += 1
 
         content_layout.addWidget(grid_wrap)
 
@@ -812,7 +846,7 @@ class ModelSelectorCard(Card):
     def set_expanded(self, expanded: bool) -> None:
         self._expanded = bool(expanded)
         self._toggle_button.setText(
-            "▼ 自定义主体识别模型" if self._expanded else "▶ 自定义主体识别模型"
+            f"▼ {MODEL_CARD_TITLE}" if self._expanded else f"▶ {MODEL_CARD_TITLE}"
         )
         self._divider.setVisible(self._expanded)
         self._content.setVisible(self._expanded)
@@ -912,7 +946,7 @@ class ModelSelectorCard(Card):
             return
         self.popover.cancel_hide()
         self._hover_target = (category_key, anchor)
-        self._hover_timer.start(BenchmarkPopover.HOVER_DELAY_MS)
+        self._hover_timer.start(ModelInfoPopover.HOVER_DELAY_MS)
 
     def _on_help_hover_out(self) -> None:
         self._hover_timer.stop()

@@ -1,23 +1,23 @@
 {
   "schema": "z8-modfusion-release/v4",
   "firmware_version": "05.01.p1",
-  "build_id": "0x81EF5A99",
+  "build_id": "0xF9CAEA98",
   "base_build_id": "0x97D1176C",
   "device_verified": false,
   "patch": {
     "filename": "Z_8_AIO_0501p1.patch",
     "size": 1951745,
     "sha256": "f17853cdc46d1523f9318b3e477b743bb4d0b1d712618399bb80f0ce9ae7035e",
-    "role": "预编译基础补丁：对原厂 MAIN 的 copy/data 修改记录（不含 5 段 PCNNP 主体检测模型，≥16 字节原厂子串一律编码为复制指令，不携带原厂固件内容）",
+    "role": "预编译基础补丁：对原厂 MAIN 的 copy/data 修改记录（不含 7 类对焦优化模型，≥16 字节原厂子串一律编码为复制指令，不携带原厂固件内容）",
     "source": "本仓库 Release 资产（开发侧从冻结产物生成的补丁，套件默认附带）"
   },
   "combinations": {
-    "filename": "pcnnp-combinations.json",
-    "size": 37389,
-    "sha256": "ab53e295b13b8ef18ca6b7f4c15e727ae991e8469236ad7b773bbdd75069ebfc",
-    "count": 120,
-    "default": "700:opt|740:opt|744:v4|750:cal|754:opt",
-    "role": "全部 120 种 PCNNP 主体检测模型组合的 Build ID、合成 MAIN 与最终升级包 SHA-256 预置映射表"
+    "filename": "model-combinations.json",
+    "size": 647495,
+    "sha256": "69f42cb32f3d86cd877ca179a61685616d0af0ecd689b29cd2f5ea69351a6e60",
+    "count": 1920,
+    "default": "700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2",
+    "role": "全部 1920 种对焦优化模型组合（5 类主体识别 + 2 类对象分类）的 Build ID、合成 MAIN 与最终升级包 SHA-256 预置映射表"
   },
   "stock_package": {
     "filename": "Z_8_0311.bin",
@@ -34,17 +34,17 @@
   "base_main": {
     "size": 81856277,
     "sha256": "6a49ac51accb32140a0f570f6cb536374c7627f8b9f8d0016b0f57f42a7d090b",
-    "role": "基础补丁应用后的不含 5 段 PCNNP 模型的合成 MAIN"
+    "role": "基础补丁应用后的不含 7 类对焦优化模型的合成 MAIN"
   },
   "target_main": {
     "size": 81856277,
-    "sha256": "09b804870be04ded54131feef26fdeac8287d7dbb55dd0dee6e315eaddacfa51",
+    "sha256": "8bfb5523b3f423464c968f3cb710bbcf39b0b6748215b950928a085ab72cc7e6",
     "role": "默认推荐模型组合应用后的合成 MAIN"
   },
   "output": {
     "filename": "Z_8_AIO_0501p1.bin",
     "size": 99099685,
-    "sha256": "71d5a6f1336bb475ea7e5ec46376f9376ee4d30988a1f5f541aada2a08161367",
+    "sha256": "1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e",
     "role": "生成的 Nikon Z8 升级包（变长容器，比原厂包多 48568 字节）",
     "source": "由本工具从上述输入生成并校验"
   },

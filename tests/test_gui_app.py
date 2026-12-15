@@ -74,7 +74,6 @@ from z8aio_gui import help_window as gui_help
 from z8aio_gui import resources as gui_resources
 from z8aio_gui.companion_tools import COMPANION_TOOLS, EMBEDDED_TOOL_FILES
 from z8aio_gui.model_catalog import (
-    BENCHMARK_FILES,
     MODEL_FILES,
     MODEL_INFO_FILENAME,
     render_model_info_json,
@@ -122,15 +121,14 @@ def _fake_data(tmp_path, version="05.01.p1", *, device_verified=False):
     (data / "fonts").mkdir()
     (data / "licenses").mkdir()
     (data / "models").mkdir()
-    (data / "benchmarks").mkdir()
     (data / "tools").mkdir()
     stock_bytes = b"stock bytes"
     comb_bytes = json.dumps(
         {
-            "schema": "z8-modfusion-pcnnp-combinations/v1",
+            "schema": "z8-modfusion-model-combinations/v2",
             "base_main_sha256": "f" * 64,
             "combinations": {
-                "700:opt|740:opt|744:v4|750:cal|754:opt": {
+                "700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2": {
                     "build_id": "0x35236C7C",
                     "target_main_sha256": "c" * 64,
                     "output_size": 20,
@@ -153,7 +151,7 @@ def _fake_data(tmp_path, version="05.01.p1", *, device_verified=False):
             "source": "release asset",
         },
         "combinations": {
-            "filename": "pcnnp-combinations.json",
+            "filename": "model-combinations.json",
             "size": len(comb_bytes),
             "sha256": hashlib.sha256(comb_bytes).hexdigest(),
             "role": "combinations",
@@ -178,16 +176,10 @@ def _fake_data(tmp_path, version="05.01.p1", *, device_verified=False):
     }
     (data / "release-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     (data / "fake.patch").write_bytes(b"patch")
-    (data / "pcnnp-combinations.json").write_bytes(comb_bytes)
+    (data / "model-combinations.json").write_bytes(comb_bytes)
     (data / MODEL_INFO_FILENAME).write_text(render_model_info_json(), encoding="utf-8")
     for name in MODEL_FILES:
         (data / "models" / name).write_bytes(b"fake-model")
-    from PySide6.QtGui import QImage
-
-    img = QImage(4, 4, QImage.Format.Format_RGB32)
-    img.fill(QColor("#0067c0"))
-    for name in BENCHMARK_FILES:
-        assert img.save(str(data / "benchmarks" / name), "PNG")
     for name in EMBEDDED_TOOL_FILES:
         target = data / "tools" / name
         if name.endswith(".zip"):
@@ -1090,9 +1082,10 @@ def test_help_features_page_filter_and_search(tmp_path, qapp):
     qapp.processEvents()
 
     text = help_window.page_text("features")
-    assert len(help_window.visible_feature_titles()) == 32
+    assert len(help_window.visible_feature_titles()) == 34
     assert "WAV 格式要求为 48 kHz、双声道、16-bit PCM" in text
-    assert "以上五个模型的优化权重由 YCX81 与 RdWing 提供。" in text
+    assert "以上模型的优化权重由 YCX81 与 RdWing 提供。" in text
+    assert "问号说明卡片只显示文字说明" in text
     for banned in (
         "menus-r17.md",
         "pcnnp-r17.md",
@@ -1114,7 +1107,7 @@ def test_help_features_page_filter_and_search(tmp_path, qapp):
     assert bar.value() == 0
 
     # 关键词搜索：前后空格忽略、大小写不敏感，与分类同时生效
-    assert help_window.filter_features(category=gui_help.ALL_FILTER_KEY) == 32
+    assert help_window.filter_features(category=gui_help.ALL_FILTER_KEY) == 34
     # r32 的第 1 项正文提到 3D LUT 调色，所以搜 lut 命中第 1 项和「实时 3D LUT 调色」
     assert help_window.filter_features(query="  lut  ") == 2
     assert help_window.visible_feature_titles() == [
@@ -1124,7 +1117,7 @@ def test_help_features_page_filter_and_search(tmp_path, qapp):
 
     # 关键词变化同样把滚动条拉回顶部：命中整个分组时内容仍比视口高，
     # 滚动条还有行程，断言因此不是「行程被清零」的假通过
-    assert help_window.filter_features(query="") == 32
+    assert help_window.filter_features(query="") == 34
     bar.setValue(80)
     assert help_window.filter_features(query="NikonFirmwarePatch") == 10
     assert bar.maximum() > 0, "选中分组名要留下能滚动的内容量"
@@ -1146,9 +1139,9 @@ def test_help_features_page_filter_and_search(tmp_path, qapp):
     ]
     assert group_titles and not any(label.isVisible() for label in group_titles)
 
-    # 清空筛选恢复全部 32 项
-    assert help_window.filter_features(category=gui_help.ALL_FILTER_KEY, query="") == 32
-    assert len(help_window.visible_feature_titles()) == 32
+    # 清空筛选恢复全部 34 项
+    assert help_window.filter_features(category=gui_help.ALL_FILTER_KEY, query="") == 34
+    assert len(help_window.visible_feature_titles()) == 34
     help_window.close()
     window.close()
 
@@ -1580,7 +1573,7 @@ def test_verify_bundle_writes_report(tmp_path, qapp, monkeypatch):
     assert f"out: {Path(sys.argv[0]).resolve().parent / 'out'}" in text
     assert "build_id: 0x35236C7C" in text
     assert "device_verified: False" in text
-    assert "features: 32" in text
+    assert "features: 34" in text
     assert "tkdnd" not in text
 
 
@@ -2584,10 +2577,10 @@ def _catalog_text():
 
 def test_help_catalog_matches_spec_counts_and_licenses():
     assert len(gui_help.FEATURE_GROUPS) == 6
-    assert [len(group.items) for group in gui_help.FEATURE_GROUPS] == [9, 10, 3, 2, 5, 3]
-    assert sum(len(group.items) for group in gui_help.FEATURE_GROUPS) == 32
+    assert [len(group.items) for group in gui_help.FEATURE_GROUPS] == [9, 10, 3, 2, 7, 3]
+    assert sum(len(group.items) for group in gui_help.FEATURE_GROUPS) == 34
     assert gui_help.FEATURES_SUBTITLE == (
-        "基于 Nikon Z8 官方固件 C 3.11，整合以下六类共 32 项功能。"
+        "基于 Nikon Z8 官方固件 C 3.11，整合以下六类共 34 项功能。"
     )
     # 第 0 组按 r32 整合设计 9.7 节更新正文：来源是 r32，9 项的标题和顺序固定
     fenestra = gui_help.FEATURE_GROUPS[0]
@@ -3381,13 +3374,13 @@ def test_startup_failed_falls_back_to_win32_messagebox(monkeypatch):
     gui_main._startup_failed(ImportError("missing Qt6Widgets.dll"))
 
 
-# ---------- Task 5: 自定义主体识别模型卡片与悬浮评测卡片 ----------
+# ---------- Task 5: 自定义对焦优化模型卡片与文字说明卡片 ----------
 
 
 def test_model_selector_collapsed_by_default_and_passes_default_selection(
     qapp, tmp_path, monkeypatch
 ):
-    from z8aio.pcnnp import DEFAULT_SELECTION
+    from z8aio.models import DEFAULT_SELECTION
 
     data, stock = _fake_data(tmp_path)
     res = load_resources(data)
@@ -3416,7 +3409,7 @@ def test_model_selector_collapsed_by_default_and_passes_default_selection(
                 expected_sha256="d" * 64,
                 message="生成完成，全部校验通过",
                 model_selection=model_selection,
-                combination_key="700:opt|740:opt|744:v4|750:cal|754:opt",
+                combination_key="700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2",
             )
 
         monkeypatch.setattr(controller, "generate", fake_generate)
@@ -3436,7 +3429,7 @@ def test_model_selector_collapsed_by_default_and_passes_default_selection(
 
 
 def test_model_selector_expand_customize_and_reset(qapp, tmp_path):
-    from z8aio.pcnnp import DEFAULT_SELECTION
+    from z8aio.models import DEFAULT_SELECTION
 
     data, _stock = _fake_data(tmp_path)
     res = load_resources(data)
@@ -3462,6 +3455,53 @@ def test_model_selector_expand_customize_and_reset(qapp, tmp_path):
         assert selector.is_customized() is False
         assert selector.badge_label.isVisible() is False
         assert selector.selection() == dict(DEFAULT_SELECTION)
+    finally:
+        app.close()
+
+
+def test_model_selector_new_title_and_two_groups_with_qdata_first(qapp, tmp_path):
+    from z8aio.models import DEFAULT_SELECTION
+
+    data, _stock = _fake_data(tmp_path)
+    res = load_resources(data)
+    app = gui_app.App(res, tmp_path / "out")
+    app.show()
+    try:
+        selector = app.model_selector
+        assert selector.selection() == dict(DEFAULT_SELECTION)
+        assert selector.selection()["qdata_ani"] == "v2"
+        assert selector.selection()["qdata_veh"] == "v2"
+        assert "▶ 自定义对焦优化模型" == selector._toggle_button.text()
+        selector.set_expanded(True)
+        qapp.processEvents()
+        assert "▼ 自定义对焦优化模型" == selector._toggle_button.text()
+        labels = [label.text() for label in selector.findChildren(QLabel)]
+        assert "对象分类模型" in labels
+        assert "Auto 模式下的动物与车辆检测模型" in labels
+        assert "主体识别模型" in labels
+        assert labels.index("对象分类模型") < labels.index("主体识别模型")
+        assert set(selector.selection()) == set(DEFAULT_SELECTION)
+        assert len(DEFAULT_SELECTION) == 7
+
+        selector.set_variant("qdata_ani", "stock")
+        qapp.processEvents()
+        assert selector.is_customized() is True
+        selector.reset_defaults()
+        qapp.processEvents()
+        assert selector.selection()["qdata_ani"] == "v2"
+
+        selector.help_button("qdata_ani").click()
+        qapp.processEvents()
+        popover = selector.popover
+        assert "自动模式动物" in popover.title_text()
+        body = popover.body_text()
+        assert "QDATA_ANI_V2" in body
+        assert "QDATA_ANI_CAL" in body
+        assert "QDATA_ANI" in body
+        assert "对比图" not in body
+        assert "图片" not in body
+        assert "cmp_" not in body
+        assert not hasattr(popover, "_thumbnail")
     finally:
         app.close()
 
@@ -3549,7 +3589,7 @@ def test_generation_result_shows_model_summary(qapp, tmp_path, monkeypatch):
                 expected_sha256="d" * 64,
                 message="生成完成，全部校验通过",
                 model_selection=model_selection,
-                combination_key="700:opt|740:opt|744:stock|750:cal|754:opt",
+                combination_key="700:opt|740:opt|744:stock|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2",
             )
 
         monkeypatch.setattr(controller, "generate", fake_generate)
@@ -3574,9 +3614,12 @@ def test_help_window_mentions_pcnnp744_v4_and_custom_models():
     joined = "\n".join(
         [models_group.title, models_group.note, *(f"{i.title}\n{i.description}" for i in models_group.items)]
     )
+    assert "自定义对焦优化模型" in joined
     assert "PCNNP744_V4" in joined
     assert "PCNNP744_V3_CAL" not in joined
-    assert "自定义" in joined
+    assert "QDATA_ANI_V2" in joined
+    assert "QDATA_VEH_V2" in joined
+    assert "问号说明卡片只显示文字说明" in joined
 
 
 def test_theme_stylesheet_includes_companion_mode_and_tool_selectors():

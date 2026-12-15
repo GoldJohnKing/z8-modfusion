@@ -1,8 +1,8 @@
-"""主体识别模型评测说明目录与上游中文对比图清单。
+"""对焦优化模型文字说明目录。
 
-数据来源于上游仓库 YCX81/expeed7-models（提交 ba7270a）的 README.zh-CN.md
-与 benchmarks/ 目录。供 scripts/build_gui_data.py 生成 model-info.json，
-并供 GUI 第一步页面的模型选择器与悬浮评测卡片读取。
+数据来源于上游仓库 YCX81/expeed7-models（提交 ba7270a）的 README.zh-CN.md。
+供 scripts/build_gui_data.py 生成 model-info.json，并供 GUI 第一步页面的
+模型选择器与问号文字说明卡片读取。说明卡片只显示文字，不包含图片。
 """
 
 from __future__ import annotations
@@ -11,71 +11,12 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from z8aio.pcnnp import CATEGORIES
+from z8aio.models import CATEGORIES
 
-MODEL_INFO_SCHEMA = "z8-modfusion-model-info/v1"
+MODEL_INFO_SCHEMA = "z8-modfusion-model-info/v2"
 MODEL_INFO_FILENAME = "model-info.json"
-OVERVIEW_IMAGE = "ipu_5models_benchmark.png"
 
-# 上游 7 张中文评测图表：(仓库相对路径, 暂存到 benchmarks/ 的文件名)。
-BENCHMARK_SOURCES: tuple[tuple[str, str], ...] = (
-    (
-        "refs/expeed7-models/benchmarks/charts/ipu_5models_benchmark.png",
-        "ipu_5models_benchmark.png",
-    ),
-    (
-        "refs/expeed7-models/benchmarks/visuals/cmp_01_bird_744_birdnp.png",
-        "cmp_01_bird_744_birdnp.png",
-    ),
-    (
-        "refs/expeed7-models/benchmarks/visuals/cmp_02_airplane_754.png",
-        "cmp_02_airplane_754.png",
-    ),
-    (
-        "refs/expeed7-models/benchmarks/visuals/cmp_03_people_700.png",
-        "cmp_03_people_700.png",
-    ),
-    (
-        "refs/expeed7-models/benchmarks/visuals/cmp_04_animal_740.png",
-        "cmp_04_animal_740.png",
-    ),
-    (
-        "refs/expeed7-models/benchmarks/visuals/cmp_05_vehicle_750.png",
-        "cmp_05_vehicle_750.png",
-    ),
-    (
-        "refs/expeed7-models/benchmarks/visuals/cmp_07_bird_pose_v4.png",
-        "cmp_07_bird_pose_v4.png",
-    ),
-)
-BENCHMARK_FILES: tuple[str, ...] = tuple(staged for _rel, staged in BENCHMARK_SOURCES)
-
-# 上游 refs/expeed7-models 提交 ba7270a 中 7 张中文 PNG 的 SHA-256。
-BENCHMARK_EXPECTED: dict[str, str] = {
-    "ipu_5models_benchmark.png": (
-        "632e31e2b69ddbe89533a7a554f948842d1c346aa7c03e35938c84261743b880"
-    ),
-    "cmp_01_bird_744_birdnp.png": (
-        "8f446b7365f71921cdb7d9f357f42450fd985643b0f73c9bd31f0a2581b7c73c"
-    ),
-    "cmp_02_airplane_754.png": (
-        "b0c9a6a68d3eb9c4dd5957971b5b51b0be9ebb1bd5f0924bd5e465051981bdbd"
-    ),
-    "cmp_03_people_700.png": (
-        "b84c0542caad52bc64b7e9b763c303fc8e659b20b81e15c495e36c9e9b8eb4f0"
-    ),
-    "cmp_04_animal_740.png": (
-        "dc3db8f13c17a8f30d8b3c2be05c08300951b2634ad9241c9b874d3c78973551"
-    ),
-    "cmp_05_vehicle_750.png": (
-        "e086186c36806f485c3a030ca5db8a88d10b83edfd9852a38c35eb27b35fd3b8"
-    ),
-    "cmp_07_bird_pose_v4.png": (
-        "1654be078716cc2714cd126e41676d2fad56a1d2cb75c86264c2d5afac15718e"
-    ),
-}
-
-# 9 个优化版 IPU 模型文件名与期望 SHA-256（来自 z8aio.pcnnp.CATEGORIES）。
+# 15 个修改版模型文件名与期望 SHA-256（来自 z8aio.models.CATEGORIES）。
 MODEL_FILES: tuple[str, ...] = tuple(
     var.file
     for key in sorted(CATEGORIES)
@@ -97,7 +38,6 @@ class VariantInfo:
     summary: str
     scenarios: str
     metrics: tuple[str, ...]
-    image: str | None
 
 
 @dataclass(frozen=True)
@@ -107,6 +47,29 @@ class CategoryInfo:
     default_variant: str
     variants: dict[str, VariantInfo]
 
+
+@dataclass(frozen=True)
+class CategoryGroup:
+    key: str
+    title: str
+    description: str
+    categories: tuple[str, ...]
+
+
+MODEL_GROUPS: tuple[CategoryGroup, ...] = (
+    CategoryGroup(
+        key="object",
+        title="对象分类模型",
+        description="Auto 模式下的动物与车辆检测模型",
+        categories=("qdata_ani", "qdata_veh"),
+    ),
+    CategoryGroup(
+        key="subject",
+        title="主体识别模型",
+        description="人物、动物、鸟类、车辆与飞机的主体检测模型",
+        categories=("700", "740", "744", "750", "754"),
+    ),
+)
 
 CATALOG: dict[str, CategoryInfo] = {
     "700": CategoryInfo(
@@ -124,7 +87,6 @@ CATALOG: dict[str, CategoryInfo] = {
                     "小目标 (<64px) mAP 0.007，暗光高 ISO mAP 0.080",
                     "零误报净帧率 92.3%，负样本每帧误报 0.105",
                 ),
-                image=None,
             ),
             "opt": VariantInfo(
                 variant="opt",
@@ -136,7 +98,6 @@ CATALOG: dict[str, CategoryInfo] = {
                     "小目标 (<64px) 提升 2.6 倍 (0.007 到 0.019)，虚焦模糊 0.185 到 0.205",
                     "零误报净帧率 93.6%，负样本误报降低 17.3%，推理延迟增加 0.0 ms",
                 ),
-                image="cmp_03_people_700.png",
             ),
         },
     ),
@@ -155,7 +116,6 @@ CATALOG: dict[str, CategoryInfo] = {
                     "小目标 (<64px) mAP 0.010，暗光高 ISO mAP 0.023",
                     "零误报净帧率 90.0%，负样本每帧误报 0.114",
                 ),
-                image=None,
             ),
             "opt": VariantInfo(
                 variant="opt",
@@ -167,7 +127,6 @@ CATALOG: dict[str, CategoryInfo] = {
                     "暗光高 ISO 提升 +15.5 pp (0.023 到 0.177)，小目标 (<64px) 提升 9.2 倍",
                     "零误报净帧率 95.5%，负样本误报降低 2.1 倍，推理延迟增加 0.0 ms",
                 ),
-                image="cmp_04_animal_740.png",
             ),
         },
     ),
@@ -186,7 +145,6 @@ CATALOG: dict[str, CategoryInfo] = {
                     "小鸟 (<64px) AF 起锁 20.0%，暗光高 ISO Eye30 0.253",
                     "非鸟零误报净帧率 59.0%，负样本每帧误报 0.940",
                 ),
-                image=None,
             ),
             "v4": VariantInfo(
                 variant="v4",
@@ -198,7 +156,6 @@ CATALOG: dict[str, CategoryInfo] = {
                     "小鸟 (<64px) AF 起锁 49.0%，暗光 Eye30 0.606，遮挡 Eye30 0.734",
                     "2000 帧五工况负样本待机净帧 96.9%，AF-ON 零框净帧 90.0%，误报较原厂降 11.1 倍",
                 ),
-                image="cmp_07_bird_pose_v4.png",
             ),
             "v3_cal": VariantInfo(
                 variant="v3_cal",
@@ -210,7 +167,6 @@ CATALOG: dict[str, CategoryInfo] = {
                     "AF-ON 起锁门控净帧率 94.3%，AF-ON 零框净帧率 88.4%",
                     "待机净帧 94.2%，小鸟 (<64px) AF 起锁 42.5% (低于 V4 的 49.0%)",
                 ),
-                image="cmp_01_bird_744_birdnp.png",
             ),
             "v3": VariantInfo(
                 variant="v3",
@@ -222,7 +178,6 @@ CATALOG: dict[str, CategoryInfo] = {
                     "2000 帧五工况负样本待机净帧 98.3%，AF-ON 零框净帧 93.5%",
                     "对远距 (<64px) 小鸟 (起锁 41.5%) 与正面缩颈姿态偏保守",
                 ),
-                image="cmp_01_bird_744_birdnp.png",
             ),
             "v2": VariantInfo(
                 variant="v2",
@@ -234,7 +189,6 @@ CATALOG: dict[str, CategoryInfo] = {
                     "常规 CUB Body AP 0.869，Head AP 0.640，Eye30 0.593",
                     "枯枝杂乱环境下误报较多 (AF-ON 零框净帧 74.5%，低于 V4 的 90.0%)",
                 ),
-                image="cmp_01_bird_744_birdnp.png",
             ),
         },
     ),
@@ -253,7 +207,6 @@ CATALOG: dict[str, CategoryInfo] = {
                     "小目标 (<64px) mAP 0.006，暗光驾驶舱 AP 0.056",
                     "机身 950 阈值正常光照检出率 27.2%，空画面无误报率 99.2%",
                 ),
-                image=None,
             ),
             "cal": VariantInfo(
                 variant="cal",
@@ -265,7 +218,6 @@ CATALOG: dict[str, CategoryInfo] = {
                     "欠曝 3 档检出率 23.7% (优化版 16.9%，原厂 0.5%)，无误报率 97.5%",
                     "五种条件平均检出约 +4.5 pp，误报仅增约 0.5 pp，推理延迟增加 0.0 ms",
                 ),
-                image="cmp_05_vehicle_750.png",
             ),
             "opt": VariantInfo(
                 variant="opt",
@@ -277,7 +229,6 @@ CATALOG: dict[str, CategoryInfo] = {
                     "虚焦与遮挡头盔 AP 从 0 提升至 0.071 / 0.056",
                     "机身 950 阈值正常光照检出率 42.2%，空画面无误报率 99.0%",
                 ),
-                image="cmp_05_vehicle_750.png",
             ),
         },
     ),
@@ -296,7 +247,6 @@ CATALOG: dict[str, CategoryInfo] = {
                     "小目标 (<64px) mAP 0.002，暗光高 ISO mAP 0.116",
                     "常规座舱 AP 0.513，暗光座舱 AP 0.000",
                 ),
-                image=None,
             ),
             "opt": VariantInfo(
                 variant="opt",
@@ -308,7 +258,108 @@ CATALOG: dict[str, CategoryInfo] = {
                     "暗光高 ISO 提升 +21.8 pp (0.116 到 0.334)，暗光座舱 0.000 到 0.235",
                     "小目标 (<64px) 提升 27 倍 (0.002 到 0.049)，零误报净帧率 99.1%",
                 ),
-                image="cmp_02_airplane_754.png",
+            ),
+        },
+    ),
+    "qdata_ani": CategoryInfo(
+        key="qdata_ani",
+        label="自动模式动物",
+        default_variant="v2",
+        variants={
+            "stock": VariantInfo(
+                variant="stock",
+                name="原厂自动模式动物模型",
+                summary="保留 Nikon Z8 C 3.11 原厂 QData Animal 权重，不做替换。",
+                scenarios="需要与原厂 Auto 模式动物与鸟类检测行为完全一致，或排查优化模型差异时选用。",
+                metrics=(
+                    "常规 Clean F1 44.7%（检出率 61.0%），小目标 (<64px) F1 12.8%",
+                    "暗光 F1 0.7%，INT16 溢出回绕 4,444",
+                    "零误报净帧率 87.3%，负样本每帧误报 0.137",
+                ),
+            ),
+            "v1": VariantInfo(
+                variant="v1",
+                name="自动模式动物 V1 (QDATA_ANI)",
+                summary="优化自动模式动物与鸟类检测，提升小目标、暗光与遮挡场景检出，并消除 INT16 溢出。",
+                scenarios="Auto 模式日常拍摄，需要比原厂更稳的动物与鸟类检测时选用。",
+                metrics=(
+                    "常规 Clean F1 53.7%（检出率 70.6%），小目标 F1 提升 3.46 倍",
+                    "暗光 F1 19.8%（提升 27.9 倍），CUB 鸟眼召回 81.3%",
+                    "零误报净帧率 95.0%，INT16 溢出回绕 0",
+                ),
+            ),
+            "cal": VariantInfo(
+                variant="cal",
+                name="自动模式动物 CAL (QDATA_ANI_CAL)",
+                summary="基于 V1 按 Auto 950 与 Animal 900/800 机身阈值校准存在性偏置，改善无目标画面误报。",
+                scenarios="沿用 V1 且希望减少无动物画面误触发时选用；离线测量，尚未在相机上实测。",
+                metrics=(
+                    "正常光照检出 42.8% / 纯净帧 95.8%（V1 为 39.7% / 97.0%）",
+                    "欠曝 3 档检出 23.5% / 纯净帧 89.2%（V1 为 18.8% / 95.5%）",
+                    "相对 V1 提升幅度不大，默认仍推荐 V2",
+                ),
+            ),
+            "v2": VariantInfo(
+                variant="v2",
+                name="自动模式动物 V2 (QDATA_ANI_V2，推荐)",
+                summary="默认推荐。降低天空小飞机被误判为鸟，提升非目标纯净度，建议与车辆 V2 成对使用。",
+                scenarios="Auto 模式综合拍摄，尤其关注飞机追焦、动物与鸟类检出时选用。",
+                metrics=(
+                    "常规 Clean F1 55.0%（检出率 71.6%），非目标零误报净帧率 97.3%",
+                    "天空小飞机误判鸟框降低 7.75 倍（62 降到 8），INT16 溢出回绕 0",
+                    "与 QDATA_VEH_V2 成对使用时 Auto 端到端飞机锁定率由 54.9% 提升到 71.8%",
+                ),
+            ),
+        },
+    ),
+    "qdata_veh": CategoryInfo(
+        key="qdata_veh",
+        label="自动模式车辆",
+        default_variant="v2",
+        variants={
+            "stock": VariantInfo(
+                variant="stock",
+                name="原厂自动模式车辆模型",
+                summary="保留 Nikon Z8 C 3.11 原厂 QData Vehicle 权重，不做替换。",
+                scenarios="需要与原厂 Auto 模式车辆检测行为完全一致，或排查优化模型差异时选用。",
+                metrics=(
+                    "常规 Clean F1 19.0%（检出率 35.6%），小目标 (<64px) F1 1.7%",
+                    "暗光 F1 0.5%，INT16 溢出回绕 2,529",
+                    "零误报净帧率 96.7%，负样本每帧误报 0.033",
+                ),
+            ),
+            "v1": VariantInfo(
+                variant="v1",
+                name="自动模式车辆 V1 (QDATA_VEH)",
+                summary="优化自动模式车辆检测，提升小目标与暗光检出，并消除 INT16 溢出。",
+                scenarios="Auto 模式日常车辆拍摄，需要比原厂更高的车辆检出率时选用。",
+                metrics=(
+                    "常规 Clean F1 34.6%（检出率 59.9%），小目标 F1 提升 16.1 倍",
+                    "暗光 F1 19.3%（提升 40.1 倍），零误报净帧率 95.3%",
+                    "INT16 溢出回绕 0",
+                ),
+            ),
+            "cal": VariantInfo(
+                variant="cal",
+                name="自动模式车辆 CAL (QDATA_VEH_CAL)",
+                summary="基于 V1 按 Auto 950 机身阈值校准存在性偏置，减少空画面车辆框。",
+                scenarios="沿用 V1 且 Auto 模式空画面出现车辆框时选用；离线测量，尚未在相机上实测。",
+                metrics=(
+                    "正常光照检出 36.1% / 纯净帧 98.8%（V1 为 64.2% / 80.5%）",
+                    "欠曝 3 档检出 19.9% / 纯净帧 97.8%（V1 为 51.6% / 82.2%）",
+                    "侧重压低空画面误报，日常推荐 V2",
+                ),
+            ),
+            "v2": VariantInfo(
+                variant="v2",
+                name="自动模式车辆 V2 (QDATA_VEH_V2，推荐)",
+                summary="默认推荐。增强车辆与飞机检测，减少飞机被误判为汽车，建议与动物 V2 成对使用。",
+                scenarios="Auto 模式综合拍摄，尤其关注飞机、远景小目标与暗光车辆时选用。",
+                metrics=(
+                    "常规 Clean F1 35.0%（检出率 58.1%），小目标 F1 提升 18.0 倍",
+                    "飞机 F1 94.7%，天空小飞机 F1 72.2%，汽车误报降低 6 倍",
+                    "与 QDATA_ANI_V2 成对使用时 Auto 端到端飞机锁定率由 54.9% 提升到 71.8%",
+                ),
             ),
         },
     ),
@@ -329,7 +380,6 @@ def build_model_info_payload() -> dict:
                 "summary": info.summary,
                 "scenarios": info.scenarios,
                 "metrics": list(info.metrics),
-                "image": info.image,
             }
         categories_out[key] = {
             "key": cat.key,
@@ -339,7 +389,15 @@ def build_model_info_payload() -> dict:
         }
     return {
         "schema": MODEL_INFO_SCHEMA,
-        "overview_image": OVERVIEW_IMAGE,
+        "groups": [
+            {
+                "key": group.key,
+                "title": group.title,
+                "description": group.description,
+                "categories": list(group.categories),
+            }
+            for group in MODEL_GROUPS
+        ],
         "categories": categories_out,
     }
 
@@ -362,6 +420,15 @@ def load_model_info(path: Path) -> dict:
         variants = cat_info.get("variants") if isinstance(cat_info, dict) else None
         if not isinstance(variants, dict) or set(variants.keys()) != set(cat.variants.keys()):
             raise ValueError(f"model-info variants mismatch for category {key} in {path}")
-        if variants["stock"].get("image") is not None:
-            raise ValueError(f"stock variant for category {key} must have image=None")
+    groups = payload.get("groups")
+    if not isinstance(groups, list):
+        raise TypeError(f"model-info groups missing in {path}")
+    expected = [(g.key, g.title, list(g.categories)) for g in MODEL_GROUPS]
+    got = []
+    for group in groups:
+        if not isinstance(group, dict) or not isinstance(group.get("categories"), list):
+            raise TypeError(f"model-info groups invalid in {path}")
+        got.append((group.get("key"), group.get("title"), group.get("categories")))
+    if got != expected:
+        raise ValueError(f"model-info groups mismatch in {path}")
     return payload

@@ -91,7 +91,7 @@ def test_compose_audit_diff_decomposition(composed):
     #    card-wav 尾部横幅被 identity 终写覆盖）
     replay = bytearray(base)
     replay.extend(b"\x00" * (len(main) - len(base)))
-    owner_order = ("spaf", "z8aio/chain", "z8aio/nraw", "z8aio/spaf_defaults", "cardwav", "z8aio/liveguard", "z8aio/cwburst", "z8aio/pcnnp", "z8aio/identity")
+    owner_order = ("spaf", "z8aio/chain", "z8aio/nraw", "z8aio/spaf_defaults", "cardwav", "z8aio/liveguard", "z8aio/cwburst", "z8aio/qdata", "z8aio/pcnnp", "z8aio/identity")
     replayed = 0
     for owner in owner_order:
         for w in r.applied.get(owner, []):
@@ -170,6 +170,7 @@ def test_compose_audit_single_writer_and_coverage(composed):
         "z8aio/nraw": r.applied.get("z8aio/nraw", []),
         "z8aio/spaf_defaults": r.applied.get("z8aio/spaf_defaults", []),
         "z8aio/liveguard": r.applied.get("z8aio/liveguard", []),
+        "z8aio/qdata": r.applied.get("z8aio/qdata", []),
         "z8aio/pcnnp": r.applied.get("z8aio/pcnnp", []),
         "z8aio/identity": r.applied.get("z8aio/identity", []),
     }
@@ -483,6 +484,7 @@ def test_compose_passes_real_write_sets_to_reconciliation(tmp_path, monkeypatch)
         "z8aio/spaf_defaults",
         "z8aio/liveguard",
         "z8aio/cwburst",
+        "z8aio/qdata",
         "z8aio/pcnnp",
         "z8aio/identity",
     }, f"unexpected owner set passed to audit: {sorted(owners)}"
@@ -620,7 +622,7 @@ def test_idempotent_bucket_contents(composed):
     # r31 起的分桶与总量断言（r32 沿用，计数相同）：spaf 跳过 45（32 直通桩剔钩 + 4 条 carrier 重定向剔除
     # （z8aio/extbank.py，原入 applied，现为桶转移）+ 9 其它）；cardwav 落地 29
     # （in_main 27 + appended 2）、跳过 6（含 0xEB2A01）、幂等 4，合计 39；
-    # 总登记数 159（spaf 100 + cardwav 39 + 自有 15 + pcnnp 5）不变
+    # 总登记数 161（spaf 100 + cardwav 39 + 自有 15 + pcnnp 5 + qdata 2）
     base_res = reproduce_base()
     base = base_res.main.read_bytes()
     assert base_res.main.parent.name == "base-r32" and base_res.main.name == "main.main"
@@ -647,7 +649,7 @@ def test_idempotent_bucket_contents(composed):
         sum(len(v) for v in d.values())
         for d in (r.applied, r.idempotent, r.skipped)
     )
-    assert total == 167
+    assert total == 169
     report = json.loads(r.report.read_text())
     assert set(report["idempotent"]) == {"spaf", "cardwav"}
     assert {o: len(v) for o, v in report["idempotent"].items()} == {"spaf": 6, "cardwav": 4}
@@ -843,27 +845,27 @@ def test_compose_failure_preserves_existing_out_dir(tmp_path, monkeypatch):
     assert sentinel.read_text() == "do not delete"
 
 @pytest.mark.slow
-def test_compose_include_pcnnp_false(tmp_path_factory):
-    """include_pcnnp=False 时 5 段 PCNNP body 与原厂逐字节一致，且 Build ID 合法。"""
-    from z8aio import fixtures
+def test_compose_include_models_false(tmp_path_factory):
+    """include_models=False 时 7 类模型区域与原厂逐字节一致，且 Build ID 合法。"""
+    from z8aio import fixtures, models
     from z8aio.identity import BUILD_ID_OFF, compute_build_id
-    from z8aio.pcnnp import CATEGORIES
 
     out = tmp_path_factory.mktemp("aio-compose-base")
-    r = compose(out_dir=out, include_pcnnp=False)
+    r = compose(out_dir=out, include_models=False)
     main = r.main.read_bytes()
     stock = fixtures.ensure_stock_main().read_bytes()
 
     assert len(main) == EXPECTED_MAIN_LEN
-    assert "z8aio/pcnnp" not in r.applied
-    assert "z8aio/pcnnp" not in r.skipped
-    assert "z8aio/pcnnp" not in r.idempotent
+    for owner in ("z8aio/pcnnp", "z8aio/qdata"):
+        assert owner not in r.applied
+        assert owner not in r.skipped
+        assert owner not in r.idempotent
 
-    for cat in CATEGORIES.values():
-        body_start = cat.offset + cat.header
+    for cat in models.CATEGORIES.values():
+        body_start = models.body_offset(cat)
         body_end = body_start + cat.body
         assert main[body_start:body_end] == stock[body_start:body_end], (
-            f"PCNNP {cat.key} body modified when include_pcnnp=False"
+            f"model {cat.key} body modified when include_models=False"
         )
 
     expected_bid = compute_build_id(main)

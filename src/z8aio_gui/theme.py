@@ -123,6 +123,8 @@ LABEL_FONT_PT: dict[str, tuple[float, str]] = {
     "status": (12, "normal"),
     "card_title": (13, "bold"),
     "card_body": (12, "normal"),
+    "model_group_title": (11.5, "bold"),
+    "model_group_desc": (10.5, "normal"),
     "mono": (9.5, "normal"),
     # 帮助窗口与许可弹窗的 QLabel 角色
     "page_title": (16, "bold"),

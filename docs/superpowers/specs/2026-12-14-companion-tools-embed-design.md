@@ -203,7 +203,7 @@
 3. `scripts/build_gui_exe.ps1`：
    - 保留现有 `--include-data-dir=<stage>\z8aio_gui_data=z8aio_gui_data` 与第 4.5 节逐文件 SHA-256 核验。同时参考 `models\*.BIN` 的防漏打先例，显式追加 `--include-data-files=<stage>\z8aio_gui_data\tools\*.html=z8aio_gui_data/tools/`，双重防止 Nuitka 静默忽略 HTML 文件。
 4. `src/z8aio_gui/__main__.py`（`--verify-bundle`，设计决策）：
-   - 与内嵌字体、9 个模型和 7 张评测图保持同一分层策略：上游固定大小与 SHA-256 在 `scripts/build_gui_data.py` 和 `scripts/build_gui_exe.ps1` 第 4.5 节强制核验。
+   - 与内嵌字体和修改版模型保持同一分层策略：上游固定大小与 SHA-256 在 `scripts/build_gui_data.py` 和 `scripts/build_gui_exe.ps1` 第 4.5 节强制核验。2026-12-15 起模型说明卡片只显示文字，对比图不再打包。
    - `--verify-bundle` 在源码模式与编译模式下均校验 `resources.tools_dir` 下每份 HTML 存在且内容非空，校验主窗口切换栏与配套工具卡片数量与 `COMPANION_TOOLS` 一致，并在独立临时目录里试跑 `sync_html_tool(..., boundary_root=scratch)` 确认写入文件与源文件 SHA-256 一致（结束后清理临时目录，不触碰真实 `%LOCALAPPDATA%`）。
    - 当处于 Nuitka 编译态（`"__compiled__" in globals()`）时，`--verify-bundle` 额外逐项核验两份 HTML 的字节数和 SHA-256 严格等于 `COMPANION_TOOLS` 的上游期望值。这样既对最终分发的 exe 做端到端防篡改自检，又保证源码态的 `test_entry_runs_as_top_level_script` 等子进程测试继续使用轻量假数据、不依赖 12.4 MB 子模块文件。
 

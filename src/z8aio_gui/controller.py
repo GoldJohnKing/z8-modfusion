@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from z8aio.pcnnp import combination_key, normalize_selection
+from z8aio.models import combination_key, normalize_selection
 from z8aio.release import (
     Manifest,
     ReleaseError,
@@ -25,7 +25,7 @@ STEP_LABELS: dict[str, str] = {
     "stock": "校验原厂包",
     "extract": "提取原厂 MAIN",
     "patch": "应用预编译补丁",
-    "models": "写入主体识别模型",
+    "models": "写入对焦优化模型",
     "repack": "重封升级包",
     "verify": "读回校验",
     "fenestra": "创建 FENESTRA 目录",
@@ -73,7 +73,7 @@ _FAILURE_PREFIX_REASONS: tuple[tuple[str, str], ...] = (
     ("input.patch.", "补丁文件校验失败"),
     ("input.combinations.", "模型组合映射表校验失败"),
     ("combinations.", "模型组合映射表校验失败"),
-    ("models.", "主体识别模型校验或写入失败"),
+    ("models.", "对焦优化模型校验或写入失败"),
     ("patch.", "补丁校验或应用失败"),
     ("output.", "输出文件写入或校验失败"),
     ("container.", "升级包容器校验失败"),

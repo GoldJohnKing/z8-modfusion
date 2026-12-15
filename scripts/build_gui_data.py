@@ -6,8 +6,8 @@
     python scripts/build_gui_data.py --repo-root . --data-dir build/gui-data \
                                      --prepare-stage <TEMP>/z8modfusion-gui-build
 
-逐项校验补丁、三份内嵌字体、十六份许可文本、两份配套工具网页、一个后期 LUT 压缩包
-和两个界面图标；
+逐项校验补丁、15 个修改版模型、三份内嵌字体、十六份许可文本、两份配套工具网页、
+一个后期 LUT 压缩包和两个界面图标；
 使用 --prepare-stage 时额外核验数据目录与仓库根目录一致及 refs/z8-card-wav 上游哈希，
 按白名单复制到暂存目录并在标准输出打印单行 JSON 元数据。
 数据目录不带 FENESTRA 卡文件：V71.7-r32 只要求存储卡上有一个空的 FENESTRA 目录，
@@ -25,6 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from z8aio import pcnnp, qdata
 from z8aio.release import (
     KIT_CARDWAV_FILES,
     KIT_SRC_MODULES,
@@ -45,21 +46,30 @@ from z8aio_gui import (
 from z8aio_gui import LICENSE_SOURCES as _LICENSE_SOURCES
 from z8aio_gui.companion_tools import EMBEDDED_TOOL_FILES, EMBEDDED_TOOL_SPECS
 from z8aio_gui.model_catalog import (
-    BENCHMARK_EXPECTED as _BENCHMARK_EXPECTED,
+    MODEL_EXPECTED as _MODEL_EXPECTED,
 )
 from z8aio_gui.model_catalog import (
-    BENCHMARK_FILES,
-    BENCHMARK_SOURCES,
     MODEL_FILES,
     MODEL_INFO_FILENAME,
     render_model_info_json,
 )
-from z8aio_gui.model_catalog import (
-    MODEL_EXPECTED as _MODEL_EXPECTED,
-)
 
 FONT_REL = Path("build/inputs/fonts")
-MODELS_REL = Path("refs/expeed7-models/optimized_models/ipu")
+MODELS_REL = Path("refs/expeed7-models/optimized_models")
+MODEL_SOURCE_SUBDIRS = {
+    **{
+        var.file: Path("ipu")
+        for cat in pcnnp.CATEGORIES.values()
+        for var in cat.variants.values()
+        if var.file is not None
+    },
+    **{
+        var.file: Path("neupro_s")
+        for cat in qdata.CATEGORIES.values()
+        for var in cat.variants.values()
+        if var.file is not None
+    },
+}
 # 上游 be5invis/Sarasa-Gothic v1.0.44（SarasaUiSC-TTF-1.0.44.7z）和
 # microsoft/cascadia-code v2407.24 的字体哈希。
 FONT_EXPECTED = {
@@ -73,7 +83,6 @@ FONT_HINTS = {
     "CascadiaMono-Regular.ttf": "请从 microsoft/cascadia-code v2407.24 的 ttf/static/CascadiaMono-Regular.ttf 复制到 build/inputs/fonts",
 }
 MODEL_EXPECTED = dict(_MODEL_EXPECTED)
-BENCHMARK_EXPECTED = dict(_BENCHMARK_EXPECTED)
 TOOL_EXPECTED = {
     spec.staged_name: (spec.expected_size, spec.expected_sha256)
     for spec in EMBEDDED_TOOL_SPECS
@@ -127,18 +136,11 @@ def build_data(
     load_combinations(combos_src, manifest.combinations)
 
     for name in MODEL_FILES:
-        src = model_src / name
+        src = model_src / MODEL_SOURCE_SUBDIRS[name] / name
         if not src.is_file():
-            raise RuntimeError(f"主体识别模型不存在：{src}")
+            raise RuntimeError(f"对焦优化模型不存在：{src}")
         if sha256_file(src) != MODEL_EXPECTED[name]:
-            raise RuntimeError(f"主体识别模型与期望哈希不符：{name}")
-
-    for rel, staged in BENCHMARK_SOURCES:
-        src = repo_root / rel
-        if not src.is_file():
-            raise RuntimeError(f"评测对比图不存在：{rel}")
-        if sha256_file(src) != BENCHMARK_EXPECTED[staged]:
-            raise RuntimeError(f"评测对比图与期望哈希不符：{staged}")
+            raise RuntimeError(f"对焦优化模型与期望哈希不符：{name}")
 
     for spec in EMBEDDED_TOOL_SPECS:
         if spec.source_rel is None or spec.staged_name is None:
@@ -182,11 +184,7 @@ def build_data(
     models_dst = out_dir / "models"
     models_dst.mkdir()
     for name in MODEL_FILES:
-        shutil.copy2(model_src / name, models_dst / name)
-    bench_dst = out_dir / "benchmarks"
-    bench_dst.mkdir()
-    for rel, staged in BENCHMARK_SOURCES:
-        shutil.copy2(repo_root / rel, bench_dst / staged)
+        shutil.copy2(model_src / MODEL_SOURCE_SUBDIRS[name] / name, models_dst / name)
     tools_dst = out_dir / "tools"
     tools_dst.mkdir()
     for spec in EMBEDDED_TOOL_SPECS:
@@ -297,21 +295,9 @@ def prepare_nuitka_stage(
     for name in MODEL_FILES:
         model_path = data_dir / "models" / name
         if not model_path.is_file():
-            raise RuntimeError(f"数据目录缺少主体识别模型：{model_path}")
+            raise RuntimeError(f"数据目录缺少对焦优化模型：{model_path}")
         if sha256_file(model_path) != MODEL_EXPECTED[name]:
-            raise RuntimeError(f"数据目录主体识别模型与期望哈希不符：{name}")
-
-    for rel, staged in BENCHMARK_SOURCES:
-        repo_png = repo_root / rel
-        if not repo_png.is_file():
-            raise RuntimeError(f"评测对比图不存在：{rel}")
-        staged_png = data_dir / "benchmarks" / staged
-        if not staged_png.is_file():
-            raise RuntimeError(f"数据目录缺少评测对比图：{staged_png}")
-        if sha256_file(staged_png) != BENCHMARK_EXPECTED[staged]:
-            raise RuntimeError(f"数据目录评测对比图与期望哈希不符：{staged}")
-        if staged_png.read_bytes() != repo_png.read_bytes():
-            raise RuntimeError(f"数据目录评测对比图与仓库源文件不一致：{staged}")
+            raise RuntimeError(f"数据目录对焦优化模型与期望哈希不符：{name}")
 
     for spec in EMBEDDED_TOOL_SPECS:
         if spec.source_rel is None or spec.staged_name is None:
@@ -405,9 +391,9 @@ def prepare_nuitka_stage(
     dst_assets.mkdir(parents=True)
     shutil.copy2(app_ico, dst_assets / "app.ico")
 
-    # 白名单一共 44 个文件：清单 1 个、补丁 1 个、组合映射表 1 个、模型说明 1 个、
-    # 优化模型 9 个、评测对比图 7 张、配套工具 3 个（两份网页和一个压缩包）、字体 3 个、
-    # 许可文本 16 个、图标 2 个。
+    # 白名单一共 43 个文件：清单 1 个、补丁 1 个、组合映射表 1 个、模型说明 1 个、
+    # 修改版模型 15 个、配套工具 3 个（两份网页和一个压缩包）、字体 3 个、
+    # 许可文本 16 个、图标 2 个。问号说明卡片只显示文字，不打包对比图。
     # 不含 FENESTRA 目录：r32 只要求卡上有这个空目录，程序生成成功后自己创建。
     staged_data_files = (
         Path("release-manifest.json"),
@@ -415,7 +401,6 @@ def prepare_nuitka_stage(
         Path(manifest.combinations.filename),
         Path(MODEL_INFO_FILENAME),
         *(Path("models") / name for name in MODEL_FILES),
-        *(Path("benchmarks") / name for name in BENCHMARK_FILES),
         *(Path("tools") / name for name in EMBEDDED_TOOL_FILES),
         *(Path("fonts") / name for name in FONT_FILES),
         *(Path("licenses") / staged for staged in LICENSE_SOURCES.values()),

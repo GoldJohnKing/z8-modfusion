@@ -2,7 +2,7 @@
 
 功能分组与组件许可映射集中在本模块，内容对照
 docs/superpowers/specs/2026-12-12-gui-help-redesign-design.md 的 5.1 与 5.2 节。
-r32 底座的功能目录（6 组 32 项，第 0 组正文按
+r32 底座的功能目录（6 组 34 项，含新增的 2 项自动模式模型；第 0 组正文按
 docs/superpowers/specs/2026-12-15-fenestra-z8-V71.7-r32-integration-design.md 的 9.7 节更新）
 和老卡迁移说明（docs/superpowers/specs/2026-12-13-fenestra-r31-integration-design.md 的 9.6 节）。
 HelpWindow 是左侧导航加右侧滚动卡片页的四页结构（功能列表、使用步骤、
@@ -341,11 +341,25 @@ FEATURE_GROUPS: tuple[FeatureGroup, ...] = (
     ),
     FeatureGroup(
         key="models",
-        filter_label="主体识别模型",
-        title="主体识别模型优化",
+        filter_label="对焦优化模型",
+        title="对焦优化模型",
         source_label="expeed7-models，YCX81 / RdWing",
         url="https://github.com/YCX81/expeed7-models",
         items=(
+            FeatureItem(
+                title="自动模式动物模型优化（QDATA_ANI_V2）",
+                description=(
+                    "默认采用 QDATA_ANI_V2，在 Auto 模式下与车辆模型联合运行，"
+                    "提升动物与鸟类检出并降低天空小飞机误判为鸟。"
+                ),
+            ),
+            FeatureItem(
+                title="自动模式车辆模型优化（QDATA_VEH_V2）",
+                description=(
+                    "默认采用 QDATA_VEH_V2，在 Auto 模式下与动物模型联合运行，"
+                    "增强车辆与飞机检测并减少飞机误判为汽车。"
+                ),
+            ),
             FeatureItem(
                 title="人物识别模型优化（PCNNP700）",
                 description="优化人物主体检测模型，针对人物身体、头部和面部识别。",
@@ -358,7 +372,7 @@ FEATURE_GROUPS: tuple[FeatureGroup, ...] = (
                 title="鸟类识别模型优化（默认 PCNNP744_V4）",
                 description=(
                     "默认采用 PCNNP744_V4 鸟类检测权重，全面提升鸟类身体、头部及眼部识别表现，"
-                    "并支持在主窗口第一步展开「自定义主体识别模型」切换其它版本或恢复原厂。"
+                    "并支持在主窗口第一步展开「自定义对焦优化模型」切换其它版本或恢复原厂。"
                 ),
             ),
             FeatureItem(
@@ -372,7 +386,10 @@ FEATURE_GROUPS: tuple[FeatureGroup, ...] = (
                 description="优化飞机主体检测模型，覆盖机身、机头及驾驶舱等目标区域。",
             ),
         ),
-        note="以上五个模型的优化权重由 YCX81 与 RdWing 提供。可在第一步页面按类别自定义模型版本或切回原厂。",
+        note=(
+            "以上模型的优化权重由 YCX81 与 RdWing 提供。可在第一步页面按类别"
+            "自定义模型版本或切回原厂；问号说明卡片只显示文字说明。"
+        ),
     ),
     FeatureGroup(
         key="compat",
@@ -464,7 +481,7 @@ COMPONENTS: tuple[ComponentEntry, ...] = (
     ComponentEntry(
         key="models",
         name="expeed7-models",
-        description="主体识别模型优化（YCX81 / RdWing）",
+        description="对焦优化模型（YCX81 / RdWing）",
         links=(("仓库", "https://github.com/YCX81/expeed7-models"),),
         licenses=(),
     ),
@@ -590,7 +607,7 @@ SOURCE_LINK_TEXT = "查看来源"
 HOME_LABEL_TEXT = "项目主页"
 REPO_LINK_TEXT = "GitHub 仓库"
 NO_LICENSE_BADGE_TEXT = "上游无 LICENSE"
-FEATURES_SUBTITLE = "基于 Nikon Z8 官方固件 C 3.11，整合以下六类共 32 项功能。"
+FEATURES_SUBTITLE = "基于 Nikon Z8 官方固件 C 3.11，整合以下六类共 34 项功能。"
 USAGE_SUBTITLE = "按以下三步生成升级包和 FENESTRA 目录。"
 FLASH_SUBTITLE = "操作相机前请先完整阅读以下步骤。"
 LICENSES_SUBTITLE = "各组件与对应许可证如下，点击右侧按钮可查看内嵌许可原文。"

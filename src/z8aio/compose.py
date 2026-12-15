@@ -26,8 +26,8 @@
    按快门音类型 A-E 索引），槽 kind 恢复实际值；尾段释放点从帘级 stop
    0x40F9D00C 迁到拍摄序列收尾 0x40F9D06C（唯一清 0xA03BC7014 的函数入口）。
    跳板放 spaf 窗内零区 0x40A38200（详见 docs/analysis/cardwav-burst.md）。
-5d. PCNNP 主体检测模型权重（z8aio/pcnnp）：五条 PCNNP 记录 body 等长覆盖，
-   走对账 decide 落地（写于身份终写之前）。
+5d. 对焦优化模型权重（z8aio/models）：五条 PCNNP 记录 body 与两条 QData
+   自动模式裸载荷等长覆盖，走对账 decide 落地（写于身份终写之前）。
 6. 身份（Task 14）：stamp_identity 终写（Build ID 最后盖）。
 6b. 构建期对账与启动拷贝范围：单写者与对账覆盖（L3），启动拷贝终点不低于零区内的
    单元与四个跳板（L12）。
@@ -100,8 +100,14 @@ from .liveguard import (
     SHIM_VA as LIVEGUARD_SHIM_VA,
 )
 from .menus import derive_menu_dispositions, drop_passthrough_hooks
+from .models import (
+    assert_models_applied,
+    derive_models,
+    pcnnp_report,
+    qdata_report,
+)
 from .nraw import NRAW_SHIM_VA, apply_nraw, derive_nraw
-from .pcnnp import assert_all_applied, assert_submodule_pin, derive_pcnnp, pcnnp_report
+from .pcnnp import assert_submodule_pin
 from .relocate import RelocationPlan, plan_relocation, relocate
 from .rules import (
     Entry,
@@ -458,7 +464,7 @@ def assert_shim_window(plan: RelocationPlan, arena_len: int) -> None:
 def compose(
     out_dir: Path = DEFAULT_OUT,
     version: str = DEFAULT_VERSION,
-    include_pcnnp: bool = True,
+    include_models: bool = True,
 ) -> ComposeResult:
     """全流水线合成；任何前像/裁决不变式不符即抛错（不产半成品包）。"""
     out_dir = Path(out_dir)
@@ -698,23 +704,25 @@ def compose(
         _register(applied, "z8aio/cwburst", cw_shim_w)
         reconciler.note_applied(cw_shim_w)
 
-    # ---------- 5d) PCNNP 主体检测模型权重（等长 body 覆盖；身份终写之前）----------
-    pcnnp_writes: list[Write] = []
-    if include_pcnnp:
+    # ---------- 5d) 对焦优化模型权重（等长覆盖；身份终写之前）----------
+    model_writes: list[Write] = []
+    if include_models:
         assert_submodule_pin()
-        pcnnp_writes = derive_pcnnp(stock, bytes(image))
-        for w in pcnnp_writes:
-            verdict = reconciler.decide(image, w, "z8aio/pcnnp")
+        model_writes = derive_models(stock, bytes(image))
+        for w in model_writes:
+            verdict = reconciler.decide(image, w, w.owner)
             if verdict == "skip":
-                _register(skipped, "z8aio/pcnnp", w)
+                _register(skipped, w.owner, w)
                 continue
             image[w.offset : w.offset + len(w.new)] = w.new
             reconciler.note_applied(w)
             if verdict == "idempotent":
-                _register(idempotent, "z8aio/pcnnp", w)
+                _register(idempotent, w.owner, w)
             else:
-                _register(applied, "z8aio/pcnnp", w)
-        assert_all_applied(applied, idempotent, skipped, pcnnp_writes)
+                _register(applied, w.owner, w)
+        assert_models_applied(applied, idempotent, skipped, model_writes)
+    pcnnp_writes = [w for w in model_writes if w.owner == "z8aio/pcnnp"]
+    qdata_writes = [w for w in model_writes if w.owner == "z8aio/qdata"]
 
     # ---------- 6) 身份终写（Build ID 最后盖）----------
     tail_lo = len(image) - 13
@@ -830,6 +838,7 @@ def compose(
             ],
         },
         "pcnnp": pcnnp_report(pcnnp_writes),
+        "qdata": qdata_report(qdata_writes),
         "extbank": {
             "dropped_carriers": [
                 {"offset": hex(w.offset), "len": len(w.new), "tag": w.tag}

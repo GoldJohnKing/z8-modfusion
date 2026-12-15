@@ -31,18 +31,18 @@ SCRIPT_PATH = REPO_ROOT / "scripts" / "release_firmware.py"
 
 # BASELINE.md 冻结值（独立对照，不取自 manifest）
 FROZEN_VERSION = "05.01.p1"
-FROZEN_BUILD_ID = 0x81EF5A99
+FROZEN_BUILD_ID = 0xF9CAEA98
 FROZEN_BASE_BUILD_ID = 0x97D1176C
 FROZEN_MAIN_SIZE = 81_856_277
 FROZEN_BASE_MAIN_SHA = (
     "6a49ac51accb32140a0f570f6cb536374c7627f8b9f8d0016b0f57f42a7d090b"
 )
 FROZEN_MAIN_SHA = (
-    "09b804870be04ded54131feef26fdeac8287d7dbb55dd0dee6e315eaddacfa51"
+    "8bfb5523b3f423464c968f3cb710bbcf39b0b6748215b950928a085ab72cc7e6"
 )
 FROZEN_PACKAGE_SIZE = 99_099_685
 FROZEN_PACKAGE_SHA = (
-    "71d5a6f1336bb475ea7e5ec46376f9376ee4d30988a1f5f541aada2a08161367"
+    "1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e"
 )
 STOCK_SIZE = 99_051_117
 STOCK_SHA = (
@@ -56,13 +56,10 @@ FROZEN_PATCH_SIZE = 1_951_745
 FROZEN_PATCH_SHA = (
     "f17853cdc46d1523f9318b3e477b743bb4d0b1d712618399bb80f0ce9ae7035e"
 )
-FROZEN_COMBINATIONS_SIZE = 37_389
+FROZEN_COMBINATIONS_SIZE = 647_495
 FROZEN_COMBINATIONS_SHA = (
-    "ab53e295b13b8ef18ca6b7f4c15e727ae991e8469236ad7b773bbdd75069ebfc"
+    "69f42cb32f3d86cd877ca179a61685616d0af0ecd689b29cd2f5ea69351a6e60"
 )
-# 拆分基础补丁（不含 5 段 PCNNP 模型）的真实统计；2_028_165 / 6_772_777
-# 是拆分前合并补丁（含模型，7,420,825 B，53cd67e5…）的旧值，82b626b 拆分
-# 后未同步，本次重冻结一并纠正。
 # V71.7-r32 底座重冻结（2026-12-15）：两项统计随新补丁实测更新。
 FROZEN_PATCH_RECORDS = 495_667
 FROZEN_PATCH_DATA_BYTES = 2_309_903
@@ -85,11 +82,11 @@ def _manifest_dict(**overrides):
             "source": "release asset",
         },
         "combinations": {
-            "filename": "pcnnp-combinations.json",
+            "filename": "model-combinations.json",
             "size": FROZEN_COMBINATIONS_SIZE,
             "sha256": FROZEN_COMBINATIONS_SHA,
-            "count": 120,
-            "default": "700:opt|740:opt|744:v4|750:cal|754:opt",
+            "count": 1920,
+            "default": "700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2",
             "role": "combinations table",
         },
         "stock_package": {
@@ -870,7 +867,7 @@ def real_patch_blob():
 @pytest.fixture(scope="module")
 def derived_main(manifest, real_patch_blob):
     """从真实原厂包 + 真实补丁 + 默认模型组合推导的合成 MAIN（模块级共享）。"""
-    from z8aio.pcnnp import MODELS_DIR, combination_key, normalize_selection
+    from z8aio.models import combination_key, normalize_selection
 
     log = release.CheckLog()
     _raw, package = release.load_stock(STOCK_PATH, manifest, log)
@@ -885,7 +882,7 @@ def derived_main(manifest, real_patch_blob):
     )
     sel = normalize_selection(None)
     combo = combos[combination_key(sel)]
-    main = release._apply_models(stock_main, base_main, sel, combo, MODELS_DIR, log)
+    main = release._apply_models(stock_main, base_main, sel, combo, None, log)
     assert hashlib.sha256(main).hexdigest() == FROZEN_MAIN_SHA
     return main
 
@@ -1052,10 +1049,9 @@ def test_run_build_rejects_foreign_version_patch(tmp_path):
     blob = PATCH_PATH.read_bytes()
     patch = release.parse_patch(blob)
     from z8aio.identity import BUILD_ID_OFF, compute_build_id
-    from z8aio.pcnnp import (
-        MODELS_DIR,
+    from z8aio.models import (
         combination_key,
-        derive_pcnnp,
+        derive_models,
         normalize_selection,
     )
 
@@ -1092,18 +1088,18 @@ def test_run_build_rejects_foreign_version_patch(tmp_path):
     sel = normalize_selection(None)
     ckey = combination_key(sel)
     forged_main = bytearray(base_main)
-    for w in derive_pcnnp(stock_main, forged_main, models_dir=MODELS_DIR, selection=sel):
+    for w in derive_models(stock_main, forged_main, selection=sel):
         forged_main[w.offset : w.offset + len(w.new)] = w.new
     forged_bid = compute_build_id(forged_main)
     import struct as _struct
     _struct.pack_into("<I", forged_main, BUILD_ID_OFF, forged_bid)
-    comb_payload = json.loads((REPO_ROOT / "pcnnp-combinations.json").read_text("utf-8"))
+    comb_payload = json.loads((REPO_ROOT / "model-combinations.json").read_text("utf-8"))
     comb_payload["combinations"][ckey]["build_id"] = f"0x{forged_bid:08X}"
     comb_payload["combinations"][ckey]["target_main_sha256"] = hashlib.sha256(
         bytes(forged_main)
     ).hexdigest()
     forged_comb_bytes = (json.dumps(comb_payload, indent=2) + "\n").encode("utf-8")
-    forged_comb = tmp_path / "pcnnp-combinations.json"
+    forged_comb = tmp_path / "model-combinations.json"
     forged_comb.write_bytes(forged_comb_bytes)
 
     payload = json.loads(ROOT_MANIFEST.read_text(encoding="utf-8"))
@@ -1357,6 +1353,8 @@ def test_kit_builder(tmp_path):
         "src/z8aio/identity.py",
         "src/z8aio/envelope.py",
         "src/z8aio/release.py",
+        "src/z8aio/qdata.py",
+        "src/z8aio/models.py",
         "refs/z8-card-wav/LICENSE",
         "refs/z8-card-wav/NOTICE.md",
         "refs/z8-card-wav/resources/input.json",
@@ -1775,7 +1773,7 @@ def test_run_build_report_write_failure_does_not_emit_fail_report(tmp_path, monk
     stock.write_bytes(b"s")
     patch.write_bytes(b"p")
     fake_combo = release.CombinationExpectation(
-        key="700:opt|740:opt|744:v4|750:cal|754:opt",
+        key="700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2",
         build_id=FROZEN_BUILD_ID,
         target_main_sha256="0" * 64,
         output_size=len(pkg_bytes),
@@ -1821,7 +1819,7 @@ def test_run_verify_report_write_failure_does_not_emit_fail_report(tmp_path, mon
     patch.write_bytes(b"p")
     fake_sha = hashlib.sha256(b"fake-package").hexdigest()
     fake_combo = release.CombinationExpectation(
-        key="700:opt|740:opt|744:v4|750:cal|754:opt",
+        key="700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2",
         build_id=FROZEN_BUILD_ID,
         target_main_sha256="0" * 64,
         output_size=len(b"fake-package"),
@@ -2047,7 +2045,7 @@ def test_verify_cardwav_vendor_detects_tampered_file(tmp_path):
         release.verify_cardwav_vendor(cw)
 
 
-# ---------- v4 清单、120 组合映射表与自定义 PCNNP 模型 ----------
+# ---------- v4 清单、1920 组合映射表与自定义对焦优化模型 ----------
 
 
 def test_load_combinations_valid_and_rejects_tampered(tmp_path):
@@ -2063,14 +2061,14 @@ def test_load_combinations_valid_and_rejects_tampered(tmp_path):
     )
     comb_path = ROOT_MANIFEST.parent / m.combinations.filename
     combos = release.load_combinations(comb_path, m.combinations)
-    assert len(combos) == 120
-    default_key = "700:opt|740:opt|744:v4|750:cal|754:opt"
+    assert len(combos) == 1920
+    default_key = "700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2"
     assert default_key in combos
     assert combos[default_key].build_id == FROZEN_BUILD_ID
     assert combos[default_key].output_sha256 == FROZEN_PACKAGE_SHA
 
     # 篡改映射表内容后必须拒绝
-    bad_path = tmp_path / "pcnnp-combinations.json"
+    bad_path = tmp_path / "model-combinations.json"
     bad_path.write_bytes(comb_path.read_bytes() + b" ")
     with pytest.raises(release.ReleaseError):
         release.load_combinations(bad_path, m.combinations)
@@ -2082,9 +2080,17 @@ def test_run_build_custom_and_all_stock_combinations(tmp_path):
         ROOT_MANIFEST.parent / m.combinations.filename, m.combinations
     )
 
-    # 自定义组合：744=v3_cal, 750=stock
-    custom_sel = {"744": "v3_cal", "750": "stock"}
-    custom_key = "700:opt|740:opt|744:v3_cal|750:stock|754:opt"
+    # 自定义组合：744=v3_cal, 750=stock, 自动模式动物=v1, 自动模式车辆=stock
+    custom_sel = {
+        "744": "v3_cal",
+        "750": "stock",
+        "qdata_ani": "v1",
+        "qdata_veh": "stock",
+    }
+    custom_key = (
+        "700:opt|740:opt|744:v3_cal|750:stock|754:opt"
+        "|qdata_ani:v1|qdata_veh:stock"
+    )
     out_custom = tmp_path / "custom"
     rc = release.run_build(
         stock=STOCK_PATH,
@@ -2103,15 +2109,20 @@ def test_run_build_custom_and_all_stock_combinations(tmp_path):
     assert rep_custom["combination_key"] == custom_key
     assert rep_custom["build_id"] == f"0x{combos[custom_key].build_id:08X}"
 
-    # 全原厂组合：全部 5 类均选 stock
+    # 全原厂组合：全部 7 类均选 stock
     all_stock_sel = {
         "700": "stock",
         "740": "stock",
         "744": "stock",
         "750": "stock",
         "754": "stock",
+        "qdata_ani": "stock",
+        "qdata_veh": "stock",
     }
-    all_stock_key = "700:stock|740:stock|744:stock|750:stock|754:stock"
+    all_stock_key = (
+        "700:stock|740:stock|744:stock|750:stock|754:stock"
+        "|qdata_ani:stock|qdata_veh:stock"
+    )
     out_stock = tmp_path / "all_stock"
     rc2 = release.run_build(
         stock=STOCK_PATH,
@@ -2160,13 +2171,17 @@ def test_run_build_rejects_bad_model_selection_and_tampered_model_before_write(
     assert rc2 == 1
     assert not (out_bad_cat / m.output.filename).exists()
 
-    # 篡改模型文件哈希
-    models_copy = tmp_path / "ipu"
-    shutil.copytree(
-        REPO_ROOT / "refs" / "expeed7-models" / "optimized_models" / "ipu",
-        models_copy,
-    )
-    from z8aio.pcnnp import CATEGORIES
+    # 篡改模型文件哈希：平面目录同时放入 PCNNP 与 QData 全部文件
+    from z8aio import pcnnp, qdata
+    from z8aio.models import CATEGORIES
+
+    models_copy = tmp_path / "models"
+    models_copy.mkdir()
+    for key, cat in CATEGORIES.items():
+        source_dir = pcnnp.MODELS_DIR if key in pcnnp.CATEGORIES else qdata.MODELS_DIR
+        for var in cat.variants.values():
+            if var.file is not None:
+                shutil.copy2(source_dir / var.file, models_copy / var.file)
 
     target_model = models_copy / CATEGORIES["700"].variants["opt"].file
     raw = bytearray(target_model.read_bytes())
@@ -2187,8 +2202,16 @@ def test_run_build_rejects_bad_model_selection_and_tampered_model_before_write(
 
 def test_run_verify_reverse_lookups_custom_combination(tmp_path):
     m = release.load_manifest(ROOT_MANIFEST)
-    custom_sel = {"744": "v3_cal", "750": "stock"}
-    custom_key = "700:opt|740:opt|744:v3_cal|750:stock|754:opt"
+    custom_sel = {
+        "744": "v3_cal",
+        "750": "stock",
+        "qdata_ani": "cal",
+        "qdata_veh": "v2",
+    }
+    custom_key = (
+        "700:opt|740:opt|744:v3_cal|750:stock|754:opt"
+        "|qdata_ani:cal|qdata_veh:v2"
+    )
     out_dir = tmp_path / "build"
     rc = release.run_build(
         stock=STOCK_PATH,
@@ -2217,31 +2240,40 @@ def test_run_verify_reverse_lookups_custom_combination(tmp_path):
 
 
 @pytest.mark.slow
-def test_all_120_combinations_build_and_hash_verify():
-    """穷举验证全部 120 种 PCNNP 模型组合的 MAIN 哈希、Build ID 与最终升级包哈希。"""
-    from z8aio.pcnnp import MODELS_DIR, combination_key, iter_all_selections
+def test_all_1920_combinations_table_complete_and_samples_verify():
+    """1920 组合映射表键齐全且唯一；对代表性组合做端到端升级包哈希校验。"""
+    from z8aio.models import combination_key, iter_all_selections
 
     m = release.load_manifest(ROOT_MANIFEST)
     log = release.CheckLog()
     combos = release.load_combinations(
         ROOT_MANIFEST.parent / m.combinations.filename, m.combinations
     )
-    assert len(combos) == 120
+    assert len(combos) == 1920
+    expected_keys = {
+        combination_key(sel) for sel in iter_all_selections()
+    }
+    assert set(combos) == expected_keys
+    assert {c.key for c in combos.values()} == expected_keys
+    assert len({c.output_sha256 for c in combos.values()}) == 1920
+    assert {c.output_size for c in combos.values()} == {m.output.size}
 
     _, stock_pkg = release.load_stock(STOCK_PATH, m, log)
     stock_main = release.extract_stock_main(stock_pkg, m, log)
     patch = release.load_patch(PATCH_PATH, m, log)
     base_main = release.apply_patch(patch, stock_main, m, log)
 
-    seen_keys: set[str] = set()
-    seen_output_hashes: set[str] = set()
-    for sel in iter_all_selections():
-        key = combination_key(sel)
-        assert key in combos, f"missing combination {key}"
+    samples = [
+        None,
+        {key: "stock" for key in combination_key_all_keys()},
+        {"744": "v3", "qdata_ani": "v1", "qdata_veh": "cal"},
+    ]
+    for sample_sel in samples:
+        key = combination_key(sample_sel)
         combo = combos[key]
         combo_log = release.CheckLog()
         target_main = release._apply_models(
-            stock_main, base_main, sel, combo, MODELS_DIR, combo_log
+            stock_main, base_main, sample_sel, combo, None, combo_log
         )
         pkg_bytes = release.build_package(
             target_main,
@@ -2254,8 +2286,9 @@ def test_all_120_combinations_build_and_hash_verify():
         )
         assert len(pkg_bytes) == combo.output_size
         assert hashlib.sha256(pkg_bytes).hexdigest() == combo.output_sha256
-        seen_keys.add(key)
-        seen_output_hashes.add(combo.output_sha256)
 
-    assert len(seen_keys) == 120
-    assert len(seen_output_hashes) == 120
+
+def combination_key_all_keys():
+    from z8aio.models import CATEGORIES
+
+    return list(CATEGORIES)

@@ -43,13 +43,13 @@ Windows 临时目录 `%TEMP%\z8modfusion-gui-build`，再用 `uv sync --locked`
 `build/gui-data/`，核对内容如下：
 
 - 数据目录里的 `release-manifest.json` 与仓库根目录的同名文件逐字节相同。
-- 补丁的大小和 SHA-256 等于清单里的值。三份字体的 SHA-256 等于脚本里记录的期望值。数据目录不包含 `FENESTRA/` 卡文件目录，只按白名单复制 44 个文件。
-- 十六份许可文本、三个配套工具文件、七张评测对比图和两个 SVG 图标与仓库里的源文件逐字节相同。冻结程序还会在数据目录内带有内嵌的 `ffmpeg.exe`。
+- 补丁的大小和 SHA-256 等于清单里的值。三份字体的 SHA-256 等于脚本里记录的期望值。数据目录不包含 `FENESTRA/` 卡文件目录，只按白名单复制 43 个文件。
+- 十六份许可文本、三个配套工具文件、15 个修改版模型和两个 SVG 图标与仓库里的源文件逐字节相同。问号说明卡片只显示文字，不打包对比图。冻结程序还会在数据目录内带有内嵌的 `ffmpeg.exe`。
 - `refs/z8-card-wav/` 里要复制的文件，哈希与上游 `source-manifest.json` 一致。
 
 校验通过后，脚本只按白名单把文件复制到暂存目录，并从 `z8aio_gui` 读取程序名称、
-作者、版本号和输出文件名。暂存内容是 `KIT_SRC_MODULES` 的四个用户侧模块
-（`src/z8aio/` 下的 `__init__.py`、`identity.py`、`envelope.py`、`release.py`）、
+作者、版本号和输出文件名。暂存内容是 `KIT_SRC_MODULES` 的八个用户侧模块
+（`src/z8aio/` 下的 `__init__.py`、`identity.py`、`envelope.py`、`writeset.py`、`pcnnp.py`、`qdata.py`、`models.py`、`release.py`）、
 `src/z8aio_gui/` 的全部 `.py` 文件、`KIT_CARDWAV_FILES` 列出的文件、`assets/app.ico`
 和数据目录（暂存名 `z8aio_gui_data/`）。编译结束后产物复制到 `build/gui/`，脚本默认
 自动删除临时暂存目录。需要排查编译产物时可以传 `-KeepStage` 保留暂存目录。
@@ -130,7 +130,7 @@ out: <exe 所在目录>\out
 
 各项的含义：
 
-- 资源：清单能正常解析，补丁、三份字体、十六份许可文本、三个配套工具文件、七张评测对比图、两个图标和冻结程序数据目录内的 `ffmpeg.exe` 都在（v1.1.0 当前白名单 44 个文件，不含旧版六个 r17 卡文件）。补丁、三份字体和许可文本的 SHA-256 在 `scripts/build_gui_data.py` 组装数据目录与暂存时逐项校验，带 `--stock` 运行生成时，`run_build` 会再次校验补丁和输出包哈希。
+- 资源：清单能正常解析，补丁、三份字体、十六份许可文本、三个配套工具文件、15 个修改版模型、两个图标和冻结程序数据目录内的 `ffmpeg.exe` 都在（当前白名单 43 个文件，不再打包对比图，不含旧版六个 r17 卡文件）。补丁、三份字体和许可文本的 SHA-256 在 `scripts/build_gui_data.py` 组装数据目录与暂存时逐项校验，带 `--stock` 运行生成时，`run_build` 会再次校验补丁和输出包哈希。
 - 界面：构造主窗口并加载 SVG 图标，不开窗口。
 - z8cardwav：封包代码能导入，并且真的读到它运行时要用的 `input.json`。
 - ffmpeg：冻结程序检查数据目录内的 `ffmpeg.exe` 能运行且版本为 9.0.2；源码环境检查系统 PATH 中的 ffmpeg。

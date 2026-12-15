@@ -39,7 +39,7 @@ from .identity import module_name
 
 TOOL_VERSION = "1.2.0"
 MANIFEST_SCHEMA = "z8-modfusion-release/v4"
-COMBINATIONS_SCHEMA = "z8-modfusion-pcnnp-combinations/v1"
+COMBINATIONS_SCHEMA = "z8-modfusion-model-combinations/v2"
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -74,7 +74,7 @@ class HashRef:
 
 @dataclass(frozen=True)
 class CombinationExpectation:
-    """单个 PCNNP 模型组合的预置期望（来自 pcnnp-combinations.json）。"""
+    """单个对焦优化模型组合的预置期望（来自 model-combinations.json）。"""
 
     key: str
     build_id: int
@@ -239,7 +239,7 @@ def load_combinations(
     *,
     log: CheckLog | None = None,
 ) -> dict[str, CombinationExpectation]:
-    """加载并校验 120 组合 PCNNP 预置哈希映射表。"""
+    """加载并校验全部 7 类模型组合的预置哈希映射表。"""
     path = Path(path)
 
     def fail(check_id: str, detail: str) -> None:
@@ -1055,18 +1055,18 @@ def _apply_models(
     base_main: bytes,
     selection: dict[str, str],
     combo: CombinationExpectation,
-    models_dir: Path,
+    models_dir: Path | None,
     log: CheckLog,
 ) -> bytes:
-    """将选中的 PCNNP 模型叠加到 base_main，重算 Build ID 并按组合表校验。
+    """将选中的 7 类模型叠加到 base_main，重算 Build ID 并按组合表校验。
 
     全部类别均选 stock 时跳过所有模型写入，但仍重算 Build ID 并校验组合哈希。
     """
     from .identity import BUILD_ID_OFF, compute_build_id
-    from .pcnnp import derive_pcnnp
+    from .models import derive_models
 
     try:
-        writes = derive_pcnnp(
+        writes = derive_models(
             stock_main, base_main, models_dir=models_dir, selection=selection
         )
     except (RuntimeError, ValueError, OSError) as exc:
@@ -1126,8 +1126,7 @@ def run_build(
     combinations_path: Path | None = None,
 ) -> int:
     """build 子命令主体：验原厂包 → 提取 stock MAIN → 基础补丁 → 叠加模型 → 重封 → 报告。"""
-    from .pcnnp import MODELS_DIR as DEFAULT_MODELS_DIR
-    from .pcnnp import combination_key, normalize_selection
+    from .models import combination_key, normalize_selection
 
     output_dir = Path(output_dir)
     try:
@@ -1151,9 +1150,7 @@ def run_build(
     _emit_step(1, "manifest")
     stock_path = Path(stock)
     patch_path = Path(patch)
-    resolved_models_dir = (
-        Path(models_dir) if models_dir is not None else DEFAULT_MODELS_DIR
-    )
+    resolved_models_dir = Path(models_dir) if models_dir is not None else None
     resolved_comb_path = (
         Path(combinations_path)
         if combinations_path is not None
@@ -1401,12 +1398,10 @@ def run_verify(
     combinations_path: Path | None = None,
     models_dir: Path | None = None,
 ) -> int:
-    """verify 子命令主体：按 output_sha256 自动反查 120 组合映射表并全量读回校验。
+    """verify 子命令主体：按 output_sha256 自动反查全部模型组合映射表并全量读回校验。
 
     报告默认写在被验证包所在目录（可用 output_dir 覆盖）。
     """
-    from .pcnnp import MODELS_DIR as DEFAULT_MODELS_DIR
-
     log = CheckLog()
     try:
         m = load_manifest(Path(manifest))
@@ -1424,9 +1419,7 @@ def run_verify(
     print(f"[1/5] load manifest: {m.path}", flush=True)
     stock_path = Path(stock)
     patch_path = Path(patch)
-    resolved_models_dir = (
-        Path(models_dir) if models_dir is not None else DEFAULT_MODELS_DIR
-    )
+    resolved_models_dir = Path(models_dir) if models_dir is not None else None
     resolved_comb_path = (
         Path(combinations_path)
         if combinations_path is not None
@@ -2118,6 +2111,8 @@ KIT_SRC_MODULES = (
     "envelope.py",
     "writeset.py",
     "pcnnp.py",
+    "qdata.py",
+    "models.py",
     "release.py",
 )
 KIT_CARDWAV_FILES = (
@@ -2139,13 +2134,14 @@ def _kit_readme(m: Manifest) -> str:
     # 真机验证表述只由清单的 device_verified 决定，这里不写任何固定结论。
     if m.device_verified:
         verification = (
-            f"本版本 {m.version} 已通过真机验证，五类主体识别模型的检测效果\n"
-            "也完成了真机验证。\n"
+            f"本版本 {m.version} 已通过真机验证，五类主体识别模型与两类自动模式\n"
+            "对象分类模型的检测效果也完成了真机验证。\n"
         )
     else:
         verification = (
             f"基于 fenestra-z8 V71.7-r32 的本整合产物 {m.version} 尚未完成真机验证，\n"
-            "五类主体识别模型在本版本上的检测效果也没有真机验证结论。\n"
+            "五类主体识别模型与两类自动模式对象分类模型在本版本上的检测效果\n"
+            "也没有真机验证结论。\n"
         )
     return (
         "Z8 ModFusion 固件生成套件\n"
@@ -2162,10 +2158,10 @@ def _kit_readme(m: Manifest) -> str:
         "工作方式：脚本从你自备的原厂包里提取原厂 MAIN，应用预编译补丁\n"
         "（补丁不携带原厂固件内容），再重封为升级包并逐项校验。\n"
         "\n"
-        "主体识别模型权重说明：本补丁含 expeed7-models 的主体检测\n"
-        "优化权重（https://github.com/YCX81/expeed7-models；700、740、\n"
-        "754 由 YCX81 提供，两个 CAL 文件由贡献者 RdWing 提供），权重\n"
-        "派生自厂方固件数据。"
+        "对焦优化模型权重说明：本套件含 expeed7-models 的五类主体识别\n"
+        "模型与两类自动模式对象分类模型权重（来源仓库\n"
+        "https://github.com/YCX81/expeed7-models；CAL 校准文件由贡献者\n"
+        "RdWing 提供），权重派生自厂方固件数据。"
         + verification
         + "\n"
         "存储卡上的 FENESTRA 目录：\n"
@@ -2262,18 +2258,22 @@ def _build_kit_inner(out_dir: Path, patch_source: Path | None) -> Path:
     """实际组装（由 build_kit 包裹失败清理）。"""
     m = load_manifest(REPO_ROOT / "release-manifest.json")
 
+    from . import pcnnp, qdata
     from .envelope import CARDWAV
-    from .pcnnp import CATEGORIES, MODELS_DIR
+    from .models import CATEGORIES
 
     verify_cardwav_vendor(CARDWAV)
-    model_files = sorted(
-        {
-            v.file
-            for cat in CATEGORIES.values()
-            for v in cat.variants.values()
-            if v.file is not None
-        }
-    )
+    model_copies: list[tuple[Path, Path]] = []
+    for cat in CATEGORIES.values():
+        if cat.key in pcnnp.CATEGORIES:
+            source_dir = pcnnp.MODELS_DIR
+            rel_dir = Path("refs") / "expeed7-models" / "optimized_models" / "ipu"
+        else:
+            source_dir = qdata.MODELS_DIR
+            rel_dir = Path("refs") / "expeed7-models" / "optimized_models" / "neupro_s"
+        for var in cat.variants.values():
+            if var.file is not None:
+                model_copies.append((source_dir / var.file, out_dir / rel_dir / var.file))
 
     copies: list[tuple[Path, Path]] = [
         (
@@ -2304,13 +2304,7 @@ def _build_kit_inner(out_dir: Path, patch_source: Path | None) -> Path:
             REPO_ROOT / "docs" / "release-user-guide.md",
             out_dir / "docs" / "release-user-guide.md",
         ),
-        *[
-            (
-                MODELS_DIR / name,
-                out_dir / "refs" / "expeed7-models" / "optimized_models" / "ipu" / name,
-            )
-            for name in model_files
-        ],
+        *model_copies,
     ]
     for src, dst in copies:
         if not src.is_file():

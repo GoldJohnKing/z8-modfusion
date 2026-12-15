@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from z8aio.pcnnp import CATEGORIES, DEFAULT_SELECTION
+from z8aio.models import CATEGORIES, DEFAULT_SELECTION
 
 from . import APP_AUTHOR, APP_NAME, APP_VERSION, REPO_URL, controller, theme
 from .companion_tools import (
@@ -406,7 +406,6 @@ class App(QWidget):
         model_row_layout.setSpacing(0)
         self._model_selector = ModelSelectorCard(
             model_info,
-            self._resources.benchmarks_dir,
             palette=self.palette,
             help_svg_path=self._resources.root / "help.svg",
         )
@@ -970,7 +969,7 @@ class App(QWidget):
     @staticmethod
     def _format_model_summary(selection: dict[str, str] | None) -> str:
         if not selection or selection == dict(DEFAULT_SELECTION):
-            return "主体识别模型：默认推荐组合"
+            return "对焦优化模型：默认推荐组合"
         parts = []
         for key in sorted(CATEGORIES):
             var = selection.get(key, DEFAULT_SELECTION[key])
@@ -979,8 +978,8 @@ class App(QWidget):
                 var_label = cat.variants[var].label if var in cat.variants else var
                 parts.append(f"{cat.label}={var_label}")
         if not parts:
-            return "主体识别模型：默认推荐组合"
-        return "主体识别模型：" + "、".join(parts)
+            return "对焦优化模型：默认推荐组合"
+        return "对焦优化模型：" + "、".join(parts)
 
     def _show_step(self, label: str) -> None:
         self._step_count += 1

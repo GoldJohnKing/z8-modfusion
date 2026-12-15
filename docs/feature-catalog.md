@@ -4,7 +4,7 @@
 
 ### 1. FENESTRA 扩展
 
-上游：[YCX81/fenestra-z8](https://github.com/YCX81/fenestra-z8)，整合版本 `V71.7-r32`（提交 `c027a6b`，tag `v71.7-r32`）。这一版不再使用 EL0 插件机制，全部功能在内核态实现，存储卡上只需要一个空的 `FENESTRA` 目录。入口在「设定菜单」第 0 行 `Z8 Extensions`（`Z8 扩展设置`，页面 `0x5D5`）。r32 相对 r31 新增胶片模拟子菜单的「RAW 预览应用」一项，把连拍与回放期间的 HDF 改为后台分步处理，Live Photo 接受 HEIF 照片，S&Q 激活时录像固定静音、子菜单减为 13 行。上游 r32 还声称修复了 LUT 页外圈黑边、拍后自动回看不显示效果、10-bit `.HIF` 照片不含颗粒与 HDF 等问题，这些修复在本整合版本上都没有真机确认。真机验证状态：r31 底座的 `0x1F84ADA1` 于 2026-12-13 在 Nikon Z8 真机通过 D1 到 D7，`0x35236C7C` 于 2026-12-14 通过真机复验；r32 底座的当前冻结版（Build ID `0x81EF5A99`）已通过 z8-qemu 自动化冒烟，真机验证待做。不含动态 Zf 颗粒功能。动态 Zf 颗粒需要用户自备 `ZF_GRAIN.BIN`，目前没有公开的 `ZF_GRAIN.BIN` 获取方法和途径，所以这项功能没有在真机上验证。本节截图来自上游 `fenestra-z8` 仓库，都是 r31 及更早版本的截图；其中诊断页截图显示的固件字样是 `C 4.16`，r32 实际显示 `C 4.17`，上游没有提供 r32 的诊断页截图。
+上游：[YCX81/fenestra-z8](https://github.com/YCX81/fenestra-z8)，整合版本 `V71.7-r32`（提交 `c027a6b`，tag `v71.7-r32`）。这一版不再使用 EL0 插件机制，全部功能在内核态实现，存储卡上只需要一个空的 `FENESTRA` 目录。入口在「设定菜单」第 0 行 `Z8 Extensions`（`Z8 扩展设置`，页面 `0x5D5`）。r32 相对 r31 新增胶片模拟子菜单的「RAW 预览应用」一项，把连拍与回放期间的 HDF 改为后台分步处理，Live Photo 接受 HEIF 照片，S&Q 激活时录像固定静音、子菜单减为 13 行。上游 r32 还声称修复了 LUT 页外圈黑边、拍后自动回看不显示效果、10-bit `.HIF` 照片不含颗粒与 HDF 等问题，这些修复在本整合版本上都没有真机确认。真机验证状态：r31 底座的 `0x1F84ADA1` 于 2026-12-13 在 Nikon Z8 真机通过 D1 到 D7，`0x35236C7C` 于 2026-12-14 通过真机复验；r32 底座的首版冻结（Build ID `0x81EF5A99`）已通过 z8-qemu 自动化冒烟；加入自动模式对象分类模型后的当前冻结版（Build ID `0xF9CAEA98`）z8-qemu 冒烟与真机验证待做。不含动态 Zf 颗粒功能。动态 Zf 颗粒需要用户自备 `ZF_GRAIN.BIN`，目前没有公开的 `ZF_GRAIN.BIN` 获取方法和途径，所以这项功能没有在真机上验证。本节截图来自上游 `fenestra-z8` 仓库，都是 r31 及更早版本的截图；其中诊断页截图显示的固件字样是 `C 4.16`，r32 实际显示 `C 4.17`，上游没有提供 r32 的诊断页截图。
 
 | 功能 | 截图 | 项目来源 |
 |---|---|---|
@@ -58,19 +58,23 @@
 
 WAV 格式要求：48 kHz、双声道、16-bit PCM，时长不超过 1.5 秒。
 
-#### 3.3 EXPEED 7 主体识别模型优化
+#### 3.3 EXPEED 7 对焦优化模型
 
-上游：[YCX81/expeed7-models](https://github.com/YCX81/expeed7-models)，整合五个主体检测器的优化权重。具体模型文件以本项目 `docs/analysis/pcnnp-r17.md` 为准。
+上游：[YCX81/expeed7-models](https://github.com/YCX81/expeed7-models)，整合五类主体识别模型与两类自动模式对象分类模型的优化权重。具体模型文件以本项目 docs/analysis/pcnnp-r17.md 和 src/z8aio/qdata.py 为准。
+
+图形界面第一步的「自定义对焦优化模型」卡片展开后，先显示「对象分类模型」（自动模式动物、自动模式车辆），再显示「主体识别模型」（人物、动物、鸟类、车辆、飞机）。每个类别都可以在原厂和修改版之间切换。点击每行右侧问号弹出的模型说明卡片只显示文字，不包含图片。
 
 | 功能 | 截图 | 项目来源 |
 |---|---|---|
+| 自动模式动物模型优化（默认 QDATA_ANI_V2）：优化 Auto 模式动物与鸟类检测，默认 V2 降低天空小飞机误判为鸟；可选原厂、V1、CAL、V2。 | 无截图 | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/ba7270a658793eb3cb0d1136e5aa2241d54ccb0c) |
+| 自动模式车辆模型优化（默认 QDATA_VEH_V2）：优化 Auto 模式车辆与飞机检测，默认 V2 减少飞机误判为汽车；可选原厂、V1、CAL、V2。 | 无截图 | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/ba7270a658793eb3cb0d1136e5aa2241d54ccb0c) |
 | 人物识别模型优化（PCNNP700）：优化 EXPEED 7 人物主体检测模型，针对人物身体、头部和面部识别。 | ![人物检测对比](https://raw.githubusercontent.com/YCX81/expeed7-models/ba7270a658793eb3cb0d1136e5aa2241d54ccb0c/benchmarks/visuals/cmp_03_people_700.png) | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/ba7270a658793eb3cb0d1136e5aa2241d54ccb0c) |
 | 动物识别模型优化（PCNNP740）：优化动物主体检测模型，覆盖动物身体、头部和眼部识别。 | ![动物检测对比](https://raw.githubusercontent.com/YCX81/expeed7-models/ba7270a658793eb3cb0d1136e5aa2241d54ccb0c/benchmarks/visuals/cmp_04_animal_740.png) | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/ba7270a658793eb3cb0d1136e5aa2241d54ccb0c) |
 | 鸟类识别模型优化（默认 PCNNP744_V4）：默认采用 V4 姿态均衡权重，兼顾难姿态鸟眼锁焦、小鸟起锁与无鸟画面误报控制；支持在图形界面第一步自定义切换 V2、V3、V3_CAL、V4 或原厂。 | 无截图 | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/ba7270a658793eb3cb0d1136e5aa2241d54ccb0c) |
 | 车辆识别模型优化（PCNNP750_CAL）：采用经过阈值校准的车辆检测权重，优化车辆及相关目标识别。 | 无截图 | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/ba7270a658793eb3cb0d1136e5aa2241d54ccb0c) |
 | 飞机识别模型优化（PCNNP754）：优化飞机主体检测模型，覆盖机身、机头及驾驶舱等目标区域。 | ![飞机检测对比](https://raw.githubusercontent.com/YCX81/expeed7-models/ba7270a658793eb3cb0d1136e5aa2241d54ccb0c/benchmarks/visuals/cmp_02_airplane_754.png) | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/ba7270a658793eb3cb0d1136e5aa2241d54ccb0c) |
 
-注：以上模型对比图来自上游项目的测试素材，并非 ModFusion 独立测试报告。特别是鸟类和车辆模型采用了本项目实际使用的 CAL 权重，不应直接将上游其他模型配置的对比数据当成本项目的测试结论。
+注：表格中的对比图是上游项目文档的测试素材，不是图形界面说明卡片的内容，也不是 ModFusion 独立测试报告。
 
 ### 4. ModFusion 自有适配与工具
 

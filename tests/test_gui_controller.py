@@ -24,7 +24,7 @@ SCRIPT_PATH = REPO_ROOT / "scripts" / "build_gui_data.py"
 STOCK_PATH = REPO_ROOT / "z8-qemu" / ".local" / "firmware" / "Z_8_0311.bin"
 PATCH_PATH = REPO_ROOT / "build" / "aio" / "Z_8_AIO_0501p1.patch"
 FROZEN_PACKAGE_SHA = (
-    "71d5a6f1336bb475ea7e5ec46376f9376ee4d30988a1f5f541aada2a08161367"
+    "1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e"
 )
 RUN_BUILD_STEP_KEYS = (
     "manifest",
@@ -44,14 +44,17 @@ _POSIX_CHMOD_GUARD = pytest.mark.skipif(
 def _fake_combinations_bytes(
     *,
     default_output_sha="d" * 64,
-    custom_key="700:stock|740:stock|744:stock|750:stock|754:stock",
+    custom_key=(
+        "700:stock|740:stock|744:stock|750:stock|754:stock"
+        "|qdata_ani:stock|qdata_veh:stock"
+    ),
     custom_output_sha="9" * 64,
 ):
     payload = {
-        "schema": "z8-modfusion-pcnnp-combinations/v1",
+        "schema": "z8-modfusion-model-combinations/v2",
         "base_main_sha256": "f" * 64,
         "combinations": {
-            "700:opt|740:opt|744:v4|750:cal|754:opt": {
+            "700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2": {
                 "build_id": "0x35236C7C",
                 "target_main_sha256": "c" * 64,
                 "output_size": 20,
@@ -92,7 +95,7 @@ def _manifest(
             "source": "release asset",
         },
         "combinations": {
-            "filename": "pcnnp-combinations.json",
+            "filename": "model-combinations.json",
             "size": len(comb_bytes),
             "sha256": hashlib.sha256(comb_bytes).hexdigest(),
             "role": "combinations",
@@ -131,12 +134,10 @@ def _resources(tmp_path):
     patch.write_bytes(b"patch")
     models_dir = data / "models"
     models_dir.mkdir()
-    comb_path = data / "pcnnp-combinations.json"
+    comb_path = data / "model-combinations.json"
     comb_path.write_bytes(comb_bytes)
     model_info_path = data / "model-info.json"
     model_info_path.write_text("{}", encoding="utf-8")
-    benchmarks_dir = data / "benchmarks"
-    benchmarks_dir.mkdir()
     tools_dir = data / "tools"
     tools_dir.mkdir()
     return Resources(
@@ -147,7 +148,6 @@ def _resources(tmp_path):
         models_dir=models_dir,
         combinations_path=comb_path,
         model_info_path=model_info_path,
-        benchmarks_dir=benchmarks_dir,
         tools_dir=tools_dir,
     )
 
@@ -859,7 +859,7 @@ def test_step_labels_include_models_step():
         "verify",
         "fenestra",
     ]
-    assert controller.STEP_LABELS["models"] == "写入主体识别模型"
+    assert controller.STEP_LABELS["models"] == "写入对焦优化模型"
 
 
 def test_generate_forwards_model_selection_and_paths(tmp_path, monkeypatch):
@@ -873,6 +873,8 @@ def test_generate_forwards_model_selection_and_paths(tmp_path, monkeypatch):
         "744": "stock",
         "750": "stock",
         "754": "stock",
+        "qdata_ani": "stock",
+        "qdata_veh": "stock",
     }
     captured = {}
 
@@ -898,7 +900,10 @@ def test_generate_forwards_model_selection_and_paths(tmp_path, monkeypatch):
             json.dumps(
                 {
                     "result": "PASS",
-                    "combination": "700:stock|740:stock|744:stock|750:stock|754:stock",
+                    "combination": (
+                        "700:stock|740:stock|744:stock|750:stock|754:stock"
+                        "|qdata_ani:stock|qdata_veh:stock"
+                    ),
                     "output": {"size": 20, "sha256": "9" * 64},
                 }
             ),
@@ -922,5 +927,8 @@ def test_generate_forwards_model_selection_and_paths(tmp_path, monkeypatch):
     assert result.result == "PASS"
     assert result.expected_sha256 == "9" * 64
     assert result.output_sha256 == "9" * 64
-    assert result.combination_key == "700:stock|740:stock|744:stock|750:stock|754:stock"
+    assert result.combination_key == (
+        "700:stock|740:stock|744:stock|750:stock|754:stock"
+        "|qdata_ani:stock|qdata_veh:stock"
+    )
     assert seen == [controller.STEP_LABELS[k] for k in (*RUN_BUILD_STEP_KEYS, "fenestra")]

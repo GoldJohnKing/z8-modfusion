@@ -10,7 +10,8 @@ from pathlib import Path
 import pytest
 
 import z8aio_gui
-from z8aio.pcnnp import CATEGORIES
+from z8aio import pcnnp, qdata
+from z8aio.models import CATEGORIES
 from z8aio.release import (
     COMBINATIONS_SCHEMA,
     KIT_CARDWAV_FILES,
@@ -102,47 +103,30 @@ def resources_mod():
     return module
 
 
-BENCHMARK_SOURCES = (
-    (
-        "refs/expeed7-models/benchmarks/charts/ipu_5models_benchmark.png",
-        "ipu_5models_benchmark.png",
-    ),
-    (
-        "refs/expeed7-models/benchmarks/visuals/cmp_01_bird_744_birdnp.png",
-        "cmp_01_bird_744_birdnp.png",
-    ),
-    (
-        "refs/expeed7-models/benchmarks/visuals/cmp_02_airplane_754.png",
-        "cmp_02_airplane_754.png",
-    ),
-    (
-        "refs/expeed7-models/benchmarks/visuals/cmp_03_people_700.png",
-        "cmp_03_people_700.png",
-    ),
-    (
-        "refs/expeed7-models/benchmarks/visuals/cmp_04_animal_740.png",
-        "cmp_04_animal_740.png",
-    ),
-    (
-        "refs/expeed7-models/benchmarks/visuals/cmp_05_vehicle_750.png",
-        "cmp_05_vehicle_750.png",
-    ),
-    (
-        "refs/expeed7-models/benchmarks/visuals/cmp_07_bird_pose_v4.png",
-        "cmp_07_bird_pose_v4.png",
-    ),
-)
-BENCHMARK_NAMES = tuple(staged for _rel, staged in BENCHMARK_SOURCES)
 MODEL_NAMES = tuple(
     var.file
     for key in sorted(CATEGORIES)
     for var in CATEGORIES[key].variants.values()
     if var.file is not None
 )
+MODEL_SOURCE_SUBDIRS = {
+    **{
+        var.file: "ipu"
+        for cat in pcnnp.CATEGORIES.values()
+        for var in cat.variants.values()
+        if var.file is not None
+    },
+    **{
+        var.file: "neupro_s"
+        for cat in qdata.CATEGORIES.values()
+        for var in cat.variants.values()
+        if var.file is not None
+    },
+}
 
 
 def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
-    """假仓库：合法 v4 清单、补丁、映射表、9 个模型、7 张评测图、2 份配套工具网页、十六份许可文本和两个 SVG 图标。"""
+    """假仓库：合法 v4 清单、补丁、映射表、15 个模型、2 份配套工具网页、十六份许可文本和两个 SVG 图标。"""
     repo = tmp_path / "repo"
     repo.mkdir(parents=True)
     patch_bytes = b"fake patch bytes"
@@ -152,7 +136,7 @@ def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
     combos_payload = {
         "schema": COMBINATIONS_SCHEMA,
         "combinations": {
-            "700:opt|740:opt|744:v4|750:cal|754:opt": {
+            "700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2": {
                 "build_id": "0x35236C7C",
                 "target_main_sha256": "c" * 64,
                 "output_size": 20,
@@ -161,7 +145,7 @@ def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
         },
     }
     combos_bytes = json.dumps(combos_payload).encode("utf-8")
-    combos_path = tmp_path / "pcnnp-combinations.json"
+    combos_path = tmp_path / "model-combinations.json"
     combos_path.write_bytes(combos_bytes)
 
     manifest = {
@@ -178,7 +162,7 @@ def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
             "source": "release asset",
         },
         "combinations": {
-            "filename": "pcnnp-combinations.json",
+            "filename": "model-combinations.json",
             "size": len(combos_bytes),
             "sha256": _sha(combos_bytes),
             "role": "combinations table",
@@ -214,14 +198,11 @@ def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
         path = repo / "assets" / icon
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("<svg/>", encoding="utf-8")
-    models_dir = repo / "refs" / "expeed7-models" / "optimized_models" / "ipu"
-    models_dir.mkdir(parents=True, exist_ok=True)
+    models_root = repo / "refs" / "expeed7-models" / "optimized_models"
     for name in MODEL_NAMES:
-        (models_dir / name).write_bytes(f"model {name}".encode())
-    for rel, staged in BENCHMARK_SOURCES:
-        path = repo / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(f"png {staged}".encode())
+        target = models_root / MODEL_SOURCE_SUBDIRS[name] / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(f"model {name}".encode())
     for spec in EMBEDDED_TOOL_SPECS:
         assert spec.source_rel is not None and spec.staged_name is not None
         path = repo / spec.source_rel
@@ -296,12 +277,6 @@ def _expected_for(script, monkeypatch):
             script,
             "MODEL_EXPECTED",
             {n: _sha(f"model {n}".encode()) for n in MODEL_NAMES},
-        )
-    if hasattr(script, "BENCHMARK_EXPECTED"):
-        monkeypatch.setattr(
-            script,
-            "BENCHMARK_EXPECTED",
-            {n: _sha(f"png {n}".encode()) for n in BENCHMARK_NAMES},
         )
     if hasattr(script, "TOOL_EXPECTED"):
         monkeypatch.setattr(
@@ -392,13 +367,13 @@ def test_docs_describe_the_f_lut_package():
     assert "点击对应卡片右侧的“打开工具”" not in tools_block
     assert "选中固件" in readme_para
 
-    # 资产清单：图形界面一行列出压缩包、字体和 FFmpeg，白名单总数 44
+    # 资产清单：图形界面一行列出压缩包、字体和 FFmpeg，白名单总数 43
     gui_rows = [
         line for line in assets.splitlines() if line.startswith("| 图形界面程序自带 |")
     ]
     assert len(gui_rows) == 1
     assert "tools/NikonFirmwarePatch-v0.5.1-F-LUT.zip" in gui_rows[0]
-    assert "数据目录白名单总数为 44 个文件" in gui_rows[0]
+    assert "数据目录白名单总数为 43 个文件" in gui_rows[0]
     assert "imageio-ffmpeg" not in gui_rows[0].replace("移除 imageio-ffmpeg 封装", "")
     assert "CascadiaMono-Regular.ttf" in gui_rows[0]
     assert "FFmpeg 9.0.2" in gui_rows[0]
@@ -1032,10 +1007,9 @@ def test_prepare_nuitka_stage_copies_only_whitelisted_data_files(
         [
             "release-manifest.json",
             "fake.patch",
-            "pcnnp-combinations.json",
+            "model-combinations.json",
             "model-info.json",
             *(f"models/{name}" for name in MODEL_NAMES),
-            *(f"benchmarks/{name}" for name in BENCHMARK_NAMES),
             *(f"tools/{name}" for name in EMBEDDED_TOOL_FILES),
             *(f"fonts/{name}" for name in FONT_NAMES),
             *(f"licenses/{name}" for name in STAGED_LICENSES),
@@ -1043,9 +1017,9 @@ def test_prepare_nuitka_stage_copies_only_whitelisted_data_files(
             "help.svg",
         ]
     )
-    # 清单 1、补丁 1、组合映射表 1、模型说明 1、模型 9、评测对比图 7、
+    # 清单 1、补丁 1、组合映射表 1、模型说明 1、模型 15、
     # 配套工具 3（两份网页和一个压缩包）、字体 3、许可文本 16、图标 2
-    assert len(staged_data) == 44
+    assert len(staged_data) == 43
     assert staged_data == expected_data
     assert "tools/Nikon-Slot-Manager.html" in staged_data
     assert "tools/LUT-to-NP3.html" in staged_data
@@ -1106,10 +1080,10 @@ def test_device_verified_status_label(resources_mod):
         with pytest.raises(TypeError, match="bool"):
             resources_mod.device_verified_status(bad)
 
-# ---------- 模型、映射表、评测说明与图表打包 ----------
+# ---------- 模型、映射表与文字说明打包 ----------
 
 
-def test_build_data_stages_models_combinations_model_info_and_benchmarks(
+def test_build_data_stages_models_combinations_and_model_info(
     tmp_path, script, resources_mod, monkeypatch
 ):
     repo, patch = _fake_repo(tmp_path)
@@ -1119,21 +1093,23 @@ def test_build_data_stages_models_combinations_model_info_and_benchmarks(
     script.build_data(repo, out, patch)
 
     assert sorted(p.name for p in (out / "models").iterdir()) == sorted(MODEL_NAMES)
-    assert len(MODEL_NAMES) == 9
-    assert (out / "pcnnp-combinations.json").is_file()
+    assert len(MODEL_NAMES) == 15
+    assert (out / "model-combinations.json").is_file()
     assert (out / "model-info.json").is_file()
-    assert sorted(p.name for p in (out / "benchmarks").iterdir()) == sorted(
-        BENCHMARK_NAMES
-    )
-    assert len(BENCHMARK_NAMES) == 7
+    # 问号说明卡片只显示文字，数据目录不再打包对比图
+    assert not (out / "benchmarks").exists()
 
     info = json.loads((out / "model-info.json").read_text(encoding="utf-8"))
     assert set(info["categories"].keys()) == set(CATEGORIES.keys())
+    assert [g["title"] for g in info["groups"]] == ["对象分类模型", "主体识别模型"]
+    assert info["groups"][0]["categories"] == ["qdata_ani", "qdata_veh"]
+    assert info["groups"][1]["categories"] == ["700", "740", "744", "750", "754"]
+    assert "overview_image" not in info
     for cat_key, cat in CATEGORIES.items():
         cat_info = info["categories"][cat_key]
         assert set(cat_info["variants"].keys()) == set(cat.variants.keys())
-        assert cat_info["variants"]["stock"]["image"] is None
-        for var_key, var_info in cat_info["variants"].items():
+        for var_info in cat_info["variants"].values():
+            assert "image" not in var_info
             for field in ("name", "summary", "scenarios"):
                 assert isinstance(var_info[field], str) and var_info[field]
                 assert "—" not in var_info[field]
@@ -1142,14 +1118,12 @@ def test_build_data_stages_models_combinations_model_info_and_benchmarks(
             for metric in var_info["metrics"]:
                 assert "—" not in metric
                 assert "**" not in metric
-            if var_key != "stock":
-                assert var_info["image"] in BENCHMARK_NAMES
 
     res = resources_mod.load_resources(out)
     assert res.models_dir == out / "models"
-    assert res.combinations_path == out / "pcnnp-combinations.json"
+    assert res.combinations_path == out / "model-combinations.json"
     assert res.model_info_path == out / "model-info.json"
-    assert res.benchmarks_dir == out / "benchmarks"
+    assert not hasattr(res, "benchmarks_dir")
 
 
 @pytest.mark.parametrize(
@@ -1157,35 +1131,29 @@ def test_build_data_stages_models_combinations_model_info_and_benchmarks(
     [
         ("missing_model", "PCNNP744_V4.BIN"),
         ("bad_model_hash", "PCNNP744_V4.BIN"),
-        ("missing_combinations", "pcnnp-combinations.json|combinations"),
-        ("bad_combinations_hash", "pcnnp-combinations.json|combinations"),
-        ("missing_benchmark", "cmp_07_bird_pose_v4.png"),
-        ("bad_benchmark_hash", "cmp_07_bird_pose_v4.png"),
+        ("missing_qdata_model", "QDATA_ANI_V2.BIN"),
+        ("missing_combinations", "model-combinations.json|combinations"),
+        ("bad_combinations_hash", "model-combinations.json|combinations"),
     ],
 )
-def test_build_data_rejects_missing_or_mismatched_pcnnp_assets(
+def test_build_data_rejects_missing_or_mismatched_model_assets(
     tmp_path, script, monkeypatch, mutator, match
 ):
     repo, patch = _fake_repo(tmp_path)
     _expected_for(script, monkeypatch)
-    models_dir = repo / "refs" / "expeed7-models" / "optimized_models" / "ipu"
-    bench_file = (
-        repo / "refs" / "expeed7-models" / "benchmarks" / "visuals" / "cmp_07_bird_pose_v4.png"
-    )
-    combos_file = patch.parent / "pcnnp-combinations.json"
+    models_root = repo / "refs" / "expeed7-models" / "optimized_models"
+    combos_file = patch.parent / "model-combinations.json"
 
     if mutator == "missing_model":
-        (models_dir / "PCNNP744_V4.BIN").unlink()
+        (models_root / "ipu" / "PCNNP744_V4.BIN").unlink()
     elif mutator == "bad_model_hash":
-        (models_dir / "PCNNP744_V4.BIN").write_bytes(b"corrupted model")
+        (models_root / "ipu" / "PCNNP744_V4.BIN").write_bytes(b"corrupted model")
+    elif mutator == "missing_qdata_model":
+        (models_root / "neupro_s" / "QDATA_ANI_V2.BIN").unlink()
     elif mutator == "missing_combinations":
         combos_file.unlink()
     elif mutator == "bad_combinations_hash":
         combos_file.write_bytes(b"{}")
-    elif mutator == "missing_benchmark":
-        bench_file.unlink()
-    elif mutator == "bad_benchmark_hash":
-        bench_file.write_bytes(b"corrupted png")
 
     out = tmp_path / "data"
     with pytest.raises((RuntimeError, ReleaseError), match=match):
@@ -1197,12 +1165,12 @@ def test_build_data_rejects_missing_or_mismatched_pcnnp_assets(
     ("rel_path", "match"),
     [
         ("models/PCNNP744_V4.BIN", "PCNNP744_V4.BIN"),
-        ("pcnnp-combinations.json", "pcnnp-combinations.json"),
+        ("models/QDATA_ANI_V2.BIN", "QDATA_ANI_V2.BIN"),
+        ("model-combinations.json", "model-combinations.json"),
         ("model-info.json", "model-info.json"),
-        ("benchmarks/cmp_07_bird_pose_v4.png", "cmp_07_bird_pose_v4.png"),
     ],
 )
-def test_load_resources_rejects_missing_pcnnp_assets(
+def test_load_resources_rejects_missing_model_assets(
     tmp_path, script, resources_mod, monkeypatch, rel_path, match
 ):
     repo, patch = _fake_repo(tmp_path)
