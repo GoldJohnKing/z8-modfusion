@@ -5940,3 +5940,26 @@ def test_license_dialog_search_nav_buttons_match_search_height(tmp_path, qapp):
         dialog.close()
         dialog.deleteLater()
         qapp.processEvents()
+
+
+def test_model_card_rules_live_in_the_theme_stylesheet():
+    light = theme.stylesheet(theme.LIGHT)
+    dark = theme.stylesheet(theme.DARK)
+    title_pt, title_weight = theme.LABEL_FONT_PT["card_title"]
+    for sheet in (light, dark):
+        assert f"QPushButton#modelToggle" in sheet
+        assert f"font-size: {title_pt:g}pt; font-weight: {theme.QSS_WEIGHTS[title_weight]};" in sheet
+        for selector in (
+            "QLabel#modelStateBadge[state=",
+            "QPushButton#modelReset",
+            "QFrame#modelGroup",
+            "QFrame#modelDivider",
+            "QScrollArea#modelInfoScroll",
+            'QLabel#modelStateBadge[state="default"]',
+            'QLabel#modelStateBadge[state="custom"]',
+        ):
+            assert selector in sheet
+    assert f'QLabel#modelStateBadge[state="default"] {{ background-color: {theme.LIGHT.rail}; color: {theme.LIGHT.secondary};' in light
+    assert f'QLabel#modelStateBadge[state="custom"] {{ background-color: {theme.LIGHT.accent_soft}; color: {theme.LIGHT.accent};' in light
+    assert f"QFrame#modelGroup {{ background: {theme.LIGHT.window}; border: none; border-radius: 6px; }}" in light
+    assert f"QFrame#modelGroup {{ background: {theme.DARK.window}; border: none; border-radius: 6px; }}" in dark

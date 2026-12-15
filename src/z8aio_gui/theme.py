@@ -241,6 +241,8 @@ def stylesheet(p: Palette) -> str:
         f'QLabel[tone="secondary"] {{ color: {p.secondary}; }}\n'
         f'QLabel[tone="hint"] {{ color: {p.hint}; }}'
     )
+    title_pt, title_weight = LABEL_FONT_PT["card_title"]
+    title_weight_css = QSS_WEIGHTS[title_weight]
     return f"""
 QWidget {{
     background: {p.window};
@@ -491,6 +493,18 @@ QToolTip {{
     border: 1px solid {p.border};
     padding: 4px 8px;
 }}
+
+/* 自定义对焦优化模型卡片 */
+QPushButton#modelToggle {{ border: none; background: transparent; padding: 0; text-align: left; font-size: {title_pt:g}pt; font-weight: {title_weight_css}; }}
+QLabel#modelStateBadge {{ border-radius: 10px; padding: 0 8px; font-size: 10pt; }}
+QLabel#modelStateBadge[state="default"] {{ background-color: {p.rail}; color: {p.secondary}; border: 1px solid {p.border}; }}
+QLabel#modelStateBadge[state="custom"] {{ background-color: {p.accent_soft}; color: {p.accent}; border: 1px solid transparent; }}
+QPushButton#modelReset {{ padding: 0 10px; font-size: 10.5pt; border-radius: 5px; }}
+QFrame#modelGroup {{ background: {p.window}; border: none; border-radius: 6px; }}
+QFrame#modelDivider {{ background: {p.border}; border: none; }}
+QScrollArea#modelInfoScroll {{ background: transparent; border: none; }}
+QScrollArea#modelInfoScroll > QWidget {{ background: transparent; }}
+QScrollArea#modelInfoScroll > QWidget > QWidget {{ background: transparent; }}
 """
 
 
