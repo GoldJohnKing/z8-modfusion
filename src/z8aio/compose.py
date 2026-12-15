@@ -66,16 +66,26 @@ from .base import reproduce_base
 from .chain import CARDWAV_ID_FIRST, CARDWAV_ID_LAST_EXCL, apply_chain, derive_chain
 from .cwburst import (
     FRAME_STOP_HOOK_VA as CWBURST_FRAME_STOP_VA,
-    GATE1_VA as CWBURST_GATE1_VA,
-    GATE2_VA as CWBURST_GATE2_VA,
-    KIND_CONST_VA as CWBURST_KIND_CONST_VA,
-    SEQ_END_VA as CWBURST_SEQ_END_VA,
-    SHIM_BASE as CWBURST_SHIM_BASE,
-    SHIM_END as CWBURST_SHIM_END,
-    apply_cwburst,
-    assert_cwburst,
-    derive_cwburst,
 )
+from .cwburst import (
+    GATE1_VA as CWBURST_GATE1_VA,
+)
+from .cwburst import (
+    GATE2_VA as CWBURST_GATE2_VA,
+)
+from .cwburst import (
+    KIND_CONST_VA as CWBURST_KIND_CONST_VA,
+)
+from .cwburst import (
+    SEQ_END_VA as CWBURST_SEQ_END_VA,
+)
+from .cwburst import (
+    SHIM_BASE as CWBURST_SHIM_BASE,
+)
+from .cwburst import (
+    SHIM_END as CWBURST_SHIM_END,
+)
+from .cwburst import apply_cwburst, assert_cwburst, derive_cwburst
 from .envelope import repack
 from .extbank import (
     assert_extbank_integrity,
@@ -85,12 +95,9 @@ from .extbank import (
 from .harvest.cardwav import class_table_copy_offset, harvest_cardwav
 from .harvest.spaf import SpafLayer, harvest_spaf
 from .identity import DEFAULT_VERSION, stamp_identity
+from .liveguard import PATCH_ORIG, PATCH_VA, apply_liveguard, derive_liveguard
 from .liveguard import (
-    PATCH_ORIG,
-    PATCH_VA,
     SHIM_VA as LIVEGUARD_SHIM_VA,
-    apply_liveguard,
-    derive_liveguard,
 )
 from .menus import derive_menu_dispositions, drop_passthrough_hooks
 from .nraw import NRAW_SHIM_VA, apply_nraw, derive_nraw

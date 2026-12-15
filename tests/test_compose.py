@@ -928,9 +928,6 @@ def test_compose_cwburst_patches(composed):
     assert cb["cxx_kinds"] == [hex(k) for k in cwburst.CXX_KINDS]
     assert cb["cxx_kind_mask"] == hex(cwburst.CXX_KIND_MASK)
     assert {k for k in cb if k.startswith("shim_")} == {"shim_a", "shim_b", "shim_c"}
-    # 与修复前（extbank 冻结版）镜像的位点对比：除五处补丁字与跳板区外逐字节一致
-    from z8aio import fixtures as _f
-    base = _f.ensure_stock_main().read_bytes()
     # 结构性抽查：帘级 stop 位点等于原厂、序列收尾位点是跳进 shim_c 的 b
     assert struct.unpack_from("<I", main, cwburst.FRAME_STOP_HOOK_VA - VA_BASE)[0] == (
         struct.unpack_from("<I", stock, cwburst.FRAME_STOP_HOOK_VA - VA_BASE)[0]
