@@ -420,7 +420,8 @@ def assert_shim_window(plan: RelocationPlan, arena_len: int) -> None:
     报错。四个跳板的起点还不能与 arena 或链跳板（arena 后 0x2000，8 条指令
     32 字节，见 compose 的 shim_va 公式）重叠：arena 结束与链跳板结束都是不含
     的右端点，跳板起点正好等于它们时不算重叠，早于它们才报错。cwburst 跳板
-    的结束地址（不含）也必须在窗口内，这样断言覆盖的是跳板体，不只是起点。
+    的结束地址（不含）也不能越过窗口上界（可以等于上界），这样断言覆盖的是
+    跳板体，不只是起点。
     """
     arena_end = plan.arena[0] + arena_len
     chain_shim_end = plan.arena[0] + 0x2000 + 8 * 4

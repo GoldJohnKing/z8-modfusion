@@ -1023,7 +1023,7 @@ def test_assert_shim_window_boundary_is_exclusive():
 
 
 def test_assert_shim_window_covers_cwburst_shim_body():
-    """H2 覆盖跳板体：cwburst 跳板的结束地址（不含）也必须落在窗口内。
+    """H2 覆盖跳板体：cwburst 跳板的结束地址（不含）也不能越过窗口上界（可以等于上界）。
 
     只查起点时，窗口右端缩进跳板体内不会报错，跳板的尾部会落到零区之外。"""
     from z8aio.compose import (
