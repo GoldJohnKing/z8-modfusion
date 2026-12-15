@@ -30,9 +30,11 @@ from PySide6.QtGui import (
     QColor,
     QDesktopServices,
     QFontMetricsF,
+    QIcon,
     QPainter,
     QPainterPath,
     QPen,
+    QPixmap,
 )
 from PySide6.QtWidgets import (
     QApplication,
@@ -101,6 +103,8 @@ VIDEO_SUFFIXES = {
 }
 ASYNC_LOAD_BYTES = 1 << 20
 EXPORT_SUCCESS_TITLE = "导出完成"
+WAVE_BUTTON_PX = 30
+WAVE_ICON_PX = 16
 EXPORT_SUCCESS_TEMPLATE = (
     "导出完成。\n\n"
     "片段 {duration:.3f} 秒，{level}。\n\n"
@@ -145,6 +149,62 @@ __all__ = [
     "suggest_filename",
     "validate_output_filename",
 ]
+
+
+def _make_wave_icon(kind: str, color: str) -> QIcon:
+    """生成波形操作按钮图标：放大、缩小、适应、播放和停止。"""
+    icon = QIcon()
+    for scale in (1, 2):
+        side = WAVE_ICON_PX * scale
+        pixmap = QPixmap(side, side)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.scale(scale, scale)
+        pen = QPen(QColor(color), 1.6)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        if kind in ("zoom_in", "zoom_out"):
+            painter.drawEllipse(QPointF(7.0, 7.0), 4.3, 4.3)
+            painter.drawLine(QPointF(10.2, 10.2), QPointF(13.8, 13.8))
+            painter.drawLine(QPointF(5.0, 7.0), QPointF(9.0, 7.0))
+            if kind == "zoom_in":
+                painter.drawLine(QPointF(7.0, 5.0), QPointF(7.0, 9.0))
+        elif kind == "fit":
+            path = QPainterPath()
+            path.moveTo(2.0, 6.0)
+            path.lineTo(2.0, 2.0)
+            path.lineTo(6.0, 2.0)
+            path.moveTo(10.0, 2.0)
+            path.lineTo(14.0, 2.0)
+            path.lineTo(14.0, 6.0)
+            path.moveTo(2.0, 10.0)
+            path.lineTo(2.0, 14.0)
+            path.lineTo(6.0, 14.0)
+            path.moveTo(10.0, 14.0)
+            path.lineTo(14.0, 14.0)
+            path.lineTo(14.0, 10.0)
+            painter.drawPath(path)
+        elif kind == "play":
+            path = QPainterPath()
+            path.moveTo(5.2, 3.3)
+            path.lineTo(12.8, 8.0)
+            path.lineTo(5.2, 12.7)
+            path.closeSubpath()
+            painter.setBrush(QColor(color))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.drawPath(path)
+        elif kind == "stop":
+            painter.setBrush(QColor(color))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.drawRoundedRect(QRectF(4.2, 4.0, 2.8, 8.0), 0.8, 0.8)
+            painter.drawRoundedRect(QRectF(9.0, 4.0, 2.8, 8.0), 0.8, 0.8)
+        painter.end()
+        pixmap.setDevicePixelRatio(float(scale))
+        icon.addPixmap(pixmap)
+    return icon
 
 
 class SystemPreviewBackend:
@@ -1156,7 +1216,8 @@ class ShutterSoundDialog(QDialog):
         self._build()
         self.set_palette(palette)
         if self._export_dir_error is not None:
-            self._set_status(self._export_dir_error, "bad")
+            message = self._export_dir_error
+            QTimer.singleShot(0, lambda: self._warn(message))
         self.resize(760, self.sizeHint().height())
 
     # ---------- 只读属性 ----------
@@ -1221,6 +1282,16 @@ class ShutterSoundDialog(QDialog):
             button.setObjectName("primary")
         return button
 
+    @staticmethod
+    def _icon_button(tooltip: str) -> QPushButton:
+        button = ShutterSoundDialog._button("")
+        button.setObjectName("waveIconButton")
+        button.setFixedSize(WAVE_BUTTON_PX, WAVE_BUTTON_PX)
+        button.setIconSize(QSize(WAVE_ICON_PX, WAVE_ICON_PX))
+        button.setToolTip(tooltip)
+        button.setAccessibleName(tooltip)
+        return button
+
     def _build(self) -> None:
         root = QVBoxLayout(self)
         root.setContentsMargins(24, 20, 24, 20)
@@ -1260,22 +1331,6 @@ class ShutterSoundDialog(QDialog):
         wave_header.setSpacing(10)
         wave_header.addWidget(self._label("裁剪范围", "card_title"))
         wave_header.addStretch(1)
-        self.zoom_out_button = self._button("缩小")
-        self.zoom_out_button.setObjectName("waveZoom")
-        self.zoom_out_button.setToolTip("缩小波形（在波形上滚动滚轮也可缩放）")
-        self.zoom_out_button.setEnabled(False)
-        wave_header.addWidget(self.zoom_out_button)
-        self.zoom_in_button = self._button("放大")
-        self.zoom_in_button.setObjectName("waveZoom")
-        self.zoom_in_button.setToolTip("放大波形（在波形上滚动滚轮也可缩放）")
-        self.zoom_in_button.setEnabled(False)
-        wave_header.addWidget(self.zoom_in_button)
-        self.zoom_fit_button = self._button("适应")
-        self.zoom_fit_button.setObjectName("waveZoom")
-        self.zoom_fit_button.setToolTip("显示整段波形")
-        self.zoom_fit_button.setEnabled(False)
-        wave_header.addWidget(self.zoom_fit_button)
-        wave_header.addSpacing(4)
         self.choose_button = self._button("选择文件…")
         self.choose_button.clicked.connect(self.open_file)
         wave_header.addWidget(self.choose_button)
@@ -1340,9 +1395,6 @@ class ShutterSoundDialog(QDialog):
         )
         self.waveform.selection_changed.connect(self._on_waveform_selection)
         self.waveform.view_changed.connect(self._on_waveform_view_changed)
-        self.zoom_out_button.clicked.connect(lambda: self.waveform.zoom_out())
-        self.zoom_in_button.clicked.connect(lambda: self.waveform.zoom_in())
-        self.zoom_fit_button.clicked.connect(lambda: self.waveform.reset_zoom())
         self.preview_stack.addWidget(self.waveform)
         self.preview_stack.setCurrentWidget(self.empty_page)
         wave_card.body.addWidget(self.preview_stack)
@@ -1351,8 +1403,7 @@ class ShutterSoundDialog(QDialog):
         info_row.setContentsMargins(0, 0, 0, 0)
         info_row.setSpacing(8)
         wave_hint = self._label(
-            "滚轮缩放波形，Shift+滚轮平移视图；拖动两端手柄调整起止点，"
-            "拖拽高亮选区整体平移。",
+            "滚轮缩放波形，Shift+滚轮平移视图。",
             "small",
             "hint",
         )
@@ -1361,10 +1412,6 @@ class ShutterSoundDialog(QDialog):
         )
         wave_hint.setWordWrap(True)
         info_row.addWidget(wave_hint, 1)
-        self.duration_label = self._label(
-            f"已选 0.000 / {MAX_DURATION_SECONDS:.3f} 秒", "small", "secondary"
-        )
-        info_row.addWidget(self.duration_label, 0, Qt.AlignmentFlag.AlignVCenter)
         wave_card.body.addLayout(info_row)
 
         controls = QHBoxLayout()
@@ -1380,10 +1427,25 @@ class ShutterSoundDialog(QDialog):
         self.end_spin.valueChanged.connect(self._on_end_spin_changed)
         controls.addWidget(self.end_spin)
         controls.addStretch(1)
-        self.play_button = self._button("播放预览")
+        self.zoom_out_button = self._icon_button("缩小波形")
+        self.zoom_out_button.setEnabled(False)
+        self.zoom_out_button.clicked.connect(lambda: self.waveform.zoom_out())
+        self.zoom_in_button = self._icon_button("放大波形")
+        self.zoom_in_button.setEnabled(False)
+        self.zoom_in_button.clicked.connect(lambda: self.waveform.zoom_in())
+        self.zoom_fit_button = self._icon_button("自适应显示整段波形")
+        self.zoom_fit_button.setEnabled(False)
+        self.zoom_fit_button.clicked.connect(lambda: self.waveform.reset_zoom())
+        self.play_button = self._icon_button("播放预览")
         self.play_button.setEnabled(False)
         self.play_button.clicked.connect(self.toggle_preview)
-        controls.addWidget(self.play_button)
+        for button in (
+            self.zoom_out_button,
+            self.zoom_in_button,
+            self.zoom_fit_button,
+            self.play_button,
+        ):
+            controls.addWidget(button)
         wave_card.body.addLayout(controls)
         root.addWidget(wave_card)
 
@@ -1416,12 +1478,7 @@ class ShutterSoundDialog(QDialog):
         bottom_layout = QHBoxLayout(bottom)
         bottom_layout.setContentsMargins(0, 0, 0, 0)
         bottom_layout.setSpacing(8)
-        self.status_label = self._label("", "small", "hint")
-        self.status_label.setWordWrap(True)
-        self.status_label.setTextInteractionFlags(
-            Qt.TextInteractionFlag.TextSelectableByMouse
-        )
-        bottom_layout.addWidget(self.status_label, 1)
+        bottom_layout.addStretch(1)
         self.open_folder_button = self._button("打开输出文件夹")
         self.open_folder_button.clicked.connect(self._open_output_folder)
         bottom_layout.addWidget(self.open_folder_button)
@@ -1458,16 +1515,33 @@ class ShutterSoundDialog(QDialog):
         spinner = getattr(self, "loading_spinner", None)
         if spinner is not None:
             spinner.set_palette(palette)
+        self._refresh_wave_button_icons()
 
-    # ---------- 状态行 ----------
+    def _refresh_wave_button_icons(self) -> None:
+        if not hasattr(self, "play_button"):
+            return
+        color = self._palette.text
+        self.zoom_out_button.setIcon(_make_wave_icon("zoom_out", color))
+        self.zoom_in_button.setIcon(_make_wave_icon("zoom_in", color))
+        self.zoom_fit_button.setIcon(_make_wave_icon("fit", color))
+        if self._preview_playing:
+            kind = "stop"
+            label = "停止预览"
+        else:
+            kind = "play"
+            label = "播放预览"
+        self.play_button.setIcon(_make_wave_icon(kind, color))
+        self.play_button.setToolTip(label)
+        self.play_button.setAccessibleName(label)
 
-    def _set_status(self, text: str, tone: str = "hint") -> None:
-        self.status_label.setText(text)
-        self.status_label.setProperty("tone", tone)
-        style = self.status_label.style()
-        style.unpolish(self.status_label)
-        style.polish(self.status_label)
-        self.status_label.update()
+    def _warn(self, message: str) -> None:
+        QMessageBox.warning(self, "提示", message)
+
+    @staticmethod
+    def _duration_text(audio: AudioData | None) -> str:
+        if audio is None:
+            return ""
+        return f"总时长 {audio.duration:.3f} 秒"
 
     # ---------- 打开与拖放 ----------
 
@@ -1506,7 +1580,6 @@ class ShutterSoundDialog(QDialog):
         self.loading_label.setText("正在解析音轨并生成波形…")
         self.preview_stack.setCurrentWidget(self.loading_page)
         self.loading_spinner.start()
-        self._set_status("", "hint")
         worker = _LoadWorker(path)
         self._load_worker = worker
         _ACTIVE_LOAD_WORKERS.add(worker)
@@ -1517,12 +1590,7 @@ class ShutterSoundDialog(QDialog):
         worker.start()
         return True
 
-    def _cancel_async_load(
-        self,
-        *,
-        restore_ui: bool = False,
-        message: str | None = None,
-    ) -> None:
+    def _cancel_async_load(self, *, restore_ui: bool = False) -> None:
         worker = self._load_worker
         self._load_worker = None
         if worker is not None:
@@ -1539,23 +1607,19 @@ class ShutterSoundDialog(QDialog):
                 self.choose_button.setEnabled(True)
             if restore_ui:
                 self._restore_loaded_ui()
-            if message is not None:
-                self._set_status(message, "hint")
 
     def cancel_loading(self) -> None:
         if not self._loading and self._load_worker is None:
             return
         self.loading_label.setText("正在解析音轨并生成波形…")
-        self._cancel_async_load(restore_ui=True, message="已取消载入。")
+        self._cancel_async_load(restore_ui=True)
 
     def _restore_loaded_ui(self) -> None:
         self._loading = False
         self.choose_button.setEnabled(True)
         self.loading_spinner.stop()
         self.loading_label.setText("正在解析音轨并生成波形…")
-        self.file_meta_label.setText(
-            self._audio.metadata_text if self._audio is not None else ""
-        )
+        self.file_meta_label.setText(self._duration_text(self._audio))
         if self._audio is None:
             self.file_name_label.setText("未选择文件")
             self.filename_edit.clear()
@@ -1582,7 +1646,7 @@ class ShutterSoundDialog(QDialog):
         self._load_worker = None
         if isinstance(payload, _LoadFailure):
             self._restore_loaded_ui()
-            self._set_status(f"无法打开音频或视频：{payload.exc}", "bad")
+            self._warn(f"无法打开音频或视频：{payload.exc}")
             return
         if isinstance(payload, _LoadedAudio):
             self._loading = False
@@ -1609,21 +1673,13 @@ class ShutterSoundDialog(QDialog):
         self.end_spin.setEnabled(True)
         self._sync_selection_controls(self.waveform.start_seconds, self.waveform.end_seconds)
         self.file_name_label.setText(file_path.name)
-        self.file_meta_label.setText(audio.metadata_text)
+        self.file_meta_label.setText(self._duration_text(audio))
         self.filename_edit.setText(suggest_filename(file_path))
         self.filename_edit.setEnabled(True)
         self.play_button.setEnabled(True)
         self.export_button.setEnabled(True)
         self.preview_stack.setCurrentWidget(self.waveform)
         self._update_zoom_controls()
-        if audio.duration > MAX_DURATION_SECONDS:
-            self._set_status(
-                f"已载入 {audio.duration:.3f} 秒音频，默认选取开头 "
-                f"{MAX_DURATION_SECONDS:.3f} 秒；请拖动起止手柄选择需要的片段。",
-                "hint",
-            )
-        else:
-            self._set_status(f"已载入音频，当前选中完整片段（{audio.duration:.3f} 秒）。", "hint")
 
     def load_audio(self, path: Path | str) -> bool:
         """同步载入音频或视频，供测试和内部调用直接使用。"""
@@ -1637,7 +1693,7 @@ class ShutterSoundDialog(QDialog):
         try:
             audio = decode_audio(file_path)
         except (AudioError, OSError, ValueError) as exc:
-            self._set_status(f"无法打开音频或视频：{exc}", "bad")
+            self._warn(f"无法打开音频或视频：{exc}")
             return False
         finally:
             QApplication.restoreOverrideCursor()
@@ -1656,7 +1712,7 @@ class ShutterSoundDialog(QDialog):
     def handle_drop(self, urls) -> bool:
         path = self._first_local_path(urls)
         if path is None:
-            self._set_status("只能拖入本地音频或视频文件。", "bad")
+            self._warn("只能拖入本地音频或视频文件。")
             return False
         return self._load_from_ui(path)
 
@@ -1701,9 +1757,6 @@ class ShutterSoundDialog(QDialog):
                 self.end_spin.setValue(end)
         finally:
             self._syncing_selection = False
-        self.duration_label.setText(
-            f"已选 {max(0.0, end - start):.3f} / {MAX_DURATION_SECONDS:.3f} 秒"
-        )
 
     def _apply_selection(self, start: float, end: float) -> tuple[float, float]:
         clamped = self.waveform.set_selection(start, end, emit=False)
@@ -1776,7 +1829,7 @@ class ShutterSoundDialog(QDialog):
 
     def play_preview(self) -> bool:
         if self._audio is None:
-            self._set_status("请先打开音频文件。", "bad")
+            self._warn("请先打开音频文件。")
             return False
         if self._preview_playing:
             self.stop_preview()
@@ -1785,7 +1838,7 @@ class ShutterSoundDialog(QDialog):
             clip = render_clip(self._audio, start, end)
             payload = clip.to_wav_bytes()
         except AudioError as exc:
-            self._set_status(f"无法生成预览：{exc}", "bad")
+            self._warn(f"无法生成预览：{exc}")
             return False
         self._cleanup_preview_file()
         temp_path: Path | None = None
@@ -1799,18 +1852,15 @@ class ShutterSoundDialog(QDialog):
             temp_path.write_bytes(payload)
         except OSError as exc:
             self._cleanup_preview_file()
-            self._set_status(f"无法创建预览临时文件：{exc}", "bad")
+            self._warn(f"无法创建预览临时文件：{exc}")
             return False
         if not self._preview_backend.play(temp_path):
             self._cleanup_preview_file()
-            self._set_status(
-                "无法播放预览：当前系统没有可用的音频输出方式。", "bad"
-            )
+            self._warn("无法播放预览：当前系统没有可用的音频输出方式。")
             return False
         self._preview_playing = True
-        self.play_button.setText("停止预览")
+        self._refresh_wave_button_icons()
         self._preview_timer.start(max(120, round(clip.duration * 1000.0) + 220))
-        self._set_status("正在播放预览，效果与导出一致。", "hint")
         return True
 
     def stop(self) -> None:
@@ -1822,19 +1872,16 @@ class ShutterSoundDialog(QDialog):
             self._preview_backend.stop()
         self._preview_playing = False
         if hasattr(self, "play_button"):
-            self.play_button.setText("播放预览")
+            self._refresh_wave_button_icons()
         self._cleanup_preview_file()
 
     def _finish_preview(self) -> None:
-        was_playing = self._preview_playing
-        if was_playing:
+        if self._preview_playing:
             self._preview_backend.stop()
         self._preview_playing = False
         if hasattr(self, "play_button"):
-            self.play_button.setText("播放预览")
+            self._refresh_wave_button_icons()
         self._cleanup_preview_file()
-        if was_playing:
-            self._set_status("预览播放结束。", "hint")
 
     def _cleanup_preview_file(self) -> None:
         path = self._preview_temp_path
@@ -1853,18 +1900,18 @@ class ShutterSoundDialog(QDialog):
             self._export_dir.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
             detail = exc.strerror or type(exc).__name__
-            self._set_status(f"无法创建输出文件夹：{detail}", "bad")
+            self._warn(f"无法创建输出文件夹：{detail}")
             return False
         if not QDesktopServices.openUrl(
             QUrl.fromLocalFile(str(self._export_dir.resolve()))
         ):
-            self._set_status("无法打开输出文件夹。", "bad")
+            self._warn("无法打开输出文件夹。")
             return False
         return True
 
     def export_file(self) -> Path | None:
         if self._audio is None:
-            self._set_status("请先打开音频文件。", "bad")
+            self._warn("请先打开音频文件。")
             return None
         self.stop_preview()
         start, end = self.selection_seconds()
@@ -1878,7 +1925,7 @@ class ShutterSoundDialog(QDialog):
                 filename,
             )
         except AudioError as exc:
-            self._set_status(f"导出失败：{exc}", "bad")
+            self._warn(f"导出失败：{exc}")
             return None
         if result.clip.peak_db is None:
             level = "片段为静音"
@@ -1888,7 +1935,6 @@ class ShutterSoundDialog(QDialog):
             duration=result.clip.duration,
             level=level,
         )
-        self._set_status(f"已导出：{result.path.name}", "ok")
         QMessageBox.information(self, EXPORT_SUCCESS_TITLE, message)
         return result.path
 

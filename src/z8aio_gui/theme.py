@@ -299,7 +299,7 @@ QPushButton#primary:disabled {{ background: {p.accent_disabled}; color: {p.accen
 /* 忙碌中的主按钮虽然禁用，背景保持平时的强调色 */
 QPushButton#primary[busy="true"]:disabled {{ background: {p.accent}; }}
 QPushButton#icon {{ padding: 0; }}
-QPushButton#waveZoom {{ padding: 4px 10px; }}
+QPushButton#waveIconButton {{ padding: 0; }}
 
 /* 顶部双模式切换栏与配套工具页 */
 QFrame#modeSwitcher {{

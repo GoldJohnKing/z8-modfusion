@@ -270,6 +270,32 @@ def test_dialog_loads_audio_export_popup_and_theme(tmp_path, qapp, monkeypatch):
         assert dialog.open_folder_button.isEnabled() is True
         assert dialog.export_button.text() == "导出 WAV"
         assert not hasattr(dialog, "destination_label")
+        assert not hasattr(dialog, "duration_label")
+        assert not hasattr(dialog, "status_label")
+        wave_buttons = (
+            dialog.zoom_out_button,
+            dialog.zoom_in_button,
+            dialog.zoom_fit_button,
+            dialog.play_button,
+        )
+        for button in wave_buttons:
+            assert button.text() == ""
+            assert not button.icon().isNull()
+            assert button.iconSize().width() == shutter_sound.WAVE_ICON_PX
+            assert button.iconSize().height() == shutter_sound.WAVE_ICON_PX
+            assert button.width() == shutter_sound.WAVE_BUTTON_PX
+            assert button.height() == shutter_sound.WAVE_BUTTON_PX
+        assert len({button.y() for button in wave_buttons}) == 1
+        assert (
+            dialog.zoom_out_button.x()
+            < dialog.zoom_in_button.x()
+            < dialog.zoom_fit_button.x()
+            < dialog.play_button.x()
+        )
+        assert dialog.play_button.toolTip() == "播放预览"
+        assert dialog.zoom_in_button.toolTip() == "放大波形"
+        assert dialog.zoom_out_button.toolTip() == "缩小波形"
+        assert dialog.zoom_fit_button.toolTip() == "自适应显示整段波形"
         for button in dialog.findChildren(QPushButton):
             assert button.autoDefault() is False
             assert button.isDefault() is False
@@ -306,6 +332,9 @@ def test_dialog_loads_audio_export_popup_and_theme(tmp_path, qapp, monkeypatch):
         assert max(label.x() + label.width() for label in badge_labels) <= dialog.width() - 24
         all_texts = [label.text() for label in dialog.findChildren(QLabel)]
         assert "裁剪音频并转码为 Z8 自定义快门声" in all_texts
+        assert "滚轮缩放波形，Shift+滚轮平移视图。" in all_texts
+        assert not any("手柄" in text or "高亮" in text for text in all_texts)
+        assert not any("已选 " in text or "已选时长" in text for text in all_texts)
         assert not any("：48 kHz" in text for text in all_texts)
         assert not any("导出位置" in text for text in all_texts)
         assert not any(str(export_dir) in text for text in all_texts)
@@ -317,8 +346,10 @@ def test_dialog_loads_audio_export_popup_and_theme(tmp_path, qapp, monkeypatch):
         assert dialog.audio_path == source
         assert dialog.file_name_label.text() == source.name
         assert dialog.preview_stack.currentWidget() is dialog.waveform
-        assert "44.1 kHz" in dialog.file_meta_label.text()
-        assert "单声道" in dialog.file_meta_label.text()
+        assert dialog.file_meta_label.text() == "总时长 2.000 秒"
+        assert "44.1 kHz" not in dialog.file_meta_label.text()
+        assert "单声道" not in dialog.file_meta_label.text()
+        assert "16-bit" not in dialog.file_meta_label.text()
         assert dialog.filename_edit.text() == "My Source.wav"
         assert dialog.play_button.isEnabled() and dialog.export_button.isEnabled()
         assert dialog.start_spin.isEnabled() and dialog.end_spin.isEnabled()
@@ -338,7 +369,6 @@ def test_dialog_loads_audio_export_popup_and_theme(tmp_path, qapp, monkeypatch):
         assert dialog.selection_seconds() == pytest.approx((0.2, 1.7))
         dialog.start_spin.setValue(0.0)
         assert dialog.selection_seconds() == pytest.approx((0.2, 1.7))
-        assert "1.500" in dialog.duration_label.text()
 
         # 文件夹被删掉后，点击“打开输出文件夹”会重新创建并交给系统打开
         desktop = _FakeDesktop()
@@ -364,9 +394,6 @@ def test_dialog_loads_audio_export_popup_and_theme(tmp_path, qapp, monkeypatch):
         assert "CUSTOM_SOUND" in text
         assert "复制" in text and "存储卡根目录" in text
         assert "片段 1.500 秒" in text
-        assert str(path) not in dialog.status_label.text()
-        assert str(export_dir) not in dialog.status_label.text()
-        assert path.name in dialog.status_label.text()
 
         with wave.open(io.BytesIO(path.read_bytes()), "rb") as w:
             assert w.getnchannels() == 2
@@ -374,13 +401,13 @@ def test_dialog_loads_audio_export_popup_and_theme(tmp_path, qapp, monkeypatch):
             assert w.getframerate() == TARGET_SAMPLE_RATE
             assert w.getnframes() == round(1.5 * TARGET_SAMPLE_RATE)
 
-        # 非法文件名不弹成功框，写出失败并显示在状态行。
+        # 非法文件名不弹成功框，写出失败由提示框说明。
         before_count = len(box.info)
         dialog.filename_edit.setText("bad/name.wav")
         assert dialog.export_file() is None
         assert len(box.info) == before_count
-        assert "导出失败" in dialog.status_label.text()
-        assert str(export_dir) not in dialog.status_label.text()
+        assert any("导出失败" in text for _title, text in box.warnings)
+        assert all(str(export_dir) not in text for _title, text in box.warnings)
         assert not (export_dir / "bad").exists()
 
         # 主题切换同步更新窗口样式和波形配色。
@@ -395,8 +422,10 @@ def test_dialog_loads_audio_export_popup_and_theme(tmp_path, qapp, monkeypatch):
         qapp.processEvents()
 
 
-def test_dialog_real_drop_events_and_non_local_rejection(tmp_path, qapp):
+def test_dialog_real_drop_events_and_non_local_rejection(tmp_path, qapp, monkeypatch):
     source = _write_wav(tmp_path / "drop.wav", 0.5, rate=48000, channels=2)
+    box = _FakeMessageBox()
+    monkeypatch.setattr(shutter_sound, "QMessageBox", box)
     dialog = ShutterSoundDialog(export_dir=tmp_path / "out", palette=theme.LIGHT)
     dialog.show()
     qapp.processEvents()
@@ -405,7 +434,7 @@ def test_dialog_real_drop_events_and_non_local_rejection(tmp_path, qapp):
         assert not accepted and not dropped
         assert dialog.audio is None
         assert dialog.handle_drop([QUrl("https://example.com/a.wav")]) is False
-        assert "本地" in dialog.status_label.text()
+        assert any("本地" in text for _title, text in box.warnings)
 
         accepted, dropped = _drop(dialog, [QUrl.fromLocalFile(str(source))])
         assert accepted and dropped
@@ -429,6 +458,8 @@ def test_dialog_open_file_and_load_error_keeps_previous_audio(tmp_path, qapp, mo
             return str(good), "WAV 音频 (*.wav)"
 
     monkeypatch.setattr(shutter_sound, "QFileDialog", _FakeDialog)
+    box = _FakeMessageBox()
+    monkeypatch.setattr(shutter_sound, "QMessageBox", box)
     dialog = ShutterSoundDialog(export_dir=tmp_path / "out", palette=theme.LIGHT)
     try:
         dialog.open_file()
@@ -437,9 +468,9 @@ def test_dialog_open_file_and_load_error_keeps_previous_audio(tmp_path, qapp, mo
 
         assert dialog.load_audio(bad) is False
         assert dialog.audio_path == good
-        assert "无法打开音频" in dialog.status_label.text()
+        assert any("无法打开音频" in text for _title, text in box.warnings)
         assert dialog.load_audio(tmp_path / "missing.wav") is False
-        assert "无法打开音频" in dialog.status_label.text()
+        assert sum("无法打开音频" in text for _title, text in box.warnings) == 2
     finally:
         dialog.close()
         dialog.deleteLater()
@@ -462,7 +493,8 @@ def test_dialog_preview_uses_backend_stops_and_cleans_temp(tmp_path, qapp):
         dialog.set_selection(0.2, 0.7)
         assert dialog.play() is True
         assert dialog.previewing is True
-        assert dialog.play_button.text() == "停止预览"
+        assert dialog.play_button.toolTip() == "停止预览"
+        assert dialog.play_button.accessibleName() == "停止预览"
         assert len(backend.played) == 1
         temp_path = backend.played[0]
         assert temp_path.suffix == ".wav"
@@ -475,21 +507,24 @@ def test_dialog_preview_uses_backend_stops_and_cleans_temp(tmp_path, qapp):
         frames = struct.unpack("<" + "h" * (w.getnframes() * 2), w.readframes(w.getnframes()))
         assert frames[0] == 0 and frames[1] == 0 and frames[-1] == 0 and frames[-2] == 0
 
-        # 改变选区会停止预览并恢复按钮文字。
+        # 改变选区会停止预览并恢复播放图标。
         dialog.set_selection(0.3, 0.8)
         assert dialog.previewing is False
         assert backend.stop_calls >= 1
-        assert dialog.play_button.text() == "播放预览"
+        assert dialog.play_button.toolTip() == "播放预览"
 
         assert dialog.play() is True
         temp_path = backend.played[-1]
         dialog.stop_preview()
         assert dialog.previewing is False
         assert backend.stop_calls >= 2
-        assert dialog.play_button.text() == "播放预览"
+        assert dialog.play_button.toolTip() == "播放预览"
 
-        # 失败的播放后端只更新状态行，不弹模态框。
+        # 失败的播放后端用提示框说明。
         failing = _FakeBackend(play_ok=False)
+        box = _FakeMessageBox()
+        old_box = shutter_sound.QMessageBox
+        shutter_sound.QMessageBox = box
         dialog2 = ShutterSoundDialog(
             export_dir=tmp_path / "out", palette=theme.LIGHT, preview_backend=failing
         )
@@ -497,8 +532,9 @@ def test_dialog_preview_uses_backend_stops_and_cleans_temp(tmp_path, qapp):
             dialog2.load_audio(source)
             assert dialog2.play() is False
             assert dialog2.previewing is False
-            assert "无法播放预览" in dialog2.status_label.text()
+            assert any("无法播放预览" in text for _title, text in box.warnings)
         finally:
+            shutter_sound.QMessageBox = old_box
             dialog2.close()
             dialog2.deleteLater()
 
@@ -526,7 +562,7 @@ def test_dialog_export_without_audio_shows_error(tmp_path, qapp):
     try:
         assert dialog.export_file() is None
         assert not box.info
-        assert "请先打开音频文件" in dialog.status_label.text()
+        assert any("请先打开音频文件" in text for _title, text in box.warnings)
         assert (tmp_path / "out").is_dir()
         assert dialog.open_folder_button.isEnabled() is True
     finally:
@@ -548,14 +584,16 @@ def test_file_filter_accepts_common_audio_and_video_formats():
 
 def test_open_output_folder_failure_and_missing_nested_dir(tmp_path, qapp, monkeypatch):
     target = tmp_path / "nested" / "CUSTOM_SOUND"
+    box = _FakeMessageBox()
+    monkeypatch.setattr(shutter_sound, "QMessageBox", box)
     dialog = ShutterSoundDialog(export_dir=target, palette=theme.LIGHT)
     try:
         assert target.is_dir()
         desktop = _FakeDesktop(ok=False)
         monkeypatch.setattr(shutter_sound, "QDesktopServices", desktop)
         assert dialog._open_output_folder() is False
-        assert "无法打开输出文件夹" in dialog.status_label.text()
-        assert str(target) not in dialog.status_label.text()
+        assert any("无法打开输出文件夹" in text for _title, text in box.warnings)
+        assert all(str(target) not in text for _title, text in box.warnings)
     finally:
         dialog.close()
         dialog.deleteLater()
@@ -596,7 +634,6 @@ def test_async_load_shows_animated_spinner_and_blocks_second_import(
         assert "正在解析" in dialog.loading_label.text()
         assert dialog.cancel_load_button.isVisible() is True
         assert dialog.cancel_load_button.isEnabled() is True
-        assert dialog.status_label.text() == ""
         assert dialog.file_name_label.text() == "long.mp4"
         assert dialog.choose_button.isEnabled() is False
         assert dialog.export_button.isEnabled() is False
@@ -609,11 +646,10 @@ def test_async_load_shows_animated_spinner_and_blocks_second_import(
             time.sleep(0.02)
         assert dialog.loading_spinner._angle != angle
 
-        # 加载中再次拖入文件时只在载入区域提示，不写左下角状态行
+        # 加载中再次拖入文件时只在载入区域提示
         other = _write_wav(tmp_path / "other.wav", 0.2, rate=48000)
         assert dialog.handle_drop([QUrl.fromLocalFile(str(other))]) is False
         assert "请稍候" in dialog.loading_label.text()
-        assert dialog.status_label.text() == ""
 
         release.set()
         deadline = time.monotonic() + 3.0
@@ -626,7 +662,7 @@ def test_async_load_shows_animated_spinner_and_blocks_second_import(
         assert dialog.preview_stack.currentWidget() is dialog.waveform
         assert dialog.loading_label.text() == "正在解析音轨并生成波形…"
         assert dialog.file_name_label.text() == "long.mp4"
-        assert dialog.file_meta_label.text() == audio.metadata_text
+        assert dialog.file_meta_label.text() == f"总时长 {audio.duration:.3f} 秒"
         assert dialog.loading_spinner.is_spinning() is False
         assert dialog.choose_button.isEnabled() is True
         assert dialog.play_button.isEnabled() is True
@@ -646,6 +682,8 @@ def test_async_load_failure_restores_previous_audio(tmp_path, qapp, monkeypatch)
     source = _write_wav(tmp_path / "good.wav", 0.3, rate=48000, channels=1)
     video = tmp_path / "broken.mp4"
     video.write_bytes(b"broken")
+    box = _FakeMessageBox()
+    monkeypatch.setattr(shutter_sound, "QMessageBox", box)
     dialog = ShutterSoundDialog(export_dir=tmp_path / "out", palette=theme.LIGHT)
     dialog.show()
     qapp.processEvents()
@@ -665,8 +703,8 @@ def test_async_load_failure_restores_previous_audio(tmp_path, qapp, monkeypatch)
         assert dialog.is_loading is False
         assert dialog.audio_path == source
         assert dialog.file_name_label.text() == source.name
-        assert dialog.file_meta_label.text() == dialog.audio.metadata_text
-        assert "无法打开音频或视频" in dialog.status_label.text()
+        assert dialog.file_meta_label.text() == f"总时长 {dialog.audio.duration:.3f} 秒"
+        assert any("无法打开音频或视频" in text for _title, text in box.warnings)
         assert dialog.play_button.isEnabled() is True
         assert dialog.export_button.isEnabled() is True
         assert dialog.loading_spinner.is_spinning() is False
@@ -733,9 +771,8 @@ def test_cancel_button_stops_loading_and_restores_previous_view(tmp_path, qapp, 
         assert dialog.audio_path == source
         assert dialog.preview_stack.currentWidget() is dialog.waveform
         assert dialog.loading_spinner.is_spinning() is False
-        assert dialog.status_label.text() == "已取消载入。"
         assert dialog.file_name_label.text() == source.name
-        assert dialog.file_meta_label.text() == dialog.audio.metadata_text
+        assert dialog.file_meta_label.text() == f"总时长 {dialog.audio.duration:.3f} 秒"
         assert dialog.choose_button.isEnabled() is True
         assert dialog.play_button.isEnabled() is True
         assert dialog.export_button.isEnabled() is True
@@ -922,6 +959,16 @@ def test_dialog_zoom_controls_follow_audio_and_zoom_state(tmp_path, qapp):
         assert not dialog.zoom_fit_button.isEnabled()
         assert dialog.zoom_in_button.autoDefault() is False
         assert "滚轮缩放" in dialog.waveform.toolTip()
+        for button in (
+            dialog.zoom_out_button,
+            dialog.zoom_in_button,
+            dialog.zoom_fit_button,
+            dialog.play_button,
+        ):
+            assert button.text() == ""
+            assert not button.icon().isNull()
+            assert button.iconSize().width() == shutter_sound.WAVE_ICON_PX
+            assert button.iconSize().height() == shutter_sound.WAVE_ICON_PX
 
         assert dialog.load_audio(source) is True
         qapp.processEvents()
