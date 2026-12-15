@@ -1074,6 +1074,17 @@ def test_help_window_navigation_and_scroll_reset(tmp_path, qapp):
     window.close()
 
 
+def test_help_feature_note_mentions_the_newest_first_order():
+    notes = [
+        group.note
+        for group in gui_help.FEATURE_GROUPS
+        if group.note and group.note.startswith("以上模型的优化权重")
+    ]
+    assert len(notes) == 1
+    assert "下拉按版本从新到旧排列，默认推荐在最上面" in notes[0]
+    assert "问号说明卡片只显示文字说明" in notes[0]
+
+
 def test_help_features_page_filter_and_search(tmp_path, qapp):
     data, _stock = _fake_data(tmp_path)
     window = gui_app.App(load_resources(data), tmp_path / "out")

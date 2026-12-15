@@ -149,7 +149,7 @@ V71.7-r31 起不再加载旧的插件文件（V71.7-r32 沿用），存储卡的
 - “重设全部设置”对单点主体侦测选项的影响尚未测试。
 - Live Photo 录制期间不播放自定义 WAV 快门音。关闭 Live Photo 后，自定义快门音恢复。
 - 快门声剪辑工具最多整段载入 30 分钟的音轨。更长的文件会提示先剪成较短的片段。
-- 鸟类和车辆主体识别模型采用阈值校准版本，自动模式动物和自动模式车辆默认采用上游推荐的 V2 版本。上游离线测量中的检出与误报取舍见 [主体识别模型分析](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/analysis/pcnnp-r17.md)，这些数字不是 ModFusion 的真机测量结果。图形界面每行右侧问号弹出的模型说明卡片只显示文字，不包含图片。
+- 图形界面每行右侧问号弹出的模型说明卡片只显示文字，不包含图片。下拉和说明卡片都按版本从新到旧排列，默认推荐在最上面。
 - LUT 选择页的黑色露边问题待真机确认。r17 底座的 LUT 选择页有黑色露边，返回分类页时个别行也可能短暂被黑框遮住。V71.7-r31 换了 LUT 页的实现，这个问题在 r31 上是否还存在没有核验。上游 V71.7-r32 声称已修复 LUT 页外圈黑边，这个修复在本版本上还没有真机确认。详见 [LUT 浏览器页的黑色露边分析](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/analysis/lut-page-frame.md)。
 - 胶片颗粒与高光柔焦 HDF 对 HIF 照片（包括 SDR HEIF 与原厂 HLG）是否生效待真机确认。r31 底座上这些效果只在实时取景中显示，保存的 `.HIF` 文件不含颗粒或 HDF。上游 V71.7-r32 声称 10-bit `.HIF` 照片已经可以写入颗粒与 HDF，这个改动在本版本上还没有真机确认。详见 [HIF 胶片颗粒、HDF 与自动回看分析](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/analysis/hif-filmsim-and-auto-review.md)。
 - 拍摄完成后立即触发的自动回看是否显示胶片模拟、HDF 或 3D LUT 预览效果待真机确认。r31 底座上自动回看不显示这些效果，要手动按下 Playback 按钮进入回看界面才能看到已写入 JPEG 文件的效果。上游 V71.7-r32 声称已修复这个问题，这个修复在本版本上还没有真机确认。确认之前，如果自动回看不显示这些效果，手动按 Playback 按钮查看。详见 [HIF 胶片颗粒、HDF 与自动回看分析](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/analysis/hif-filmsim-and-auto-review.md)。
