@@ -413,7 +413,7 @@ def _register(bucket: dict[str, list[Write]], owner: str, w: Write) -> None:
 
 
 def assert_shim_window(plan: RelocationPlan, arena_len: int) -> None:
-    """H2 加固（r32 整合设计 9.10）：四个硬编码跳板必须都落在换窗窗口内。
+    """H2 加固（r32 整合设计 9.10）：四个硬编码跳板的起点地址必须都落在换窗窗口内。
 
     nraw/liveguard/spaf_defaults/cwburst 的跳板地址写死在各自模块里；窗口起点
     前移或窗口收缩时，跳板会落出零区，此前要到冒烟阶段才暴露，现在构建期

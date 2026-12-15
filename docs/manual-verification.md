@@ -273,7 +273,7 @@ V4 不在 pytest 套件里，按 r31 先例单独执行。做法：把 `build/ca
 
 - 快速：`uv run pytest -m "not slow" -q`，398 通过，1 跳过，62 项慢速未选。跳过的是 `tests/test_gui_app.py` 整个模块，因为 WSL 的项目环境没有 PySide6。文档同步任务用 `uv run --with PySide6-Essentials==6.12.1` 临时叠加界面库跑过三份界面测试文件，259 项全过。这个库不在项目锁文件里，Windows 侧仍要按原流程跑一遍界面测试。
 - 慢速全量：`uv run pytest -m slow -v`，62 通过，1 跳过，398 项快速未选，墙钟 1,101 秒（2026-12-15 10:10 到 10:29）。跳过的是同一个模块。当天 09:47 的第一次全量慢速运行有 1 项失败。失败的 1 项是 `test_compose_independent_envelope_decode`，它找不到 `nikon-fw-key-tool/decrypt_firmware.py`，原因是本 worktree 没有检出 `nikon-fw-key-tool` 子模块。从主检出的模块库只读检出该子模块（提交 `33426e89`）之后全量重跑，得到上面的结果。
-- rebase 到 `main`（`8b46831`）之后复跑（2026-12-15，提交 `25ce661`）。项目环境里的全量 `uv run pytest -v -rs` 是 491 通过、3 跳过，墙钟 1,231 秒（18:42 到 19:02）。跳过的 3 项是两个需要 PySide6 的模块（`tests/test_gui_app.py`、`tests/test_gui_shutter_sound.py`）和 1 项只在 Windows 执行的 FFmpeg 测试。随后用 `uv run --with PySide6-Essentials==6.12.1` 叠加界面库跑六份界面测试文件，326 通过、1 跳过，18 秒，跳过的仍是那项 Windows 专用测试。六份文件是 `test_gui_app.py`、`test_gui_controller.py`、`test_gui_data.py`、`test_gui_companion_tools.py`、`test_gui_shutter_audio.py`、`test_gui_shutter_sound.py`。慢速测试重新合成的 `main.main` 与升级包哈希等于冻结值（`09b80487…` 与 `71d5a6f1…`）。
+- rebase 到 `main`（`8b46831`）之后复跑（2026-12-15，提交 `25ce661`）。项目环境里的全量 `uv run pytest -v -rs` 是 491 通过、3 跳过，墙钟 1,231 秒（18:42 到 19:02）。跳过的 3 项是两个需要 PySide6 的模块（`tests/test_gui_app.py`、`tests/test_gui_shutter_sound.py`）和 1 项只在 Windows 执行的 FFmpeg 测试。随后用 `uv run --with PySide6-Essentials==6.12.1` 叠加界面库跑六份界面测试文件，326 通过、1 跳过，18 秒，跳过的仍是那项 Windows 专用测试。六份文件是 `test_gui_app.py`、`test_gui_controller.py`、`test_gui_data.py`、`test_gui_companion_tools.py`、`test_gui_shutter_audio.py`、`test_gui_shutter_sound.py`。慢速测试重新合成的 `main.main` 与升级包哈希等于冻结值（`09b80487…` 与 `71d5a6f1…`）。rebase 前的分支（`d6b15cf`）上快速套件是 400 通过、1 跳过，比上面关卡二记录多出的 2 项是后来加入的 H2 测试。
 - 用户侧重建：`scripts/release_firmware.py build` 用补丁 `f17853cd…` 与原厂包重建，7 步全过，产物哈希等于 `71d5a6f1…`，`verification.json` 的 `result` 是 `PASS`。
 
 ## 七、r32 新功能的人工核验步骤
@@ -323,7 +323,7 @@ V4 不在 pytest 套件里，按 r31 先例单独执行。做法：把 `build/ca
 2. z8-qemu 交互核验：V5 到 V10 由用户人工执行，步骤见第三节。
 3. 真机前置：先确认 `docs/plan-device-stages.md`（已更新到 r32 底座与 D1 到 D8），再开始真机阶段。
 4. 真机前置：电池充满电。备齐全部四档回退文件并核对 SHA-256，完整清单见 `docs/plan-device-stages.md` 第 0 步第 3 条：第一回退包 `Z_8_0501p0.bin`，第二回退包 r31 底座的 `Z_8_AIO_0501p1.bin`（在本 worktree 的 `build/archive-0x3F36A3C0/`，`e58a94fc…`。删除 worktree 之前按第 5 条先把它复制出去），第三回退包 `Z_8_AIO_0500p1.bin`，第四回退包原厂 `Z_8_0311.bin`。开始 D1 之前再核对一次哈希。
-5. 归档：先做仓内的一件。本 worktree 的 `build/archive-0x3F36A3C0/` 不在 git 里，删除 worktree 时会一起消失，里面的 r31 底座旧包是目前已知的、不会被 `compose()` 覆盖的第二回退包副本。删除本 worktree 之前，先把 `build/archive-0x3F36A3C0/` 整个目录复制到主检出的 `build/archive-0x3F36A3C0/`（或另一个持久位置）并复核 SHA-256。如果这份包已经丢失，在提交 `20352a8` 的检出里运行 `compose()` 重新生成（前提是该检出里有 `build/base-r31/main.main`，`34ab1a4d…`，目前只有主检出有），哈希应为 `e58a94fc…`。仓外另有两项：套件目录与 GitHub Release 里 r31 底座的同名旧包（`e58a94fc…`）按发布流程归档。r31 底座的 05.01.p1（`0x3F36A3C0`）是否对外发布过，仓库里没有记录，由用户确认。
+5. 归档：先做仓内的一件。本 worktree 的 `build/archive-0x3F36A3C0/` 不在 git 里，删除 worktree 时会一起消失，里面的 r31 底座旧包是目前已知的、不会被 `compose()` 覆盖的第二回退包副本。删除本 worktree 之前，先把 `build/archive-0x3F36A3C0/` 整个目录复制到主检出的 `build/archive-0x3F36A3C0/`（或另一个持久位置）并复核 SHA-256。如果这份包已经丢失，在提交 `20352a8` 的检出里运行 `compose()` 重新生成（前提是该检出里有完整的 `build/base-r31/` 目录，即 `main.main`（`34ab1a4d…`）和 `Z_8_0416.bin`（`f3805d44…`），目前只有主检出有），哈希应为 `e58a94fc…`。仓外另有两项：套件目录与 GitHub Release 里 r31 底座的同名旧包（`e58a94fc…`）按发布流程归档。r31 底座的 05.01.p1（`0x3F36A3C0`）是否对外发布过，仓库里没有记录，由用户确认。
 6. 真机刷写前的问题（项目 `AGENTS.md` 规定必须先问）：要不要先在 z8-qemu 里人工核验这份待刷固件？同意的话，以拍摄就绪模式启动。
 
 真机 D1 到 D8 全部通过并由用户签收之后，才把 `release-manifest.json` 的 `device_verified` 改回 `true`。
