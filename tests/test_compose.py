@@ -980,3 +980,83 @@ def test_assert_shim_window_pins_hardcoded_shims():
             ),
             0x100,
         )
+
+
+def test_assert_shim_window_boundary_is_exclusive():
+    """H2 边界：跳板起点正好等于 arena 结束或链跳板结束（不含）时不重叠，必须通过；
+    起点比结束早 4 字节仍然报错。结束地址是开区间的右端点，不是最后一个字节的地址。"""
+    from z8aio.compose import NRAW_SHIM_VA, VA_BASE, assert_shim_window
+    from z8aio.relocate import RelocationPlan
+
+    real = RelocationPlan(
+        core=(0x8D2000, 0x40A32000),
+        arena=(0x8D3000, 0x40A33000),
+        window=(0x8D2000, 0x8E0F00),
+    )
+    nraw = NRAW_SHIM_VA - VA_BASE  # 0x8D6000
+
+    # arena 结束正好落在 nraw 跳板起点：0x8D3000 + 0x3000 == 0x8D6000
+    assert real.arena[0] + 0x3000 == nraw
+    assert_shim_window(real, 0x3000)
+    # arena 结束比 nraw 跳板起点晚 4 字节：nraw 跳板与 arena 重叠
+    with pytest.raises(RuntimeError, match="not above arena end"):
+        assert_shim_window(real, 0x3004)
+
+    # 链跳板结束正好落在 nraw 跳板起点：arena[0] + 0x2000 + 32 == 0x8D6000
+    arena0 = nraw - 0x2000 - 32
+    edge = RelocationPlan(
+        core=(arena0 - 0x1000, VA_BASE + arena0 - 0x1000),
+        arena=(arena0, VA_BASE + arena0),
+        window=real.window,
+    )
+    assert_shim_window(edge, 0x100)
+    # 链跳板结束比 nraw 跳板起点晚 4 字节：nraw 跳板与链跳板重叠
+    with pytest.raises(RuntimeError, match="not above arena end"):
+        assert_shim_window(
+            RelocationPlan(
+                core=(arena0 + 4 - 0x1000, VA_BASE + arena0 + 4 - 0x1000),
+                arena=(arena0 + 4, VA_BASE + arena0 + 4),
+                window=real.window,
+            ),
+            0x100,
+        )
+
+
+def test_assert_shim_window_covers_cwburst_shim_body():
+    """H2 覆盖跳板体：cwburst 跳板的结束地址（不含）也必须落在窗口内。
+
+    只查起点时，窗口右端缩进跳板体内不会报错，跳板的尾部会落到零区之外。"""
+    from z8aio.compose import (
+        CWBURST_SHIM_BASE,
+        CWBURST_SHIM_END,
+        VA_BASE,
+        assert_shim_window,
+    )
+    from z8aio.relocate import RelocationPlan
+
+    real = RelocationPlan(
+        core=(0x8D2000, 0x40A32000),
+        arena=(0x8D3000, 0x40A33000),
+        window=(0x8D2000, 0x8E0F00),
+    )
+    base = CWBURST_SHIM_BASE - VA_BASE  # 0x8D8200
+    end = CWBURST_SHIM_END - VA_BASE  # 0x8D82C0（不含）
+    assert 0 < base < end
+    assert_shim_window(real, 0x1DB0)  # 实测布局：整个跳板体在窗口内
+
+    # 窗口右端正好等于跳板结束：跳板体完整落在窗口内
+    assert_shim_window(
+        RelocationPlan(core=real.core, arena=real.arena, window=(0x8D2000, end)), 0x1DB0
+    )
+    # 窗口右端缩进跳板体内：起点仍在窗口内，尾部出窗
+    with pytest.raises(RuntimeError, match="shim body"):
+        assert_shim_window(
+            RelocationPlan(core=real.core, arena=real.arena, window=(0x8D2000, end - 4)),
+            0x1DB0,
+        )
+    # 窗口右端缩到跳板起点：起点先出窗，仍按起点报错
+    with pytest.raises(RuntimeError, match="outside relocation window"):
+        assert_shim_window(
+            RelocationPlan(core=real.core, arena=real.arena, window=(0x8D2000, base)),
+            0x1DB0,
+        )

@@ -1,5 +1,5 @@
 tools/
-tools
+/tools
 build/
 out/
 __pycache__/

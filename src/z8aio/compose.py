@@ -417,8 +417,10 @@ def assert_shim_window(plan: RelocationPlan, arena_len: int) -> None:
 
     nraw/liveguard/spaf_defaults/cwburst 的跳板地址写死在各自模块里；窗口起点
     前移或窗口收缩时，跳板会落出零区，此前要到冒烟阶段才暴露，现在构建期
-    报错。四个跳板还必须都在 arena 结束与链跳板（arena 后 0x2000，8 条指令
-    32 字节，见 compose 的 shim_va 公式）之后。
+    报错。四个跳板的起点还不能与 arena 或链跳板（arena 后 0x2000，8 条指令
+    32 字节，见 compose 的 shim_va 公式）重叠：arena 结束与链跳板结束都是不含
+    的右端点，跳板起点正好等于它们时不算重叠，早于它们才报错。cwburst 跳板
+    的结束地址（不含）也必须在窗口内，这样断言覆盖的是跳板体，不只是起点。
     """
     arena_end = plan.arena[0] + arena_len
     chain_shim_end = plan.arena[0] + 0x2000 + 8 * 4
@@ -435,12 +437,21 @@ def assert_shim_window(plan: RelocationPlan, arena_len: int) -> None:
                 f"hardcoded {owner} shim {hex(va)} outside relocation window "
                 f"[{hex(VA_BASE + plan.window[0])}, {hex(VA_BASE + plan.window[1])})"
             )
-        if off <= floor:
+        if off < floor:
             raise RuntimeError(
                 f"hardcoded {owner} shim {hex(va)} not above arena end "
                 f"{hex(VA_BASE + arena_end)} and chain shim end "
                 f"{hex(VA_BASE + chain_shim_end)}"
             )
+    # SHIM_END 是不含的右端点：derive_cwburst 用 image[SHIM_BASE-VA_BASE : SHIM_END-VA_BASE]
+    # 取整个跳板区，所以跳板体落窗的条件是 cw_end <= window[1]。
+    cw_end = CWBURST_SHIM_END - VA_BASE
+    if cw_end > plan.window[1]:
+        raise RuntimeError(
+            f"hardcoded z8aio/cwburst shim body "
+            f"[{hex(CWBURST_SHIM_BASE)}, {hex(CWBURST_SHIM_END)}) outside relocation "
+            f"window [{hex(VA_BASE + plan.window[0])}, {hex(VA_BASE + plan.window[1])})"
+        )
 
 
 def compose(
@@ -514,6 +525,8 @@ def compose(
     # ---------- 3) 链（Task 12）----------
     cardwav = harvest_cardwav()
     shim_va = plan.arena[1] + 0x2000
+    # H1（底座字断言）在 derive_chain 内执行：此时 spaf 的写入已落到内存镜像，尚未写盘。
+    # spaf 不触碰 0x4032E134（文件偏移 0x1CE134），所以这条断言等价于核对底座本身。
     spec = derive_chain(bytes(image), spaf, cardwav, shim_va)
     apply_chain(image, spaf, cardwav, spec)
     shim_w = Write(
