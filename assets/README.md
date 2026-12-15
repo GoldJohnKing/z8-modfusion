@@ -9,7 +9,10 @@
 | `app.ico` | 本项目生成：蓝色圆角方块加白色 `Z8`，含 16、32、48、64、256 五个尺寸 | 程序图标 |
 | `LICENSE-LGPL-3.0.txt`、`LICENSE-GPL-3.0.txt` | GNU 官方的 LGPLv3 和 GPLv3 正文 | 程序用到 Qt 和 PySide6，随程序带上这两份正文 |
 | `LICENSE-Octicons-MIT.txt` | Primer Octicons 仓库的 MIT 许可正文（原样复制） | 两个 SVG 图标的图形来自 Octicons，随程序带上来源许可 |
-| `LICENSE-Sarasa-OFL-1.1.txt` | Sarasa Gothic（`be5invis/Sarasa-Gothic` v1.0.44）的 SIL OFL 1.1 许可正文（原样复制） | 内嵌界面字体 `SarasaUiSC-Regular.ttf` 与 `SarasaUiSC-Bold.ttf` 随程序附带的许可原文（字体二进制存放在 gitignored 的 `build/inputs/fonts/`） |
+| `LICENSE-Sarasa-OFL-1.1.txt` | Sarasa Gothic（`be5invis/Sarasa-Gothic` v1.0.44）的 SIL OFL 1.1 许可正文（原样复制） | 内嵌正文界面字体 `SarasaUiSC-Regular.ttf` 与 `SarasaUiSC-Bold.ttf` 的许可原文（字体二进制存放在 gitignored 的 `build/inputs/fonts/`） |
+| `LICENSE-CascadiaMono-OFL-1.1.txt` | Cascadia Code（`microsoft/cascadia-code` v2407.24）的 SIL OFL 1.1 许可正文（原样复制） | 内嵌等宽字体 `CascadiaMono-Regular.ttf` 的许可原文（字体二进制存放在 gitignored 的 `build/inputs/fonts/`） |
+| `LICENSE-LGPL-2.1.txt` | GNU 官方的 LGPLv2.1 正文（原样复制） | 内嵌精简 FFmpeg 的许可原文，随程序暂存为 `LGPL-2.1.txt` |
+| `FFmpeg-NOTICE.md` | 本项目编写 | 内嵌精简 FFmpeg 的来源、工具链、配置摘要和许可说明 |
 
 两个 SVG 的根节点带 `fill="#000000"`。程序运行时把第一个 `fill` 换成当前主题的文字颜色，所以浅色主题下是深色，深色主题下是浅色。
 

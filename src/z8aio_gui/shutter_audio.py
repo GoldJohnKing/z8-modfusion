@@ -10,15 +10,18 @@ import array
 import io
 import math
 import os
+import queue
 import re
 import secrets
 import shutil
 import struct
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 import wave
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 # 相机固件 mark2_import.c 要求的值。
@@ -39,6 +42,13 @@ MIN_SELECTION_SECONDS = 0.01
 TARGET_PEAK_DB = -0.3
 
 CUSTOM_SOUND_DIR_NAME = "CUSTOM_SOUND"
+# 超过这个时长的音轨不整段载入内存。30 分钟双声道浮点音频约占 700 MB。
+MAX_DECODED_SECONDS = 30 * 60
+MAX_DECODED_FRAMES = MAX_DECODED_SECONDS * TARGET_SAMPLE_RATE
+# 流式解码按块读取，避免同时保留多份完整音频。
+DECODE_CHUNK_BYTES = 64 * 1024
+FINE_PEAK_FRAMES = 4096
+DECODE_TIMEOUT_SECONDS = 120.0
 _WINDOWS_FORBIDDEN = set('\\/:*?"<>|')
 _WINDOWS_RESERVED = {"CON", "PRN", "AUX", "NUL"}
 _WINDOWS_RESERVED_NUMBERED = re.compile(r"(?:COM|LPT)[1-9]")
@@ -57,6 +67,9 @@ class AudioData:
     channels: tuple[array.array, ...]
     bit_depth: int | None
     format_name: str
+    peaks: tuple[tuple[float, float], ...] | None = field(
+        default=None, repr=False, compare=False
+    )
 
     @property
     def channel_count(self) -> int:
@@ -71,18 +84,6 @@ class AudioData:
         if self.sample_rate <= 0:
             return 0.0
         return self.frame_count / self.sample_rate
-
-    @property
-    def metadata_text(self) -> str:
-        rate = f"{self.sample_rate / 1000:g} kHz"
-        if self.channel_count == 1:
-            channel = "单声道"
-        elif self.channel_count == 2:
-            channel = "立体声"
-        else:
-            channel = f"{self.channel_count} 声道"
-        bits = f"{self.bit_depth}-bit {self.format_name}" if self.bit_depth else self.format_name
-        return f"{rate} · {channel} · {bits} · {self.duration:.3f} 秒"
 
 
 @dataclass(frozen=True)
@@ -186,12 +187,84 @@ def suggest_filename(source_path: Path | str) -> str:
     cleaned = re.sub(r"_+", "_", cleaned).strip(" ._-")
     if not cleaned:
         cleaned = "shutter_sound"
-    if _is_reserved_stem(cleaned):
-        cleaned = "sound_" + cleaned
     max_stem = MAX_FILENAME_LENGTH - 4
     if len(cleaned) > max_stem:
         cleaned = cleaned[:max_stem].rstrip(" ._-") or "shutter_sound"
+    if _is_reserved_stem(cleaned):
+        cleaned = "sound_" + cleaned
+        if len(cleaned) > max_stem:
+            cleaned = cleaned[:max_stem].rstrip(" ._-") or "shutter_sound"
     return cleaned + ".wav"
+
+
+class _NeedsFfmpeg(Exception):
+    """当前 WAV 编码或声道布局需要交给 FFmpeg 处理。"""
+
+
+class _FinePeakCollector:
+    """流式解码时按固定帧数记录波形峰值，供长音频聚合使用。"""
+
+    def __init__(self) -> None:
+        self._frames = 0
+        self._peaks: list[list[float]] = []
+
+    @property
+    def peak_count(self) -> int:
+        return len(self._peaks)
+
+    def add(self, channels: tuple[array.array, ...]) -> None:
+        frame_count = len(channels[0]) if channels else 0
+        pos = 0
+        while pos < frame_count:
+            offset = (self._frames + pos) % FINE_PEAK_FRAMES
+            take = min(frame_count - pos, FINE_PEAK_FRAMES - offset)
+            low = 1.0
+            high = -1.0
+            for channel in channels:
+                segment = channel[pos : pos + take]
+                if segment:
+                    low = min(low, min(segment))
+                    high = max(high, max(segment))
+            if offset == 0:
+                self._peaks.append([low, high])
+            else:
+                current = self._peaks[-1]
+                current[0] = min(current[0], low)
+                current[1] = max(current[1], high)
+            pos += take
+        self._frames += frame_count
+
+    def aggregate(self, total_frames: int, points: int) -> list[tuple[float, float]]:
+        if not self._peaks or points <= 0 or total_frames <= 0:
+            return []
+        count = min(points, total_frames)
+        peaks: list[tuple[float, float]] = []
+        last_index = len(self._peaks) - 1
+        for bucket in range(count):
+            start = bucket * total_frames // count
+            end = (bucket + 1) * total_frames // count
+            if end <= start:
+                end = min(total_frames, start + 1)
+            first = min(last_index, start // FINE_PEAK_FRAMES)
+            last = min(last_index, (end - 1) // FINE_PEAK_FRAMES)
+            low = 1.0
+            high = -1.0
+            for index in range(first, last + 1):
+                item = self._peaks[index]
+                low = min(low, item[0])
+                high = max(high, item[1])
+            if low > high:
+                low = high = 0.0
+            peaks.append((low, high))
+        return peaks
+
+
+def _sanitize_chunk(chunk: array.array) -> None:
+    if math.isfinite(sum(chunk)):
+        return
+    for index, value in enumerate(chunk):
+        if not math.isfinite(value):
+            chunk[index] = 0.0
 
 
 def _decode_pcm_samples(
@@ -199,14 +272,21 @@ def _decode_pcm_samples(
     tag: int,
     bits: int,
     channels: int,
+    *,
+    should_cancel=None,
 ) -> tuple[array.array, ...]:
+    if should_cancel is not None and should_cancel():
+        raise AudioError("操作已取消")
     if tag == 1:
         if bits == 8:
             values = array.array("B")
             values.frombytes(raw)
             total = len(values)
             return tuple(
-                array.array("f", ((values[i] - 128) / 128.0 for i in range(c, total, channels)))
+                array.array(
+                    "f",
+                    ((values[i] - 128) / 128.0 for i in range(c, total, channels)),
+                )
                 for c in range(channels)
             )
         if bits == 16:
@@ -214,31 +294,45 @@ def _decode_pcm_samples(
             values.frombytes(raw)
             if sys.byteorder != "little":
                 values.byteswap()
-            total = len(values)
             scale = 1.0 / 32768.0
-            return tuple(
-                array.array("f", (values[i] * scale for i in range(c, total, channels)))
-                for c in range(channels)
-            )
+            result = []
+            for c in range(channels):
+                if should_cancel is not None and should_cancel():
+                    raise AudioError("操作已取消")
+                selected = values[c::channels]
+                result.append(array.array("f", (v * scale for v in selected)))
+            return tuple(result)
         if bits == 32:
             values = array.array("i")
             values.frombytes(raw)
             if sys.byteorder != "little":
                 values.byteswap()
-            total = len(values)
             scale = 1.0 / 2147483648.0
-            return tuple(
-                array.array("f", (values[i] * scale for i in range(c, total, channels)))
-                for c in range(channels)
-            )
+            result = []
+            for c in range(channels):
+                if should_cancel is not None and should_cancel():
+                    raise AudioError("操作已取消")
+                selected = values[c::channels]
+                result.append(array.array("f", (v * scale for v in selected)))
+            return tuple(result)
         if bits == 24:
             frame_count = len(raw) // (channels * 3)
             result = [array.array("f", [0.0]) * frame_count for _ in range(channels)]
             index = 0
             scale = 1.0 / 8388608.0
             for frame in range(frame_count):
+                if (
+                    should_cancel is not None
+                    and frame % 4096 == 0
+                    and should_cancel()
+                ):
+                    raise AudioError("操作已取消")
                 for c in range(channels):
-                    value = raw[index] | (raw[index + 1] << 8) | (raw[index + 2] << 16)
+                    value = (
+                        raw[index]
+                        | (raw[index + 1] << 8)
+                        | (raw[index + 2] << 16)
+                    )
                     if value & 0x800000:
                         value -= 0x1000000
                     result[c][frame] = value * scale
@@ -248,34 +342,61 @@ def _decode_pcm_samples(
         if bits == 32:
             values = array.array("f")
             values.frombytes(raw)
-            # WAV 浮点数据是小端；大端主机需要交换字节序。
             if sys.byteorder != "little":
                 values.byteswap()
-            total = len(values)
-            return tuple(
-                array.array(
-                    "f",
-                    ((values[i] if math.isfinite(values[i]) else 0.0) for i in range(c, total, channels)),
-                )
-                for c in range(channels)
-            )
+            result = []
+            for c in range(channels):
+                if should_cancel is not None and should_cancel():
+                    raise AudioError("操作已取消")
+                selected = values[c::channels]
+                _sanitize_chunk(selected)
+                result.append(array.array("f", selected))
+            return tuple(result)
         if bits == 64:
             values = array.array("d")
             values.frombytes(raw)
             if sys.byteorder != "little":
                 values.byteswap()
-            total = len(values)
-            return tuple(
-                array.array(
-                    "f",
-                    ((values[i] if math.isfinite(values[i]) else 0.0) for i in range(c, total, channels)),
+            result = []
+            for c in range(channels):
+                if should_cancel is not None and should_cancel():
+                    raise AudioError("操作已取消")
+                selected = array.array(
+                    "d",
+                    (v if math.isfinite(v) else 0.0 for v in values[c::channels]),
                 )
-                for c in range(channels)
-            )
+                result.append(array.array("f", selected))
+            return tuple(result)
     raise AudioError(f"不支持的 WAV 编码：format={tag}, bits={bits}")
 
 
-def _decode_wav(path: Path) -> AudioData:
+def _finalize_peaks(
+    audio: AudioData,
+    collector: _FinePeakCollector | None,
+    peak_points: int,
+    should_cancel=None,
+) -> tuple[tuple[float, float], ...]:
+    if peak_points <= 0:
+        raise ValueError("peak_points must be positive")
+    if audio.frame_count <= 0 or not audio.channels:
+        return ()
+    if collector is None or collector.peak_count < peak_points * 2:
+        return tuple(
+            compute_peaks(audio, peak_points, should_cancel=should_cancel)
+        )
+    return tuple(
+        collector.aggregate(
+            audio.frame_count, min(peak_points, audio.frame_count)
+        )
+    )
+
+
+def _decode_wav(
+    path: Path,
+    *,
+    should_cancel=None,
+    peak_points: int | None = None,
+) -> AudioData:
     try:
         file_size = path.stat().st_size
         handle = path.open("rb")
@@ -334,27 +455,69 @@ def _decode_wav(path: Path) -> AudioData:
             raise AudioError(f"不支持的声道数：{channels}")
         if sample_rate < 1 or sample_rate > 1_000_000:
             raise AudioError(f"不支持的采样率：{sample_rate}")
+        if channels > TARGET_CHANNELS:
+            raise _NeedsFfmpeg("多声道 WAV 交给 FFmpeg 下混为双声道")
         if not (
             (tag == 1 and bits in (8, 16, 24, 32))
             or (tag == 3 and bits in (32, 64))
         ):
-            raise AudioError(f"不支持的 WAV 编码：format={tag}, bits={bits}")
+            raise _NeedsFfmpeg(f"压缩 WAV 编码：format={tag}, bits={bits}")
         frame_size = channels * (bits // 8)
         if data_size % frame_size != 0:
             raise AudioError("WAV 数据块长度与声道数或位深不匹配")
+        total_frames = data_size // frame_size
+        duration = total_frames / sample_rate
+        if duration > MAX_DECODED_SECONDS:
+            raise AudioError(
+                f"音轨超过 {MAX_DECODED_SECONDS // 60} 分钟，无法整段载入。"
+                "请先把文件剪成较短的片段。"
+            )
         handle.seek(data_offset)
-        raw = handle.read(data_size)
-        if len(raw) != data_size:
-            raise AudioError("WAV 数据块不完整")
+        channels_arrays = tuple(array.array("f") for _ in range(channels))
+        collector = _FinePeakCollector() if peak_points is not None else None
+        remaining = data_size
+        while remaining > 0:
+            if should_cancel is not None and should_cancel():
+                raise AudioError("操作已取消")
+            chunk_size = min(DECODE_CHUNK_BYTES, remaining)
+            chunk_size -= chunk_size % frame_size
+            if chunk_size <= 0:
+                chunk_size = frame_size
+            raw = handle.read(chunk_size)
+            if len(raw) != chunk_size:
+                raise AudioError("WAV 数据块不完整")
+            decoded = _decode_pcm_samples(
+                raw,
+                tag,
+                bits,
+                channels,
+                should_cancel=should_cancel,
+            )
+            for destination, source in zip(channels_arrays, decoded, strict=True):
+                destination.extend(source)
+            if collector is not None:
+                collector.add(decoded)
+            remaining -= chunk_size
 
-    samples = _decode_pcm_samples(raw, tag, bits, channels)
-    return AudioData(
+    audio = AudioData(
         path=path,
         sample_rate=sample_rate,
-        channels=samples,
+        channels=channels_arrays,
         bit_depth=bits,
         format_name="IEEE Float" if tag == 3 else "PCM",
     )
+    if peak_points is not None:
+        audio = replace(
+            audio,
+            peaks=_finalize_peaks(
+                audio, collector, peak_points, should_cancel
+            ),
+        )
+    return audio
+
+
+def _is_compiled() -> bool:
+    return "__compiled__" in globals()
 
 
 def _bundled_data_ffmpeg_path() -> Path | None:
@@ -363,57 +526,16 @@ def _bundled_data_ffmpeg_path() -> Path | None:
         from .resources import data_root
 
         candidate = data_root() / "ffmpeg.exe"
-    except Exception:  # noqa: BLE001 - 源码脚本独立导入或资源缺失时回落到其它查找方式
+    except Exception:  # noqa: BLE001 - 源码脚本独立导入或资源缺失时返回 None
         return None
     return candidate if candidate.is_file() else None
 
 
-def _package_ffmpeg_path() -> Path | None:
-    """返回 imageio-ffmpeg 随包分发的 FFmpeg 可执行文件路径（源码环境回退）。"""
-    try:
-        import imageio_ffmpeg
-        from imageio_ffmpeg._definitions import FNAME_PER_PLATFORM, get_platform
-    except ImportError:
-        return None
-    module_file = getattr(imageio_ffmpeg, "__file__", None)
-    if not module_file:
-        return None
-    binaries = Path(module_file).resolve().parent / "binaries"
-    candidates: list[Path] = []
-    try:
-        preferred = FNAME_PER_PLATFORM.get(get_platform(), "")
-    except Exception:  # noqa: BLE001 - 上游平台表异常时继续按目录扫描
-        preferred = ""
-    if preferred:
-        candidates.append(binaries / preferred)
-    if binaries.is_dir():
-        candidates.extend(sorted(binaries.glob("ffmpeg*")))
-    for candidate in candidates:
-        if (
-            candidate.name
-            and candidate.is_file()
-            and candidate.suffix.lower() not in (".py", ".md")
-        ):
-            return candidate
-    return None
-
-
 def find_ffmpeg_executable() -> str | None:
-    """优先返回冻结程序内嵌的精简 FFmpeg，其次用开发环境封装或系统 PATH。"""
-    data_bundled = _bundled_data_ffmpeg_path()
-    if data_bundled is not None:
-        return str(data_bundled)
-    bundled = _package_ffmpeg_path()
-    if bundled is not None:
-        return str(bundled)
-    try:
-        import imageio_ffmpeg
-
-        exe = imageio_ffmpeg.get_ffmpeg_exe()
-    except Exception:  # noqa: BLE001 - 包缺失或查找失败时回落到系统 PATH
-        exe = None
-    if exe and Path(exe).is_file():
-        return str(exe)
+    """冻结程序只使用数据目录内的 FFmpeg；源码环境使用系统 PATH。"""
+    if _is_compiled():
+        bundled = _bundled_data_ffmpeg_path()
+        return str(bundled) if bundled is not None else None
     return shutil.which("ffmpeg")
 
 
@@ -444,13 +566,48 @@ def ffmpeg_version(executable: str | None = None) -> str | None:
     return first or None
 
 
-def _decode_with_ffmpeg(path: Path, *, should_cancel=None) -> AudioData:
+def _pump_stdout(stream, chunks: queue.Queue, stop_event: threading.Event) -> None:
+    try:
+        while not stop_event.is_set():
+            chunk = stream.read(DECODE_CHUNK_BYTES)
+            if not chunk:
+                break
+            while not stop_event.is_set():
+                try:
+                    chunks.put(chunk, timeout=0.1)
+                    break
+                except queue.Full:
+                    continue
+    except (OSError, ValueError):
+        pass
+    finally:
+        while not stop_event.is_set():
+            try:
+                chunks.put(None, timeout=0.1)
+                break
+            except queue.Full:
+                continue
+
+
+def _decode_with_ffmpeg(
+    path: Path,
+    *,
+    should_cancel=None,
+    peak_points: int | None = None,
+) -> AudioData:
     exe = find_ffmpeg_executable()
     if not exe:
-        raise AudioError(
-            "无法解码这个音频格式：未找到可用的 FFmpeg。请确认程序完整，"
-            "或安装系统 ffmpeg 后再试。"
-        )
+        if _is_compiled():
+            message = (
+                "无法解码这个音频格式：程序内嵌的 FFmpeg 不可用。"
+                "请重新下载或安装完整程序。"
+            )
+        else:
+            message = (
+                "无法解码这个音频格式：未找到可用的 FFmpeg。"
+                "请安装系统 ffmpeg 后再试。"
+            )
+        raise AudioError(message)
     command = [
         exe,
         "-v",
@@ -472,85 +629,152 @@ def _decode_with_ffmpeg(path: Path, *, should_cancel=None) -> AudioData:
         "-",
     ]
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    if should_cancel is None:
-        try:
-            completed = subprocess.run(
-                command,
-                capture_output=True,
-                timeout=120,
-                check=False,
-                creationflags=flags,
-            )
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            raise AudioError(f"调用 ffmpeg 解码失败：{exc}") from exc
-        returncode = completed.returncode
-        stdout = completed.stdout
-        stderr = completed.stderr
-    else:
+    stderr_file = tempfile.TemporaryFile()  # noqa: SIM115 - finally 中关闭
+    out_queue: queue.Queue = queue.Queue(maxsize=4)
+    stop_event = threading.Event()
+    process: subprocess.Popen | None = None
+    reader: threading.Thread | None = None
+    deadline = time.monotonic() + DECODE_TIMEOUT_SECONDS
+    left = array.array("f")
+    right = array.array("f")
+    collector = _FinePeakCollector() if peak_points is not None else None
+    total_frames = 0
+    pending = b""
+    try:
         try:
             process = subprocess.Popen(
                 command,
                 stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
+                stderr=stderr_file,
                 creationflags=flags,
             )
         except OSError as exc:
             raise AudioError(f"调用 ffmpeg 解码失败：{exc}") from exc
-        deadline = time.monotonic() + 120.0
-        try:
-            while True:
-                if should_cancel():
-                    process.kill()
-                    process.communicate()
-                    raise AudioError("操作已取消")
-                if time.monotonic() > deadline:
-                    process.kill()
-                    process.communicate()
-                    raise AudioError("调用 ffmpeg 解码超时")
-                try:
-                    stdout, stderr = process.communicate(timeout=0.15)
+        if process.stdout is None:
+            raise AudioError("调用 ffmpeg 解码失败：标准输出不可用")
+        reader = threading.Thread(
+            target=_pump_stdout,
+            args=(process.stdout, out_queue, stop_event),
+            daemon=True,
+        )
+        reader.start()
+        cancelled = False
+        timed_out = False
+        while True:
+            if should_cancel is not None and should_cancel():
+                cancelled = True
+                break
+            if time.monotonic() > deadline:
+                timed_out = True
+                break
+            try:
+                item = out_queue.get(timeout=0.1)
+            except queue.Empty:
+                if process.poll() is not None and not reader.is_alive():
                     break
-                except subprocess.TimeoutExpired:
-                    continue
-        finally:
-            if process.poll() is None:
-                process.kill()
-                process.communicate()
-        returncode = process.returncode
-    if returncode != 0:
-        detail = stderr.decode("utf-8", errors="replace").strip().splitlines()
-        reason = detail[-1] if detail else f"退出码 {returncode}"
-        raise AudioError(f"无法解码音频：{reason}")
-    raw = stdout
-    if not raw or len(raw) % 8 != 0:
-        raise AudioError("ffmpeg 没有返回有效的双声道音频数据")
-    values = array.array("f")
-    values.frombytes(raw)
-    if sys.byteorder == "big":
-        values.byteswap()
-    frames = len(values) // 2
-    left = array.array("f", [0.0]) * frames
-    right = array.array("f", [0.0]) * frames
-    for i in range(frames):
-        if should_cancel is not None and i % 16384 == 0 and should_cancel():
+                continue
+            if item is None:
+                break
+            pending += item
+            usable = len(pending) // 8 * 8
+            if not usable:
+                continue
+            raw = pending[:usable]
+            pending = pending[usable:]
+            values = array.array("f")
+            values.frombytes(raw)
+            if sys.byteorder != "little":
+                values.byteswap()
+            frames = len(values) // 2
+            left_chunk = values[0::2]
+            right_chunk = values[1::2]
+            _sanitize_chunk(left_chunk)
+            _sanitize_chunk(right_chunk)
+            total_frames += frames
+            if total_frames > MAX_DECODED_FRAMES:
+                raise AudioError(
+                    f"音轨超过 {MAX_DECODED_SECONDS // 60} 分钟，无法整段载入。"
+                    "请先把文件剪成较短的片段。"
+                )
+            left.extend(left_chunk)
+            right.extend(right_chunk)
+            if collector is not None:
+                collector.add((left_chunk, right_chunk))
+        if cancelled:
             raise AudioError("操作已取消")
-        value_l = values[2 * i]
-        value_r = values[2 * i + 1]
-        left[i] = value_l if math.isfinite(value_l) else 0.0
-        right[i] = value_r if math.isfinite(value_r) else 0.0
-    return AudioData(
-        path=path,
-        sample_rate=TARGET_SAMPLE_RATE,
-        channels=(left, right),
-        bit_depth=32,
-        format_name="FFmpeg",
-    )
+        if timed_out:
+            raise AudioError("调用 ffmpeg 解码超时")
+        while process.poll() is None:
+            if should_cancel is not None and should_cancel():
+                cancelled = True
+                break
+            if time.monotonic() > deadline:
+                timed_out = True
+                break
+            try:
+                process.wait(timeout=0.1)
+            except subprocess.TimeoutExpired:
+                continue
+        if cancelled:
+            raise AudioError("操作已取消")
+        if timed_out:
+            raise AudioError("调用 ffmpeg 解码超时")
+        if pending:
+            raise AudioError("ffmpeg 没有返回有效的双声道音频数据")
+        if process.returncode != 0:
+            stderr_file.seek(0)
+            detail = (
+                stderr_file.read()
+                .decode("utf-8", errors="replace")
+                .strip()
+                .splitlines()
+            )
+            reason = detail[-1] if detail else f"退出码 {process.returncode}"
+            raise AudioError(f"无法解码音频：{reason}")
+        if total_frames <= 0:
+            raise AudioError("ffmpeg 没有返回有效的双声道音频数据")
+        audio = AudioData(
+            path=path,
+            sample_rate=TARGET_SAMPLE_RATE,
+            channels=(left, right),
+            bit_depth=32,
+            format_name="FFmpeg",
+        )
+        if peak_points is not None:
+            audio = replace(
+                audio,
+                peaks=_finalize_peaks(
+                    audio, collector, peak_points, should_cancel
+                ),
+            )
+        return audio
+    finally:
+        stop_event.set()
+        if process is not None:
+            if process.poll() is None:
+                try:
+                    process.kill()
+                except OSError:
+                    pass
+                try:
+                    process.wait(timeout=2)
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
+            if process.stdout is not None:
+                try:
+                    process.stdout.close()
+                except OSError:
+                    pass
+        if reader is not None:
+            reader.join(timeout=1.0)
+        stderr_file.close()
 
 
 def decode_audio(
     path: Path | str,
     *,
     should_cancel=None,
+    peak_points: int | None = None,
 ) -> AudioData:
     """读取音频或视频文件。WAV 由内置解析器读取，其它格式调用 FFmpeg。"""
     file_path = Path(path)
@@ -564,9 +788,24 @@ def decode_audio(
     except OSError as exc:
         raise AudioError(f"无法读取音频文件：{file_path}（{exc}）") from exc
     if len(header) >= 12 and header[:4] == b"RIFF" and header[8:12] == b"WAVE":
-        audio = _decode_wav(file_path)
+        try:
+            audio = _decode_wav(
+                file_path,
+                should_cancel=should_cancel,
+                peak_points=peak_points,
+            )
+        except _NeedsFfmpeg:
+            audio = _decode_with_ffmpeg(
+                file_path,
+                should_cancel=should_cancel,
+                peak_points=peak_points,
+            )
     else:
-        audio = _decode_with_ffmpeg(file_path, should_cancel=should_cancel)
+        audio = _decode_with_ffmpeg(
+            file_path,
+            should_cancel=should_cancel,
+            peak_points=peak_points,
+        )
     if should_cancel is not None and should_cancel():
         raise AudioError("操作已取消")
     return audio
@@ -604,10 +843,10 @@ def compute_peaks(
         low = 1.0
         high = -1.0
         for channel in channels:
-            for index in range(start, end):
-                value = channel[index]
-                low = min(low, value)
-                high = max(high, value)
+            segment = channel[start:end]
+            if segment:
+                low = min(low, min(segment))
+                high = max(high, max(segment))
         if low > high:
             low = high = 0.0
         peaks.append((low, high))

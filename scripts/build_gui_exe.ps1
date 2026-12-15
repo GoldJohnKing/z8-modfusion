@@ -68,7 +68,7 @@ try {
             $rest = $RepoRoot.Substring($RepoRoot.IndexOf('\', 2) + 1)
             $slash = $rest.IndexOf('\')
             if ($slash -gt 0) {
-                $repoWsl = '/' + ($rest.Substring($slash + 1) -replace '\', '/')
+                $repoWsl = '/' + $rest.Substring($slash + 1).Replace('\', '/')
             }
         }
         if (-not $repoWsl) { throw "无法把仓库路径转换为 WSL 路径：$RepoRoot" }
@@ -107,7 +107,6 @@ try {
         "--include-package=z8aio",
         "--include-package=z8aio_gui",
         "--include-package=z8cardwav",
-        "--nofollow-import-to=imageio_ffmpeg",
         "--nofollow-import-to=numpy",
         "--include-data-files=$slimFfmpeg=z8aio_gui_data/ffmpeg.exe",
         "--include-data-dir=$stage\z8aio_gui_data=z8aio_gui_data",

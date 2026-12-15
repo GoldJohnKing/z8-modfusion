@@ -287,8 +287,8 @@ def test_dialog_loads_audio_export_popup_and_theme(tmp_path, qapp, monkeypatch):
             assert button.height() == shutter_sound.WAVE_BUTTON_PX
         assert len({button.y() for button in wave_buttons}) == 1
         assert (
-            dialog.zoom_out_button.x()
-            < dialog.zoom_in_button.x()
+            dialog.zoom_in_button.x()
+            < dialog.zoom_out_button.x()
             < dialog.zoom_fit_button.x()
             < dialog.play_button.x()
         )
@@ -431,7 +431,8 @@ def test_dialog_loads_audio_export_popup_and_theme(tmp_path, qapp, monkeypatch):
         assert "已导出到：" not in text
         assert "CUSTOM_SOUND" in text
         assert "复制" in text and "存储卡根目录" in text
-        assert "片段 1.500 秒" in text
+        assert "片段" not in text and "增益" not in text and "峰值" not in text
+        assert "dB" not in text
 
         with wave.open(io.BytesIO(path.read_bytes()), "rb") as w:
             assert w.getnchannels() == 2
@@ -648,7 +649,7 @@ def test_async_load_shows_animated_spinner_and_blocks_second_import(
     started = threading.Event()
     release = threading.Event()
 
-    def fake_decode(path, *, should_cancel=None):
+    def fake_decode(path, *, should_cancel=None, peak_points=None):
         started.set()
         while not release.is_set():
             if should_cancel and should_cancel():
@@ -728,7 +729,7 @@ def test_async_load_failure_restores_previous_audio(tmp_path, qapp, monkeypatch)
     try:
         assert dialog.load_audio(source) is True
 
-        def failing_decode(_path, *, should_cancel=None):
+        def failing_decode(_path, *, should_cancel=None, peak_points=None):
             raise shutter_sound.AudioError("坏视频")
 
         monkeypatch.setattr(shutter_sound, "decode_audio", failing_decode)
@@ -756,7 +757,7 @@ def test_closing_dialog_cancels_async_worker(tmp_path, qapp, monkeypatch):
     source = _write_wav(tmp_path / "video.mp4", 0.1, rate=48000)
     started = threading.Event()
 
-    def slow_decode(_path, *, should_cancel=None):
+    def slow_decode(_path, *, should_cancel=None, peak_points=None):
         started.set()
         while True:
             if should_cancel and should_cancel():
@@ -769,11 +770,11 @@ def test_closing_dialog_cancels_async_worker(tmp_path, qapp, monkeypatch):
     qapp.processEvents()
     assert dialog.handle_drop([QUrl.fromLocalFile(str(source))]) is True
     assert started.wait(2.0)
+    worker = dialog._load_worker
+    assert worker is not None
     dialog.close()
-    deadline = time.monotonic() + 3.0
-    while shutter_sound._ACTIVE_LOAD_WORKERS and time.monotonic() < deadline:
-        qapp.processEvents()
-        time.sleep(0.01)
+    assert worker.isFinished()
+    assert dialog._load_worker is None
     assert not shutter_sound._ACTIVE_LOAD_WORKERS
     dialog.deleteLater()
     qapp.processEvents()
@@ -785,7 +786,7 @@ def test_cancel_button_stops_loading_and_restores_previous_view(tmp_path, qapp, 
     video.write_bytes(b"fake video")
     started = threading.Event()
 
-    def slow_decode(_path, *, should_cancel=None):
+    def slow_decode(_path, *, should_cancel=None, peak_points=None):
         started.set()
         while True:
             if should_cancel and should_cancel():
@@ -1086,3 +1087,105 @@ def test_dialog_zoom_controls_follow_audio_and_zoom_state(tmp_path, qapp):
         dialog.close()
         dialog.deleteLater()
         qapp.processEvents()
+
+
+def test_waveform_middle_button_drag_pans_view(qapp):
+    audio = _audio_with_sine(3.0)
+    view = WaveformView(palette=theme.LIGHT)
+    view.resize(600, WaveformView.HEIGHT)
+    view.set_audio(audio)
+    view.set_selection(0.5, 1.2)
+    view.set_zoom_factor(4.0, anchor_time=1.5)
+    view.show()
+    qapp.processEvents()
+    try:
+        before_start = view.view_start_seconds
+        before_end = view.view_end_seconds
+        before_selection = (view.start_seconds, view.end_seconds)
+        y = WaveformView.HEIGHT // 2
+        QTest.mousePress(
+            view, Qt.MouseButton.MiddleButton, pos=QPoint(300, y)
+        )
+        QTest.mouseMove(view, QPoint(220, y))
+        QTest.mouseRelease(
+            view, Qt.MouseButton.MiddleButton, pos=QPoint(220, y)
+        )
+        qapp.processEvents()
+        assert view.zoom_factor == pytest.approx(4.0)
+        assert view.view_start_seconds > before_start
+        assert view.view_end_seconds - view.view_start_seconds == pytest.approx(
+            before_end - before_start
+        )
+        assert (view.start_seconds, view.end_seconds) == before_selection
+    finally:
+        view.close()
+        view.deleteLater()
+        qapp.processEvents()
+
+
+def test_waveform_peak_aggregation_keeps_transient(qapp):
+    audio = _audio_with_sine(3.0)
+    peaks = [(0.0, 0.0)] * WaveformView.PEAK_POINTS
+    peaks[1] = (0.0, 1.0)
+    view = WaveformView(palette=theme.LIGHT)
+    view.resize(600, WaveformView.HEIGHT)
+    view.set_audio(audio, peaks)
+    try:
+        aggregated = view._peaks_for_view(700)
+        assert len(aggregated) == 700
+        assert max(high for _low, high in aggregated) == pytest.approx(1.0)
+    finally:
+        view.close()
+        view.deleteLater()
+        qapp.processEvents()
+
+
+def test_stop_icon_is_filled_square(qapp):
+    from PySide6.QtCore import QSize
+
+    icon = shutter_sound._make_wave_icon("stop", theme.LIGHT.text)
+    image = icon.pixmap(QSize(16, 16)).toImage()
+    assert image.pixelColor(8, 8).alpha() > 0
+    assert image.pixelColor(1, 1).alpha() == 0
+
+
+def test_file_filter_formats_have_slim_ffmpeg_support():
+    import importlib.util
+    import re
+
+    path = REPO_ROOT / "scripts" / "build_ffmpeg_slim.py"
+    spec = importlib.util.spec_from_file_location("build_ffmpeg_slim", path)
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    demuxers = set(script.DEMUXERS.split(","))
+    decoders = set(script.DECODERS.split(","))
+    extensions = set(re.findall(r"\*(\.[a-z0-9]+)", shutter_sound.AUDIO_FILE_FILTER))
+    requirements = {
+        ".wav": ({"wav"}, {"pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_f32le", "pcm_u8", "pcm_s8", "adpcm_ima_wav", "adpcm_ms"}),
+        ".wave": ({"wav"}, {"pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_f32le"}),
+        ".mp3": ({"mp3"}, {"mp3"}),
+        ".flac": ({"flac"}, {"flac"}),
+        ".m4a": ({"mov"}, {"aac", "alac"}),
+        ".aac": ({"aac"}, {"aac"}),
+        ".ogg": ({"ogg"}, {"vorbis", "opus", "flac"}),
+        ".opus": ({"ogg"}, {"opus"}),
+        ".wma": ({"asf"}, {"wmav1", "wmav2", "wmapro", "wmalossless"}),
+        ".aiff": ({"aiff"}, {"pcm_s16be", "pcm_s24be", "pcm_s32be"}),
+        ".aif": ({"aiff"}, {"pcm_s16be", "pcm_s24be", "pcm_s32be"}),
+        ".ape": ({"ape"}, {"ape"}),
+        ".wv": ({"wv"}, {"wavpack"}),
+        ".mp4": ({"mov"}, {"aac", "alac"}),
+        ".mov": ({"mov"}, {"aac", "alac"}),
+        ".mkv": ({"matroska"}, {"aac", "flac", "opus", "vorbis", "ac3"}),
+        ".avi": ({"avi"}, {"mp3", "ac3", "aac"}),
+        ".webm": ({"matroska", "webm"}, {"opus", "vorbis"}),
+        ".m4v": ({"mov"}, {"aac", "alac"}),
+        ".mts": ({"mpegts"}, {"aac", "ac3"}),
+        ".m2ts": ({"mpegts"}, {"aac", "ac3"}),
+        ".3gp": ({"mov"}, {"aac"}),
+    }
+    for extension in extensions:
+        assert extension in requirements, extension
+        needed_demuxers, possible_decoders = requirements[extension]
+        assert needed_demuxers <= demuxers, extension
+        assert possible_decoders & decoders, extension

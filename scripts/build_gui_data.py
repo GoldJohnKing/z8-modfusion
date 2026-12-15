@@ -6,7 +6,7 @@
     python scripts/build_gui_data.py --repo-root . --data-dir build/gui-data \
                                      --prepare-stage <TEMP>/z8modfusion-gui-build
 
-逐项校验补丁、两份内嵌字体、十六份许可文本、两份配套工具网页、一个后期 LUT 压缩包
+逐项校验补丁、三份内嵌字体、十六份许可文本、两份配套工具网页、一个后期 LUT 压缩包
 和两个界面图标；
 使用 --prepare-stage 时额外核验数据目录与仓库根目录一致及 refs/z8-card-wav 上游哈希，
 按白名单复制到暂存目录并在标准输出打印单行 JSON 元数据。
@@ -60,10 +60,17 @@ from z8aio_gui.model_catalog import (
 
 FONT_REL = Path("build/inputs/fonts")
 MODELS_REL = Path("refs/expeed7-models/optimized_models/ipu")
-# 上游 be5invis/Sarasa-Gothic v1.0.44（SarasaUiSC-TTF-1.0.44.7z）中的常规与粗体哈希。
+# 上游 be5invis/Sarasa-Gothic v1.0.44（SarasaUiSC-TTF-1.0.44.7z）和
+# microsoft/cascadia-code v2407.24 的字体哈希。
 FONT_EXPECTED = {
     "SarasaUiSC-Regular.ttf": "d353d39e948f6f826a9db6cf86ee93a68c435fc7133c33fbf29ff9d0e2edd2c0",
     "SarasaUiSC-Bold.ttf": "c147f2e5b512ea864b3b011e2e97c35d38e084c5800a48428340327bbd7f55fc",
+    "CascadiaMono-Regular.ttf": "06520d032ec274fa5040b22c6f4a1d829081b24ba40b2da56dae89bf10c7b481",
+}
+FONT_HINTS = {
+    "SarasaUiSC-Regular.ttf": "请从 SarasaUiSC-TTF-1.0.44.7z 提取后放入 build/inputs/fonts",
+    "SarasaUiSC-Bold.ttf": "请从 SarasaUiSC-TTF-1.0.44.7z 提取后放入 build/inputs/fonts",
+    "CascadiaMono-Regular.ttf": "请从 microsoft/cascadia-code v2407.24 的 ttf/static/CascadiaMono-Regular.ttf 复制到 build/inputs/fonts",
 }
 MODEL_EXPECTED = dict(_MODEL_EXPECTED)
 BENCHMARK_EXPECTED = dict(_BENCHMARK_EXPECTED)
@@ -148,9 +155,7 @@ def build_data(
     for name in FONT_FILES:
         src = font_src / name
         if not src.is_file():
-            raise RuntimeError(
-                f"内嵌字体不存在：{src}（请从 SarasaUiSC-TTF-1.0.44.7z 提取后放入 {FONT_REL}）"
-            )
+            raise RuntimeError(f"内嵌字体不存在：{src}（{FONT_HINTS.get(name, '')}）")
         if sha256_file(src) != FONT_EXPECTED[name]:
             raise RuntimeError(f"内嵌字体与期望哈希不符：{name}")
 
@@ -400,8 +405,8 @@ def prepare_nuitka_stage(
     dst_assets.mkdir(parents=True)
     shutil.copy2(app_ico, dst_assets / "app.ico")
 
-    # 白名单一共 43 个文件：清单 1 个、补丁 1 个、组合映射表 1 个、模型说明 1 个、
-    # 优化模型 9 个、评测对比图 7 张、配套工具 3 个（两份网页和一个压缩包）、字体 2 个、
+    # 白名单一共 44 个文件：清单 1 个、补丁 1 个、组合映射表 1 个、模型说明 1 个、
+    # 优化模型 9 个、评测对比图 7 张、配套工具 3 个（两份网页和一个压缩包）、字体 3 个、
     # 许可文本 16 个、图标 2 个。
     # 不含 FENESTRA 目录：r31 只要求卡上有这个空目录，程序生成成功后自己创建。
     staged_data_files = (

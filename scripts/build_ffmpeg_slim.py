@@ -41,7 +41,19 @@ TOOLCHAIN_RELEASE = "llvm-mingw-20261202-ucrt-ubuntu-22.04-x86_64"
 TOOLCHAIN_SHA256 = (
     "a6e2251b0e80035795726afe6b8f5be7c095826ff28434188ce18c4b82f0802b"
 )
-SCRIPT_VERSION = 1
+# 工具链解包后不保留压缩包，用关键文件哈希确认 tools/mingw-w64 与固定发布包一致。
+TOOLCHAIN_KEY_FILES = {
+    "bin/clang-23": "751a17cf740a58b9bf859b9fc5f47b0b5a49929906cc9c1d3254fbb6920cfb6b",
+    "bin/lld": "fb7c79a64df2a64ca83643a61120d51d1cf43880616cbeb0d0d03bd8b8a3daab",
+    "bin/llvm-ar": "139ac1d7fef4a794e18f112519a01be1896d9590d850f8dad75845e74880ed05",
+    "bin/llvm-objcopy": "44bed285db61a29682bd01e4173af75e99683296e332ce2f42db0705438ff19b",
+    "bin/llvm-nm": "82b04fb96c7b9cad7e75a8797b6ee2faca9d1fa984ee913389ea6b6b9c183a52",
+    "bin/llvm-rc": "e9ea0f06c8b488eca927189bbaa197cb60bda476082515e22abb297e50b4eb4b",
+    "bin/clang-target-wrapper.sh": "c9b86311ade81d53235c93fafabdf98328d094de344ea9a9038e0dab6695ee9f",
+    "lib/libclang-cpp.so.23.1": "2ecead4331ac4e6f8d29fc4ff449242821088cd8af836c2fde6aae7a79bbc5a4",
+    "lib/libLLVM.so.23.1": "48fd47d314e7443fb874a712729af7143e74aa6bdbc8864782837a48f2545b88",
+}
+SCRIPT_VERSION = 2
 TOOLCHAIN_REL = Path("tools/mingw-w64")
 CROSS_PREFIX = "x86_64-w64-mingw32-"
 MANIFEST_SCHEMA = "z8aio-ffmpeg-slim/v1"
@@ -53,9 +65,11 @@ DEMUXERS = (
 DECODERS = (
     "aac,aac_fixed,aac_latm,alac,mp1,mp2,mp3,mp3float,flac,opus,vorbis,"
     "wmav1,wmav2,wmapro,wmalossless,ac3,ac3_fixed,eac3,dca,truehd,mlp,"
+    "ape,wavpack,tak,pcm_s8,pcm_s8_planar,"
     "pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_s32be,"
     "pcm_f32le,pcm_f32be,pcm_f64le,pcm_f64be,pcm_u8,pcm_alaw,pcm_mulaw,"
-    "pcm_s16le_planar,pcm_s24le_planar,pcm_s32le_planar"
+    "pcm_s16le_planar,pcm_s24le_planar,pcm_s32le_planar,"
+    "adpcm_ima_wav,adpcm_ms,adpcm_ima_qt"
 )
 PARSERS = "aac,aac_latm,ac3,flac,mpegaudio,opus,vorbis,dca,mlp,tak"
 
@@ -147,6 +161,25 @@ def _run(command: list[str], *, cwd: Path, env: dict[str, str], log_path: Path) 
         )
 
 
+def _verify_toolchain(repo_root: Path) -> None:
+    base = repo_root / TOOLCHAIN_REL
+    problems: list[str] = []
+    for rel, expected in TOOLCHAIN_KEY_FILES.items():
+        path = base / rel
+        if not path.is_file():
+            problems.append(f"{rel} 缺失")
+            continue
+        actual = sha256_file(path)
+        if actual != expected:
+            problems.append(f"{rel} SHA-256 为 {actual}，期望 {expected}")
+    if problems:
+        raise RuntimeError(
+            f"LLVM-MinGW 工具链与固定版本 {TOOLCHAIN_RELEASE} 不符："
+            + "；".join(problems)
+            + f"（工具链压缩包 SHA-256 {TOOLCHAIN_SHA256}）"
+        )
+
+
 def _compiler_version(toolchain_bin: Path, env: dict[str, str]) -> str:
     clang = toolchain_bin / f"{CROSS_PREFIX}clang"
     completed = subprocess.run(
@@ -206,6 +239,7 @@ def main(argv: list[str] | None = None) -> int:
     for host_tool in ("make", "gcc"):
         if shutil.which(host_tool) is None:
             raise RuntimeError(f"缺少主机编译工具：{host_tool}")
+    _verify_toolchain(repo_root)
 
     env = dict(os.environ)
     env["PATH"] = f"{toolchain_bin}{os.pathsep}{env.get('PATH', '')}"
@@ -217,6 +251,8 @@ def main(argv: list[str] | None = None) -> int:
         "source_url": FFMPEG_SOURCE_URL,
         "source_sha256": FFMPEG_SOURCE_SHA256,
         "toolchain_release": TOOLCHAIN_RELEASE,
+        "toolchain_sha256": TOOLCHAIN_SHA256,
+        "toolchain_key_files": TOOLCHAIN_KEY_FILES,
         "compiler_version": compiler_version,
         "configure_flags": CONFIGURE_FLAGS,
     }
@@ -254,69 +290,72 @@ def main(argv: list[str] | None = None) -> int:
     # 在 Linux 临时目录解压和编译，避免在 Windows 挂载盘上做大量小文件 IO；
     # 产物和清单仍写回仓库 build/ffmpeg-slim。
     work_dir = Path(tempfile.mkdtemp(prefix="z8aio-ffmpeg-slim-"))
-    source_root = work_dir / "src"
-    source_root.mkdir(parents=True)
-    print(f"extracting {archive.name}")
-    with tarfile.open(archive, "r:xz") as tar:
-        tar.extractall(source_root, filter="data")
-    source_dir = source_root / f"ffmpeg-{FFMPEG_VERSION}"
-    build_dir = work_dir / "build"
-    build_dir.mkdir()
-    configure = source_dir / "configure"
-    if not configure.is_file():
-        raise RuntimeError(f"FFmpeg 源码目录缺少 configure：{source_dir}")
+    try:
+        source_root = work_dir / "src"
+        source_root.mkdir(parents=True)
+        print(f"extracting {archive.name}")
+        with tarfile.open(archive, "r:xz") as tar:
+            tar.extractall(source_root, filter="data")
+        source_dir = source_root / f"ffmpeg-{FFMPEG_VERSION}"
+        build_dir = work_dir / "build"
+        build_dir.mkdir()
+        configure = source_dir / "configure"
+        if not configure.is_file():
+            raise RuntimeError(f"FFmpeg 源码目录缺少 configure：{source_dir}")
 
-    print("configuring minimal FFmpeg 9.0.2")
-    _run(
-        [str(configure), *CONFIGURE_FLAGS],
-        cwd=build_dir,
-        env=env,
-        log_path=work_dir / "configure.log",
-    )
-    print("building minimal FFmpeg 9.0.2")
-    jobs = str(max(1, os.cpu_count() or 1))
-    _run(
-        ["make", f"-j{jobs}", "ffmpeg.exe"],
-        cwd=build_dir,
-        env=env,
-        log_path=work_dir / "make.log",
-    )
-    built_exe = build_dir / "ffmpeg.exe"
-    if not built_exe.is_file():
-        raise RuntimeError(f"构建结束但没有找到 {built_exe}")
-    _run(
-        [f"{CROSS_PREFIX}strip", "--strip-all", str(built_exe)],
-        cwd=build_dir,
-        env=env,
-        log_path=work_dir / "strip.log",
-    )
-    output_dir.mkdir(parents=True, exist_ok=True)
-    temp_output = output_dir / "ffmpeg.exe.tmp"
-    shutil.copy2(built_exe, temp_output)
-    os.replace(temp_output, output_path)
-    binary_sha256 = sha256_file(output_path)
-    manifest = {
-        "schema": MANIFEST_SCHEMA,
-        "signature": signature,
-        "ffmpeg_version": FFMPEG_VERSION,
-        "license": "LGPL-2.1-or-later",
-        "source_url": FFMPEG_SOURCE_URL,
-        "source_sha256": FFMPEG_SOURCE_SHA256,
-        "toolchain_release": TOOLCHAIN_RELEASE,
-        "toolchain_sha256": TOOLCHAIN_SHA256,
-        "compiler_version": compiler_version,
-        "configure_flags": CONFIGURE_FLAGS,
-        "binary_name": "ffmpeg-win-x86_64-v9.0.2.exe",
-        "binary_size": output_path.stat().st_size,
-        "binary_sha256": binary_sha256,
-    }
-    temp_manifest = manifest_path.with_suffix(".json.tmp")
-    temp_manifest.write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
-    os.replace(temp_manifest, manifest_path)
-    shutil.rmtree(work_dir, ignore_errors=True)
+        print("configuring minimal FFmpeg 9.0.2")
+        _run(
+            [str(configure), *CONFIGURE_FLAGS],
+            cwd=build_dir,
+            env=env,
+            log_path=work_dir / "configure.log",
+        )
+        print("building minimal FFmpeg 9.0.2")
+        jobs = str(max(1, os.cpu_count() or 1))
+        _run(
+            ["make", f"-j{jobs}", "ffmpeg.exe"],
+            cwd=build_dir,
+            env=env,
+            log_path=work_dir / "make.log",
+        )
+        built_exe = build_dir / "ffmpeg.exe"
+        if not built_exe.is_file():
+            raise RuntimeError(f"构建结束但没有找到 {built_exe}")
+        _run(
+            [f"{CROSS_PREFIX}strip", "--strip-all", str(built_exe)],
+            cwd=build_dir,
+            env=env,
+            log_path=work_dir / "strip.log",
+        )
+        output_dir.mkdir(parents=True, exist_ok=True)
+        temp_output = output_dir / "ffmpeg.exe.tmp"
+        shutil.copy2(built_exe, temp_output)
+        os.replace(temp_output, output_path)
+        binary_sha256 = sha256_file(output_path)
+        manifest = {
+            "schema": MANIFEST_SCHEMA,
+            "signature": signature,
+            "ffmpeg_version": FFMPEG_VERSION,
+            "license": "LGPL-2.1-or-later",
+            "source_url": FFMPEG_SOURCE_URL,
+            "source_sha256": FFMPEG_SOURCE_SHA256,
+            "toolchain_release": TOOLCHAIN_RELEASE,
+            "toolchain_sha256": TOOLCHAIN_SHA256,
+            "toolchain_key_files": TOOLCHAIN_KEY_FILES,
+            "compiler_version": compiler_version,
+            "configure_flags": CONFIGURE_FLAGS,
+            "binary_name": "ffmpeg.exe",
+            "binary_size": output_path.stat().st_size,
+            "binary_sha256": binary_sha256,
+        }
+        temp_manifest = manifest_path.with_suffix(".json.tmp")
+        temp_manifest.write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        os.replace(temp_manifest, manifest_path)
+    finally:
+        shutil.rmtree(work_dir, ignore_errors=True)
     print(
         f"FFmpeg 精简构建完成：{output_path}"
         f"（{manifest['binary_size']} 字节，SHA-256 {binary_sha256}）"

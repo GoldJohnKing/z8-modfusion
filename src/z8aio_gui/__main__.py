@@ -114,9 +114,34 @@ def _verify_companion_tools(resources: Resources, *, strict_hashes: bool) -> Non
         shutil.rmtree(scratch, ignore_errors=True)
 
 
+def _verify_ffmpeg(resources: Resources | None) -> str:
+    """校验 FFmpeg。冻结程序只认数据目录内的 9.0.2，源码环境检查系统 PATH。"""
+    from z8aio_gui import shutter_audio
+
+    if "__compiled__" in globals():
+        if resources is None:
+            raise RuntimeError("资源缺失，无法校验内嵌 FFmpeg")
+        executable = resources.root / "ffmpeg.exe"
+        if not executable.is_file():
+            raise RuntimeError("缺少内嵌 FFmpeg 可执行文件")
+        version = shutter_audio.ffmpeg_version(str(executable))
+        if not version:
+            raise RuntimeError("内嵌 FFmpeg 无法运行")
+        if not version.startswith("9.0.2"):
+            raise RuntimeError(f"内嵌 FFmpeg 版本不符：{version}")
+        return version
+    executable = shutter_audio.find_ffmpeg_executable()
+    if not executable:
+        raise RuntimeError("未找到可用的系统 FFmpeg")
+    version = shutter_audio.ffmpeg_version(executable)
+    if not version:
+        raise RuntimeError("系统 FFmpeg 无法运行")
+    return version
+
+
 def _verify_bundle(report_path: Path, stock: Path | None = None) -> int:
     """不开窗口，检查打包后的内容并写报告。给了原厂包就把生成流程真跑一遍。"""
-    from z8aio_gui import help_window, shutter_audio
+    from z8aio_gui import help_window
 
     if not report_path.parent.is_dir():
         print(f"ERROR: 报告目录不存在：{report_path.parent}", file=sys.stderr)
@@ -198,9 +223,7 @@ def _verify_bundle(report_path: Path, stock: Path | None = None) -> int:
         failed = True
 
     try:
-        version = shutter_audio.ffmpeg_version()
-        if not version:
-            raise RuntimeError("未找到可用的 FFmpeg 可执行文件")
+        version = _verify_ffmpeg(resources)
         lines.append(f"ffmpeg: PASS ({version})")
     except Exception as exc:  # noqa: BLE001
         lines.append(f"ffmpeg: FAIL ({exc})")

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import array
+import base64
 import io
 import itertools
 import math
@@ -264,29 +265,48 @@ def test_decode_non_wav_requires_ffmpeg(tmp_path, monkeypatch):
         decode_audio(path)
 
 
-def test_find_ffmpeg_prefers_bundled_package_binary(tmp_path, monkeypatch):
-    exe = find_ffmpeg_executable()
-    assert exe is not None
-    exe_path = Path(exe)
-    assert exe_path.is_file()
-    assert "imageio_ffmpeg" in exe_path.parts
-    assert ffmpeg_version(exe) is not None
-
-    # 没有内嵌包时回落到系统 PATH
-    import imageio_ffmpeg
-
-    monkeypatch.setattr(shutter_audio, "_package_ffmpeg_path", lambda: None)
-    monkeypatch.setattr(imageio_ffmpeg, "get_ffmpeg_exe", lambda: None)
+def test_find_ffmpeg_uses_path_in_source_and_only_bundled_when_frozen(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(shutter_audio, "_is_compiled", lambda: False)
     monkeypatch.setattr(
-        shutter_audio.shutil, "which", lambda name: "/fake/ffmpeg" if name == "ffmpeg" else None
+        shutter_audio.shutil,
+        "which",
+        lambda name: "/fake/ffmpeg" if name == "ffmpeg" else None,
     )
     assert find_ffmpeg_executable() == "/fake/ffmpeg"
     monkeypatch.setattr(shutter_audio.shutil, "which", lambda _name: None)
     assert find_ffmpeg_executable() is None
     assert ffmpeg_version() is None
 
+    bundled = tmp_path / "ffmpeg.exe"
+    bundled.write_bytes(b"MZ")
+    monkeypatch.setattr(shutter_audio, "_is_compiled", lambda: True)
+    monkeypatch.setattr(
+        shutter_audio, "_bundled_data_ffmpeg_path", lambda: bundled
+    )
+    assert find_ffmpeg_executable() == str(bundled)
 
-def test_decode_non_wav_uses_bundled_ffmpeg(tmp_path):
+    monkeypatch.setattr(
+        shutter_audio, "_bundled_data_ffmpeg_path", lambda: None
+    )
+    monkeypatch.setattr(
+        shutter_audio.shutil,
+        "which",
+        lambda name: "/fake/ffmpeg" if name == "ffmpeg" else None,
+    )
+    assert find_ffmpeg_executable() is None
+
+
+def test_system_ffmpeg_is_usable_when_present():
+    exe = find_ffmpeg_executable()
+    if not exe:
+        pytest.skip("当前环境没有系统 FFmpeg")
+    assert Path(exe).is_file()
+    assert ffmpeg_version(exe) is not None
+
+
+def test_decode_non_wav_uses_system_ffmpeg(tmp_path):
     exe = find_ffmpeg_executable()
     if not exe:
         pytest.skip("当前环境没有可用的 FFmpeg")
@@ -443,3 +463,179 @@ def test_export_clip_writes_valid_file_atomically_and_overwrites(tmp_path):
     assert struct.unpack_from("<I", result2.path.read_bytes(), 40)[0] == 2400 * 4
     with pytest.raises(AudioError):
         export_clip(audio, 0.0, 0.1, out_dir, "../escape.wav")
+
+
+def test_decode_wav_checks_cancellation_while_reading(tmp_path):
+    src = _write_wav(
+        tmp_path / "long.wav",
+        _sine_frames(160000, 1, 440.0, 48000, 0.2),
+    )
+    calls = 0
+
+    def should_cancel():
+        nonlocal calls
+        calls += 1
+        return calls > 2
+
+    with pytest.raises(AudioError, match="取消"):
+        decode_audio(src, should_cancel=should_cancel)
+    assert calls <= 5
+
+
+def test_compressed_wav_falls_back_to_ffmpeg(tmp_path, monkeypatch):
+    path = tmp_path / "compressed.wav"
+    channels = 2
+    bits = 4
+    fmt = struct.pack("<HHIIHH", 2, channels, 48000, 48000, 2, bits)
+    raw = b"\x00" * 16
+    path.write_bytes(
+        b"RIFF"
+        + struct.pack("<I", 4 + 8 + len(fmt) + 8 + len(raw))
+        + b"WAVE"
+        + b"fmt " + struct.pack("<I", len(fmt)) + fmt
+        + b"data" + struct.pack("<I", len(raw)) + raw
+    )
+    sentinel = AudioData(
+        path,
+        48000,
+        (array.array("f", [0.1]), array.array("f", [0.1])),
+        16,
+        "FFmpeg",
+    )
+    called = []
+
+    def fake_decode(target, *, should_cancel=None, peak_points=None):
+        called.append((target, should_cancel, peak_points))
+        return sentinel
+
+    monkeypatch.setattr(shutter_audio, "_decode_with_ffmpeg", fake_decode)
+    audio = decode_audio(path, peak_points=3)
+    assert audio is sentinel
+    assert called and called[0][0] == path
+    assert called[0][2] == 3
+
+
+def test_multichannel_wav_falls_back_to_ffmpeg(tmp_path, monkeypatch):
+    path = tmp_path / "surround.wav"
+    channels = 3
+    bits = 16
+    fmt = struct.pack("<HHIIHH", 1, channels, 48000, 48000 * 6, 6, bits)
+    raw = struct.pack("<hhh", 1000, 2000, 3000)
+    path.write_bytes(
+        b"RIFF"
+        + struct.pack("<I", 4 + 8 + len(fmt) + 8 + len(raw))
+        + b"WAVE"
+        + b"fmt " + struct.pack("<I", len(fmt)) + fmt
+        + b"data" + struct.pack("<I", len(raw)) + raw
+    )
+    sentinel = AudioData(
+        path,
+        48000,
+        (array.array("f", [0.1]), array.array("f", [0.1])),
+        32,
+        "FFmpeg",
+    )
+    monkeypatch.setattr(
+        shutter_audio,
+        "_decode_with_ffmpeg",
+        lambda *_args, **_kwargs: sentinel,
+    )
+    assert decode_audio(path) is sentinel
+
+
+def test_system_ffmpeg_decodes_compressed_wav(tmp_path):
+    exe = find_ffmpeg_executable()
+    if not exe:
+        pytest.skip("当前环境没有系统 FFmpeg")
+    wav = _write_wav(
+        tmp_path / "source.wav",
+        _sine_frames(9600, 2, 440.0, 48000, 0.4),
+    )
+    compressed = tmp_path / "compressed.wav"
+    completed = subprocess.run(
+        [exe, "-v", "error", "-y", "-i", str(wav), "-c:a", "adpcm_ms", str(compressed)],
+        capture_output=True,
+        timeout=30,
+        check=False,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    if completed.returncode != 0:
+        pytest.skip(f"当前 FFmpeg 不能编码 ADPCM WAV：{completed.stderr[:120]!r}")
+    audio = decode_audio(compressed)
+    assert audio.format_name == "FFmpeg"
+    assert audio.sample_rate == 48000
+    assert audio.channel_count == 2
+    assert audio.duration == pytest.approx(0.2, abs=0.02)
+
+
+def test_decode_audio_collects_peaks_when_requested(tmp_path):
+    src = _write_wav(tmp_path / "peaks.wav", [(0.1, -0.4), (0.3, -0.2), (0.2, 0.5)])
+    audio = decode_audio(src, peak_points=2)
+    assert audio.peaks is not None
+    expected = compute_peaks(audio, 2)
+    assert len(audio.peaks) == len(expected) == 2
+    for got, want in zip(audio.peaks, expected, strict=True):
+        assert got[0] == pytest.approx(want[0], abs=1e-6)
+        assert got[1] == pytest.approx(want[1], abs=1e-6)
+
+    long_src = _write_wav(tmp_path / "fine.wav", [(0.5, -0.5)] * 10000)
+    long_audio = decode_audio(long_src, peak_points=1)
+    assert long_audio.peaks is not None and len(long_audio.peaks) == 1
+    low, high = long_audio.peaks[0]
+    assert low == pytest.approx(-0.5, abs=0.001)
+    assert high == pytest.approx(0.5, abs=0.001)
+
+
+def test_decode_rejects_audio_longer_than_limit(tmp_path, monkeypatch):
+    src = _write_wav(tmp_path / "short.wav", [(0.1, 0.1)] * 100)
+    monkeypatch.setattr(shutter_audio, "MAX_DECODED_SECONDS", 0.001)
+    with pytest.raises(AudioError, match="超过"):
+        decode_audio(src)
+
+
+def test_suggest_filename_rechecks_reserved_name_after_truncation(tmp_path):
+    name = suggest_filename(tmp_path / ("CON" + " " * 104 + "x.wav"))
+    assert validate_output_filename(name) == name
+    assert len(name) <= MAX_FILENAME_LENGTH
+
+
+_TINY_MP3_BASE64 = (
+    "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYyLjMuMTAwAAAAAAAAAAAAAAD/40jAAAAAAAAAAAAA"
+    "SW5mbwAAAA8AAAADAAAEgACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIDAwMDAwMDA"
+    "wMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD/////////////////////////////////////////"
+    "//8AAAAATGF2YzYyLjExAAAAAAAAAAAAAAAAJAPgAAAAAAAABIA8+3zmAAAAAAAAAAAAAAAAAAAA"
+    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/40jEADbzvmgK"
+    "ZszpDAR15LEd9OJZPucCQoYEgmOHBMP7ksS42xLLfnAkRQCATKpCYr4cxHsyIZuwXAaLUYCA8K50"
+    "DSNPwvNS9eDJTAQss0ZglHAuprpmLBSSCN6fbKIS78dd+aikTkcopYforcoil21GJz68by5K59iw"
+    "tDkAiWIIYeT1yafPJoQYQxiCEHk7cmnZ5NCDCGQQQg8ndnp3aaEGIRBCItO7PTu04iEIgyIu7u7u"
+    "7iIiIiIu7smndpoQYhEEEIsndnp3acQYhEGRF3dnh4eAAAAAAYeHh4eAAAAAIw8PHh5AAYBvgAB1"
+    "G6Vi1tDJ6yU9pc5U4hmUfHR9sBKVWOSbS5JPcSiUj4lE66EDY2sOIHXGwEhS0Dqpnur/40jENzLE"
+    "RoS2ZkbtRG4u1DaiRnuHCkMAGy8bIzbwAX+Viqt2XbJrbguLhQuTIeRKHreENS7c1Gb3ZTLdblN7"
+    "lam7qmtfcpefVs/ulGIMBHAIVQQCWFE9CkTCvAhVgCRhRMoUigq7HYpGqygJLBVIMaxYarDUljUm"
+    "NYsOlDWLGpMaksakxrFh0oaksakxrFI1Waksakx2KRqsoUuCvCuCsfk7vwAFayyggYMFZZQQMGCs"
+    "sLKLLKLZ2cossp2diyizSiyiziwIDEgR6C83yaceQWiSNKOLKLKLKLBAgcssslllBAwQKyyyyWWW"
+    "UFLLLLJZZZZLLKCBggQOWWAwQKyyyyWWUEDBAgcssBggVlllBArLLLJZZQQMECByywGCBA7/40jE"
+    "fycL9fy+GYZ1WWAwQKyywGCBWWWAwQKyyygpVVVVTTTTRVVVVTSqTEFNRTMuMTAxIChiZXRhIDMp"
+    "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+    "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+    "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+    "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo="
+)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="只在 Windows 执行内嵌 FFmpeg 烟雾测试")
+def test_windows_bundled_slim_ffmpeg_decodes_mp3_smoke(tmp_path, monkeypatch):
+    exe = REPO_ROOT / "build" / "ffmpeg-slim" / "win64" / "ffmpeg.exe"
+    if not exe.is_file():
+        pytest.skip("尚未构建精简 FFmpeg 可执行文件")
+    assert ffmpeg_version(str(exe)) == "9.0.2"
+    path = tmp_path / "tiny.mp3"
+    path.write_bytes(base64.b64decode(_TINY_MP3_BASE64))
+    monkeypatch.setattr(shutter_audio, "find_ffmpeg_executable", lambda: str(exe))
+    audio = decode_audio(path, peak_points=16)
+    assert audio.format_name == "FFmpeg"
+    assert audio.sample_rate == 48000
+    assert audio.channel_count == 2
+    assert 0.005 < audio.duration < 0.2
+    assert audio.peaks is not None and len(audio.peaks) == 16

@@ -131,6 +131,9 @@ def load_resources(root: Path | None = None) -> Resources:
     ]
     required.extend(licenses.values())
     required.extend(fonts)
+    # 冻结程序只能使用数据目录内的精简 FFmpeg，缺失时不能回落到系统 PATH。
+    if "__compiled__" in globals():
+        required.append(root / "ffmpeg.exe")
     missing = [path for path in required if not path.is_file()]
     if missing:
         raise ResourceError("内嵌数据缺失：" + "、".join(str(p) for p in missing))

@@ -264,6 +264,7 @@ def test_help_theme_tokens_and_selectors(qapp):
             "QFrame#helpWarn",
             "QLabel#badgeNone",
             "QLineEdit#helpSearch",
+            "QPushButton#searchNav",
             "QPlainTextEdit#licenseText",
         ):
             assert selector in css
@@ -280,7 +281,8 @@ def test_help_theme_tokens_and_selectors(qapp):
     light_css = sheets["light"]
     for selector in ("QPlainTextEdit#licenseText", "QLabel#helpCode"):
         rule = light_css.split(selector)[1].split("}")[0]
-        assert "monospace" in rule
+        assert 'font-family: "Cascadia Mono"' in rule
+        assert "monospace" not in rule
         assert f"font-size: {mono_pt}pt" in rule
     # badgeNone 是「上游无 LICENSE」一类的虚线文字标签，不能钳死尺寸
     badge_none_rule = light_css.split("QLabel#badgeNone")[1].split("}")[0]
@@ -339,10 +341,8 @@ def test_fonts_are_real_and_sized(qapp):
     family = theme.body_family()
     assert family is None or family in families
     # 候选字体系统上有就必须用上；一个都没有时不强求，交给 Qt 的默认字体。
-    for role, preference in theme.FONT_FAMILIES.items():
-        available = [name for name in preference if name in families]
-        if available:
-            assert theme.font(role).family() == available[0]
+    assert theme.FONT_FAMILIES == {"mono": "Cascadia Mono"}
+    assert theme.font("mono").family() == "Cascadia Mono"
 
 
 # ---------- 自绘控件 ----------
@@ -1292,7 +1292,9 @@ def test_help_licenses_page_maps_components_and_reuses_single_license_dialog(
         assert comp.name in text
     assert "上游无 LICENSE" in text
     assert "仅限非商业使用" in text
-    assert "重新构建" in text or "从源码运行" in text
+    assert "图形界面运行库" in text
+    assert "动态链接" not in text
+    assert "重新构建" not in text
     assert "LICENSE 许可全文" not in text
     assert "LGPL-3.0.txt 许可全文" not in text
     urls = help_window.external_urls()
@@ -2612,7 +2614,7 @@ def test_help_catalog_matches_spec_counts_and_licenses():
         "models",
         "compat",
     ]
-    assert len(gui_help.COMPONENTS) == 12
+    assert len(gui_help.COMPONENTS) == 13
     assert [comp.key for comp in gui_help.COMPONENTS] == [
         "z8modfusion",
         "fenestra",
@@ -2625,6 +2627,7 @@ def test_help_catalog_matches_spec_counts_and_licenses():
         "qt",
         "octicons",
         "sarasa",
+        "cascadia_mono",
         "ffmpeg",
     ]
     resource_keys = {
@@ -2660,18 +2663,35 @@ def test_help_nfp_component_mentions_the_f_lut_package_with_unchanged_licenses()
 
 def test_help_ffmpeg_component_documents_license_and_sources():
     ffmpeg = _component("ffmpeg")
-    assert "FFmpeg" in ffmpeg.name and "imageio-ffmpeg" in ffmpeg.name
-    assert "9.0.2" in ffmpeg.description and "0.8.2" in ffmpeg.description
+    assert ffmpeg.name == "FFmpeg"
+    assert "9.0.2" in ffmpeg.description
     assert "精简构建" in ffmpeg.description
+    assert "imageio" not in ffmpeg.description
     assert ffmpeg.licenses == (
         gui_help.LicenseDoc(label="LGPL-2.1", resource_key="LGPL-2.1.txt"),
-        gui_help.LicenseDoc(label="BSD-2-Clause", resource_key="imageio-ffmpeg-LICENSE"),
         gui_help.LicenseDoc(label="NOTICE", resource_key="FFmpeg-NOTICE.md"),
     )
     urls = [url for _label, url in ffmpeg.links]
     assert "https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz" in urls
-    assert "https://github.com/imageio/imageio-ffmpeg" in urls
     assert f"{gui_help.REPO_URL}/blob/main/scripts/build_ffmpeg_slim.py" in urls
+    cascadia = _component("cascadia_mono")
+    assert cascadia.name == "Cascadia Mono"
+    assert cascadia.description == "内嵌 Cascadia Mono Regular"
+    assert cascadia.licenses == (
+        gui_help.LicenseDoc(
+            label="SIL OFL 1.1", resource_key="CascadiaMono-OFL-1.1.txt"
+        ),
+    )
+    assert "https://github.com/microsoft/cascadia-code" in [
+        url for _label, url in cascadia.links
+    ]
+    sarasa = _component("sarasa")
+    assert sarasa.description == "内嵌 Sarasa UI SC"
+    assert (
+        "https://github.com/be5invis/Sarasa-Gothic/releases/tag/v1.0.44"
+        in [url for _label, url in sarasa.links]
+    )
+    assert _component("qt").description == "图形界面运行库"
 
 
 def test_license_dialog_displays_all_bundled_docs_and_switches_tabs(tmp_path, qapp):
@@ -3063,7 +3083,9 @@ def test_body_font_prefers_sarasa_then_yahei_and_keeps_code_mono(tmp_path, qapp)
 
     css = theme.stylesheet(theme.LIGHT)
     code_rule = css.split("QLabel#helpCode")[1].split("}")[0]
-    assert "monospace" in code_rule
+    assert 'font-family: "Cascadia Mono"' in code_rule
+    assert "monospace" not in code_rule
+    assert "Consolas" not in code_rule
     assert "Sarasa UI SC" not in code_rule
 
 
@@ -3548,10 +3570,10 @@ def test_theme_stylesheet_includes_companion_mode_and_tool_selectors():
             'QLabel[role="badge"]',
             "QDoubleSpinBox#soundTime",
             "QLineEdit#soundName",
-            'QLabel[tone="bad"]',
-            'QLabel[tone="ok"]',
         ):
             assert selector in css
+        assert 'QLabel[tone="bad"]' not in css
+        assert 'QLabel[tone="ok"]' not in css
         # 页面底部的提示条已删除，样式表里不再保留它的规则
         assert "toolTipBox" not in css
         switcher_rule = css.split("QFrame#modeSwitcher")[1].split("}")[0]
@@ -5804,4 +5826,53 @@ def test_tools_page_is_capped_to_expanded_firmware_height_and_scrolls_by_wheel(
         _wait_until(lambda: not window._workers)
         window.close()
         window.deleteLater()
+        qapp.processEvents()
+
+
+def test_verify_ffmpeg_frozen_requires_data_directory_binary(
+    tmp_path, qapp, monkeypatch
+):
+    data, _stock = _fake_data(tmp_path)
+    monkeypatch.setitem(gui_main.__dict__, "__compiled__", True)
+    executable = data / "ffmpeg.exe"
+    executable.write_bytes(b"MZ fake ffmpeg")
+    resources = load_resources(data)
+    calls: list[str | None] = []
+
+    def fake_version(exe=None):
+        calls.append(exe)
+        return "9.0.2"
+
+    monkeypatch.setattr(gui_main.shutter_audio, "ffmpeg_version", fake_version)
+    assert gui_main._verify_ffmpeg(resources) == "9.0.2"
+    assert calls == [str(executable)]
+
+    monkeypatch.setattr(
+        gui_main.shutter_audio, "ffmpeg_version", lambda exe=None: "8.0.0"
+    )
+    with pytest.raises(RuntimeError, match="版本不符"):
+        gui_main._verify_ffmpeg(resources)
+
+    executable.unlink()
+    with pytest.raises(RuntimeError, match="缺少内嵌 FFmpeg"):
+        gui_main._verify_ffmpeg(resources)
+
+
+def test_license_dialog_search_nav_buttons_match_search_height(tmp_path, qapp):
+    data, _stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    dialog = gui_help.LicenseDialog(resources, theme.LIGHT, _component("fenestra"))
+    dialog.show()
+    qapp.processEvents()
+    try:
+        search_height = dialog._search_edit.height()
+        assert dialog._prev_button.objectName() == "searchNav"
+        assert dialog._next_button.objectName() == "searchNav"
+        assert dialog._prev_button.height() == search_height
+        assert dialog._next_button.height() == search_height
+        assert dialog._prev_button.geometry().y() == dialog._search_edit.geometry().y()
+        assert dialog._next_button.geometry().y() == dialog._search_edit.geometry().y()
+    finally:
+        dialog.close()
+        dialog.deleteLater()
         qapp.processEvents()

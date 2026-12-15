@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -55,28 +56,16 @@ from PySide6.QtWidgets import (
 from .resources import exe_dir
 from .shutter_audio import (
     CUSTOM_SOUND_DIR_NAME,
-    FADE_SECONDS,
     MAX_DURATION_SECONDS,
     MAX_FILENAME_LENGTH,
-    MAX_FRAMES,
-    MAX_PCM_BYTES,
     MIN_SELECTION_SECONDS,
-    TARGET_CHANNELS,
-    TARGET_PEAK_DB,
-    TARGET_SAMPLE_BITS,
-    TARGET_SAMPLE_RATE,
     AudioData,
     AudioError,
-    ExportResult,
-    RenderedClip,
     compute_peaks,
     decode_audio,
     export_clip,
-    ffmpeg_version,
-    find_ffmpeg_executable,
     render_clip,
     suggest_filename,
-    validate_output_filename,
 )
 from .theme import LIGHT, Palette, font, stylesheet
 from .widgets import Card, DropZone
@@ -108,7 +97,6 @@ WAVE_ICON_PX = 16
 TIME_INPUT_HEIGHT = 32
 EXPORT_SUCCESS_TEMPLATE = (
     "导出完成。\n\n"
-    "片段 {duration:.3f} 秒，{level}。\n\n"
     "请把 CUSTOM_SOUND 文件夹复制到存储卡根目录。\n"
     "在相机「设定菜单 → 照相机声音 → 快门音类型」中选择 Load WAV from card，"
     "再选择这个文件。\n"
@@ -121,34 +109,22 @@ __all__ = [
     "CUSTOM_SOUND_DIR_NAME",
     "EXPORT_SUCCESS_TEMPLATE",
     "EXPORT_SUCCESS_TITLE",
-    "FADE_SECONDS",
     "MAX_DURATION_SECONDS",
     "MAX_FILENAME_LENGTH",
-    "MAX_FRAMES",
-    "MAX_PCM_BYTES",
     "MIN_SELECTION_SECONDS",
-    "TARGET_CHANNELS",
-    "TARGET_PEAK_DB",
-    "TARGET_SAMPLE_BITS",
-    "TARGET_SAMPLE_RATE",
+    "TIME_INPUT_HEIGHT",
     "VIDEO_SUFFIXES",
+    "WAVE_BUTTON_PX",
+    "WAVE_ICON_PX",
     "WINDOW_TITLE",
     "AudioData",
     "AudioError",
-    "ExportResult",
     "LoadingSpinner",
-    "RenderedClip",
     "ShutterSoundDialog",
     "SystemPreviewBackend",
     "WaveformView",
-    "compute_peaks",
     "decode_audio",
-    "export_clip",
-    "ffmpeg_version",
-    "find_ffmpeg_executable",
-    "render_clip",
-    "suggest_filename",
-    "validate_output_filename",
+    "shutdown_load_workers",
 ]
 
 
@@ -200,8 +176,7 @@ def _make_wave_icon(kind: str, color: str) -> QIcon:
         elif kind == "stop":
             painter.setBrush(QColor(color))
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawRoundedRect(QRectF(4.2, 4.0, 2.8, 8.0), 0.8, 0.8)
-            painter.drawRoundedRect(QRectF(9.0, 4.0, 2.8, 8.0), 0.8, 0.8)
+            painter.drawRoundedRect(QRectF(4.0, 4.0, 8.0, 8.0), 1.2, 1.2)
         painter.end()
         pixmap.setDevicePixelRatio(float(scale))
         icon.addPixmap(pixmap)
@@ -351,14 +326,18 @@ class _LoadWorker(QThread):
             audio = decode_audio(
                 self._path,
                 should_cancel=self.isInterruptionRequested,
+                peak_points=WaveformView.PEAK_POINTS,
             )
             if self.isInterruptionRequested():
                 return
-            peaks = compute_peaks(
-                audio,
-                WaveformView.PEAK_POINTS,
-                should_cancel=self.isInterruptionRequested,
-            )
+            if audio.peaks is not None:
+                peaks = list(audio.peaks)
+            else:
+                peaks = compute_peaks(
+                    audio,
+                    WaveformView.PEAK_POINTS,
+                    should_cancel=self.isInterruptionRequested,
+                )
         except Exception as exc:  # noqa: BLE001
             if not self.isInterruptionRequested():
                 self.delivered.emit(_LoadFailure(self._path, exc))
@@ -368,8 +347,25 @@ class _LoadWorker(QThread):
 
 
 def _discard_load_worker(worker: _LoadWorker) -> None:
+    if worker not in _ACTIVE_LOAD_WORKERS:
+        return
     _ACTIVE_LOAD_WORKERS.discard(worker)
     worker.deleteLater()
+
+
+def shutdown_load_workers(timeout_ms: int = 5000) -> bool:
+    """请求所有后台加载线程中断并等待退出；全部结束时返回 True。"""
+    workers = list(_ACTIVE_LOAD_WORKERS)
+    for worker in workers:
+        worker.requestInterruption()
+    deadline = time.monotonic() + max(0, timeout_ms) / 1000.0
+    for worker in workers:
+        if worker.isRunning():
+            remaining = max(0, int((deadline - time.monotonic()) * 1000))
+            worker.wait(remaining)
+        if worker.isFinished():
+            _discard_load_worker(worker)
+    return not any(worker.isRunning() for worker in list(_ACTIVE_LOAD_WORKERS))
 
 
 class WaveformView(QWidget):
@@ -410,7 +406,6 @@ class WaveformView(QWidget):
         self._view_peaks: list[tuple[float, float]] = []
         self._view_peaks_key: tuple[int, int, int, int] | None = None
         self._active_handle: str | None = None
-        self._hover_handle: str | None = None
         self._drag_origin_x = 0.0
         self._drag_origin_start = 0.0
         self._drag_origin_end = 0.0
@@ -523,7 +518,6 @@ class WaveformView(QWidget):
             self._view_start_seconds = 0.0
             self._view_end_seconds = self._duration
         self._active_handle = None
-        self._hover_handle = None
         self.setCursor(Qt.CursorShape.ArrowCursor)
         self.updateGeometry()
         self.update()
@@ -986,9 +980,33 @@ class WaveformView(QWidget):
         super().leaveEvent(event)
 
     def _set_hover(self, handle: str | None) -> None:
-        self._hover_handle = handle
         if self._active_handle is None:
             self.setCursor(self._cursor_for_handle(handle))
+
+    @staticmethod
+    def _aggregate_peaks(
+        peaks: list[tuple[float, float]], columns: int
+    ) -> list[tuple[float, float]]:
+        """把峰值点按列合并，每列保留区间最小值和最大值，避免漏掉瞬态。"""
+        if columns <= 0:
+            return []
+        if not peaks:
+            return [(0.0, 0.0)] * columns
+        total = len(peaks)
+        if total == columns:
+            return list(peaks)
+        result: list[tuple[float, float]] = []
+        for column in range(columns):
+            if total > columns:
+                start = column * total // columns
+                end = max(start + 1, (column + 1) * total // columns)
+                segment = peaks[start : min(end, total)]
+                low = min(item[0] for item in segment)
+                high = max(item[1] for item in segment)
+            else:
+                low, high = peaks[min(total - 1, column * total // columns)]
+            result.append((low, high))
+        return result
 
     def _peaks_for_view(self, columns: int) -> list[tuple[float, float]]:
         if self._audio is None or not self._peaks:
@@ -1053,7 +1071,7 @@ class WaveformView(QWidget):
                     ),
                 )
                 peaks = self._peaks[start_index:end_index]
-        self._view_peaks = list(peaks)
+        self._view_peaks = self._aggregate_peaks(list(peaks), columns)
         self._view_peaks_key = key
         return self._view_peaks
 
@@ -1114,11 +1132,7 @@ class WaveformView(QWidget):
             if columns > 1:
                 x = plot.left() + column * plot.width() / (columns - 1)
             if view_peaks:
-                index = min(
-                    len(view_peaks) - 1,
-                    column * len(view_peaks) // columns,
-                )
-                low, high = view_peaks[index]
+                low, high = view_peaks[min(column, len(view_peaks) - 1)]
             else:
                 low = high = 0.0
             y_top = mid - high * scale
@@ -1451,8 +1465,8 @@ class ShutterSoundDialog(QDialog):
         self.play_button.setEnabled(False)
         self.play_button.clicked.connect(self.toggle_preview)
         for button in (
-            self.zoom_out_button,
             self.zoom_in_button,
+            self.zoom_out_button,
             self.zoom_fit_button,
             self.play_button,
         ):
@@ -1585,10 +1599,6 @@ class ShutterSoundDialog(QDialog):
 
     # ---------- 打开与拖放 ----------
 
-    @staticmethod
-    def _empty_file_hint() -> str:
-        return "支持常见音频和视频文件，内置 FFmpeg 自动提取音轨"
-
     def _should_load_async(self, path: Path) -> bool:
         if path.suffix.lower() in VIDEO_SUFFIXES:
             return True
@@ -1624,20 +1634,20 @@ class ShutterSoundDialog(QDialog):
         self._load_worker = worker
         _ACTIVE_LOAD_WORKERS.add(worker)
         worker.delivered.connect(
-            lambda payload, w=worker: self._on_async_load_finished(w, payload)
+            self._on_load_worker_delivered,
+            Qt.ConnectionType.QueuedConnection,
         )
-        worker.finished.connect(lambda w=worker: _discard_load_worker(w))
+        worker.finished.connect(
+            self._on_load_worker_finished,
+            Qt.ConnectionType.QueuedConnection,
+        )
         worker.start()
         return True
 
-    def _cancel_async_load(self, *, restore_ui: bool = False) -> None:
+    def _cancel_async_load(self, *, restore_ui: bool = False) -> _LoadWorker | None:
         worker = self._load_worker
         self._load_worker = None
         if worker is not None:
-            try:
-                worker.delivered.disconnect()
-            except (RuntimeError, TypeError):
-                pass
             worker.requestInterruption()
         if self._loading:
             self._loading = False
@@ -1647,6 +1657,7 @@ class ShutterSoundDialog(QDialog):
                 self.choose_button.setEnabled(True)
             if restore_ui:
                 self._restore_loaded_ui()
+        return worker
 
     def cancel_loading(self) -> None:
         if not self._loading and self._load_worker is None:
@@ -1680,8 +1691,9 @@ class ShutterSoundDialog(QDialog):
             self.preview_stack.setCurrentWidget(self.waveform)
         self._update_zoom_controls()
 
-    def _on_async_load_finished(self, worker: _LoadWorker, payload: object) -> None:
-        if worker is not self._load_worker:
+    def _on_load_worker_delivered(self, payload: object) -> None:
+        worker = self.sender()
+        if not isinstance(worker, _LoadWorker) or worker is not self._load_worker:
             return
         self._load_worker = None
         if isinstance(payload, _LoadFailure):
@@ -1693,6 +1705,11 @@ class ShutterSoundDialog(QDialog):
             self.loading_spinner.stop()
             self.choose_button.setEnabled(True)
             self._apply_loaded_audio(payload.path, payload.audio, payload.peaks)
+
+    def _on_load_worker_finished(self) -> None:
+        worker = self.sender()
+        if isinstance(worker, _LoadWorker):
+            _discard_load_worker(worker)
 
     def _apply_loaded_audio(
         self,
@@ -1967,15 +1984,9 @@ class ShutterSoundDialog(QDialog):
         except AudioError as exc:
             self._warn(f"导出失败：{exc}")
             return None
-        if result.clip.peak_db is None:
-            level = "片段为静音"
-        else:
-            level = f"增益 {result.clip.gain_db:+.2f} dB，峰值 {result.clip.peak_db:.2f} dBFS"
-        message = EXPORT_SUCCESS_TEMPLATE.format(
-            duration=result.clip.duration,
-            level=level,
+        QMessageBox.information(
+            self, EXPORT_SUCCESS_TITLE, EXPORT_SUCCESS_TEMPLATE
         )
-        QMessageBox.information(self, EXPORT_SUCCESS_TITLE, message)
         return result.path
 
     def export(self) -> Path | None:
@@ -1984,6 +1995,11 @@ class ShutterSoundDialog(QDialog):
     # ---------- 关闭 ----------
 
     def closeEvent(self, event) -> None:
-        self._cancel_async_load()
+        worker = self._cancel_async_load()
         self.stop_preview()
+        if worker is not None:
+            if worker.isRunning():
+                worker.wait(5000)
+            if worker.isFinished():
+                _discard_load_worker(worker)
         super().closeEvent(event)

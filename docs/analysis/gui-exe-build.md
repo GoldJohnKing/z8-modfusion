@@ -1,7 +1,9 @@
 # 图形界面程序构建记录（v1.1.0，PySide6 版）
 
 日期：2026-12-11 首版，2026-12-12 完成帮助窗口改版、字体嵌入与 v1.0.0 改版重编，2026-12-13 升级底座至 fenestra-z8 V71.7-r31、固件改版 05.01.p1（真机验证完成）并升版 GUI 为 v1.1.0 后重编，2026-12-15 随 `0x3F36A3C0` 重冻结补丁重新构建并内嵌四个配套工具。2026-12-15 下午再编，加入快门声剪辑工具、内嵌 FFmpeg 9.0.2 与配套工具页滚动导航。
-本次构建（2026-12-15 深夜，Build ID `0x3F36A3C0`，手柄命中范围调整与提示补充）：`z8-modfusion-gui-v1.1.0-win64.exe`，67,201,536 字节，SHA-256 `02bab9c0d26ab56a1fd17f497891aba8a9cea009aa3db10d0b1278f0010df9e4`。隔离自检 `--verify-bundle --stock` 退出码 0，耗时 7.13 秒，资源、界面、配套工具、z8cardwav、ffmpeg（9.0.2）和生成全部通过，生成哈希等于 `e58a94fc21105c843beceffc57b3a8bfecd201b27ab80444d0a963340b3eae00`。操作提示补充按下鼠标滚轮并拖拽平移视图。手柄命中半径从 14 像素降到 9 像素，并随选区宽度自动收缩，在选区中间优先保留拖拽平移区域，两端保留最小 2 像素命中区。
+本次构建（2026-12-15 夜间，许可弹窗与组件说明调整，Build ID `0x3F36A3C0`）：`z8-modfusion-gui-v1.1.0-win64.exe`，67,437,568 字节，SHA-256 `09660bd7bdeb994d788f243f552cc36cdb24eabf988b0155d02a155000ea674a`。隔离自检 `--verify-bundle --stock` 退出码 0，耗时 7.14 秒，资源、界面、配套工具、z8cardwav、ffmpeg（数据目录内嵌 9.0.2）和生成全部通过，生成哈希等于 `e58a94fc21105c843beceffc57b3a8bfecd201b27ab80444d0a963340b3eae00`。许可弹窗的“上一个”“下一个”按钮改为与搜索框同高。组件与许可页的字体说明改为“内嵌 Sarasa UI SC”和“内嵌 Cascadia Mono Regular”，Qt 说明改为“图形界面运行库”，两个字体组件都提供固定版本的发布页链接。
+前一版构建（2026-12-15 评审修复重编，Build ID `0x3F36A3C0`）：`z8-modfusion-gui-v1.1.0-win64.exe`，67,437,056 字节，SHA-256 `bea3bd7e2b2fa41692aa523589d5a496c6be158ef3717c67d1fd57f89e060e9f`。数据目录 44 个白名单文件（三份内嵌字体、十六份许可文本），Nuitka 核验 44 个数据文件全部一致；内嵌精简 `ffmpeg.exe` 4,847,104 字节，SHA-256 `30acb33e695b3af1c8f566866a5a45fc82b9657ee74977a0801bf8f3ea98b84c`。隔离自检 `--verify-bundle --stock` 退出码 0，耗时 7.12 秒，资源、界面、配套工具、z8cardwav、ffmpeg（数据目录内嵌 9.0.2）和生成全部通过，生成哈希等于 `e58a94fc21105c843beceffc57b3a8bfecd201b27ab80444d0a963340b3eae00`。本轮移除 imageio-ffmpeg 依赖，冻结程序只调用数据目录内的 `ffmpeg.exe`，源码环境改用系统 ffmpeg；嵌入 Cascadia Mono Regular 等宽字体及 SIL OFL 1.1 许可，等宽样式固定使用该字体；精简 FFmpeg 补充 APE、WavPack、TAK、PCM s8 和 ADPCM 解码器，压缩 WAV 与多声道 WAV 回落 FFmpeg；解码改为分块流式并检查取消，超过 30 分钟的音轨拒绝整段载入；关闭窗口和主窗口时等待加载线程结束；波形按钮顺序改为放大、缩小、自适应、播放预览，停止图标改为实心方块，导出成功弹窗移除时长、增益和峰值；波峰按列合并保留瞬态，修复 PowerShell UNC 路径回退和文件名截断保留名问题，并同步文档与测试。
+前一版构建（2026-12-15 深夜，Build ID `0x3F36A3C0`，手柄命中范围调整与提示补充）：`z8-modfusion-gui-v1.1.0-win64.exe`，67,201,536 字节，SHA-256 `02bab9c0d26ab56a1fd17f497891aba8a9cea009aa3db10d0b1278f0010df9e4`。隔离自检 `--verify-bundle --stock` 退出码 0，耗时 7.13 秒，资源、界面、配套工具、z8cardwav、ffmpeg（9.0.2）和生成全部通过，生成哈希等于 `e58a94fc21105c843beceffc57b3a8bfecd201b27ab80444d0a963340b3eae00`。操作提示补充按下鼠标滚轮并拖拽平移视图。手柄命中半径从 14 像素降到 9 像素，并随选区宽度自动收缩，在选区中间优先保留拖拽平移区域，两端保留最小 2 像素命中区。
 前一版构建（2026-12-15 夜间，Build ID `0x3F36A3C0`，波形控制同行与输入样式统一）：`z8-modfusion-gui-v1.1.0-win64.exe`，67,197,440 字节，SHA-256 `ed0b24d7e72523dd264f048b6c98050b995da814fdedef8bfb0716965f2619d7`。隔离自检 `--verify-bundle --stock` 退出码 0，耗时 7.12 秒，资源、界面、配套工具、z8cardwav、ffmpeg（9.0.2）和生成全部通过，生成哈希等于 `e58a94fc21105c843beceffc57b3a8bfecd201b27ab80444d0a963340b3eae00`。总时长右对齐到界面最右侧。放大、缩小、自适应和播放预览按钮与滚轮操作提示同一行，提示文本行高与按钮行高一致。起点和终点的单位改为独立且不可选中的“秒”标签。文件名输入框与起点、终点输入框使用相同样式和高度。导出按钮文字改为“导出”。
 前一版构建（2026-12-15 夜间，Build ID `0x3F36A3C0`，波形控制图标化与界面文案精简）：`z8-modfusion-gui-v1.1.0-win64.exe`，67,193,344 字节，SHA-256 `0f1990e925d7cfc681efd5f0f80ffb81b58f0ac7ab6feecd48f0711da91ee31a`。隔离自检 `--verify-bundle --stock` 退出码 0，耗时 7.12 秒，资源、界面、配套工具、z8cardwav、ffmpeg（9.0.2）和生成全部通过，生成哈希等于 `e58a94fc21105c843beceffc57b3a8bfecd201b27ab80444d0a963340b3eae00`。放大、缩小、自适应和播放预览按钮改为 16 像素图标按钮，按钮尺寸统一为 30 像素，放在波形卡片右下角与时间输入同一行。移除波形右下角已选时长提示和窗口左下角文字提示，波形下方只保留滚轮缩放和视图平移说明。音频标题右侧只显示总时长。
 更早构建（2026-12-15 晚间，Build ID `0x3F36A3C0`，启动优化与波形缩放平移）：`z8-modfusion-gui-v1.1.0-win64.exe`，67,194,880 字节，SHA-256 `1815a6872e505adcaa4d7bcde18326c9066381e30878203e3664788978725535`。数据目录 43 个白名单文件，内嵌精简 `ffmpeg.exe` 4,755,968 字节，打包阶段逐字节核对哈希与 8 MB 上限通过。隔离自检 `--verify-bundle --stock` 退出码 0，耗时 7.12 秒，资源、界面、配套工具、z8cardwav、ffmpeg（9.0.2）和生成全部通过，生成哈希等于 `e58a94fc21105c843beceffc57b3a8bfecd201b27ab80444d0a963340b3eae00`。Windows 11 实测从双击到主窗口可见约 1.02 到 1.14 秒，上一版约 2.44 到 2.51 秒。启动优化包括：加载字体后优先使用已注册的内嵌字体并只生成单字体样式表，在构建界面前套用全局样式，避免 Qt 在 Windows 上解析多字体回退列表。把模型选择按钮中内嵌字体缺少的 ▸ 和 ▾ 换成 ▶ 和 ▼。帮助窗口、快门声窗口和音频模块按需导入。测量展开高度时从内到外刷新布局。快门声剪辑工具新增“缩小”“放大”“适应”按钮和滚轮缩放，支持 Shift+滚轮或按住鼠标中键拖动平移视图。按住高亮选区拖动可同时平移起点和终点，选区总时长保持不变。
@@ -23,7 +25,7 @@
 | Nuitka | 4.4.2（`nuitka[onefile]`，带 zstandard 0.26.0） |
 | 界面库 | PySide6-Essentials 6.12.1（Qt 6.12.1） |
 | 构建环境 | `tools-src/gui-build/`（`pyproject.toml` 加 `uv.lock`，不含 numpy） |
-| 音频解码 | 本项目精简构建的 FFmpeg 9.0.2（LLVM-MinGW 20261202 交叉编译，LGPL-2.1-or-later；imageio-ffmpeg 0.8.2 提供封装定位） |
+| 音频解码 | 本项目精简构建的 FFmpeg 9.0.2（LLVM-MinGW 20261202 交叉编译，LGPL-2.1-or-later；冻结程序只调用数据目录内的 ffmpeg.exe，源码环境使用系统 PATH 中的 ffmpeg） |
 
 ## 二、构建命令
 
@@ -41,8 +43,8 @@ Windows 临时目录 `%TEMP%\z8modfusion-gui-build`，再用 `uv sync --locked`
 `build/gui-data/`，核对内容如下：
 
 - 数据目录里的 `release-manifest.json` 与仓库根目录的同名文件逐字节相同。
-- 补丁的大小和 SHA-256 等于清单里的值。两份字体的 SHA-256 等于脚本里记录的期望值。数据目录不包含 `FENESTRA/` 卡文件目录，只按白名单复制 18 个文件。
-- 十二份许可文本和两个 SVG 图标与仓库里的源文件逐字节相同。
+- 补丁的大小和 SHA-256 等于清单里的值。三份字体的 SHA-256 等于脚本里记录的期望值。数据目录不包含 `FENESTRA/` 卡文件目录，只按白名单复制 44 个文件。
+- 十六份许可文本、三个配套工具文件、七张评测对比图和两个 SVG 图标与仓库里的源文件逐字节相同。冻结程序还会在数据目录内带有内嵌的 `ffmpeg.exe`。
 - `refs/z8-card-wav/` 里要复制的文件，哈希与上游 `source-manifest.json` 一致。
 
 校验通过后，脚本只按白名单把文件复制到暂存目录，并从 `z8aio_gui` 读取程序名称、
@@ -53,7 +55,7 @@ Windows 临时目录 `%TEMP%\z8modfusion-gui-build`，再用 `uv sync --locked`
 自动删除临时暂存目录。需要排查编译产物时可以传 `-KeepStage` 保留暂存目录。
 `-Mode standalone` 生成一个目录，用来核对程序里带了哪些文件。
 
-精简 FFmpeg 构建：`scripts/build_gui_exe.ps1` 在 `build_gui_data.py --prepare-stage` 之前通过 `wsl.exe` 调用 `scripts/build_ffmpeg_slim.py`，使用 `tools/mingw-w64/bin` 中的 LLVM-MinGW 20261202 工具链，从固定 SHA-256 的 FFmpeg 9.0.2 源码（`8c385028…`）交叉编译 `build/ffmpeg-slim/win64/ffmpeg.exe`。脚本只启用常见容器解复用、音频解码、`aresample` 滤镜和 `pcm_f32le` 输出，关闭视频解码、GPL 组件、网络、硬件加速和外部库；产物约 4.76 MB、LGPL-2.1-or-later，构建清单写入 `build/ffmpeg-slim/manifest.json`。缓存命中时脚本核对 manifest 后复用，配置或源码变化时自动重建。
+精简 FFmpeg 构建：`scripts/build_gui_exe.ps1` 在 `build_gui_data.py --prepare-stage` 之前通过 `wsl.exe` 调用 `scripts/build_ffmpeg_slim.py`，使用 `tools/mingw-w64/bin` 中的 LLVM-MinGW 20261202 工具链，从固定 SHA-256 的 FFmpeg 9.0.2 源码（`8c385028…`）交叉编译 `build/ffmpeg-slim/win64/ffmpeg.exe`。脚本只启用常见容器解复用、音频解码、`aresample` 滤镜和 `pcm_f32le` 输出，关闭视频解码、GPL 组件、网络、硬件加速和外部库；产物约 4.85 MB、LGPL-2.1-or-later，构建清单写入 `build/ffmpeg-slim/manifest.json`。缓存命中时脚本核对 manifest 后复用，配置或源码变化时自动重建。
 
 ## 三、Nuitka 参数
 
@@ -62,13 +64,13 @@ Windows 临时目录 `%TEMP%\z8modfusion-gui-build`，再用 `uv sync --locked`
 | `--enable-plugin=pyside6` | 让 Nuitka 处理 Qt 的 DLL 和插件 |
 | `--include-package=z8aio`、`z8aio_gui`、`z8cardwav` | 把三个包编译进程序（暂存目录的 `z8aio` 仅含 4 个用户侧模块） |
 | `--nofollow-import-to=numpy` | `release.py` 里开发侧才用的 numpy 不进程序 |
-| `--include-data-dir=<数据目录>=z8aio_gui_data` | 清单、补丁、界面字体、许可文本、GitHub 图标、帮助图标（共 18 个白名单文件，不含 FENESTRA 卡文件） |
+| `--include-data-dir=<数据目录>=z8aio_gui_data` | 清单、补丁、模型、评测图、配套工具、三份内嵌字体、许可文本、GitHub 图标、帮助图标（共 44 个白名单文件，不含 FENESTRA 卡文件） |
 | `--include-data-files=<input.json>=resources/input.json` | `z8cardwav` 按 `__file__` 的上一级找这个文件 |
 | `--noinclude-qt-plugins=tls` | 不带 tls 插件和它依赖的联网支持 |
 | `--noinclude-dlls=...` | 去掉软件 OpenGL 渲染器、三个多余的平台插件、八个用不到的图片格式插件 |
 | `--windows-icon-from-ico=assets/app.ico` | 程序图标 |
 | `--windows-console-mode=disable` | 不显示控制台窗口 |
-| `--include-package=imageio_ffmpeg`、`--include-data-files=$slimFfmpeg=imageio_ffmpeg/binaries/ffmpeg-win-x86_64-v9.0.2.exe` | 只带入 imageio-ffmpeg 0.8.2 的 Python 封装和本项目精简构建的 FFmpeg 9.0.2 可执行文件，不再打包 wheel 自带的 105 MB ffmpeg.exe；构建脚本核对内嵌哈希和 8 MB 上限，自检执行 `ffmpeg -version` 并报告 `ffmpeg: PASS` |
+| `--include-data-files=$slimFfmpeg=z8aio_gui_data/ffmpeg.exe` | 只把本项目精简构建的 FFmpeg 9.0.2 可执行文件放进数据目录，不再使用 imageio-ffmpeg 或系统 ffmpeg；构建脚本核对内嵌哈希和 8 MB 上限，自检执行数据目录内 `ffmpeg.exe -version` 并核对版本为 9.0.2 |
 
 两个要知道的行为：
 
@@ -128,12 +130,13 @@ out: <exe 所在目录>\out
 
 各项的含义：
 
-- 资源：清单能正常解析，补丁、两份字体、十二份许可文本和两个图标都在（v1.1.0 共 18 个文件，不含旧版六个 r17 卡文件）。补丁和两份字体的 SHA-256 在 `scripts/build_gui_data.py` 组装数据目录与暂存时逐项校验，带 `--stock` 运行生成时，`run_build` 会再次校验补丁和输出包哈希。
+- 资源：清单能正常解析，补丁、三份字体、十六份许可文本、三个配套工具文件、七张评测对比图、两个图标和冻结程序数据目录内的 `ffmpeg.exe` 都在（v1.1.0 当前白名单 44 个文件，不含旧版六个 r17 卡文件）。补丁、三份字体和许可文本的 SHA-256 在 `scripts/build_gui_data.py` 组装数据目录与暂存时逐项校验，带 `--stock` 运行生成时，`run_build` 会再次校验补丁和输出包哈希。
 - 界面：构造主窗口并加载 SVG 图标，不开窗口。
 - z8cardwav：封包代码能导入，并且真的读到它运行时要用的 `input.json`。
+- ffmpeg：冻结程序检查数据目录内的 `ffmpeg.exe` 能运行且版本为 9.0.2；源码环境检查系统 PATH 中的 ffmpeg。
 - 生成：用这个 exe 把生成流程跑了一遍，核对输出包的 SHA-256 等于清单里的冻结值，并核对临时输出目录存在空的 `FENESTRA/` 目录（早期 v0.0.1 与 v1.0.0 核对六个 r17 卡文件）。临时目录用完即删，exe 旁边不留 `out`。
 
-不带 `--stock` 时只做前三项，3 秒左右。编译之前先在 Windows 上用 Python
+不带 `--stock` 时不运行生成，只检查资源、界面、配套工具、z8cardwav 和 ffmpeg。编译之前先在 Windows 上用 Python
 直接跑过同样的自检。
 
 2026-12-12 重编后在干净的隔离目录里又跑一遍：Windows 临时目录里只放新
@@ -282,8 +285,7 @@ FlowLayout 折成两行且不出内容区，状态提示折行后高度足够、
 
 整分支评审最终修复波（`83f883c1…`）、次要项清理（`75d8e096…`）以及
 字体切换与帮助页排版微调后的重编产物（`d68920bf…`，47,416,320 字节，
-内嵌 Sarasa UI SC 常规与粗体两份字体及 SIL OFL 1.1 许可，代码块保持
-Cascadia Mono 等宽不变；修正左下角仓库链接左对齐、组件描述向上对齐及
+内嵌 Sarasa UI SC 常规与粗体两份字体及 SIL OFL 1.1 许可；修正左下角仓库链接左对齐、组件描述向上对齐及
 功能列表标题行右侧「查看详情」按钮）均已通过全部自动化测试（WSL 33 项
 数据与控制器测试、`ruff check` 零告警，Windows 97 项界面测试加 1 项已知
 offscreen 跳过）、真实 Windows 平台字体与几何校验以及四项

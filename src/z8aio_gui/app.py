@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 import re
+import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -918,6 +919,15 @@ class App(QWidget):
             self._workers.remove(worker)
         worker.deleteLater()
         if self._closing and not self._workers:
+            self._quit_when_ready()
+
+    def _quit_when_ready(self) -> None:
+        """等主窗口后台任务和快门声加载线程都结束后再退出进程。"""
+        module = sys.modules.get("z8aio_gui.shutter_sound")
+        if module is not None and not module.shutdown_load_workers(0):
+            QTimer.singleShot(50, self._quit_when_ready)
+            return
+        if not self._workers:
             self._quit_now()
 
     def _quit_now(self) -> None:
@@ -1362,8 +1372,6 @@ class App(QWidget):
         self._pending_tool_results.clear()
         # 窗口要关了：忙碌的工具按钮不等最短时间，立刻恢复，保持定时器一并停掉。
         self._restore_all_tools()
-        if self._workers:
-            QApplication.instance().setQuitOnLastWindowClosed(False)
         self._relayout_timer.stop()
         self._disconnect_color_scheme()
         if self._help_window is not None:
@@ -1374,4 +1382,13 @@ class App(QWidget):
                 tool_window.close()
             except RuntimeError:
                 pass
+        load_module = sys.modules.get("z8aio_gui.shutter_sound")
+        loads_running = (
+            load_module is not None
+            and not load_module.shutdown_load_workers(5000)
+        )
+        if self._workers or loads_running:
+            QApplication.instance().setQuitOnLastWindowClosed(False)
+        if loads_running:
+            QTimer.singleShot(50, self._quit_when_ready)
         event.accept()

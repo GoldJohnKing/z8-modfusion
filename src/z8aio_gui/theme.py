@@ -150,7 +150,8 @@ BODY_FAMILY_PREFERENCE = (
     "Segoe UI Variable Text",
     "Segoe UI",
 )
-FONT_FAMILIES = {"mono": ("Cascadia Mono", "Consolas")}
+MONO_FAMILY = "Cascadia Mono"
+FONT_FAMILIES = {"mono": MONO_FAMILY}
 _LOADED_FONT_PATHS: set[Path] = set()
 _LOADED_FONT_FAMILIES: set[str] = set()
 
@@ -172,17 +173,6 @@ def system_theme() -> str:
     return "dark" if scheme == Qt.ColorScheme.Dark else "light"
 
 
-def _available_family(preference: tuple[str, ...]) -> str | None:
-    app = QGuiApplication.instance()
-    if app is None:
-        return None
-    available = set(QFontDatabase.families())
-    for name in preference:
-        if name in available:
-            return name
-    return None
-
-
 def load_embedded_fonts(font_paths: Sequence[Path]) -> tuple[str, ...]:
     """把随程序分发的字体注册进 Qt 字体库；同一路径只注册一次，无效文件静默跳过。"""
     if QGuiApplication.instance() is None:
@@ -201,21 +191,19 @@ def load_embedded_fonts(font_paths: Sequence[Path]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(registered))
 
 
-def body_families() -> tuple[str, ...]:
-    """按优先顺序返回当前系统或已加载字体库中可用的正文字体栈。"""
+def body_family() -> str | None:
+    """当前系统或已加载字体库中可用的正文字体。"""
     if QGuiApplication.instance() is None:
-        return ()
+        return None
     # 已注册的内嵌字体优先，直接命中首选字体，不必枚举系统全部字体。
     for name in BODY_FAMILY_PREFERENCE:
         if name in _LOADED_FONT_FAMILIES:
-            return (name,)
+            return name
     available = set(QFontDatabase.families())
-    return tuple(name for name in BODY_FAMILY_PREFERENCE if name in available)
-
-
-def body_family() -> str | None:
-    families = body_families()
-    return families[0] if families else None
+    for name in BODY_FAMILY_PREFERENCE:
+        if name in available:
+            return name
+    return None
 
 
 def font(role: str) -> QFont:
@@ -224,9 +212,7 @@ def font(role: str) -> QFont:
     result.setPointSizeF(float(points))
     result.setWeight(WEIGHTS[weight])
     if role in FONT_FAMILIES:
-        family = _available_family(FONT_FAMILIES[role])
-        if family is not None:
-            result.setFamily(family)
+        result.setFamily(FONT_FAMILIES[role])
     else:
         family = body_family()
         if family is not None:
@@ -239,8 +225,8 @@ def stylesheet(p: Palette) -> str:
     # Qt 在 Windows 上解析多字体回退列表会明显拖慢首次布局，这里只指定首选字体。
     body_family_name = body_family() or _default_family()
     body_css = f'"{body_family_name}"'
-    mono = _available_family(FONT_FAMILIES["mono"])
-    mono_css = ", ".join(f'"{name}"' for name in (mono, "monospace") if name)
+    # 等宽字体固定使用内嵌的 Cascadia Mono，不声明系统回退列表。
+    mono_css = f'"{MONO_FAMILY}"'
     mono_pt = f"{LABEL_FONT_PT['mono'][0]:g}"
     label_rules = "\n".join(
         f'QLabel[role="{role}"] {{ font-size: {points:g}pt;'
@@ -251,9 +237,7 @@ def stylesheet(p: Palette) -> str:
     )
     tone_rules = (
         f'QLabel[tone="secondary"] {{ color: {p.secondary}; }}\n'
-        f'QLabel[tone="hint"] {{ color: {p.hint}; }}\n'
-        f'QLabel[tone="ok"] {{ color: {p.ok}; }}\n'
-        f'QLabel[tone="bad"] {{ color: {p.bad}; }}'
+        f'QLabel[tone="hint"] {{ color: {p.hint}; }}'
     )
     return f"""
 QWidget {{
@@ -447,6 +431,10 @@ QLineEdit#helpSearch {{
     padding: 4px 8px;
 }}
 QLineEdit#helpSearch:focus {{ border-color: {p.accent}; }}
+QPushButton#searchNav {{
+    padding: 4px 10px;
+    border-radius: 6px;
+}}
 QPlainTextEdit#licenseText {{
     background: {p.panel};
     border: 1px solid {p.border};

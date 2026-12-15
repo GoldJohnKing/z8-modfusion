@@ -25,6 +25,7 @@ SCRIPT_PATH = REPO_ROOT / "scripts" / "build_gui_data.py"
 FONT_NAMES = (
     "SarasaUiSC-Regular.ttf",
     "SarasaUiSC-Bold.ttf",
+    "CascadiaMono-Regular.ttf",
 )
 LICENSE_SOURCES = {
     "LICENSE": "project license",
@@ -39,12 +40,13 @@ LICENSE_SOURCES = {
     "assets/LICENSE-GPL-3.0.txt": "gpl text",
     "assets/LICENSE-Octicons-MIT.txt": "octicons mit text",
     "assets/LICENSE-Sarasa-OFL-1.1.txt": "sarasa ofl text",
+    "assets/LICENSE-CascadiaMono-OFL-1.1.txt": "cascadia mono ofl text",
     "refs/nikon-slot-manager/LICENSE": "nikon slot manager mit license",
-    "assets/LICENSE-imageio-ffmpeg.txt": "imageio ffmpeg bsd license",
     "assets/FFmpeg-NOTICE.md": "ffmpeg notice",
     "assets/LICENSE-LGPL-2.1.txt": "lgpl 2.1 text",
 }
 STAGED_LICENSES = [
+    "CascadiaMono-OFL-1.1.txt",
     "FFmpeg-NOTICE.md",
     "GPL-3.0.txt",
     "LGPL-2.1.txt",
@@ -56,7 +58,6 @@ STAGED_LICENSES = [
     "fenestra-LICENSE",
     "fenestra-LICENSE-Z8.md",
     "fenestra-NOTICE",
-    "imageio-ffmpeg-LICENSE",
     "nfp-NOTICE.md",
     "nikon-slot-manager-LICENSE",
     "z8-card-wav-LICENSE",
@@ -386,17 +387,20 @@ def test_docs_describe_the_f_lut_package():
     assert "CUSTOM_SOUND" in bullets[4]
     assert "复制" in bullets[4]
     assert "2 ms" in bullets[4]
+    assert "选中固件" in tools_block
     assert "2. 点击对应卡片右侧的“打开”按钮：" in tools_block
     assert "点击对应卡片右侧的“打开工具”" not in tools_block
+    assert "选中固件" in readme_para
 
-    # 资产清单：图形界面一行列出压缩包和 FFmpeg，白名单总数 42，许可表多一行
+    # 资产清单：图形界面一行列出压缩包、字体和 FFmpeg，白名单总数 44
     gui_rows = [
         line for line in assets.splitlines() if line.startswith("| 图形界面程序自带 |")
     ]
     assert len(gui_rows) == 1
     assert "tools/NikonFirmwarePatch-v0.5.1-F-LUT.zip" in gui_rows[0]
-    assert "数据目录白名单总数为 43 个文件" in gui_rows[0]
-    assert "imageio-ffmpeg 0.8.2" in gui_rows[0]
+    assert "数据目录白名单总数为 44 个文件" in gui_rows[0]
+    assert "imageio-ffmpeg" not in gui_rows[0].replace("移除 imageio-ffmpeg 封装", "")
+    assert "CascadiaMono-Regular.ttf" in gui_rows[0]
     assert "FFmpeg 9.0.2" in gui_rows[0]
     assert "总数为 42 个文件" not in gui_rows[0]
     license_rows = [
@@ -428,6 +432,8 @@ def test_build_env_can_compress_the_onefile():
 
     assert "nuitka[onefile]" in pyproject
     assert 'name = "zstandard"' in lock
+    assert "imageio-ffmpeg" not in pyproject
+    assert "imageio-ffmpeg" not in lock
 
 
 def test_bundled_license_texts_are_the_real_ones():
@@ -449,11 +455,11 @@ def test_bundled_license_texts_are_the_real_ones():
         encoding="utf-8"
     )
     assert "MIT License" in slot_lic and "YCX81" in slot_lic
-    imageio_lic = (REPO_ROOT / "assets" / "LICENSE-imageio-ffmpeg.txt").read_text(
-        encoding="utf-8"
-    )
-    assert imageio_lic.startswith("BSD 2-Clause License")
-    assert "imageio" in imageio_lic
+    cascadia_lic = (
+        REPO_ROOT / "assets" / "LICENSE-CascadiaMono-OFL-1.1.txt"
+    ).read_text(encoding="utf-8")
+    assert "SIL Open Font License" in cascadia_lic
+    assert "Microsoft" in cascadia_lic and "Cascadia Code" in cascadia_lic
     lgpl21 = (REPO_ROOT / "assets" / "LICENSE-LGPL-2.1.txt").read_text(
         encoding="utf-8"
     )
@@ -467,7 +473,8 @@ def test_bundled_license_texts_are_the_real_ones():
     assert "8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e" in ffmpeg_notice
     assert "build_ffmpeg_slim.py" in ffmpeg_notice
     assert "LLVM-MinGW 20261202" in ffmpeg_notice
-    assert "imageio-ffmpeg 0.8.2" in ffmpeg_notice
+    assert "imageio-ffmpeg" not in ffmpeg_notice
+    assert "build/ffmpeg-slim/manifest.json" in ffmpeg_notice
 
 
 def test_license_manifest_is_single_sourced(script, resources_mod):
@@ -497,7 +504,7 @@ def test_license_manifest_is_single_sourced(script, resources_mod):
         "Octicons-MIT.txt",
         "Sarasa-OFL-1.1.txt",
         "FFmpeg-NOTICE.md",
-        "imageio-ffmpeg-LICENSE",
+        "CascadiaMono-OFL-1.1.txt",
         "LGPL-2.1.txt",
     ):
         assert name in z8aio_gui.LICENSE_NAMES
@@ -1037,8 +1044,8 @@ def test_prepare_nuitka_stage_copies_only_whitelisted_data_files(
         ]
     )
     # 清单 1、补丁 1、组合映射表 1、模型说明 1、模型 9、评测对比图 7、
-    # 配套工具 3（两份网页和一个压缩包）、字体 2、许可文本 16、图标 2
-    assert len(staged_data) == 43
+    # 配套工具 3（两份网页和一个压缩包）、字体 3、许可文本 16、图标 2
+    assert len(staged_data) == 44
     assert staged_data == expected_data
     assert "tools/Nikon-Slot-Manager.html" in staged_data
     assert "tools/LUT-to-NP3.html" in staged_data
@@ -1397,11 +1404,13 @@ def test_build_gui_exe_ps1_includes_model_bins_and_verifies_packed_data():
     )
     assert "z8aio_gui_data\\tools\\*.html" not in ps1
     assert "Nuitka 打包漏掉了数据文件" in ps1
-    assert "--nofollow-import-to=imageio_ffmpeg" in ps1
-    assert "--include-package-data=imageio_ffmpeg" not in ps1
+    assert "imageio_ffmpeg" not in ps1
     assert "--include-data-files=$slimFfmpeg=z8aio_gui_data/ffmpeg.exe" in ps1
     assert "build_ffmpeg_slim.py" in ps1
     assert "缺少内嵌 FFmpeg 可执行文件" in ps1
+    # WSL UNC 回退用字符串 Replace，不能用单反斜杠正则。
+    assert ".Replace('\\', '/')" in ps1
+    assert "-replace '\\', '/'" not in ps1
 
 
 def test_build_ffmpeg_slim_script_pins_source_toolchain_and_minimal_lgpl_build():
@@ -1416,10 +1425,63 @@ def test_build_ffmpeg_slim_script_pins_source_toolchain_and_minimal_lgpl_build()
     assert "--enable-muxer=pcm_f32le" in script
     assert "mov,matroska,webm,avi,mpegts" in script
     assert "aac,aac_fixed,aac_latm" in script
+    for decoder in ("ape", "wavpack", "tak", "pcm_s8", "adpcm_ima_wav", "adpcm_ms"):
+        assert decoder in script
     assert "--enable-gpl" not in script
     assert "LGPL-2.1-or-later" in script
+    assert "TOOLCHAIN_KEY_FILES" in script
+    assert '"binary_name": "ffmpeg.exe"' in script
     ps1 = (REPO_ROOT / "scripts" / "build_gui_exe.ps1").read_text(
         encoding="utf-8-sig"
     )
     assert "scripts/build_ffmpeg_slim.py" in ps1
     assert "打包的精简 FFmpeg" in ps1
+
+
+def _load_slim_script():
+    import importlib.util
+
+    path = REPO_ROOT / "scripts" / "build_ffmpeg_slim.py"
+    spec = importlib.util.spec_from_file_location("build_ffmpeg_slim", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["build_ffmpeg_slim"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_ffmpeg_slim_toolchain_key_files_are_verified(tmp_path, monkeypatch):
+    script = _load_slim_script()
+    repo = tmp_path / "repo"
+    clang = repo / "tools" / "mingw-w64" / "bin" / "clang-23"
+    clang.parent.mkdir(parents=True)
+    clang.write_bytes(b"fixed compiler")
+    monkeypatch.setattr(script, "TOOLCHAIN_REL", Path("tools/mingw-w64"))
+    monkeypatch.setattr(
+        script,
+        "TOOLCHAIN_KEY_FILES",
+        {"bin/clang-23": _sha(b"fixed compiler")},
+    )
+    script._verify_toolchain(repo)
+
+    clang.write_bytes(b"tampered compiler")
+    with pytest.raises(RuntimeError, match="LLVM-MinGW 工具链与固定版本"):
+        script._verify_toolchain(repo)
+
+
+def test_load_resources_requires_ffmpeg_only_when_compiled(
+    tmp_path, script, resources_mod, monkeypatch
+):
+    repo, patch = _fake_repo(tmp_path)
+    _expected_for(script, monkeypatch)
+    out = tmp_path / "data"
+    script.build_data(repo, out, patch)
+    resources_mod.load_resources(out)
+    assert not (out / "ffmpeg.exe").exists()
+
+    monkeypatch.setitem(resources_mod.__dict__, "__compiled__", True)
+    with pytest.raises(resources_mod.ResourceError, match="ffmpeg.exe"):
+        resources_mod.load_resources(out)
+
+    (out / "ffmpeg.exe").write_bytes(b"MZ fake ffmpeg")
+    resources = resources_mod.load_resources(out)
+    assert resources.root == out

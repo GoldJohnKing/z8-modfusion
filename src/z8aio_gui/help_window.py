@@ -473,10 +473,7 @@ COMPONENTS: tuple[ComponentEntry, ...] = (
     ComponentEntry(
         key="qt",
         name="Qt / PySide6",
-        description=(
-            "图形界面运行库（动态链接，单文件程序启动时解压至临时目录，"
-            "公开完整源码与构建脚本，支持自行替换后重新构建或从源码运行）"
-        ),
+        description="图形界面运行库",
         links=(
             ("Qt 源码", QT_SOURCE_URL),
             ("PySide6 源码", PYSIDE_SOURCE_URL),
@@ -496,25 +493,44 @@ COMPONENTS: tuple[ComponentEntry, ...] = (
     ComponentEntry(
         key="sarasa",
         name="Sarasa Gothic",
-        description="界面字体（内嵌 Sarasa UI SC，未加载时回退微软雅黑 UI）",
-        links=(("仓库", "https://github.com/be5invis/Sarasa-Gothic"),),
+        description="内嵌 Sarasa UI SC",
+        links=(
+            ("仓库", "https://github.com/be5invis/Sarasa-Gothic"),
+            (
+                "版本",
+                "https://github.com/be5invis/Sarasa-Gothic/releases/tag/v1.0.44",
+            ),
+        ),
         licenses=(LicenseDoc(label="SIL OFL 1.1", resource_key="Sarasa-OFL-1.1.txt"),),
     ),
     ComponentEntry(
+        key="cascadia_mono",
+        name="Cascadia Mono",
+        description="内嵌 Cascadia Mono Regular",
+        links=(
+            ("仓库", "https://github.com/microsoft/cascadia-code"),
+            ("版本", "https://github.com/microsoft/cascadia-code/releases/tag/v2407.24"),
+        ),
+        licenses=(
+            LicenseDoc(
+                label="SIL OFL 1.1",
+                resource_key="CascadiaMono-OFL-1.1.txt",
+            ),
+        ),
+    ),
+    ComponentEntry(
         key="ffmpeg",
-        name="FFmpeg / imageio-ffmpeg",
+        name="FFmpeg",
         description=(
             "音频与视频音轨解码（内嵌本项目精简构建的 Windows 版 FFmpeg 9.0.2，"
-            "源码环境可选回退使用 imageio-ffmpeg 0.8.2，无需手动安装 ffmpeg）"
+            "不需要另行安装 ffmpeg）"
         ),
         links=(
             ("FFmpeg 源码", "https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz"),
             ("精简构建脚本", f"{REPO_URL}/blob/main/scripts/build_ffmpeg_slim.py"),
-            ("imageio-ffmpeg", "https://github.com/imageio/imageio-ffmpeg"),
         ),
         licenses=(
             LicenseDoc(label="LGPL-2.1", resource_key="LGPL-2.1.txt"),
-            LicenseDoc(label="BSD-2-Clause", resource_key="imageio-ffmpeg-LICENSE"),
             LicenseDoc(label="NOTICE", resource_key="FFmpeg-NOTICE.md"),
         ),
     ),
@@ -637,12 +653,14 @@ class LicenseDialog(QDialog):
         self._search_edit.setMaximumWidth(260)
         self._search_edit.returnPressed.connect(self._find_forward)
         self._prev_button = _no_dialog_default(QPushButton(PREV_LABEL))
+        self._prev_button.setObjectName("searchNav")
         # Maximum 策略让查找按钮保持自然窄宽，把空间留给状态提示
         self._prev_button.setSizePolicy(
             QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed
         )
         self._prev_button.clicked.connect(self._find_backward)
         self._next_button = _no_dialog_default(QPushButton(NEXT_LABEL))
+        self._next_button.setObjectName("searchNav")
         self._next_button.setSizePolicy(
             QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed
         )
