@@ -188,7 +188,7 @@ z8-qemu/.local/venv/bin/python z8-qemu/tools/run_native.py \
 | D4 | EXPEED 7 五类主体识别模型 | 人物、动物、鸟类、车辆、飞机五类优化权重实拍验证 |
 | D5 | 自定义快门音听感与卡上读写并发 | 实际播放音质、`M2SND0/1.CFG` 持久化及硬件 DMA 并发稳定性 |
 | D6 | S&Q 与主体检测录像共存 | 录像时同时开启 S&Q 与主体检测，观察稳定性 |
-| D7 | 待机唤醒与设置保持 | 休眠唤醒后各项配置与老卡配置迁移保持正常。r32 新增的「RAW 预览应用」设置在重启后是否保持，以及进回看、照片转视频、关机再开机的等待时长 |
+| D7 | 待机唤醒与设置保持 | 休眠唤醒后各项配置与老卡配置迁移保持正常。并入 `0x3F36A3C0` 待复验的「扩展拍摄菜单库」开关持久化（设 ON 与设 OFF 各重启复验一次）。r32 新增的「RAW 预览应用」设置在重启后是否保持，以及进回看、照片转视频、关机再开机的等待时长 |
 | D8 | r32 的新功能 | HDF 异步连拍与回放、Live Photo 关闭时连拍 9 张以上、HEIF（HIF）实况照片、10-bit `.HIF` 的颗粒与 HDF、RAW 预览应用、拍后自动回看、LUT 页黑边、S&Q 回放与录像静音。完整步骤与通过标准见 `docs/plan-device-stages.md` 的 D8 阶段，场景概要见本文第七节。清单来源是 r32 整合设计 13.4 节 |
 
 ## 五、核验记录表
@@ -229,7 +229,7 @@ z8-qemu/.local/venv/bin/python z8-qemu/tools/run_native.py \
 | V3c | `test_execution_probe_with_legacy_r17_card_activates` | 通过 | 六级链全命中。`boot_phase = 2`、`safe_bypass = 0`、`enabled_mask = 0x3F`、`boot_cfg_loaded` 含 `0x07`。run 层 444 项全过 |
 | V5 巡检 | `test_v5_extensions_menu_walk` | 通过 | `result.json` 235 项检查全过。12 步按键全部送达。模板卡 `v5-lut-r31.raw` 前后哈希不变 |
 
-说明三点。带卡的三项挂载的都是模板卡的稀疏副本，没有直接挂载 `build/cards/` 下的基准卡。V2 里没有命中的位点是四个事件驱动位点（要拍照、录像等事件才触发）的子集，属于预期。run 层的检查项数随当次运行的事件数变化（收尾复跑时 V3b 记录到 444 项），判定标准是记录到的检查全部通过。
+带卡的三项挂载的都是模板卡的稀疏副本，没有直接挂载 `build/cards/` 下的基准卡。V2 里没有命中的位点是四个事件驱动位点（要拍照、录像等事件才触发）的子集，属于预期。run 层的检查项数随当次运行的事件数变化（收尾复跑时 V3b 记录到 444 项），判定标准是记录到的检查全部通过。
 
 ### 2. V4 读卡证据
 
@@ -272,7 +272,7 @@ V4 不在 pytest 套件里，按 r31 先例单独执行。做法：把 `build/ca
 ### 6. 测试套件
 
 - 快速：`uv run pytest -m "not slow" -q`，398 通过，1 跳过，62 项慢速未选。跳过的是 `tests/test_gui_app.py` 整个模块，因为 WSL 的项目环境没有 PySide6。文档同步任务用 `uv run --with PySide6-Essentials==6.12.1` 临时叠加界面库跑过三份界面测试文件，259 项全过。这个库不在项目锁文件里，Windows 侧仍要按原流程跑一遍界面测试。
-- 慢速全量：`uv run pytest -m slow -v`，62 通过，1 跳过，398 项快速未选，墙钟 1,101 秒（2026-12-15 10:10 到 10:29）。跳过的是同一个模块。当天 09:47 的第一次全量慢速运行有 1 项失败：`test_compose_independent_envelope_decode` 找不到 `nikon-fw-key-tool/decrypt_firmware.py`，原因是本 worktree 没有检出 `nikon-fw-key-tool` 子模块。从主检出的模块库只读检出该子模块（提交 `33426e89`）之后全量重跑，得到上面的结果。
+- 慢速全量：`uv run pytest -m slow -v`，62 通过，1 跳过，398 项快速未选，墙钟 1,101 秒（2026-12-15 10:10 到 10:29）。跳过的是同一个模块。当天 09:47 的第一次全量慢速运行有 1 项失败。失败的 1 项是 `test_compose_independent_envelope_decode`，它找不到 `nikon-fw-key-tool/decrypt_firmware.py`，原因是本 worktree 没有检出 `nikon-fw-key-tool` 子模块。从主检出的模块库只读检出该子模块（提交 `33426e89`）之后全量重跑，得到上面的结果。
 - 用户侧重建：`scripts/release_firmware.py build` 用补丁 `f17853cd…` 与原厂包重建，7 步全过，产物哈希等于 `71d5a6f1…`，`verification.json` 的 `result` 是 `PASS`。
 
 ## 七、r32 新功能的人工核验步骤
@@ -321,7 +321,7 @@ V4 不在 pytest 套件里，按 r31 先例单独执行。做法：把 `build/ca
 1. Windows 侧：用新补丁（`f17853cd…`）重建图形界面程序 `v1.1.0`（`scripts/build_gui_exe.ps1`），再单独执行 `--verify-bundle`（带 `--stock`），确认生成的升级包哈希等于 `71d5a6f1…`。同一场合按原流程跑一遍界面测试。
 2. z8-qemu 交互核验：V5 到 V10 由用户人工执行，步骤见第三节。
 3. 真机前置：先确认 `docs/plan-device-stages.md`（已更新到 r32 底座与 D1 到 D8），再开始真机阶段。
-4. 真机前置：电池充满电。备齐第一回退包 `Z_8_0501p0.bin` 与原厂 `Z_8_0311.bin`，按第 0 步第 3 条核对 SHA-256。
+4. 真机前置：电池充满电。备齐全部四档回退文件并核对 SHA-256，完整清单见 `docs/plan-device-stages.md` 第 0 步第 3 条：第一回退包 `Z_8_0501p0.bin`，第二回退包 r31 底座的 `Z_8_AIO_0501p1.bin`（在 `build/archive-0x3F36A3C0/`，`e58a94fc…`），第三回退包 `Z_8_AIO_0500p1.bin`，第四回退包原厂 `Z_8_0311.bin`。开始 D1 之前再核对一次哈希。
 5. 仓外归档：套件目录与 GitHub Release 里 r31 底座的同名旧包（`e58a94fc…`）按发布流程归档。r31 底座的 05.01.p1（`0x3F36A3C0`）是否对外发布过，仓库里没有记录，由用户确认。
 6. 真机刷写前的问题（项目 `AGENTS.md` 规定必须先问）：要不要先在 z8-qemu 里人工核验这份待刷固件？同意的话，以拍摄就绪模式启动。
 
