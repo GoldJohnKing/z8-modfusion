@@ -19,6 +19,7 @@ from PySide6.QtGui import (
     QPainterPath,
     QPen,
     QPixmap,
+    QScreen,
 )
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
@@ -31,6 +32,7 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QProxyStyle,
     QPushButton,
+    QScrollArea,
     QSizePolicy,
     QStackedWidget,
     QStyle,
@@ -41,7 +43,7 @@ from PySide6.QtWidgets import (
 from z8aio.models import CATEGORIES, DEFAULT_SELECTION
 
 from .companion_tools import CompanionToolSpec
-from .model_catalog import ordered_variants
+from .model_catalog import VARIANT_ORDER, ordered_variants
 from .theme import LIGHT, Palette, font
 
 
@@ -401,12 +403,21 @@ def _render_chevron(pointing: str, color: str, px: int = 12) -> QIcon:
     return icon
 
 
+def _screen_at(global_pos: QPoint) -> QScreen | None:
+    """返回全局坐标处的屏幕，测试可替换。"""
+    return QGuiApplication.screenAt(global_pos)
+
+
 class ModelInfoPopover(QFrame):
     """同类别全部模型的纯文字说明悬浮卡片：悬停 250 ms 显示、移入保持、点击锁定、Esc/点外部关闭。"""
 
     HOVER_DELAY_MS = 250
     HIDE_DELAY_MS = 180
     POPOVER_WIDTH = 420
+    # 与 theme.stylesheet 里 QScrollBar:vertical 的 width: 10px 一致。
+    SCROLLBAR_WIDTH = 10
+    SCREEN_MARGIN = 8
+    MAX_HEIGHT_INSET = 32
 
     def __init__(
         self,
@@ -441,14 +452,26 @@ class ModelInfoPopover(QFrame):
         self._title_label.setProperty("role", "card_title")
         self._layout.addWidget(self._title_label)
 
-        self._body_container = QWidget(self)
+        self._scroll = QScrollArea(self)
+        self._scroll.setObjectName("modelInfoScroll")
+        self._scroll.setWidgetResizable(True)
+        self._scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self._scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        self._scroll.setVerticalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+        self._body_container = QWidget()
         self._body_container.setObjectName("row")
         self._body_layout = QVBoxLayout(self._body_container)
         self._body_layout.setContentsMargins(0, 4, 0, 0)
         self._body_layout.setSpacing(8)
-        self._layout.addWidget(self._body_container)
+        self._scroll.setWidget(self._body_container)
+        self._layout.addWidget(self._scroll)
 
         self._body_text = ""
+        self._name_labels: list[QLabel] = []
         self.set_palette(palette)
 
     def title_text(self) -> str:
@@ -459,6 +482,23 @@ class ModelInfoPopover(QFrame):
 
     def is_pinned(self) -> bool:
         return self._pinned
+
+    def variant_names(self) -> list[str]:
+        """按显示顺序返回各版本名称。"""
+        return [label.text() for label in self._name_labels]
+
+    def default_tags(self) -> tuple[QLabel, ...]:
+        """按显示顺序返回正文里可见的「默认」标签。"""
+        tags: list[QLabel] = []
+        for index in range(self._body_layout.count()):
+            item = self._body_layout.itemAt(index)
+            widget = item.widget()
+            if widget is None:
+                continue
+            for label in widget.findChildren(QLabel):
+                if label.objectName() == "popoverDefaultTag" and label.isVisible():
+                    tags.append(label)
+        return tuple(tags)
 
     def set_palette(self, palette: Palette) -> None:
         self._palette = palette
@@ -476,6 +516,14 @@ class ModelInfoPopover(QFrame):
             QFrame#benchmarkPopover QFrame#popoverDivider {{
                 background-color: {palette.border};
                 border: none;
+            }}
+            QFrame#benchmarkPopover QLabel#popoverDefaultTag {{
+                background-color: {palette.accent_soft};
+                color: {palette.accent};
+                border: none;
+                border-radius: 8px;
+                padding: 0 6px;
+                font-size: 9.5pt;
             }}
             """
         )
@@ -500,40 +548,72 @@ class ModelInfoPopover(QFrame):
 
         cat_key = str(category_info.get("key", ""))
         cat_label = str(category_info.get("label", ""))
-        self._title_label.setText(f"{cat_label}模型说明" if cat_label else "模型说明")
+        group_title = str(category_info.get("group_title", ""))
+        if cat_label:
+            title = (
+                f"{group_title} · {cat_label}模型说明"
+                if group_title
+                else f"{cat_label}模型说明"
+            )
+        else:
+            title = "模型说明"
+        self._title_label.setText(title)
 
         self._clear_body()
+        self._name_labels = []
+        fresh: list[QWidget] = []
         variants_info = category_info.get("variants") or {}
-        if cat_key in CATEGORIES:
-            ordered_keys = list(CATEGORIES[cat_key].variants.keys())
+        if cat_key in VARIANT_ORDER:
+            ordered_keys = list(ordered_variants(cat_key))
         else:
             ordered_keys = list(variants_info.keys())
 
+        default_var = category_info.get(
+            "default_variant", DEFAULT_SELECTION.get(cat_key)
+        )
         text_parts: list[str] = []
-        for idx, var_key in enumerate(ordered_keys):
+        shown = 0
+        for var_key in ordered_keys:
             v_info = variants_info.get(var_key, {})
             if not v_info:
                 continue
-            if idx > 0:
+            if shown > 0:
                 divider = QFrame(self._body_container)
                 divider.setObjectName("popoverDivider")
                 divider.setFrameShape(QFrame.Shape.HLine)
                 divider.setFixedHeight(1)
                 self._body_layout.addWidget(divider)
+                fresh.append(divider)
 
             block = QWidget(self._body_container)
             block.setObjectName("row")
             block_layout = QVBoxLayout(block)
             block_layout.setContentsMargins(0, 0, 0, 0)
             block_layout.setSpacing(2)
+            fresh.append(block)
 
             name = str(v_info.get("name", var_key))
+            name_row = QHBoxLayout()
+            name_row.setContentsMargins(0, 0, 0, 0)
+            name_row.setSpacing(6)
             name_label = QLabel(name, block)
             name_label.setWordWrap(True)
             name_label.setStyleSheet(
                 f"color: {self._palette.text}; font-weight: bold; font-size: 10.5pt;"
             )
-            block_layout.addWidget(name_label)
+            name_row.addWidget(name_label)
+            self._name_labels.append(name_label)
+            fresh.append(name_label)
+            if var_key == default_var:
+                tag = QLabel("默认", block)
+                tag.setObjectName("popoverDefaultTag")
+                tag.setSizePolicy(
+                    QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed
+                )
+                name_row.addWidget(tag)
+                fresh.append(tag)
+            name_row.addStretch(1)
+            block_layout.addLayout(name_row)
             text_parts.append(name)
 
             summary = str(v_info.get("summary", ""))
@@ -542,6 +622,7 @@ class ModelInfoPopover(QFrame):
                 summary_label.setWordWrap(True)
                 summary_label.setProperty("role", "small")
                 block_layout.addWidget(summary_label)
+                fresh.append(summary_label)
                 text_parts.append(summary)
 
             scenarios = str(v_info.get("scenarios", ""))
@@ -552,6 +633,7 @@ class ModelInfoPopover(QFrame):
                 scen_label.setProperty("role", "small")
                 scen_label.setStyleSheet(f"color: {self._palette.secondary};")
                 block_layout.addWidget(scen_label)
+                fresh.append(scen_label)
                 text_parts.append(scen_text)
 
             metrics = v_info.get("metrics") or ()
@@ -562,18 +644,31 @@ class ModelInfoPopover(QFrame):
                 metrics_label.setProperty("role", "small")
                 metrics_label.setStyleSheet(f"color: {self._palette.hint};")
                 block_layout.addWidget(metrics_label)
+                fresh.append(metrics_label)
                 text_parts.append(metrics_text)
 
             self._body_layout.addWidget(block)
+            shown += 1
 
         self._body_text = "\n".join(text_parts)
-        self._body_layout.activate()
-        self._layout.activate()
-        target_h = self._layout.totalHeightForWidth(self.POPOVER_WIDTH)
-        if target_h > 0:
-            self.setFixedHeight(target_h)
-        else:
-            self.adjustSize()
+        for widget in fresh:
+            widget.show()
+        self.ensurePolished()
+        margins = self._layout.contentsMargins()
+        inner = (
+            self.POPOVER_WIDTH
+            - 2 * self.frameWidth()
+            - margins.left()
+            - margins.right()
+        )
+        total, body_h = self._needed_height(inner)
+        max_h = self._max_height(anchor)
+        if total > max_h:
+            inner -= self.SCROLLBAR_WIDTH
+            total, body_h = self._needed_height(inner)
+            total = min(total, max_h)
+        self._body_container.setMinimumHeight(body_h)
+        self.setFixedHeight(total)
         self._position_near(anchor)
         self._install_app_filter()
         self.show()
@@ -582,22 +677,47 @@ class ModelInfoPopover(QFrame):
             self.activateWindow()
             self.setFocus()
 
+    def _needed_height(self, text_width: int) -> tuple[int, int]:
+        """按给定文字宽度返回卡片总高度和正文高度。"""
+        margins = self._layout.contentsMargins()
+        chrome = (
+            margins.top()
+            + margins.bottom()
+            + self._layout.spacing()
+            + 2 * self.frameWidth()
+        )
+        title_h = self._title_label.heightForWidth(text_width)
+        body_h = self._body_layout.totalHeightForWidth(text_width)
+        return (chrome + title_h + body_h, body_h)
+
+    def _screen(self, global_pos: QPoint) -> QScreen | None:
+        """取坐标处的屏幕，找不到时回退到主屏幕。"""
+        return _screen_at(global_pos) or QGuiApplication.primaryScreen()
+
+    def _max_height(self, anchor: QWidget) -> int:
+        """卡片在该屏幕上的最大高度。"""
+        screen = self._screen(anchor.mapToGlobal(QPoint(anchor.width(), 0)))
+        if screen is None:
+            return 10**6
+        return screen.availableGeometry().height() - self.MAX_HEIGHT_INSET
+
     def _position_near(self, anchor: QWidget) -> None:
         top_right = anchor.mapToGlobal(QPoint(anchor.width() + 8, 0))
         x = top_right.x()
         y = top_right.y()
-        screen = QGuiApplication.screenAt(top_right) or QGuiApplication.primaryScreen()
+        screen = self._screen(top_right)
         if screen is not None:
             avail = screen.availableGeometry()
             w = self.width()
-            h = self.sizeHint().height()
-            if x + w > avail.right() - 8:
+            h = self.height()
+            margin = self.SCREEN_MARGIN
+            if x + w > avail.right() - margin:
                 left_side = anchor.mapToGlobal(QPoint(-w - 8, 0)).x()
-                x = max(avail.left() + 8, left_side)
-            x = max(avail.left() + 8, min(x, avail.right() - w - 8))
-            if y + h > avail.bottom() - 8:
-                y = avail.bottom() - h - 8
-            y = max(avail.top() + 8, y)
+                x = max(avail.left() + margin, left_side)
+            x = max(avail.left() + margin, min(x, avail.right() - w - margin))
+            if y + h > avail.bottom() - margin:
+                y = avail.bottom() - h - margin
+            y = max(avail.top() + margin, y)
         self.move(x, y)
 
     def schedule_hide(self) -> None:
@@ -762,6 +882,7 @@ class ModelSelectorCard(Card):
         self._toggle_button = QPushButton(MODEL_CARD_TITLE)
         self._toggle_button.setObjectName("modelToggle")
         self._toggle_button.setFlat(True)
+        self._toggle_button.setFixedHeight(self.HEADER_HEIGHT)
         self._toggle_button.setIconSize(QSize(12, 12))
         self._toggle_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self._toggle_button.clicked.connect(
@@ -786,6 +907,7 @@ class ModelSelectorCard(Card):
         _repolish(self.badge_label)
         # 按较长的文字固定宽度，切换状态时标题行里的元素不位移。
         self.badge_label.setFixedWidth(widest_badge)
+        self.badge_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         header_layout.addWidget(self.badge_label)
 
         header_layout.addStretch(1)
@@ -849,12 +971,13 @@ class ModelSelectorCard(Card):
                 head_layout.addWidget(
                     title_label, 0, Qt.AlignmentFlag.AlignVCenter
                 )
-                desc_label = QLabel(description)
-                desc_label.setProperty("role", "model_group_desc")
-                desc_label.setProperty("tone", "hint")
-                head_layout.addWidget(
-                    desc_label, 0, Qt.AlignmentFlag.AlignVCenter
-                )
+                if description:
+                    desc_label = QLabel(description)
+                    desc_label.setProperty("role", "model_group_desc")
+                    desc_label.setProperty("tone", "hint")
+                    head_layout.addWidget(
+                        desc_label, 0, Qt.AlignmentFlag.AlignVCenter
+                    )
                 head_layout.addStretch(1)
                 panel_layout.addWidget(head)
             for key in group.get("categories", []):
@@ -910,8 +1033,9 @@ class ModelSelectorCard(Card):
                 self._help_buttons[key] = help_btn
                 row_layout.addWidget(help_btn)
                 panel_layout.addWidget(row)
-            panels_layout.addWidget(panel)
-            self._panels.append(panel)
+            if panel_layout.count():
+                panels_layout.addWidget(panel)
+                self._panels.append(panel)
 
         if self._row_labels:
             for label in self._row_labels.values():
