@@ -8,16 +8,18 @@
 
 2026-12-15 图形界面程序新增内嵌 NikonFirmwarePatch v0.5.1 发布的后期 F LUT 压缩包（`build/inputs/lut/NikonFirmwarePatch-v0.5.1-F-LUT.zip`，1,586,899 字节，SHA-256 `a88ecb13365f6c16b777d755e80a4ce7e1dcd8ee0de2351329a5afdb005eed92`，GPL-3.0-only）。该文件不入 git，构建前从 NikonFirmwarePatch 的 v0.5.1 Release 下载放入。
 
+2026-12-15 把 fenestra-z8 子模块升到 V71.7-r32（tag `v71.7-r32`），固件身份保持 05.01.p1 重新冻结。版本号不变，所以升级包、补丁与组合表的文件名都和 r31 底座的上一冻结（Build ID `0x3F36A3C0`）相同，两版靠 Build ID 与 SHA-256 区分。新冻结的默认推荐组合 Build ID 是 `0x81EF5A99`。本版还没有做真机验证，`release-manifest.json` 的 `device_verified` 为 `false`。设计与实施计划见 `docs/superpowers/specs/2026-12-15-fenestra-z8-V71.7-r32-integration-design.md` 与 `docs/superpowers/plans/2026-12-15-fenestra-z8-V71.7-r32-integration.md`。
+
 ## 十个子模块
 
 | 仓库 | URL | 引用 | 固定提交 | 备注 |
 |---|---|---|---|---|
 | NikonFirmwarePatch | https://github.com/XinmiaoZhao/NikonFirmwarePatch.git | tag v0.5.1 | `25fefa1e17f321ee285bea77b3c54427f9912e4b` | 注释 tag 对象为 `23cdedb8`，指向上述提交。git tag 不含预编译单元（.gitignore 排除 *.bin），单元取自 Release 资产 toolkit.zip |
-| fenestra-z8 | https://github.com/YCX81/fenestra-z8.git | 提交（r31 没有 tag） | `ee81d1801940205261907556d4a2089361e65a97` | V71.7-r31（No-Fenestra Pure EL1）。2026-12-13 由 r17 的 `fe56c7e55abd7ed984de2c0b06b97d91ec2465e4`（tag v71.7-r17）升级。上游只给 r7 和 r17 打过 tag。`ee81d180` 只换了截图，代码与 `a2bd99b4fb63e370a127e4b5fc690d20d4239420` 逐字节相同 |
+| fenestra-z8 | https://github.com/YCX81/fenestra-z8.git | tag v71.7-r32 | `c027a6b64e8c37a64be4e6976674aace52ad90f4` | V71.7-r32（No-Fenestra Pure EL1，相机显示 C 4.17，内部身份 04.17.p0）。2026-12-15 由 r31 的 `ee81d1801940205261907556d4a2089361e65a97` 升级。r31 到 r32 共 4 个提交，都是缺陷修复、构建脚本与版本文档更新，r31 是 r32 的祖先。注释 tag 对象为 `fd464fb`。上游只给 r7、r17 和 r32 打过 tag。2026-12-13 的上一次升级是从 r17 的 `fe56c7e55abd7ed984de2c0b06b97d91ec2465e4`（tag v71.7-r17）到 r31 |
 | z8-single-point-subject-detection | https://github.com/South-Bridge/z8-single-point-subject-detection.git | tag v36-lite | `f1f6ac97fc7eff3b04bfbce72c23597a351f88f0` | 轻量 tag，即提交本身 |
 | z8-card-wav | https://github.com/PIPA12344/z8-card-wav.git | tag v0.1.1 | `2e3fdebc84fe3f2fdde0a2dd3d15cb4b41d526a6` | 轻量 tag，即提交本身 |
-| z8-qemu-ycx81 | https://github.com/YCX81/z8-qemu.git | main | `d371ead7b3804a90342a6b57bc5bc3d55124ab62` | fenestra from-stock 构建器伴生仓（--qemu-root）。固定到 2026-12-08 的 main 头；其与 r31 构建器的兼容性由底座固定哈希复现作门禁（2026-12-13 复现通过），复现失败则回到本文件换提交 |
-| expeed7-models | https://github.com/YCX81/expeed7-models.git | main（固定到 2026-12-11 上午抓取的头） | `a42d18480b2ddc098610d267b046e715d3601661` | 主体识别模型权重来源（无 tag 无 Release，按提交固定）。权重无许可授予、派生自厂方固件数据；权重字节随预编译补丁携带；2026-12-11 决定对外发布统一延后，分发须满足 docs/release-assets.md 的前置项；定位与证据见 docs/analysis/pcnnp-r17.md |
+| z8-qemu-ycx81 | https://github.com/YCX81/z8-qemu.git | main | `d371ead7b3804a90342a6b57bc5bc3d55124ab62` | fenestra from-stock 构建器伴生仓（--qemu-root）。固定到 2026-12-08 的 main 头；其与 r32 构建器的兼容性由底座固定哈希复现作门禁（2026-12-13 对 r31、2026-12-15 对 r32 复现通过），复现失败则回到本文件换提交 |
+| expeed7-models | https://github.com/YCX81/expeed7-models.git | main（固定到 2026-12-11 上午抓取的头） | `ba7270a658793eb3cb0d1136e5aa2241d54ccb0c` | 主体识别模型权重来源（无 tag 无 Release，按提交固定）。权重无许可授予、派生自厂方固件数据；权重字节随预编译补丁携带；2026-12-11 决定对外发布统一延后，分发须满足 docs/release-assets.md 的前置项；定位与证据见 docs/analysis/pcnnp-r17.md |
 | z8-qemu | https://github.com/GoldJohnKing/z8-qemu.git | 本地分支 feature/experimental-grown-main | `ac94090043fa64b06a1c5104ecad94be8a14d5c2` | 该提交未推送（本地分支尖端，含变长 MAIN 加载支持，是变长包冒烟的硬前提）。`.local/build/qemu-system-aarch64`（SHA256 `0d388fde…`）即由此树构建。从 GitHub 重新克隆本子模块需要先推送该分支 |
 | nikon-fw-key-tool | https://github.com/mkx173/nikon-fw-key-tool.git | main | `33426e892afd329a3b366b73776bcf53b9ac4ee8` | MAIN 解密工具。密钥恢复需要 Z6/Z7II/Z50 三机型原厂包，见下 |
 | nikon-slot-manager | https://github.com/YCX81/nikon-slot-manager.git | main（v1.3.0 之后 3 个提交） | `c4753afaa3c910a74b9c1ddbe9a1d9caeb69ff3b` | 路径 `refs/nikon-slot-manager`。存储卡 FENESTRA 滤镜槽管理工具，采用 MIT 许可证。图形界面程序离线内嵌 `Nikon-Slot-Manager.html` 与 `LICENSE`，分发说明见 `docs/release-assets.md` |
@@ -35,9 +37,25 @@
 
 `NikonFirmwarePatch-v0.5.1-toolkit.zip`：来自 GitHub Release v0.5.1（2026-11-22），以 Release 的 SHA256SUMS.txt 与 tag 内 resources/compiled.json 双重校验后使用（Task 7 下载入 build/inputs/）。
 
+## r32 底座（build/base-r32，2026-12-15）
+
+底座由 `z8aio.base.reproduce_base()` 生成。它以 `--variant nofenestra` 参数调用 `refs/fenestra-z8`（提交 `c027a6b`，tag `v71.7-r32`）里的 `research/z8-live/from-stock-v71r7/build.py`，从原厂 `Z_8_0311.bin` 在本机构建。构建参数与 r31 底座相同（`--core-clang`、`--live-clang`、`--llvm-bin`、`--font`）。产物的大小和 SHA-256 与上游钉定值逐字节一致。`build/base-r31` 与 `build/base-r17` 保持原样，没有覆盖。
+
+| 产物 | 大小 | SHA-256 |
+|---|---|---|
+| 底座 MAIN | 81,807,709 B | `4fea9a02842524afa46df6ae1be3f266b51865a80492e003aa32057c90c95f8d` |
+| 底座升级包 Z_8_0417.bin | 99,051,117 B | `a14cd17b3de9c5a33ead0af4dc4926bca6121871e469299247f5693e162ed67a` |
+| Build ID | 无 | `0xB5D0BEF5` |
+
+参考哈希的来源与 r31 不同。r32 的两个哈希钉定在该构建器 `build.py` 的 `EXPECTED_NF_MAIN_SHA` 与 `EXPECTED_NF_PKG_SHA`，上游 `from-stock-v71r7/README.md` 的固定哈希表只列到 r31。上游 r32 回执（`r32_receipts/final-binary-audit.json`）记录的值与此相同。
+
+第 3 阶段（FontCJK-ZhUI）同样读取 Windows 宿主机上的字体文件 `/mnt/c/Windows/Fonts/msyh.ttc`，字体核对要求与下文 r31 底座一节相同。字体不一致时底座无法逐字节复现，`tests/test_base.py` 会失败。
+
+r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0x401EC618`，未命中时的尾跳目标从 `0x401FDE38` 平移到 `0x401FDD80`，`live_ui_engine_get` 从 `0x401EC150` 平移到 `0x401EC2F8`，运行时身份从 04.16.p0 改为 04.17.p0，诊断页字样从 C 4.16 改为 C 4.17。钩子从 82 处增到 95 处，与本项目叠加层的写入区间零交叠。逐项差异见 `docs/superpowers/specs/2026-12-15-fenestra-z8-V71.7-r32-integration-design.md` 第 3 章与 `docs/analysis/conflicts-r32.md`。
+
 ## r31 底座（build/base-r31，2026-12-13）
 
-底座由 `z8aio.base.reproduce_base()` 生成。它以 `--variant nofenestra` 参数调用 `refs/fenestra-z8` 里的 `research/z8-live/from-stock-v71r7/build.py`，从原厂 `Z_8_0311.bin` 在本机构建。产物的大小和 SHA-256 与上游声明的值一致。`build/base-r17` 保持原样，没有覆盖。
+底座由 `z8aio.base.reproduce_base()` 生成。它以 `--variant nofenestra` 参数调用 `refs/fenestra-z8` 里的 `research/z8-live/from-stock-v71r7/build.py`，从原厂 `Z_8_0311.bin` 在本机构建。产物的大小和 SHA-256 与上游声明的值一致。`build/base-r17` 保持原样，没有覆盖。r31 底座对应的子模块提交是 `ee81d1801940205261907556d4a2089361e65a97`。上游没有给 r31 打 tag。`ee81d180` 只换了截图，代码与 `a2bd99b4fb63e370a127e4b5fc690d20d4239420` 逐字节相同。2026-12-15 起本项目的底座换成 r32，本节保留作历史记录，也是上一冻结（Build ID `0x3F36A3C0` 及更早）的底座。
 
 | 产物 | 大小 | SHA-256 |
 |---|---|---|
@@ -51,9 +69,31 @@
 |---|---|---|
 | `/mnt/c/Windows/Fonts/msyh.ttc` | 19,704,352 B | `d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e4cb07a3f` |
 
-## 合成产物冻结（2026-12-14：05.01.p1 + 扩展拍摄菜单库修复 + card-wav 连拍修复，Build ID `0x3F36A3C0`，待真机复验）
+## 合成产物冻结（2026-12-15：05.01.p1 换 V71.7-r32 底座重冻结，Build ID `0x81EF5A99`，待真机验证）
 
-本版在上一冻结（`0x97FB20DB`）之上合入「扩展拍摄菜单库开关持久化」修复：剔除 spaf 层对两条原厂 DS 条目表字段的重定向（DS `0x0200054B` 扩展拍摄菜单库开关与 DS `0x02001D76`，存储指针与默认模板各两字段回归原厂值），并作废 spaf 保存桩里借用这两条 id 的设置事务（acquire 恒返回 NULL）。相对 `0x97FB20DB` 的全镜像差异恰为 6 处 22 字节（两组条目字段 + 保存桩 acquire 位 + Build ID），另见 `docs/analysis/extbank-persistence.md` 与 `src/z8aio/extbank.py`。固件身份仍为 05.01.p1。同版合入「card-wav 连拍修复」：m2_api 的两道循环连拍 kind 门从只认 kind 6 扩展为原厂分派位掩码 0x2222040 的全集 {6,13,17,21,25}（快门音类型 A-E），槽 kind 恢复实际值；尾段释放点从帧级 stop 0x40F9D00C 迁到拍摄序列收尾 0x40F9D06C（全固件唯一清 0xA03BC7014 的函数入口），三段跳板落 spaf 窗内零区 0x40A38200。相对 `0x6BBE681E` 的全部差异恰为本修复的 5 处补丁字（17 B）+ 跳板区（123 B）+ Build ID 重算；相对 `0x97FB20DB` 则另含 extbank 的 6 处。详见 `docs/analysis/cardwav-burst.md` 与 `src/z8aio/cwburst.py`。
+本版把底座从 V71.7-r31 换成 V71.7-r32（子模块 `c027a6b`，tag `v71.7-r32`），固件身份保持 05.01.p1，GUI v1.1.0 与套件 1.2.0 的版本号也不变（用户 2026-12-15 决定）。合成流水线的源代码逻辑没有改动，只有 `src/z8aio/base.py` 的固定值换成 r32 底座，另加两条只读断言（链尾处理器的底座字、四个跳板落在换窗窗口内）。四叠加层、Live 录音保护、spaf 默认全开、扩展拍摄菜单库修复与 card-wav 连拍修复都按上一冻结的写序落到 r32 底座上。叠加层对 r31 底座与 r32 底座分别求差，两份差的掩码相同。上一冻结（`0x3F36A3C0`）尚未真机复验的两项（扩展拍摄菜单库开关持久化、连拍快门声）并入本版的真机阶段 D5 与 D7 一起复验。本版与上一冻结的 Build ID 不同，升级包、补丁与组合表的文件名相同，落盘与分发前先把旧文件移入带 Build ID 的存档目录，防止同名覆盖。
+
+| 产物 | 大小 | SHA-256 |
+|---|---|---|
+| 基础 MAIN（不含 5 段 PCNNP 模型） | 81,856,277 B | `6a49ac51accb32140a0f570f6cb536374c7627f8b9f8d0016b0f57f42a7d090b` |
+| 默认推荐组合合成 MAIN（含 `PCNNP744_V4`） | 81,856,277 B | `09b804870be04ded54131feef26fdeac8287d7dbb55dd0dee6e315eaddacfa51` |
+| 默认推荐组合升级包 Z_8_AIO_0501p1.bin | 99,099,685 B | `71d5a6f1336bb475ea7e5ec46376f9376ee4d30988a1f5f541aada2a08161367` |
+| 预编译基础补丁 Z_8_AIO_0501p1.patch | 1,951,745 B | `f17853cdc46d1523f9318b3e477b743bb4d0b1d712618399bb80f0ce9ae7035e` |
+| 120 组合校验表 pcnnp-combinations.json | 37,389 B | `ab53e295b13b8ef18ca6b7f4c15e727ae991e8469236ad7b773bbdd75069ebfc` |
+| 默认推荐组合 Build ID / 基础 Build ID | 无 | `0x81EF5A99` / `0x97D1176C` |
+
+已完成的验证与待办：
+
+- 构建期：r32 底座在本机逐字节复现（`tests/test_base.py`）。合成流水线通过全部快速审计（底座哈希复现、单写者与对账覆盖、字符串 ID 审计、RAM 别名普查、extbank 终检），NFP v0.5.1 等价审计结果与 r31 相同，记录在 `docs/analysis/conflicts-r32.md` 与 `docs/analysis/nfp-parity-r32.md`。
+- z8-qemu 自动化冒烟已过（2026-12-15）：V1 无卡引导（208 项检查）、V2 链上探针（处理器 `0x401EC618` 命中）、V3 激活态、V3b `SAFE.FLAG` 旁路、V3c 老卡兼容、V4 读卡证据与 V5 自动化巡检，结果与 r31 对照逐项相同，零 panic。交互核验（V5 到 V10 与 r32 新功能巡检）由用户在模拟器里人工完成，待做。
+- 真机验证待做：底座已换，D1 到 D7 全部重做，另加 D8（r32 的新功能）。上游 r32 声称修复的 LUT 页黑边、拍后自动回看、10-bit HIF 的颗粒与 HDF 等问题，在本整合版本上都待真机确认。`release-manifest.json` 的 `device_verified` 已按重冻结先例置回 `false`，验证通过后再更新为 `true`。
+- 发布构建物：预编译补丁与 120 组合表已由 `scripts/build_release_patch.py` 重生成（补丁里 16 字节以上的原厂子串为 0，用户侧重建的哈希等于清单值）。命令行套件与 Windows GUI 程序待随新补丁（`f17853cd…`）重建。
+
+复现命令是 `uv run python -c "from pathlib import Path; from z8aio.compose import compose; r = compose(Path('build/aio'))"`。合成报告在 `build/aio/report.json`。预编译补丁由 `uv run python scripts/build_release_patch.py` 重生成，这个脚本会把复算出的补丁、组合表、升级包与合成 MAIN 的值写回 `release-manifest.json`。发布侧冻结常量在 `release-manifest.json` 与 `tests/test_release_tool.py`。产物文件在 gitignored 的 `build/` 下。
+
+### 前一冻结版本：05.01.p1（Build ID `0x3F36A3C0`，r31 底座 + 扩展拍摄菜单库修复 + card-wav 连拍修复，复验待做）
+
+本版在上一冻结（`0x97FB20DB`）之上合入「扩展拍摄菜单库开关持久化」修复：剔除 spaf 层对两条原厂 DS 条目表字段的重定向（DS `0x0200054B` 扩展拍摄菜单库开关与 DS `0x02001D76`，存储指针与默认模板各两字段回归原厂值），并作废 spaf 保存桩里借用这两条 id 的设置事务（acquire 恒返回 NULL）。相对 `0x97FB20DB` 的全镜像差异恰为 6 处 22 字节（两组条目字段 + 保存桩 acquire 位 + Build ID），另见 `docs/analysis/extbank-persistence.md` 与 `src/z8aio/extbank.py`。固件身份仍为 05.01.p1。同版合入「card-wav 连拍修复」：m2_api 的两道循环连拍 kind 门从只认 kind 6 扩展为原厂分派位掩码 0x2222040 的全集 {6,13,17,21,25}（快门音类型 A-E），槽 kind 恢复实际值；尾段释放点从帧级 stop 0x40F9D00C 迁到拍摄序列收尾 0x40F9D06C（全固件唯一清 0xA03BC7014 的函数入口），三段跳板落 spaf 窗内零区 0x40A38200。相对 `0x6BBE681E` 的全部差异恰为本修复的 5 处补丁字（17 B）+ 跳板区（123 B）+ Build ID 重算；相对 `0x97FB20DB` 则另含 extbank 的 6 处。详见 `docs/analysis/cardwav-burst.md` 与 `src/z8aio/cwburst.py`。本版建在 r31 底座上。下面各项验证记录与待办是 2026-12-14 当时的状态，本版没有做完的真机复验项已并入上一节当前冻结的真机阶段。
 
 | 产物 | 大小 | SHA-256 |
 |---|---|---|
@@ -71,7 +111,7 @@
 - 真机复验待做：重点新增「扩展拍摄菜单库设 ON → 关机 2 秒 → 开机仍为 ON」回归项；建议连同 spaf 勾选持久化与 A/B 库切换一并复验。`release-manifest.json` 的 `device_verified` 已按重冻结先例置回 `false`，复验通过后再更新为 `true`。
 - 发布构建物：预编译补丁与 120 组合表已由 `scripts/build_release_patch.py` 重生成；命令行套件与 Windows GUI 程序待随新补丁（`8c490331…`）重建。
 
-复现命令是 `uv run python -c "from pathlib import Path; from z8aio.compose import compose; r = compose(Path('build/aio'))"`。合成报告在 `build/aio/report.json`（新增 `extbank` 节，记录剔除的 4 条 carrier 补丁与保存桩作废位点）。预编译补丁由 `uv run python scripts/build_release_patch.py` 重生成。发布侧冻结常量在 `release-manifest.json` 与 `tests/test_release_tool.py`。产物文件在 gitignored 的 `build/` 下。
+2026-12-14 当时的复现命令是 `uv run python -c "from pathlib import Path; from z8aio.compose import compose; r = compose(Path('build/aio'))"`。底座换成 r32 之后，同一条命令在当前源码上生成的是上一节的当前冻结，不是本版。合成报告在 `build/aio/report.json`（新增 `extbank` 节，记录剔除的 4 条 carrier 补丁与保存桩作废位点）。预编译补丁由 `uv run python scripts/build_release_patch.py` 重生成。发布侧冻结常量在 `release-manifest.json` 与 `tests/test_release_tool.py`。产物文件在 gitignored 的 `build/` 下。
 
 ### 前一冻结版本：05.01.p1（Build ID `0x6BBE681E`，extbank 修复，复验待做）
 

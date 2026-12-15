@@ -299,7 +299,7 @@ def test_compose_identity_and_chain_sites(composed):
     )
     assert tail_w.old == b"Ver.04.23.w0\x00"
     assert tail_w.new == b"Ver.05.01.p1\x00"
-    # 0x9C5A6 在 r31 为运行数据，身份盖章不得触碰
+    # 0x9C5A6 自 r31 起为运行数据（r32 沿用），身份盖章不得触碰
     assert main[0x9C5A6 : 0x9C5A6 + 16] == base[0x9C5A6 : 0x9C5A6 + 16]
     # 整镜像上游版本字样零残留（5 字节串；终审：原检查只扫三处邻域）
     assert b"04.47" not in main
@@ -309,7 +309,7 @@ def test_compose_identity_and_chain_sites(composed):
     bid = struct.unpack_from("<I", main, BUILD_ID_OFF)[0]
     assert bid == compute_build_id(main)
     assert bid != 0xB5D0BEF5  # 与 r32 底座不同（镜像内容已变）
-    # 菜单两位点在 r31 保持原厂字节（无 Fenestra 菜单分支）
+    # 菜单两位点自 r31 起保持原厂字节（r32 沿用，无 Fenestra 菜单分支）
     for site in (0x403DB694, 0x403AF53C):
         off = site - VA_BASE
         assert main[off : off + 4] == stock[off : off + 4]
@@ -617,7 +617,7 @@ def test_idempotent_bucket_contents(composed):
     ]
     assert cw_offs == [0x1CE130, 0xEB29FD, 0x14EAA91, 0x4E04955], [hex(x) for x in cw_offs]
     assert set(idem) == {"spaf", "cardwav"}
-    # r31 分桶与总量断言：spaf 跳过 45（32 直通桩剔钩 + 4 条 carrier 重定向剔除
+    # r31 起的分桶与总量断言（r32 沿用，计数相同）：spaf 跳过 45（32 直通桩剔钩 + 4 条 carrier 重定向剔除
     # （z8aio/extbank.py，原入 applied，现为桶转移）+ 9 其它）；cardwav 落地 29
     # （in_main 27 + appended 2）、跳过 6（含 0xEB2A01）、幂等 4，合计 39；
     # 总登记数 159（spaf 100 + cardwav 39 + 自有 15 + pcnnp 5）不变
@@ -692,7 +692,7 @@ def test_reconciler_decide_r4_identity_skip_preserves_idempotent_order():
     rec = _Reconciler(entries, fen_ws=[])
     img = bytearray(0x4E04960)
 
-    # 1) 模拟 r31 在 0xEB2A01 处与原厂同为 0x25，cardwav 写 0x25 -> 0x45：必须返回 skip
+    # 1) 模拟 r31 起的底座（r32 沿用）在 0xEB2A01 处与原厂同为 0x25，cardwav 写 0x25 -> 0x45：必须返回 skip
     img[0xEB2A01] = 0x25
     w_eb2a01 = Write(0xEB2A01, b"\x25", b"\x45", "cardwav", "pub_ver_byte")
     assert rec.decide(img, w_eb2a01, "cardwav") == "skip"

@@ -1,15 +1,15 @@
 """身份盖章：Build ID 公式（fenestra 重实现）+ 五处终写加一处 CRC16 邻域守恒断言。
 
 公式与形态依据（全部从 refs/fenestra-z8 from-stock-v71r7/build.py 与
-r31 底座镜像实测提取）：
+r32 底座镜像实测提取）：
 
 - Build ID（fenestra stamp_build_id）：把文件偏移 0x9E060（VA 0x401FE060）
   的 4 字节清零后取整镜像 SHA-256，取摘要前 4 字节按小端解读为 u32，
-  与 0x01000000 相或，写回 0x9E060。对 r31 底座重算得 0xB99C5FF2，
+  与 0x01000000 相或，写回 0x9E060。对 r32 底座重算得 0xB5D0BEF5，
   与镜像实际值全等（公式重实现的对照基准）。
 - 公共版本指令族（0xEB29FC，VA 0x410129FC，12 字节 = 3 条指令）：
   ``movz w8,#LE16(c0,c1)`` ``movk w8,#LE16(c2,c3),lsl#16``
-  ``movz w9,#c4``。三套实测编码（stock 03.11 / base 04.16 / spaf 04.47）
+  ``movz w9,#c4``。三套实测编码（stock 03.11 / base 04.17 / spaf 04.47）
   全部由此公式复现。
 - 运行时身份（0x14EAA90，VA 0x4164AA90）与尾身份（0x4E04954，VA
   0x44F64954）：各 9 字节 ASCII「版本 + NUL」。

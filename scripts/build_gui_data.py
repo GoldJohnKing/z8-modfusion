@@ -10,7 +10,7 @@
 和两个界面图标；
 使用 --prepare-stage 时额外核验数据目录与仓库根目录一致及 refs/z8-card-wav 上游哈希，
 按白名单复制到暂存目录并在标准输出打印单行 JSON 元数据。
-数据目录不带 FENESTRA 卡文件：V71.7-r31 只要求存储卡上有一个空的 FENESTRA 目录，
+数据目录不带 FENESTRA 卡文件：V71.7-r32 只要求存储卡上有一个空的 FENESTRA 目录，
 这个目录由图形界面程序在生成成功后创建。
 """
 
@@ -408,7 +408,7 @@ def prepare_nuitka_stage(
     # 白名单一共 44 个文件：清单 1 个、补丁 1 个、组合映射表 1 个、模型说明 1 个、
     # 优化模型 9 个、评测对比图 7 张、配套工具 3 个（两份网页和一个压缩包）、字体 3 个、
     # 许可文本 16 个、图标 2 个。
-    # 不含 FENESTRA 目录：r31 只要求卡上有这个空目录，程序生成成功后自己创建。
+    # 不含 FENESTRA 目录：r32 只要求卡上有这个空目录，程序生成成功后自己创建。
     staged_data_files = (
         Path("release-manifest.json"),
         Path(manifest.patch.filename),

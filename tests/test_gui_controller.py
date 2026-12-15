@@ -24,7 +24,7 @@ SCRIPT_PATH = REPO_ROOT / "scripts" / "build_gui_data.py"
 STOCK_PATH = REPO_ROOT / "z8-qemu" / ".local" / "firmware" / "Z_8_0311.bin"
 PATCH_PATH = REPO_ROOT / "build" / "aio" / "Z_8_AIO_0501p1.patch"
 FROZEN_PACKAGE_SHA = (
-    "e58a94fc21105c843beceffc57b3a8bfecd201b27ab80444d0a963340b3eae00"
+    "71d5a6f1336bb475ea7e5ec46376f9376ee4d30988a1f5f541aada2a08161367"
 )
 RUN_BUILD_STEP_KEYS = (
     "manifest",
@@ -551,7 +551,7 @@ def test_generate_pass_writes_fenestra_and_reports(tmp_path, monkeypatch):
     assert result.output_size == res.manifest.output.size
     assert result.output_sha256 == res.manifest.output.sha256
     assert result.expected_sha256 == res.manifest.output.sha256
-    # r31 只要一个空的 FENESTRA 目录，里面不再有卡文件
+    # r32 只要一个空的 FENESTRA 目录，里面不再有卡文件
     assert (out / "FENESTRA").is_dir()
     assert list((out / "FENESTRA").iterdir()) == []
 

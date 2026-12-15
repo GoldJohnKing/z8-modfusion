@@ -235,7 +235,7 @@ def _verify_bundle(report_path: Path, stock: Path | None = None) -> int:
         scratch = Path(tempfile.mkdtemp(prefix="z8modfusion-verify-"))
         try:
             result = controller.generate(stock, resources, scratch)
-            # r31 只要求卡上有一个空的 FENESTRA 目录：目录要在，而且里面不能有文件。
+            # r32 只要求卡上有一个空的 FENESTRA 目录：目录要在，而且里面不能有文件。
             fenestra_dir = scratch / "FENESTRA"
             fenestra_ready = fenestra_dir.is_dir() and not any(fenestra_dir.iterdir())
             package_ok = (

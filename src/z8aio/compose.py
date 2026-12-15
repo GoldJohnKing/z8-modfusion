@@ -128,10 +128,10 @@ from .writeset import Write, diff_images
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 VA_BASE = 0x40160000
-# spaf 标题 id（Task 9 裁决，沿用 r17 历史规则作 r31 保守兼容）。
-# r31（No-Fenestra Pure EL1）已移除全部 5 个 EL0 .wlm 模块页，此处仍保守保留 0xFAD
+# spaf 标题 id（Task 9 裁决，沿用 r17 历史规则作 r32 保守兼容）。
+# r31 起（No-Fenestra Pure EL1，r32 沿用）已移除全部 5 个 EL0 .wlm 模块页，此处仍保守保留 0xFAD
 # （原 r17 模块页第 9 页序号 75，不超过 0xFFF），既避开 NFP [0xC41, 0xCB2) 与 r31
-# 保留区间 R31_ID_CLAIMS，也避开 r17 固定串与模块控件区间（旧值 0xCB7）。构建期由
+# 起保留区间 R31_ID_CLAIMS（r32 沿用），也避开 r17 固定串与模块控件区间（旧值 0xCB7）。构建期由
 # choose_free_id 与 assert_new_ids 复核（见 compose 的「新 id 审计」）。
 SPAF_NEW_ID = 0xFAD
 MAIN_STOCK_LEN = 81_807_709

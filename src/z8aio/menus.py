@@ -1,6 +1,6 @@
-"""r31 底座双菜单位点校验与 spaf 32 个直通桩钩子剔除。
+"""r32 底座双菜单位点校验与 spaf 32 个直通桩钩子剔除。
 
-在 fenestra-z8 V71.7-r31（No-Fenestra Pure EL1）底座上：
+在 fenestra-z8 V71.7-r32（No-Fenestra Pure EL1）底座上：
 - 0x403DB694（menu_page）起 16 条指令（64 B）与 0x403AF53C（menu_navigate）
   起 0x2000 B 均保持原厂字节，不再挂钩菜单派发器；
 - spaf 的 8 处菜单资产区间（ASSET_RANGES）与底座零交叠，全部直落；
@@ -8,7 +8,7 @@
   Fenestra-lite 残留直通桩（19 个字体、10 个 UI 主循环、1 个系统派发、
   2 个菜单），在合成第 1 步（换窗重定位之后）统一剔除并记入 skipped；
   32 处被剔除位点中有 29 处保持原厂字节、3 处（0x40D60EC8、0x40618B84、
-  0x40618BE0）由 r31 底座挂钩自身处理函数。
+  0x40618BE0）由 r32 底座挂钩自身处理函数。
 
 本模块是上述三条结构不变式的机械防线：derive_menu_dispositions 逐项校验，
 任何一条偏离即构建失败；drop_passthrough_hooks 精确剔除 32 钩并仅留
@@ -81,7 +81,7 @@ def _bt(word: int, pc: int) -> int | None:
 def derive_menu_dispositions(
     base_main: bytes, stock_main: bytes, spaf: SpafLayer
 ) -> MenuDispositions:
-    """校验 r31 底座双菜单位点纯净、8 处菜单资产零交叠及 spaf 32 钩直通桩签名。
+    """校验 r32 底座双菜单位点纯净、8 处菜单资产零交叠及 spaf 32 钩直通桩签名。
 
     全部证据写入 evidence 供测试与审计比对；本函数不修改任何层。
     """

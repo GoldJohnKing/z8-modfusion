@@ -195,3 +195,15 @@ fenestra 的照片调度器（`z8_native_filmsim_photo.c`）坚持对原厂显�
 3. 纯 r17 裸固件的真机对照测试未执行，当前归属依据为镜像逐字节无差异与源码静态分析。
 
 上游 issue 已于 2026-12-13 提交，地址是 <https://github.com/YCX81/fenestra-z8/issues/3>。
+
+## 九、r32 的处理（2026-12-15）
+
+上游 V71.7-r32（tag `v71.7-r32`，提交 `c027a6b`）声称修复了本文的两个现象，本项目已把底座换成 r32。下面是上游源码里的做法与本项目的确认状态。源码路径在 `research/z8-live/build-tools/livediag/feat-onemov/v71r7-nofenestra/work/` 下，行号以 r32 为准。
+
+现象一（10-bit HIF 的颗粒与 HDF）：r32 在 `filmsim/src/photo/photo_hooks.c` 第 465 到 512 行新增 `z8_np_hook_hevc_start`、`z8_np_hook_hevc_finish`、`z8_np_hook_hevc_sync` 三个钩子，挂在 `0x40EAF0B0` 到 `0x40EB3704` 之间的 9 处 HEVC 编码调用上。做法是 HIF 静态编码时临时换入调色后的平面描述符，编码结束后按硬件结果收尾。上游称 10-bit HLG `.HIF` 与 HLG+RAW 的 XM6 处理改成了 SIMD 加异步 DMA，并把 `FILMSIM_PHOTO_TIMEOUT_US` 改成 4,000,000 微秒。超时只影响走 NFSP 的照片（10 位 HIF、RAW 单拍、RAW 预览应用不是关闭的 RAW+JPEG），超过 4 秒的照片取消调色，原片保留。
+
+现象二（拍后自动回看）：r32 在 `photo_hooks.c` 第 437 行新增 `z8_np_hook_review_scaler`，挂在 `0x40EAE0E4` 与 `0x40EAE7BC`。策略是 0 毫秒不阻塞，只认已经就绪的调色副本，没有就显示原厂画面。第 4.2 节的四级取图优先级没有改，改的是回看缩放时能否拿到调色副本。
+
+与本文第六章的关系：第六章评估的本地补丁方案不再实施。用户已于 2026-12-15 决定废弃「JPEG 拍后自动回看」设计，原因是上游 r32 已处理这个问题。
+
+确认状态：以上都是上游源码与上游 README 的说法，上游 r32 的 `physical_camera_verified` 是 `false`。本项目在 z8-qemu 里只做了引导、文本链与读卡的自动化检查，拍照与编码路径没有触发。两个现象在 r32 整合版本上的实际效果归真机阶段 D8，D8 通过前，README 与用户指南把这两条写成「上游声称已修复，待真机确认」。

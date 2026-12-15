@@ -2144,7 +2144,7 @@ def _kit_readme(m: Manifest) -> str:
         )
     else:
         verification = (
-            f"基于 fenestra-z8 V71.7-r31 的本整合产物 {m.version} 尚未完成真机验证，\n"
+            f"基于 fenestra-z8 V71.7-r32 的本整合产物 {m.version} 尚未完成真机验证，\n"
             "五类主体识别模型在本版本上的检测效果也没有真机验证结论。\n"
         )
     return (

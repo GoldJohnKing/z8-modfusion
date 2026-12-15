@@ -1,8 +1,8 @@
 """P0 底座复现：原样调用 fenestra V71.7-r32（No-Fenestra Pure EL1）构建器并断言固定哈希。
 
-上游构建器：refs/fenestra-z8 @ c027a6b（V71.7-r32）的
+上游构建器：refs/fenestra-z8 @ c027a6b6（V71.7-r32）的
 research/z8-live/from-stock-v71r7/build.py（--variant nofenestra，只调用，不修改）。
-参考哈希与该目录 build.py 的 EXPECTED_NF_MAIN_SHA / EXPECTED_NF_PKG_SHA 钉定值一致（c027a6b 的 README 固定哈希表只列到 r31，不含 r32 值）。
+参考哈希与该目录 build.py 的 EXPECTED_NF_MAIN_SHA / EXPECTED_NF_PKG_SHA 钉定值一致（c027a6b6 的 README 固定哈希表只列到 r31，不含 r32 值）。
 """
 
 from __future__ import annotations

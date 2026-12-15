@@ -1,18 +1,18 @@
 """0x4032E130 三方链合成（实测派生，禁止照抄旧链字）。
 
-实测链形态（r31 底座，全部由 derive_chain 从镜像字节推导）：
+实测链形态（r32 底座，全部由 derive_chain 从镜像字节推导）：
 - 0x4032E130 是 stock 无序言小函数 F（文本解析器）的入口；
-  原厂字 d2958909（movz x9）。r31 底座在此挂 b 0x401EC470（纯 EL1 处理器）。
+  原厂字 d2958909（movz x9）。r32 底座在此挂 b 0x401EC618（纯 EL1 处理器）。
 - 链：head（b card-wav 桩入口）→ card-wav 桩（imm12 区间比较 + 重放被换指令，
   落空分支重编码指向 spaf 新入口）→ spaf 入口（分类器命中则吸收+ret；
   落空路径首指令改写为跳解栈跳板）→ 跳板（恢复 spaf 栈帧与原参数，
-  跳 r31 处理器 0x401EC470）→ r31 处理器（命中 0x1F40..0x1F4A 或
-  0x1F50..0x1F6F 则处理返回，未命中则解帧后尾跳 0x401FDE38 重放首指令回到
+  跳 r32 处理器 0x401EC618）→ r32 处理器（命中 0x1F40..0x1F4A 或
+  0x1F50..0x1F6F 则处理返回，未命中则解帧后尾跳 0x401FDD80 重放首指令回到
   原厂 0x4032E134）→ ret 回 F 的调用者。
-- card-wav 的 id 区间 [0xC54,0xC69) 在 r31 上直接与 NFP 区间 [0xC41,0xCB2) 冲突，
+- card-wav 的 id 区间 [0xC54,0xC69) 在 r31 起直接与 NFP 区间 [0xC41,0xCB2) 冲突，
   同时保守兼容 r17 时期 fenestra 固定串声明 [0xC52,0xC6C) 与模块页规则，迁移到
   [0xFAE,0xFC3)（δ=0x35A）。新区间按保守兼容规则落在原模块页第 10 页的序号 0 到 20，
-  且避开 NFP 与 r31 保留区间 R31_ID_CLAIMS。
+  且避开 NFP 与 r31 起保留的区间 R31_ID_CLAIMS（r32 沿用）。
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ STOCK_134_WORD = 0xD299AB88  # 原厂 0x4032E134 的 movz（spaf 落空块首指
 
 MD = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_LITTLE_ENDIAN)
 
-# card-wav id 迁移（r31 直接冲突方为 NFP [0xC41,0xCB2)，同时保守兼容 r17 固定串 [0xC52,0xC6C) 规则）
+# card-wav id 迁移（r31 起直接冲突方为 NFP [0xC41,0xCB2)，r32 沿用；同时保守兼容 r17 固定串 [0xC52,0xC6C) 规则）
 CARDWAV_ID_FIRST = 0xC54  # mark2_discovery_label：cmp w1,#0xc54（Load WAV from card）
 CARDWAV_ID_LAST_EXCL = 0xC69  # mark2_discovery_label：cmp w1,#0xc69（上界，不含）
 CARDWAV_ID_DELTA = 0x35A  # [0xC54,0xC69) -> [0xFAE,0xFC3)

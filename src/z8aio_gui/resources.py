@@ -100,7 +100,7 @@ def device_verified_status(device_verified: bool) -> str:
 def load_resources(root: Path | None = None) -> Resources:
     """加载数据目录并校验必需文件齐全。
 
-    r31 只要求存储卡上有一个空的 FENESTRA 目录，这个目录由程序在生成成功后建出来，
+    r32 只要求存储卡上有一个空的 FENESTRA 目录，这个目录由程序在生成成功后建出来，
     所以数据目录里不再有卡文件，这里也不再检查它们。
     """
     root = Path(root) if root is not None else data_root()

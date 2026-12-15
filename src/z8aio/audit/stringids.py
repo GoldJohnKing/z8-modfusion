@@ -21,20 +21,20 @@ VA_BASE = 0x40160000
 
 # id 区间声明（语义级，非值出现）。
 # 历史来源与保守兼容约束（r17 底座时期 core-overlay menu.c L946/L950，当时编译地址为
-# 0x401CD49C/0x401CD4DC 的 sub+cmp；r31 底座已移除全部 EL0 .wlm 模块页，此处保守保留）：
+# 0x401CD49C/0x401CD4DC 的 sub+cmp；r31 起底座已移除全部 EL0 .wlm 模块页，r32 相同，此处保守保留）：
 # 固定串 [0xC52,0xC6C)（26 个 id，源码 TEXT 到 TEXT+25），管理页 [0xC6C,0xCB6)。
 #   r17 0x401CD414：subs w23,w21,#0xcb6 → 其上是模块页，每页 76 个 id，页号 = 模块槽位
 #                    （r17 0x401CD43C 起的 umull 除以 76；0x401CD474 的 msub 求页内序号）。
 #   r17 0x401CD578：序号 > 0x49(73) 的分支里只有 0x4a(74) 取模块名，序号 75 直接走
 #                    空串出口。界面侧会请求的最大序号是 74（Apps 条目），无表达式请求 75。
-# r31 现行约束：r31（No-Fenestra Pure EL1）在 0x4032E130 改挂 0x401EC470（纯 EL1 文本处理器），
+# r32 现行约束：r32（No-Fenestra Pure EL1）在 0x4032E130 改挂 0x401EC618（纯 EL1 文本处理器），
 # 处理照片 LUT 菜单 [0x1F40, 0x1F4B)、扩展菜单 [0x1F50, 0x1F60) 与 S&Q 菜单
-# [0x1F60, 0x1F70)（未命中则解帧尾跳 0x401FDE38 重放首指令回到原厂 0x4032E134）。
+# [0x1F60, 0x1F70)（未命中则解帧尾跳 0x401FDD80 重放首指令回到原厂 0x4032E134）。
 # SPAF core_lite.bin 重定位后在 0x40A324E0 仍保留对 0xC40 的空串拦截（原厂与
 # NFP 中 0xC40 均为占位哨兵，建档记录用于防止后续误用）。
 # NFP v0.5.1 的字符串 id 申报自 0xC41（3137）起至 3249（0xCB1，共 113 个 id，
 # z8patch/shared.py 的 STRING_IDS）。NFP_ID_CLAIMS 完整覆盖 [0xC41, 0xCB2)，
-# R31_ID_CLAIMS 声明 r31 保留区间 [(0x1F40, 0x1F4B), (0x1F50, 0x1F70)]。
+# R31_ID_CLAIMS 声明 r31 起保留、r32 沿用的区间 [(0x1F40, 0x1F4B), (0x1F50, 0x1F70)]。
 FENESTRA_FIXED_ID_CLAIMS = [(0xC52, 0xC6C), (0xC6C, 0xCB6)]
 FENESTRA_MODULE_TEXT_BASE = 0xCB6
 FENESTRA_MODULE_TEXT_STRIDE = 76

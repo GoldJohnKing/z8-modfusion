@@ -2,8 +2,9 @@
 
 功能分组与组件许可映射集中在本模块，内容对照
 docs/superpowers/specs/2026-12-12-gui-help-redesign-design.md 的 5.1 与 5.2 节。
-r31 底座的功能目录（6 组 32 项）和老卡迁移说明对照
-docs/superpowers/specs/2026-12-13-fenestra-r31-integration-design.md 的 9.6 节。
+r32 底座的功能目录（6 组 32 项，第 0 组正文按
+docs/superpowers/specs/2026-12-15-fenestra-z8-V71.7-r32-integration-design.md 的 9.7 节更新）
+和老卡迁移说明（docs/superpowers/specs/2026-12-13-fenestra-r31-integration-design.md 的 9.6 节）。
 HelpWindow 是左侧导航加右侧滚动卡片页的四页结构（功能列表、使用步骤、
 刷机步骤、组件与许可），外链统一经 QDesktopServices 在系统浏览器打开。
 LicenseDialog 一次显示一个组件的内嵌许可原文，支持多文档切换、
@@ -92,7 +93,7 @@ FEATURE_GROUPS: tuple[FeatureGroup, ...] = (
         key="fenestra",
         filter_label="FENESTRA",
         title="FENESTRA 扩展",
-        source_label="fenestra-z8 V71.7-r31",
+        source_label="fenestra-z8 V71.7-r32",
         url="https://github.com/YCX81/fenestra-z8",
         items=(
             FeatureItem(
@@ -105,7 +106,7 @@ FEATURE_GROUPS: tuple[FeatureGroup, ...] = (
                     "S&Q，另带只读的 USB 诊断。存储卡根目录存在 FENESTRA 目录"
                     "（空目录即可）时，扩展功能启用。卡上放有 SAFE.FLAG，或者两张卡上都没有 "
                     "FENESTRA 目录时，扩展功能进入安全旁路。诊断页的固件字样固定是 "
-                    "C 4.16 Pure EL1 +USB，这是上游写死的文字。这个字样和相机"
+                    "C 4.17 Pure EL1 +USB，这是上游写死的文字。这个字样和相机"
                     "「固件版本」页显示的版本号不同。"
                 ),
             ),
@@ -116,7 +117,9 @@ FEATURE_GROUPS: tuple[FeatureGroup, ...] = (
                     "（小、中、大），以及清晰和 Zf 原版两种颗粒锐度。颗粒参数可以关联"
                     "不同的 Picture Control 配方。需要用户自行准备 ZF_GRAIN.BIN "
                     "颗粒数据文件，本项目不提供这个文件。目前没有公开的获取方法和途径，"
-                    "因此这项功能没有在真机上验证。仅对 JPEG 生效，对 .HIF 不生效。"
+                    "因此这项功能没有在真机上验证。颗粒写入 JPEG 照片。对 10-bit "
+                    ".HIF 照片，上游 r32 声称已修复不含颗粒与 HDF 的问题，本整合"
+                    "版本待真机确认。"
                 ),
             ),
             FeatureItem(
@@ -124,8 +127,12 @@ FEATURE_GROUPS: tuple[FeatureGroup, ...] = (
                 description=(
                     "提供高光扩散效果，有标准、黑柔和白柔三种风格。每种风格有关闭、"
                     "弱（1/8）、中（1/4）、强（1/2）四档，可以与胶片颗粒同时使用。"
-                    "仅对 JPEG 生效，对 .HIF 不生效；拍后自动回看不显示柔焦，"
-                    "需手动按回放键查看。"
+                    "胶片模拟子菜单第 8 行「RAW 预览应用」决定 NEF 内嵌预览是否套用 "
+                    "HDF 与颗粒，有关闭、仅 HDF、HDF 加颗粒三档，默认关闭。连拍与"
+                    "回放期间的 HDF 改为在后台分步处理（上游称 HDF 异步处理），"
+                    "这是上游 r32 的新改动，本整合版本待真机确认。拍后自动回看"
+                    "不显示柔焦的问题，上游 r32 声称已修复，本整合版本待真机确认；"
+                    "确认前，如自动回看不显示柔焦，手动按回放键查看。"
                 ),
             ),
             FeatureItem(
@@ -135,7 +142,10 @@ FEATURE_GROUPS: tuple[FeatureGroup, ...] = (
                     "12 Mbps，支持连续拍摄。照片与短片可以关联回放。AF-S 下相机"
                     "拦下未合焦的快门时，实况指示要等传感器确认真实曝光后才开始"
                     "转动，不会误转圈。实况照片的配对文件在后台拷贝，拷贝途中关机"
-                    "或拔电池，下次开机会自动把没拷完的部分补上。"
+                    "或拔电池，下次开机会自动把没拷完的部分补上。照片存为 HEIF"
+                    "（.HIF 或 .HEIC）时也可以拍摄实况照片，这是上游 r32 的新改动，"
+                    "本整合版本待真机确认。上游 r32 还声称已修复连拍到第 9 张起"
+                    "卡死的问题，同样待真机确认。"
                 ),
             ),
             FeatureItem(
@@ -152,8 +162,9 @@ FEATURE_GROUPS: tuple[FeatureGroup, ...] = (
                     "载入状态显示，通过照片拍摄菜单第 47 项（选择 LUT）调用，并提供"
                     " EVF / LCD 实时取景预览。还可分别控制静态 JPEG 和 Live Photo 的"
                     " LUT 应用。14-bit NEF RAW 不应用该 LUT。开启实时取景预览时取景"
-                    "与对焦帧数可能波动，关闭预览恢复；拍后自动回看不显示 LUT 预览，"
-                    "需手动按回放键查看。"
+                    "与对焦帧数可能波动，关闭预览恢复。拍后自动回看不显示 LUT 预览的"
+                    "问题，上游 r32 声称已修复，本整合版本待真机确认；确认前，如"
+                    "自动回看不显示 LUT 预览，手动按回放键查看。"
                 ),
             ),
             FeatureItem(
@@ -179,7 +190,10 @@ FEATURE_GROUPS: tuple[FeatureGroup, ...] = (
                     "4x、8x、12x、24x、30x）。H.264 和 H.265 走一条录制管线，"
                     "ProRes 和 N-RAW 走另一条，两条管线都支持。入口有三处：视频"
                     "拍摄菜单第 45 行、g2 自定义控制第 94 项和 g1 视频 i 菜单第 "
-                    "39 项。"
+                    "39 项。S&Q 子菜单共 13 行。S&Q 激活时录像固定静音，子菜单里"
+                    "不再有静音开关。可用的慢动作与快动作档位随当前拍摄帧率限定。"
+                    "上游 r32 声称已修复慢动作影片在机内回放时卡住的问题，"
+                    "本整合版本待真机确认。"
                 ),
             ),
         ),

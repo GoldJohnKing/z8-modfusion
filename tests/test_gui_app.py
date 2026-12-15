@@ -1115,7 +1115,7 @@ def test_help_features_page_filter_and_search(tmp_path, qapp):
 
     # 关键词搜索：前后空格忽略、大小写不敏感，与分类同时生效
     assert help_window.filter_features(category=gui_help.ALL_FILTER_KEY) == 32
-    # r31 的第 1 项正文提到 3D LUT 调色，所以搜 lut 命中第 1 项和「实时 3D LUT 调色」
+    # r32 的第 1 项正文提到 3D LUT 调色，所以搜 lut 命中第 1 项和「实时 3D LUT 调色」
     assert help_window.filter_features(query="  lut  ") == 2
     assert help_window.visible_feature_titles() == [
         "Z8 扩展菜单与只读诊断",
@@ -2323,7 +2323,7 @@ def test_verify_bundle_can_run_a_generation(tmp_path, qapp, monkeypatch):
     assert "生成: PASS" in text
     assert not Path(seen_ok["out_dir"]).exists(), "自检用的输出目录用完要删掉"
 
-    # r31 只要求卡上有一个空的 FENESTRA 目录：目录缺失，或目录里多了文件、子目录，都算失败
+    # r32 只要求卡上有一个空的 FENESTRA 目录：目录缺失，或目录里多了文件、子目录，都算失败
     for broken in ("missing", "extra_file", "extra_dir"):
         gen_bad, seen_bad = make_generate(broken)
         monkeypatch.setattr(gui_main.controller, "generate", gen_bad)
@@ -2589,9 +2589,9 @@ def test_help_catalog_matches_spec_counts_and_licenses():
     assert gui_help.FEATURES_SUBTITLE == (
         "基于 Nikon Z8 官方固件 C 3.11，整合以下六类共 32 项功能。"
     )
-    # 第 0 组按设计方案 9.6 节定稿：来源是 r31，9 项的标题和顺序固定
+    # 第 0 组按 r32 整合设计 9.7 节更新正文：来源是 r32，9 项的标题和顺序固定
     fenestra = gui_help.FEATURE_GROUPS[0]
-    assert fenestra.source_label == "fenestra-z8 V71.7-r31"
+    assert fenestra.source_label == "fenestra-z8 V71.7-r32"
     assert [item.title for item in fenestra.items] == [
         "Z8 扩展菜单与只读诊断",
         "Nikon Zf 动态胶片颗粒模拟",
@@ -2606,6 +2606,27 @@ def test_help_catalog_matches_spec_counts_and_licenses():
     grain = fenestra.items[1]
     assert "没有公开" in grain.description
     assert "没有在真机上验证" in grain.description
+    # r32 功能事实（r32 整合设计 9.7 与 3.9 节）：正文按 r32 更新，
+    # 上游声称的修复一律写成「待真机确认」，不写成已修复
+    catalog_text = _catalog_text()
+    assert "C 4.17 Pure EL1 +USB" in fenestra.items[0].description
+    assert "C 4.16" not in catalog_text
+    hdf = fenestra.items[2].description
+    assert "RAW 预览应用" in hdf
+    assert "仅 HDF" in hdf and "HDF 加颗粒" in hdf
+    assert "异步" in hdf
+    live = fenestra.items[3].description
+    assert ".HIF" in live and ".HEIC" in live
+    sq = fenestra.items[8].description
+    assert "固定静音" in sq
+    assert "13 行" in sq
+    assert "14 行" not in sq
+    for text in (grain.description, hdf, fenestra.items[5].description):
+        assert "上游 r32 声称已修复" in text
+        assert "待真机确认" in text
+    # r31 时期的限制句（「仅对 JPEG 生效，对 .HIF 不生效」「…需手动按回放键查看」）不再出现
+    assert "对 .HIF 不生效" not in catalog_text
+    assert "需手动按回放键查看" not in catalog_text
     assert [group.key for group in gui_help.FEATURE_GROUPS] == [
         "fenestra",
         "nfp",

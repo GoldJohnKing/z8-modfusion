@@ -521,7 +521,7 @@ def test_build_data_stages_manifest_patch_and_licenses(tmp_path, script, monkeyp
         repo / "release-manifest.json"
     ).read_bytes()
     assert (out / "fake.patch").read_bytes() == patch.read_bytes()
-    # r31 不再需要卡文件：数据目录里不建 FENESTRA 目录
+    # r32 不再需要卡文件：数据目录里不建 FENESTRA 目录
     assert not (out / "FENESTRA").exists()
     assert sorted(p.name for p in (out / "licenses").iterdir()) == STAGED_LICENSES
     assert sorted(p.name for p in (out / "fonts").iterdir()) == sorted(FONT_NAMES)
@@ -540,7 +540,7 @@ def test_build_data_stages_manifest_patch_and_licenses(tmp_path, script, monkeyp
 
 
 def test_gui_no_longer_bundles_fenestra_card_files(script, resources_mod):
-    """r31 只要求存储卡上有一个空的 FENESTRA 目录，程序不再携带六个卡文件。"""
+    """r32 只要求存储卡上有一个空的 FENESTRA 目录，程序不再携带六个卡文件。"""
     assert not hasattr(z8aio_gui, "FENESTRA_FILES")
     assert not hasattr(script, "FENESTRA_FILES")
     assert not hasattr(script, "FENESTRA_REL")

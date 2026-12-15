@@ -1,6 +1,6 @@
 """Live 录音保护（H2）：fenestra 接管快门声期间，card-wav 不替换回调。
 
-实测依据（V71.7-r31 底座与 card-wav v0.1.1 单元反汇编 + fenestra 源码
+实测依据（V71.7-r32 底座与 card-wav v0.1.1 单元反汇编 + fenestra 源码
 research/z8-live/build-tools/livediag/feat-onemov/v71r7-nofenestra/work/src-fix37/
 audio/live_shutter_z8.c）：
 
@@ -10,7 +10,7 @@ audio/live_shutter_z8.c）：
   走私有通道，不跑原厂 prepare/route 脚本。
 - card-wav 的 m2_api（0x44F6C2E0）在选中自定义 WAV 时把 args[3]（回调）换成自己的
   回调槽。fenestra 因此认不出请求，原厂 START 脚本在录音期间完整执行。
-- wanted()（0x4019FB10，r31 较 r17 后移 8 字节）在全部 7 项条件同时成立时为真：
+- wanted()（0x4019FB10，r31 起较 r17 后移 8 字节，r32 沿用）在全部 7 项条件同时成立时为真：
   r != NULL、!shutdown、requested、!crumb_pad、照片模式（0xA03BD062C == 0）、
   audio.active、!audio.cancelled（live_shutter_dispatch 另受 allowed(r) 约束），
   正是 fenestra 要接管的全部窗口。

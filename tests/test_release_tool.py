@@ -1563,15 +1563,17 @@ def test_doc_release_assets_align_kit_dir_and_p1_residuals():
 
     assert "发布前须对该项重测" not in assets
     assert "发布前须重测并记录" not in assets
+    # 2026-12-15 随 V71.7-r32 底座重冻结（补丁 f17853cd…）实测：记录数、data 字节、
+    # 12/8 字节 gram 残留与 04.47/04.48 参照重合，四组数值随文档一起更新。
     for token in (
-        "3,660",
-        "49,353",
-        "18,434",
-        "187,634",
-        "491,773",
-        "2,279,092",
-        "126,261",
-        "142,039",
+        "3,701",
+        "49,827",
+        "18,872",
+        "191,836",
+        "495,667",
+        "2,309,903",
+        "126,070",
+        "141,848",
     ):
         assert token in assets
     for stale in (
@@ -1583,6 +1585,14 @@ def test_doc_release_assets_align_kit_dir_and_p1_residuals():
         "6,772,777",
         "491,752",
         "2,278,969",
+        "3,660",
+        "49,353",
+        "18,434",
+        "187,634",
+        "491,773",
+        "2,279,092",
+        "126,261",
+        "142,039",
     ):
         assert stale not in assets
     assert assets.count("## 一、推荐资产") == 1
