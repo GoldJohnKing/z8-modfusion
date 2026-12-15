@@ -39,7 +39,7 @@
 
 ## r32 底座（build/base-r32，2026-12-15）
 
-底座由 `z8aio.base.reproduce_base()` 生成。它以 `--variant nofenestra` 参数调用 `refs/fenestra-z8`（提交 `c027a6b`，tag `v71.7-r32`）里的 `research/z8-live/from-stock-v71r7/build.py`，从原厂 `Z_8_0311.bin` 在本机构建。构建参数与 r31 底座相同（`--core-clang`、`--live-clang`、`--llvm-bin`、`--font`）。产物的大小和 SHA-256 与上游钉定值逐字节一致。`build/base-r31` 与 `build/base-r17` 保持原样，没有覆盖。
+底座由 `z8aio.base.reproduce_base()` 生成。它以 `--variant nofenestra` 参数调用 `refs/fenestra-z8`（提交 `c027a6b`，tag `v71.7-r32`）里的 `research/z8-live/from-stock-v71r7/build.py`，从原厂 `Z_8_0311.bin` 在本机构建。构建参数与 r31 底座相同（`--core-clang`、`--live-clang`、`--llvm-bin`、`--font`）。产物的大小和 SHA-256 与上游写死在 `build.py` 里的固定值逐字节一致。`build/base-r31` 与 `build/base-r17` 保持原样，没有覆盖。
 
 | 产物 | 大小 | SHA-256 |
 |---|---|---|
@@ -47,15 +47,15 @@
 | 底座升级包 Z_8_0417.bin | 99,051,117 B | `a14cd17b3de9c5a33ead0af4dc4926bca6121871e469299247f5693e162ed67a` |
 | Build ID | 无 | `0xB5D0BEF5` |
 
-参考哈希的来源与 r31 不同。r32 的两个哈希钉定在该构建器 `build.py` 的 `EXPECTED_NF_MAIN_SHA` 与 `EXPECTED_NF_PKG_SHA`，上游 `from-stock-v71r7/README.md` 的固定哈希表只列到 r31。上游 r32 回执（`r32_receipts/final-binary-audit.json`）记录的值与此相同。
+参考哈希的来源与 r31 不同。r32 的两个哈希写死在该构建器 `build.py` 的 `EXPECTED_NF_MAIN_SHA` 与 `EXPECTED_NF_PKG_SHA` 两个常量里，上游 `from-stock-v71r7/README.md` 的固定哈希表只列到 r31。上游 r32 回执（`r32_receipts/final-binary-audit.json`）记录的值与此相同。
 
 第 3 阶段（FontCJK-ZhUI）同样读取 Windows 宿主机上的字体文件 `/mnt/c/Windows/Fonts/msyh.ttc`，字体核对要求与下文 r31 底座一节相同。字体不一致时底座无法逐字节复现，`tests/test_base.py` 会失败。
 
-r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0x401EC618`，未命中时的尾跳目标从 `0x401FDE38` 平移到 `0x401FDD80`，`live_ui_engine_get` 从 `0x401EC150` 平移到 `0x401EC2F8`，运行时身份从 04.16.p0 改为 04.17.p0，诊断页字样从 C 4.16 改为 C 4.17。钩子从 82 处增到 95 处，与本项目叠加层的写入区间零交叠。逐项差异见 `docs/superpowers/specs/2026-12-15-fenestra-z8-V71.7-r32-integration-design.md` 第 3 章与 `docs/analysis/conflicts-r32.md`。
+r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0x401EC618`，未命中时的尾跳目标从 `0x401FDE38` 平移到 `0x401FDD80`，`live_ui_engine_get` 从 `0x401EC150` 平移到 `0x401EC2F8`，运行时身份从 04.16.p0 改为 04.17.p0，诊断页字样从 C 4.16 改为 C 4.17。钩子从 82 处增到 95 处，新增的 13 个钩子与叠加层写入区间零交叠，另有 3 处落在本仓依赖区间内、已处理（`0x4032E130`、`0x40D60EC8`、`0x40E30E3C`）。逐项差异见 `docs/superpowers/specs/2026-12-15-fenestra-z8-V71.7-r32-integration-design.md` 第 3 章与 `docs/analysis/conflicts-r32.md`。
 
 ## r31 底座（build/base-r31，2026-12-13）
 
-底座由 `z8aio.base.reproduce_base()` 生成。它以 `--variant nofenestra` 参数调用 `refs/fenestra-z8` 里的 `research/z8-live/from-stock-v71r7/build.py`，从原厂 `Z_8_0311.bin` 在本机构建。产物的大小和 SHA-256 与上游声明的值一致。`build/base-r17` 保持原样，没有覆盖。r31 底座对应的子模块提交是 `ee81d1801940205261907556d4a2089361e65a97`。上游没有给 r31 打 tag。`ee81d180` 只换了截图，代码与 `a2bd99b4fb63e370a127e4b5fc690d20d4239420` 逐字节相同。2026-12-15 起本项目的底座换成 r32，本节保留作历史记录，也是上一冻结（Build ID `0x3F36A3C0` 及更早）的底座。
+底座由 `z8aio.base.reproduce_base()` 生成。它以 `--variant nofenestra` 参数调用 `refs/fenestra-z8` 里的 `research/z8-live/from-stock-v71r7/build.py`，从原厂 `Z_8_0311.bin` 在本机构建。产物的大小和 SHA-256 与上游声明的值一致。`build/base-r17` 保持原样，没有覆盖。r31 底座对应的子模块提交是 `ee81d1801940205261907556d4a2089361e65a97`。上游没有给 r31 打 tag。`ee81d180` 只换了截图，代码与 `a2bd99b4fb63e370a127e4b5fc690d20d4239420` 逐字节相同。2026-12-15 起本项目的底座换成 r32，本节保留作历史记录，也是 05.01.p1 各冻结（从 `0x1F84ADA1` 到 `0x3F36A3C0`）的底座。
 
 | 产物 | 大小 | SHA-256 |
 |---|---|---|
@@ -71,7 +71,7 @@ r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0
 
 ## 合成产物冻结（2026-12-15：05.01.p1 换 V71.7-r32 底座重冻结，Build ID `0x81EF5A99`，待真机验证）
 
-本版把底座从 V71.7-r31 换成 V71.7-r32（子模块 `c027a6b`，tag `v71.7-r32`），固件身份保持 05.01.p1，GUI v1.1.0 与套件 1.2.0 的版本号也不变（用户 2026-12-15 决定）。合成流水线的源代码逻辑没有改动，只有 `src/z8aio/base.py` 的固定值换成 r32 底座，另加两条只读断言（链尾处理器的底座字、四个跳板落在换窗窗口内）。四叠加层、Live 录音保护、spaf 默认全开、扩展拍摄菜单库修复与 card-wav 连拍修复都按上一冻结的写序落到 r32 底座上。叠加层对 r31 底座与 r32 底座分别求差，两份差的掩码相同。上一冻结（`0x3F36A3C0`）尚未真机复验的两项（扩展拍摄菜单库开关持久化、连拍快门声）并入本版的真机阶段 D5 与 D7 一起复验。本版与上一冻结的 Build ID 不同，升级包、补丁与组合表的文件名相同，落盘与分发前先把旧文件移入带 Build ID 的存档目录，防止同名覆盖。
+本版把底座从 V71.7-r31 换成 V71.7-r32（子模块 `c027a6b`，tag `v71.7-r32`），固件身份保持 05.01.p1，GUI v1.1.0 与套件 1.2.0 的版本号也不变（用户 2026-12-15 决定）。合成流水线的源代码逻辑没有改动，只有 `src/z8aio/base.py` 的固定值换成 r32 底座，另加两条只读断言（链落空回落点 `0x4032E134` 的底座字、四个跳板落在换窗窗口内）。四叠加层、Live 录音保护、spaf 默认全开、扩展拍摄菜单库修复与 card-wav 连拍修复都按上一冻结的写序落到 r32 底座上。叠加层对 r31 底座与 r32 底座分别求差，两份差的掩码相同。上一冻结（`0x3F36A3C0`）尚未真机复验的两项（扩展拍摄菜单库开关持久化、连拍快门声）并入本版的真机阶段 D5 与 D7 一起复验。本版与上一冻结的 Build ID 不同，升级包、补丁与组合表的文件名相同，落盘与分发前先把旧文件移入带 Build ID 的存档目录，防止同名覆盖。
 
 | 产物 | 大小 | SHA-256 |
 |---|---|---|
