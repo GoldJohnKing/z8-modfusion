@@ -1119,6 +1119,29 @@ def test_build_data_stages_models_combinations_and_model_info(
                 assert "—" not in metric
                 assert "**" not in metric
 
+    from z8aio_gui.model_catalog import ordered_variants
+
+    assert info["groups"][0]["description"] == "自动模式下的对象类型检测模型"
+    assert info["groups"][1]["description"] == "各类对焦主体的识别模型"
+    assert info["categories"]["qdata_ani"]["label"] == "动物"
+    assert info["categories"]["qdata_veh"]["label"] == "车辆"
+    qdata = info["categories"]["qdata_ani"]["variants"]
+    assert [qdata[k]["name"] for k in qdata] == [
+        "动物 V2 (QDATA_ANI_V2，推荐)",
+        "动物 CAL (QDATA_ANI_CAL)",
+        "动物 V1 (QDATA_ANI)",
+        "原厂动物模型",
+    ]
+    veh = info["categories"]["qdata_veh"]["variants"]
+    assert [veh[k]["name"] for k in veh] == [
+        "车辆 V2 (QDATA_VEH_V2，推荐)",
+        "车辆 CAL (QDATA_VEH_CAL)",
+        "车辆 V1 (QDATA_VEH)",
+        "原厂车辆模型",
+    ]
+    for cat_key in CATEGORIES:
+        assert list(info["categories"][cat_key]["variants"]) == list(ordered_variants(cat_key))
+
     res = resources_mod.load_resources(out)
     assert res.models_dir == out / "models"
     assert res.combinations_path == out / "model-combinations.json"
@@ -1453,3 +1476,24 @@ def test_load_resources_requires_ffmpeg_only_when_compiled(
     (out / "ffmpeg.exe").write_bytes(b"MZ fake ffmpeg")
     resources = resources_mod.load_resources(out)
     assert resources.root == out
+
+
+def test_model_catalog_variant_order_is_newest_first_with_default_on_top():
+    from z8aio_gui.model_catalog import VARIANT_ORDER, ordered_variants
+
+    assert VARIANT_ORDER["744"] == ("v4", "v3_cal", "v3", "v2", "stock")
+    assert VARIANT_ORDER["750"] == ("cal", "opt", "stock")
+    assert VARIANT_ORDER["qdata_ani"] == ("v2", "cal", "v1", "stock")
+    assert VARIANT_ORDER["qdata_veh"] == ("v2", "cal", "v1", "stock")
+    assert VARIANT_ORDER["700"] == ("opt", "stock")
+    for key, cat in CATEGORIES.items():
+        assert set(ordered_variants(key)) == set(cat.variants)
+        assert ordered_variants(key)[0] == cat.default_variant
+
+
+def test_model_catalog_rejects_a_broken_variant_order(monkeypatch):
+    import z8aio_gui.model_catalog as catalog
+
+    monkeypatch.setitem(catalog.VARIANT_ORDER, "744", ("stock", "v4"))
+    with pytest.raises(ValueError):
+        catalog.build_model_info_payload()

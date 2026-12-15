@@ -60,13 +60,13 @@ MODEL_GROUPS: tuple[CategoryGroup, ...] = (
     CategoryGroup(
         key="object",
         title="对象分类模型",
-        description="Auto 模式下的动物与车辆检测模型",
+        description="自动模式下的对象类型检测模型",
         categories=("qdata_ani", "qdata_veh"),
     ),
     CategoryGroup(
         key="subject",
         title="主体识别模型",
-        description="人物、动物、鸟类、车辆与飞机的主体检测模型",
+        description="各类对焦主体的识别模型",
         categories=("700", "740", "744", "750", "754"),
     ),
 )
@@ -263,12 +263,12 @@ CATALOG: dict[str, CategoryInfo] = {
     ),
     "qdata_ani": CategoryInfo(
         key="qdata_ani",
-        label="自动模式动物",
+        label="动物",
         default_variant="v2",
         variants={
             "stock": VariantInfo(
                 variant="stock",
-                name="原厂自动模式动物模型",
+                name="原厂动物模型",
                 summary="保留 Nikon Z8 C 3.11 原厂 QData Animal 权重，不做替换。",
                 scenarios="需要与原厂 Auto 模式动物与鸟类检测行为完全一致，或排查优化模型差异时选用。",
                 metrics=(
@@ -279,7 +279,7 @@ CATALOG: dict[str, CategoryInfo] = {
             ),
             "v1": VariantInfo(
                 variant="v1",
-                name="自动模式动物 V1 (QDATA_ANI)",
+                name="动物 V1 (QDATA_ANI)",
                 summary="优化自动模式动物与鸟类检测，提升小目标、暗光与遮挡场景检出，并消除 INT16 溢出。",
                 scenarios="Auto 模式日常拍摄，需要比原厂更稳的动物与鸟类检测时选用。",
                 metrics=(
@@ -290,7 +290,7 @@ CATALOG: dict[str, CategoryInfo] = {
             ),
             "cal": VariantInfo(
                 variant="cal",
-                name="自动模式动物 CAL (QDATA_ANI_CAL)",
+                name="动物 CAL (QDATA_ANI_CAL)",
                 summary="基于 V1 按 Auto 950 与 Animal 900/800 机身阈值校准存在性偏置，改善无目标画面误报。",
                 scenarios="沿用 V1 且希望减少无动物画面误触发时选用；离线测量，尚未在相机上实测。",
                 metrics=(
@@ -301,7 +301,7 @@ CATALOG: dict[str, CategoryInfo] = {
             ),
             "v2": VariantInfo(
                 variant="v2",
-                name="自动模式动物 V2 (QDATA_ANI_V2，推荐)",
+                name="动物 V2 (QDATA_ANI_V2，推荐)",
                 summary="默认推荐。降低天空小飞机被误判为鸟，提升非目标纯净度，建议与车辆 V2 成对使用。",
                 scenarios="Auto 模式综合拍摄，尤其关注飞机追焦、动物与鸟类检出时选用。",
                 metrics=(
@@ -314,12 +314,12 @@ CATALOG: dict[str, CategoryInfo] = {
     ),
     "qdata_veh": CategoryInfo(
         key="qdata_veh",
-        label="自动模式车辆",
+        label="车辆",
         default_variant="v2",
         variants={
             "stock": VariantInfo(
                 variant="stock",
-                name="原厂自动模式车辆模型",
+                name="原厂车辆模型",
                 summary="保留 Nikon Z8 C 3.11 原厂 QData Vehicle 权重，不做替换。",
                 scenarios="需要与原厂 Auto 模式车辆检测行为完全一致，或排查优化模型差异时选用。",
                 metrics=(
@@ -330,7 +330,7 @@ CATALOG: dict[str, CategoryInfo] = {
             ),
             "v1": VariantInfo(
                 variant="v1",
-                name="自动模式车辆 V1 (QDATA_VEH)",
+                name="车辆 V1 (QDATA_VEH)",
                 summary="优化自动模式车辆检测，提升小目标与暗光检出，并消除 INT16 溢出。",
                 scenarios="Auto 模式日常车辆拍摄，需要比原厂更高的车辆检出率时选用。",
                 metrics=(
@@ -341,7 +341,7 @@ CATALOG: dict[str, CategoryInfo] = {
             ),
             "cal": VariantInfo(
                 variant="cal",
-                name="自动模式车辆 CAL (QDATA_VEH_CAL)",
+                name="车辆 CAL (QDATA_VEH_CAL)",
                 summary="基于 V1 按 Auto 950 机身阈值校准存在性偏置，减少空画面车辆框。",
                 scenarios="沿用 V1 且 Auto 模式空画面出现车辆框时选用；离线测量，尚未在相机上实测。",
                 metrics=(
@@ -352,7 +352,7 @@ CATALOG: dict[str, CategoryInfo] = {
             ),
             "v2": VariantInfo(
                 variant="v2",
-                name="自动模式车辆 V2 (QDATA_VEH_V2，推荐)",
+                name="车辆 V2 (QDATA_VEH_V2，推荐)",
                 summary="默认推荐。增强车辆与飞机检测，减少飞机被误判为汽车，建议与动物 V2 成对使用。",
                 scenarios="Auto 模式综合拍摄，尤其关注飞机、远景小目标与暗光车辆时选用。",
                 metrics=(
@@ -366,13 +366,33 @@ CATALOG: dict[str, CategoryInfo] = {
 }
 
 
+# 每个类别在下拉和说明卡片里的显示顺序：版本新的在前，同一版本的校准版在普通版之前，原厂最后。
+VARIANT_ORDER: dict[str, tuple[str, ...]] = {
+    "700": ("opt", "stock"),
+    "740": ("opt", "stock"),
+    "744": ("v4", "v3_cal", "v3", "v2", "stock"),
+    "750": ("cal", "opt", "stock"),
+    "754": ("opt", "stock"),
+    "qdata_ani": ("v2", "cal", "v1", "stock"),
+    "qdata_veh": ("v2", "cal", "v1", "stock"),
+}
+
+
+def ordered_variants(category_key: str) -> tuple[str, ...]:
+    """返回该类别从上到下的版本键顺序。"""
+    return VARIANT_ORDER[category_key]
+
+
 def build_model_info_payload() -> dict:
     """将 CATALOG 序列化为可写入 model-info.json 的字典。"""
     categories_out: dict[str, dict] = {}
     for key in sorted(CATEGORIES):
         cat = CATALOG[key]
+        order = ordered_variants(key)
+        if set(order) != set(cat.variants) or order[0] != cat.default_variant:
+            raise ValueError(f"variant order invalid for category {key}")
         variants_out: dict[str, dict] = {}
-        for var_key in CATEGORIES[key].variants:
+        for var_key in order:
             info = cat.variants[var_key]
             variants_out[var_key] = {
                 "variant": info.variant,
