@@ -6,7 +6,7 @@
     python scripts/build_gui_data.py --repo-root . --data-dir build/gui-data \
                                      --prepare-stage <TEMP>/z8modfusion-gui-build
 
-逐项校验补丁、两份内嵌字体、十三份许可文本、两份配套工具网页、一个后期 LUT 压缩包
+逐项校验补丁、两份内嵌字体、十五份许可文本、两份配套工具网页、一个后期 LUT 压缩包
 和两个界面图标；
 使用 --prepare-stage 时额外核验数据目录与仓库根目录一致及 refs/z8-card-wav 上游哈希，
 按白名单复制到暂存目录并在标准输出打印单行 JSON 元数据。
@@ -71,7 +71,7 @@ TOOL_EXPECTED = {
     spec.staged_name: (spec.expected_size, spec.expected_sha256)
     for spec in EMBEDDED_TOOL_SPECS
 }
-# 十三份许可文本的来源与暂存名，与 resources.py 共用 z8aio_gui 里的同一份清单。
+# 十五份许可文本的来源与暂存名，与 resources.py 共用 z8aio_gui 里的同一份清单。
 LICENSE_SOURCES = dict(_LICENSE_SOURCES)
 
 
@@ -400,9 +400,9 @@ def prepare_nuitka_stage(
     dst_assets.mkdir(parents=True)
     shutil.copy2(app_ico, dst_assets / "app.ico")
 
-    # 白名单一共 40 个文件：清单 1 个、补丁 1 个、组合映射表 1 个、模型说明 1 个、
+    # 白名单一共 42 个文件：清单 1 个、补丁 1 个、组合映射表 1 个、模型说明 1 个、
     # 优化模型 9 个、评测对比图 7 张、配套工具 3 个（两份网页和一个压缩包）、字体 2 个、
-    # 许可文本 13 个、图标 2 个。
+    # 许可文本 15 个、图标 2 个。
     # 不含 FENESTRA 目录：r31 只要求卡上有这个空目录，程序生成成功后自己创建。
     staged_data_files = (
         Path("release-manifest.json"),

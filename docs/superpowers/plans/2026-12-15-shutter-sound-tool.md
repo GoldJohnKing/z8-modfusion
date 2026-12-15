@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- 不引入新第三方依赖，不导入 numpy 或 QtMultimedia。
+- 不导入 numpy 或 QtMultimedia；使用 imageio-ffmpeg 0.8.2 内嵌的 FFmpeg 9.0.2 解码非 WAV 音频和视频音轨，许可与来源随程序内嵌。
 - 输出格式：48 kHz、双声道、16-bit PCM RIFF WAV，PCM 不超过 288,000 字节，时长不超过 1.5 秒。
 - 淡入淡出各 2 毫秒，首尾采样为静音；峰值归一化到 -0.3 dBFS。
 - 导出目录默认是 exe_dir() / "CUSTOM_SOUND"，导出成功后弹窗提示复制到存储卡根目录。

@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "图形界面工具的构建环境（Nuitka 单文件打包）"
 requires-python = ">=3.12"
 dependencies = [
+    "imageio-ffmpeg==0.8.2",
     "nuitka[onefile]",
     "PySide6-Essentials==6.12.1",
 ]

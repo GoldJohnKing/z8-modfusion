@@ -55,7 +55,7 @@ COMPANION_TOOLS: tuple[CompanionToolSpec, ...] = (
             "内置 39 套胶片预设，支持批量导入 .NP3 与 .cube。"
         ),
         note="直写存储卡建议使用 Edge 或 Chrome，Firefox 下自动转为导出 ZIP。",
-        action_label="打开工具",
+        action_label="打开",
         source_rel="refs/nikon-slot-manager/Nikon-Slot-Manager.html",
         staged_name="Nikon-Slot-Manager.html",
         expected_size=507419,
@@ -73,7 +73,7 @@ COMPANION_TOOLS: tuple[CompanionToolSpec, ...] = (
             "支持照片与 RAW 实时效果对比、双 LUT 混调和机内参数微调。"
         ),
         note="",
-        action_label="打开工具",
+        action_label="打开",
         source_rel="refs/lut-to-np3/LUT-to-NP3.html",
         staged_name="LUT-to-NP3.html",
         expected_size=11938038,
@@ -92,7 +92,7 @@ COMPANION_TOOLS: tuple[CompanionToolSpec, ...] = (
             "输入和输出都是 RWG／Log3G10，之后还要接显示变换。"
         ),
         note="",
-        action_label="打开压缩包",
+        action_label="打开",
         source_rel="build/inputs/lut/NikonFirmwarePatch-v0.5.1-F-LUT.zip",
         staged_name="NikonFirmwarePatch-v0.5.1-F-LUT.zip",
         expected_size=1586899,
@@ -114,20 +114,23 @@ COMPANION_TOOLS: tuple[CompanionToolSpec, ...] = (
             "可以用自己的照片对照风格，收藏后一次打包下载，提供 .CUBE 与 .NP3 两种格式。"
         ),
         note="",
-        action_label="打开工具",
+        action_label="打开",
         url="https://legend-authentication-phoenix-assess.trycloudflare.com",
     ),
     CompanionToolSpec(
         key="shutter_clipper",
         title="快门声剪辑工具",
         kind="native",
-        badges=(("内置窗口", "accent"), ("CUSTOM_SOUND", "neutral")),
+        badges=(("内置", "accent"), ("自定义快门声", "neutral")),
         description=(
-            "裁剪音频、添加淡入淡出并统一音量，按 z8-card-wav 要求转码为 "
-            "48 kHz 立体声 16-bit PCM WAV，导出到程序目录的 CUSTOM_SOUND 文件夹。"
+            "裁剪音频或从视频提取音轨，添加淡入淡出并统一音量，按 z8-card-wav 要求"
+            "转码为 48 kHz 立体声 16-bit PCM WAV，导出到程序目录的 CUSTOM_SOUND 文件夹。"
         ),
-        note="支持拖放或打开 WAV 文件，裁剪范围最长 1.5 秒；其他格式需要系统安装 ffmpeg。",
-        action_label="打开窗口",
+        note=(
+            "支持拖放或打开 WAV、MP3、FLAC、M4A 等音频和 MP4、MOV、MKV 等视频，"
+            "裁剪范围最长 1.5 秒；已内置 FFmpeg。"
+        ),
+        action_label="打开",
     ),
 )
 

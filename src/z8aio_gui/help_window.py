@@ -500,6 +500,24 @@ COMPONENTS: tuple[ComponentEntry, ...] = (
         links=(("仓库", "https://github.com/be5invis/Sarasa-Gothic"),),
         licenses=(LicenseDoc(label="SIL OFL 1.1", resource_key="Sarasa-OFL-1.1.txt"),),
     ),
+    ComponentEntry(
+        key="ffmpeg",
+        name="FFmpeg / imageio-ffmpeg",
+        description=(
+            "音频与视频音轨解码（内嵌 Windows 版 FFmpeg 9.0.2，由 imageio-ffmpeg 0.8.2 打包，"
+            "用于读取 WAV 以外的 MP3、FLAC、M4A 等常见音频格式和视频音轨）"
+        ),
+        links=(
+            ("FFmpeg 源码", "https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz"),
+            ("FFmpeg 构建", "https://github.com/GyanD/codexffmpeg/releases/tag/9.0.2"),
+            ("imageio-ffmpeg", "https://github.com/imageio/imageio-ffmpeg"),
+        ),
+        licenses=(
+            LicenseDoc(label="GPL-3.0", resource_key="GPL-3.0.txt"),
+            LicenseDoc(label="BSD-2-Clause", resource_key="imageio-ffmpeg-LICENSE"),
+            LicenseDoc(label="NOTICE", resource_key="FFmpeg-NOTICE.md"),
+        ),
+    ),
 )
 
 COPY_LABEL = "复制全文"

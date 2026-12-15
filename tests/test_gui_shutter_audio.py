@@ -7,6 +7,7 @@ import io
 import itertools
 import math
 import struct
+import subprocess
 import sys
 import wave
 from pathlib import Path
@@ -29,6 +30,8 @@ from z8aio_gui.shutter_audio import (
     compute_peaks,
     decode_audio,
     export_clip,
+    ffmpeg_version,
+    find_ffmpeg_executable,
     render_clip,
     suggest_filename,
     validate_output_filename,
@@ -256,9 +259,109 @@ def test_decode_wave_format_extensible_and_odd_chunks(tmp_path):
 def test_decode_non_wav_requires_ffmpeg(tmp_path, monkeypatch):
     path = tmp_path / "sound.mp3"
     path.write_bytes(b"ID3\x04\x00\x00\x00\x00\x00\x00not-a-real-mp3")
-    monkeypatch.setattr(shutter_audio.shutil, "which", lambda _name: None)
-    with pytest.raises(AudioError, match="ffmpeg"):
+    monkeypatch.setattr(shutter_audio, "find_ffmpeg_executable", lambda: None)
+    with pytest.raises(AudioError, match="FFmpeg"):
         decode_audio(path)
+
+
+def test_find_ffmpeg_prefers_bundled_package_binary(tmp_path, monkeypatch):
+    exe = find_ffmpeg_executable()
+    assert exe is not None
+    exe_path = Path(exe)
+    assert exe_path.is_file()
+    assert "imageio_ffmpeg" in exe_path.parts
+    assert ffmpeg_version(exe) is not None
+
+    # 没有内嵌包时回落到系统 PATH
+    import imageio_ffmpeg
+
+    monkeypatch.setattr(shutter_audio, "_package_ffmpeg_path", lambda: None)
+    monkeypatch.setattr(imageio_ffmpeg, "get_ffmpeg_exe", lambda: None)
+    monkeypatch.setattr(
+        shutter_audio.shutil, "which", lambda name: "/fake/ffmpeg" if name == "ffmpeg" else None
+    )
+    assert find_ffmpeg_executable() == "/fake/ffmpeg"
+    monkeypatch.setattr(shutter_audio.shutil, "which", lambda _name: None)
+    assert find_ffmpeg_executable() is None
+    assert ffmpeg_version() is None
+
+
+def test_decode_non_wav_uses_bundled_ffmpeg(tmp_path):
+    exe = find_ffmpeg_executable()
+    if not exe:
+        pytest.skip("当前环境没有可用的 FFmpeg")
+    wav = _write_wav(
+        tmp_path / "source.wav",
+        _sine_frames(8820, 2, 880.0, 44100, 0.4),
+        sample_rate=44100,
+    )
+    flac = tmp_path / "shutter.flac"
+    completed = subprocess.run(
+        [exe, "-v", "error", "-y", "-i", str(wav), str(flac)],
+        capture_output=True,
+        timeout=30,
+        check=False,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    if completed.returncode != 0:
+        pytest.skip(f"当前 FFmpeg 不能编码 FLAC：{completed.stderr[:120]!r}")
+    audio = decode_audio(flac)
+    assert audio.format_name == "FFmpeg"
+    assert audio.sample_rate == 48000
+    assert audio.channel_count == 2
+    assert audio.duration == pytest.approx(0.2, abs=0.01)
+
+
+def test_decode_video_extracts_audio_track(tmp_path):
+    exe = find_ffmpeg_executable()
+    if not exe:
+        pytest.skip("当前环境没有可用的 FFmpeg")
+    video = tmp_path / "clip.mp4"
+    completed = subprocess.run(
+        [
+            exe,
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=black:s=32x32:d=0.3",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=880:sample_rate=44100:duration=0.3",
+            "-shortest",
+            "-c:v",
+            "mpeg4",
+            "-c:a",
+            "aac",
+            str(video),
+        ],
+        capture_output=True,
+        timeout=30,
+        check=False,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    if completed.returncode != 0:
+        pytest.skip(f"当前 FFmpeg 不能生成测试视频：{completed.stderr[:120]!r}")
+    audio = decode_audio(video)
+    assert audio.format_name == "FFmpeg"
+    assert audio.sample_rate == 48000
+    assert audio.channel_count == 2
+    assert audio.duration == pytest.approx(0.3, abs=0.06)
+
+
+def test_export_errors_do_not_leak_output_directory(tmp_path):
+    src = _write_wav(tmp_path / "in.wav", _sine_frames(4800, 1, 800.0, 48000, 0.3))
+    audio = decode_audio(src)
+    obstacle = tmp_path / "not-a-directory"
+    obstacle.write_bytes(b"file")
+    secret_dir = str(obstacle)
+    with pytest.raises(AudioError) as caught:
+        export_clip(audio, 0.0, 0.1, obstacle, "click.wav")
+    assert secret_dir not in str(caught.value)
+    assert "not-a-directory" not in str(caught.value)
 
 
 def test_compute_peaks_shape_and_values(tmp_path):

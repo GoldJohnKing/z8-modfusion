@@ -16,7 +16,7 @@ ICON_FILES = (
     "help.svg",
 )
 
-# 十三份随程序分发的许可与声明文本：(仓库相对路径, 暂存文件名)。
+# 十五份随程序分发的许可与声明文本：(仓库相对路径, 暂存文件名)。
 # resources.py 与 scripts/build_gui_data.py 都从这里取，不再各自维护清单。
 # 其中 LGPLv3 与 GPLv3 正文是因为程序用到 Qt 和 PySide6（LGPLv3）；
 # Octicons MIT 是两个界面图标的来源许可；Sarasa OFL 1.1 是内嵌字体的来源许可；
@@ -35,6 +35,8 @@ LICENSE_SOURCES = (
     ("assets/LICENSE-Octicons-MIT.txt", "Octicons-MIT.txt"),
     ("assets/LICENSE-Sarasa-OFL-1.1.txt", "Sarasa-OFL-1.1.txt"),
     ("refs/nikon-slot-manager/LICENSE", "nikon-slot-manager-LICENSE"),
+    ("assets/LICENSE-imageio-ffmpeg.txt", "imageio-ffmpeg-LICENSE"),
+    ("assets/FFmpeg-NOTICE.md", "FFmpeg-NOTICE.md"),
 )
 LICENSE_NAMES = tuple(staged for _rel, staged in LICENSE_SOURCES)
 

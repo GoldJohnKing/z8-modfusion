@@ -17,11 +17,13 @@ from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLayout,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QSizePolicy,
     QVBoxLayout,
     QWidget,
@@ -91,6 +93,16 @@ ICON_PX = 16
 # 右上角两个图标按钮一样大，都是正方形。
 HEADER_BUTTON_PX = 40
 STEP_TOTAL = len(controller.STEP_LABELS)
+
+class _ToolsScrollArea(QScrollArea):
+    """配套工具页滚动容器。固定高度时让页面栈按固定高度计算窗口尺寸。"""
+
+    def sizeHint(self) -> QSize:
+        hint = super().sizeHint()
+        if self.minimumHeight() == self.maximumHeight() and self.minimumHeight() > 0:
+            return QSize(hint.width(), self.minimumHeight())
+        return hint
+
 
 class _Failed:
     """把后台任务抛出的异常带回主线程。"""
@@ -186,6 +198,10 @@ class App(QWidget):
         self.setFixedWidth(WINDOW_WIDTH)
         self._build()
         self._apply_theme(mode)
+        self._firmware_expanded_max_height = (
+            self._compute_firmware_expanded_max_height()
+        )
+        self._tools_scroll.setMaximumHeight(self._firmware_expanded_max_height)
         QApplication.styleHints().colorSchemeChanged.connect(
             self.on_color_scheme_changed
         )
@@ -435,9 +451,52 @@ class App(QWidget):
 
         self._companion_view = CompanionToolsView(COMPANION_TOOLS, self.palette)
         self._companion_view.tool_requested.connect(self.open_companion_tool)
-        self._mode_pages.addWidget(self._companion_view)
+        self._tools_scroll = _ToolsScrollArea(self)
+        self._tools_scroll.setObjectName("toolsScroll")
+        self._tools_scroll.setWidgetResizable(True)
+        self._tools_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self._tools_scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        self._tools_scroll.setVerticalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+        self._tools_scroll.setWidget(self._companion_view)
+        self._mode_pages.addWidget(self._tools_scroll)
         self._mode_pages.setCurrentIndex(0)
         self.register_native_tool("shutter_clipper", self._create_shutter_sound_tool)
+
+    def _compute_firmware_expanded_max_height(self) -> int:
+        """量出固件页在选中文件、展开自定义模型区域时的最大页面高度。"""
+        was_expanded = self._model_selector.is_expanded()
+        status_hidden = self._status_row.isHidden()
+        old_name = self._status_name.text()
+        old_message = self._status_message.text()
+        with QSignalBlocker(self._model_selector):
+            try:
+                self._model_selector.set_expanded(True)
+                if not old_name:
+                    self._status_name.setText("示例固件.bin")
+                if not old_message:
+                    self._status_message.setText("SHA-256 与期望值一致")
+                self._status_row.setVisible(True)
+                layout = self._firmware_page.layout()
+                if layout is not None:
+                    layout.invalidate()
+                    layout.activate()
+                self._firmware_page.updateGeometry()
+                height = self._firmware_page.sizeHint().height()
+            finally:
+                self._model_selector.set_expanded(was_expanded)
+                self._status_name.setText(old_name)
+                self._status_message.setText(old_message)
+                self._status_row.setVisible(not status_hidden)
+                layout = self._firmware_page.layout()
+                if layout is not None:
+                    layout.invalidate()
+                    layout.activate()
+                self._firmware_page.updateGeometry()
+        return max(1, height)
 
     def _build_card(self) -> None:
         title_row = self._row()
@@ -582,6 +641,16 @@ class App(QWidget):
 
     def _relayout(self) -> None:
         """内容变了就按内容调整窗口大小。不挪位置：用户把窗口拖到哪就留在哪。"""
+        max_height = getattr(self, "_firmware_expanded_max_height", 0)
+        if max_height > 0:
+            content_width = max(1, self.width() - 48 - 12)
+            if self._companion_view.hasHeightForWidth():
+                content_height = self._companion_view.heightForWidth(content_width)
+            else:
+                content_height = self._companion_view.sizeHint().height()
+            self._tools_scroll.setFixedHeight(
+                max(1, min(content_height, max_height))
+            )
         # 隐藏或显示子控件后，内层布局的缓存要等下一次事件循环才刷新；
         # 同步失效并重算一遍，同时在事件循环下一拍再对齐一次 sizeHint，确保一定缩回。
         for child_layout in self.findChildren(QLayout):
@@ -591,6 +660,7 @@ class App(QWidget):
         self._pages.updateGeometry()
         self._firmware_page.updateGeometry()
         self._companion_view.updateGeometry()
+        self._tools_scroll.updateGeometry()
         self._mode_pages.updateGeometry()
         self.updateGeometry()
         self._apply_size_hint()

@@ -27,7 +27,7 @@ import pytest
 
 pytest.importorskip("PySide6.QtWidgets", reason="需要 PySide6（构建环境依赖）")
 
-from PySide6.QtCore import QEvent, QMimeData, QPoint, QSize, Qt, QTimer, QUrl
+from PySide6.QtCore import QEvent, QMimeData, QPoint, QPointF, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import (
     QCloseEvent,
     QColor,
@@ -36,6 +36,7 @@ from PySide6.QtGui import (
     QFontDatabase,
     QIcon,
     QPalette,
+    QWheelEvent,
 )
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
@@ -109,7 +110,7 @@ FAKE_ZIP_BYTES = b"PK\x03\x04fake NikonFirmwarePatch F LUT zip payload"
 
 
 def _fake_data(tmp_path, version="05.01.p1", *, device_verified=False):
-    """最小数据目录：清单、补丁、两份字体、十三份许可文本、两份配套工具网页和一个假压缩包，
+    """最小数据目录：清单、补丁、两份字体、十五份许可文本、两份配套工具网页和一个假压缩包，
     外加一个匹配的原厂包。
 
     version 用于构造假清单的固件身份串，供「界面版本行随清单动态派生」的用例
@@ -1328,13 +1329,13 @@ def test_help_licenses_page_maps_components_and_reuses_single_license_dialog(
         if button.objectName() == "licenseBtn"
     ]
 
-    # 遍历全部许可按钮：单一弹窗实例复用，15 个按钮覆盖 13 份内嵌许可正文
+    # 遍历全部许可按钮：单一弹窗实例复用，18 个按钮覆盖 15 份内嵌许可正文
     buttons = [
         button
         for button in help_window.findChildren(QPushButton)
         if button.objectName() == "licenseBtn"
     ]
-    assert len(buttons) == 15
+    assert len(buttons) == 18
     expected = [(comp, doc) for comp in gui_help.COMPONENTS for doc in comp.licenses]
     dialog = None
     bodies = set()
@@ -1573,11 +1574,20 @@ def test_verify_bundle_writes_report(tmp_path, qapp, monkeypatch):
     assert "资源: PASS" in text
     assert "界面: PASS" in text
     assert "z8cardwav: PASS" in text
+    assert "ffmpeg: PASS" in text
     assert f"out: {Path(sys.argv[0]).resolve().parent / 'out'}" in text
     assert "build_id: 0x35236C7C" in text
     assert "device_verified: False" in text
     assert "features: 32" in text
     assert "tkdnd" not in text
+
+
+def test_verify_bundle_fails_when_ffmpeg_is_unavailable(tmp_path, qapp, monkeypatch):
+    monkeypatch.setattr(gui_main.shutter_audio, "ffmpeg_version", lambda *_a, **_k: None)
+    code, text = _verify(tmp_path, monkeypatch)
+
+    assert code == 1
+    assert "ffmpeg: FAIL" in text
 
 
 def test_verify_bundle_fails_when_the_window_cannot_build(tmp_path, qapp, monkeypatch):
@@ -2602,7 +2612,7 @@ def test_help_catalog_matches_spec_counts_and_licenses():
         "models",
         "compat",
     ]
-    assert len(gui_help.COMPONENTS) == 11
+    assert len(gui_help.COMPONENTS) == 12
     assert [comp.key for comp in gui_help.COMPONENTS] == [
         "z8modfusion",
         "fenestra",
@@ -2615,6 +2625,7 @@ def test_help_catalog_matches_spec_counts_and_licenses():
         "qt",
         "octicons",
         "sarasa",
+        "ffmpeg",
     ]
     resource_keys = {
         doc.resource_key for comp in gui_help.COMPONENTS for doc in comp.licenses
@@ -2645,6 +2656,20 @@ def test_help_nfp_component_mentions_the_f_lut_package_with_unchanged_licenses()
         gui_help.LicenseDoc(label="GPL-3.0-only", resource_key="GPL-3.0.txt"),
         gui_help.LicenseDoc(label="NOTICE", resource_key="nfp-NOTICE.md"),
     )
+
+
+def test_help_ffmpeg_component_documents_license_and_sources():
+    ffmpeg = _component("ffmpeg")
+    assert "FFmpeg" in ffmpeg.name and "imageio-ffmpeg" in ffmpeg.name
+    assert "9.0.2" in ffmpeg.description and "0.8.2" in ffmpeg.description
+    assert ffmpeg.licenses == (
+        gui_help.LicenseDoc(label="GPL-3.0", resource_key="GPL-3.0.txt"),
+        gui_help.LicenseDoc(label="BSD-2-Clause", resource_key="imageio-ffmpeg-LICENSE"),
+        gui_help.LicenseDoc(label="NOTICE", resource_key="FFmpeg-NOTICE.md"),
+    )
+    urls = [url for _label, url in ffmpeg.links]
+    assert "https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz" in urls
+    assert "https://github.com/imageio/imageio-ffmpeg" in urls
 
 
 def test_license_dialog_displays_all_bundled_docs_and_switches_tabs(tmp_path, qapp):
@@ -3682,7 +3707,7 @@ def test_companion_tools_view_renders_cards_emits_key_and_tracks_busy_state(qapp
             "toolBadgeNeutral",
         ]
 
-        # 第三张卡片是内嵌的后期 F LUT 压缩包：两枚徽标和说明都在卡片内，按钮写“打开压缩包”
+        # 第三张卡片是内嵌的后期 F LUT 压缩包：两枚徽标和说明都在卡片内，按钮写“打开”
         nfp_card = view.button_for("nfp_f_lut").parentWidget()
         assert nfp_card is not None
         nfp_spec = gui_companion_tools.get_tool_spec("nfp_f_lut")
@@ -3717,11 +3742,11 @@ def test_companion_tools_view_renders_cards_emits_key_and_tracks_busy_state(qapp
         shutter_btn = view.button_for("shutter_clipper")
         for button in (slot_btn, lut_btn, nfp_btn, chroma_btn, shutter_btn):
             assert button.objectName() == "primary"
-        assert slot_btn.text() == "打开工具"
-        assert lut_btn.text() == "打开工具"
-        assert nfp_btn.text() == "打开压缩包"
-        assert chroma_btn.text() == "打开工具"
-        assert shutter_btn.text() == "打开窗口"
+        assert slot_btn.text() == "打开"
+        assert lut_btn.text() == "打开"
+        assert nfp_btn.text() == "打开"
+        assert chroma_btn.text() == "打开"
+        assert shutter_btn.text() == "打开"
 
         requested: list[str] = []
         view.tool_requested.connect(requested.append)
@@ -3738,15 +3763,15 @@ def test_companion_tools_view_renders_cards_emits_key_and_tracks_busy_state(qapp
         assert slot_btn.icon().isNull() is False
         assert view.is_tool_busy("lut_to_np3") is False
         assert lut_btn.isEnabled() is True
-        assert lut_btn.text() == "打开工具"
+        assert lut_btn.text() == "打开"
         assert view.is_tool_busy("chroma_atlas") is False
         assert chroma_btn.isEnabled() is True
-        assert chroma_btn.text() == "打开工具"
+        assert chroma_btn.text() == "打开"
 
         view.set_tool_busy("slot_manager", False)
         assert view.is_tool_busy("slot_manager") is False
         assert slot_btn.isEnabled() is True
-        assert slot_btn.text() == "打开工具"
+        assert slot_btn.text() == "打开"
         assert slot_btn.icon().isNull() is True
 
         view.set_palette(theme.DARK)
@@ -3872,7 +3897,7 @@ def test_companion_tools_view_busy_button_shows_spinner_and_keeps_its_width(qapp
         _assert_ink_is(button.icon(), side, theme.LIGHT.accent_text, QIcon.Mode.Disabled)
         # 别的按钮不受影响
         assert other.isEnabled() is True
-        assert other.text() == "打开工具"
+        assert other.text() == "打开"
         assert other.icon().isNull() is True
 
         # 定时器驱动：过一帧的时间图标就换了
@@ -3913,7 +3938,7 @@ def test_companion_tools_view_busy_button_shows_spinner_and_keeps_its_width(qapp
         view.set_tool_busy("slot_manager", False)
         assert view.is_tool_busy("slot_manager") is False
         assert button.isEnabled() is True
-        assert button.text() == "打开工具"
+        assert button.text() == "打开"
         assert button.icon().isNull() is True
         assert button.minimumWidth() == 0
         assert button.minimumHeight() == 0
@@ -4339,7 +4364,7 @@ def _assert_tool_idle(window, key: str = "slot_manager") -> None:
     button = window._companion_view.button_for(key)
     assert window._companion_view.is_tool_busy(key) is False
     assert button.isEnabled() is True
-    assert button.text() == "打开工具"
+    assert button.text() == "打开"
     assert button.icon().isNull() is True
 
 
@@ -4649,7 +4674,7 @@ def test_open_companion_tool_file_kind_syncs_the_zip_and_opens_it_with_system_de
     monkeypatch.setattr(window, "_open_local_url", fake_open)
     try:
         button = window._companion_view.button_for("nfp_f_lut")
-        assert button.text() == "打开压缩包"
+        assert button.text() == "打开"
 
         t0 = time.monotonic()
         button.click()
@@ -4680,7 +4705,7 @@ def test_open_companion_tool_file_kind_syncs_the_zip_and_opens_it_with_system_de
         held_ms = (time.monotonic() - t0) * 1000
         assert held_ms >= 300
         assert button.isEnabled() is True
-        assert button.text() == "打开压缩包"
+        assert button.text() == "打开"
         assert button.icon().isNull() is True
         assert window._tool_hold_timers == {}
         assert window._tool_busy_since == {}
@@ -5010,7 +5035,7 @@ def test_builtin_shutter_clipper_card_opens_native_dialog_follows_theme_and_clos
     qapp.processEvents()
     try:
         button = window._companion_view.button_for("shutter_clipper")
-        assert button.text() == "打开窗口"
+        assert button.text() == "打开"
         assert "shutter_clipper" not in window._native_tool_windows
 
         button.click()
@@ -5705,6 +5730,73 @@ def test_tools_mode_height_follows_the_visible_page_with_four_cards(
         window.set_mode(gui_app.MODE_FIRMWARE)
         _settle()
         assert abs(window.height() - selected_height) <= 2
+        assert window.model_selector.is_expanded() is True
+    finally:
+        _wait_until(lambda: not window._workers)
+        window.close()
+        window.deleteLater()
+        qapp.processEvents()
+
+
+def test_tools_page_is_capped_to_expanded_firmware_height_and_scrolls_by_wheel(
+    tmp_path, qapp, monkeypatch
+):
+    """配套工具页最大高度与固件页展开自定义模型区域时一致，内容超出时用滚轮滚动。"""
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    window = gui_app.App(resources, tmp_path / "out")
+    window.show()
+
+    def _settle() -> None:
+        _wait_until(lambda: not window._relayout_timer.isActive())
+        qapp.processEvents()
+        qapp.processEvents()
+
+    try:
+        _settle()
+        _select(window, stock, monkeypatch)
+        window.model_selector.set_expanded(True)
+        _settle()
+        expanded_height = window.height()
+        expanded_page_height = window._mode_pages.height()
+        assert window._firmware_expanded_max_height == expanded_page_height
+
+        window.set_mode(gui_app.MODE_TOOLS)
+        _settle()
+        assert window._mode_pages.currentWidget() is window._tools_scroll
+        assert window._mode_pages.height() == expanded_page_height
+        assert window.height() == expanded_height
+        assert window._tools_scroll.height() == expanded_page_height
+
+        scrollbar = window._tools_scroll.verticalScrollBar()
+        assert scrollbar.maximum() > 0
+        assert scrollbar.isVisible() is True
+        assert scrollbar.value() == 0
+
+        def _wheel(delta_y: int) -> None:
+            point = QPointF(20.0, 20.0)
+            event = QWheelEvent(
+                point,
+                point,
+                QPoint(0, 0),
+                QPoint(0, delta_y),
+                Qt.MouseButton.NoButton,
+                Qt.KeyboardModifier.NoModifier,
+                Qt.ScrollPhase.NoScrollPhase,
+                False,
+            )
+            QApplication.sendEvent(window._tools_scroll.viewport(), event)
+            _settle()
+
+        _wheel(-120)
+        assert scrollbar.value() > 0
+        down = scrollbar.value()
+        _wheel(120)
+        assert scrollbar.value() < down
+
+        window.set_mode(gui_app.MODE_FIRMWARE)
+        _settle()
+        assert window.height() == expanded_height
         assert window.model_selector.is_expanded() is True
     finally:
         _wait_until(lambda: not window._workers)

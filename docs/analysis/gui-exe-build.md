@@ -1,6 +1,7 @@
 # 图形界面程序构建记录（v1.1.0，PySide6 版）
 
-日期：2026-12-11 首版，2026-12-12 完成帮助窗口改版、字体嵌入与 v1.0.0 改版重编，2026-12-13 升级底座至 fenestra-z8 V71.7-r31、固件改版 05.01.p1（真机验证完成）并升版 GUI 为 v1.1.0 后重编，2026-12-15 随 `0x3F36A3C0` 重冻结补丁重新构建并内嵌四个配套工具。
+日期：2026-12-11 首版，2026-12-12 完成帮助窗口改版、字体嵌入与 v1.0.0 改版重编，2026-12-13 升级底座至 fenestra-z8 V71.7-r31、固件改版 05.01.p1（真机验证完成）并升版 GUI 为 v1.1.0 后重编，2026-12-15 随 `0x3F36A3C0` 重冻结补丁重新构建并内嵌四个配套工具。2026-12-15 下午再编，加入快门声剪辑工具、内嵌 FFmpeg 9.0.2 与配套工具页滚动导航。
+本次构建（2026-12-15 下午，Build ID `0x3F36A3C0`，快门声剪辑工具与内嵌 FFmpeg 9.0.2）：`z8-modfusion-gui-v1.1.0-win64.exe`，95,421,952 字节，SHA-256 `1ea60308ad48da11bc4c7c3edf5ada87cd77de4f6c658c802c7cc2a22b97971d`。数据目录 42 个白名单文件（新增第 14、15 份许可文本 `imageio-ffmpeg-LICENSE` 与 `FFmpeg-NOTICE.md`），Nuitka 打包核验 42 个数据文件与内嵌 `ffmpeg-win-x86_64-v9.0.2.exe` 全部一致。隔离自检 `--verify-bundle --stock` 退出码 0，耗时 7.10 秒，资源、界面、配套工具、z8cardwav、ffmpeg 和生成各项全部通过，FFmpeg 版本为 `9.0.2-essentials_build-www.gyan.dev`，生成哈希等于新冻结值 `e58a94fc21105c843beceffc57b3a8bfecd201b27ab80444d0a963340b3eae00`。配套工具页最大高度限制为固件生成页选中固件并展开自定义主体识别模型区域时的页面高度，超出内容使用鼠标滚轮滚动；快门声剪辑工具对视频和较大文件在后台解码并显示旋转动画。
 本次构建（2026-12-15，Build ID `0x3F36A3C0`，重冻结补丁加配套工具）：`z8-modfusion-gui-v1.1.0-win64.exe`，65,153,024 字节，SHA-256 `1b79368610a4518ac5f622042c56213053b7d838d94a26537a5394172338cf62`。数据目录 40 个白名单文件（新增 `tools/Nikon-Slot-Manager.html`、`tools/LUT-to-NP3.html`、`tools/NikonFirmwarePatch-v0.5.1-F-LUT.zip` 与第 13 份许可 `nikon-slot-manager-LICENSE`），隔离自检 `--verify-bundle --stock` 退出码 0，耗时 7.08 秒，生成哈希等于新冻结值 `e58a94fc21105c843beceffc57b3a8bfecd201b27ab80444d0a963340b3eae00`。桌面双击人工验收待做。
 上一冻结构建产物（2026-12-13，Build ID `0x1F84ADA1`，已被合入 spaf 默认全开的 `0x35236C7C` 与后续重冻结取代）：`z8-modfusion-gui-v1.1.0-win64.exe`，46,848,000 字节，SHA-256
 `516f4af83fd521cc9afe378297cd6795ebfac18f7ab13d3707a8c013ed36bd3e`。
@@ -17,6 +18,7 @@
 | Nuitka | 4.4.2（`nuitka[onefile]`，带 zstandard 0.26.0） |
 | 界面库 | PySide6-Essentials 6.12.1（Qt 6.12.1） |
 | 构建环境 | `tools-src/gui-build/`（`pyproject.toml` 加 `uv.lock`，不含 numpy） |
+| 音频解码 | imageio-ffmpeg 0.8.2（内嵌 FFmpeg 9.0.2 Windows 可执行文件） |
 
 ## 二、构建命令
 
@@ -59,6 +61,7 @@ Windows 临时目录 `%TEMP%\z8modfusion-gui-build`，再用 `uv sync --locked`
 | `--noinclude-dlls=...` | 去掉软件 OpenGL 渲染器、三个多余的平台插件、八个用不到的图片格式插件 |
 | `--windows-icon-from-ico=assets/app.ico` | 程序图标 |
 | `--windows-console-mode=disable` | 不显示控制台窗口 |
+| `--include-package=imageio_ffmpeg`、`--include-package-data=imageio_ffmpeg` | 把 imageio-ffmpeg 0.8.2 的 Windows 版 `ffmpeg-win-x86_64-v9.0.2.exe` 及封装代码带入单文件程序，自检执行 `ffmpeg -version` 并报告 `ffmpeg: PASS` |
 
 两个要知道的行为：
 

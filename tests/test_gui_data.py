@@ -40,8 +40,11 @@ LICENSE_SOURCES = {
     "assets/LICENSE-Octicons-MIT.txt": "octicons mit text",
     "assets/LICENSE-Sarasa-OFL-1.1.txt": "sarasa ofl text",
     "refs/nikon-slot-manager/LICENSE": "nikon slot manager mit license",
+    "assets/LICENSE-imageio-ffmpeg.txt": "imageio ffmpeg bsd license",
+    "assets/FFmpeg-NOTICE.md": "ffmpeg notice",
 }
 STAGED_LICENSES = [
+    "FFmpeg-NOTICE.md",
     "GPL-3.0.txt",
     "LGPL-3.0.txt",
     "LICENSE",
@@ -51,6 +54,7 @@ STAGED_LICENSES = [
     "fenestra-LICENSE",
     "fenestra-LICENSE-Z8.md",
     "fenestra-NOTICE",
+    "imageio-ffmpeg-LICENSE",
     "nfp-NOTICE.md",
     "nikon-slot-manager-LICENSE",
     "z8-card-wav-LICENSE",
@@ -135,7 +139,7 @@ MODEL_NAMES = tuple(
 
 
 def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
-    """假仓库：合法 v4 清单、补丁、映射表、9 个模型、7 张评测图、2 份配套工具网页、十三份许可文本和两个 SVG 图标。"""
+    """假仓库：合法 v4 清单、补丁、映射表、9 个模型、7 张评测图、2 份配套工具网页、十五份许可文本和两个 SVG 图标。"""
     repo = tmp_path / "repo"
     repo.mkdir(parents=True)
     patch_bytes = b"fake patch bytes"
@@ -380,17 +384,19 @@ def test_docs_describe_the_f_lut_package():
     assert "CUSTOM_SOUND" in bullets[4]
     assert "复制" in bullets[4]
     assert "2 ms" in bullets[4]
-    assert "2. 点击对应卡片右侧的按钮：" in tools_block
+    assert "2. 点击对应卡片右侧的“打开”按钮：" in tools_block
     assert "点击对应卡片右侧的“打开工具”" not in tools_block
 
-    # 资产清单：图形界面一行列出压缩包，白名单总数 40，许可表多一行
+    # 资产清单：图形界面一行列出压缩包和 FFmpeg，白名单总数 42，许可表多一行
     gui_rows = [
         line for line in assets.splitlines() if line.startswith("| 图形界面程序自带 |")
     ]
     assert len(gui_rows) == 1
     assert "tools/NikonFirmwarePatch-v0.5.1-F-LUT.zip" in gui_rows[0]
-    assert "数据目录白名单总数为 40 个文件" in gui_rows[0]
-    assert "总数为 39 个文件" not in gui_rows[0]
+    assert "数据目录白名单总数为 42 个文件" in gui_rows[0]
+    assert "imageio-ffmpeg 0.8.2" in gui_rows[0]
+    assert "FFmpeg 9.0.2" in gui_rows[0]
+    assert "总数为 40 个文件" not in gui_rows[0]
     license_rows = [
         line
         for line in assets.splitlines()
@@ -441,10 +447,22 @@ def test_bundled_license_texts_are_the_real_ones():
         encoding="utf-8"
     )
     assert "MIT License" in slot_lic and "YCX81" in slot_lic
+    imageio_lic = (REPO_ROOT / "assets" / "LICENSE-imageio-ffmpeg.txt").read_text(
+        encoding="utf-8"
+    )
+    assert imageio_lic.startswith("BSD 2-Clause License")
+    assert "imageio" in imageio_lic
+    ffmpeg_notice = (REPO_ROOT / "assets" / "FFmpeg-NOTICE.md").read_text(
+        encoding="utf-8"
+    )
+    assert "FFmpeg 9.0.2" in ffmpeg_notice
+    assert "GPL-3.0" in ffmpeg_notice
+    assert "3256173f3f8bffd7df12227c68adf68025edb1832273a9530688a7bb1ed8edec" in ffmpeg_notice
+    assert "imageio-ffmpeg 0.8.2" in ffmpeg_notice
 
 
 def test_license_manifest_is_single_sourced(script, resources_mod):
-    assert len(z8aio_gui.LICENSE_SOURCES) == 13
+    assert len(z8aio_gui.LICENSE_SOURCES) == 15
     assert z8aio_gui.LICENSE_NAMES == tuple(
         staged for _rel, staged in z8aio_gui.LICENSE_SOURCES
     )
@@ -469,6 +487,8 @@ def test_license_manifest_is_single_sourced(script, resources_mod):
         "nikon-slot-manager-LICENSE",
         "Octicons-MIT.txt",
         "Sarasa-OFL-1.1.txt",
+        "FFmpeg-NOTICE.md",
+        "imageio-ffmpeg-LICENSE",
     ):
         assert name in z8aio_gui.LICENSE_NAMES
 
@@ -1007,8 +1027,8 @@ def test_prepare_nuitka_stage_copies_only_whitelisted_data_files(
         ]
     )
     # 清单 1、补丁 1、组合映射表 1、模型说明 1、模型 9、评测对比图 7、
-    # 配套工具 3（两份网页和一个压缩包）、字体 2、许可文本 13、图标 2
-    assert len(staged_data) == 40
+    # 配套工具 3（两份网页和一个压缩包）、字体 2、许可文本 15、图标 2
+    assert len(staged_data) == 42
     assert staged_data == expected_data
     assert "tools/Nikon-Slot-Manager.html" in staged_data
     assert "tools/LUT-to-NP3.html" in staged_data
@@ -1367,3 +1387,6 @@ def test_build_gui_exe_ps1_includes_model_bins_and_verifies_packed_data():
     )
     assert "z8aio_gui_data\\tools\\*.html" not in ps1
     assert "Nuitka 打包漏掉了数据文件" in ps1
+    assert "--include-package=imageio_ffmpeg" in ps1
+    assert "--include-package-data=imageio_ffmpeg" in ps1
+    assert "缺少内嵌 FFmpeg 可执行文件" in ps1

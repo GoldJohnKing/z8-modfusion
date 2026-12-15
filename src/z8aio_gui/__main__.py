@@ -43,7 +43,14 @@ try:
     from z8aio import release
 
     # 保留绝对导入：直接运行 __main__.py 时没有父包，相对导入会失败；Nuitka 构建以包目录为入口。
-    from z8aio_gui import app, companion_tools, controller, help_window, theme
+    from z8aio_gui import (
+        app,
+        companion_tools,
+        controller,
+        help_window,
+        shutter_audio,
+        theme,
+    )
     from z8aio_gui.resources import ResourceError, Resources, exe_dir, load_resources
 except BaseException as exc:
     _startup_failed(exc)
@@ -179,6 +186,15 @@ def _verify_bundle(report_path: Path, stock: Path | None = None) -> int:
         lines.append("z8cardwav: PASS")
     except Exception as exc:  # noqa: BLE001
         lines.append(f"z8cardwav: FAIL ({exc})")
+        failed = True
+
+    try:
+        version = shutter_audio.ffmpeg_version()
+        if not version:
+            raise RuntimeError("未找到可用的 FFmpeg 可执行文件")
+        lines.append(f"ffmpeg: PASS ({version})")
+    except Exception as exc:  # noqa: BLE001
+        lines.append(f"ffmpeg: FAIL ({exc})")
         failed = True
 
     if stock is not None and resources is None:

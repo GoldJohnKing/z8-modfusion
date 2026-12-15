@@ -445,9 +445,12 @@ QPlainTextEdit#licenseText {{
     font-family: {mono_css};
     font-size: {mono_pt}pt;
 }}
-QScrollArea#helpScroll {{
+QScrollArea#helpScroll, QScrollArea#toolsScroll {{
     background: transparent;
     border: none;
+}}
+QScrollArea#toolsScroll > QWidget > QWidget {{
+    background: transparent;
 }}
 
 /* 快门声剪辑窗口 */

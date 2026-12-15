@@ -87,6 +87,8 @@ try {
         "--include-package=z8aio",
         "--include-package=z8aio_gui",
         "--include-package=z8cardwav",
+        "--include-package=imageio_ffmpeg",
+        "--include-package-data=imageio_ffmpeg",
         "--nofollow-import-to=numpy",
         "--include-data-dir=$stage\z8aio_gui_data=z8aio_gui_data",
         "--include-data-files=$stage\z8aio_gui_data\models\*.BIN=z8aio_gui_data/models/",
@@ -139,6 +141,13 @@ try {
         if ($h1 -ne $h2) { throw "Nuitka 打包数据文件哈希不一致：$rel" }
     }
     "打包核验通过：$($expectedFiles.Count) 个数据文件全部一致"
+
+    $packedRoot = Join-Path $dist "z8aio_gui.dist"
+    $ffmpegPacked = Get-ChildItem -Path $packedRoot -Recurse -File |
+        Where-Object { $_.Directory.Name -eq "binaries" -and $_.Name -like "ffmpeg-*" } |
+        Select-Object -First 1
+    if (-not $ffmpegPacked) { throw "Nuitka 产物缺少内嵌 FFmpeg 可执行文件" }
+    "打包核验通过：内嵌 FFmpeg $($ffmpegPacked.Name)"
 
     # 5. 取回产物
     New-Item -ItemType Directory -Path $OutDir -Force | Out-Null

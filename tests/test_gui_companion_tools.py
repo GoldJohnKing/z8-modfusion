@@ -67,14 +67,16 @@ def test_companion_tools_catalog_and_sources_match_expected_hashes():
         NFP_F_LUT_ZIP,
     )
 
+    assert all(spec.action_label == "打开" for spec in COMPANION_TOOLS)
+
     slot_spec = get_tool_spec("slot_manager")
     assert slot_spec.kind == "html"
-    assert slot_spec.action_label == "打开工具"
+    assert slot_spec.action_label == "打开"
     assert slot_spec.badges == (("离线", "accent"), ("FENESTRA", "neutral"))
 
     lut_spec = get_tool_spec("lut_to_np3")
     assert lut_spec.kind == "html"
-    assert lut_spec.action_label == "打开工具"
+    assert lut_spec.action_label == "打开"
     assert lut_spec.badges == (("离线", "accent"), ("导出 .NP3", "neutral"))
     # 卡片不带提示行
     assert lut_spec.note == ""
@@ -118,10 +120,12 @@ def test_companion_tools_native_shutter_clipper_spec_is_built_in():
     spec = get_tool_spec("shutter_clipper")
     assert spec.kind == "native"
     assert spec.title == "快门声剪辑工具"
-    assert spec.action_label == "打开窗口"
-    assert spec.badges == (("内置窗口", "accent"), ("CUSTOM_SOUND", "neutral"))
+    assert spec.action_label == "打开"
+    assert spec.badges == (("内置", "accent"), ("自定义快门声", "neutral"))
     assert "48 kHz" in spec.description and "CUSTOM_SOUND" in spec.description
-    assert "1.5 秒" in spec.note
+    assert "视频" in spec.description
+    assert "1.5 秒" in spec.note and "MP4" in spec.note
+    assert "安装 ffmpeg" not in spec.note
     assert spec.source_rel is None
     assert spec.staged_name is None
     assert spec.expected_size is None
@@ -144,7 +148,7 @@ def test_companion_tools_file_spec_is_the_nfp_f_lut_zip():
             "输入和输出都是 RWG／Log3G10，之后还要接显示变换。"
         ),
         note="",
-        action_label="打开压缩包",
+        action_label="打开",
         source_rel=f"build/inputs/lut/{NFP_F_LUT_ZIP}",
         staged_name=NFP_F_LUT_ZIP,
         expected_size=1586899,

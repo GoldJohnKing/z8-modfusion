@@ -16,6 +16,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import time
 import wave
 from dataclasses import dataclass
 from pathlib import Path
@@ -356,11 +357,85 @@ def _decode_wav(path: Path) -> AudioData:
     )
 
 
-def _decode_with_ffmpeg(path: Path) -> AudioData:
-    exe = shutil.which("ffmpeg")
+def _package_ffmpeg_path() -> Path | None:
+    """返回 imageio-ffmpeg 随包分发的 FFmpeg 可执行文件路径。"""
+    try:
+        import imageio_ffmpeg
+        from imageio_ffmpeg._definitions import FNAME_PER_PLATFORM, get_platform
+    except ImportError:
+        return None
+    module_file = getattr(imageio_ffmpeg, "__file__", None)
+    if not module_file:
+        return None
+    binaries = Path(module_file).resolve().parent / "binaries"
+    candidates: list[Path] = []
+    try:
+        preferred = FNAME_PER_PLATFORM.get(get_platform(), "")
+    except Exception:  # noqa: BLE001 - 上游平台表异常时继续按目录扫描
+        preferred = ""
+    if preferred:
+        candidates.append(binaries / preferred)
+    if binaries.is_dir():
+        candidates.extend(sorted(binaries.glob("ffmpeg*")))
+    for candidate in candidates:
+        if (
+            candidate.name
+            and candidate.is_file()
+            and candidate.suffix.lower() not in (".py", ".md")
+        ):
+            return candidate
+    return None
+
+
+def find_ffmpeg_executable() -> str | None:
+    """优先返回内嵌 FFmpeg；其次使用 imageio-ffmpeg 的查找结果，最后查系统 PATH。"""
+    bundled = _package_ffmpeg_path()
+    if bundled is not None:
+        return str(bundled)
+    try:
+        import imageio_ffmpeg
+
+        exe = imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:  # noqa: BLE001 - 包缺失或查找失败时回落到系统 PATH
+        exe = None
+    if exe and Path(exe).is_file():
+        return str(exe)
+    return shutil.which("ffmpeg")
+
+
+def ffmpeg_version(executable: str | None = None) -> str | None:
+    """运行 FFmpeg 的 -version 并返回版本字符串；不可用时返回 None。"""
+    exe = executable or find_ffmpeg_executable()
+    if not exe:
+        return None
+    try:
+        completed = subprocess.run(
+            [exe, "-version"],
+            capture_output=True,
+            timeout=15,
+            check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if completed.returncode != 0:
+        return None
+    lines = completed.stdout.decode("utf-8", errors="replace").splitlines()
+    if not lines:
+        return None
+    first = lines[0].strip()
+    if " version " in first:
+        rest = first.split(" version ", 1)[1].strip()
+        return rest.split(" ", 1)[0] if rest else None
+    return first or None
+
+
+def _decode_with_ffmpeg(path: Path, *, should_cancel=None) -> AudioData:
+    exe = find_ffmpeg_executable()
     if not exe:
         raise AudioError(
-            "无法解码这个音频格式。请先转换为 WAV 文件，或安装 ffmpeg 后再试。"
+            "无法解码这个音频格式：未找到可用的 FFmpeg。请确认程序完整，"
+            "或安装系统 ffmpeg 后再试。"
         )
     command = [
         exe,
@@ -379,21 +454,57 @@ def _decode_with_ffmpeg(path: Path) -> AudioData:
         str(TARGET_SAMPLE_RATE),
         "-",
     ]
-    try:
-        completed = subprocess.run(
-            command,
-            capture_output=True,
-            timeout=120,
-            check=False,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise AudioError(f"调用 ffmpeg 解码失败：{exc}") from exc
-    if completed.returncode != 0:
-        detail = completed.stderr.decode("utf-8", errors="replace").strip().splitlines()
-        reason = detail[-1] if detail else f"退出码 {completed.returncode}"
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    if should_cancel is None:
+        try:
+            completed = subprocess.run(
+                command,
+                capture_output=True,
+                timeout=120,
+                check=False,
+                creationflags=flags,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise AudioError(f"调用 ffmpeg 解码失败：{exc}") from exc
+        returncode = completed.returncode
+        stdout = completed.stdout
+        stderr = completed.stderr
+    else:
+        try:
+            process = subprocess.Popen(
+                command,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                creationflags=flags,
+            )
+        except OSError as exc:
+            raise AudioError(f"调用 ffmpeg 解码失败：{exc}") from exc
+        deadline = time.monotonic() + 120.0
+        try:
+            while True:
+                if should_cancel():
+                    process.kill()
+                    process.communicate()
+                    raise AudioError("操作已取消")
+                if time.monotonic() > deadline:
+                    process.kill()
+                    process.communicate()
+                    raise AudioError("调用 ffmpeg 解码超时")
+                try:
+                    stdout, stderr = process.communicate(timeout=0.15)
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.communicate()
+        returncode = process.returncode
+    if returncode != 0:
+        detail = stderr.decode("utf-8", errors="replace").strip().splitlines()
+        reason = detail[-1] if detail else f"退出码 {returncode}"
         raise AudioError(f"无法解码音频：{reason}")
-    raw = completed.stdout
+    raw = stdout
     if not raw or len(raw) % 8 != 0:
         raise AudioError("ffmpeg 没有返回有效的双声道音频数据")
     values = array.array("f")
@@ -404,6 +515,8 @@ def _decode_with_ffmpeg(path: Path) -> AudioData:
     left = array.array("f", [0.0]) * frames
     right = array.array("f", [0.0]) * frames
     for i in range(frames):
+        if should_cancel is not None and i % 16384 == 0 and should_cancel():
+            raise AudioError("操作已取消")
         value_l = values[2 * i]
         value_r = values[2 * i + 1]
         left[i] = value_l if math.isfinite(value_l) else 0.0
@@ -417,22 +530,37 @@ def _decode_with_ffmpeg(path: Path) -> AudioData:
     )
 
 
-def decode_audio(path: Path | str) -> AudioData:
-    """读取音频文件。WAV 由内置解析器读取，其它格式尝试调用 ffmpeg。"""
+def decode_audio(
+    path: Path | str,
+    *,
+    should_cancel=None,
+) -> AudioData:
+    """读取音频或视频文件。WAV 由内置解析器读取，其它格式调用 FFmpeg。"""
     file_path = Path(path)
     if not file_path.is_file():
         raise AudioError(f"音频文件不存在：{file_path}")
+    if should_cancel is not None and should_cancel():
+        raise AudioError("操作已取消")
     try:
         with file_path.open("rb") as handle:
             header = handle.read(12)
     except OSError as exc:
         raise AudioError(f"无法读取音频文件：{file_path}（{exc}）") from exc
     if len(header) >= 12 and header[:4] == b"RIFF" and header[8:12] == b"WAVE":
-        return _decode_wav(file_path)
-    return _decode_with_ffmpeg(file_path)
+        audio = _decode_wav(file_path)
+    else:
+        audio = _decode_with_ffmpeg(file_path, should_cancel=should_cancel)
+    if should_cancel is not None and should_cancel():
+        raise AudioError("操作已取消")
+    return audio
 
 
-def compute_peaks(audio: AudioData, points: int = 1600) -> list[tuple[float, float]]:
+def compute_peaks(
+    audio: AudioData,
+    points: int = 1600,
+    *,
+    should_cancel=None,
+) -> list[tuple[float, float]]:
     """按段计算波形的最小值和最大值，供自绘波形使用。"""
     if points <= 0:
         raise ValueError("points must be positive")
@@ -443,6 +571,8 @@ def compute_peaks(audio: AudioData, points: int = 1600) -> list[tuple[float, flo
     peaks: list[tuple[float, float]] = []
     channels = audio.channels
     for bucket in range(count):
+        if should_cancel is not None and should_cancel():
+            raise AudioError("操作已取消")
         start = bucket * frames // count
         end = (bucket + 1) * frames // count
         if end <= start:
@@ -639,7 +769,8 @@ def export_clip(
     try:
         directory.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
-        raise AudioError(f"无法创建导出目录：{directory}（{exc}）") from exc
+        detail = exc.strerror or type(exc).__name__
+        raise AudioError(f"无法创建输出文件夹：{detail}") from exc
     target = directory / clean_name
     temp_path = directory / f".{clean_name}.{os.getpid()}.{secrets.token_hex(4)}.tmp"
     try:
@@ -649,7 +780,8 @@ def export_clip(
             os.fsync(handle.fileno())
         os.replace(temp_path, target)
     except OSError as exc:
-        raise AudioError(f"无法写入导出文件：{target}（{exc}）") from exc
+        detail = exc.strerror or type(exc).__name__
+        raise AudioError(f"无法写入导出文件：{detail}") from exc
     finally:
         try:
             temp_path.unlink(missing_ok=True)
