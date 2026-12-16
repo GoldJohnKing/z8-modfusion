@@ -40,9 +40,11 @@
 
 - [ ] **步骤 1：改写现有七个 popover 用例并新增三个用例**
 
-所有 `popover.show_category(..., pin=True)` 和 `pin=False` 改为不带 `pin`。删除 `assert popover.is_pinned() is True` 这类断言。`test_model_selector_popover_shows_all_category_variants_and_closes_on_esc` 里点击后只断言 `popover.isVisible() is True`。新增：
+所有 `popover.show_category(..., pin=True)` 和 `pin=False` 改为不带 `pin`。删除 `assert popover.is_pinned() is True` 这类断言。`test_model_selector_popover_shows_all_category_variants_and_closes_on_esc` 里点击后只断言 `popover.isVisible() is True`。
 
 终审修复时补充：卡片已显示时再次显示的用例要在限高和不限高两种情况下都断言高度等于量出的需要高度。
+
+新增：
 
 ```python
 def test_popover_name_rows_stay_on_one_line_and_tag_follows_the_name(qapp, tmp_path, monkeypatch):

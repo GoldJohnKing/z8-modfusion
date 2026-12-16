@@ -3814,6 +3814,19 @@ def test_popover_click_shows_at_once_and_leaving_hides(qapp, tmp_path):
     QTest.qWait(260)
     assert popover.isVisible() is True
     QApplication.sendEvent(btn, QEvent(QEvent.Type.Leave))
+    QTest.qWait(100)
+    first = popover._name_labels[0]
+    QApplication.sendEvent(btn, QEvent(QEvent.Type.Enter))
+    QTest.qWait(300)
+    assert popover._name_labels[0] is first
+    assert popover.isVisible() is True
+    QApplication.sendEvent(btn, QEvent(QEvent.Type.Leave))
+    QTest.qWait(100)
+    btn.click()
+    QTest.qWait(300)
+    assert popover.isVisible() is True
+    assert not popover._hide_timer.isActive()
+    QApplication.sendEvent(btn, QEvent(QEvent.Type.Leave))
     QApplication.sendEvent(popover, QEvent(QEvent.Type.Enter))
     QTest.qWait(260)
     assert popover.isVisible() is True
@@ -6390,9 +6403,10 @@ def test_model_card_rules_live_in_the_theme_stylesheet():
     dark = theme.stylesheet(theme.DARK)
     title_pt, title_weight = theme.LABEL_FONT_PT["card_title"]
     for sheet in (light, dark):
+        compact = " ".join(sheet.split())
         assert f"QPushButton#modelToggle {{ border: none; background: transparent; padding: 0; text-align: left; font-size: {title_pt:g}pt; font-weight: {theme.QSS_WEIGHTS[title_weight]}; }}" in sheet
-        assert f"font-size: {theme.LABEL_FONT_PT['model_badge'][0]:g}pt;" in sheet
-        assert f"font-size: {theme.LABEL_FONT_PT['model_reset'][0]:g}pt;" in sheet
+        assert f"QLabel#modelStateBadge {{ border-radius: 10px; padding: 0 8px; font-size: {theme.LABEL_FONT_PT['model_badge'][0]:g}pt; }}" in compact
+        assert f"QPushButton#modelReset {{ padding: 0 10px; font-size: {theme.LABEL_FONT_PT['model_reset'][0]:g}pt; border-radius: 5px; }}" in compact
         for selector in (
             "QPushButton#modelReset",
             "QFrame#modelGroup",
