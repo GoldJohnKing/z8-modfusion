@@ -687,13 +687,15 @@ class ModelInfoPopover(QFrame):
         self._fit_name_rows(inner)
         total, body_h = self._needed_height(inner)
         max_h = self._max_height(anchor)
-        if total > max_h:
+        capped = total > max_h
+        if capped:
             inner -= self.SCROLLBAR_WIDTH
             self._fit_name_rows(inner)
             total, body_h = self._needed_height(inner)
             total = min(total, max_h)
         body_h = max(body_h, 0)
         self._body_container.setMinimumHeight(body_h)
+        self._lock_scroll_to_content(not capped, body_h)
         self._scroll.verticalScrollBar().setValue(0)
         self.setFixedHeight(total)
         self._position_near(anchor)
@@ -708,6 +710,19 @@ class ModelInfoPopover(QFrame):
                 tag.ensurePolished()
                 available -= tag.sizeHint().width() + self.NAME_ROW_GAP
             name_label.setMinimumWidth(max(0, min(label_width, available)))
+
+    def _lock_scroll_to_content(self, locked: bool, body_h: int) -> None:
+        """内容未限高时关闭滚动条并固定滚动区高度，限高时恢复按需滚动。"""
+        if locked:
+            self._scroll.setMinimumHeight(body_h)
+            self._scroll.setVerticalScrollBarPolicy(
+                Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+            )
+        else:
+            self._scroll.setMinimumHeight(0)
+            self._scroll.setVerticalScrollBarPolicy(
+                Qt.ScrollBarPolicy.ScrollBarAsNeeded
+            )
 
     def _needed_height(self, text_width: int) -> tuple[int, int]:
         """按给定文字宽度返回卡片总高度和正文高度。"""
@@ -760,6 +775,9 @@ class ModelInfoPopover(QFrame):
 
     def dismiss(self) -> None:
         self._hide_timer.stop()
+        if self.isActiveWindow() and self._anchor is not None:
+            self._anchor.window().activateWindow()
+            self._anchor.setFocus()
         self._remove_app_filter()
         self.hide()
 
@@ -780,20 +798,28 @@ class ModelInfoPopover(QFrame):
             self._filter_installed = False
 
     def eventFilter(self, watched, event) -> bool:
-        if (
-            self.isVisible()
-            and event.type() == QEvent.Type.MouseButtonPress
-            and hasattr(event, "globalPosition")
-        ):
-            pos = event.globalPosition().toPoint()
-            in_popover = self.geometry().contains(pos)
-            in_anchor = (
-                self._anchor is not None
-                and self._anchor.isVisible()
-                and self._anchor.rect().contains(self._anchor.mapFromGlobal(pos))
-            )
-            if not in_popover and not in_anchor:
+        if self.isVisible():
+            if (
+                event.type() == QEvent.Type.KeyPress
+                and event.key() == Qt.Key.Key_Escape
+            ):
                 self.dismiss()
+                return False
+            if (
+                event.type() == QEvent.Type.MouseButtonPress
+                and hasattr(event, "globalPosition")
+            ):
+                pos = event.globalPosition().toPoint()
+                in_popover = self.geometry().contains(pos)
+                in_anchor = (
+                    self._anchor is not None
+                    and self._anchor.isVisible()
+                    and self._anchor.rect().contains(
+                        self._anchor.mapFromGlobal(pos)
+                    )
+                )
+                if not in_popover and not in_anchor:
+                    self.dismiss()
         return super().eventFilter(watched, event)
 
     def enterEvent(self, event) -> None:
@@ -1230,6 +1256,9 @@ class ModelSelectorCard(Card):
     def _on_help_clicked(self, category_key: str, anchor: QWidget) -> None:
         self._hover_timer.stop()
         self.popover.show_category(self._category_info(category_key), anchor)
+        self.popover.raise_()
+        self.popover.activateWindow()
+        self.popover.setFocus()
 
 
 # 工具按钮忙碌时不显示文字，这句话只留给读屏软件和悬停提示。
