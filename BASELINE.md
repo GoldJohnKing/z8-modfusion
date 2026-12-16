@@ -10,7 +10,7 @@
 
 2026-12-15 把 fenestra-z8 子模块升到 V71.7-r32（tag `v71.7-r32`），固件身份保持 05.01.p1 重新冻结。版本号不变，所以升级包、补丁与组合表的文件名都和 r31 底座的上一冻结（Build ID `0x3F36A3C0`）相同，两版靠 Build ID 与 SHA-256 区分。新冻结的默认推荐组合 Build ID 是 `0x81EF5A99`。该冻结没有做真机验证，当时 `release-manifest.json` 的 `device_verified` 为 `false`。设计与实施计划见 `docs/superpowers/specs/2026-12-15-fenestra-z8-V71.7-r32-integration-design.md` 与 `docs/superpowers/plans/2026-12-15-fenestra-z8-V71.7-r32-integration.md`。
 
-2026-12-15 用户在 z8-qemu 与 Nikon Z8 真机上核验 Build ID `0xF9CAEA98`（默认推荐组合，r32 底座加自动模式对象分类模型）并签收，2026-12-16 把 `release-manifest.json` 的 `device_verified` 改回 `true`。这次验证不是严谨的全覆盖测试，发现的问题记在 `docs/manual-verification.md` 第九节与 `README.md` 的「已知限制」。
+2026-12-15 用户在 z8-qemu 与 Nikon Z8 真机上核验 Build ID `0xF9CAEA98`（默认推荐组合，r32 底座加自动模式对象分类模型），按阶段确认后签收，2026-12-16 把 `release-manifest.json` 的 `device_verified` 改为 `true`。这次真机验证不是严谨的全覆盖测试，没有逐项结论，D8 场景 4 未通过，发现的问题记在 `docs/manual-verification.md` 第九节与 `README.md` 的「已知限制」。
 
 ## 十个子模块
 
@@ -84,9 +84,9 @@ r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0
 | 1920 组合校验表 model-combinations.json | 647,495 B | `69f42cb32f3d86cd877ca179a61685616d0af0ecd689b29cd2f5ea69351a6e60` |
 | 默认推荐组合 Build ID / 基础 Build ID | 无 | `0xF9CAEA98` / `0x97D1176C` |
 
-本版完成了合成、合成报告和组合表生成。z8-qemu 自动化冒烟与人工核验已通过，用户于 2026-12-15 在真机上验证并签收，这次验证不是严谨的全覆盖测试。`release-manifest.json` 的 `device_verified` 已于 2026-12-16 改为 `true`。Windows GUI 可执行文件的界面核验待做。结果明细见 `docs/manual-verification.md` 第九节。
+本版完成了合成、合成报告和组合表生成。z8-qemu 自动化冒烟（V1 到 V3c，V4 读卡证据与 V5 固定巡检没有在这个冻结上执行）与交互核验已通过，用户于 2026-12-15 在真机上按阶段验证并签收，这次验证不是严谨的全覆盖测试，没有逐项结论。`release-manifest.json` 的 `device_verified` 已于 2026-12-16 改为 `true`。Windows GUI 可执行文件的界面核验待做。结果明细见 `docs/manual-verification.md` 第九节。
 
-## 合成产物冻结（2026-12-15：05.01.p1 换 V71.7-r32 底座重冻结，Build ID `0x81EF5A99`，待真机验证）
+## 合成产物冻结（2026-12-15：05.01.p1 换 V71.7-r32 底座重冻结，Build ID `0x81EF5A99`，没有上真机，由 `0xF9CAEA98` 取代）
 
 本版把底座从 V71.7-r31 换成 V71.7-r32（子模块 `c027a6b`，tag `v71.7-r32`），固件身份保持 05.01.p1，GUI v1.1.0 与套件 1.2.0 的版本号也不变（用户 2026-12-15 决定）。合成流水线的源代码逻辑没有改动，只有 `src/z8aio/base.py` 的固定值换成 r32 底座，另加两条只读断言（链落空回落点 `0x4032E134` 的底座字、四个跳板落在换窗窗口内）。四叠加层、Live 录音保护、spaf 默认全开、扩展拍摄菜单库修复与 card-wav 连拍修复都按上一冻结的写序落到 r32 底座上。叠加层对 r31 底座与 r32 底座分别求差，两份差的掩码相同。上一冻结（`0x3F36A3C0`）尚未真机复验的两项（扩展拍摄菜单库开关持久化、连拍快门声）并入本版的真机阶段 D5 与 D7 一起复验。本版与上一冻结的 Build ID 不同，升级包、补丁与组合表的文件名相同，落盘与分发前先把旧文件移入带 Build ID 的存档目录，防止同名覆盖。
 
@@ -102,6 +102,7 @@ r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0
 已完成的验证与待办：
 
 - 构建期：r32 底座在本机逐字节复现（`tests/test_base.py`）。合成流水线通过全部快速审计（底座哈希复现、单写者与对账覆盖、字符串 ID 审计、RAM 别名普查、extbank 终检），NFP v0.5.1 等价审计结果与 r31 相同，记录在 `docs/analysis/conflicts-r32.md` 与 `docs/analysis/nfp-parity-r32.md`。
+- 2026-12-16 说明：这个冻结没有上真机，交互核验也没有做，用户直接验证了加入自动模式模型后的 `0xF9CAEA98`。下面两条是 2026-12-15 当时的待办，保留作记录。
 - z8-qemu 自动化冒烟已过（2026-12-15）：V1 无卡引导（208 项检查）、V2 链上探针（处理器 `0x401EC618` 命中）、V3 激活态、V3b `SAFE.FLAG` 旁路、V3c 老卡兼容、V4 读卡证据与 V5 自动化巡检，结果与 r31 对照逐项相同，零 panic。交互核验（V5 到 V10 与 r32 新功能巡检）由用户在模拟器里人工完成，待做。
 - 真机验证待做：底座已换，D1 到 D7 全部重做，另加 D8（r32 的新功能）。上游 r32 声称修复的 LUT 页黑边、拍后自动回看、10-bit HIF 的颗粒与 HDF 等问题，在本整合版本上都待真机确认。`release-manifest.json` 的 `device_verified` 已按重冻结先例置回 `false`，验证通过后再更新为 `true`。
 - 发布构建物：预编译补丁与 120 组合表已由 `scripts/build_release_patch.py` 重生成（补丁里 16 字节以上的原厂子串为 0，用户侧重建的哈希等于清单值）。命令行套件与 Windows GUI 程序待随新补丁（`f17853cd…`）重建。
