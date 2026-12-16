@@ -253,7 +253,7 @@ def test_companion_tool_titles_use_the_video_post_name():
 
 ```bash
 git add -- src/z8aio_gui/companion_tools.py src/z8aio_gui/help_window.py README.md docs/release-user-guide.md docs/release-assets.md tests/test_gui_companion_tools.py
-git commit -m "feat(gui): rename the F LUT package tool to 视频后期 F LUT 包"
+git commit -m "feat(gui): rename the F LUT package tool to Video Post-Production F LUT Package"
 ```
 
 ---
