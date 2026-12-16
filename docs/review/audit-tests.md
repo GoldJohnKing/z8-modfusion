@@ -858,3 +858,116 @@ B 组在 AUDIT-B-03 里写「身份终写挪到模型写入之前只有慢速测
 | `mutation-summary.g.tsv` | 53 个变异的汇总 |
 | `mutation.g.<编号>.log` | 53 个文件：补丁、作业表、检出用例与失败信息 |
 | `registry.g.tsv` | 22 行：变异涉及的固件位点、原字与变异后的字、检出用例 |
+
+## 第二轮：bb910332 到 47ae8cc
+
+- 第二轮目标提交：`47ae8cced5ff0316af1da176475bd0fd676d517f`（main）
+- 第二轮起始提交：`bb910332ce3c1de07455ee95c7489e95f5c188aa`（第一轮截止点）
+- 审计时间：2026-12-16
+- 本章由 F2 组和 E2 组分别撰写，每组只写自己的小节，不改对方的内容。F2 小节管 GUI 测试改动；E2 小节由 E2 组自己写。
+
+### F2 小节：GUI 测试改动（F2 组）
+
+- 审计组：F2 组（第二轮：GUI 代码与测试改动审计，PySide6/Qt GUI 开发和软件测试角色）
+- 审计范围：`tests/test_gui_app.py`（161 项增加到 182 项，新增约 570 行）、`tests/test_gui_data.py`（新增 4 项并扩展断言）、`tests/test_gui_companion_tools.py`（新增 1 项并改 1 项）、`tests/test_gui_shutter_sound.py`（改 2 项）；被测代码是 `src/z8aio_gui` 在 `bb910332..47ae8cc` 的改动。
+- 完整的逐项评价和变异矩阵在 `docs/review/audit-gui.md` 第二轮第 8 节，本小节不重复，只写结论和问题条目。证据在 `docs/review/audit-evidence/`，文件名带 `.f2`。
+
+#### F2.1 结论
+
+1. 本组发现 3 个测试问题：P3 两条（AUDIT-G-20、AUDIT-G-21），P4 一条（AUDIT-G-22）。没有发现用 `Mock` 对象代替真实行为的用例。新测试都在真实的 `App`、`ModelSelectorCard` 和说明卡片上运行，数据目录由 `_fake_data()` 用真实的 `render_model_info_json()` 生成。
+2. 测试基线（47ae8cc）：本组运行 `test_gui_app.py`、`test_gui_shutter_sound.py`、`test_gui_companion_tools.py`、`test_gui_controller.py` 共 254 项通过（`baseline-gui.f2.log`）；在 `git archive` 的副本里四个测试文件 288 项通过（`mutation.f2.log` 末尾的基线）。主审计组的 GUI 基线是 313 通过 1 跳过，本组引用，没有重复运行。
+3. 变异实验：针对本轮新代码做了 43 个变异，33 个检出，10 个没有检出。10 个没有检出的里面 4 个会改变用户看得到的行为。
+4. 第一轮 G 组报告里与本轮有关的结论没有需要更正的地方。
+
+#### F2.2 变异矩阵摘要
+
+方法见 `docs/review/audit-gui.md` 第二轮第 8.2 节：把 `git archive 47ae8cc` 的 src 复制到 `build/audit-exp-f2/` 下的副本，在副本里做精确文本替换，用副本目录运行 pytest；F2-M00 和 `WHEREAMI` 行确认导入的是副本。每个变异跑完恢复原文，43 个都记录「恢复原文: True」。
+
+| 没有检出的变异 | 改变了什么 | 有没有用户可见后果 | 对应问题 |
+|---|---|---|---|
+| F2-M15 | 点击卡片和问号以外的位置不再关闭说明卡片 | 有 | AUDIT-G-20 |
+| F2-M18 | 右侧放不下时不再翻到问号左侧 | 有：卡片被夹到屏幕右沿，盖住问号按钮和同一行的下拉框 | AUDIT-G-20 |
+| F2-M22 | 折叠箭头方向对调 | 有：折叠时箭头朝下，展开时朝右 | AUDIT-G-20 |
+| F2-M28 | 快门声窗口固定高度比内容少 100 像素 | 有：波形区和缩放按钮行重叠 30 像素（`window-shrink.f2.json`） | AUDIT-G-20 |
+| F2-M17 | 限高用 `geometry()`，不扣任务栏 | 有任务栏的真实屏幕上有，offscreen 上没有 | AUDIT-G-20 |
+| F2-M20 | 说明卡片改用 JSON 里的键顺序 | 只在数据文件被改动时有 | AUDIT-G-20 |
+| F2-M25、F2-M26 | 帮助窗口固定尺寸少 100 像素（高或宽） | 没有：内容靠滚动仍然完整 | AUDIT-G-22（常量和断言是同一个值） |
+| F2-M33 | `_update_custom_badge()` 里折叠时隐藏「恢复默认」 | 没有：折叠和展开时不调用这个函数 | 不计 |
+| F2-M48 | 限高时不减去滚动条宽度重量一次 | 现有文字下没有 | 不计 |
+
+对照：同样的「少 100 像素」变异，主窗口（F2-M24）被 4 个页面高度测试检出，许可弹窗（F2-M27）被 2 个测试检出，只有快门声窗口没有检出。
+
+#### F2.3 问题条目
+
+本小节 3 条问题，格式按 BRIEFING。它们和 `docs/review/audit-gui.md` 第二轮第 8 节是同一组实验的两种写法，内容一致。
+
+##### AUDIT-G-20
+
+- 严重程度：P3
+- 所属模块：GUI 测试对第二轮新代码的覆盖（`tests/test_gui_app.py`、`tests/test_gui_shutter_sound.py`）
+- 受影响文件：tests/test_gui_app.py、tests/test_gui_shutter_sound.py；没有被测到的代码在 src/z8aio_gui/widgets.py（`eventFilter()` 的鼠标按下分支、`_position_near()` 的翻转分支、`set_palette()` 的箭头方向）和 src/z8aio_gui/shutter_sound.py（第 1251 行的固定高度）
+- 受影响提交：被测代码来自 46c2e8d、7edb323、32d7ef3；测试提交在同一范围（46c2e8d、7edb323、d90ee05、47ae8cc 等）
+- 涉及固件版本及 Build ID：无
+- 涉及固件地址：无
+- 问题描述：本轮新增的 GUI 代码里有 4 处用户可见的行为没有测试保护，对应的变异在 203 项测试全部通过的情况下改变了界面行为：点击说明卡片外部不再关闭它；右侧放不下时不再翻到问号左侧；折叠箭头的方向对调；快门声窗口的固定高度比内容少 100 像素（波形区和按钮行重叠）。另有两处只在特定环境下有区别的行为也没有保护：限高用屏幕总高度而不扣任务栏；说明卡片的版本顺序改用数据文件里的顺序。
+- 独立核验过程：`30_mutate.f2.py` 逐个应用 `31_mutants_def.f2.py` 里的变异并运行测试；`07_window_shrink.f2.py` 单独看 F2-M28 的实际表现；`10_popover.f2.py` 的 `positions` 一段看原始代码下卡片不盖住问号按钮。
+- 实际代码或机器指令证据：`mutation-matrix.f2.tsv` 里 F2-M15、M17、M18、M20、M22、M28 六行都是「未检出，203 passed」；`window-shrink.f2.json` 的 `shutter.minus_100_height`：第一张卡片高 242，波形区仍在 193 到 357 像素处，缩放按钮行上移到 263 到 293 像素处。
+- 根本原因：四点。第一，测试里没有任何 `QTest.mousePress` 或 `QMouseEvent`，说明卡片的鼠标按下分支只靠 `.click()` 触发按钮自己的信号，没有经过应用级事件过滤器。第二，`test_popover_stays_inside_the_screen` 把主窗口移到 `screen.right() - app.width() + 200`，问号按钮已经在屏幕外，`geo.right() < 问号按钮的 x` 在翻不翻转时都成立。第三，图标只断言两种状态的 `cacheKey()` 不同。第四，快门声窗口只断言 `minimumSize() == maximumSize() == size()` 和宽度 760，没有断言内容都在窗口内。
+- 触发条件：以后修改这些代码时出现回归。
+- 实际影响：这些回归不会被测试发现，要靠人工界面核验。本轮的 Windows 人工界面核验在 `docs/manual-verification.md` 第九节里写着「待做」。
+- 是否可能影响刷机或设备安全：否。
+- 目前测试是否能够发现：不能，这条问题说的就是测试本身。
+- 修复建议：补 5 类测试。(1) 说明卡片显示后，对主窗口里卡片以外的控件发一次鼠标按下（`QTest.mousePress`），断言卡片关闭；对卡片自己和问号按钮发按下，断言不关闭。(2) 把主窗口放在屏幕内靠右、问号按钮仍在屏幕内的位置，断言卡片整个在问号按钮左侧（`geo.right() < 按钮.mapToGlobal(QPoint(0, 0)).x()`）。(3) 折叠和展开时各 `grab()` 一次折叠按钮，断言箭头的深色像素集中在左半边（朝右）或上半边（朝下）；或者给 `_render_chevron()` 写一个直接检查两个方向位图差异的单元测试。(4) 快门声窗口在空、载入、长文件名三种状态下，断言 `minimumSizeHint().height() <= height()`，波形区的矩形不与按钮行相交。(5) 给 `_max_height()` 补一个用例：把屏幕对象换成 `geometry()` 与 `availableGeometry()` 不同的假屏幕，断言限高用后者。
+- 修复后需要增加的测试：同上 5 类。
+- 验证状态：已验证（Linux offscreen）。
+- 结论置信度：高。
+
+##### AUDIT-G-21
+
+- 严重程度：P3
+- 所属模块：tests/test_gui_app.py 里说明卡片悬停显示的测试
+- 受影响文件：tests/test_gui_app.py（`test_popover_esc_closes_hovered_popover_without_focus`，第 3861 行起）
+- 受影响提交：46c2e8d
+- 涉及固件版本及 Build ID：无
+- 涉及固件地址：无
+- 问题描述：测试名说「悬停显示的说明卡片没有焦点」，断言写的是 `assert qapp.focusWidget() is not popover`。实测悬停显示之后卡片是活动窗口，键盘焦点在卡片里面的 `QScrollArea` 上，不是卡片框架自己，所以断言照样通过。这个测试对「悬停显示不抢键盘焦点」给出的是不成立的保证，对应的行为问题记在 AUDIT-F-22。
+- 独立核验过程：`11_popover_focus.f2.py` 在与测试相同的步骤下记录 `pop.isActiveWindow()`、`app.isActiveWindow()` 和 `qapp.focusWidget()`。
+- 实际代码或机器指令证据：`popover-focus.f2.log` 第 1 步：「第一次悬停显示 | popover visible True active True | app active False | focus QScrollArea」。`tests/test_gui_app.py` 第 3873 行：`assert qapp.focusWidget() is not popover`。
+- 根本原因：断言只把焦点控件和卡片自己比较，没有排除卡片的子孙控件，也没有看活动窗口。
+- 触发条件：读这个测试的结论时；以后有人凭这个测试认为悬停显示不影响键盘焦点。
+- 实际影响：测试的保证与实际行为相反。Esc 分支确实被这个测试保护（变异 F2-M14 被它检出），这一部分是有效的。
+- 是否可能影响刷机或设备安全：否。
+- 目前测试是否能够发现：不能。
+- 修复建议：把断言改成 `QApplication.focusWindow() is app.windowHandle()`（或 `app.isActiveWindow()`），并且 `qapp.focusWidget()` 不在 `popover.findChildren(QWidget)` 里。注意这样改之后测试会失败，因为行为本身有问题（AUDIT-F-22）；要么先修代码，要么把测试名和断言改成反映现在的真实行为（「悬停显示后焦点进入卡片」），不要留下与名字不符的断言。
+- 修复后需要增加的测试：悬停显示前后焦点控件相同的断言；点击显示后焦点在卡片里的断言。
+- 验证状态：已验证（Linux offscreen）。
+- 结论置信度：高。
+
+##### AUDIT-G-22
+
+- 严重程度：P4
+- 所属模块：只验证实现细节的断言
+- 受影响文件：tests/test_gui_app.py（`test_model_card_rules_live_in_the_theme_stylesheet`、`test_popover_closes_when_the_card_collapses_and_survives_theme_change` 的后半、`test_help_window_has_a_fixed_size`、`test_model_selector_combo_lists_newest_first`、`test_model_selector_new_title_and_two_groups_with_qdata_first`、第 2713 行）、tests/test_gui_data.py（第 346、356 行）、tests/test_gui_shutter_sound.py（固定尺寸断言）
+- 受影响提交：7af3f82、a1d498e、32d7ef3、f664a6b、440d5c8
+- 涉及固件版本及 Build ID：无
+- 涉及固件地址：无
+- 问题描述：几处断言比对的是代码自己的文字或常量，不是用户看到的结果。`test_model_card_rules_live_in_the_theme_stylesheet` 把样式表的规则整段逐字比对；主题切换测试的后半断言 `popover.styleSheet()` 里有深色的颜色值、每个标签的 `styleSheet()` 是空串；固定尺寸的断言是 `window.size() == QSize(*HELP_WINDOW_SIZE)` 和 `QSize(700, 520)`，与被测常量是同一个值；下拉顺序有一半是拿 `ordered_variants()` 和 `VARIANT_ORDER` 互相比；图标只比较两个状态的 `cacheKey()` 不同；改名之后 `"后期 F LUT 包" in ...` 这类子串断言不再能区分新旧名称。
+- 独立核验过程：读测试；变异矩阵里 F2-M25、M26、M28（常量写错）没有检出，F2-M30、M31（颜色值写错）只被逐字比对检出。
+- 实际代码或机器指令证据：`tests/test_gui_app.py` 末尾的 `test_model_card_rules_live_in_the_theme_stylesheet` 全是 `in sheet` 的字符串断言；`mutation-matrix.f2.tsv` 里 F2-M30、M31 的检出用例只有这一个测试。
+- 根本原因：测试写成了「代码等于代码」。本组用渲染后的像素颜色核对过主题切换是真的生效（`12_popover_theme_pixels.f2.py`），但没有一个测试这样做。
+- 触发条件：样式表做等价改写（换空格、换写法、把颜色挪到别处）时测试失败；真正渲染错了而文字没变时测试通过；尺寸常量写错时测试通过。
+- 实际影响：维护成本和漏检风险，不直接影响用户。
+- 是否可能影响刷机或设备安全：否。
+- 目前测试是否能够发现：不适用。
+- 修复建议：颜色用渲染结果断言（对控件 `grab()` 后数接近目标颜色的像素），或者至少断言 `palette().color()` 的值；固定尺寸的测试加一句内容在窗口内的断言（`minimumSizeHint()` 不超过窗口）；下拉顺序对 7 个类别都写字面期望，或者与 `model-info.json` 的名称列表比；子串断言换成完整的新名。
+- 修复后需要增加的测试：同上。
+- 验证状态：已验证。
+- 结论置信度：高。
+
+### E2 小节：发布工具测试的改动（主审计组）
+
+tests/test_release_tool.py 在 bb910332 到 47ae8cc 之间改了 12 行，只随 release-manifest.json 的 device_verified 翻转了三处断言：两处 `assert m.device_verified is True`，一处把套件说明里的「尚未完成真机验证」改成「已通过真机验证」。断言本身跟随了清单，测试通过。没有新增用例。
+
+这两处断言把真机验证状态写死在测试里，注释写明重冻结时要人工改回 false。它保护的是「清单和测试要一起改」这个约定，不能发现「换了固件却忘了改回标记」的情形。对应的问题条目是 AUDIT-E-20（P3，写在 audit-build.md 第二轮章）。第一轮 G 组的变异 G-D03 已经证明：把 `build_release_patch.py` 第 263 行的缺省值改动，没有任何测试检出。
+
+第一轮测试问题在新 HEAD 上的状态：AUDIT-G-01（合成结果没有冻结哈希的测试）、G-02（链跳板恢复寄存器无用例核对）、G-03（cwburst 跳板无执行用例）以及 G 组列出的 11 个真实覆盖缺口都没有变化，因为被测代码和这些测试在第二轮范围内没有改动。本轮新增的 GUI 测试对应的变异结果见上面的 F2 小节（43 个变异，检出 33 个，未检出 10 个）。

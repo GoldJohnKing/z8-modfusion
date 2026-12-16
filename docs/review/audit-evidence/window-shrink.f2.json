@@ -1,0 +1,376 @@
+{
+ "shutter": {
+  "as_built": {
+   "size": [
+    760,
+    622
+   ],
+   "minHint": [
+    733,
+    622
+   ],
+   "clipped_labels": [],
+   "outside_window": [],
+   "export_button_fully_inside": true,
+   "filename_edit_fully_inside": true,
+   "end_spin_fully_inside": true,
+   "start_spin_fully_inside": true,
+   "cancel_load_button_fully_inside": false,
+   "play_button_fully_inside": true,
+   "zoom_fit_button_fully_inside": true,
+   "choose_button_fully_inside": true,
+   "waveform_height": 164
+  },
+  "minus_100_height": {
+   "size": [
+    760,
+    522
+   ],
+   "minHint": [
+    733,
+    622
+   ],
+   "clipped_labels": [],
+   "outside_window": [],
+   "export_button_fully_inside": true,
+   "filename_edit_fully_inside": true,
+   "end_spin_fully_inside": true,
+   "start_spin_fully_inside": true,
+   "cancel_load_button_fully_inside": false,
+   "play_button_fully_inside": true,
+   "zoom_fit_button_fully_inside": true,
+   "choose_button_fully_inside": true,
+   "waveform_height": 164
+  },
+  "minus_100_width": {
+   "size": [
+    660,
+    522
+   ],
+   "minHint": [
+    733,
+    622
+   ],
+   "clipped_labels": [
+    {
+     "type": "QLabel",
+     "objectName": "toolBadgeNeutral",
+     "text": "16-bit PCM",
+     "geometry": [
+      269,
+      73,
+      92,
+      23
+     ],
+     "needs_width": 103
+    },
+    {
+     "type": "QLabel",
+     "objectName": "toolBadgeNeutral",
+     "text": "2 ms 淡入淡出",
+     "geometry": [
+      448,
+      73,
+      91,
+      23
+     ],
+     "needs_width": 119
+    },
+    {
+     "type": "QLabel",
+     "objectName": "toolBadgeNeutral",
+     "text": "峰值 -0.3 dBFS",
+     "geometry": [
+      545,
+      73,
+      92,
+      23
+     ],
+     "needs_width": 125
+    }
+   ],
+   "outside_window": [],
+   "export_button_fully_inside": true,
+   "filename_edit_fully_inside": true,
+   "end_spin_fully_inside": true,
+   "start_spin_fully_inside": true,
+   "cancel_load_button_fully_inside": false,
+   "play_button_fully_inside": true,
+   "zoom_fit_button_fully_inside": true,
+   "choose_button_fully_inside": true,
+   "waveform_height": 164
+  }
+ },
+ "help": {
+  "as_built": {
+   "size": [
+    860,
+    620
+   ],
+   "minHint": [
+    238,
+    329
+   ],
+   "pages": {
+    "features": {
+     "vmax": 3942,
+     "hmax": 0,
+     "viewport": [
+      650,
+      620
+     ],
+     "content_w": 650,
+     "content_min_w": 328
+    },
+    "usage": {
+     "vmax": 0,
+     "hmax": 0,
+     "viewport": [
+      660,
+      620
+     ],
+     "content_w": 660,
+     "content_min_w": 184
+    },
+    "flash": {
+     "vmax": 465,
+     "hmax": 0,
+     "viewport": [
+      650,
+      620
+     ],
+     "content_w": 650,
+     "content_min_w": 396
+    },
+    "licenses": {
+     "vmax": 1108,
+     "hmax": 0,
+     "viewport": [
+      650,
+      620
+     ],
+     "content_w": 650,
+     "content_min_w": 348
+    }
+   },
+   "clipped_labels": [],
+   "outside_window": []
+  },
+  "height_520": {
+   "size": [
+    860,
+    520
+   ],
+   "minHint": [
+    238,
+    329
+   ],
+   "pages": {
+    "features": {
+     "vmax": 4042,
+     "hmax": 0,
+     "viewport": [
+      650,
+      520
+     ],
+     "content_w": 650,
+     "content_min_w": 328
+    },
+    "usage": {
+     "vmax": 0,
+     "hmax": 0,
+     "viewport": [
+      660,
+      520
+     ],
+     "content_w": 660,
+     "content_min_w": 184
+    },
+    "flash": {
+     "vmax": 565,
+     "hmax": 0,
+     "viewport": [
+      650,
+      520
+     ],
+     "content_w": 650,
+     "content_min_w": 396
+    },
+    "licenses": {
+     "vmax": 1208,
+     "hmax": 0,
+     "viewport": [
+      650,
+      520
+     ],
+     "content_w": 650,
+     "content_min_w": 348
+    }
+   },
+   "clipped_labels": [],
+   "outside_window": []
+  },
+  "width_760": {
+   "size": [
+    760,
+    620
+   ],
+   "minHint": [
+    238,
+    329
+   ],
+   "pages": {
+    "features": {
+     "vmax": 4285,
+     "hmax": 0,
+     "viewport": [
+      550,
+      620
+     ],
+     "content_w": 550,
+     "content_min_w": 328
+    },
+    "usage": {
+     "vmax": 0,
+     "hmax": 0,
+     "viewport": [
+      560,
+      620
+     ],
+     "content_w": 560,
+     "content_min_w": 184
+    },
+    "flash": {
+     "vmax": 560,
+     "hmax": 0,
+     "viewport": [
+      550,
+      620
+     ],
+     "content_w": 550,
+     "content_min_w": 396
+    },
+    "licenses": {
+     "vmax": 1141,
+     "hmax": 0,
+     "viewport": [
+      550,
+      620
+     ],
+     "content_w": 550,
+     "content_min_w": 348
+    }
+   },
+   "clipped_labels": [],
+   "outside_window": []
+  },
+  "width_700": {
+   "size": [
+    700,
+    620
+   ],
+   "minHint": [
+    238,
+    329
+   ],
+   "pages": {
+    "features": {
+     "vmax": 4551,
+     "hmax": 0,
+     "viewport": [
+      490,
+      620
+     ],
+     "content_w": 490,
+     "content_min_w": 328
+    },
+    "usage": {
+     "vmax": 0,
+     "hmax": 0,
+     "viewport": [
+      500,
+      620
+     ],
+     "content_w": 500,
+     "content_min_w": 184
+    },
+    "flash": {
+     "vmax": 617,
+     "hmax": 0,
+     "viewport": [
+      490,
+      620
+     ],
+     "content_w": 490,
+     "content_min_w": 396
+    },
+    "licenses": {
+     "vmax": 1179,
+     "hmax": 0,
+     "viewport": [
+      490,
+      620
+     ],
+     "content_w": 490,
+     "content_min_w": 348
+    }
+   },
+   "clipped_labels": [],
+   "outside_window": []
+  }
+ },
+ "license": {
+  "as_built": {
+   "size": [
+    700,
+    520
+   ],
+   "minHint": [
+    374,
+    239
+   ],
+   "clipped_labels": [],
+   "outside_window": [],
+   "_doc_buttons_inside": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "_search_edit_inside": [
+    true
+   ],
+   "_search_status_inside": [
+    true
+   ],
+   "viewer_viewport": null,
+   "viewer_vmax": null
+  },
+  "height_420": {
+   "size": [
+    700,
+    420
+   ],
+   "minHint": [
+    374,
+    239
+   ],
+   "clipped_labels": [],
+   "outside_window": [],
+   "_doc_buttons_inside": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "_search_edit_inside": [
+    true
+   ],
+   "_search_status_inside": [
+    true
+   ],
+   "viewer_viewport": null,
+   "viewer_vmax": null
+  }
+ }
+}

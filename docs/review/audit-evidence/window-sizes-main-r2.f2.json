@@ -1,0 +1,189 @@
+{
+ "screen": [
+  0,
+  0,
+  800,
+  800
+ ],
+ "screen_logical_dpi": 96.0,
+ "collapsed": {
+  "size": [
+   648,
+   483
+  ],
+  "min": [
+   648,
+   483
+  ],
+  "max": [
+   648,
+   483
+  ],
+  "minHint": [
+   319,
+   483
+  ],
+  "sizeHint": [
+   348,
+   483
+  ]
+ },
+ "collapsed_overflow": [],
+ "collapsed_clipped_labels": [],
+ "expanded_nofile": {
+  "size": [
+   648,
+   882
+  ],
+  "minHint": [
+   566,
+   882
+  ]
+ },
+ "expanded_nofile_overflow": [],
+ "expanded_nofile_clipped_labels": [],
+ "panels": [
+  [
+   570,
+   121
+  ],
+  [
+   570,
+   241
+  ]
+ ],
+ "combos": {
+  "qdata_ani": [
+   40,
+   0,
+   464,
+   32
+  ],
+  "qdata_veh": [
+   40,
+   0,
+   464,
+   32
+  ],
+  "700": [
+   40,
+   0,
+   464,
+   32
+  ],
+  "740": [
+   40,
+   0,
+   464,
+   32
+  ],
+  "744": [
+   40,
+   0,
+   464,
+   32
+  ],
+  "750": [
+   40,
+   0,
+   464,
+   32
+  ],
+  "754": [
+   40,
+   0,
+   464,
+   32
+  ]
+ },
+ "combo_popup_limit": {},
+ "expanded_file": {
+  "size": [
+   648,
+   916
+  ],
+  "minHint": [
+   566,
+   916
+  ]
+ },
+ "expanded_file_overflow": [],
+ "expanded_file_clipped_labels": [],
+ "generate_button": [
+  491,
+  853,
+  133,
+  41
+ ],
+ "collapsed_file": {
+  "size": [
+   648,
+   517
+  ]
+ },
+ "collapsed_file_size2": [
+  648,
+  517
+ ],
+ "help": {
+  "size": [
+   860,
+   620
+  ],
+  "minHint": [
+   238,
+   329
+  ],
+  "sizeHint": [
+   920,
+   480
+  ]
+ },
+ "help_pages": {
+  "features": {
+   "vmax": 3942,
+   "hmax": 0,
+   "overflow": [
+    [
+     "QWidget",
+     "",
+     "QWidget(0, 0, 650, 4562)",
+     "parent 650x620"
+    ]
+   ],
+   "clipped": []
+  },
+  "usage": {
+   "vmax": 0,
+   "hmax": 0,
+   "overflow": [],
+   "clipped": []
+  },
+  "flash": {
+   "vmax": 465,
+   "hmax": 0,
+   "overflow": [
+    [
+     "QWidget",
+     "",
+     "QWidget(0, 0, 650, 1085)",
+     "parent 650x620"
+    ]
+   ],
+   "clipped": []
+  },
+  "licenses": {
+   "vmax": 1108,
+   "hmax": 0,
+   "overflow": [
+    [
+     "QWidget",
+     "",
+     "QWidget(0, 0, 650, 1728)",
+     "parent 650x620"
+    ]
+   ],
+   "clipped": []
+  }
+ }
+}

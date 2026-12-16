@@ -64,3 +64,31 @@
 
 不超过 40 行：报告路径、发现的问题数量（按严重程度）、每个 P0 到 P2 问题一行摘要、
 未验证事项、跨模块依赖。不要在返回里重复报告全文。
+
+## 第二轮补充说明（2026-12-16）
+
+第一轮的截止提交是 bb910332。第二轮审的是截止点之后 main 新增的提交：
+范围 `bb910332..47ae8cced5ff0316af1da176475bd0fd676d517f`，共 29 个项目提交（不含第一轮的审计提交 b448739），
+29 个文件，新增 2530 行，删除 290 行。worktree 已经快进到 47ae8cc，固件产物（build/base-r32、build/aio、
+build/inputs）与第一轮相同，可以直接使用。
+
+第二轮的改动范围：
+- 固件合成链路没有任何变化：src/z8aio、scripts、rules、子模块 gitlink、model-combinations.json 都没有改动。
+  release-manifest.json 只把 device_verified 从 false 改成 true。
+- GUI 代码：src/z8aio_gui 的 7 个文件（widgets.py 增加约 600 行：对焦模型卡片重设计、悬停弹窗、焦点与滚动条、
+  固定窗口尺寸；model_catalog.py：目录按新到旧排序、QData 名称缩短、load_model_info 的变体顺序校验；
+  theme.py、app.py、help_window.py、companion_tools.py（F LUT 工具改名）、shutter_sound.py）。
+- 测试：tests 下 5 个文件（test_gui_app.py 增加约 570 行，test_gui_data.py，test_gui_companion_tools.py，
+  test_gui_shutter_sound.py，test_release_tool.py）。
+- 文档：README.md、BASELINE.md、release-user-guide.md、release-assets.md、plan-device-stages.md、
+  manual-verification.md、feature-catalog.md、docs/analysis 5 份、docs/superpowers 新增 2 份设计和 2 份计划。
+
+第二轮的产物规则：
+- 不新建报告文件。结论追加到第一轮对应的报告文件末尾，新开一级标题「第二轮：bb910332 到 47ae8cc」，
+  开头写明第二轮的目标提交和审计时间 2026-12-16。
+- 问题条目编号接着第一轮的序号往下排：GUI 从 AUDIT-F-20 起，文档从 AUDIT-H-20 起，构建发布从 AUDIT-E-20 起，
+  测试从 AUDIT-G-20 起，模型从 AUDIT-D-20 起。格式不变。
+- 必须逐条给出第一轮同领域问题在新 HEAD 上的状态：已修复、部分修复、未修复、不再适用。写清依据（提交号和改动位置）。
+- 证据文件名后缀在第一轮的基础上加 2，例如 .f2、.h2、.e2。
+- 第一轮报告里的其它内容不要改写；如果第二轮发现第一轮某条结论有误，在第二轮章节里写更正，不要直接改动原文。
+- 其余规则不变：不修改被跟踪文件（审计报告和证据除外），不在 z8-qemu 做未经用户批准的界面交互，不碰真机。

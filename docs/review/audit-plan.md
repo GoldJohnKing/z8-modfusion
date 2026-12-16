@@ -154,3 +154,14 @@
 3. 模型载荷区域与其它补丁的写入区域交叉。
 4. GUI 显示的模型与实际写入固件的模型不一致。
 5. 发布清单的验证状态与实际证据不一致。
+
+# 第二轮工作包（2026-12-16）
+
+范围是 bb910332 到 47ae8cc 的 29 个提交。固件合成链路没有改动，所以第二轮没有 A、B、C、D、I 组的工作包。
+
+| 工作包 | 内容 | 产物 |
+|---|---|---|
+| F2 | GUI 代码和测试改动、变异实验、第一轮 GUI 问题状态 | audit-gui.md 第二轮章，audit-tests.md 第二轮章 F2 小节 |
+| H2 | 文档与发布记录、签收记录一致性、exe 记录核对、第一轮文档问题状态 | audit-docs.md 第二轮章 |
+| E2（主审计组） | device_verified 改动、test_release_tool 改动、用户侧套件复现 | audit-build.md 第二轮章，audit-tests.md 第二轮章 E2 小节 |
+| 主审计组 | 基线测试、合成复现、GUI 数据构建、更正第一轮数字、汇总和裁决 | audit-verification.md 第 19 到 21 节，audit-findings.md，audit-summary.md 第 9 节 |

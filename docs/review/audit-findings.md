@@ -1,167 +1,201 @@
 # 问题清单
 
-目标提交：`bb910332ce3c1de07455ee95c7489e95f5c188aa`
-汇总时间：2026-12-16
+第一轮目标提交：`bb910332ce3c1de07455ee95c7489e95f5c188aa`。第二轮目标提交：`47ae8cced5ff0316af1da176475bd0fd676d517f`（范围 bb910332 到 47ae8cc）。汇总时间：2026-12-16。
 
-来源：A1、A2、B、C、D、E、F、G、H、I 十个审计组的报告和主审计组的发现。主审计组的裁决写在「裁决」一节。
+来源：十个审计组在两轮里的报告和主审计组的发现。主审计组的裁决写在「裁决」一节。第一轮的条目编号小于 20，第二轮的条目编号从 20 起。
 
 ## 统计
 
-| 严重程度 | 数量 | 含义 |
-|---|---|---|
-| P0 | 0 | 可能变砖、无法启动、不可恢复的数据或内存破坏 |
-| P1 | 0 | 严重功能故障、系统不稳定、错误固件发布 |
-| P2 | 18 | 一定条件下的功能错误、兼容性问题、GUI 或构建错误、文档把验证状态写大 |
-| P3 | 63 | 低风险缺陷、边界、可维护性、文档准确性 |
-| P4 | 43 | 建议 |
+| 严重程度 | 第一轮 | 第二轮 | 含义 |
+|---|---|---|---|
+| P0 | 0 | 0 | 可能变砖、无法启动、不可恢复的数据或内存破坏 |
+| P1 | 0 | 0 | 严重功能故障、系统不稳定、错误固件发布 |
+| P2 | 18 | 1 | 一定条件下的功能错误、兼容性问题、GUI 或构建错误、文档把验证状态写大、分发物缺少权利依据 |
+| P3 | 63 | 8 | 低风险缺陷、边界、可维护性、文档准确性 |
+| P4 | 43 | 11 | 建议 |
 
-合计 124 条计入统计，另有 1 条经裁决不计入（审计工具自身问题）。
+第一轮 124 条计入统计，第二轮新增 20 条，另有 1 条经裁决不计入（AUDIT-A-13，审计工具自身的问题）。重复编号：无
 
 ## 主审计组裁决
 
 - AUDIT-C-13：原 P2，裁决后 P4。A2 组已证明：底座在 0x40F3E78C 的钩子（2 到 1、3 到 0 的归一化）由 z8aio/nraw 在 spaf 压缩后的等价点 0x40F3D814 完整恢复，块内没有第二个被覆盖位点。不构成缺陷，降为文档补充建议：在 conflicts-r32.md 写明这一对应关系。
-- AUDIT-A-13：原 P4，裁决后 P4。这是审计工具自身的缺陷，不是项目问题。不计入项目问题统计，保留编号以便追溯。工具已修正，见 audit-verification.md 第 15 节。（不计入统计）
+- AUDIT-A-13：原 P4，裁决后 P4。这是审计工具自身的缺陷，不是项目问题。不计入项目问题统计，保留编号以便追溯。工具已修正，见 audit-verification.md 第 15、16 节。（不计入统计）
 - AUDIT-B-02：原 P3，裁决后 P3。与 AUDIT-C-16 是同一件事的两个角度（B 组看合成器候选表，C 组看底座状态区），合并处理。
 - AUDIT-F-05：原 P3，裁决后 P3。与 AUDIT-D-05 相同，合并处理。
 - AUDIT-D-08：原 P4，裁决后 P4。E 组复核属实并并入 AUDIT-E-01。
 - AUDIT-H-07：原 P3，裁决后 P3。包含 AUDIT-D-06 指出的位置，合并处理。
 - AUDIT-H-12：原 P3，裁决后 P3。包含 AUDIT-B-04、A-07、F-04 提到的注释位置，合并处理。
 
+## 第一轮问题在第二轮目标提交（47ae8cc）上的状态
+
+| 领域 | 编号 | 状态 | 依据 |
+|---|---|---|---|
+| A1、A2 固件跳板与 spaf 叠加层 | A-01 到 A-15 | 全部未修复 | src/z8aio 在两轮之间没有改动 |
+| B 补丁整合 | B-01 到 B-04 | 全部未修复 | 同上 |
+| C 上游 FENESTRA | C-01 到 C-16 | 全部未修复 | 子模块 gitlink 没有变化。C-01（底座未经上游真机验证）的情况有变化：本项目已在 0xF9CAEA98 上完成维护者签收的真机验证，但上游标记没有变 |
+| D 模型 | D-01 到 D-09 | D-06 已修复（提交 b674822），其余未修复 | src/z8aio、模型子模块没有变化；D-06 是文档问题 |
+| E 构建与发布 | E-01 到 E-12、D-01、D-03 | 全部未修复 | src/z8aio/release.py 和 scripts 在两轮之间没有改动 |
+| F GUI | F-01 到 F-13、D-05 | 全部未修复 | F2 组逐条核对，涉及文件没有改动。F-04 的情况有变化：清单已是 true，界面仍不显示 |
+| H 文档 | H-01 到 H-18 | 已修复 0，部分修复 6（H-01、H-02、H-05、H-06、H-07、H-13），未修复 12 | H2 组逐条核对。五条 P2：H-01、H-02、H-05 部分修复，H-03、H-04 未修复 |
+| G 测试 | G-01 到 G-03 等 | 未修复 | 新增的 GUI 测试没有补上第一轮指出的缺口 |
+
+逐条状态见各组报告的第二轮章节（audit-gui.md 第 9 节、audit-docs.md 的 R1 到 R3）。
+
 ## 一览（按严重程度）
 
-| 编号 | 严重程度 | 来源报告 | 问题描述（首句） |
-|---|---|---|---|
-| AUDIT-C-01 | P2 | audit-upstream.md | 上游把 r32 独立升级包标为 physical_camera_verified = false。本项目整个固件以 r32 为底座，r32 新引入的异步 HDF 改写、HIF 10 位 DSP 内核、RAW 预览、自动回看修复都没有经过上游真机验证。本项目文档披露了这一点（设计文档 RA1、plan-device-stages.md），r |
-| AUDIT-C-02 | P2 | audit-upstream.md | r32 的异步 HDF 在原厂把 DSC_xxxx.JPG 写完之后，由 CPU2 后台任务用处理后的图像重新编码硬件 JPEG，再经两次 FAT 改名替换存储卡上的这个文件。用户照片在保存之后会被固件改写，断电、拔卡或改名中途出错时的恢复依赖每张照片的 .HBK 备份。r31 及之前的版本是同步处理，不存在这条事后改写路径。 |
-| AUDIT-C-03 | P2 | audit-upstream.md | sq_w5_tail_pad_entry 在 sq_on_w5_tail_pad() 返回非零时，跳过原厂 0x402F66F8 到 0x402F6724 的三个调用（0x40CA1990 参数 0x3F、0x40CA1A40 参数 0x4000、0x40C002A0），直接到 0x402F675C。sq_on_w5_tail_pad() |
-| AUDIT-D-01 | P2 | audit-models.md | 第 263 行用 raw_manifest.get("device_verified", True) 生成新清单的真机验证字段。输入清单缺这个字段时输出 true。输入清单有这个字段时原样沿用，不检查模型、底座或组合表是否已经更换。 |
-| AUDIT-G-01 | P2 | audit-tests.md | 合成器的输出在仓库里没有一个期望哈希。`compose()` 的 MAIN 和升级包只与「自己再跑一次」比较，冻结哈希 `FROZEN_MAIN_SHA`、`FROZEN_PACKAGE_SHA` 只用在「冻结补丁应用到原厂包」这条路径上。两者相等靠 `scripts/build_release_patch.py` 从合成结果生成补丁，而 |
-| AUDIT-G-02 | P2 | audit-tests.md | 链的解栈跳板负责恢复调用方的被调方保存寄存器 x19 到 x23 和 x29、x30。现有用例只核对进入 fenestra 处理器时的 x0 到 x3 和 sp，以及跳板的助记符序列。对调两组 `ldp` 的栈偏移后没有任何用例失败。 |
-| AUDIT-G-03 | P2 | audit-tests.md | cwburst 的三段跳板没有任何执行用例。`test_cwburst.py` 的 8 个用例全部用合成镜像核对前像、补丁字和字节长度。`test_kind_gate_semantics` 在 Python 里重写门逻辑，不执行跳板。两个语义变异都未检出：尾段释放跳板的 `cbnz` 改成 `cbz`（G-A13），kind 门命中集合后 |
-| AUDIT-H-01 | P2 | audit-docs.md | 两份文件把上一冻结 0x81EF5A99 写成「被测产物」「待刷整合包」「当前冻结」「本版」。plan-device-stages.md 第 3 行与第 23 行给出升级包 SHA-256 71d5a6f1…，第 180 行要求每阶段注明 Build ID 0x81EF5A99。manual-verification.md 第 5 行写当 |
-| AUDIT-H-02 | P2 | audit-docs.md | README 第 118 行英文摘要写 0x35236C7C 的真机验证「including the five subject-detection models, the two Auto-mode object classification models」。E 组从归档产物解出的模型键是 700:opt\|740:opt\|744:v3_c |
-| AUDIT-H-03 | P2 | audit-docs.md | 三处。第一，README 第 29 行和用户指南第 11 到 18 行让用户从 Releases 下载 z8-modfusion-gui-v1.1.0-win64.exe，并用它生成本版。截止点没有内嵌本版补丁的 exe：release-assets.md 第 22 行写大小与哈希「待 Windows 侧随新清单重建后填入」，manual |
-| AUDIT-H-04 | P2 | audit-docs.md | release-assets.md 第 9、23、186、191、193、196、202 行和用户指南第 200、208 行写套件名 z8-modfusion-kit-v1.1.0.zip，release.py 第 40 行与 build_release_kit.py 第 40 行的 TOOL_VERSION 都是 1.2.0，BASEL |
-| AUDIT-H-05 | P2 | audit-docs.md | 项目在提交 954dd9c 和 bb91033 加入了自己的文档核验报告。第 8.4 节对 da4f206..6b58867 列出 24 条发现（D1-01 到 D1-08、D2-01 到 D2-08、D3-01 到 D3-07、D4-01），其中 2 条影响为「高」、8 条「中」。目标提交没有处理任何一条。本组逐条复核了全部 24 条， |
-| AUDIT-I-01 | P2 | audit-licenses.md | 根目录 `LICENSE` 不是 FSF 的 AGPL-3.0 原文。它比权威文本少 5,092 字节，前言缺 3 段，第 0 到 11 节和第 13、14、17 节都有改动。部分措辞来自 GPLv2 或 GPLv3，至少一句的意思与原文相反。这份文件随源码仓库、命令行套件和 EXE 三种形式分发。 |
-| AUDIT-I-02 | P2 | audit-licenses.md | 套件和 EXE 分发 15 个 expeed7-models 优化模型文件，合计 18,821,194 字节。上游仓库没有任何许可证声明。模型文件里含有 Z8 C 3.11 原厂固件的连续字节段，QData 模型的前 64 字节文件头与原厂固件完全相同。项目文档已经把这件事列为发布前待办（`docs/release-assets.md`  |
-| AUDIT-I-03 | P2 | audit-licenses.md | 预编译补丁 `Z_8_AIO_0501p1.patch` 携带两段补充中文字体数据。底座构建的第 3 阶段（FontCJK-ZhUI）用 fenestra-z8 的 `build_cjk_hif.py` 读取 Windows 的 Microsoft YaHei（`msyh.ttc`）的 TrueType 字形轮廓，转换成固件的原生字体格式 |
-| AUDIT-I-04 | P2 | audit-licenses.md | Nuitka 单文件 EXE 里除了 PySide6 和 Qt，还带有 Python 运行时（`python313.dll`）、OpenSSL 3（`libcrypto-3-x64.dll`）、onefile 引导程序里的 zstandard，以及 Qt DLL 内置的 PCRE2 和 FreeType。这些组件的许可证（PSF-2.0、 |
-| AUDIT-I-05 | P2 | audit-licenses.md | EXE 内嵌 `LUT-to-NP3.html`（11,938,038 字节）并随程序分发。上游仓库 YCX81/lut-to-np3 没有 LICENSE 文件，两个 README 只列出它使用的第三方 MIT 项目，没有对本项目代码的许可声明。帮助窗口显示「上游无 LICENSE」，`docs/release-assets.md` 写 |
-| AUDIT-M-01 | P2 | 主审计组 | Build ID 0xF9CAEA98 的真机核验里，D8 场景 4（10-bit HIF 的颗粒与 HDF）未通过：颗粒与 HDF 对原厂 HLG 照片和 NFP 的 SDR HEIF 照片不生效，或时生效时不生效。另一条：一组 JPEG 连拍里只有部分照片带 HDF，原因未确认。 |
-| AUDIT-A-01 | P3 | audit-hooks-partA1.md | 从没有 ZAF2 标记的旧固件（上游 spaf v36-lite，或加入本功能之前的 AIO 版本）升级时，如果用户此前已把照片 10 项和视频 7 项全部手动关闭，升级后第一次执行任一 Hook 就会把 17 项全部重新打开。 |
-| AUDIT-A-02 | P3 | audit-hooks-partA1.md | 标记字放在原厂 DS 条目 491 的银行 1 存储里。本组只追到逐条目重置函数写银行 0，没有追全哪些原厂代码会在运行期以银行 1 为目标写这块存储（整块载入设置、银行相关操作、固件升级后的首次启动）。如果某个操作在用户已经全关之后把整块恢复成全 0 的模板，标记丢失，跳板会把用户已经全关的设置重新全开。 |
-| AUDIT-A-03 | P3 | audit-hooks-partA1.md | 修复只把循环包装路径（调用者 0x40E314A8）的 kind 门扩展到 {6,13,17,21,25}。预算路径（调用者 0x40E31514，DS 0x00002126 等于 6 时生效）仍然只接受 args[0] 等于 0，也就是快门音类型 A；类型 B 到 E 在预算路径上的 kind 没有被接管。 |
-| AUDIT-A-10 | P3 | audit-hooks-partA2.md | 生产者垫片用一组固定 RAM 地址做前置检查，全部满足才走 Z9 切片，否则尾调原厂生产者。这些地址与切片逻辑来自上游在原厂 3.11 上的测试，底座换成 r32 之后没有再验证。前置条件在 r32 上不成立时，单点检测请求不会发出，功能静默失效，没有报错，也不影响安全。 |
-| AUDIT-A-11 | P3 | audit-hooks-partA2.md | id 0xFAD 在原厂和底座里没有被使用，但它也超出字符串目录的定义范围（原厂目录 0 到 0xC40，NFP 扩到 0xCB1）。合成镜像的正确性依赖 spaf 在全部 10 个带 id 的查表函数入口做拦截。本组核实这 10 个函数就是全部读取「最大 id」指针的查表函数，第 11 处是设置函数，所以当前没有触发路径。风险在两处：第 |
-| AUDIT-B-01 | P3 | audit-conflicts.md | spaf 的 3 个直通桩钩子（fx_z8_system_dispatch、fx_native_ui_wait_native、fx_native_ui_poll_native）与 fenestra 底座的改动相交，对账表没有这 3 处的条目。合成器末尾的覆盖检查只把 applied 写入与 fenestra 放进冲突集，skipped 写 |
-| AUDIT-B-02 | P3 | audit-memory-map.md | 合成器为 spaf 选出的换窗候选窗是 [0x40A32000, 0x40A40F00)。这个窗的上界越过了 NFP quality 模块的状态块 [0x40A40000, 0x40A40F00)。该块在镜像里全零，所以按字节差分画的占用图看不到它；但它在运行时是可写状态，NFP 的构建脚本把它当作 FORCE 区（z8quality/p |
-| AUDIT-C-04 | P3 | audit-upstream.md | sq_on_ui_pose_update_block() 的判断顺序是：安全旁路则不拦。不是影片模式或没在录像则清标志不拦。其余情况一律拦截。它不检查 S&Q 模块是否开启，也不检查 S&Q 模式是否为关闭。结果是只要底座不在安全旁路状态，影片模式下的所有录像都会锁定界面方向，包括普通录像。 |
-| AUDIT-C-05 | P3 | audit-upstream.md | build.py 把各阶段的固定哈希写在了源码里，但从不据此报错。Stage 0、Stage 1、Stage 2 的哈希相符时打印「[EXACT MATCH]」，不相符时什么都不打印。最终 MAIN 和升级包的哈希只写进回执 JSON 的两个布尔字段。构建结束时退出码是 0。编译器小版本不同、字体文件不同、伴随仓库更新都会产出不同的镜像， |
-| AUDIT-C-06 | P3 | audit-upstream.md | 三个输入没有固定。字体从系统路径取（Windows 的 msyh.ttc 或 Noto Sans CJK），不校验哈希。编译器只检查大版本号。伴随仓库 z8-qemu 只检查一个文件存在，不固定提交。这三样任何一个变了，产物哈希就会变。 |
-| AUDIT-C-07 | P3 | audit-upstream.md | r32 的 build.py 和 README 里有多处 r31 甚至 r25 时期的文字没有更新：帮助文本写「nofenestra = V71.7-r31 Pure EL1 C 4.16」。--main-only 的说明写「skip Z_8_0416.bin」。分段注释写「Variant B: No-Fenestra Pure EL1  |
-| AUDIT-C-10 | P3 | audit-upstream.md | 底座先铺 NikonFirmwarePatch v0.4.0-rc.2 的四组补丁（602695 字节），再用 v0.5.1 补丁包覆盖（569687 字节），其中 45879 个字节被 v0.5.1 改回原厂值。最终镜像里同时存在两代 NFP 的改动。上游文档只说底座内嵌 NFP v0.5.1。 |
-| AUDIT-C-11 | P3 | audit-upstream.md | 控制块、S&Q 状态、cardslot 状态、实况照片的 LIVE_TWIN 和 LIVE_PAIR_Q 都放在 DRAM 0xA1171B000 起的 64 KiB 里，代码只在 magic 不符时初始化。如果热重启（不断电）后这段内存保留上一次的值，magic 仍然相符，开机到重新探测完成之间，钩子会按上一次的状态工作，例如 enab |
-| AUDIT-C-14 | P3 | audit-upstream.md | spaf 层有 45 处写入被 compose 跳过。其中 0x403DB694 和 0x403AF53C 在合成固件里是原厂字节，spaf 的菜单页和菜单导航入口不经过这两个位点。0x40D60EC8 是底座的 live_ui_system_dispatch，0x4032E130 由 chain-head 接管。0x4327C6B8 由 |
-| AUDIT-C-16 | P3 | audit-upstream.md | 底座里 NFP 有 5 块镜像全零的状态区，运行时经 RAM 别名读写（第 5.4 节）。本项目 spaf 换窗候选表按「镜像里为零」判定空闲，当前选用的窗 [0x40A32000, 0x40A40F00) 的名义上界越过了第一块状态区，候选表里另有 4 个窗压在其它状态区上，6 个窗落在 NFP 各单元的预留容量内。当前落位最高到 0x |
-| AUDIT-D-02 | P3 | audit-models.md | _compute_combination 第 92 行直接切片写入 body，不检查越界，也不检查类别之间是否重叠。越界由 _load_verified_bodies 里的 derive_models 间接拦住。类别之间的重叠在脚本的流程里没有任何一处检查。 |
-| AUDIT-D-03 | P3 | audit-models.md | 脚本分三次写文件：第 197 行写补丁，第 253 行写组合表，第 301 行写清单。第 3 步失败时补丁已经是新的，组合表与清单还是旧的。三次写入都不是原子写。 |
-| AUDIT-D-04 | P3 | audit-models.md | 固件 ROM 里有成千上万个 64 位指针指向模型内部固定偏移。替换模型只有保持内部块布局，这些指针才继续指向同类数据。项目只校验总长度与哈希，没有校验布局的手段。这是替换机制的固有风险，不是代码错误。 |
-| AUDIT-D-05 | P3 | audit-models.md | 问号弹出的模型说明卡片直接显示上游的指标文字，例如“暗光高 ISO mAP 提升 +6.0 pp”。卡片没有说明这些数字来自上游离线测量，也没有说明本版没有真机验证。只有两个 QData CAL 变体的“适用场景”里写了“离线测量，尚未在相机上实测”。 |
-| AUDIT-D-06 | P3 | audit-models.md | docs/release-user-guide.md 第 152 行写“鸟类和车辆主体识别模型采用阈值校准版本”。当前鸟类默认是 744 的 v4（PCNNP744_V4.BIN，上游称姿态均衡档），不是阈值校准的 v3_cal。车辆默认是 cal，这一半正确。 |
-| AUDIT-E-01 | P3 | audit-build.md | `run_verify` 用 `{c.output_sha256: c}` 建反查字典，不检查值是否唯一，后出现的条目覆盖先出现的。`_selection_from_combination_key` 对不含冒号的键抛 `ValueError`，调用处没有捕获。`load_combinations` 不校验键的格式。 |
-| AUDIT-E-03 | P3 | audit-build.md | 清单的 `build_id`、`target_main`、`output` 的大小和哈希、`combinations.count`、`combinations.default` 六处，以及组合表顶层的 `base_build_id`、`base_main_sha256`、`default_combination`、`firmware_ve |
-| AUDIT-E-04 | P3 | audit-build.md | 输出路径的冲突检查只比较原厂包、补丁、清单三个路径。`output.filename` 与报告文件名 `verification.json` 相同时，升级包写出后被报告覆盖，工具返回 0。`output.filename` 与组合表文件名相同并带 `--force` 时，组合表被升级包覆盖。`load_manifest` 对文件名只拒绝含 |
-| AUDIT-E-05 | P3 | audit-build.md | 四个缺陷。第一，`.dec` 被截断或损坏时不会失效，之后每次调用都以 `stock MAIN hash mismatch` 失败。第二，`key-firmware/` 里有悬空符号链接时，`ensure_key` 每次抛未捕获的 `FileExistsError`。第三，`.dec` 是悬空符号链接时，解密结果写到符号链接的目标位置，不 |
-| AUDIT-E-06 | P3 | audit-build.md | 三个缺陷。第一，输出目录事先存在时，失败后不清理，目录里留下没有补丁和 `SHA256SUMS.txt` 的半成品。第二，补丁是核心交付物，却在全部文件复制完之后才校验。第三，组装时不核对模型文件的哈希，也不调用 `assert_submodule_pin`。 |
-| AUDIT-E-07 | P3 | audit-build.md | 底座构建的字体只检查文件存在，不检查哈希和大小。上游 `build.py` 用这个字体生成中文字形位图并写进 MAIN，字体的内容会影响底座的字节。 |
-| AUDIT-E-08 | P3 | audit-build.md | 脚本就地改写三个文件，顺序是补丁、组合表、清单，没有临时文件，清单在最后。构造 v4 清单时才读取输入清单的 `patch.source`、`output.role`、`output.source`、`references` 四个键。输入清单没有经过 `load_manifest` 校验，`load_manifest` 也不要求 `ref |
-| AUDIT-E-09 | P3 | audit-build.md | 三处表述与工具行为不一致。第一，第 245 行写「自定义模型组合时可查阅 `model-combinations.json` 中对应组合的预期值」，命令行的 `build` 子命令没有模型选择参数，只能生成默认组合。第二，第 267 行写「失败时请查看 `verification.json`」，清单错误、输出目录不可写、未捕获异常三类失败 |
-| AUDIT-F-01 | P3 | audit-gui.md | 生成进行中关闭窗口并确认后，后台线程继续把升级包、verification.json 和 FENESTRA 目录写进 out，确认框文字「正在生成，确定现在关闭窗口？」没有说明这一点。程序没有单实例保护，两个实例共用同一个 out 时会互相破坏输出。 |
-| AUDIT-F-02 | P3 | audit-gui.md | `_decode_with_ffmpeg` 的 `finally` 里先 `process.kill()`、`process.wait(timeout=2)`，再 `process.stdout.close()`，最后才 `reader.join(timeout=1.0)`。读取线程正阻塞在 `stream.read()` 里并持有缓冲区 |
-| AUDIT-F-03 | P3 | audit-gui.md | ffmpeg 失败时取 stderr 最后一行当原因。ffmpeg 的输出里最后一行常常是概括性的「Error opening output files: Invalid argument」或「Nothing was written into output file」，真正的原因在前面几行；有的行还带 `[aist#0:0/mp3] [d |
-| AUDIT-F-04 | P3 | audit-gui.md | 清单的 `device_verified` 在正常界面上任何地方都不显示。提交 bcdb9a4487 删掉了主窗口标题区和帮助窗口左栏的两行文字，`resources.device_verified_status()` 现在没有界面调用方，只剩单元测试。唯一的输出点是 `--verify-bundle` 的自检报告（`__main__.p |
-| AUDIT-F-05 | P3 | audit-gui.md | 与 AUDIT-D-05 相同。问号卡片显示的指标没有写明来自上游离线测量，也没有写明本版没有真机验证，只有两个 QData CAL 变体写了。 |
-| AUDIT-G-04 | P3 | audit-tests.md | `assert_copy_end` 只在拷贝终点低于最高单元地址时报错，等于时允许。`test_copy_end_assertion_rejects_short_extent` 测了高于和低于，没有测等于。把 `<` 改成 `<=` 的变异 G-B05 没有用例检出。 |
-| AUDIT-G-05 | P3 | audit-tests.md | `reencode_branch` 对 26 位偏移的范围和对齐检查没有反例用例。`test_reencode_branch_roundtrip` 只做往返。去掉检查的变异 G-X04 没有用例检出。spaf_defaults 和 liveguard 里 19 位编码辅助函数的同类检查是有边界用例的。 |
-| AUDIT-G-06 | P3 | audit-tests.md | `verify_main_identity` 的 Build ID 读校验、尾横幅读校验，以及 `_apply_models` 的 `models.main.sha256` 校验，去掉后没有任何用例失败（G-D01、G-D02、G-D07）。它们在流程里排在整镜像哈希或 Build ID 校验之后，只有「补丁、清单、组合表互相自洽但身份字 |
-| AUDIT-G-07 | P3 | audit-tests.md | `build_release_patch.py` 没有任何用例。第 263 行 `device_verified` 的缺省值 True 改成 False 没有用例发现（G-D03）。它生成的 `build/aio/Z_8_AIO_0501p1.patch` 是 `tests/test_release_tool.py` 里 24 个非慢速用 |
-| AUDIT-G-08 | P3 | audit-tests.md | `run_build` 的 `on_step` 回调只在成功路径上被核对顺序。把第 5 步的进度提前到补丁应用之前发出（G-D04）没有用例发现。界面的步骤文字完全依赖这个回调。 |
-| AUDIT-G-09 | P3 | audit-tests.md | 冒烟用例的期望值取自被测模块。`MIN_CHECKS` 由 200 改成 50（G-F01）、`CHAIN_GATES` 去掉一级（G-F02）后，22 个冒烟工具单元用例全部通过。`test_boot_smoke_final_package` 只断言 `owned_qemu_stopped`，其余靠 `boot_smoke()` 自己抛 |
-| AUDIT-G-10 | P3 | audit-tests.md | `sync_tool_file` 在拷贝完成后对比临时文件与源文件的 SHA-256。去掉这一步（G-E04）没有任何用例发现。 |
-| AUDIT-G-11 | P3 | audit-tests.md | 两个最大的 GUI 测试文件开头是 `pytest.importorskip("PySide6.QtWidgets")`。项目依赖里没有 PySide6，所以默认的 `uv run pytest` 整体跳过 182 个用例（161 加 21）。提交 `80b27584e1` 记录的全量运行是「490 通过、3 跳过」，跳过的就是它们。 |
-| AUDIT-G-12 | P3 | audit-tests.md | `test_compose_audit_single_writer_and_coverage` 用 Python 字典给 fenestra 差异的每个字节建一个集合，进程峰值内存 3.6 GB，基线里 60.6 秒（16 个并行作业下），本组重跑时作业用时 184 秒。本组实验中它所在的进程两次段错误，栈顶都是垃圾回收。合成器自己早已改用 |
-| AUDIT-G-13 | P3 | audit-tests.md | 几条用例的文档字符串或名称承诺的检查比实际做的多：`test_shim_disasm_roundtrip` 只查长度；`test_mask_matches_native_dispatch` 没有读固件；`test_kind_gate_semantics` 不执行跳板；`test_chain_shim_decoding` 不比操作数；`te |
-| AUDIT-G-14 | P3 | audit-tests.md | 1920 个组合只有 3 个做了端到端核对，键集合的期望值来自生成这张表的同一个枚举函数。非默认选择下没有用例逐类核对载荷位置。`models.DEFAULT_SELECTION`（GUI 的「默认」）与发布默认之间只有一句 `combination_key(None)` 的字面值比较，改掉 744 一项的变异 G-C04 只被 `tes |
-| AUDIT-H-06 | P3 | audit-docs.md | 四处。第一，第 11 行仍写「新冻结的默认推荐组合 Build ID 是 0x81EF5A99」，文件开头的按日期叙述止于换底座那一段，读者会认为当前冻结是 0x81EF5A99；同文件第 72 到 83 行是 0xF9CAEA98。第二，第 22 行写「权重字节随预编译补丁携带」，manifest 的 patch.role 写补丁「不含 |
-| AUDIT-H-07 | P3 | audit-docs.md | 用户指南第 152 行写「鸟类和车辆主体识别模型采用阈值校准版本」。默认组合是 744:v4，README 第 54 行、功能清单第 73 行、帮助窗口第 372 行都写鸟类默认 PCNNP744_V4（姿态均衡）。plan-device-stages.md 第 84 行 D4 阶段写「鸟类（PCNNP744_V3_CAL）」，与同文件其 |
-| AUDIT-H-08 | P3 | audit-docs.md | QDATA_ANI_CAL 的 summary 写「改善无目标画面误报」，scenarios 写「希望减少无动物画面误触发时选用」。同一卡片的指标行写「正常光照检出 42.8% / 纯净帧 95.8%（V1 为 39.7% / 97.0%）」：校准版检出更高，纯净帧更低，也就是空画面误报比 V1 多。车辆类别的 CAL 卡片（第 345  |
-| AUDIT-H-09 | P3 | audit-docs.md | 五项已知限制没有写进用户文档。(1) AUDIT-A-01：从没有 ZAF2 标记的旧版本升级时，如果用户此前把 17 项全部关闭，升级后第一次执行任一 Hook 就会全部重新打开。README 第 50 行只写「保留旧版已有配置」，用户指南第 147 行只写「至少勾选一项的配置升级后保留」；只有帮助窗口第 421 到 422 行写了。( |
-| AUDIT-H-10 | P3 | audit-docs.md | 用户文档与帮助文字里出现 31 处内部技术细节（清单见第 5.1 节），包括界面布局实现、存储块状态、Hook 机制、数据结构（8 个槽位）、内存页编号、上游项目名、内部上限、MAIN 与 Build ID 等术语；15 张模型说明卡片全部使用 mAP、pp、Eye30、CUB、INT16 溢出、阈值偏置等评测术语，且没有说明数字来自上游 |
-| AUDIT-H-11 | P3 | audit-docs.md | 「Nikon Z8 允许任意升级和回退，不受版本号影响」在四处写成事实。仓库里的真机记录只有从 05.00.p1、04.06.p1 升级到 05.01.p1 的 D1 到 D7，没有一次降级刷写（刷回 05.00.p1 或 C 3.11）。同一批文档又写「从本版本回退的路径还没有经过真机测试」。回退说明建立在一个本项目没有验证过的前提上。 |
-| AUDIT-H-12 | P3 | audit-docs.md | 八处注释与实际不符或不完整。menus.py 第 7 到 9 行把 32 个被剔除钩子都叫直通桩，A2 8.1 节核实纯跳板只有 12 个。identity.py 第 23 到 24 行写上游身份「全部跳过」，AUDIT-B-04(a) 指出 card-wav 的 3 个字节是幂等写入。compose.py 第 33、426 行与 aud |
-| AUDIT-H-13 | P3 | audit-docs.md | 三份历史分析文档的归档说明写「当前 V71.7-r31 底座」，当前是 r32；chain-0x4032e130.md 第 3 行已写 r32 的处理器 0x401EC618，第 5 行又写「当前 V71.7-r31 底座…0x401EC470」，互相矛盾。nfp-parity-r32.md 第 7 行写「底座内嵌的就是 NFP v0.5 |
-| AUDIT-H-14 | P3 | audit-docs.md | 同一功能多个叫法。HDF：「高光柔焦 HDF」（README、用户指南、功能清单、帮助窗口）、「光学柔焦 HDF」（manual-verification 第 96、104、186 行，plan-device-stages 第 59 行）、「高光扩散效果」（功能清单第 13 行、帮助窗口第 128 行）。单点主体侦测：「单点主体侦测」「主 |
-| AUDIT-H-15 | P3 | audit-docs.md | release-assets.md 第 174 行写生成预编译补丁「本机约 40 秒」，脚本现在还算 1920 种组合，本审计实测 5 分 47 秒；第 180 到 181 行「先更新 manifest 再继续」也与脚本自动写回 manifest 的做法不符。manual-verification.md 第 19 行写「放置非空文件 SA |
-| AUDIT-I-06 | P3 | audit-licenses.md | 命令行套件 `z8-modfusion-kit-v1.1.0.zip` 携带预编译补丁。补丁的 data 记录是 fenestra-z8（CC BY-NC-SA 4.0）、NikonFirmwarePatch（GPL-3.0-only）、z8-card-wav（GPL-3.0-only，含 GPL-3.0-or-later 文件）、spa |
-| AUDIT-I-07 | P3 | audit-licenses.md | 三处陈述互不一致。（1）EXE 和套件被声明为 AGPL-3.0，AGPL 允许商业再分发。内嵌的补丁却含 CC BY-NC-SA 4.0 的材料（禁止商业再分发）和由 Microsoft YaHei 派生的数据。（2）没有任何地方为补丁文件 `Z_8_AIO_0501p1.patch` 本身声明许可，README 的 AGPL 只覆盖「 |
-| AUDIT-I-08 | P3 | audit-licenses.md | 三件事。（1）EXE 和套件里指向源码的链接只有仓库主页 `https://github.com/GoldJohnKing/z8-modfusion`（main 分支），没有提交号或标签。EXE 不记录自己的源码提交和子模块提交。（2）构建输入不在仓库里：三份字体（gitignored）、F-LUT 压缩包、NFP toolkit、`ms |
-| AUDIT-I-09 | P3 | audit-licenses.md | NOTICE 的许可类型、源码地址与哈希、工具链、configure 参数都与实际构建一致，有四处出入。（1）`DEMUXERS` 里的 `webm` 在 FFmpeg 9.0.2 的 configure 里不是组件名，`--enable-demuxer` 的这一项被静默忽略，WebM 实际由 matroska 解复用器处理。（2）NOT |
-| AUDIT-I-10 | P3 | audit-licenses.md | `ffmpeg.exe` 是把 libavcodec 等库和 mingw-w64 运行库静态链接进一个可执行文件的形式分发的。LGPL-2.1 第 6 节要求随可执行文件给出显著声明和许可证副本（已满足：NOTICE 和 `LGPL-2.1.txt`），并且满足四种方式之一：附完整源码、三年有效的书面报价、转达上游的书面报价、或者在同一个 |
-| AUDIT-I-11 | P3 | audit-licenses.md | 色彩图鉴（Chroma Atlas）的地址是 `https://legend-authentication-phoenix-assess.trycloudflare.com`，一个 Cloudflare 临时隧道域名。工具卡片只有一个「在线」标签，没有说明这是第三方服务、用户上传的照片会发送到该服务器、域名是临时的。点击后直接用系统默认浏 |
-| AUDIT-I-12 | P3 | audit-licenses.md | 四处没有按哈希固定，或者没有固定。（1）Nuitka 在 Windows 上做 onefile 构建必须使用 Dependency Walker，首次构建时从 `https://dependencywalker.com/depends22_x64.zip` 下载 `depends.exe` 并在构建机上执行。Nuitka 4.4.2 的下 |
-| AUDIT-I-13 | P3 | audit-licenses.md | 项目在清单、套件 README 和文档里声明预编译补丁「不携带原厂固件内容」，依据是对 Z8 C 3.11 stock MAIN 的 16 字节窗口检查（本组复核为 0 段）。这个检查的对照物只有 Z8 C 3.11。补丁携带 spaf v36-lite 的 arena，它与上游 `arena_v35.bin` 的 7,600 字节里有  |
-| AUDIT-M-02 | P3 | 主审计组 | 启动拷贝窗口 [0x40200000, 0x40C00000) 的长度 0xA00000 恰好等于固定复制长度和第二块缓冲区的偏移，没有余量。底座已经把窗口开到上限，本项目叠加层在窗口内的最高地址是 0x40A382C0。 |
-| AUDIT-A-04 | P4 | audit-hooks-partA1.md | 序列收尾函数的「后续指令不得漂移」自检只核对 0x40F9D070、0x40F9D074、0x40F9D07C 三个字，漏掉 0x40F9D078 的 `movk x8,#0,lsl#48` 和 0x40F9D080 的 `ret`。 |
-| AUDIT-A-05 | P4 | audit-hooks-partA1.md | wanted() 在 m2_api 被调用时求值一次，fenestra 的 live_shutter_dispatch 在消息出队时再求值一次。两次之间 Live 录音状态从不接管变为接管时，card-wav 已经替换了回调，fenestra 出队时看到非原厂回调而不接管，自定义快门声会在 Live 录音刚开始时播放一次。 |
-| AUDIT-A-06 | P4 | audit-hooks-partA1.md | 三处 Hook 可能在不同任务里执行，首次初始化没有互斥。设计文档 4.2 节已经分析：两个核同时进入冷路径时，读到「照片已写、视频未写」的那个核会提前写标记，第三个核可能短暂读到视频掩码为 0，随后自愈。 |
-| AUDIT-A-07 | P4 | audit-hooks-partA1.md | 原厂有第三处版本串 "Ver.03.11.b0\0"（VA 0x44E8CB6F），r32 底座和合成 MAIN 都没有更新它。identity.py 的说明只记了两处身份串和尾部横幅。 |
-| AUDIT-A-08 | P4 | audit-hooks-partA1.md | 上游文档把掩码所在的块说成「0x12 组、0xA03D5BFFC 起的设置块里条目之间的对齐空隙，默认填充不会碰」，并把 4 条 carrier 补丁说成无害遗留。实测掩码在 DS 组 0x0A 条目 0（条目表第 491 条）的银行 1 存储里，不是空隙；carrier 补丁劫持了两条真实原厂设置（本项目 extbank.py 已处理） |
-| AUDIT-A-09 | P4 | audit-hooks-partA1.md | 合成 MAIN 里残留三处死代码：spaf 落空块里的原厂函数体拷贝、spaf 为链头写的处理器、r32 底座的 N-RAW 单项处理器。全镜像分支扫描都没有找到引用。 |
-| AUDIT-A-12 | P4 | audit-hooks-partA2.md | 补丁把 cmp w27, #2 之后的 b.hi 改成无条件分支，受影响的是 w27 等于 0、1、2 三个值，不只是单点模式 1。上游补丁说明与本仓文档都只写「条件分支改成无条件分支」，没有写影响范围。模式 2 的改变与门控对模式 2 的放行配套；模式 0 的改变没有配套说明。 |
-| AUDIT-A-13 | P4 | audit-hooks-partA2.md | 主审计组提供的交叉引用工具 xref.py 判定 b 与 bl 的掩码写成 ((w >> 26) & 0x3F) == 0b00101。bl 的 bits[31:26] 是 100101，与 0x3F 相与后等于 0b100101，永远不等于 0b00101，所以这个工具找不到任何 bl。用它查函数入口的调用者，只能看到尾调的 b，看不到 |
-| AUDIT-A-14 | P4 | audit-hooks-partA2.md | skipped 里 0x4327C6B8 一条的说明是「Language35 offset directory shares byte-identical canonical array」。本组核对：0x4327C6B8 是语言指针表（0x4327C5A0 起 36 项）的第 35 项；它指向的 0x43279498 处的数据按字符串目录 |
-| AUDIT-A-15 | P4 | audit-hooks-partA2.md | 用户文档写「Live Photo 录制期间不播放自定义 WAV 快门音」，没有说明这期间播放的是什么。按 src/z8aio/liveguard.py 的说明，这期间由底座接管，听到的是原厂音色，用户关了 Live 快门音则无声。用户选了自定义 WAV 之后拍实况照片，会听到与设置不符的原厂快门音，文档没有预先说明。 |
-| AUDIT-B-03 | P4 | audit-conflicts.md | compose() 没有"身份必须最后写"的构建期不变式。变异实验 V3 把步骤 6 移到步骤 5 之前，构建成功，产出的镜像 Build ID 是 0xC9D831FD（对最终镜像复算应得别的值），末尾 13 字节仍是 card-wav 的 Ver.04.23.w0，而 compose 内部的全部断言都通过。当前代码的顺序是对的，所以现 |
-| AUDIT-B-04 | P4 | audit-conflicts.md | 四处记录与实际不符，都不影响字节。(a) 三条 R4 身份条目的 action 写"上游全部跳过"，但 card-wav 的 3 个身份字节（0x410129FD、0x4164AA91、0x44F64955）是对账器判为 idempotent 并执行了写入，不是跳过；compose.py 的注释说明了这是有意保留的分支，对账表没有同步。( |
-| AUDIT-C-08 | P4 | audit-upstream.md | No-Fenestra 路径的 Stage 0 直接写入这 17 个钩子，写入前不核对该地址的原有字节。同文件的 Fenestra 路径和 Stage 1 都有前像断言。 |
-| AUDIT-C-09 | P4 | audit-upstream.md | 文档字符串要求输出目录「must not exist or be empty」，实现只做 mkdir(exist_ok=True)。在同一目录第二次运行时，nfp_backend.py 的 decode 命令用 xb 模式打开 stock.main，抛出 FileExistsError，构建以 traceback 结束。本组第一次运行复现 |
-| AUDIT-C-12 | P4 | audit-upstream.md | 四个段接近或已经写满：.live_shutter 剩 0 字节，.filmsim 剩 288 字节，cardslot 代码区剩 52 字节，.live_extra 剩 260 字节。本项目将来升到上游新版本时，任何一段增长都会让链接断言失败。 |
-| AUDIT-C-13 | P4 | audit-upstream.md | spaf 层把一块 41680 字节的代码从 0x40F3911C 起整体写入。这块代码以原厂代码为底，而底座在这一块里有一处 NFP rc.2 钩子：0x40F3E78C 的原厂指令 str w0, [x19, #0x378] 被底座改成 b 0x40951510。spaf 块写入后，0x40F3E78C 变成 mov w2, #0x8 |
-| AUDIT-C-15 | P4 | audit-upstream.md | r32 发布为 C 4.17，但回移进来的代码注释里写的是别的版本号：C 4.67（z8_hdf_async.h 第 2 行、runtime.c 第 296 行、第 390 行、第 406 行）和 C 4.71（photo_hooks.c 第 2 行）。这表明修复来自另一个版本线。 |
-| AUDIT-D-07 | P4 | audit-models.md | Z8M1 头 +0x20 字段在 700、740、750、754 的文件里是资源 ID，在 4 个鸟类文件里是版本号 2、3、3、4。 |
-| AUDIT-D-08 | P4 | audit-models.md | run_verify 第 1437 行用字典推导按 output_sha256 反查组合，两个组合的升级包哈希相同时后者覆盖前者，没有检查唯一性。 |
-| AUDIT-D-09 | P4 | audit-models.md | qdata.py 的模块说明与 BASELINE.md 第 74 行写了两个 QData 偏移，没有写它们怎么得到。仓库里没有任何文档记录 0x1CAF7E0 与 0x1BB0E30 的依据。 |
-| AUDIT-E-02 | P4 | audit-build.md | `normalize_selection` 用 `variant not in CATEGORIES[key].variants` 判断变体，变体值是列表或字典这类不可哈希的对象时抛 `TypeError`。`run_build` 只捕获 `ValueError`。 |
-| AUDIT-E-10 | P4 | audit-build.md | 进程在写临时文件时被硬杀，临时文件 `.Z_8_AIO_0501p1.bin.<随机串>.tmp` 留在输出目录里。下一次运行不清理它。 |
-| AUDIT-E-11 | P4 | audit-build.md | 升级包和报告的权限是 `0600`。`NamedTemporaryFile` 以这个权限创建文件，`os.replace` 保留了它。 |
-| AUDIT-E-12 | P4 | audit-build.md | 第 7 步的进度事件在盘上复核和报告写入之前发出。这两步失败时，界面进度已经显示 7/7。复用路径的第 6 步发出的键是 `repack`，但那条路径没有重封。 |
-| AUDIT-F-06 | P4 | audit-gui.md | Python 的 WAV 解析器对「RIFF 块之后还有字节」「data 大小字段写 0 或 0xFFFFFFFF」的文件一律报「WAV 文件不完整」，不回落到 ffmpeg。前者是文件尾部多了内容，说它「不完整」不准确；后者是一些流式录音和下载工具留下的形态，ffmpeg 能正常读。 |
-| AUDIT-F-07 | P4 | audit-gui.md | 选区全静音，或者输入只有 1 到 2 帧时，导出的 WAV 内容全零，界面照样显示「导出完成」。1 帧的输入导出只有 4 字节 PCM 的文件，时间框显示 0.000 到 0.000 秒，「总时长 0.000 秒」。 |
-| AUDIT-F-08 | P4 | audit-gui.md | 创建 FENESTRA 目录失败时，进度条是 100%，步骤文字是「创建 FENESTRA 目录」，卡片是红色失败文字，里面带 out 目录的完整路径。三种状态互相矛盾。 |
-| AUDIT-F-09 | P4 | audit-gui.md | 启动阶段的异常弹窗直接显示完整的 Python traceback。`model-info.json` 内容损坏时 `load_resources` 不检查，`App()` 构造时抛 `JSONDecodeError`，程序无法启动，用户看到的是堆栈。 |
-| AUDIT-F-10 | P4 | audit-gui.md | 正常运行时不核对配套工具、字体、许可文本的固定哈希，只检查文件存在。固定哈希只在构建数据目录时和编译模式的 `--verify-bundle` 里核对。 |
-| AUDIT-F-11 | P4 | audit-gui.md | 导出时同名文件直接覆盖，没有确认。中文文件名的默认导出名会丢掉全部中文，不同的中文源文件常常得到同一个默认名 `shutter_sound.wav`，第二次导出会静默覆盖第一次。 |
-| AUDIT-F-12 | P4 | audit-gui.md | 「色彩图鉴」的在线地址写死为 `https://legend-authentication-phoenix-assess.trycloudflare.com`。`trycloudflare.com` 是 Cloudflare 的临时隧道域名，隧道重启后域名会变。 |
-| AUDIT-F-13 | P4 | audit-gui.md | 后期 F LUT 压缩包里的 `README.md` 有四个链接指向 `../docs/…`，压缩包里没有这些文件。 |
-| AUDIT-F-14 | P4 | audit-gui.md | 进程在写盘途中被强制结束时，out 里会留下一个 `.Z_8_AIO_0501p1.bin.<随机名>.tmp`，或者一个没有 verification.json 和 FENESTRA 目录的升级包。启动时不清理。 |
-| AUDIT-G-15 | P4 | audit-tests.md | 见第 9 节：辅助代码重复、四个过长的文件、依赖开发机产物、默认运行跳过 GUI 用例、时间敏感断言、ruff 8 条告警、`WriteSet.apply` 是没有调用方的代码却被两条用例测试（变异 G-X05 只被它们检出）。 |
-| AUDIT-H-16 | P4 | audit-docs.md | 明显违反平实要求的句子 10 处，见第 7 节。主要是没有事实的程度词（「全面提升」「大幅增强」「显著增强」「全能首选」「进一步的改进」）、空话（README 第 114 行）、比喻（「封包骨架」）、真机操作步骤里的函数名与变量名（plan-device-stages.md 第 64、74 到 76 行）。 |
-| AUDIT-H-17 | P4 | audit-docs.md | 「目前没有公开的 ZF_GRAIN.BIN 获取方法和途径，所以这项功能没有在真机上验证」在 6 份文档里出现 12 次。「问号说明卡片只显示文字」在 5 份文件里出现 8 处、4 种写法，其中用户指南把它放在「已知限制」里，它不是限制。release-assets.md 第 40 行一个单元格里记了白名单数量的 6 次变化。 |
-| AUDIT-H-18 | P4 | audit-docs.md | 历史评审里停在旧版本或被推翻的结论见第 4.3 节。2026-12-12 全面评审的「五个模型与 a42d184 一致」已被 ba7270a6 取代；2026-12-13 三份 r31 评审的地址与放行结论只对 r31 有效；2026-12-15 文档核验报告第 1 到 7 节核验的是 0x81EF5A99 时期的文档，第 8 节的 24 |
-| AUDIT-I-14 | P4 | audit-licenses.md | EXE 带了 spaf 对应的 `GPL-3.0.txt`（帮助窗口把 spaf 映射到这份共享文本），没有带 spaf 的 `NOTICE`。那份 NOTICE 含 Nikon 衍生片段的说明和上游的免责声明。EXE 也没有带 `refs/z8-card-wav/z8cardwav/NOTICE`（s3lemming 的 Z9 上游署名 |
-| AUDIT-I-15 | P4 | audit-licenses.md | 记录三点可以确认的信息。（1）锁定的 PySide6-Essentials 6.12.1（Qt 6.12.1）是 Qt 两条安全公告 CVE-2026-116337（Qt Network 的 HTTP 响应处理）和 CVE-2026-114369（Qt WebSockets 握手）的修复版本，两条公告都写「update to Qt 6.8 |
-| AUDIT-I-16 | P4 | audit-licenses.md | GUI 没有显示版权声明、无担保声明和「可以依本许可证再分发」的文字，只有查看许可证的入口。AGPLv3 第 0 节对 Appropriate Legal Notices 的定义要求这三样。帮助窗口也没有写本项目与 Nikon 没有关联、不获得 Nikon 的支持或保修（README 和套件 README 有）。 |
-| AUDIT-I-17 | P4 | audit-licenses.md | （1）README 写「AGPL-3.0」，`LICENSE` 的样板声明写的是 or-later，`pyproject.toml` 没有 license 字段，建议统一写成 AGPL-3.0-or-later 并补上 SPDX 标识。（2）`assets/github.svg` 的路径数据与 primer/octicons 当前 mai |
-| AUDIT-M-03 | P4 | 主审计组 | 仓库没有 ruff 配置。全仓运行 ruff check 得到 14134 条，因为子模块目录也被扫描。src/z8aio 有 3 条、tests 有 8 条告警，与文档「零告警」的说法只在「改动的文件」这个口径下成立。 |
-| AUDIT-M-04 | P4 | 主审计组 | 精简 FFmpeg 的两次构建只差 PE 头时间戳的 3 个字节，功能可复现但不是逐位可复现。manifest 的 binary_sha256 只用于本机缓存一致性，不能作为发布二进制的固定身份。 |
-| AUDIT-M-05 | P4 | 主审计组 | G 组在机器满载时运行变异实验，观察到 5 次 pytest 进程段错误和 20 个作业的确定性校验失败（CRC、SHA-1、哈希不符），空闲时重跑全部通过，根因没有查明。主审计组在满载时运行的冻结流水线（12 个并行进程）结果逐字节稳定。 |
+| 编号 | 轮次 | 严重程度 | 来源报告 | 问题描述（首句） |
+|---|---|---|---|---|
+| AUDIT-C-01 | 1 | P2 | audit-upstream.md | 上游把 r32 独立升级包标为 physical_camera_verified = false。本项目整个固件以 r32 为底座，r32 新引入的异步 HDF 改写、HIF 10 位 DSP 内核、RAW 预览、自动回看修复都没有经过上游真机验证。本项目文档披露了这一点（设计文档 RA1、plan-device-stages.md），r |
+| AUDIT-C-02 | 1 | P2 | audit-upstream.md | r32 的异步 HDF 在原厂把 DSC_xxxx.JPG 写完之后，由 CPU2 后台任务用处理后的图像重新编码硬件 JPEG，再经两次 FAT 改名替换存储卡上的这个文件。用户照片在保存之后会被固件改写，断电、拔卡或改名中途出错时的恢复依赖每张照片的 .HBK 备份。r31 及之前的版本是同步处理，不存在这条事后改写路径。 |
+| AUDIT-C-03 | 1 | P2 | audit-upstream.md | sq_w5_tail_pad_entry 在 sq_on_w5_tail_pad() 返回非零时，跳过原厂 0x402F66F8 到 0x402F6724 的三个调用（0x40CA1990 参数 0x3F、0x40CA1A40 参数 0x4000、0x40C002A0），直接到 0x402F675C。sq_on_w5_tail_pad() |
+| AUDIT-D-01 | 1 | P2 | audit-models.md | 第 263 行用 raw_manifest.get("device_verified", True) 生成新清单的真机验证字段。输入清单缺这个字段时输出 true。输入清单有这个字段时原样沿用，不检查模型、底座或组合表是否已经更换。 |
+| AUDIT-F-20 | 2 | P2 | audit-gui.md | 主窗口的高度只由内容决定，不与屏幕比较。配套工具页恒为 916 像素高，不需要选文件，也不需要展开卡片；固件页在「已选文件且展开模型卡片」时也是 916 像素。32d7ef3 之后窗口不能缩小。配套工具页的内部滚动区域最高只能到展开态固件页的高度，滚动范围 95 像素，滚到底以后最后一张卡片（快门声剪辑工具）仍在窗口的 696 到 894 |
+| AUDIT-G-01 | 1 | P2 | audit-tests.md | 合成器的输出在仓库里没有一个期望哈希。`compose()` 的 MAIN 和升级包只与「自己再跑一次」比较，冻结哈希 `FROZEN_MAIN_SHA`、`FROZEN_PACKAGE_SHA` 只用在「冻结补丁应用到原厂包」这条路径上。两者相等靠 `scripts/build_release_patch.py` 从合成结果生成补丁，而 |
+| AUDIT-G-02 | 1 | P2 | audit-tests.md | 链的解栈跳板负责恢复调用方的被调方保存寄存器 x19 到 x23 和 x29、x30。现有用例只核对进入 fenestra 处理器时的 x0 到 x3 和 sp，以及跳板的助记符序列。对调两组 `ldp` 的栈偏移后没有任何用例失败。 |
+| AUDIT-G-03 | 1 | P2 | audit-tests.md | cwburst 的三段跳板没有任何执行用例。`test_cwburst.py` 的 8 个用例全部用合成镜像核对前像、补丁字和字节长度。`test_kind_gate_semantics` 在 Python 里重写门逻辑，不执行跳板。两个语义变异都未检出：尾段释放跳板的 `cbnz` 改成 `cbz`（G-A13），kind 门命中集合后 |
+| AUDIT-H-01 | 1 | P2 | audit-docs.md | 两份文件把上一冻结 0x81EF5A99 写成「被测产物」「待刷整合包」「当前冻结」「本版」。plan-device-stages.md 第 3 行与第 23 行给出升级包 SHA-256 71d5a6f1…，第 180 行要求每阶段注明 Build ID 0x81EF5A99。manual-verification.md 第 5 行写当 |
+| AUDIT-H-02 | 1 | P2 | audit-docs.md | README 第 118 行英文摘要写 0x35236C7C 的真机验证「including the five subject-detection models, the two Auto-mode object classification models」。E 组从归档产物解出的模型键是 700:opt\|740:opt\|744:v3_c |
+| AUDIT-H-03 | 1 | P2 | audit-docs.md | 三处。第一，README 第 29 行和用户指南第 11 到 18 行让用户从 Releases 下载 z8-modfusion-gui-v1.1.0-win64.exe，并用它生成本版。截止点没有内嵌本版补丁的 exe：release-assets.md 第 22 行写大小与哈希「待 Windows 侧随新清单重建后填入」，manual |
+| AUDIT-H-04 | 1 | P2 | audit-docs.md | release-assets.md 第 9、23、186、191、193、196、202 行和用户指南第 200、208 行写套件名 z8-modfusion-kit-v1.1.0.zip，release.py 第 40 行与 build_release_kit.py 第 40 行的 TOOL_VERSION 都是 1.2.0，BASEL |
+| AUDIT-H-05 | 1 | P2 | audit-docs.md | 项目在提交 954dd9c 和 bb91033 加入了自己的文档核验报告。第 8.4 节对 da4f206..6b58867 列出 24 条发现（D1-01 到 D1-08、D2-01 到 D2-08、D3-01 到 D3-07、D4-01），其中 2 条影响为「高」、8 条「中」。目标提交没有处理任何一条。本组逐条复核了全部 24 条， |
+| AUDIT-I-01 | 1 | P2 | audit-licenses.md | 根目录 `LICENSE` 不是 FSF 的 AGPL-3.0 原文。它比权威文本少 5,092 字节，前言缺 3 段，第 0 到 11 节和第 13、14、17 节都有改动。部分措辞来自 GPLv2 或 GPLv3，至少一句的意思与原文相反。这份文件随源码仓库、命令行套件和 EXE 三种形式分发。 |
+| AUDIT-I-02 | 1 | P2 | audit-licenses.md | 套件和 EXE 分发 15 个 expeed7-models 优化模型文件，合计 18,821,194 字节。上游仓库没有任何许可证声明。模型文件里含有 Z8 C 3.11 原厂固件的连续字节段，QData 模型的前 64 字节文件头与原厂固件完全相同。项目文档已经把这件事列为发布前待办（`docs/release-assets.md`  |
+| AUDIT-I-03 | 1 | P2 | audit-licenses.md | 预编译补丁 `Z_8_AIO_0501p1.patch` 携带两段补充中文字体数据。底座构建的第 3 阶段（FontCJK-ZhUI）用 fenestra-z8 的 `build_cjk_hif.py` 读取 Windows 的 Microsoft YaHei（`msyh.ttc`）的 TrueType 字形轮廓，转换成固件的原生字体格式 |
+| AUDIT-I-04 | 1 | P2 | audit-licenses.md | Nuitka 单文件 EXE 里除了 PySide6 和 Qt，还带有 Python 运行时（`python313.dll`）、OpenSSL 3（`libcrypto-3-x64.dll`）、onefile 引导程序里的 zstandard，以及 Qt DLL 内置的 PCRE2 和 FreeType。这些组件的许可证（PSF-2.0、 |
+| AUDIT-I-05 | 1 | P2 | audit-licenses.md | EXE 内嵌 `LUT-to-NP3.html`（11,938,038 字节）并随程序分发。上游仓库 YCX81/lut-to-np3 没有 LICENSE 文件，两个 README 只列出它使用的第三方 MIT 项目，没有对本项目代码的许可声明。帮助窗口显示「上游无 LICENSE」，`docs/release-assets.md` 写 |
+| AUDIT-M-01 | 1 | P2 | 主审计组 | Build ID 0xF9CAEA98 的真机核验里，D8 场景 4（10-bit HIF 的颗粒与 HDF）未通过：颗粒与 HDF 对原厂 HLG 照片和 NFP 的 SDR HEIF 照片不生效，或时生效时不生效。另一条：一组 JPEG 连拍里只有部分照片带 HDF，原因未确认。 |
+| AUDIT-A-01 | 1 | P3 | audit-hooks-partA1.md | 从没有 ZAF2 标记的旧固件（上游 spaf v36-lite，或加入本功能之前的 AIO 版本）升级时，如果用户此前已把照片 10 项和视频 7 项全部手动关闭，升级后第一次执行任一 Hook 就会把 17 项全部重新打开。 |
+| AUDIT-A-02 | 1 | P3 | audit-hooks-partA1.md | 标记字放在原厂 DS 条目 491 的银行 1 存储里。本组只追到逐条目重置函数写银行 0，没有追全哪些原厂代码会在运行期以银行 1 为目标写这块存储（整块载入设置、银行相关操作、固件升级后的首次启动）。如果某个操作在用户已经全关之后把整块恢复成全 0 的模板，标记丢失，跳板会把用户已经全关的设置重新全开。 |
+| AUDIT-A-03 | 1 | P3 | audit-hooks-partA1.md | 修复只把循环包装路径（调用者 0x40E314A8）的 kind 门扩展到 {6,13,17,21,25}。预算路径（调用者 0x40E31514，DS 0x00002126 等于 6 时生效）仍然只接受 args[0] 等于 0，也就是快门音类型 A；类型 B 到 E 在预算路径上的 kind 没有被接管。 |
+| AUDIT-A-10 | 1 | P3 | audit-hooks-partA2.md | 生产者垫片用一组固定 RAM 地址做前置检查，全部满足才走 Z9 切片，否则尾调原厂生产者。这些地址与切片逻辑来自上游在原厂 3.11 上的测试，底座换成 r32 之后没有再验证。前置条件在 r32 上不成立时，单点检测请求不会发出，功能静默失效，没有报错，也不影响安全。 |
+| AUDIT-A-11 | 1 | P3 | audit-hooks-partA2.md | id 0xFAD 在原厂和底座里没有被使用，但它也超出字符串目录的定义范围（原厂目录 0 到 0xC40，NFP 扩到 0xCB1）。合成镜像的正确性依赖 spaf 在全部 10 个带 id 的查表函数入口做拦截。本组核实这 10 个函数就是全部读取「最大 id」指针的查表函数，第 11 处是设置函数，所以当前没有触发路径。风险在两处：第 |
+| AUDIT-B-01 | 1 | P3 | audit-conflicts.md | spaf 的 3 个直通桩钩子（fx_z8_system_dispatch、fx_native_ui_wait_native、fx_native_ui_poll_native）与 fenestra 底座的改动相交，对账表没有这 3 处的条目。合成器末尾的覆盖检查只把 applied 写入与 fenestra 放进冲突集，skipped 写 |
+| AUDIT-B-02 | 1 | P3 | audit-memory-map.md | 合成器为 spaf 选出的换窗候选窗是 [0x40A32000, 0x40A40F00)。这个窗的上界越过了 NFP quality 模块的状态块 [0x40A40000, 0x40A40F00)。该块在镜像里全零，所以按字节差分画的占用图看不到它；但它在运行时是可写状态，NFP 的构建脚本把它当作 FORCE 区（z8quality/p |
+| AUDIT-C-04 | 1 | P3 | audit-upstream.md | sq_on_ui_pose_update_block() 的判断顺序是：安全旁路则不拦。不是影片模式或没在录像则清标志不拦。其余情况一律拦截。它不检查 S&Q 模块是否开启，也不检查 S&Q 模式是否为关闭。结果是只要底座不在安全旁路状态，影片模式下的所有录像都会锁定界面方向，包括普通录像。 |
+| AUDIT-C-05 | 1 | P3 | audit-upstream.md | build.py 把各阶段的固定哈希写在了源码里，但从不据此报错。Stage 0、Stage 1、Stage 2 的哈希相符时打印「[EXACT MATCH]」，不相符时什么都不打印。最终 MAIN 和升级包的哈希只写进回执 JSON 的两个布尔字段。构建结束时退出码是 0。编译器小版本不同、字体文件不同、伴随仓库更新都会产出不同的镜像， |
+| AUDIT-C-06 | 1 | P3 | audit-upstream.md | 三个输入没有固定。字体从系统路径取（Windows 的 msyh.ttc 或 Noto Sans CJK），不校验哈希。编译器只检查大版本号。伴随仓库 z8-qemu 只检查一个文件存在，不固定提交。这三样任何一个变了，产物哈希就会变。 |
+| AUDIT-C-07 | 1 | P3 | audit-upstream.md | r32 的 build.py 和 README 里有多处 r31 甚至 r25 时期的文字没有更新：帮助文本写「nofenestra = V71.7-r31 Pure EL1 C 4.16」。--main-only 的说明写「skip Z_8_0416.bin」。分段注释写「Variant B: No-Fenestra Pure EL1  |
+| AUDIT-C-10 | 1 | P3 | audit-upstream.md | 底座先铺 NikonFirmwarePatch v0.4.0-rc.2 的四组补丁（602695 字节），再用 v0.5.1 补丁包覆盖（569687 字节），其中 45879 个字节被 v0.5.1 改回原厂值。最终镜像里同时存在两代 NFP 的改动。上游文档只说底座内嵌 NFP v0.5.1。 |
+| AUDIT-C-11 | 1 | P3 | audit-upstream.md | 控制块、S&Q 状态、cardslot 状态、实况照片的 LIVE_TWIN 和 LIVE_PAIR_Q 都放在 DRAM 0xA1171B000 起的 64 KiB 里，代码只在 magic 不符时初始化。如果热重启（不断电）后这段内存保留上一次的值，magic 仍然相符，开机到重新探测完成之间，钩子会按上一次的状态工作，例如 enab |
+| AUDIT-C-14 | 1 | P3 | audit-upstream.md | spaf 层有 45 处写入被 compose 跳过。其中 0x403DB694 和 0x403AF53C 在合成固件里是原厂字节，spaf 的菜单页和菜单导航入口不经过这两个位点。0x40D60EC8 是底座的 live_ui_system_dispatch，0x4032E130 由 chain-head 接管。0x4327C6B8 由 |
+| AUDIT-C-16 | 1 | P3 | audit-upstream.md | 底座里 NFP 有 5 块镜像全零的状态区，运行时经 RAM 别名读写（第 5.4 节）。本项目 spaf 换窗候选表按「镜像里为零」判定空闲，当前选用的窗 [0x40A32000, 0x40A40F00) 的名义上界越过了第一块状态区，候选表里另有 4 个窗压在其它状态区上，6 个窗落在 NFP 各单元的预留容量内。当前落位最高到 0x |
+| AUDIT-D-02 | 1 | P3 | audit-models.md | _compute_combination 第 92 行直接切片写入 body，不检查越界，也不检查类别之间是否重叠。越界由 _load_verified_bodies 里的 derive_models 间接拦住。类别之间的重叠在脚本的流程里没有任何一处检查。 |
+| AUDIT-D-03 | 1 | P3 | audit-models.md | 脚本分三次写文件：第 197 行写补丁，第 253 行写组合表，第 301 行写清单。第 3 步失败时补丁已经是新的，组合表与清单还是旧的。三次写入都不是原子写。 |
+| AUDIT-D-04 | 1 | P3 | audit-models.md | 固件 ROM 里有成千上万个 64 位指针指向模型内部固定偏移。替换模型只有保持内部块布局，这些指针才继续指向同类数据。项目只校验总长度与哈希，没有校验布局的手段。这是替换机制的固有风险，不是代码错误。 |
+| AUDIT-D-05 | 1 | P3 | audit-models.md | 问号弹出的模型说明卡片直接显示上游的指标文字，例如“暗光高 ISO mAP 提升 +6.0 pp”。卡片没有说明这些数字来自上游离线测量，也没有说明本版没有真机验证。只有两个 QData CAL 变体的“适用场景”里写了“离线测量，尚未在相机上实测”。 |
+| AUDIT-D-06 | 1 | P3 | audit-models.md | docs/release-user-guide.md 第 152 行写“鸟类和车辆主体识别模型采用阈值校准版本”。当前鸟类默认是 744 的 v4（PCNNP744_V4.BIN，上游称姿态均衡档），不是阈值校准的 v3_cal。车辆默认是 cal，这一半正确。 |
+| AUDIT-E-01 | 1 | P3 | audit-build.md | `run_verify` 用 `{c.output_sha256: c}` 建反查字典，不检查值是否唯一，后出现的条目覆盖先出现的。`_selection_from_combination_key` 对不含冒号的键抛 `ValueError`，调用处没有捕获。`load_combinations` 不校验键的格式。 |
+| AUDIT-E-03 | 1 | P3 | audit-build.md | 清单的 `build_id`、`target_main`、`output` 的大小和哈希、`combinations.count`、`combinations.default` 六处，以及组合表顶层的 `base_build_id`、`base_main_sha256`、`default_combination`、`firmware_ve |
+| AUDIT-E-04 | 1 | P3 | audit-build.md | 输出路径的冲突检查只比较原厂包、补丁、清单三个路径。`output.filename` 与报告文件名 `verification.json` 相同时，升级包写出后被报告覆盖，工具返回 0。`output.filename` 与组合表文件名相同并带 `--force` 时，组合表被升级包覆盖。`load_manifest` 对文件名只拒绝含 |
+| AUDIT-E-05 | 1 | P3 | audit-build.md | 四个缺陷。第一，`.dec` 被截断或损坏时不会失效，之后每次调用都以 `stock MAIN hash mismatch` 失败。第二，`key-firmware/` 里有悬空符号链接时，`ensure_key` 每次抛未捕获的 `FileExistsError`。第三，`.dec` 是悬空符号链接时，解密结果写到符号链接的目标位置，不 |
+| AUDIT-E-06 | 1 | P3 | audit-build.md | 三个缺陷。第一，输出目录事先存在时，失败后不清理，目录里留下没有补丁和 `SHA256SUMS.txt` 的半成品。第二，补丁是核心交付物，却在全部文件复制完之后才校验。第三，组装时不核对模型文件的哈希，也不调用 `assert_submodule_pin`。 |
+| AUDIT-E-07 | 1 | P3 | audit-build.md | 底座构建的字体只检查文件存在，不检查哈希和大小。上游 `build.py` 用这个字体生成中文字形位图并写进 MAIN，字体的内容会影响底座的字节。 |
+| AUDIT-E-08 | 1 | P3 | audit-build.md | 脚本就地改写三个文件，顺序是补丁、组合表、清单，没有临时文件，清单在最后。构造 v4 清单时才读取输入清单的 `patch.source`、`output.role`、`output.source`、`references` 四个键。输入清单没有经过 `load_manifest` 校验，`load_manifest` 也不要求 `ref |
+| AUDIT-E-09 | 1 | P3 | audit-build.md | 三处表述与工具行为不一致。第一，第 245 行写「自定义模型组合时可查阅 `model-combinations.json` 中对应组合的预期值」，命令行的 `build` 子命令没有模型选择参数，只能生成默认组合。第二，第 267 行写「失败时请查看 `verification.json`」，清单错误、输出目录不可写、未捕获异常三类失败 |
+| AUDIT-E-20 | 2 | P3 | audit-build.md | device_verified 是清单里一个独立的布尔值，没有任何字段把它和被验证的产物身份（Build ID 或升级包哈希）绑定。测试把它写死成 `is True` 和「已通过真机验证」，注释写明重冻结时要人工改回 false。将来重冻结时如果只换了补丁和组合表、忘了改标记和测试，套件说明会继续写「已通过真机验证」。这与 AUDIT-D |
+| AUDIT-F-01 | 1 | P3 | audit-gui.md | 生成进行中关闭窗口并确认后，后台线程继续把升级包、verification.json 和 FENESTRA 目录写进 out，确认框文字「正在生成，确定现在关闭窗口？」没有说明这一点。程序没有单实例保护，两个实例共用同一个 out 时会互相破坏输出。 |
+| AUDIT-F-02 | 1 | P3 | audit-gui.md | `_decode_with_ffmpeg` 的 `finally` 里先 `process.kill()`、`process.wait(timeout=2)`，再 `process.stdout.close()`，最后才 `reader.join(timeout=1.0)`。读取线程正阻塞在 `stream.read()` 里并持有缓冲区 |
+| AUDIT-F-03 | 1 | P3 | audit-gui.md | ffmpeg 失败时取 stderr 最后一行当原因。ffmpeg 的输出里最后一行常常是概括性的「Error opening output files: Invalid argument」或「Nothing was written into output file」，真正的原因在前面几行；有的行还带 `[aist#0:0/mp3] [d |
+| AUDIT-F-04 | 1 | P3 | audit-gui.md | 清单的 `device_verified` 在正常界面上任何地方都不显示。提交 bcdb9a4487 删掉了主窗口标题区和帮助窗口左栏的两行文字，`resources.device_verified_status()` 现在没有界面调用方，只剩单元测试。唯一的输出点是 `--verify-bundle` 的自检报告（`__main__.p |
+| AUDIT-F-05 | 1 | P3 | audit-gui.md | 与 AUDIT-D-05 相同。问号卡片显示的指标没有写明来自上游离线测量，也没有写明本版没有真机验证，只有两个 QData CAL 变体写了。 |
+| AUDIT-F-21 | 2 | P3 | audit-gui.md | fdbd9b8 把清单的 `device_verified` 改成 true，并在 `docs/manual-verification.md` 第九节记下真机结果：S&Q 影片在机内回放卡住的问题没有再出现；HEIF（HIF）实况照片、实况照片关闭时连拍 9 张以上、HDF 异步处理都已有真机结论；HDF 在 JPEG 连拍里只有部分照片 |
+| AUDIT-G-04 | 1 | P3 | audit-tests.md | `assert_copy_end` 只在拷贝终点低于最高单元地址时报错，等于时允许。`test_copy_end_assertion_rejects_short_extent` 测了高于和低于，没有测等于。把 `<` 改成 `<=` 的变异 G-B05 没有用例检出。 |
+| AUDIT-G-05 | 1 | P3 | audit-tests.md | `reencode_branch` 对 26 位偏移的范围和对齐检查没有反例用例。`test_reencode_branch_roundtrip` 只做往返。去掉检查的变异 G-X04 没有用例检出。spaf_defaults 和 liveguard 里 19 位编码辅助函数的同类检查是有边界用例的。 |
+| AUDIT-G-06 | 1 | P3 | audit-tests.md | `verify_main_identity` 的 Build ID 读校验、尾横幅读校验，以及 `_apply_models` 的 `models.main.sha256` 校验，去掉后没有任何用例失败（G-D01、G-D02、G-D07）。它们在流程里排在整镜像哈希或 Build ID 校验之后，只有「补丁、清单、组合表互相自洽但身份字 |
+| AUDIT-G-07 | 1 | P3 | audit-tests.md | `build_release_patch.py` 没有任何用例。第 263 行 `device_verified` 的缺省值 True 改成 False 没有用例发现（G-D03）。它生成的 `build/aio/Z_8_AIO_0501p1.patch` 是 `tests/test_release_tool.py` 里 24 个非慢速用 |
+| AUDIT-G-08 | 1 | P3 | audit-tests.md | `run_build` 的 `on_step` 回调只在成功路径上被核对顺序。把第 5 步的进度提前到补丁应用之前发出（G-D04）没有用例发现。界面的步骤文字完全依赖这个回调。 |
+| AUDIT-G-09 | 1 | P3 | audit-tests.md | 冒烟用例的期望值取自被测模块。`MIN_CHECKS` 由 200 改成 50（G-F01）、`CHAIN_GATES` 去掉一级（G-F02）后，22 个冒烟工具单元用例全部通过。`test_boot_smoke_final_package` 只断言 `owned_qemu_stopped`，其余靠 `boot_smoke()` 自己抛 |
+| AUDIT-G-10 | 1 | P3 | audit-tests.md | `sync_tool_file` 在拷贝完成后对比临时文件与源文件的 SHA-256。去掉这一步（G-E04）没有任何用例发现。 |
+| AUDIT-G-11 | 1 | P3 | audit-tests.md | 两个最大的 GUI 测试文件开头是 `pytest.importorskip("PySide6.QtWidgets")`。项目依赖里没有 PySide6，所以默认的 `uv run pytest` 整体跳过 182 个用例（161 加 21）。提交 `80b27584e1` 记录的全量运行是「490 通过、3 跳过」，跳过的就是它们。 |
+| AUDIT-G-12 | 1 | P3 | audit-tests.md | `test_compose_audit_single_writer_and_coverage` 用 Python 字典给 fenestra 差异的每个字节建一个集合，进程峰值内存 3.6 GB，基线里 60.6 秒（16 个并行作业下），本组重跑时作业用时 184 秒。本组实验中它所在的进程两次段错误，栈顶都是垃圾回收。合成器自己早已改用 |
+| AUDIT-G-13 | 1 | P3 | audit-tests.md | 几条用例的文档字符串或名称承诺的检查比实际做的多：`test_shim_disasm_roundtrip` 只查长度；`test_mask_matches_native_dispatch` 没有读固件；`test_kind_gate_semantics` 不执行跳板；`test_chain_shim_decoding` 不比操作数；`te |
+| AUDIT-G-14 | 1 | P3 | audit-tests.md | 1920 个组合只有 3 个做了端到端核对，键集合的期望值来自生成这张表的同一个枚举函数。非默认选择下没有用例逐类核对载荷位置。`models.DEFAULT_SELECTION`（GUI 的「默认」）与发布默认之间只有一句 `combination_key(None)` 的字面值比较，改掉 744 一项的变异 G-C04 只被 `tes |
+| AUDIT-G-20 | 2 | P3 | audit-tests.md | 本轮新增的 GUI 代码里有 4 处用户可见的行为没有测试保护，对应的变异在 203 项测试全部通过的情况下改变了界面行为：点击说明卡片外部不再关闭它；右侧放不下时不再翻到问号左侧；折叠箭头的方向对调；快门声窗口的固定高度比内容少 100 像素（波形区和按钮行重叠）。另有两处只在特定环境下有区别的行为也没有保护：限高用屏幕总高度而不扣任务 |
+| AUDIT-G-21 | 2 | P3 | audit-tests.md | 测试名说「悬停显示的说明卡片没有焦点」，断言写的是 `assert qapp.focusWidget() is not popover`。实测悬停显示之后卡片是活动窗口，键盘焦点在卡片里面的 `QScrollArea` 上，不是卡片框架自己，所以断言照样通过。这个测试对「悬停显示不抢键盘焦点」给出的是不成立的保证，对应的行为问题记在 AU |
+| AUDIT-H-06 | 1 | P3 | audit-docs.md | 四处。第一，第 11 行仍写「新冻结的默认推荐组合 Build ID 是 0x81EF5A99」，文件开头的按日期叙述止于换底座那一段，读者会认为当前冻结是 0x81EF5A99；同文件第 72 到 83 行是 0xF9CAEA98。第二，第 22 行写「权重字节随预编译补丁携带」，manifest 的 patch.role 写补丁「不含 |
+| AUDIT-H-07 | 1 | P3 | audit-docs.md | 用户指南第 152 行写「鸟类和车辆主体识别模型采用阈值校准版本」。默认组合是 744:v4，README 第 54 行、功能清单第 73 行、帮助窗口第 372 行都写鸟类默认 PCNNP744_V4（姿态均衡）。plan-device-stages.md 第 84 行 D4 阶段写「鸟类（PCNNP744_V3_CAL）」，与同文件其 |
+| AUDIT-H-08 | 1 | P3 | audit-docs.md | QDATA_ANI_CAL 的 summary 写「改善无目标画面误报」，scenarios 写「希望减少无动物画面误触发时选用」。同一卡片的指标行写「正常光照检出 42.8% / 纯净帧 95.8%（V1 为 39.7% / 97.0%）」：校准版检出更高，纯净帧更低，也就是空画面误报比 V1 多。车辆类别的 CAL 卡片（第 345  |
+| AUDIT-H-09 | 1 | P3 | audit-docs.md | 五项已知限制没有写进用户文档。(1) AUDIT-A-01：从没有 ZAF2 标记的旧版本升级时，如果用户此前把 17 项全部关闭，升级后第一次执行任一 Hook 就会全部重新打开。README 第 50 行只写「保留旧版已有配置」，用户指南第 147 行只写「至少勾选一项的配置升级后保留」；只有帮助窗口第 421 到 422 行写了。( |
+| AUDIT-H-10 | 1 | P3 | audit-docs.md | 用户文档与帮助文字里出现 31 处内部技术细节（清单见第 5.1 节），包括界面布局实现、存储块状态、Hook 机制、数据结构（8 个槽位）、内存页编号、上游项目名、内部上限、MAIN 与 Build ID 等术语；15 张模型说明卡片全部使用 mAP、pp、Eye30、CUB、INT16 溢出、阈值偏置等评测术语，且没有说明数字来自上游 |
+| AUDIT-H-11 | 1 | P3 | audit-docs.md | 「Nikon Z8 允许任意升级和回退，不受版本号影响」在四处写成事实。仓库里的真机记录只有从 05.00.p1、04.06.p1 升级到 05.01.p1 的 D1 到 D7，没有一次降级刷写（刷回 05.00.p1 或 C 3.11）。同一批文档又写「从本版本回退的路径还没有经过真机测试」。回退说明建立在一个本项目没有验证过的前提上。 |
+| AUDIT-H-12 | 1 | P3 | audit-docs.md | 八处注释与实际不符或不完整。menus.py 第 7 到 9 行把 32 个被剔除钩子都叫直通桩，A2 8.1 节核实纯跳板只有 12 个。identity.py 第 23 到 24 行写上游身份「全部跳过」，AUDIT-B-04(a) 指出 card-wav 的 3 个字节是幂等写入。compose.py 第 33、426 行与 aud |
+| AUDIT-H-13 | 1 | P3 | audit-docs.md | 三份历史分析文档的归档说明写「当前 V71.7-r31 底座」，当前是 r32；chain-0x4032e130.md 第 3 行已写 r32 的处理器 0x401EC618，第 5 行又写「当前 V71.7-r31 底座…0x401EC470」，互相矛盾。nfp-parity-r32.md 第 7 行写「底座内嵌的就是 NFP v0.5 |
+| AUDIT-H-14 | 1 | P3 | audit-docs.md | 同一功能多个叫法。HDF：「高光柔焦 HDF」（README、用户指南、功能清单、帮助窗口）、「光学柔焦 HDF」（manual-verification 第 96、104、186 行，plan-device-stages 第 59 行）、「高光扩散效果」（功能清单第 13 行、帮助窗口第 128 行）。单点主体侦测：「单点主体侦测」「主 |
+| AUDIT-H-15 | 1 | P3 | audit-docs.md | release-assets.md 第 174 行写生成预编译补丁「本机约 40 秒」，脚本现在还算 1920 种组合，本审计实测 5 分 47 秒；第 180 到 181 行「先更新 manifest 再继续」也与脚本自动写回 manifest 的做法不符。manual-verification.md 第 19 行写「放置非空文件 SA |
+| AUDIT-H-20 | 2 | P3 | audit-docs.md | exe 已经重建四次，最近一次是 9e372fd 记录的 63,137,792 字节、acf59a25…，内嵌 device_verified 为 true 的清单。五处文档仍写它没有重建。release-assets.md 第 22 行的大小和哈希两列仍是「待 Windows 侧随新清单重建后填入」，括号里写「现有的 v1.1.0 构建 |
+| AUDIT-H-21 | 2 | P3 | audit-docs.md | 清单的 device_verified 为 true 时，套件说明写「本版本 05.01.p1 已通过真机验证，五类主体识别模型与两类自动模式对象分类模型的检测效果也完成了真机验证」。签收记录（docs/manual-verification.md 第 376 到 390 行）写的是：用户按阶段整体确认，没有逐项记录；D8 场景 4 未通 |
+| AUDIT-H-22 | 2 | P3 | audit-docs.md | 帮助窗口有 7 处写「本整合版本待真机确认」（第 122、133、134、147、148、166、196 行），涉及胶片颗粒与 HDF 对 .HIF 的效果、HDF 异步处理、拍后自动回看、实况照片关闭时连拍 9 张以上。现在构建出来的 exe 内嵌的清单是 device_verified 为 true。其中三项已经有了真机结论：颗粒与  |
+| AUDIT-H-23 | 2 | P3 | audit-docs.md | 同一份文档里有两组数字互相矛盾。第 68 行写「暂存目录的 z8aio 仅含 4 个用户侧模块」，第 54 到 55 行写「KIT_SRC_MODULES 的八个用户侧模块」；release.py 第 2108 行起的 KIT_SRC_MODULES 有 8 个模块。第 70 行写「共 44 个白名单文件」，第 49 行和第 136 行写 |
+| AUDIT-I-06 | 1 | P3 | audit-licenses.md | 命令行套件 `z8-modfusion-kit-v1.1.0.zip` 携带预编译补丁。补丁的 data 记录是 fenestra-z8（CC BY-NC-SA 4.0）、NikonFirmwarePatch（GPL-3.0-only）、z8-card-wav（GPL-3.0-only，含 GPL-3.0-or-later 文件）、spa |
+| AUDIT-I-07 | 1 | P3 | audit-licenses.md | 三处陈述互不一致。（1）EXE 和套件被声明为 AGPL-3.0，AGPL 允许商业再分发。内嵌的补丁却含 CC BY-NC-SA 4.0 的材料（禁止商业再分发）和由 Microsoft YaHei 派生的数据。（2）没有任何地方为补丁文件 `Z_8_AIO_0501p1.patch` 本身声明许可，README 的 AGPL 只覆盖「 |
+| AUDIT-I-08 | 1 | P3 | audit-licenses.md | 三件事。（1）EXE 和套件里指向源码的链接只有仓库主页 `https://github.com/GoldJohnKing/z8-modfusion`（main 分支），没有提交号或标签。EXE 不记录自己的源码提交和子模块提交。（2）构建输入不在仓库里：三份字体（gitignored）、F-LUT 压缩包、NFP toolkit、`ms |
+| AUDIT-I-09 | 1 | P3 | audit-licenses.md | NOTICE 的许可类型、源码地址与哈希、工具链、configure 参数都与实际构建一致，有四处出入。（1）`DEMUXERS` 里的 `webm` 在 FFmpeg 9.0.2 的 configure 里不是组件名，`--enable-demuxer` 的这一项被静默忽略，WebM 实际由 matroska 解复用器处理。（2）NOT |
+| AUDIT-I-10 | 1 | P3 | audit-licenses.md | `ffmpeg.exe` 是把 libavcodec 等库和 mingw-w64 运行库静态链接进一个可执行文件的形式分发的。LGPL-2.1 第 6 节要求随可执行文件给出显著声明和许可证副本（已满足：NOTICE 和 `LGPL-2.1.txt`），并且满足四种方式之一：附完整源码、三年有效的书面报价、转达上游的书面报价、或者在同一个 |
+| AUDIT-I-11 | 1 | P3 | audit-licenses.md | 色彩图鉴（Chroma Atlas）的地址是 `https://legend-authentication-phoenix-assess.trycloudflare.com`，一个 Cloudflare 临时隧道域名。工具卡片只有一个「在线」标签，没有说明这是第三方服务、用户上传的照片会发送到该服务器、域名是临时的。点击后直接用系统默认浏 |
+| AUDIT-I-12 | 1 | P3 | audit-licenses.md | 四处没有按哈希固定，或者没有固定。（1）Nuitka 在 Windows 上做 onefile 构建必须使用 Dependency Walker，首次构建时从 `https://dependencywalker.com/depends22_x64.zip` 下载 `depends.exe` 并在构建机上执行。Nuitka 4.4.2 的下 |
+| AUDIT-I-13 | 1 | P3 | audit-licenses.md | 项目在清单、套件 README 和文档里声明预编译补丁「不携带原厂固件内容」，依据是对 Z8 C 3.11 stock MAIN 的 16 字节窗口检查（本组复核为 0 段）。这个检查的对照物只有 Z8 C 3.11。补丁携带 spaf v36-lite 的 arena，它与上游 `arena_v35.bin` 的 7,600 字节里有  |
+| AUDIT-M-02 | 1 | P3 | 主审计组 | 启动拷贝窗口 [0x40200000, 0x40C00000) 的长度 0xA00000 恰好等于固定复制长度和第二块缓冲区的偏移，没有余量。底座已经把窗口开到上限，本项目叠加层在窗口内的最高地址是 0x40A382C0。 |
+| AUDIT-A-04 | 1 | P4 | audit-hooks-partA1.md | 序列收尾函数的「后续指令不得漂移」自检只核对 0x40F9D070、0x40F9D074、0x40F9D07C 三个字，漏掉 0x40F9D078 的 `movk x8,#0,lsl#48` 和 0x40F9D080 的 `ret`。 |
+| AUDIT-A-05 | 1 | P4 | audit-hooks-partA1.md | wanted() 在 m2_api 被调用时求值一次，fenestra 的 live_shutter_dispatch 在消息出队时再求值一次。两次之间 Live 录音状态从不接管变为接管时，card-wav 已经替换了回调，fenestra 出队时看到非原厂回调而不接管，自定义快门声会在 Live 录音刚开始时播放一次。 |
+| AUDIT-A-06 | 1 | P4 | audit-hooks-partA1.md | 三处 Hook 可能在不同任务里执行，首次初始化没有互斥。设计文档 4.2 节已经分析：两个核同时进入冷路径时，读到「照片已写、视频未写」的那个核会提前写标记，第三个核可能短暂读到视频掩码为 0，随后自愈。 |
+| AUDIT-A-07 | 1 | P4 | audit-hooks-partA1.md | 原厂有第三处版本串 "Ver.03.11.b0\0"（VA 0x44E8CB6F），r32 底座和合成 MAIN 都没有更新它。identity.py 的说明只记了两处身份串和尾部横幅。 |
+| AUDIT-A-08 | 1 | P4 | audit-hooks-partA1.md | 上游文档把掩码所在的块说成「0x12 组、0xA03D5BFFC 起的设置块里条目之间的对齐空隙，默认填充不会碰」，并把 4 条 carrier 补丁说成无害遗留。实测掩码在 DS 组 0x0A 条目 0（条目表第 491 条）的银行 1 存储里，不是空隙；carrier 补丁劫持了两条真实原厂设置（本项目 extbank.py 已处理） |
+| AUDIT-A-09 | 1 | P4 | audit-hooks-partA1.md | 合成 MAIN 里残留三处死代码：spaf 落空块里的原厂函数体拷贝、spaf 为链头写的处理器、r32 底座的 N-RAW 单项处理器。全镜像分支扫描都没有找到引用。 |
+| AUDIT-A-12 | 1 | P4 | audit-hooks-partA2.md | 补丁把 cmp w27, #2 之后的 b.hi 改成无条件分支，受影响的是 w27 等于 0、1、2 三个值，不只是单点模式 1。上游补丁说明与本仓文档都只写「条件分支改成无条件分支」，没有写影响范围。模式 2 的改变与门控对模式 2 的放行配套；模式 0 的改变没有配套说明。 |
+| AUDIT-A-13 | 1 | P4 | audit-hooks-partA2.md | 主审计组提供的交叉引用工具 xref.py 判定 b 与 bl 的掩码写成 ((w >> 26) & 0x3F) == 0b00101。bl 的 bits[31:26] 是 100101，与 0x3F 相与后等于 0b100101，永远不等于 0b00101，所以这个工具找不到任何 bl。用它查函数入口的调用者，只能看到尾调的 b，看不到 |
+| AUDIT-A-14 | 1 | P4 | audit-hooks-partA2.md | skipped 里 0x4327C6B8 一条的说明是「Language35 offset directory shares byte-identical canonical array」。本组核对：0x4327C6B8 是语言指针表（0x4327C5A0 起 36 项）的第 35 项；它指向的 0x43279498 处的数据按字符串目录 |
+| AUDIT-A-15 | 1 | P4 | audit-hooks-partA2.md | 用户文档写「Live Photo 录制期间不播放自定义 WAV 快门音」，没有说明这期间播放的是什么。按 src/z8aio/liveguard.py 的说明，这期间由底座接管，听到的是原厂音色，用户关了 Live 快门音则无声。用户选了自定义 WAV 之后拍实况照片，会听到与设置不符的原厂快门音，文档没有预先说明。 |
+| AUDIT-B-03 | 1 | P4 | audit-conflicts.md | compose() 没有"身份必须最后写"的构建期不变式。变异实验 V3 把步骤 6 移到步骤 5 之前，构建成功，产出的镜像 Build ID 是 0xC9D831FD（对最终镜像复算应得别的值），末尾 13 字节仍是 card-wav 的 Ver.04.23.w0，而 compose 内部的全部断言都通过。当前代码的顺序是对的，所以现 |
+| AUDIT-B-04 | 1 | P4 | audit-conflicts.md | 四处记录与实际不符，都不影响字节。(a) 三条 R4 身份条目的 action 写"上游全部跳过"，但 card-wav 的 3 个身份字节（0x410129FD、0x4164AA91、0x44F64955）是对账器判为 idempotent 并执行了写入，不是跳过；compose.py 的注释说明了这是有意保留的分支，对账表没有同步。( |
+| AUDIT-C-08 | 1 | P4 | audit-upstream.md | No-Fenestra 路径的 Stage 0 直接写入这 17 个钩子，写入前不核对该地址的原有字节。同文件的 Fenestra 路径和 Stage 1 都有前像断言。 |
+| AUDIT-C-09 | 1 | P4 | audit-upstream.md | 文档字符串要求输出目录「must not exist or be empty」，实现只做 mkdir(exist_ok=True)。在同一目录第二次运行时，nfp_backend.py 的 decode 命令用 xb 模式打开 stock.main，抛出 FileExistsError，构建以 traceback 结束。本组第一次运行复现 |
+| AUDIT-C-12 | 1 | P4 | audit-upstream.md | 四个段接近或已经写满：.live_shutter 剩 0 字节，.filmsim 剩 288 字节，cardslot 代码区剩 52 字节，.live_extra 剩 260 字节。本项目将来升到上游新版本时，任何一段增长都会让链接断言失败。 |
+| AUDIT-C-13 | 1 | P4 | audit-upstream.md | spaf 层把一块 41680 字节的代码从 0x40F3911C 起整体写入。这块代码以原厂代码为底，而底座在这一块里有一处 NFP rc.2 钩子：0x40F3E78C 的原厂指令 str w0, [x19, #0x378] 被底座改成 b 0x40951510。spaf 块写入后，0x40F3E78C 变成 mov w2, #0x8 |
+| AUDIT-C-15 | 1 | P4 | audit-upstream.md | r32 发布为 C 4.17，但回移进来的代码注释里写的是别的版本号：C 4.67（z8_hdf_async.h 第 2 行、runtime.c 第 296 行、第 390 行、第 406 行）和 C 4.71（photo_hooks.c 第 2 行）。这表明修复来自另一个版本线。 |
+| AUDIT-D-07 | 1 | P4 | audit-models.md | Z8M1 头 +0x20 字段在 700、740、750、754 的文件里是资源 ID，在 4 个鸟类文件里是版本号 2、3、3、4。 |
+| AUDIT-D-08 | 1 | P4 | audit-models.md | run_verify 第 1437 行用字典推导按 output_sha256 反查组合，两个组合的升级包哈希相同时后者覆盖前者，没有检查唯一性。 |
+| AUDIT-D-09 | 1 | P4 | audit-models.md | qdata.py 的模块说明与 BASELINE.md 第 74 行写了两个 QData 偏移，没有写它们怎么得到。仓库里没有任何文档记录 0x1CAF7E0 与 0x1BB0E30 的依据。 |
+| AUDIT-E-02 | 1 | P4 | audit-build.md | `normalize_selection` 用 `variant not in CATEGORIES[key].variants` 判断变体，变体值是列表或字典这类不可哈希的对象时抛 `TypeError`。`run_build` 只捕获 `ValueError`。 |
+| AUDIT-E-10 | 1 | P4 | audit-build.md | 进程在写临时文件时被硬杀，临时文件 `.Z_8_AIO_0501p1.bin.<随机串>.tmp` 留在输出目录里。下一次运行不清理它。 |
+| AUDIT-E-11 | 1 | P4 | audit-build.md | 升级包和报告的权限是 `0600`。`NamedTemporaryFile` 以这个权限创建文件，`os.replace` 保留了它。 |
+| AUDIT-E-12 | 1 | P4 | audit-build.md | 第 7 步的进度事件在盘上复核和报告写入之前发出。这两步失败时，界面进度已经显示 7/7。复用路径的第 6 步发出的键是 `repack`，但那条路径没有重封。 |
+| AUDIT-F-06 | 1 | P4 | audit-gui.md | Python 的 WAV 解析器对「RIFF 块之后还有字节」「data 大小字段写 0 或 0xFFFFFFFF」的文件一律报「WAV 文件不完整」，不回落到 ffmpeg。前者是文件尾部多了内容，说它「不完整」不准确；后者是一些流式录音和下载工具留下的形态，ffmpeg 能正常读。 |
+| AUDIT-F-07 | 1 | P4 | audit-gui.md | 选区全静音，或者输入只有 1 到 2 帧时，导出的 WAV 内容全零，界面照样显示「导出完成」。1 帧的输入导出只有 4 字节 PCM 的文件，时间框显示 0.000 到 0.000 秒，「总时长 0.000 秒」。 |
+| AUDIT-F-08 | 1 | P4 | audit-gui.md | 创建 FENESTRA 目录失败时，进度条是 100%，步骤文字是「创建 FENESTRA 目录」，卡片是红色失败文字，里面带 out 目录的完整路径。三种状态互相矛盾。 |
+| AUDIT-F-09 | 1 | P4 | audit-gui.md | 启动阶段的异常弹窗直接显示完整的 Python traceback。`model-info.json` 内容损坏时 `load_resources` 不检查，`App()` 构造时抛 `JSONDecodeError`，程序无法启动，用户看到的是堆栈。 |
+| AUDIT-F-10 | 1 | P4 | audit-gui.md | 正常运行时不核对配套工具、字体、许可文本的固定哈希，只检查文件存在。固定哈希只在构建数据目录时和编译模式的 `--verify-bundle` 里核对。 |
+| AUDIT-F-11 | 1 | P4 | audit-gui.md | 导出时同名文件直接覆盖，没有确认。中文文件名的默认导出名会丢掉全部中文，不同的中文源文件常常得到同一个默认名 `shutter_sound.wav`，第二次导出会静默覆盖第一次。 |
+| AUDIT-F-12 | 1 | P4 | audit-gui.md | 「色彩图鉴」的在线地址写死为 `https://legend-authentication-phoenix-assess.trycloudflare.com`。`trycloudflare.com` 是 Cloudflare 的临时隧道域名，隧道重启后域名会变。 |
+| AUDIT-F-13 | 1 | P4 | audit-gui.md | 后期 F LUT 压缩包里的 `README.md` 有四个链接指向 `../docs/…`，压缩包里没有这些文件。 |
+| AUDIT-F-14 | 1 | P4 | audit-gui.md | 进程在写盘途中被强制结束时，out 里会留下一个 `.Z_8_AIO_0501p1.bin.<随机名>.tmp`，或者一个没有 verification.json 和 FENESTRA 目录的升级包。启动时不清理。 |
+| AUDIT-F-22 | 2 | P4 | audit-gui.md | 只用鼠标悬停显示说明卡片时，卡片窗口被激活，键盘焦点进入卡片，落在卡片里的 `QScrollArea` 上。鼠标移开、卡片关闭后，`dismiss()` 把焦点设到问号按钮。用户原来的键盘焦点位置（例如「生成并校验」按钮或某个下拉框）丢失。设计里只有点击显示才交焦点，悬停显示得到的是同样的结果。 |
+| AUDIT-F-23 | 2 | P4 | audit-gui.md | 说明卡片显示期间，问号按钮所在的页面被切走（例如用键盘触发生成，界面进入第二步），卡片不会关闭，留在第二步页面上面。悬停定时器触发时如果问号按钮已经被隐藏，卡片照样按按钮原来的位置弹出。 |
+| AUDIT-F-24 | 2 | P4 | audit-gui.md | 说明卡片的「默认」标签标在 `category_info["default_variant"]` 对应的版本后面，这个值取自 `model-info.json`。下拉框的默认项取自注册表（`DEFAULT_SELECTION`）。`load_model_info()` 校验类别键集合、变体键集合、分组和代码里的顺序表，不校验 JSON 的 |
+| AUDIT-F-25 | 2 | P4 | audit-gui.md | 窗口宽度固定 760 像素。文件名标签没有自动换行，也没有省略号，文件名超过约 40 个汉字时文字被直接切掉，只能把鼠标停在标签上看悬停提示。第一轮窗口可以拖宽，现在不能。 |
+| AUDIT-F-26 | 2 | P4 | audit-gui.md | 440d5c8 把「后期 F LUT 包」改成「视频后期 F LUT 包」，界面和三份文档改了，有三处没有跟上。用户指南第 131 行的标题改了，同一行里的「65 阶后期 LUT 压缩包」没有改。`scripts/build_gui_data.py` 的模块说明仍写「一个后期 LUT 压缩包」（用户看不到）。`BASELINE.md` 第 |
+| AUDIT-G-15 | 1 | P4 | audit-tests.md | 见第 9 节：辅助代码重复、四个过长的文件、依赖开发机产物、默认运行跳过 GUI 用例、时间敏感断言、ruff 8 条告警、`WriteSet.apply` 是没有调用方的代码却被两条用例测试（变异 G-X05 只被它们检出）。 |
+| AUDIT-G-22 | 2 | P4 | audit-tests.md | 几处断言比对的是代码自己的文字或常量，不是用户看到的结果。`test_model_card_rules_live_in_the_theme_stylesheet` 把样式表的规则整段逐字比对；主题切换测试的后半断言 `popover.styleSheet()` 里有深色的颜色值、每个标签的 `styleSheet()` 是空串；固定尺寸的 |
+| AUDIT-H-16 | 1 | P4 | audit-docs.md | 明显违反平实要求的句子 10 处，见第 7 节。主要是没有事实的程度词（「全面提升」「大幅增强」「显著增强」「全能首选」「进一步的改进」）、空话（README 第 114 行）、比喻（「封包骨架」）、真机操作步骤里的函数名与变量名（plan-device-stages.md 第 64、74 到 76 行）。 |
+| AUDIT-H-17 | 1 | P4 | audit-docs.md | 「目前没有公开的 ZF_GRAIN.BIN 获取方法和途径，所以这项功能没有在真机上验证」在 6 份文档里出现 12 次。「问号说明卡片只显示文字」在 5 份文件里出现 8 处、4 种写法，其中用户指南把它放在「已知限制」里，它不是限制。release-assets.md 第 40 行一个单元格里记了白名单数量的 6 次变化。 |
+| AUDIT-H-18 | 1 | P4 | audit-docs.md | 历史评审里停在旧版本或被推翻的结论见第 4.3 节。2026-12-12 全面评审的「五个模型与 a42d184 一致」已被 ba7270a6 取代；2026-12-13 三份 r31 评审的地址与放行结论只对 r31 有效；2026-12-15 文档核验报告第 1 到 7 节核验的是 0x81EF5A99 时期的文档，第 8 节的 24 |
+| AUDIT-H-24 | 2 | P4 | audit-docs.md | 三点。第一，912cbec 把「本次构建」那一行直接换成新的哈希 2a0f2afb…，299e8da 记录的 exe（63,135,744 字节，934691e5…）在当前文档里没有留下记录，只能在 git 历史里找到。设计 1 的 4.4 要求原来的「本次构建」改称「前一版构建」。第二，主检出还有两个 exe 没有记录：build/gu |
+| AUDIT-H-25 | 2 | P4 | audit-docs.md | 两份设计与实现一致，计划文档有四处没有跟上实现。第一，计划 2 Task 2 步骤 3.1 写主窗口先 setMinimumSize(0, 0) 和 setMaximumSize(16777215, 16777215) 再 setFixedSize；实现是 setMinimumSize(648, 0) 和 setMaximumSize(6 |
+| AUDIT-H-26 | 2 | P4 | audit-docs.md | 四点。第一，四份文档写「V5 固定 12 步按键巡检没有在这个冻结上执行」。第一轮 audit-verification.md 第 13 节记录这项巡检在 2026-12-16 04:30 执行并通过。这句话在 fdbd9b8 写入时（00:44）属实，58f0894 更正时（09:54）已经过时。第二，README.md 第 59 行和 |
+| AUDIT-H-27 | 2 | P4 | audit-docs.md | 第二回退包的位置写的是一个 worktree 的本机路径 /home/gjk/.local/share/opencode/worktree/d0ebfd/r32-integration-design/build/archive-0x3F36A3C0/，文档接着写「这个目录只在 worktree 里，不在 git 里，删除 worktree |
+| AUDIT-H-28 | 2 | P4 | audit-docs.md | 范围内的用户文档新增文字里有三处内部细节。「z8-qemu 自动化冒烟（V1 到 V3c）」出现在 README.md 第 7 行、用户指南第 5 行和功能清单第 7 行，V1 到 V3c 是项目内部的核验编号。README.md 第 119 行的英文摘要写「one D8 scene did not pass」，D8 是内部的真机阶段编号 |
+| AUDIT-I-14 | 1 | P4 | audit-licenses.md | EXE 带了 spaf 对应的 `GPL-3.0.txt`（帮助窗口把 spaf 映射到这份共享文本），没有带 spaf 的 `NOTICE`。那份 NOTICE 含 Nikon 衍生片段的说明和上游的免责声明。EXE 也没有带 `refs/z8-card-wav/z8cardwav/NOTICE`（s3lemming 的 Z9 上游署名 |
+| AUDIT-I-15 | 1 | P4 | audit-licenses.md | 记录三点可以确认的信息。（1）锁定的 PySide6-Essentials 6.12.1（Qt 6.12.1）是 Qt 两条安全公告 CVE-2026-116337（Qt Network 的 HTTP 响应处理）和 CVE-2026-114369（Qt WebSockets 握手）的修复版本，两条公告都写「update to Qt 6.8 |
+| AUDIT-I-16 | 1 | P4 | audit-licenses.md | GUI 没有显示版权声明、无担保声明和「可以依本许可证再分发」的文字，只有查看许可证的入口。AGPLv3 第 0 节对 Appropriate Legal Notices 的定义要求这三样。帮助窗口也没有写本项目与 Nikon 没有关联、不获得 Nikon 的支持或保修（README 和套件 README 有）。 |
+| AUDIT-I-17 | 1 | P4 | audit-licenses.md | （1）README 写「AGPL-3.0」，`LICENSE` 的样板声明写的是 or-later，`pyproject.toml` 没有 license 字段，建议统一写成 AGPL-3.0-or-later 并补上 SPDX 标识。（2）`assets/github.svg` 的路径数据与 primer/octicons 当前 mai |
+| AUDIT-M-03 | 1 | P4 | 主审计组 | 仓库没有 ruff 配置。全仓运行 ruff check 得到 14134 条，因为子模块目录也被扫描。src/z8aio 有 3 条、tests 有 8 条告警，与文档「零告警」的说法只在「改动的文件」这个口径下成立。 |
+| AUDIT-M-04 | 1 | P4 | 主审计组 | 精简 FFmpeg 的两次构建只差 PE 头时间戳的 3 个字节，功能可复现但不是逐位可复现。manifest 的 binary_sha256 只用于本机缓存一致性，不能作为发布二进制的固定身份。 |
+| AUDIT-M-05 | 1 | P4 | 主审计组 | G 组在机器满载时运行变异实验，观察到 5 次 pytest 进程段错误和 20 个作业的确定性校验失败（CRC、SHA-1、哈希不符），空闲时重跑全部通过，根因没有查明。主审计组在满载时运行的冻结流水线（12 个并行进程）结果逐字节稳定。 |
 
 ## 全部条目
 
 ### AUDIT-C-01
 
-来源：audit-upstream.md
+来源：audit-upstream.md（第 1 轮）
 
 - 严重程度：P2
 - 归属：上游自身（发布状态），本项目继承
@@ -185,7 +219,7 @@
 
 ### AUDIT-C-02
 
-来源：audit-upstream.md
+来源：audit-upstream.md（第 1 轮）
 
 - 严重程度：P2
 - 归属：上游自身（r32 新引入）
@@ -209,7 +243,7 @@
 
 ### AUDIT-C-03
 
-来源：audit-upstream.md
+来源：audit-upstream.md（第 1 轮）
 
 - 严重程度：P2
 - 归属：上游自身（r25 起存在，r32 未改）
@@ -233,7 +267,7 @@
 
 ### AUDIT-D-01
 
-来源：audit-models.md
+来源：audit-models.md（第 1 轮）
 
 - 严重程度：P2
 - 所属模块：scripts/build_release_patch.py（发布清单生成）
@@ -254,9 +288,32 @@
 - 验证状态：已验证
 - 结论置信度：高
 
+### AUDIT-F-20
+
+来源：audit-gui.md（第 2 轮）
+
+- 严重程度：P2
+- 所属模块：主窗口尺寸与布局（固件页第一步、配套工具页）
+- 受影响文件：src/z8aio_gui/app.py（`_apply_size_hint()` 第 699 到 714 行、`_relayout()` 第 670 到 697 行、`_compute_firmware_expanded_max_height()` 第 487 行起）
+- 受影响提交：32d7ef3（窗口尺寸固定）；6e04df1（配套工具页高度取展开态固件页的高度，第一轮范围内的提交）；f664a6b（卡片重设计后增高 15 像素）
+- 涉及固件版本及 Build ID：无
+- 涉及固件地址：无
+- 问题描述：主窗口的高度只由内容决定，不与屏幕比较。配套工具页恒为 916 像素高，不需要选文件，也不需要展开卡片；固件页在「已选文件且展开模型卡片」时也是 916 像素。32d7ef3 之后窗口不能缩小。配套工具页的内部滚动区域最高只能到展开态固件页的高度，滚动范围 95 像素，滚到底以后最后一张卡片（快门声剪辑工具）仍在窗口的 696 到 894 像素处，按钮在 717 到 758 像素处。固件页不在滚动区域里，「生成并校验」按钮在 853 到 894 像素处。屏幕矮的时候这些控件落在任务栏以下，鼠标点不到。
+- 独立核验过程：`08_main_window_rows.f2.py` 在真实数据目录的主窗口里量折叠按钮、7 个下拉、「恢复默认」和「生成并校验」的纵向位置；`f2_11_tools_page.py` 量配套工具页滚动到底后 5 张卡片和按钮的位置；`f2_12_tools_resize.py` 在 bb910332 和 47ae8cc 的副本上各跑一次，比较窗口能不能缩小、缩小后滚动范围变不变。
+- 实际代码或机器指令证据：`main-window-rows.f2.json`、`tools-page.f2.json`、`tools-resize-r1.f2.json`、`tools-resize-r2.f2.json`。按工作区高度减标题栏 31 像素估算可见的客户区高度：1366 乘 768 是 697，1920 乘 1080 的 125% 是 785，150% 是 641。配套工具页滚到底后，「快门声剪辑工具」的按钮在 717 到 758：1366 乘 768 下在工作区以下 20 像素，1080p 150% 下整张卡片都在工作区以下。固件页展开且已选文件时，「生成并校验」在 853 到 894：1080p 的 125% 和 150% 下都在工作区以下。折叠且已选文件时窗口高 517，上表所有屏幕都放得下。`_apply_size_hint()` 里没有任何读取屏幕的代码。
+- 根本原因：`_apply_size_hint()` 把高度设成 `heightForWidth` 的结果，没有上限；固件页没有滚动区域；配套工具页滚动区域的高度在构造时就按展开态固件页的高度固定下来（`_tools_scroll.setFixedHeight(...)`），窗口变矮或屏幕变矮都不会重新计算。
+- 触发条件：屏幕工作区减去标题栏后不到约 900 像素：1366 乘 768（任何缩放）、1920 乘 1080 的 125% 和 150%、2560 乘 1600 的 200%。
+- 实际影响：这些屏幕上，配套工具页的快门声剪辑工具入口按钮鼠标点不到；展开模型卡片后「生成并校验」鼠标点不到。程序启动时窗口在居中偏上 40 像素处，把窗口拖到屏幕最上沿能多露出约 80 像素，但不足以解决。键盘 Tab 可以移到这些按钮再按空格或回车；固件页可以先折叠卡片再生成，选过的变体保留。这个条件在 bb910332 已经存在（当时窗口高 901，按钮在 702 到 743 和 838 到 879 像素处，同样落在这些屏幕的工作区以外），本轮增高 15 像素并明确固定。
+- 是否可能影响刷机或设备安全：否。生成的固件不受影响。
+- 目前测试是否能够发现：不能。`test_main_window_size_is_fixed_and_follows_content` 只验证最小尺寸等于最大尺寸，`test_tools_page_is_capped_to_expanded_firmware_height_and_scrolls_by_wheel` 验证的是工具页高度等于展开态固件页高度。没有任何测试在矮屏幕条件下检查控件是否可达。
+- 修复建议：`_apply_size_hint()` 里把高度上限设成 `screen.availableGeometry().height()` 减去标题栏的高度；固件页的内容放进滚动区域，或者展开卡片时限制卡片区域的高度并让它内部滚动；配套工具页的滚动区域高度按窗口的实际高度算，不按展开态固件页的高度固定。
+- 修复后需要增加的测试：把屏幕高度做成可替换的入口（现在只有说明卡片的 `_max_height()` 是），在客户区 600 像素高的模拟屏幕上断言：主窗口高度不超过屏幕；配套工具页滚到底后最后一张卡片的按钮在窗口内；固件页展开且已选文件时「生成并校验」可以滚动到窗口内。
+- 验证状态：部分验证。几何数值来自 Linux offscreen 平台，字体是程序内嵌的 Sarasa Ui SC 和 Cascadia Mono；屏幕工作区高度和标题栏高度是估算；Windows 上没有实测。
+- 结论置信度：中。问题存在是确定的；具体在哪些屏幕配置下出现取决于 Windows 上标题栏和任务栏的实际高度。严重程度按最坏合理情形给出：常见笔记本分辨率下有一个功能入口鼠标点不到。
+
 ### AUDIT-G-01
 
-来源：audit-tests.md
+来源：audit-tests.md（第 1 轮）
 
 - 严重程度：P2
 - 所属模块：测试系统（合成器与发布流程的衔接）
@@ -279,7 +336,7 @@
 
 ### AUDIT-G-02
 
-来源：audit-tests.md
+来源：audit-tests.md（第 1 轮）
 
 - 严重程度：P2
 - 所属模块：测试系统（三方链）
@@ -302,7 +359,7 @@
 
 ### AUDIT-G-03
 
-来源：audit-tests.md
+来源：audit-tests.md（第 1 轮）
 
 - 严重程度：P2
 - 所属模块：测试系统（card-wav 连拍修复）
@@ -325,7 +382,7 @@
 
 ### AUDIT-H-01
 
-来源：audit-docs.md
+来源：audit-docs.md（第 1 轮）
 
 - 严重程度：P2
 - 所属模块：文档（真机刷写方案与人工核验清单）
@@ -348,7 +405,7 @@
 
 ### AUDIT-H-02
 
-来源：audit-docs.md
+来源：audit-docs.md（第 1 轮）
 
 - 严重程度：P2
 - 所属模块：文档（真机验证范围的表述）
@@ -371,7 +428,7 @@
 
 ### AUDIT-H-03
 
-来源：audit-docs.md
+来源：audit-docs.md（第 1 轮）
 
 - 严重程度：P2
 - 所属模块：用户文档（下载与版本识别）
@@ -394,7 +451,7 @@
 
 ### AUDIT-H-04
 
-来源：audit-docs.md
+来源：audit-docs.md（第 1 轮）
 
 - 严重程度：P2
 - 所属模块：用户文档与发布清单（命令行套件）
@@ -417,7 +474,7 @@
 
 ### AUDIT-H-05
 
-来源：audit-docs.md
+来源：audit-docs.md（第 1 轮）
 
 - 严重程度：P2
 - 所属模块：文档流程
@@ -440,7 +497,7 @@
 
 ### AUDIT-I-01
 
-来源：audit-licenses.md
+来源：audit-licenses.md（第 1 轮）
 
 - 严重程度：P2
 - 所属模块：许可证（项目自身 LICENSE）
@@ -463,7 +520,7 @@
 
 ### AUDIT-I-02
 
-来源：audit-licenses.md
+来源：audit-licenses.md（第 1 轮）
 
 - 严重程度：P2
 - 所属模块：外部资源（expeed7-models 模型文件）
@@ -486,7 +543,7 @@
 
 ### AUDIT-I-03
 
-来源：audit-licenses.md
+来源：audit-licenses.md（第 1 轮）
 
 - 严重程度：P2
 - 所属模块：外部资源（字体，底座构建输入）
@@ -509,7 +566,7 @@
 
 ### AUDIT-I-04
 
-来源：audit-licenses.md
+来源：audit-licenses.md（第 1 轮）
 
 - 严重程度：P2
 - 所属模块：供应链与随 EXE 分发的许可文本（运行时组件）
@@ -532,7 +589,7 @@
 
 ### AUDIT-I-05
 
-来源：audit-licenses.md
+来源：audit-licenses.md（第 1 轮）
 
 - 严重程度：P2
 - 所属模块：配套工具（LUT → NP3）
@@ -555,11 +612,11 @@
 
 ### AUDIT-M-01
 
-来源：主审计组
+来源：主审计组（第 1 轮）
 
 - 严重程度：P2
 - 所属模块：固件功能（来源：维护者真机报告，本审计未复现）
-- 受影响文件：docs/manual-verification.md 第九节（主检出提交 83c9ed6）
+- 受影响文件：docs/manual-verification.md 第九节（主检出提交 fdbd9b8，历史改写前是 83c9ed6）
 - 受影响提交：bb910332ce3c1de07455ee95c7489e95f5c188aa
 - 涉及固件版本及 Build ID：05.01.p1，0xF9CAEA98
 - 涉及固件地址：见描述
@@ -578,7 +635,7 @@
 
 ### AUDIT-A-01
 
-来源：audit-hooks-partA1.md
+来源：audit-hooks-partA1.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：z8aio/spaf_defaults
@@ -601,7 +658,7 @@
 
 ### AUDIT-A-02
 
-来源：audit-hooks-partA1.md
+来源：audit-hooks-partA1.md（第 1 轮）
 
 - 严重程度：P3（按最坏合理情形给出，证据不足处已标明）
 - 所属模块：z8aio/spaf_defaults（与 z8aio/extbank 相关）
@@ -624,7 +681,7 @@
 
 ### AUDIT-A-03
 
-来源：audit-hooks-partA1.md
+来源：audit-hooks-partA1.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：z8aio/cwburst
@@ -647,7 +704,7 @@
 
 ### AUDIT-A-10
 
-来源：audit-hooks-partA2.md
+来源：audit-hooks-partA2.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：spaf 叠加层（arena 生产者垫片、双框桩）
@@ -670,7 +727,7 @@
 
 ### AUDIT-A-11
 
-来源：audit-hooks-partA2.md
+来源：audit-hooks-partA2.md（第 1 轮）
 
 - 严重程度：P3（按最坏合理情形给出）
 - 所属模块：spaf 叠加层（字符串 id）/ src/z8aio/audit/stringids.py
@@ -693,7 +750,7 @@
 
 ### AUDIT-B-01
 
-来源：audit-conflicts.md
+来源：audit-conflicts.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：rules/reconciliation.json、src/z8aio/compose.py（audit_applied 的覆盖口径）、src/z8aio/menus.py
@@ -716,7 +773,7 @@
 
 ### AUDIT-B-02
 
-来源：audit-memory-map.md。主审计组裁决：与 AUDIT-C-16 是同一件事的两个角度（B 组看合成器候选表，C 组看底座状态区），合并处理。
+来源：audit-memory-map.md（第 1 轮）。主审计组裁决：与 AUDIT-C-16 是同一件事的两个角度（B 组看合成器候选表，C 组看底座状态区），合并处理。
 
 - 严重程度：P3
 - 所属模块：src/z8aio/compose.py（free_windows 选窗、reconciler 窗口条目）、src/z8aio/audit/windows.py、src/z8aio/audit/ramalias.py
@@ -739,7 +796,7 @@
 
 ### AUDIT-C-04
 
-来源：audit-upstream.md
+来源：audit-upstream.md（第 1 轮）
 
 - 严重程度：P3
 - 归属：上游自身（r31 引入，r32 未改）
@@ -763,7 +820,7 @@
 
 ### AUDIT-C-05
 
-来源：audit-upstream.md
+来源：audit-upstream.md（第 1 轮）
 
 - 严重程度：P3
 - 归属：上游自身。本项目已用 base.py 弥补
@@ -787,7 +844,7 @@
 
 ### AUDIT-C-06
 
-来源：audit-upstream.md
+来源：audit-upstream.md（第 1 轮）
 
 - 严重程度：P3
 - 归属：上游自身
@@ -811,7 +868,7 @@
 
 ### AUDIT-C-07
 
-来源：audit-upstream.md
+来源：audit-upstream.md（第 1 轮）
 
 - 严重程度：P3
 - 归属：上游自身（文档准确性）
@@ -835,7 +892,7 @@
 
 ### AUDIT-C-10
 
-来源：audit-upstream.md
+来源：audit-upstream.md（第 1 轮）
 
 - 严重程度：P3
 - 归属：上游自身（来源说明）
@@ -859,7 +916,7 @@
 
 ### AUDIT-C-11
 
-来源：audit-upstream.md
+来源：audit-upstream.md（第 1 轮）
 
 - 严重程度：P3（按最坏合理情形给出）
 - 归属：上游自身（r17 起沿用）
@@ -883,7 +940,7 @@
 
 ### AUDIT-C-14
 
-来源：audit-upstream.md
+来源：audit-upstream.md（第 1 轮）
 
 - 严重程度：P3
 - 归属：本项目适配引入（设计取舍，供 A 组和 B 组定性）
@@ -907,7 +964,7 @@
 
 ### AUDIT-C-16
 
-来源：audit-upstream.md
+来源：audit-upstream.md（第 1 轮）
 
 - 严重程度：P3
 - 归属：本项目适配引入（潜在问题，当前没有触发）
@@ -931,7 +988,7 @@
 
 ### AUDIT-D-02
 
-来源：audit-models.md
+来源：audit-models.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：scripts/build_release_patch.py（组合表生成）
@@ -954,7 +1011,7 @@
 
 ### AUDIT-D-03
 
-来源：audit-models.md
+来源：audit-models.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：scripts/build_release_patch.py（输出落盘）
@@ -977,7 +1034,7 @@
 
 ### AUDIT-D-04
 
-来源：audit-models.md
+来源：audit-models.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：模型层（PCNNP 与 QData）
@@ -1000,7 +1057,7 @@
 
 ### AUDIT-D-05
 
-来源：audit-models.md
+来源：audit-models.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：GUI 模型说明
@@ -1023,7 +1080,7 @@
 
 ### AUDIT-D-06
 
-来源：audit-models.md
+来源：audit-models.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：文档（模型默认值表述）
@@ -1046,7 +1103,7 @@
 
 ### AUDIT-E-01
 
-来源：audit-build.md
+来源：audit-build.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：release（`run_verify` 的反查与组合键解析，`load_combinations`）
@@ -1069,7 +1126,7 @@
 
 ### AUDIT-E-03
 
-来源：audit-build.md
+来源：audit-build.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：release（清单与组合表的交叉核对），build_kit
@@ -1092,7 +1149,7 @@
 
 ### AUDIT-E-04
 
-来源：audit-build.md
+来源：audit-build.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：release（输出路径检查）
@@ -1115,7 +1172,7 @@
 
 ### AUDIT-E-05
 
-来源：audit-build.md
+来源：audit-build.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：fixtures（开发侧）
@@ -1138,7 +1195,7 @@
 
 ### AUDIT-E-06
 
-来源：audit-build.md
+来源：audit-build.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：build_kit（发布维护者侧）
@@ -1161,7 +1218,7 @@
 
 ### AUDIT-E-07
 
-来源：audit-build.md
+来源：audit-build.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：base（底座构建的可复现性）
@@ -1184,7 +1241,7 @@
 
 ### AUDIT-E-08
 
-来源：audit-build.md
+来源：audit-build.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：build_release_patch（开发侧）
@@ -1207,7 +1264,7 @@
 
 ### AUDIT-E-09
 
-来源：audit-build.md
+来源：audit-build.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：文档（用户指南与命令行工具的一致性）
@@ -1228,9 +1285,32 @@
 - 验证状态：已验证
 - 结论置信度：高
 
+### AUDIT-E-20
+
+来源：audit-build.md（第 2 轮）
+
+- 严重程度：P3
+- 所属模块：发布清单与测试（真机验证标记）
+- 受影响文件：release-manifest.json、tests/test_release_tool.py、src/z8aio/release.py 的 `_kit_readme`、scripts/build_release_patch.py 第 263 行
+- 受影响提交：fdbd9b8（第二轮）
+- 涉及固件版本及 Build ID：05.01.p1，0xF9CAEA98
+- 涉及固件地址：不适用
+- 问题描述：device_verified 是清单里一个独立的布尔值，没有任何字段把它和被验证的产物身份（Build ID 或升级包哈希）绑定。测试把它写死成 `is True` 和「已通过真机验证」，注释写明重冻结时要人工改回 false。将来重冻结时如果只换了补丁和组合表、忘了改标记和测试，套件说明会继续写「已通过真机验证」。这与 AUDIT-D-01 是同一个根因的测试侧表现。
+- 独立核验过程：读 tests/test_release_tool.py 在 bb910332 到 47ae8cc 的 diff；读 release.py 的 `load_manifest` 和 `_kit_readme`；读 build_release_patch.py 第 263 行；在新 HEAD 组装套件并运行。
+- 实际代码或机器指令证据：diff 里的 `+    assert m.device_verified is True` 和注释「2026-12-15 用户真机验证签收后改回 true」；`_kit_readme` 里由 `m.device_verified` 决定的两句固定文字。
+- 根本原因：验证状态是人工维护的布尔值，不是从产物身份推导出来的。
+- 触发条件：重冻结（补丁、底座或组合表变化）时漏改 device_verified 和对应测试。
+- 实际影响：未经真机验证的新固件在套件说明里被写成已验证。当前标记为 true 与维护者的签收记录一致，没有实际错误。
+- 是否可能影响刷机或设备安全：不直接影响。影响用户对验证状态的认知。
+- 目前测试是否能够发现：不能，测试本身写死了期望值。G 组的变异 G-D03（把第 263 行的缺省值改动）没有被任何测试检出。
+- 修复建议：在清单里增加 device_verified_build_id（或被验证的升级包哈希），load_manifest 在 device_verified 为 true 而该值不等于清单 build_id 时报错；build_release_patch.py 发现补丁或组合表的哈希变化时把 device_verified 置回 false 并要求显式确认。
+- 修复后需要增加的测试：构造 device_verified 为 true 但 device_verified_build_id 与 build_id 不符的清单，断言 load_manifest 拒绝；构造重冻结后标记未复位的输入，断言 build_release_patch.py 报错。
+- 验证状态：已验证
+- 结论置信度：高
+
 ### AUDIT-F-01
 
-来源：audit-gui.md
+来源：audit-gui.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：主窗口关闭流程、输出目录
@@ -1253,7 +1333,7 @@
 
 ### AUDIT-F-02
 
-来源：audit-gui.md
+来源：audit-gui.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：快门声工具的 ffmpeg 调用
@@ -1276,7 +1356,7 @@
 
 ### AUDIT-F-03
 
-来源：audit-gui.md
+来源：audit-gui.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：快门声工具的错误提示
@@ -1299,7 +1379,7 @@
 
 ### AUDIT-F-04
 
-来源：audit-gui.md
+来源：audit-gui.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：主窗口、帮助窗口
@@ -1322,7 +1402,7 @@
 
 ### AUDIT-F-05
 
-来源：audit-gui.md。主审计组裁决：与 AUDIT-D-05 相同，合并处理。
+来源：audit-gui.md（第 1 轮）。主审计组裁决：与 AUDIT-D-05 相同，合并处理。
 
 - 严重程度：P3
 - 所属模块：模型说明卡片
@@ -1343,9 +1423,32 @@
 - 验证状态：已验证
 - 结论置信度：高。本组同意 D 组的 P3。
 
+### AUDIT-F-21
+
+来源：audit-gui.md（第 2 轮）
+
+- 严重程度：P3
+- 所属模块：帮助窗口的功能说明、真机验证状态的显示
+- 受影响文件：src/z8aio_gui/help_window.py（第 112 到 200 行的 5 条 `FeatureItem`）、src/z8aio_gui/resources.py（`device_verified_status()`）、src/z8aio_gui/app.py
+- 受影响提交：fdbd9b8（清单 `device_verified` 改成 true，文档同步，没有改帮助窗口）；bcdb9a4487（删除界面上的验证状态显示，第一轮已记为 AUDIT-F-04）
+- 涉及固件版本及 Build ID：05.01.p1，0xF9CAEA98
+- 涉及固件地址：无
+- 问题描述：fdbd9b8 把清单的 `device_verified` 改成 true，并在 `docs/manual-verification.md` 第九节记下真机结果：S&Q 影片在机内回放卡住的问题没有再出现；HEIF（HIF）实况照片、实况照片关闭时连拍 9 张以上、HDF 异步处理都已有真机结论；HDF 在 JPEG 连拍里只有部分照片生效是新问题；10-bit HIF 的颗粒与 HDF 未通过。图形界面没有同步，有两点。第一，界面仍然不显示验证状态，清单是 true 还是 false 用户都看不到（第一轮 AUDIT-F-04 没有修复）。第二，帮助窗口「功能」页的 5 条说明里还有 7 行写「本整合版本待真机确认」，其中第 196 行（S&Q 回放）、第 147 行（HEIF 实况照片）、第 148 行（连拍卡死）、第 133 行（HDF 异步处理）、第 122 行（10-bit HIF 的颗粒与 HDF）都已经有真机结果；HDF 连拍只对部分照片生效这个已知问题，帮助窗口没有提。
+- 独立核验过程：`grep` 帮助窗口里的「待真机确认」「真机」；读 `git show fdbd9b8` 的说明和 `docs/manual-verification.md` 第九节第 5 小节的表；对照 README 第 58、59 行。
+- 实际代码或机器指令证据：`round1-status-grep.f2.txt` 的 AUDIT-F-04 一节：`device_verified_status()` 的调用方只有 `--verify-bundle`；`help_window.py` 第 122、133、134、147、148、166、196 行。`release-manifest.json` 第 7 行 `"device_verified": true`。`docs/manual-verification.md` 第九节：「D8 场景 8：S&Q 回放 | 旧问题没有再出现」「D8 其余场景（2、3、5、6、7）| 用户确认已验证，没有逐项结论 | 实况照片关闭时连拍 9 张以上、HEIF（HIF）实况照片、RAW 预览应用、拍后自动回看、LUT 页黑边」。
+- 根本原因：帮助文字是写在代码里的常量，不随清单和核验记录变；fdbd9b8 只改了清单、测试和文档，没有改 `help_window.py`。
+- 触发条件：用户打开帮助窗口的「功能」页。
+- 实际影响：用户看到的验证状态比实际旧。已经验证过的功能还写着待确认，已经有已知问题的功能没有提醒。不影响固件功能。
+- 是否可能影响刷机或设备安全：否。
+- 目前测试是否能够发现：不能。`test_gui_text_never_claims_a_fixed_device_verification_result` 只禁止界面出现「已通过真机验证」；第 2647 到 2663 行的测试要求上游声称的修复一律写成「待真机确认」。没有测试检查帮助文字与核验记录是否一致。
+- 修复建议：按第九节的结果改写这 5 条说明：已有结论的改成结论，HDF 连拍的问题写明；第 134、166 行「拍后自动回看不显示预览」在核验记录里没有单独结论，可以继续写待确认；10-bit HIF 的颗粒与 HDF 改成「已知问题」。另外按第一轮 AUDIT-F-04 的建议，在刷机页加一句由清单 `device_verified` 决定的状态文字。
+- 修复后需要增加的测试：把允许出现「待真机确认」的条目列成一份明确的清单，断言帮助文字里这个词只出现在这些条目里；清单 `device_verified` 为 true 和 false 时界面文字不同。
+- 验证状态：已验证（文字比对）。每一条应当怎么写以维护者的核验记录为准，本组只指出不一致的地方。
+- 结论置信度：高（不一致存在）。
+
 ### AUDIT-G-04
 
-来源：audit-tests.md
+来源：audit-tests.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：测试系统（启动拷贝终点）
@@ -1368,7 +1471,7 @@
 
 ### AUDIT-G-05
 
-来源：audit-tests.md
+来源：audit-tests.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：测试系统（分支重编码）
@@ -1391,7 +1494,7 @@
 
 ### AUDIT-G-06
 
-来源：audit-tests.md
+来源：audit-tests.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：测试系统（发布工具的身份读校验）
@@ -1414,7 +1517,7 @@
 
 ### AUDIT-G-07
 
-来源：audit-tests.md
+来源：audit-tests.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：测试系统（开发侧发布脚本）
@@ -1437,7 +1540,7 @@
 
 ### AUDIT-G-08
 
-来源：audit-tests.md
+来源：audit-tests.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：测试系统（发布工具的进度回调）
@@ -1460,7 +1563,7 @@
 
 ### AUDIT-G-09
 
-来源：audit-tests.md
+来源：audit-tests.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：测试系统（QEMU 冒烟工具）
@@ -1483,7 +1586,7 @@
 
 ### AUDIT-G-10
 
-来源：audit-tests.md
+来源：audit-tests.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：测试系统（配套工具同步）
@@ -1506,7 +1609,7 @@
 
 ### AUDIT-G-11
 
-来源：audit-tests.md
+来源：audit-tests.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：测试系统（GUI 测试的运行方式）
@@ -1529,7 +1632,7 @@
 
 ### AUDIT-G-12
 
-来源：audit-tests.md
+来源：audit-tests.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：测试系统（单写者用例的资源占用）
@@ -1552,7 +1655,7 @@
 
 ### AUDIT-G-13
 
-来源：audit-tests.md
+来源：audit-tests.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：测试系统（表面值用例）
@@ -1575,7 +1678,7 @@
 
 ### AUDIT-G-14
 
-来源：audit-tests.md
+来源：audit-tests.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：测试系统（模型组合）
@@ -1596,9 +1699,55 @@
 - 验证状态：已验证
 - 结论置信度：高
 
+### AUDIT-G-20
+
+来源：audit-tests.md（第 2 轮）
+
+- 严重程度：P3
+- 所属模块：GUI 测试对第二轮新代码的覆盖（`tests/test_gui_app.py`、`tests/test_gui_shutter_sound.py`）
+- 受影响文件：tests/test_gui_app.py、tests/test_gui_shutter_sound.py；没有被测到的代码在 src/z8aio_gui/widgets.py（`eventFilter()` 的鼠标按下分支、`_position_near()` 的翻转分支、`set_palette()` 的箭头方向）和 src/z8aio_gui/shutter_sound.py（第 1251 行的固定高度）
+- 受影响提交：被测代码来自 46c2e8d、7edb323、32d7ef3；测试提交在同一范围（46c2e8d、7edb323、d90ee05、47ae8cc 等）
+- 涉及固件版本及 Build ID：无
+- 涉及固件地址：无
+- 问题描述：本轮新增的 GUI 代码里有 4 处用户可见的行为没有测试保护，对应的变异在 203 项测试全部通过的情况下改变了界面行为：点击说明卡片外部不再关闭它；右侧放不下时不再翻到问号左侧；折叠箭头的方向对调；快门声窗口的固定高度比内容少 100 像素（波形区和按钮行重叠）。另有两处只在特定环境下有区别的行为也没有保护：限高用屏幕总高度而不扣任务栏；说明卡片的版本顺序改用数据文件里的顺序。
+- 独立核验过程：`30_mutate.f2.py` 逐个应用 `31_mutants_def.f2.py` 里的变异并运行测试；`07_window_shrink.f2.py` 单独看 F2-M28 的实际表现；`10_popover.f2.py` 的 `positions` 一段看原始代码下卡片不盖住问号按钮。
+- 实际代码或机器指令证据：`mutation-matrix.f2.tsv` 里 F2-M15、M17、M18、M20、M22、M28 六行都是「未检出，203 passed」；`window-shrink.f2.json` 的 `shutter.minus_100_height`：第一张卡片高 242，波形区仍在 193 到 357 像素处，缩放按钮行上移到 263 到 293 像素处。
+- 根本原因：四点。第一，测试里没有任何 `QTest.mousePress` 或 `QMouseEvent`，说明卡片的鼠标按下分支只靠 `.click()` 触发按钮自己的信号，没有经过应用级事件过滤器。第二，`test_popover_stays_inside_the_screen` 把主窗口移到 `screen.right() - app.width() + 200`，问号按钮已经在屏幕外，`geo.right() < 问号按钮的 x` 在翻不翻转时都成立。第三，图标只断言两种状态的 `cacheKey()` 不同。第四，快门声窗口只断言 `minimumSize() == maximumSize() == size()` 和宽度 760，没有断言内容都在窗口内。
+- 触发条件：以后修改这些代码时出现回归。
+- 实际影响：这些回归不会被测试发现，要靠人工界面核验。本轮的 Windows 人工界面核验在 `docs/manual-verification.md` 第九节里写着「待做」。
+- 是否可能影响刷机或设备安全：否。
+- 目前测试是否能够发现：不能，这条问题说的就是测试本身。
+- 修复建议：补 5 类测试。(1) 说明卡片显示后，对主窗口里卡片以外的控件发一次鼠标按下（`QTest.mousePress`），断言卡片关闭；对卡片自己和问号按钮发按下，断言不关闭。(2) 把主窗口放在屏幕内靠右、问号按钮仍在屏幕内的位置，断言卡片整个在问号按钮左侧（`geo.right() < 按钮.mapToGlobal(QPoint(0, 0)).x()`）。(3) 折叠和展开时各 `grab()` 一次折叠按钮，断言箭头的深色像素集中在左半边（朝右）或上半边（朝下）；或者给 `_render_chevron()` 写一个直接检查两个方向位图差异的单元测试。(4) 快门声窗口在空、载入、长文件名三种状态下，断言 `minimumSizeHint().height() <= height()`，波形区的矩形不与按钮行相交。(5) 给 `_max_height()` 补一个用例：把屏幕对象换成 `geometry()` 与 `availableGeometry()` 不同的假屏幕，断言限高用后者。
+- 修复后需要增加的测试：同上 5 类。
+- 验证状态：已验证（Linux offscreen）。
+- 结论置信度：高。
+
+### AUDIT-G-21
+
+来源：audit-tests.md（第 2 轮）
+
+- 严重程度：P3
+- 所属模块：tests/test_gui_app.py 里说明卡片悬停显示的测试
+- 受影响文件：tests/test_gui_app.py（`test_popover_esc_closes_hovered_popover_without_focus`，第 3861 行起）
+- 受影响提交：46c2e8d
+- 涉及固件版本及 Build ID：无
+- 涉及固件地址：无
+- 问题描述：测试名说「悬停显示的说明卡片没有焦点」，断言写的是 `assert qapp.focusWidget() is not popover`。实测悬停显示之后卡片是活动窗口，键盘焦点在卡片里面的 `QScrollArea` 上，不是卡片框架自己，所以断言照样通过。这个测试对「悬停显示不抢键盘焦点」给出的是不成立的保证，对应的行为问题记在 AUDIT-F-22。
+- 独立核验过程：`11_popover_focus.f2.py` 在与测试相同的步骤下记录 `pop.isActiveWindow()`、`app.isActiveWindow()` 和 `qapp.focusWidget()`。
+- 实际代码或机器指令证据：`popover-focus.f2.log` 第 1 步：「第一次悬停显示 | popover visible True active True | app active False | focus QScrollArea」。`tests/test_gui_app.py` 第 3873 行：`assert qapp.focusWidget() is not popover`。
+- 根本原因：断言只把焦点控件和卡片自己比较，没有排除卡片的子孙控件，也没有看活动窗口。
+- 触发条件：读这个测试的结论时；以后有人凭这个测试认为悬停显示不影响键盘焦点。
+- 实际影响：测试的保证与实际行为相反。Esc 分支确实被这个测试保护（变异 F2-M14 被它检出），这一部分是有效的。
+- 是否可能影响刷机或设备安全：否。
+- 目前测试是否能够发现：不能。
+- 修复建议：把断言改成 `QApplication.focusWindow() is app.windowHandle()`（或 `app.isActiveWindow()`），并且 `qapp.focusWidget()` 不在 `popover.findChildren(QWidget)` 里。注意这样改之后测试会失败，因为行为本身有问题（AUDIT-F-22）；要么先修代码，要么把测试名和断言改成反映现在的真实行为（「悬停显示后焦点进入卡片」），不要留下与名字不符的断言。
+- 修复后需要增加的测试：悬停显示前后焦点控件相同的断言；点击显示后焦点在卡片里的断言。
+- 验证状态：已验证（Linux offscreen）。
+- 结论置信度：高。
+
 ### AUDIT-H-06
 
-来源：audit-docs.md
+来源：audit-docs.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：BASELINE.md
@@ -1621,7 +1770,7 @@
 
 ### AUDIT-H-07
 
-来源：audit-docs.md。主审计组裁决：包含 AUDIT-D-06 指出的位置，合并处理。
+来源：audit-docs.md（第 1 轮）。主审计组裁决：包含 AUDIT-D-06 指出的位置，合并处理。
 
 - 严重程度：P3
 - 所属模块：用户文档与真机方案（鸟类默认模型）
@@ -1644,7 +1793,7 @@
 
 ### AUDIT-H-08
 
-来源：audit-docs.md
+来源：audit-docs.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：GUI 文案（模型说明卡片）
@@ -1667,7 +1816,7 @@
 
 ### AUDIT-H-09
 
-来源：audit-docs.md
+来源：audit-docs.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：用户文档（已知限制）
@@ -1690,7 +1839,7 @@
 
 ### AUDIT-H-10
 
-来源：audit-docs.md
+来源：audit-docs.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：用户文档与 GUI 帮助（内部技术细节）
@@ -1713,7 +1862,7 @@
 
 ### AUDIT-H-11
 
-来源：audit-docs.md
+来源：audit-docs.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：用户文档（回退说明）
@@ -1736,7 +1885,7 @@
 
 ### AUDIT-H-12
 
-来源：audit-docs.md。主审计组裁决：包含 AUDIT-B-04、A-07、F-04 提到的注释位置，合并处理。
+来源：audit-docs.md（第 1 轮）。主审计组裁决：包含 AUDIT-B-04、A-07、F-04 提到的注释位置，合并处理。
 
 - 严重程度：P3
 - 所属模块：源码注释与 docstring
@@ -1759,7 +1908,7 @@
 
 ### AUDIT-H-13
 
-来源：audit-docs.md
+来源：audit-docs.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：分析文档
@@ -1782,7 +1931,7 @@
 
 ### AUDIT-H-14
 
-来源：audit-docs.md
+来源：audit-docs.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：用户文档与 GUI（术语统一）
@@ -1805,7 +1954,7 @@
 
 ### AUDIT-H-15
 
-来源：audit-docs.md
+来源：audit-docs.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：维护者操作文档
@@ -1826,9 +1975,101 @@
 - 验证状态：已验证
 - 结论置信度：高
 
+### AUDIT-H-20
+
+来源：audit-docs.md（第 2 轮）
+
+- 严重程度：P3
+- 所属模块：发布清单与验证状态文档（exe 重建之后没有更新）
+- 受影响文件：docs/release-assets.md 第 22、23、167 到 168 行；docs/manual-verification.md 第 397 到 401 行；docs/plan-device-stages.md 第 187、191 行；docs/analysis/extbank-persistence.md 第 78 行；主检出 build/gui/SHA256SUMS.txt（不在 git 里）
+- 受影响提交：87738eb、9e372fd（记录了 exe 重建，上述文档没有一起更新）；fdbd9b8、58f0894（写下「待重建」的说法，当时属实）
+- 涉及固件版本及 Build ID：05.01.p1，0xF9CAEA98
+- 涉及固件地址：无
+- 问题描述：exe 已经重建四次，最近一次是 9e372fd 记录的 63,137,792 字节、acf59a25…，内嵌 device_verified 为 true 的清单。五处文档仍写它没有重建。release-assets.md 第 22 行的大小和哈希两列仍是「待 Windows 侧随新清单重建后填入」，括号里写「现有的 v1.1.0 构建都内嵌旧版补丁与 9 个模型」，这句在 HEAD 上不成立；第 167 到 168 行的人工确认第 10 条仍写「需重新构建并完成 --verify-bundle --stock 自检」。manual-verification.md 第九节第 6 小节待做的第 2 项、plan-device-stages.md 执行记录表的「前置：Windows 侧图形界面程序重建与界面核验」与「收尾」两行、extbank-persistence.md 第 78 行，都仍写图形界面程序待重建或待重新组装。另外，主检出 build/gui/SHA256SUMS.txt 只有一行，是 2026-12-13 旧 exe 的哈希 516f4af8…；README.md 第 29 行和用户指南第 18 行让用户靠 SHA256SUMS.txt 里的程序哈希识别本版。
+- 独立核验过程：计算主检出 build/gui 下 exe 的大小和 sha256；读 build/gui/selfcheck-report.txt 与 build/gui-data；在 HEAD 运行 scripts/build_gui_data.py，与主检出 build/gui-data 逐文件比较；读 build/gui/SHA256SUMS.txt 和它的修改时间；用 git diff 确认上述文档行在 87738eb、9e372fd 之后没有改动。
+- 实际代码或机器指令证据：exe 是 63,137,792 字节，sha256 是 acf59a25088e2e2fe330a727ef049de5d5a0f302fd118bc13c4c5649b4ee0bd6，PE 时间戳是 2026-12-16 03:37:16 UTC；selfcheck-report.txt 有六项 PASS，device_verified: True，生成哈希 1abff5b6…；build/gui-data 的 43 个文件与 HEAD 生成的结果逐个相同；SHA256SUMS.txt 的内容是「516f4af8…  z8-modfusion-gui-v1.1.0-win64.exe」，修改时间是 2026-12-13 23:37:16；release-assets.md 第 22 行原文「待 Windows 侧随新清单重建后填入（现有的 v1.1.0 构建都内嵌旧版补丁与 9 个模型，程序哈希见 gui-exe-build.md）」。
+- 根本原因：构建记录按「新增一条」的方式写进 gui-exe-build.md，引用构建状态的其它文档没有一起更新。
+- 触发条件：维护者按 release-assets.md 第一节的表准备发布资产；或者用户按 README.md 第 29 行用 SHA256SUMS.txt 核对程序。
+- 实际影响：发布资产表里 exe 的大小和哈希是空的，括号里的说明与事实相反。如果 SHA256SUMS.txt 直接取 build/gui 下的现有文件，它与 exe 不匹配，用户核对会失败。界面核验确实还没有做，这一项的表述是对的。
+- 是否可能影响刷机或设备安全：否。哈希不匹配的结果是核对失败，不会让用户刷入错误的固件。
+- 目前测试是否能够发现：不能。tests/test_release_tool.py 里读文档的测试只核对哈希和链接。
+- 修复建议：release-assets.md 第 22 行填入 63,137,792 字节和 acf59a25…，删去「现有的 v1.1.0 构建都内嵌旧版补丁与 9 个模型」；第 167 到 168 行改成「已重新构建并完成自检，桌面双击人工验收待做」；manual-verification.md 第九节第 6 小节、plan-device-stages.md 执行记录表、extbank-persistence.md 第 78 行同步修改；重新生成 build/gui/SHA256SUMS.txt。Release 创建之前，README 和用户指南不要用 SHA256SUMS.txt 作为识别本版的依据（见第一轮 AUDIT-H-03）。
+- 修复后需要增加的测试：一个只读测试，断言 release-assets.md 里 exe 条目的大小和哈希等于 gui-exe-build.md 里「本次构建」的大小和哈希。
+- 验证状态：已验证
+- 结论置信度：高
+
+### AUDIT-H-21
+
+来源：audit-docs.md（第 2 轮）
+
+- 严重程度：P3（按最坏合理情形给出：用户读到套件说明，选择非默认的模型版本，以为检测效果经过真机验证）
+- 所属模块：命令行套件说明（src/z8aio/release.py 的 _kit_readme）
+- 受影响文件：src/z8aio/release.py 第 2134 到 2138 行；tests/test_release_tool.py 第 1645 到 1664 行
+- 受影响提交：6b58867（写入这段固定文字，第一轮 AUDIT-H-02 和项目核验报告 D1-07 已指出是潜在问题）；fdbd9b8（清单改为 true，测试断言同步改为「已通过真机验证」，潜在问题变成现实）
+- 涉及固件版本及 Build ID：05.01.p1，0xF9CAEA98
+- 涉及固件地址：无
+- 问题描述：清单的 device_verified 为 true 时，套件说明写「本版本 05.01.p1 已通过真机验证，五类主体识别模型与两类自动模式对象分类模型的检测效果也完成了真机验证」。签收记录（docs/manual-verification.md 第 376 到 390 行）写的是：用户按阶段整体确认，没有逐项记录；D8 场景 4 未通过，场景 1 有新问题；刷入的是默认推荐组合。V1、CAL、V3 等非默认的模型版本没有真机记录。套件说明没有带这些限定，读起来像七类模型的所有版本都经过完整的真机验证。七份项目文档也没有一处说明只有默认推荐组合有真机记录。
+- 独立核验过程：读 release.py 第 2133 到 2146 行；读 tests/test_release_tool.py 里与 _kit_readme 有关的断言和 fdbd9b8 对它们的改动；读 docs/manual-verification.md 第 376 到 390 行；读 model-combinations.json 的默认组合。
+- 实际代码或机器指令证据：release.py 第 2135 到 2138 行「if m.device_verified: verification = (f"本版本 {m.version} 已通过真机验证，五类主体识别模型与两类自动模式\n" "对象分类模型的检测效果也完成了真机验证。\n")」；tests/test_release_tool.py 第 1649 到 1651 行「assert m.device_verified is True」「assert "已通过真机验证" in real_text」；docs/manual-verification.md 第 376 行「这次签收不等于 D1 到 D8 的每个场景都通过：D8 场景 4 未通过，场景 1 有新问题」。
+- 根本原因：模板把验证范围写成固定文字，范围不来自清单；清单只有一个布尔值。
+- 触发条件：用当前清单组装命令行套件。release-assets.md 人工确认第 9 条把这项列为待办。
+- 实际影响：套件的 README.txt 对验证范围的说法比签收记录强。命令行套件还没有组装，这句话目前只在源码和测试里。
+- 是否可能影响刷机或设备安全：否。
+- 目前测试是否能够发现：不能。test_kit_readme_honest_when_unverified_and_verified 断言了这句话存在。
+- 修复建议：模板只写有依据的内容，例如「本版本 05.01.p1（默认推荐组合，Build ID 0xF9CAEA98）已于 2026-12-15 由用户按阶段确认真机验证后签收。这次验证不是全覆盖测试，D8 的一个场景未通过，两个已知问题见项目 README。其它模型组合没有真机记录。」范围和限定由清单的新字段决定，或者写成常量并在每次冻结时更新。同步修改测试断言。README 和用户指南各加一句「只有默认推荐组合有真机记录」。
+- 修复后需要增加的测试：一个测试在 device_verified 为 true 时渲染 _kit_readme，断言文字包含「默认推荐组合」和「不是全覆盖」，并且不包含「检测效果也完成了真机验证」。
+- 验证状态：已验证（文字与清单状态）；真机范围以用户签收为准，本组无法独立复核
+- 结论置信度：高
+
+### AUDIT-H-22
+
+来源：audit-docs.md（第 2 轮）
+
+- 严重程度：P3
+- 所属模块：GUI 帮助文案与功能清单
+- 受影响文件：src/z8aio_gui/help_window.py 第 114 到 134、147 到 148、166、196 行；tests/test_gui_app.py 第 2661 到 2663 行；docs/feature-catalog.md 第 7、13 行
+- 受影响提交：fdbd9b8（清单改为 true，帮助文案没有跟着改）；299e8da、912cbec、87738eb、9e372fd（带着这些文案重建了 exe）
+- 涉及固件版本及 Build ID：05.01.p1，0xF9CAEA98
+- 涉及固件地址：无
+- 问题描述：帮助窗口有 7 处写「本整合版本待真机确认」（第 122、133、134、147、148、166、196 行），涉及胶片颗粒与 HDF 对 .HIF 的效果、HDF 异步处理、拍后自动回看、实况照片关闭时连拍 9 张以上。现在构建出来的 exe 内嵌的清单是 device_verified 为 true。其中三项已经有了真机结论：颗粒与 HDF 对 HIF 照片不生效或不稳定生效（D8 场景 4 未通过）；JPEG 连拍里 HDF 只作用于部分照片（场景 1 的新问题）；实况照片关闭时连拍 9 张以上的卡死没有再出现。帮助文案没有写前两个问题。docs/feature-catalog.md 只写了 HIF 一项，没有写 JPEG 连拍一项。
+- 独立核验过程：在 help_window.py 里找「待真机确认」；读第 110 到 200 行；读 tests/test_gui_app.py 第 599 到 612 行和第 2645 到 2663 行；读 build/gui/selfcheck-report.txt 确认 exe 内嵌清单的状态；对照 README.md 第 56、57 行和功能清单第 7、13 行。
+- 实际代码或机器指令证据：help_window.py 第 133 行「这是上游 r32 的新改动，本整合版本待真机确认」；tests/test_gui_app.py 第 2663 行「assert "待真机确认" in text」；第 599 到 612 行的测试要求主窗口和帮助页都不出现「真机验证状态」。
+- 根本原因：帮助文字按「上游声称已修复，待真机确认」写死，并有测试固定；签收之后没有回头改帮助文字。界面又不显示清单里的验证状态，清单改为 true 对用户不可见。
+- 触发条件：用户打开当前 exe 的帮助窗口，读这几个条目。
+- 实际影响：用户在帮助里看到与当前状态不符的「待真机确认」，也不知道连拍时 HDF 可能只有部分照片生效。
+- 是否可能影响刷机或设备安全：否。
+- 目前测试是否能够发现：不能。第 2661 到 2663 行的测试要求「待真机确认」出现在文字里，修改文案会让它失败。
+- 修复建议：按签收结果改写这几个条目。HIF 的颗粒与 HDF 写成已知问题；HDF 异步处理写明连拍里可能只有部分照片带 HDF；实况照片关闭时连拍写成已验证但不是全覆盖；自动回看保留「没有真机结论」。同步修改测试。功能清单第 13 行补一句 JPEG 连拍的限制。
+- 修复后需要增加的测试：把第 2661 到 2663 行的断言改成检查每个条目带有明确的状态词（「已知问题」或「没有真机结论」），不再要求出现「待真机确认」。
+- 验证状态：已验证
+- 结论置信度：高
+
+### AUDIT-H-23
+
+来源：audit-docs.md（第 2 轮）
+
+- 严重程度：P3
+- 所属模块：构建记录文档
+- 受影响文件：docs/analysis/gui-exe-build.md 第 68、70、126 到 131 行；docs/release-assets.md 第 40、219 行
+- 受影响提交：分支前已有，这些行在范围内没有改动；本轮的 exe 重建使这份文档成为发布核对的依据
+- 涉及固件版本及 Build ID：不涉及固件内容
+- 涉及固件地址：无
+- 问题描述：同一份文档里有两组数字互相矛盾。第 68 行写「暂存目录的 z8aio 仅含 4 个用户侧模块」，第 54 到 55 行写「KIT_SRC_MODULES 的八个用户侧模块」；release.py 第 2108 行起的 KIT_SRC_MODULES 有 8 个模块。第 70 行写「共 44 个白名单文件」，第 49 行和第 136 行写 43 个；build_gui_data.py 实际复制 43 个。第 126 到 131 行的自检输出样例是早期的四项（资源、界面、z8cardwav、生成），现在的 selfcheck-report.txt 是六项，另有 build_id、device_verified、features 三行。release-assets.md 第 40 行同样写 4 个模块，第 219 行写「四项都是 PASS」。
+- 独立核验过程：读文档的相关行；读 release.py 的 KIT_SRC_MODULES；在 HEAD 运行 build_gui_data.py 并数文件；读 build/gui/selfcheck-report.txt。
+- 实际代码或机器指令证据：KIT_SRC_MODULES 从 __init__.py 到 release.py 共 8 个文件；主检出 build/gui-data 与 HEAD 生成的数据目录都是 43 个文件；selfcheck-report.txt 有 6 行 PASS。
+- 根本原因：套件模块从 4 个增加到 8 个、白名单从 44 调整为 43、自检从四项增加到六项时，只改了文档开头的构建记录，参数说明和输出样例没有改。
+- 触发条件：维护者按第三节的参数说明和第五节的输出样例核对构建。
+- 实际影响：核对时数字对不上，风险低。
+- 是否可能影响刷机或设备安全：否。
+- 目前测试是否能够发现：不能。
+- 修复建议：第 68 行改 8 个模块；第 70 行改 43 个文件；第 126 到 131 行换成当前自检报告的格式；release-assets.md 第 40 行改 8 个模块（第一轮 AUDIT-H-04 已列），第 219 行改六项。
+- 修复后需要增加的测试：无。
+- 验证状态：已验证
+- 结论置信度：高
+
 ### AUDIT-I-06
 
-来源：audit-licenses.md
+来源：audit-licenses.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：许可证（命令行套件）
@@ -1851,7 +2092,7 @@
 
 ### AUDIT-I-07
 
-来源：audit-licenses.md
+来源：audit-licenses.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：许可证（分发声明）
@@ -1874,7 +2115,7 @@
 
 ### AUDIT-I-08
 
-来源：audit-licenses.md
+来源：audit-licenses.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：供应链与文档（对应源码指引、构建输入）
@@ -1897,7 +2138,7 @@
 
 ### AUDIT-I-09
 
-来源：audit-licenses.md
+来源：audit-licenses.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：构建与文档（FFmpeg NOTICE 与实际配置）
@@ -1920,7 +2161,7 @@
 
 ### AUDIT-I-10
 
-来源：audit-licenses.md
+来源：audit-licenses.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：许可证（FFmpeg 源码提供方式）
@@ -1943,7 +2184,7 @@
 
 ### AUDIT-I-11
 
-来源：audit-licenses.md
+来源：audit-licenses.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：GUI（配套工具外链）
@@ -1966,7 +2207,7 @@
 
 ### AUDIT-I-12
 
-来源：audit-licenses.md
+来源：audit-licenses.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：供应链（构建期下载与固定）
@@ -1989,7 +2230,7 @@
 
 ### AUDIT-I-13
 
-来源：audit-licenses.md
+来源：audit-licenses.md（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：外部资源（spaf 数据来源披露）
@@ -2012,7 +2253,7 @@
 
 ### AUDIT-M-02
 
-来源：主审计组
+来源：主审计组（第 1 轮）
 
 - 严重程度：P3
 - 所属模块：合成流水线
@@ -2035,7 +2276,7 @@
 
 ### AUDIT-A-04
 
-来源：audit-hooks-partA1.md
+来源：audit-hooks-partA1.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：z8aio/cwburst
@@ -2058,7 +2299,7 @@
 
 ### AUDIT-A-05
 
-来源：audit-hooks-partA1.md
+来源：audit-hooks-partA1.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：z8aio/liveguard
@@ -2081,7 +2322,7 @@
 
 ### AUDIT-A-06
 
-来源：audit-hooks-partA1.md
+来源：audit-hooks-partA1.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：z8aio/spaf_defaults
@@ -2104,7 +2345,7 @@
 
 ### AUDIT-A-07
 
-来源：audit-hooks-partA1.md
+来源：audit-hooks-partA1.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：z8aio/identity
@@ -2127,7 +2368,7 @@
 
 ### AUDIT-A-08
 
-来源：audit-hooks-partA1.md
+来源：audit-hooks-partA1.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：上游文档（refs/z8-single-point-subject-detection），本仓 spaf_defaults 的说明已正确
@@ -2150,7 +2391,7 @@
 
 ### AUDIT-A-09
 
-来源：audit-hooks-partA1.md
+来源：audit-hooks-partA1.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：z8aio/chain、z8aio/nraw
@@ -2175,7 +2416,7 @@
 
 ### AUDIT-A-12
 
-来源：audit-hooks-partA2.md
+来源：audit-hooks-partA2.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：spaf 叠加层（条件改写）
@@ -2198,7 +2439,7 @@
 
 ### AUDIT-A-13
 
-来源：audit-hooks-partA2.md。主审计组裁决：这是审计工具自身的缺陷，不是项目问题。不计入项目问题统计，保留编号以便追溯。工具已修正，见 audit-verification.md 第 15 节。
+来源：audit-hooks-partA2.md（第 1 轮）。主审计组裁决：这是审计工具自身的缺陷，不是项目问题。不计入项目问题统计，保留编号以便追溯。工具已修正，见 audit-verification.md 第 15、16 节。
 
 - 严重程度：P4
 - 所属模块：审计工具（build/audit-exp-main/xref.py）
@@ -2221,7 +2462,7 @@
 
 ### AUDIT-A-14
 
-来源：audit-hooks-partA2.md
+来源：audit-hooks-partA2.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：上游文档与本仓对 skipped 条目 0x4327C6B8 的命名
@@ -2244,7 +2485,7 @@
 
 ### AUDIT-A-15
 
-来源：audit-hooks-partA2.md
+来源：audit-hooks-partA2.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：文档（实况照片与快门音）
@@ -2269,7 +2510,7 @@
 
 ### AUDIT-B-03
 
-来源：audit-conflicts.md
+来源：audit-conflicts.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：src/z8aio/compose.py、src/z8aio/identity.py
@@ -2292,7 +2533,7 @@
 
 ### AUDIT-B-04
 
-来源：audit-conflicts.md
+来源：audit-conflicts.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：rules/reconciliation.json、tests/test_compose.py
@@ -2315,7 +2556,7 @@
 
 ### AUDIT-C-08
 
-来源：audit-upstream.md
+来源：audit-upstream.md（第 1 轮）
 
 - 严重程度：P4
 - 归属：上游自身（防御深度）
@@ -2339,7 +2580,7 @@
 
 ### AUDIT-C-09
 
-来源：audit-upstream.md
+来源：audit-upstream.md（第 1 轮）
 
 - 严重程度：P4
 - 归属：上游自身
@@ -2363,7 +2604,7 @@
 
 ### AUDIT-C-12
 
-来源：audit-upstream.md
+来源：audit-upstream.md（第 1 轮）
 
 - 严重程度：P4
 - 归属：上游自身（可维护性）
@@ -2387,7 +2628,7 @@
 
 ### AUDIT-C-13
 
-来源：audit-upstream.md。主审计组裁决：A2 组已证明：底座在 0x40F3E78C 的钩子（2 到 1、3 到 0 的归一化）由 z8aio/nraw 在 spaf 压缩后的等价点 0x40F3D814 完整恢复，块内没有第二个被覆盖位点。不构成缺陷，降为文档补充建议：在 conflicts-r32.md 写明这一对应关系。
+来源：audit-upstream.md（第 1 轮）。主审计组裁决：A2 组已证明：底座在 0x40F3E78C 的钩子（2 到 1、3 到 0 的归一化）由 z8aio/nraw 在 spaf 压缩后的等价点 0x40F3D814 完整恢复，块内没有第二个被覆盖位点。不构成缺陷，降为文档补充建议：在 conflicts-r32.md 写明这一对应关系。
 
 - 严重程度：P2
 - 归属：本项目适配引入
@@ -2411,7 +2652,7 @@
 
 ### AUDIT-C-15
 
-来源：audit-upstream.md
+来源：audit-upstream.md（第 1 轮）
 
 - 严重程度：P4
 - 归属：上游自身（文档准确性）
@@ -2435,7 +2676,7 @@
 
 ### AUDIT-D-07
 
-来源：audit-models.md
+来源：audit-models.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：模型文件格式（上游）
@@ -2458,7 +2699,7 @@
 
 ### AUDIT-D-08
 
-来源：audit-models.md。主审计组裁决：E 组复核属实并并入 AUDIT-E-01。
+来源：audit-models.md（第 1 轮）。主审计组裁决：E 组复核属实并并入 AUDIT-E-01。
 
 - 严重程度：P4
 - 所属模块：src/z8aio/release.py（run_verify）
@@ -2481,7 +2722,7 @@
 
 ### AUDIT-D-09
 
-来源：audit-models.md
+来源：audit-models.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：模型层文档
@@ -2504,7 +2745,7 @@
 
 ### AUDIT-E-02
 
-来源：audit-build.md
+来源：audit-build.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：release（`run_build` 的模型选择校验），models
@@ -2527,7 +2768,7 @@
 
 ### AUDIT-E-10
 
-来源：audit-build.md
+来源：audit-build.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：release（原子写）
@@ -2550,7 +2791,7 @@
 
 ### AUDIT-E-11
 
-来源：audit-build.md
+来源：audit-build.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：release（原子写）
@@ -2573,7 +2814,7 @@
 
 ### AUDIT-E-12
 
-来源：audit-build.md
+来源：audit-build.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：release（进度回调）
@@ -2596,7 +2837,7 @@
 
 ### AUDIT-F-06
 
-来源：audit-gui.md
+来源：audit-gui.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：快门声工具的 WAV 读取
@@ -2619,7 +2860,7 @@
 
 ### AUDIT-F-07
 
-来源：audit-gui.md
+来源：audit-gui.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：快门声工具的导出
@@ -2642,7 +2883,7 @@
 
 ### AUDIT-F-08
 
-来源：audit-gui.md
+来源：audit-gui.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：生成流程的进度与失败提示
@@ -2665,7 +2906,7 @@
 
 ### AUDIT-F-09
 
-来源：audit-gui.md
+来源：audit-gui.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：启动失败处理、资源加载
@@ -2688,7 +2929,7 @@
 
 ### AUDIT-F-10
 
-来源：audit-gui.md
+来源：audit-gui.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：资源与配套工具的运行时校验
@@ -2711,7 +2952,7 @@
 
 ### AUDIT-F-11
 
-来源：audit-gui.md
+来源：audit-gui.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：快门声工具的导出文件名
@@ -2734,7 +2975,7 @@
 
 ### AUDIT-F-12
 
-来源：audit-gui.md
+来源：audit-gui.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：配套工具页
@@ -2757,7 +2998,7 @@
 
 ### AUDIT-F-13
 
-来源：audit-gui.md
+来源：audit-gui.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：配套工具页
@@ -2780,7 +3021,7 @@
 
 ### AUDIT-F-14
 
-来源：audit-gui.md
+来源：audit-gui.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：输出目录
@@ -2801,9 +3042,124 @@
 - 验证状态：已验证
 - 结论置信度：高
 
+### AUDIT-F-22
+
+来源：audit-gui.md（第 2 轮）
+
+- 严重程度：P4
+- 所属模块：模型说明卡片（`ModelInfoPopover`）的悬停显示与键盘焦点
+- 受影响文件：src/z8aio_gui/widgets.py（`show_category()` 末尾的 `self.show()`、`dismiss()`、第 439 到 444 行的窗口标志）
+- 受影响提交：46c2e8d（说明卡片改为只跟随鼠标）、7edb323（点击交焦点）
+- 涉及固件版本及 Build ID：无
+- 涉及固件地址：无
+- 问题描述：只用鼠标悬停显示说明卡片时，卡片窗口被激活，键盘焦点进入卡片，落在卡片里的 `QScrollArea` 上。鼠标移开、卡片关闭后，`dismiss()` 把焦点设到问号按钮。用户原来的键盘焦点位置（例如「生成并校验」按钮或某个下拉框）丢失。设计里只有点击显示才交焦点，悬停显示得到的是同样的结果。
+- 独立核验过程：`11_popover_focus.f2.py`：先把焦点放在「生成并校验」按钮上，鼠标进入问号按钮，320 毫秒后记录活动窗口和焦点控件；鼠标离开，卡片关闭后再记录。把焦点放在下拉框上重复一遍。
+- 实际代码或机器指令证据：`popover-focus.f2.log`。第 1 步「第一次悬停显示：popover active True，app active False，focus QScrollArea」；第 2 步「鼠标离开后关闭：app active True，focus _ModelHelpButton (744 问号)」；第 10 到 12 步焦点从下拉框变成问号按钮。
+- 根本原因：显示顶层窗口时没有设置 `Qt.WA_ShowWithoutActivating`，Qt 在显示窗口时激活它；`dismiss()` 只看卡片是不是活动窗口，不区分这次显示来自点击还是悬停。
+- 触发条件：鼠标在问号按钮上停留 250 毫秒以上，同时用户在用键盘操作主窗口。
+- 实际影响：键盘用户下一次按空格或回车触发的是问号按钮（卡片再次弹出）；Tab 键从问号按钮开始走。没有数据影响。
+- 是否可能影响刷机或设备安全：否。
+- 目前测试是否能够发现：不能。`test_popover_esc_closes_hovered_popover_without_focus` 只断言 `qapp.focusWidget() is not popover`，实际焦点在卡片的滚动区上，断言照样通过（见 AUDIT-G-21）。
+- 修复建议：悬停显示时给卡片设 `Qt.WA_ShowWithoutActivating`，点击显示时再 `activateWindow()` 和 `setFocus()`；`dismiss()` 只在卡片是活动窗口、而且这次显示来自点击时才把焦点交还问号按钮。
+- 修复后需要增加的测试：悬停显示后断言 `QApplication.focusWindow()` 仍是主窗口、`focusWidget()` 不是卡片的子孙控件；卡片关闭后焦点与显示前相同。
+- 验证状态：已验证（Linux offscreen）。Windows 上 `Qt.Tool` 窗口显示时是否激活没有实测。
+- 结论置信度：中。
+
+### AUDIT-F-23
+
+来源：audit-gui.md（第 2 轮）
+
+- 严重程度：P4
+- 所属模块：模型说明卡片与问号按钮的生命周期
+- 受影响文件：src/z8aio_gui/widgets.py（`_on_hover_timeout()`、`eventFilter()`）
+- 受影响提交：46c2e8d
+- 涉及固件版本及 Build ID：无
+- 涉及固件地址：无
+- 问题描述：说明卡片显示期间，问号按钮所在的页面被切走（例如用键盘触发生成，界面进入第二步），卡片不会关闭，留在第二步页面上面。悬停定时器触发时如果问号按钮已经被隐藏，卡片照样按按钮原来的位置弹出。
+- 独立核验过程：`10_popover.f2.py` 的 `anchor_hidden` 一段：卡片显示后把页面栈切到第二步，300 毫秒后看卡片；鼠标进入问号按钮后立刻切页，400 毫秒后看卡片。
+- 实际代码或机器指令证据：`popover.f2.json`：`popover_stays_visible_when_page_hidden: true`，`hover_timer_shows_for_hidden_anchor: true`，`anchor_visible: false`。
+- 根本原因：卡片的关闭只由鼠标离开、Esc、点击卡片外部和卡片折叠触发，没有监听问号按钮的隐藏；`_on_hover_timeout()` 不检查问号按钮是否可见。
+- 触发条件：鼠标停在问号按钮上的同时用键盘触发页面切换（焦点在「生成并校验」上按空格或回车）。
+- 实际影响：第二步页面上多出一张说明卡片。鼠标移开 180 毫秒后关闭，点击任意位置或按 Esc 也关闭。没有数据影响。
+- 是否可能影响刷机或设备安全：否。
+- 目前测试是否能够发现：不能。
+- 修复建议：在已有的应用级事件过滤器里判断 `watched is self._anchor` 且事件是 `QEvent.Hide` 时 `dismiss()`；`_on_hover_timeout()` 里问号按钮不可见时直接返回。
+- 修复后需要增加的测试：卡片显示后把页面切到第二步，断言卡片不可见；悬停定时器触发之前隐藏问号按钮，断言卡片没有出现。
+- 验证状态：已验证（Linux offscreen）。
+- 结论置信度：高（现象存在）。
+
+### AUDIT-F-24
+
+来源：audit-gui.md（第 2 轮）
+
+- 严重程度：P4
+- 所属模块：模型说明卡片的「默认」标签、`load_model_info()` 的校验范围
+- 受影响文件：src/z8aio_gui/widgets.py（第 573 到 575 行）、src/z8aio_gui/model_catalog.py（`load_model_info()`）
+- 受影响提交：f664a6b（加「默认」标签）
+- 涉及固件版本及 Build ID：无
+- 涉及固件地址：无
+- 问题描述：说明卡片的「默认」标签标在 `category_info["default_variant"]` 对应的版本后面，这个值取自 `model-info.json`。下拉框的默认项取自注册表（`DEFAULT_SELECTION`）。`load_model_info()` 校验类别键集合、变体键集合、分组和代码里的顺序表，不校验 JSON 的 `default_variant`。数据目录里的 JSON 被改动或者与程序版本不配时，下拉框默认选一个版本，卡片把「默认」标在另一个版本上。
+- 独立核验过程：`13_order_check.f2.py` 把数据目录复制一份，把 qdata_ani 的 `default_variant` 改成 `v1`，正常启动后看下拉的当前项和卡片的标签位置。
+- 实际代码或机器指令证据：`order-check.f2.json` 的 `json_wrong_default_variant`：`combo_default_items` 的 qdata_ani 仍是「动物 V2 (QDATA_ANI_V2，推荐)」，`popover_default_tag_after_first_name: false`（标签在「动物 V1」后面）。`catalog-consistency.f2.json`：正常构建的数据目录里两者一致。
+- 根本原因：标签和下拉框用了两个不同的默认版本来源，其中 JSON 的那个不受校验。
+- 触发条件：数据目录里的 `model-info.json` 被改动，或者数据目录与程序不是同一个版本。正常构建不会出现。
+- 实际影响：只影响说明卡片上的标记，不影响选择值和生成的固件。
+- 是否可能影响刷机或设备安全：否。
+- 目前测试是否能够发现：不能。没有测试改动 JSON 的 `default_variant`。
+- 修复建议：标签改用 `DEFAULT_SELECTION[cat_key]`，与下拉框同一个来源；或者在 `load_model_info()` 里校验 JSON 的 `default_variant` 等于注册表。
+- 修复后需要增加的测试：改动 JSON 的 `default_variant` 之后，要么 `load_model_info()` 报错，要么标签仍然标在下拉框的默认项上。
+- 验证状态：已验证。
+- 结论置信度：高。
+
+### AUDIT-F-25
+
+来源：audit-gui.md（第 2 轮）
+
+- 严重程度：P4
+- 所属模块：快门声剪辑窗口的文件名显示
+- 受影响文件：src/z8aio_gui/shutter_sound.py（第 1251 行、第 1372 到 1373 行、第 1600 到 1603 行）
+- 受影响提交：32d7ef3（窗口尺寸固定）、d90ee05（加悬停提示）
+- 涉及固件版本及 Build ID：无
+- 涉及固件地址：无
+- 问题描述：窗口宽度固定 760 像素。文件名标签没有自动换行，也没有省略号，文件名超过约 40 个汉字时文字被直接切掉，只能把鼠标停在标签上看悬停提示。第一轮窗口可以拖宽，现在不能。
+- 独立核验过程：`06_window_sizes.f2.py` 载入一个 76 个汉字文件名的 WAV，量标签宽度和布局最小宽度。
+- 实际代码或机器指令证据：`window-sizes.f2.json` 的 `shutter_dialog.long_name`：`minHint` 宽 1393 大于窗口宽 760，文件名标签宽 555（文字需要 1188），「总时长」标签仍在窗口内，`tooltip_equals_text: true`。
+- 根本原因：固定宽度之后没有给可能超长的文字留显示办法，悬停提示是事后的补救。
+- 触发条件：打开文件名很长的音频或视频。
+- 实际影响：看不到完整的文件名。导出用的文件名在下面的输入框里，可以看也可以改。
+- 是否可能影响刷机或设备安全：否。
+- 目前测试是否能够发现：不能发现显示效果的问题。`test_async_load_shows_animated_spinner_and_blocks_second_import` 只断言悬停提示等于标签文字。
+- 修复建议：文件名标签用 `QFontMetrics.elidedText()` 显示中间省略号，并保持悬停提示。
+- 修复后需要增加的测试：长文件名时标签高度不超过一行、「总时长」标签仍在窗口内、悬停提示是完整文件名。
+- 验证状态：已验证（Linux offscreen）。
+- 结论置信度：高。
+
+### AUDIT-F-26
+
+来源：audit-gui.md（第 2 轮）
+
+- 严重程度：P4
+- 所属模块：配套工具的名称、相关测试断言
+- 受影响文件：scripts/build_gui_data.py（第 10 行）、docs/release-user-guide.md（第 131 行）、tests/test_gui_app.py（第 2710、2713 行）、tests/test_gui_data.py（第 346、356 行）
+- 受影响提交：440d5c8
+- 涉及固件版本及 Build ID：无
+- 涉及固件地址：无
+- 问题描述：440d5c8 把「后期 F LUT 包」改成「视频后期 F LUT 包」，界面和三份文档改了，有三处没有跟上。用户指南第 131 行的标题改了，同一行里的「65 阶后期 LUT 压缩包」没有改。`scripts/build_gui_data.py` 的模块说明仍写「一个后期 LUT 压缩包」（用户看不到）。`BASELINE.md` 第 9 行是 2026-12-15 的记录，设计文档规定历史条目不改，这一处是有意的。另外两处测试断言是子串判断（`"后期 F LUT 包" in ...`），改名后照样通过，不再能约束名称。
+- 独立核验过程：`tool-rename-grep.f2.txt`。
+- 实际代码或机器指令证据：`docs/release-user-guide.md:131:   - 视频后期 F LUT 包（NikonFirmwarePatch）：NikonFirmwarePatch 发布的 65 阶后期 LUT 压缩包，…`；`scripts/build_gui_data.py:10: 一个后期 LUT 压缩包和两个界面图标；`；`tests/test_gui_app.py:2713:    assert "后期 F LUT 包" in nfp.description`。
+- 根本原因：改名按字面「后期 F LUT 包」搜索替换，漏掉了「后期 LUT 压缩包」的说法；旧断言用的是子串。
+- 触发条件：阅读用户指南或模块说明。
+- 实际影响：文档里同一个工具两种叫法。界面上的名称是一致的。
+- 是否可能影响刷机或设备安全：否。
+- 目前测试是否能够发现：`test_companion_tool_titles_use_the_video_post_name` 约束界面和组件说明；没有测试约束用户指南第 131 行。
+- 修复建议：用户指南第 131 行改成「65 阶视频后期 LUT 压缩包」；`build_gui_data.py` 的说明一并改；两处子串断言改成新名的完整字符串。
+- 修复后需要增加的测试：文档测试断言「视频后期 F LUT 包」和「视频后期 LUT 压缩包」，并断言不出现不带「视频」的「后期 F LUT 包」。
+- 验证状态：已验证。
+- 结论置信度：高。
+
 ### AUDIT-G-15
 
-来源：audit-tests.md
+来源：audit-tests.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：测试系统（可维护性）
@@ -2824,9 +3180,32 @@
 - 验证状态：已验证
 - 结论置信度：高
 
+### AUDIT-G-22
+
+来源：audit-tests.md（第 2 轮）
+
+- 严重程度：P4
+- 所属模块：只验证实现细节的断言
+- 受影响文件：tests/test_gui_app.py（`test_model_card_rules_live_in_the_theme_stylesheet`、`test_popover_closes_when_the_card_collapses_and_survives_theme_change` 的后半、`test_help_window_has_a_fixed_size`、`test_model_selector_combo_lists_newest_first`、`test_model_selector_new_title_and_two_groups_with_qdata_first`、第 2713 行）、tests/test_gui_data.py（第 346、356 行）、tests/test_gui_shutter_sound.py（固定尺寸断言）
+- 受影响提交：7af3f82、a1d498e、32d7ef3、f664a6b、440d5c8
+- 涉及固件版本及 Build ID：无
+- 涉及固件地址：无
+- 问题描述：几处断言比对的是代码自己的文字或常量，不是用户看到的结果。`test_model_card_rules_live_in_the_theme_stylesheet` 把样式表的规则整段逐字比对；主题切换测试的后半断言 `popover.styleSheet()` 里有深色的颜色值、每个标签的 `styleSheet()` 是空串；固定尺寸的断言是 `window.size() == QSize(*HELP_WINDOW_SIZE)` 和 `QSize(700, 520)`，与被测常量是同一个值；下拉顺序有一半是拿 `ordered_variants()` 和 `VARIANT_ORDER` 互相比；图标只比较两个状态的 `cacheKey()` 不同；改名之后 `"后期 F LUT 包" in ...` 这类子串断言不再能区分新旧名称。
+- 独立核验过程：读测试；变异矩阵里 F2-M25、M26、M28（常量写错）没有检出，F2-M30、M31（颜色值写错）只被逐字比对检出。
+- 实际代码或机器指令证据：`tests/test_gui_app.py` 末尾的 `test_model_card_rules_live_in_the_theme_stylesheet` 全是 `in sheet` 的字符串断言；`mutation-matrix.f2.tsv` 里 F2-M30、M31 的检出用例只有这一个测试。
+- 根本原因：测试写成了「代码等于代码」。本组用渲染后的像素颜色核对过主题切换是真的生效（`12_popover_theme_pixels.f2.py`），但没有一个测试这样做。
+- 触发条件：样式表做等价改写（换空格、换写法、把颜色挪到别处）时测试失败；真正渲染错了而文字没变时测试通过；尺寸常量写错时测试通过。
+- 实际影响：维护成本和漏检风险，不直接影响用户。
+- 是否可能影响刷机或设备安全：否。
+- 目前测试是否能够发现：不适用。
+- 修复建议：颜色用渲染结果断言（对控件 `grab()` 后数接近目标颜色的像素），或者至少断言 `palette().color()` 的值；固定尺寸的测试加一句内容在窗口内的断言（`minimumSizeHint()` 不超过窗口）；下拉顺序对 7 个类别都写字面期望，或者与 `model-info.json` 的名称列表比；子串断言换成完整的新名。
+- 修复后需要增加的测试：同上。
+- 验证状态：已验证。
+- 结论置信度：高。
+
 ### AUDIT-H-16
 
-来源：audit-docs.md
+来源：audit-docs.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：文风
@@ -2849,7 +3228,7 @@
 
 ### AUDIT-H-17
 
-来源：audit-docs.md
+来源：audit-docs.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：文档冗余
@@ -2872,7 +3251,7 @@
 
 ### AUDIT-H-18
 
-来源：audit-docs.md
+来源：audit-docs.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：历史评审报告
@@ -2893,9 +3272,124 @@
 - 验证状态：已验证
 - 结论置信度：高
 
+### AUDIT-H-24
+
+来源：audit-docs.md（第 2 轮）
+
+- 严重程度：P4
+- 所属模块：构建记录文档
+- 受影响文件：docs/analysis/gui-exe-build.md 第 4 到 6 行
+- 受影响提交：912cbec（覆盖了 299e8da 的记录）
+- 涉及固件版本及 Build ID：05.01.p1，0xF9CAEA98
+- 涉及固件地址：无
+- 问题描述：三点。第一，912cbec 把「本次构建」那一行直接换成新的哈希 2a0f2afb…，299e8da 记录的 exe（63,135,744 字节，934691e5…）在当前文档里没有留下记录，只能在 git 历史里找到。设计 1 的 4.4 要求原来的「本次构建」改称「前一版构建」。第二，主检出还有两个 exe 没有记录：build/gui-verify 下 63,120,896 字节的一个（2026-12-15 19:29，内嵌 device_verified 为 false 的 0xF9CAEA98 清单），build/gui/prev 下 56,916,992 字节的一个（2026-12-14）。第三，本范围的记录都没有写 Nuitka 负载大小和构建时长，构建日志不在仓库里，前几版的数字无法复核。
+- 独立核验过程：git show 299e8da 与 912cbec 对 gui-exe-build.md 的改动；计算两个未记录的 exe 的大小和哈希；读 build/gui-verify/selfcheck-report.txt；读 scripts/build_gui_exe.ps1 确认它不保存日志。
+- 实际代码或机器指令证据：912cbec 的改动是一行减、一行加，减去的一行含 934691e5…；build/gui-verify 的 exe 是 63,120,896 字节，4cee22fd…，自检报告 device_verified: False；build_gui_exe.ps1 只把结果打印到控制台。
+- 根本原因：写记录时没有按文档自己的体例保留上一条；构建脚本不保存日志。
+- 触发条件：无。
+- 实际影响：低。同名 exe 多次覆盖，文档是区分它们的唯一记录。
+- 是否可能影响刷机或设备安全：否。
+- 目前测试是否能够发现：不适用。
+- 修复建议：补一条 299e8da 那次构建的记录，数字取自提交 299e8da；构建脚本把控制台输出保存到 build/gui/build.log，并记录负载大小和构建时长。
+- 修复后需要增加的测试：无。
+- 验证状态：已验证（934691e5… 这个 exe 本身无法核对）
+- 结论置信度：高
+
+### AUDIT-H-25
+
+来源：audit-docs.md（第 2 轮）
+
+- 严重程度：P4
+- 所属模块：设计与计划文档
+- 受影响文件：docs/superpowers/plans/2026-12-15-model-card-redesign.md；docs/superpowers/plans/2026-12-16-popover-hover-layout-and-fixed-windows.md；docs/superpowers/specs/2026-12-16-popover-hover-layout-and-fixed-windows-design.md
+- 受影响提交：e3ce476、47ae8cc、7edb323、d0699a7、a1d498e（改了实现，计划没有对应条目）；440d5c8（改名）
+- 涉及固件版本及 Build ID：不涉及固件内容
+- 涉及固件地址：无
+- 问题描述：两份设计与实现一致，计划文档有四处没有跟上实现。第一，计划 2 Task 2 步骤 3.1 写主窗口先 setMinimumSize(0, 0) 和 setMaximumSize(16777215, 16777215) 再 setFixedSize；实现是 setMinimumSize(648, 0) 和 setMaximumSize(648, 16777215)，另外多了一个处理量不出高度的分支。第二，计划 2 Task 2 步骤 1 的测试名 test_help_window_and_license_dialog_have_fixed_sizes 在实现里叫 test_help_window_has_a_fixed_size。第三，e3ce476 把配套工具的说明文字改成「65 阶视频后期 LUT 压缩包」，又把 theme.py 的字号改成从 LABEL_FONT_PT 读取，两份计划都没有这两项。第四，两份计划的 52 个复选框全部没有勾选。另外，设计 2 的改名清单没有列 BASELINE.md，这个文件的第 9 行仍是旧名称；范围内 10 个评审后修复和记录修订的提交在计划里没有任务条目。
+- 独立核验过程：逐项比对两份设计的数值规格与 src/z8aio_gui 的常量和样式；把计划里的提交信息与 git log 比对；统计复选框。
+- 实际代码或机器指令证据：src/z8aio_gui/app.py 第 702 到 714 行；tests/test_gui_app.py 第 2493 行；docs/review/audit-evidence/plans-vs-impl.h2.tsv。
+- 根本原因：评审后的修复直接改实现，计划文档只在 Task 1 里加了两句说明。
+- 触发条件：读者按计划文档理解实现。
+- 实际影响：低。
+- 是否可能影响刷机或设备安全：否。
+- 目前测试是否能够发现：不适用。
+- 修复建议：更新计划 2 的三处文字；BASELINE.md 第 9 行改成「视频后期 F LUT 压缩包」；计划文档在任务完成时勾选复选框，或者去掉复选框。
+- 修复后需要增加的测试：无。
+- 验证状态：已验证
+- 结论置信度：高
+
+### AUDIT-H-26
+
+来源：audit-docs.md（第 2 轮）
+
+- 严重程度：P4
+- 所属模块：签收记录与状态表述
+- 受影响文件：docs/manual-verification.md 第 199、203、362、364、367、395 行；README.md 第 59 行；docs/release-user-guide.md 第 157 行；docs/plan-device-stages.md 第 166、184 行；docs/release-assets.md 第 116 行；BASELINE.md 第 87 行
+- 受影响提交：fdbd9b8（写入）、58f0894（更正了其中一部分）
+- 涉及固件版本及 Build ID：05.01.p1，0xF9CAEA98
+- 涉及固件地址：无
+- 问题描述：四点。第一，四份文档写「V5 固定 12 步按键巡检没有在这个冻结上执行」。第一轮 audit-verification.md 第 13 节记录这项巡检在 2026-12-16 04:30 执行并通过。这句话在 fdbd9b8 写入时（00:44）属实，58f0894 更正时（09:54）已经过时。第二，README.md 第 59 行和用户指南第 157 行写「用户在 Build ID 0xF9CAEA98 上验证了 D8 的八个场景，没有出现卡顿或死机」，plan-device-stages.md 第 166 行写「已于 2026-12-15 由用户在真机上验证并签收」。58f0894 把 manual-verification.md 和 plan-device-stages.md 的同类说法改成「按阶段确认」，并在同一段写明场景 4 未通过，这三处没有同步。第三，第九节第 4 小节没有写明交互会话产物的位置（/tmp/opencode/v5-ui-out-0xF9CAEA98，不在仓库里，也不在 build/audit-logs/）。第四，有四个数字没有留存文件：虚拟时间 149.3 秒关电待机、会话最长 3600 秒、23:26 进入拍摄就绪、主检出快速测试的 437 通过 3 跳过 206 秒。
+- 独立核验过程：读 audit-verification.md 第 13 节和 build/audit-logs/qemu-menu-walk.log；比对 58f0894 对四份文档的改动；读 /tmp/opencode/v5-ui-out-0xF9CAEA98 下的 result.json、stderr.log、control-endpoint.json。
+- 实际代码或机器指令证据：qemu-menu-walk.log「1 passed in 240.31s」；control-endpoint.json 的地址是 127.0.0.1:8778，文件建于 23:24:16；result.json 的样本没有时间戳字段，stderr.log 里没有关电记录。
+- 根本原因：签收记录写入时引用的是当时的审计状态，审计随后又执行了一项巡检；更正时没有逐份同步。
+- 触发条件：无。
+- 实际影响：低。表述比签收记录强，不改变结论。
+- 是否可能影响刷机或设备安全：否。
+- 目前测试是否能够发现：不适用。
+- 修复建议：四份文档里 V5 那一句改成「自动化固定巡检没有在签收前执行；签收后主审计组于 2026-12-16 04:30 执行并通过」；三处说法改成与 manual-verification.md 第 376 行相同；第 4 小节写明会话产物的位置，并把 result.json 的关键数字抄进记录；无法核对的四个数字注明来源。
+- 修复后需要增加的测试：无。
+- 验证状态：已验证
+- 结论置信度：高
+
+### AUDIT-H-27
+
+来源：audit-docs.md（第 2 轮）
+
+- 严重程度：P4
+- 所属模块：维护者操作文档
+- 受影响文件：docs/plan-device-stages.md 第 27、35 行；docs/manual-verification.md 第 325、332、333 行
+- 受影响提交：分支前已有（2026-12-15 的 r32 整合 worktree 里写的）
+- 涉及固件版本及 Build ID：05.01.p1，回退包 0x3F36A3C0
+- 涉及固件地址：无
+- 问题描述：第二回退包的位置写的是一个 worktree 的本机路径 /home/gjk/.local/share/opencode/worktree/d0ebfd/r32-integration-design/build/archive-0x3F36A3C0/，文档接着写「这个目录只在 worktree 里，不在 git 里，删除 worktree 时会一起消失」，并要求删除 worktree 之前先复制出去。这个 worktree 现在已经不存在，目录 /home/gjk/.local/share/opencode/worktree/d0ebfd/r32-integration-design/ 在本机也没有了。主检出的 build/archive-0x3F36A3C0/ 现在有这个包，本组核对了哈希是 e58a94fc…。同一张表第 25 行已经把当前整合包的角色名改掉，第 27、35 行仍用「待刷整合包」。
+- 独立核验过程：计算主检出 build/archive-0x3F36A3C0/Z_8_AIO_0501p1.bin 的大小和 sha256；git worktree list；ls 那个 worktree 路径；读文档的相关行。
+- 实际代码或机器指令证据：主检出 build/archive-0x3F36A3C0/Z_8_AIO_0501p1.bin 是 99,099,685 字节，sha256 是 e58a94fc21105c843beceffc57b3a8bfecd201b27ab80444d0a963340b3eae00；git worktree list 里没有 r32-integration-design 这个 worktree；ls 这个路径返回「No such file or directory」；主检出 build/archive-0x3F36A3C0/ 下有 SHA256SUMS.txt、Z_8_AIO_0501p1.bin、Z_8_AIO_0501p1.patch 三个文件。
+- 根本原因：文档在 worktree 里写成，路径按当时的环境写。
+- 触发条件：读者按文档找第二回退包。
+- 实际影响：低。文档指向的路径已经失效，包在主检出另有一份。
+- 是否可能影响刷机或设备安全：间接。回退包是异常处置用的文件，位置写错会耽误准备。
+- 目前测试是否能够发现：不适用。
+- 修复建议：路径改成相对仓库根目录的 build/archive-0x3F36A3C0/，并注明这个目录不在 git 里；「待刷整合包」统一成第 25 行的角色名。
+- 修复后需要增加的测试：无。
+- 验证状态：已验证
+- 结论置信度：高
+
+### AUDIT-H-28
+
+来源：audit-docs.md（第 2 轮）
+
+- 严重程度：P4
+- 所属模块：用户文档
+- 受影响文件：README.md 第 7、56、119 行；docs/release-user-guide.md 第 5、154 行；docs/feature-catalog.md 第 7 行
+- 受影响提交：58f0894（「V1 到 V3c」、英文的 D8）；fdbd9b8（引用的用户原话）
+- 涉及固件版本及 Build ID：不涉及固件内容
+- 涉及固件地址：无
+- 问题描述：范围内的用户文档新增文字里有三处内部细节。「z8-qemu 自动化冒烟（V1 到 V3c）」出现在 README.md 第 7 行、用户指南第 5 行和功能清单第 7 行，V1 到 V3c 是项目内部的核验编号。README.md 第 119 行的英文摘要写「one D8 scene did not pass」，D8 是内部的真机阶段编号。README.md 第 56 行和用户指南第 154 行引用的用户原话里有「NFP」「HLG」两个缩写，前面的叙述句没有写 NikonFirmwarePatch 的全名。
+- 独立核验过程：通读范围内的用户文档改动；在文档里找这两个缩写和编号的解释。
+- 实际代码或机器指令证据：README.md 第 7 行「本版已通过 z8-qemu 自动化冒烟（V1 到 V3c）与交互核验」；fdbd9b8 的原文是「本版已通过 z8-qemu 自动化冒烟与人工核验」。
+- 根本原因：把维护者记录里的范围说明直接抄进用户文档。
+- 触发条件：无。
+- 实际影响：低。用户不知道这些编号指什么。
+- 是否可能影响刷机或设备安全：否。
+- 目前测试是否能够发现：不能。
+- 修复建议：用户文档写成「已通过模拟器自动化冒烟和人工核验」，编号留在 manual-verification.md；英文摘要把 D8 换成「one real-camera test scene did not pass」；引用原话之前写全 NikonFirmwarePatch。
+- 修复后需要增加的测试：无。
+- 验证状态：已验证
+- 结论置信度：高
+
 ### AUDIT-I-14
 
-来源：audit-licenses.md
+来源：audit-licenses.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：随 EXE 分发的声明
@@ -2918,7 +3412,7 @@
 
 ### AUDIT-I-15
 
-来源：audit-licenses.md
+来源：audit-licenses.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：供应链（已知漏洞）
@@ -2941,7 +3435,7 @@
 
 ### AUDIT-I-16
 
-来源：audit-licenses.md
+来源：audit-licenses.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：GUI（界面声明）
@@ -2964,7 +3458,7 @@
 
 ### AUDIT-I-17
 
-来源：audit-licenses.md
+来源：audit-licenses.md（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：文档与资产
@@ -2987,7 +3481,7 @@
 
 ### AUDIT-M-03
 
-来源：主审计组
+来源：主审计组（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：工程配置
@@ -3010,7 +3504,7 @@
 
 ### AUDIT-M-04
 
-来源：主审计组
+来源：主审计组（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：GUI 构建
@@ -3033,7 +3527,7 @@
 
 ### AUDIT-M-05
 
-来源：主审计组
+来源：主审计组（第 1 轮）
 
 - 严重程度：P4
 - 所属模块：测试基础设施

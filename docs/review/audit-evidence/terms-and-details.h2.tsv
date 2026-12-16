@@ -1,0 +1,12 @@
+kind	location	text	issue	introduced_by
+新引入的内部编号	README.md 第 7 行；release-user-guide.md 第 5 行；feature-catalog.md 第 7 行	z8-qemu 自动化冒烟（V1 到 V3c）与交互核验	V1 到 V3c 是项目内部的核验编号，用户文档里没有解释	58f0894
+新引入的内部阶段编号	README.md 第 119 行（英文摘要）	one D8 scene did not pass	D8 没有解释	58f0894
+新引入的未定义缩写	README.md 第 56 行；release-user-guide.md 第 154 行	用户原话里的「NFP」「HLG」	NFP 是 NikonFirmwarePatch 的缩写，README 其它地方写全名；原话是引用，前面的叙述句已写「NFP 的 SDR HEIF」	fdbd9b8
+用户文档里的维护者信息	feature-catalog.md 第 7 行	一段话里写了 0x1F84ADA1、0x35236C7C、0x81EF5A99、0xF9CAEA98 四个 Build ID 的验证历史	功能清单是面向用户的文档，验证历史属于维护者文档	fdbd9b8、58f0894
+新引入的叫法变化	model_catalog.py 的 label	卡片里两类对象叫「动物」「车辆」，README、用户指南、功能清单叫「自动模式动物」「自动模式车辆」，GUI 结果摘要仍叫「自动模式动物」	设计 1 非目标 2 明确接受：卡片靠分组名区分	318e11b
+遗留的术语不一致	manual-verification.md 第 98、106、188 行；plan-device-stages.md 第 61 行；feature-catalog.md 第 13 行；help_window.py 第 128 行	HDF 的三个叫法；「1abff5b6」不带省略号 6 处；「权重」与「模型」混用	见第一轮 AUDIT-H-14	未改；58f0894 新改的第 188 行仍用「光学柔焦」
+遗留的内部技术细节	README.md 第 41、50、93 到 96 行；feature-catalog.md 第 7、11 行；help_window.py 第 104、374、390 行	界面布局实现、存储块状态、Hook 机制、Pure EL1、检测权重	见第一轮 AUDIT-H-10	未改
+把开发版写成正式版	—	未发现	—	—
+把未验证写成已验证	用户文档	未发现；两份用户文档对模拟器结论与真机结论有区分	—	—
+把未验证写成已验证（潜在）	src/z8aio/release.py 第 2134 到 2138 行	清单为 true 时套件说明写七类模型的检测效果完成了真机验证	超出签收范围：没有逐项记录、场景 4 未通过、只有默认推荐组合	fdbd9b8 之后成为现实
+反向过时	src/z8aio_gui/help_window.py 第 122、133、134、147、148、166、196 行	本整合版本待真机确认	所属 exe 内嵌的清单是 device_verified 为 true	fdbd9b8 之后出现

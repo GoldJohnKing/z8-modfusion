@@ -1,0 +1,503 @@
+{
+ "collapsed_no_file": {
+  "window": [
+   648,
+   483
+  ],
+  "rows": {
+   "折叠/展开按钮": [
+    363,
+    401
+   ],
+   "下拉 qdata_ani": [
+    544,
+    576
+   ],
+   "下拉 qdata_veh": [
+    605,
+    637
+   ],
+   "下拉 700": [
+    682,
+    714
+   ],
+   "下拉 740": [
+    723,
+    755
+   ],
+   "下拉 744": [
+    763,
+    795
+   ],
+   "下拉 750": [
+    802,
+    834
+   ],
+   "下拉 754": [
+    843,
+    875
+   ],
+   "「生成并校验」按钮": [
+    420,
+    461
+   ]
+  }
+ },
+ "expanded_file": {
+  "window": [
+   648,
+   916
+  ],
+  "rows": {
+   "折叠/展开按钮": [
+    397,
+    435
+   ],
+   "下拉 qdata_ani": [
+    485,
+    517
+   ],
+   "下拉 qdata_veh": [
+    525,
+    557
+   ],
+   "下拉 700": [
+    618,
+    650
+   ],
+   "下拉 740": [
+    658,
+    690
+   ],
+   "下拉 744": [
+    698,
+    730
+   ],
+   "下拉 750": [
+    738,
+    770
+   ],
+   "下拉 754": [
+    778,
+    810
+   ],
+   "「生成并校验」按钮": [
+    853,
+    894
+   ]
+  }
+ },
+ "expanded_file_custom": {
+  "window": [
+   648,
+   916
+  ],
+  "rows": {
+   "折叠/展开按钮": [
+    397,
+    435
+   ],
+   "「恢复默认」按钮": [
+    403,
+    429
+   ],
+   "下拉 qdata_ani": [
+    485,
+    517
+   ],
+   "下拉 qdata_veh": [
+    525,
+    557
+   ],
+   "下拉 700": [
+    618,
+    650
+   ],
+   "下拉 740": [
+    658,
+    690
+   ],
+   "下拉 744": [
+    698,
+    730
+   ],
+   "下拉 750": [
+    738,
+    770
+   ],
+   "下拉 754": [
+    778,
+    810
+   ],
+   "「生成并校验」按钮": [
+    853,
+    894
+   ]
+  }
+ },
+ "collapsed_file_custom": {
+  "window": [
+   648,
+   517
+  ],
+  "rows": {
+   "折叠/展开按钮": [
+    397,
+    435
+   ],
+   "「恢复默认」按钮": [
+    403,
+    429
+   ],
+   "下拉 qdata_ani": [
+    485,
+    517
+   ],
+   "下拉 qdata_veh": [
+    525,
+    557
+   ],
+   "下拉 700": [
+    618,
+    650
+   ],
+   "下拉 740": [
+    658,
+    690
+   ],
+   "下拉 744": [
+    698,
+    730
+   ],
+   "下拉 750": [
+    738,
+    770
+   ],
+   "下拉 754": [
+    778,
+    810
+   ],
+   "「生成并校验」按钮": [
+    454,
+    495
+   ]
+  }
+ },
+ "tools_page": {
+  "window": [
+   648,
+   916
+  ],
+  "tools_vmax": 95
+ },
+ "work_area_table": {
+  "collapsed_no_file": {
+   "window_height": 483,
+   "fits": {
+    "1920×1080 @100%": {
+     "client_visible": 1009,
+     "whole_window_fits": true,
+     "controls_below_work_area": []
+    },
+    "1920×1080 @125%（逻辑 1536×864）": {
+     "client_visible": 785,
+     "whole_window_fits": true,
+     "controls_below_work_area": [
+      "下拉 744",
+      "下拉 750",
+      "下拉 754"
+     ]
+    },
+    "1920×1080 @150%（逻辑 1280×720）": {
+     "client_visible": 641,
+     "whole_window_fits": true,
+     "controls_below_work_area": [
+      "下拉 700",
+      "下拉 740",
+      "下拉 744",
+      "下拉 750",
+      "下拉 754"
+     ]
+    },
+    "1366×768 @100%": {
+     "client_visible": 697,
+     "whole_window_fits": true,
+     "controls_below_work_area": [
+      "下拉 700",
+      "下拉 740",
+      "下拉 744",
+      "下拉 750",
+      "下拉 754"
+     ]
+    },
+    "2560×1440 @100%": {
+     "client_visible": 1361,
+     "whole_window_fits": true,
+     "controls_below_work_area": []
+    },
+    "2560×1440 @150%（逻辑 1707×960）": {
+     "client_visible": 881,
+     "whole_window_fits": true,
+     "controls_below_work_area": []
+    },
+    "2560×1600 @150%（逻辑 1707×1067）": {
+     "client_visible": 988,
+     "whole_window_fits": true,
+     "controls_below_work_area": []
+    },
+    "2560×1600 @200%（逻辑 1280×800）": {
+     "client_visible": 721,
+     "whole_window_fits": true,
+     "controls_below_work_area": [
+      "下拉 740",
+      "下拉 744",
+      "下拉 750",
+      "下拉 754"
+     ]
+    },
+    "1280×720 @100%": {
+     "client_visible": 649,
+     "whole_window_fits": true,
+     "controls_below_work_area": [
+      "下拉 700",
+      "下拉 740",
+      "下拉 744",
+      "下拉 750",
+      "下拉 754"
+     ]
+    }
+   }
+  },
+  "collapsed_file_custom": {
+   "window_height": 517,
+   "fits": {
+    "1920×1080 @100%": {
+     "client_visible": 1009,
+     "whole_window_fits": true,
+     "controls_below_work_area": []
+    },
+    "1920×1080 @125%（逻辑 1536×864）": {
+     "client_visible": 785,
+     "whole_window_fits": true,
+     "controls_below_work_area": [
+      "下拉 754"
+     ]
+    },
+    "1920×1080 @150%（逻辑 1280×720）": {
+     "client_visible": 641,
+     "whole_window_fits": true,
+     "controls_below_work_area": [
+      "下拉 700",
+      "下拉 740",
+      "下拉 744",
+      "下拉 750",
+      "下拉 754"
+     ]
+    },
+    "1366×768 @100%": {
+     "client_visible": 697,
+     "whole_window_fits": true,
+     "controls_below_work_area": [
+      "下拉 744",
+      "下拉 750",
+      "下拉 754"
+     ]
+    },
+    "2560×1440 @100%": {
+     "client_visible": 1361,
+     "whole_window_fits": true,
+     "controls_below_work_area": []
+    },
+    "2560×1440 @150%（逻辑 1707×960）": {
+     "client_visible": 881,
+     "whole_window_fits": true,
+     "controls_below_work_area": []
+    },
+    "2560×1600 @150%（逻辑 1707×1067）": {
+     "client_visible": 988,
+     "whole_window_fits": true,
+     "controls_below_work_area": []
+    },
+    "2560×1600 @200%（逻辑 1280×800）": {
+     "client_visible": 721,
+     "whole_window_fits": true,
+     "controls_below_work_area": [
+      "下拉 744",
+      "下拉 750",
+      "下拉 754"
+     ]
+    },
+    "1280×720 @100%": {
+     "client_visible": 649,
+     "whole_window_fits": true,
+     "controls_below_work_area": [
+      "下拉 700",
+      "下拉 740",
+      "下拉 744",
+      "下拉 750",
+      "下拉 754"
+     ]
+    }
+   }
+  },
+  "expanded_file": {
+   "window_height": 916,
+   "fits": {
+    "1920×1080 @100%": {
+     "client_visible": 1009,
+     "whole_window_fits": true,
+     "controls_below_work_area": []
+    },
+    "1920×1080 @125%（逻辑 1536×864）": {
+     "client_visible": 785,
+     "whole_window_fits": false,
+     "controls_below_work_area": [
+      "下拉 754",
+      "「生成并校验」按钮"
+     ]
+    },
+    "1920×1080 @150%（逻辑 1280×720）": {
+     "client_visible": 641,
+     "whole_window_fits": false,
+     "controls_below_work_area": [
+      "下拉 700",
+      "下拉 740",
+      "下拉 744",
+      "下拉 750",
+      "下拉 754",
+      "「生成并校验」按钮"
+     ]
+    },
+    "1366×768 @100%": {
+     "client_visible": 697,
+     "whole_window_fits": false,
+     "controls_below_work_area": [
+      "下拉 744",
+      "下拉 750",
+      "下拉 754",
+      "「生成并校验」按钮"
+     ]
+    },
+    "2560×1440 @100%": {
+     "client_visible": 1361,
+     "whole_window_fits": true,
+     "controls_below_work_area": []
+    },
+    "2560×1440 @150%（逻辑 1707×960）": {
+     "client_visible": 881,
+     "whole_window_fits": false,
+     "controls_below_work_area": [
+      "「生成并校验」按钮"
+     ]
+    },
+    "2560×1600 @150%（逻辑 1707×1067）": {
+     "client_visible": 988,
+     "whole_window_fits": true,
+     "controls_below_work_area": []
+    },
+    "2560×1600 @200%（逻辑 1280×800）": {
+     "client_visible": 721,
+     "whole_window_fits": false,
+     "controls_below_work_area": [
+      "下拉 744",
+      "下拉 750",
+      "下拉 754",
+      "「生成并校验」按钮"
+     ]
+    },
+    "1280×720 @100%": {
+     "client_visible": 649,
+     "whole_window_fits": false,
+     "controls_below_work_area": [
+      "下拉 700",
+      "下拉 740",
+      "下拉 744",
+      "下拉 750",
+      "下拉 754",
+      "「生成并校验」按钮"
+     ]
+    }
+   }
+  },
+  "expanded_file_custom": {
+   "window_height": 916,
+   "fits": {
+    "1920×1080 @100%": {
+     "client_visible": 1009,
+     "whole_window_fits": true,
+     "controls_below_work_area": []
+    },
+    "1920×1080 @125%（逻辑 1536×864）": {
+     "client_visible": 785,
+     "whole_window_fits": false,
+     "controls_below_work_area": [
+      "下拉 754",
+      "「生成并校验」按钮"
+     ]
+    },
+    "1920×1080 @150%（逻辑 1280×720）": {
+     "client_visible": 641,
+     "whole_window_fits": false,
+     "controls_below_work_area": [
+      "下拉 700",
+      "下拉 740",
+      "下拉 744",
+      "下拉 750",
+      "下拉 754",
+      "「生成并校验」按钮"
+     ]
+    },
+    "1366×768 @100%": {
+     "client_visible": 697,
+     "whole_window_fits": false,
+     "controls_below_work_area": [
+      "下拉 744",
+      "下拉 750",
+      "下拉 754",
+      "「生成并校验」按钮"
+     ]
+    },
+    "2560×1440 @100%": {
+     "client_visible": 1361,
+     "whole_window_fits": true,
+     "controls_below_work_area": []
+    },
+    "2560×1440 @150%（逻辑 1707×960）": {
+     "client_visible": 881,
+     "whole_window_fits": false,
+     "controls_below_work_area": [
+      "「生成并校验」按钮"
+     ]
+    },
+    "2560×1600 @150%（逻辑 1707×1067）": {
+     "client_visible": 988,
+     "whole_window_fits": true,
+     "controls_below_work_area": []
+    },
+    "2560×1600 @200%（逻辑 1280×800）": {
+     "client_visible": 721,
+     "whole_window_fits": false,
+     "controls_below_work_area": [
+      "下拉 744",
+      "下拉 750",
+      "下拉 754",
+      "「生成并校验」按钮"
+     ]
+    },
+    "1280×720 @100%": {
+     "client_visible": 649,
+     "whole_window_fits": false,
+     "controls_below_work_area": [
+      "下拉 700",
+      "下拉 740",
+      "下拉 744",
+      "下拉 750",
+      "下拉 754",
+      "「生成并校验」按钮"
+     ]
+    }
+   }
+  }
+ },
+ "work_area_note": "工作区高度 = 逻辑屏幕高度减任务栏（40 或 48 像素，按缩放估算），再减标题栏约 31 像素；都是估算值，没有在 Windows 上实测"
+}

@@ -257,3 +257,76 @@
 | nikon-fw-key-tool | 33426e89 | 33426e89 | 未变 |
 
 逐文件的新增和删除行数见 `docs/review/audit-evidence/files-numstat.tsv`。
+
+
+# 第二轮范围：截止点之后的提交
+
+
+范围：`bb910332ce3c` 到 `47ae8cced5ff0316af1da176475bd0fd676d517f`（main，已推送，origin/main 等于本地 main）。
+审计时间：2026-12-16。共 29 个项目提交，不含第一轮的审计提交 b448739。29 个文件，新增 2530 行，删除 290 行，新增 4 个文件。
+main 的历史在第一轮审计期间被改写过一次（提交 085f6ed 的说明提到 history rewrite），部分提交的 SHA 与改写前不同。本清单以改写后的历史为准。
+
+
+| 分类 | 提交数 |
+|---|---|
+| GUI 代码 | 12 |
+| 文档 | 11 |
+| GUI 构建（exe 记录） | 4 |
+| 发布冻结（验证标记） | 1 |
+| 测试 | 1 |
+
+
+| # | SHA | 日期 | 分类 | 标题 | 改动 |
+|---|---|---|---|---|---|
+| 1 | `a1b4d6076f` | 2026-12-15 21:15 | 文档 | docs(specs): approve the focus model card redesign design | 1 file changed, 129 insertions(+) |
+| 2 | `37a3903ce4` | 2026-12-15 21:19 | 文档 | docs(plans): add the focus model card redesign implementation plan | 1 file changed, 714 insertions(+) |
+| 3 | `f5a890ad46` | 2026-12-15 21:25 | 文档 | docs(plans): use Task headings and name the screen lookup hook | 1 file changed, 10 insertions(+), 10 deletions(-) |
+| 4 | `7af3f82fb7` | 2026-12-15 21:28 | GUI 代码 | feat(gui): add the focus model card rules to the theme stylesheet | 2 files changed, 37 insertions(+) |
+| 5 | `318e11bb03` | 2026-12-15 21:28 | GUI 代码 | feat(gui): order the model catalog newest first and shorten the QData names | 2 files changed, 77 insertions(+), 13 deletions(-) |
+| 6 | `d0699a7059` | 2026-12-15 21:42 | GUI 代码 | fix(gui): validate the variant order table in load_model_info | 2 files changed, 25 insertions(+), 3 deletions(-) |
+| 7 | `f664a6b64d` | 2026-12-15 21:44 | GUI 代码 | feat(gui): redesign the focus model card header and group panels | 2 files changed, 294 insertions(+), 95 deletions(-) |
+| 8 | `dfe05e4cfd` | 2026-12-15 21:48 | 文档 | docs: describe the redesigned focus model card | 5 files changed, 16 insertions(+), 4 deletions(-) |
+| 9 | `b674822672` | 2026-12-15 21:58 | 文档 | docs: keep the upstream measurement note in the user guide | 1 file changed, 1 insertion(+), 1 deletion(-) |
+| 10 | `1faee57fa0` | 2026-12-15 22:10 | GUI 代码 | fix(gui): keep the model info popover full height and inside the screen | 2 files changed, 289 insertions(+), 34 deletions(-) |
+| 11 | `299e8da319` | 2026-12-15 23:26 | GUI 构建（exe 记录） | build(gui): record the rebuilt exe with the redesigned focus model card | 1 file changed, 3 insertions(+), 2 deletions(-) |
+| 12 | `76f930fe50` | 2026-12-15 23:38 | 文档 | docs(build): polish the rebuilt exe record | 1 file changed, 1 insertion(+), 1 deletion(-) |
+| 13 | `a1d498e629` | 2026-12-15 23:50 | GUI 代码 | fix(gui): keep popover colors on theme change and polish the model card | 5 files changed, 110 insertions(+), 30 deletions(-) |
+| 14 | `912cbec7b1` | 2026-12-15 23:58 | GUI 构建（exe 记录） | build(gui): record the rebuilt exe after the final-review fixes | 1 file changed, 1 insertion(+), 1 deletion(-) |
+| 15 | `e456ed2288` | 2026-12-16 00:40 | 文档 | docs: plan the popover layout, hover-only, fixed windows and tool rename changes | 2 files changed, 343 insertions(+) |
+| 16 | `3c0bec15ff` | 2026-12-16 00:40 | 文档 | docs(plans): fix two test details in the popover plan | 1 file changed, 2 insertions(+), 5 deletions(-) |
+| 17 | `fdbd9b858e` | 2026-12-16 00:44 | 发布冻结（验证标记） | release(05.01.p1): mark 0xF9CAEA98 device_verified after simulator and real-camera verification | 13 files changed, 138 insertions(+), 36 deletions(-) |
+| 18 | `440d5c849a` | 2026-12-16 00:46 | GUI 代码 | feat(gui): rename the F LUT package tool to Video Post-Production F LUT Package | 6 files changed, 19 insertions(+), 9 deletions(-) |
+| 19 | `46c2e8d1c4` | 2026-12-16 00:47 | GUI 代码 | fix(gui): keep popover names on one line and show the popover only while hovered | 2 files changed, 127 insertions(+), 64 deletions(-) |
+| 20 | `32d7ef3f12` | 2026-12-16 00:55 | GUI 代码 | feat(gui): fix the size of every application window | 5 files changed, 53 insertions(+), 39 deletions(-) |
+| 21 | `c01a98789b` | 2026-12-16 09:41 | 文档 | docs(plans): use the English commit message for the tool rename task | 1 file changed, 1 insertion(+), 1 deletion(-) |
+| 22 | `7edb323e2d` | 2026-12-16 10:00 | GUI 代码 | fix(gui): hand focus to the popover on click and drop the spurious scrollbar | 2 files changed, 120 insertions(+), 32 deletions(-) |
+| 23 | `58f08949ff` | 2026-12-16 09:54 | 文档 | docs(verify): correct the 0xF9CAEA98 sign-off record after review | 10 files changed, 66 insertions(+), 55 deletions(-) |
+| 24 | `d90ee05f7c` | 2026-12-16 10:54 | GUI 代码 | fix(gui): measure the popover height correctly when it is already visible | 4 files changed, 90 insertions(+), 22 deletions(-) |
+| 25 | `87738eb9ad` | 2026-12-16 11:00 | GUI 构建（exe 记录） | build(gui): record the rebuilt exe with hover-only popover and fixed windows | 1 file changed, 3 insertions(+), 2 deletions(-) |
+| 26 | `085f6edac7` | 2026-12-16 11:10 | 文档 | docs(build): fix the record after the history rewrite | 1 file changed, 1 insertion(+), 1 deletion(-) |
+| 27 | `e3ce476a20` | 2026-12-16 11:32 | GUI 代码 | fix(gui): close the deferred review minors | 11 files changed, 62 insertions(+), 49 deletions(-) |
+| 28 | `9e372fd4ea` | 2026-12-16 11:38 | GUI 构建（exe 记录） | build(gui): record the rebuilt exe after the deferred-minor fixes | 1 file changed, 2 insertions(+), 1 deletion(-) |
+| 29 | `47ae8cced5` | 2026-12-16 11:53 | 测试 | test(gui): protect the same-anchor popover fixes | 2 files changed, 19 insertions(+), 3 deletions(-) |
+
+
+## 第二轮文件变化
+
+
+| 区域 | 文件 | 说明 |
+|---|---|---|
+| 固件合成链路 | 无 | src/z8aio、scripts、rules、子模块 gitlink、model-combinations.json 都没有改动 |
+| 发布清单 | release-manifest.json | 只把 device_verified 从 false 改成 true（提交 fdbd9b8） |
+| GUI 代码 | src/z8aio_gui 7 个文件 | widgets.py 增加约 600 行，model_catalog.py、theme.py、app.py、help_window.py、companion_tools.py、shutter_sound.py |
+| 测试 | tests 5 个文件 | test_gui_app.py 增加约 570 行，test_gui_data.py、test_gui_companion_tools.py、test_gui_shutter_sound.py、test_release_tool.py |
+| 文档 | README、BASELINE、docs 下 17 份 | 签收记录、用户指南、发布资产、功能清单、exe 构建记录、4 份新设计和计划、5 份分析文档的状态行 |
+
+
+## 第二轮的分配
+
+
+| 组 | 对象 | 产物位置 |
+|---|---|---|
+| F2 | GUI 代码和测试改动，第一轮 GUI 问题状态 | audit-gui.md 第二轮章，audit-tests.md 第二轮章 |
+| H2 | 文档、签收记录、exe 记录，第一轮文档问题状态 | audit-docs.md 第二轮章 |
+| E2 | device_verified 改动、test_release_tool 改动、用户侧套件在新 HEAD 的复现 | audit-build.md 第二轮章 |
+| 主审计组 | 基线测试、合成复现、GUI 数据构建、汇总和裁决 | audit-verification.md 第二轮章，audit-findings.md，audit-summary.md |

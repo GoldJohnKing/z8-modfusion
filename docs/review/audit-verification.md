@@ -126,7 +126,7 @@ card-wav 追加区（原厂长度之后的 48568 字节）：当前包与归档 
 
 | 范围 | 通过 | 跳过或排除 |
 |---|---|---|
-| 非慢速（不含 GUI） | 359 | |
+| 非慢速（不含 GUI） | 290（第二轮回填的更正：第一轮误写成 359，见第 21 节） | |
 | 慢速（不含菜单巡检和 GUI） | 61 | 1 项菜单巡检待用户确认 |
 | GUI（含 1 项慢速） | 326 | 1 项只在 Windows 运行 |
 | 合计 | 746 | 2 |
@@ -159,7 +159,7 @@ card-wav 追加区（原厂长度之后的 48568 字节）：当前包与归档 
 
 | 项目 | 记录内容 | 来源 |
 |---|---|---|
-| 提交 | `83c9ed600ec1a59473d087442a11899f34d8fb7d`，2026-12-16 00:44 | 主检出 `git show 83c9ed6` |
+| 提交 | `fdbd9b800ec1a59473d087442a11899f34d8fb7d`，2026-12-16 00:44 | 主检出 `git show fdbd9b8` |（历史改写前是 83c9ed6，见第二轮更正）
 | 被测产物 | Build ID `0xF9CAEA98`（默认组合），升级包 SHA-256 `1abff5b6…`，与本审计在 worktree 复现的产物相同 | 同上 |
 | manifest 改动 | `device_verified` 从 false 改为 true | 同上 |
 | z8-qemu 交互核验 | V5 到 V10、会话乙 V7、会话丙 SAFE.FLAG。会话甲 62 次按键，520 项检查全过，零 panic | `docs/manual-verification.md` 第九节第 4 小节 |
@@ -189,10 +189,10 @@ card-wav 追加区（原厂长度之后的 48568 字节）：当前包与归档 
 
 | 范围 | 通过 | 跳过或排除 |
 |---|---|---|
-| 非慢速（不含 GUI） | 359 | |
+| 非慢速（不含 GUI） | 290（第二轮回填的更正：第一轮误写成 359，见第 21 节） | |
 | 慢速（不含 GUI） | 62（61 加菜单巡检 1） | |
 | GUI（含 1 项慢速） | 326 | 1 项只在 Windows 运行 |
-| 合计 | 747 | 1 |
+| 合计 | 678（更正后） | 1 |
 
 ## 15. 更正：主审计组 xref.py 的缺陷与复核（2026-12-16 04:45）
 
@@ -218,7 +218,7 @@ A2 组指出主审计组的交叉引用工具 `build/audit-exp-main/xref.py` 第
 |---|---|---|
 | 子模块完整性 | 已执行 | `git submodule status` 10 个子模块都在目标 gitlink |
 | 静态检查 ruff | 已执行 | 见第 3 节 |
-| 非慢速测试 | 已执行 | 359 通过 |
+| 非慢速测试 | 已执行 | 290 通过（更正后） |
 | 慢速测试 | 已执行 | 62 通过（含菜单巡检） |
 | GUI 测试 | 已执行 | 326 通过，1 项只在 Windows 运行的跳过 |
 | 底座构建 | 已执行 | 哈希与固定值一致 |
@@ -238,4 +238,46 @@ Windows GUI EXE 构建没有执行的原因：`scripts/build_gui_exe.ps1` 在 Wi
 
 ## 18. G 组报告的环境异常
 
-G 组在机器满载时运行变异实验，观察到 5 次 pytest 进程段错误和 20 个作业的确定性校验失败（CRC、SHA-1、哈希不符），空闲时重跑全部通过，根因没有查明。主审计组自己的全部运行（底座、合成、冻结流水线、747 项测试、QEMU）没有遇到不确定结果。记为 `AUDIT-M-05`。
+G 组在机器满载时运行变异实验，观察到 5 次 pytest 进程段错误和 20 个作业的确定性校验失败（CRC、SHA-1、哈希不符），空闲时重跑全部通过，根因没有查明。主审计组自己的全部运行（底座、合成、冻结流水线、678 项测试、QEMU）没有遇到不确定结果。记为 `AUDIT-M-05`。
+
+# 第二轮：bb910332 到 47ae8cc
+
+第二轮目标提交：`47ae8cced5ff0316af1da176475bd0fd676d517f`（main，origin/main 相同）。审计时间 2026-12-16。worktree 已快进到该提交。
+
+## 19. 第二轮基线（2026-12-16 12:30 前后）
+
+| 项目 | 命令 | 结果 |
+|---|---|---|
+| 非慢速测试（不含 GUI 6 个文件） | 同第 3 节 | 328 通过，62 取消选择，0 失败，198 秒 |
+| GUI 测试 | 同第 8 节 | 313 通过，1 项只在 Windows 运行的跳过，22 秒 |
+| 合成（默认组合） | `compose(out_dir=build/audit-r2-aio)` | main.main `8bfb5523…`，升级包 `1abff5b6…`，Build ID `0xF9CAEA98`，与第一轮相同 |
+| GUI 数据目录 | `build_gui_data.py --out build/audit-r2-gui-data` | 43 个文件。与第一轮在 bb910332 构建的目录逐文件比较，只有 model-info.json 和 release-manifest.json 不同 |
+| 固件链路输入 | `git diff --stat bb910332 47ae8cc -- src/z8aio scripts rules refs model-combinations.json assets tools-src` | 空 |
+| release-manifest.json | `git diff` | 只有 device_verified 从 false 改成 true |
+
+测试数量与 rebase 后在 b448739 上的运行相同（都是 328 加 313）。比第一轮在 bb910332 上的 359 加 326 少 44 项，变化来自第一轮之后主分支对测试文件的增删和合并。
+
+日志：`build/audit-logs/round2-nonslow.log`、`round2-gui.log`、`round2-baseline.log`。
+
+
+
+## 20. 第二轮用户侧套件复现（2026-12-16 14:40 前后）
+
+| 项目 | 结果 |
+|---|---|
+| 套件组装 | `uv run python scripts/build_release_kit.py build/audit-r2-kit`，退出码 0 |
+| 用户侧 build | 套件目录下 `env -i PATH=/usr/bin:/bin /usr/bin/python3 -I -O -B scripts/release_firmware.py build`，退出码 0，7 步全过，7.5 秒 |
+| 产出 | 升级包 SHA-256 `1abff5b6…`，与 manifest 的 output.sha256 相同 |
+| 用户侧 verify | 退出码 0，PASS，36 项里 1 项 NOT_RUN（alternate_decoder） |
+| 套件 README | 写「本版本 05.01.p1 已通过真机验证」，与 manifest 的 device_verified 为 true 一致 |
+
+日志在 `build/audit-logs/round2-kit.log`，套件文件哈希清单在 `round2-kit.sha256`。
+
+## 21. 第二轮对第一轮数字的更正（2026-12-16）
+
+H2 组在第二轮指出，第一轮第 3 节和第 9 节把非慢速测试算成 359 项是重复计数。第一轮第一次运行得到 266 通过、16 失败、8 错误；把复现的补丁放到预期路径后重跑 `tests/test_release_tool.py` 得到 93 通过，其中 69 项在第一次运行里已经通过并计入 266。去重后的非慢速通过数是 266 加 24 等于 290。三轮合计是 290 加 62 加 326 等于 678，第一轮写的 746 和 747 应为 678。上面第 3、9、14、17 节的表格已按更正后的数字回填，原始日志没有改动。
+
+同一次更正：第一轮引用的签收提交 83c9ed6 在 main 的历史改写后变成 fdbd9b8，内容只差三个文件里各 2 行的「视频后期」字样。本目录各文件里的引用已统一改成 fdbd9b8，并在第一处加了说明。
+
+还有一处需要维护者知悉：四份项目文档（manual-verification 第九节等）写「V5 固定 12 步按键巡检没有在这个冻结上执行」，那是 2026-12-16 00:44 之前的状态。用户批准后，主审计组在 04:30 执行了这项巡检并通过，见第 13 节。记为 AUDIT-H-26。
+

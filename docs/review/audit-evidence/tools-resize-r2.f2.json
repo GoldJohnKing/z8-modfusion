@@ -1,0 +1,42 @@
+{
+ "tag": "r2",
+ "tools_page_initial": {
+  "size": [
+   648,
+   916
+  ],
+  "min": [
+   648,
+   916
+  ],
+  "max": [
+   648,
+   916
+  ],
+  "minimumSizeHint": [
+   302,
+   256
+  ],
+  "scroll_max": 95
+ },
+ "last_card_after_scroll_initial": [
+  696,
+  894
+ ],
+ "after_resize_600": {
+  "size": [
+   648,
+   916
+  ],
+  "scroll_max": 95
+ },
+ "last_card_after_scroll_small": [
+  696,
+  894
+ ],
+ "last_button_after_scroll_small": [
+  717,
+  758
+ ],
+ "last_button_inside_window": true
+}

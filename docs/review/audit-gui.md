@@ -838,3 +838,722 @@ Windows EXE 构建在 WSL 里能执行的部分，本组已执行：`build_ffmpe
 | gui-data-hashes.f.txt、gui-prepare-stage.f.json、gui-prepare-stage.f.files.txt | 数据目录重建比对、白名单暂存 |
 | gui-verify-bundle.f.txt、gui-verify-bundle-no-stock.f.txt、gui-verify-bundle.f.log | 源码模式的 `--verify-bundle` |
 | registry.f.tsv | 固件地址登记表（只有表头） |
+
+
+## 第二轮：bb910332 到 47ae8cc
+
+- 第二轮目标提交：`47ae8cced5ff0316af1da176475bd0fd676d517f`（main）
+- 第二轮起始提交：`bb910332ce3c1de07455ee95c7489e95f5c188aa`（第一轮截止点）
+- 审计时间：2026-12-16
+- 审计组：F2 组（第二轮：GUI 代码与测试改动审计，PySide6/Qt GUI 开发和软件测试角色）
+- 审计范围：`bb910332..47ae8cc` 里的 GUI 代码改动和测试改动。`src/z8aio_gui` 的 widgets.py、model_catalog.py、theme.py、app.py、help_window.py、companion_tools.py、shutter_sound.py；`tests` 的 test_gui_app.py、test_gui_data.py、test_gui_companion_tools.py、test_gui_shutter_sound.py。
+- 本章只追加在第一轮报告之后。第一轮的正文没有改动。第一轮结论有误的地方写在本章第 11 节。
+
+实验环境与第一轮相同：WSL2 Linux，Python 3.12.13（uv），PySide6-Essentials 6.12.1 的 offscreen 平台。本组没有修改任何被跟踪文件（审计报告和证据除外）。实验脚本在 `build/audit-exp-f2/`，证据在 `docs/review/audit-evidence/`，文件名带 `.f2`。本组不涉及固件地址，`registry.f2.tsv` 只有表头。
+
+### 0. 结论摘要
+
+1. 本组没有发现 P0、P1 问题。GUI 问题 7 条：P2 一条（AUDIT-F-20），P3 一条（AUDIT-F-21），P4 五条（AUDIT-F-22 到 AUDIT-F-26）。测试问题 3 条：P3 两条（AUDIT-G-20、AUDIT-G-21），P4 一条（AUDIT-G-22），写在 `docs/review/audit-tests.md` 第二轮 F2 小节。
+2. 模型目录与注册表一一对应。注册表有 7 类 22 个变体（7 个原厂加 15 个修改版），不是第一轮报告写的 21 个。`VARIANT_ORDER`、`CATALOG`、`render_model_info_json()` 和两份 `model-info.json` 里的变体键、名称、默认标记、文件哈希全部对得上，见第 3 节和第 11 节。
+3. 两份 `model-info.json` 的差异只来自本轮有意的改动：7 个类别里变体键的顺序、2 条分组副标题、2 个 QData 类别的显示名、8 个 QData 变体的名称。`summary`、`scenarios`、`metrics` 的文字一个字没变。数据目录 43 个文件里只有 `model-info.json` 和 `release-manifest.json` 与第一轮不同。
+4. 界面选择到构建参数的链路没有回归。第一轮的 64 项模型选择测试在 47ae8cc 上原样重跑通过，加上本轮新写的 15 项共 79 项通过。另外 5 次真实生成里，用鼠标点开下拉列表选变体，输出 SHA-256 都等于组合表里的对应条目。
+5. 说明卡片（`ModelInfoPopover`）的几何计算正确。7 个类别乘 4 种限高乘 3 次显示共 84 个情形，高度都等于「需要的高度」和「上限」中较小的一个，滚动条只在限高时出现，标签没有被压扁，滚到底最后一行完整可见。`QT_SCALE_FACTOR=1.5` 下结果相同。位置、悬停时间、点击交焦点、主题切换后的颜色、窗口销毁时的清理都符合设计。三个小问题见 AUDIT-F-22、AUDIT-F-23、AUDIT-F-24。
+6. 固定窗口尺寸与内容基本匹配，但主窗口在矮屏幕上放不下。帮助窗口（860 乘 620）和许可弹窗（700 乘 520）内容变多时靠滚动，没有裁切。主窗口在配套工具页和「选中文件且展开模型卡片」的固件页高 916 像素：在 1366 乘 768 屏和 1920 乘 1080 屏的 150% 缩放下，配套工具页最后一张卡片（快门声剪辑工具）的按钮落到可见区域以下，固件页的「生成并校验」按钮也是，见 AUDIT-F-20。这个条件在第一轮已经存在（当时 901 像素，按钮同样在工作区以外），本轮增高 15 像素。
+7. 快门声导出没有回归。12 个边界输入经快门声窗口本身导出，全部被相机端解析代码的移植版本接受，两个应当失败的输入照常报错、不产出文件。
+8. 针对本轮新代码做了 43 个变异实验，33 个被现有测试检出，10 个没有检出。没有检出的里面有 4 个会改变用户看得到的行为：点击卡片外部不再关闭、折叠箭头方向对调、右侧放不下时不翻到左侧、快门声窗口固定高度比内容少 100 像素。详见第 8 节和 AUDIT-G-20。
+9. 第一轮的 13 条 GUI 问题（AUDIT-F-01 到 F-13）和 AUDIT-D-05 在 47ae8cc 上全部没有修复，涉及文件在本范围内没有改动。`device_verified` 已改成 true，界面仍然不显示；帮助窗口里 5 条功能说明还写着「本整合版本待真机确认」，见 AUDIT-F-21。
+10. 主审计组在 47ae8cc 构建的 `build/audit-r2-gui-data` 有 43 个文件，构成与第一轮相同，模型文件哈希等于注册表，`model-info.json` 与 `render_model_info_json()` 逐字节相同。`--prepare-stage` 在 WSL 里可以运行，输出 75 个文件。
+
+
+### 1. 改动概览（逐提交）
+
+本范围里与 GUI 有关的提交共 14 个。下表的「意图」来自提交说明和设计文档，「实现位置」是本组读代码核对的结论。
+
+| 提交 | 标题 | 意图 | 实现位置（本组核对） |
+|---|---|---|---|
+| 7af3f82 | add the focus model card rules to the theme stylesheet | 把模型卡片的样式规则放进主题样式表 | `theme.py` 新增 10 条规则，用 objectName（`modelToggle`、`modelStateBadge`、`modelReset`、`modelGroup`、`modelDivider`、`modelInfoScroll`）和动态属性 `state` 选择；`LABEL_FONT_PT` 新增两个角色 |
+| 318e11b | order the model catalog newest first and shorten the QData names | 目录按新到旧排序，QData 名称缩短 | `model_catalog.py` 新增 `VARIANT_ORDER` 和 `ordered_variants()`；`build_model_info_payload()` 按它输出；分组副标题、QData 的 label 和 name 改短 |
+| d0699a7 | validate the variant order table in load_model_info | 启动时校验顺序表 | `_check_variant_order()`：顺序表必须是类别变体集合的排列，首项必须等于默认版本。`load_model_info()` 和 `build_model_info_payload()` 都调用它 |
+| f664a6b | redesign the focus model card header and group panels | 卡片头部和分组面板重设计 | `widgets.py`：`ModelSelectorCard` 头部固定高 38 像素，箭头改为自绘图标，状态标签常显，分组改成 `QFrame#modelGroup` 面板，下拉顺序取 `ordered_variants()`，说明卡片标题加分组名并加「默认」标签 |
+| dfe05e4 | describe the redesigned focus model card | 文档和帮助文字同步 | `help_window.py` 的功能分组备注加一句排序说明；README 等三份文档 |
+| 1faee57 | keep the model info popover full height and inside the screen | 修复说明卡片高度不对、超出屏幕 | 正文放进 `QScrollArea`；`show_category()` 先 `show()` 新建控件再量高度；限高为屏幕可用高度减 32；`_position_near()` 按实际高度限制位置 |
+| a1d498e | keep popover colors on theme change and polish the model card | 切主题时说明卡片颜色跟着变 | 说明卡片里的标签不再各带内联样式，改用属性选择器 `QLabel[kind=...]`，`set_palette()` 重设整张样式表 |
+| 440d5c8 | rename the F LUT package tool | 工具改名 | `companion_tools.py` 的标题和说明、`help_window.py` 的组件说明、三份文档 |
+| 46c2e8d | keep popover names on one line and show the popover only while hovered | 名称不提前换行；说明卡片只跟随鼠标 | `_fit_name_rows()` 按一行文字的宽度设最小宽度；去掉 `_pinned`，`schedule_hide()` 无条件启动；`keyPressEvent()` 支持方向键滚动 |
+| 32d7ef3 | fix the size of every application window | 所有窗口尺寸固定 | 主窗口 `setFixedSize`；帮助窗口 860 乘 620；许可弹窗 700 乘 520；快门声窗口 760 乘内容高度；文件名标签加悬停提示 |
+| 7edb323 | hand focus to the popover on click and drop the spurious scrollbar | 点击交焦点；去掉多余滚动条 | `_on_help_clicked()` 调 `activateWindow()` 和 `setFocus()`；`dismiss()` 把焦点交还问号按钮；`_lock_scroll_to_content()` 在未限高时关闭滚动条；应用级事件过滤器处理 Esc |
+| d90ee05 | measure the popover height correctly when it is already visible | 卡片已显示时再量高度仍然正确 | 新增 `_relayout_body()`：先让内层布局失效并重排，再量高度；同一个问号按钮再次点击不重建内容 |
+| e3ce476 | close the deferred review minors | 评审小项 | 评审时提出的小改动，涉及 `app.py`、`theme.py`、`widgets.py`、`model_catalog.py`、`companion_tools.py`，属于上面各项的收尾 |
+| 47ae8cc | protect the same-anchor popover fixes | 补测试 | 只改 `tests/test_gui_app.py`（同一个问号按钮再次显示的用例） |
+
+固件合成链路（`src/z8aio`、`scripts`、`rules`、`model-combinations.json`）在这个范围内没有改动。`git diff --stat bb910332 47ae8cc` 对这些路径只列出 `release-manifest.json` 一行（`device_verified` 由 false 改成 true，提交 fdbd9b8）。
+
+测试基线（本组在 47ae8cc 上运行，日志 `baseline-gui.f2.log`）：`test_gui_app.py`、`test_gui_shutter_sound.py`、`test_gui_companion_tools.py`、`test_gui_controller.py` 共 254 项通过。主审计组的第二轮基线是非慢速 328 通过、GUI 313 通过 1 跳过（`build/audit-logs/round2-nonslow.log`、`round2-gui.log`），本组引用这两个数字，没有重复运行。
+
+
+### 2. widgets.py 新增代码逐段审查
+
+本节按任务书列的方面逐项写。行号指 47ae8cc 的 `src/z8aio_gui/widgets.py`。实验脚本是 `10_popover.f2.py`、`11_popover_focus.f2.py`、`12_popover_theme_pixels.f2.py`、`14_qss_names.f2.py`，输出是 `popover.f2.json`、`popover-scale-1.5.f2.json`、`popover-scale-2.f2.json`、`popover-focus.f2.log`、`qss-names.f2.txt`。
+
+#### 2.1 信号与槽的连接和断开
+
+| 发出方 | 信号 | 接收方 | 核对结论 |
+|---|---|---|---|
+| `_ModelHelpButton` | `hovered_in(str, object)` | `ModelSelectorCard._on_help_hover_in` | 第 1118 行连接。按钮是卡片的子孙对象，卡片销毁时连接随对象一起断开 |
+| `_ModelHelpButton` | `hovered_out()` | `_on_help_hover_out` | 第 1119 行连接，`hovered_out` 不带参数 |
+| `_ModelHelpButton` | `help_clicked`（原 `pinned_clicked`） | `_on_help_clicked` | 第 1120 行连接。第一轮的 `pinned_clicked` 已经没有引用 |
+| `_ModelHelpButton.clicked` | 按钮自己的 lambda | 发 `help_clicked` | lambda 捕获 `self`，与按钮同寿命 |
+| `QComboBox.currentIndexChanged` | 带 `k=key` 默认参数的 lambda | `_on_combo_changed` | 第 1111 到 1113 行，默认参数保证每个下拉各用自己的类别键 |
+| `QComboBox.currentIndexChanged`（`reset_defaults`） | `blockSignals(True)` 包住 | 不发 `selection_changed` | 第 1178 到 1188 行，恢复默认只在最后发一次 |
+| `_hide_timer.timeout` | 单次定时器 | `_on_hide_timeout` | 父对象是卡片窗口自己 |
+| `_hover_timer.timeout` | 单次定时器 | `_on_hover_timeout` | 父对象是 `ModelSelectorCard` |
+
+没有发现重复连接或在连接里引用已销毁对象的路径。`reset_defaults()` 先调 `popover.dismiss()`。
+
+#### 2.2 对象生命周期
+
+- 说明卡片是 `ModelSelectorCard` 的子对象（第 957 行 `parent=self`），窗口标志带 `Qt.Tool`，所以它是一个独立的顶层窗口，但父子关系仍在，卡片销毁时它一起销毁。实验 `lifecycle`：说明卡片显示着关闭并销毁主窗口后，`shiboken6.isValid(popover)` 为假，之后再创建新窗口、发鼠标和键盘事件，`sys.excepthook` 没有收到任何异常。
+- 每次显示都重建正文。`_clear_body()` 把旧的控件从布局里取出并 `deleteLater()`（第 534 到 540 行），新控件用 `fresh` 列表逐个 `show()`（第 663 到 664 行）。旧控件要到下一次事件循环才删除，这段时间 `_body_container.findChildren()` 还能找到它们，`_relayout_body()` 会多刷新几个即将删除的布局，没有副作用。
+- 应用级事件过滤器在 `show_category()` 末尾安装、在 `dismiss()` 和 `closeEvent()` 里移除，用 `_filter_installed` 防止重复安装。实验：Esc 关闭后 `_filter_installed` 为假，折叠后也为假。
+
+#### 2.3 事件过滤器（第 812 到 839 行）
+
+过滤器装在 `QApplication` 上，只在卡片可见时起作用，处理两种事件：
+
+1. 任意对象收到 Esc 的 `KeyPress`：`dismiss()`，然后返回假，事件继续传给原目标。卡片自己有焦点时 `keyPressEvent()` 会再调一次 `dismiss()`，两次调用结果相同，没有问题。
+2. `MouseButtonPress`：按全局坐标判断按在卡片内、问号按钮内还是别处，别处才 `dismiss()`。
+
+实验：悬停显示时在主窗口按 Esc，卡片关闭；按下拉框（卡片外的控件）时卡片关闭。这一分支没有测试覆盖，见第 8 节的 F2-M15。
+
+#### 2.4 定时器
+
+- `HOVER_DELAY_MS = 250`、`HIDE_DELAY_MS = 180`。实验：进入问号按钮 150 毫秒时不可见，320 毫秒时可见；离开 120 毫秒时还可见，300 毫秒时不可见。
+- 离开按钮时 `_on_help_hover_out` 先停悬停定时器、清空 `_hover_target`，再 `schedule_hide()`。进入卡片时 `enterEvent` 停隐藏定时器。`_on_hide_timeout()` 还会检查 `underMouse()`。
+- 从按钮直接移到另一个问号按钮：离开时启动 180 毫秒的隐藏定时器，进入新按钮时先 `cancel_hide()` 再启动 250 毫秒的悬停定时器，所以卡片不会在两个按钮之间闪一下。250 毫秒后 `_on_hover_timeout` 发现当前显示的问号按钮不是新按钮，就为新类别重建内容。
+- 卡片已为新问号按钮显示时，再悬停同一个问号按钮不重建内容（`_on_hover_timeout`，第 1262 行起）。实验和测试 `test_popover_click_shows_at_once_and_leaving_hides` 都确认 `_name_labels[0]` 是同一个对象。
+
+#### 2.5 焦点链
+
+- 点击问号：`_on_help_clicked()` 先 `cancel_hide()`，再分两种情况。卡片已为同一个问号显示时只重新定位、`raise_()`、`activateWindow()`、`setFocus()`；否则先 `show_category()` 再做同样三步。实验：点击后 10 毫秒内可见，`qapp.focusWidget()` 是卡片。
+- 关闭：`dismiss()` 在卡片是活动窗口时调 `self._anchor.window().activateWindow()` 和 `self._anchor.setFocus()`。实验：按 Esc 后焦点回到问号按钮。
+- 问题一：仅靠悬停显示也会让卡片成为活动窗口，键盘焦点跟着进入卡片。`11_popover_focus.f2.py` 的结果（`popover-focus.f2.log`）：把焦点放在「生成并校验」按钮上，鼠标进入问号按钮 320 毫秒后，`pop.isActiveWindow()` 为真，`app.isActiveWindow()` 为假，焦点在卡片里的 `QScrollArea` 上；鼠标离开、卡片关闭后，焦点落在问号按钮，不是原来的「生成并校验」按钮。把焦点放在下拉框上重复一遍，结果相同。这是 AUDIT-F-22。
+- 键盘滚动：限高出现滚动条时，卡片自己处理 Up、Down、PageUp、PageDown、Home、End（第 845 到 872 行）。实验（`keyboard_scroll_values`）：Down 滚 20 像素，End 到最大值，Home 回 0。
+
+#### 2.6 窗口标志
+
+第 439 到 444 行：`Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint`，与第一轮相同。实验确认三个标志都在、`parent()` 是卡片、焦点策略是 `StrongFocus`、宽度固定 420。没有改用 `Qt.Popup` 或 `WA_ShowWithoutActivating`，所以显示卡片会激活它的窗口，这是 2.5 里问题一的原因。
+
+#### 2.7 样式表选择器与 objectName、动态属性
+
+`qss-names.f2.txt` 把本轮新增的规则逐条对到代码：
+
+| 选择器 | 规则所在文件 | 代码里的设置 |
+|---|---|---|
+| `QPushButton#modelToggle`、`QPushButton#modelReset`、`QFrame#modelGroup`、`QFrame#modelDivider`、`QScrollArea#modelInfoScroll` 及其两条子控件规则 | `theme.py` | 各有 1 处 `setObjectName` |
+| `QLabel#modelStateBadge[state="default"]`、`[state="custom"]` | `theme.py` | `setObjectName` 1 处；`setProperty("state", ...)` 在第 990、994、1243 行，每次改动后调 `_repolish()` |
+| `QFrame#benchmarkPopover`、`QFrame#popoverDivider`、`QLabel#popoverDefaultTag` | `widgets.py`（卡片自己的样式表） | 各有 1 处 `setObjectName` |
+| `QLabel[kind="variantName"]`、`[kind="scenario"]`、`[kind="metrics"]` | `widgets.py` | 第 603、642、653 行 |
+
+每条规则都有对应的控件，每个新增的 objectName 和属性都有规则。颜色只在两处出现：主题样式表从 `Palette` 取，卡片样式表在 `set_palette()` 里从传入的 `Palette` 取。
+
+主题切换是否真的换了颜色，本组用渲染结果核对（`12_popover_theme_pixels.f2.py`）：浅色时卡片背景像素是 `#ffffff`（`LIGHT.panel`），文字是 `#1b1b1b`（`LIGHT.text`）；切到深色后背景是 `#2b2b2b`（`DARK.panel`），文字是 `#f4f4f4`，次要文字是 `#a6a6a6`（`DARK.hint`）；切回浅色后恢复。滚动区视口的背景与卡片背景相同，没有露出调色板的窗口色。卡片里的 QLabel 没有一个带内联样式表。切换前后高度不变（700 类 405 像素，744 类 768 像素）。
+
+#### 2.8 几何计算（高度、高 DPI、小屏幕）
+
+`show_category()` 的量法（第 663 到 689 行）：先对所有新建控件 `show()`，再按 `inner = 420 - 2 × frameWidth - 左右边距` 设名称标签的最小宽度，`_relayout_body()` 后用 `_needed_height(inner)` 量总高和正文高。需要的高度超过上限时，把 `inner` 减去滚动条宽度 10 像素再量一次，最后 `setFixedHeight(min(total, max_h))`。未限高时 `_lock_scroll_to_content()` 把滚动区最小高度设成正文高度并关闭滚动条；限高时恢复按需滚动。
+
+实验 `popover.f2.json`，7 个类别乘 4 种上限（不限、400、250、按屏幕 768）乘 3 次显示（第一次、同一个问号按钮再显示、换一个问号按钮显示）：
+
+| 类别 | 不限高时需要 | 上限 400 | 上限 250 | 按屏幕上限 768 |
+|---|---|---|---|---|
+| 700 | 405 | 400，滚动 24 | 250，滚动 174 | 405 |
+| 740 | 386 | 386（不需要滚动） | 250，滚动 136 | 386 |
+| 744 | 1114 | 400，滚动 714 | 250，滚动 864 | 768，滚动 346 |
+| 750 | 635 | 400，滚动 235 | 250，滚动 385 | 635 |
+| 754 | 405 | 400，滚动 5 | 250，滚动 155 | 405 |
+| qdata_ani | 884 | 400，滚动 484 | 250，滚动 634 | 768，滚动 116 |
+| qdata_veh | 865 | 400，滚动 484 | 250，滚动 634 | 768，滚动 116 |
+
+84 个情形全部满足：高度等于 `min(需要的高度, 上限)`；滚动条可见当且仅当需要的高度超过上限；横向滚动条最大值是 0；正文容器高度不小于布局需要的高度；每个可见标签的高度不小于它在自己宽度下需要的高度；名称都在一行；滚到底时最后一行完整可见；换一个问号按钮显示时高度等于新类别的需要值。`QT_SCALE_FACTOR=1.5`（逻辑屏幕 533 乘 533，上限 501）下 84 个情形全部满足，`QT_SCALE_FACTOR=2`（逻辑屏幕 400 乘 400）下 84 个几何情形也全部满足。
+
+`_relayout_body()` 是 d90ee05 的修复。变异 F2-M12 把它改成空操作后 `test_popover_reshown_while_visible_keeps_full_height` 失败，说明「卡片已显示时再量高度」这条路径现在有测试保护。
+
+#### 2.9 弹窗超出屏幕的处理
+
+- 上限：`_max_height()` 取问号按钮右上角所在屏幕的 `availableGeometry().height() - 32`。找不到屏幕时回退到主屏幕（实验 `screen_fallback`：`_screen_at` 返回 None 时上限等于主屏幕可用高度减 32，卡片正常显示）。
+- 位置：优先放在问号右侧 8 像素处；右侧放不下时放到左侧（`x = 问号左边 - 卡片宽度 - 8`）；再把 `x` 夹在屏幕左右各留 8 像素的范围内；下方放不下时上移，上移后仍低于屏幕顶边加 8 时取顶边加 8。
+- 实验 `positions`：主窗口放在左上、贴右、右下、左下、右半边出屏、居中 6 个位置，每个位置显示 3 个类别，共 18 个情形，卡片都在屏幕内（四边各留 8 像素），都没有盖住问号按钮。offscreen 屏幕宽 800，648 宽的主窗口里问号按钮在窗口右侧约 600 像素处，所以 18 个情形里卡片都落在问号左侧。按这个几何关系，屏幕逻辑宽度小于约 1056 像素时，卡片总是盖在模型卡片下半部分（下拉框）的上面；1920 乘 1080 在 150% 缩放下逻辑宽度是 1280，主窗口居中时右侧放不下，卡片出现在左侧，盖住下拉框。鼠标移开后 180 毫秒卡片关闭，不影响操作。设计文档写的就是「右侧放不下时放到左侧」，本组只记录现象。
+- 变异 F2-M18（右侧放不下时不翻到左侧）没有被测试检出：`test_popover_stays_inside_the_screen` 把主窗口移到右下角，问号按钮已经在屏幕外，不翻转时卡片也被夹在屏幕内，断言照样成立。见 AUDIT-G-20。
+
+#### 2.10 其它逐段结论
+
+| 代码段 | 结论 |
+|---|---|
+| `_render_chevron()`（第 380 到 410 行） | 用 1 倍和 2 倍两张位图，`setDevicePixelRatio` 后逻辑尺寸都是 12 像素，带 Disabled 模式。两个方向的三角形顶点坐标互为转置，形状对称。方向对调没有测试能发现（F2-M22） |
+| 状态标签宽度（第 985 到 997 行） | 构造时分别按「默认」「自定义」两种文字量 `sizeHint`，取较宽的固定宽度。两个字都是 2 个汉字，宽度相同 |
+| 类型名称栏（第 1128 到 1135 行） | 7 个名称按最宽的一个固定宽度。标签文字取 `model-info.json` 的 `label`（不再取注册表的 `cat.label`），所以两个分组里各有一个「动物」和一个「车辆」，靠分组标题区分。设计文档第 2 节写明这是有意的 |
+| `_update_custom_badge()`（第 1239 到 1246 行） | 改文字、改属性、`_repolish()`、按是否自定义显示「恢复默认」。折叠时按钮仍可见，变异 F2-M41 被测试检出 |
+| 下拉列表弹出宽度（`15_combo_popup.f2.py`） | offscreen 平台上弹出列表与下拉框同宽（464 像素），7 个下拉里最宽的一项是 354 像素，都在视口内。Windows 上弹出列表的宽度本组没有验证 |
+| `show_category()` 的标题（第 549 到 557 行） | 标题是「分组标题 · 类别名模型说明」，分组标题由 `_category_info()` 从 `model_info["groups"]` 查出来 |
+| 「默认」标签（第 573、613 到 621 行） | 标在 `default_variant` 对应的版本后面，`default_variant` 取自 `model-info.json`，不取注册表。见 AUDIT-F-24 |
+| 卡片未限高时 `_body_container.setMinimumHeight(body_h)` 与 `_scroll.setMinimumHeight(body_h)` | 两处一起保证正文不被压扁。变异 F2-M13 被检出 |
+
+
+### 3. 模型目录（核查 2）
+
+脚本是 `01_catalog.f2.py`，输出是 `catalog-consistency.f2.json` 和 `catalog-consistency.f2.tsv`。比较对象是 `src/z8aio/models.py` 的 `CATEGORIES`（由 `pcnnp.CATEGORIES` 和 `qdata.CATEGORIES` 合成，权威来源）、`model_catalog.py` 的 `VARIANT_ORDER` 和 `CATALOG`、`build_model_info_payload()` 的输出、第一轮的 `build/gui-data/model-info.json`（SHA-256 `4b541102…f40f238`）和本轮的 `build/audit-r2-gui-data/model-info.json`（SHA-256 `bd9e7f1b…930b386`）。
+
+#### 3.1 7 类变体与注册表的对应
+
+| 类别 | 注册表里的变体键（原顺序） | `VARIANT_ORDER`（新顺序） | 默认 | 新顺序下的名称 |
+|---|---|---|---|---|
+| 700 | stock、opt | opt、stock | opt | 人物优化版 (PCNNP700，推荐)、原厂人物模型 |
+| 740 | stock、opt | opt、stock | opt | 动物优化版 (PCNNP740，推荐)、原厂动物模型 |
+| 744 | stock、v4、v3_cal、v3、v2 | v4、v3_cal、v3、v2、stock | v4 | 鸟类 V4 姿态均衡 (PCNNP744_V4，推荐)、鸟类 V3_CAL 极限锁眼 (PCNNP744_V3_CAL)、鸟类 V3 极低误报 (PCNNP744_V3)、鸟类 V2 远距高召回 (PCNNP744_V2)、原厂鸟类模型 |
+| 750 | stock、cal、opt | cal、opt、stock | cal | 车辆校准版 (PCNNP750_CAL，推荐)、车辆优化版 (PCNNP750)、原厂车辆模型 |
+| 754 | stock、opt | opt、stock | opt | 飞机优化版 (PCNNP754，推荐)、原厂飞机模型 |
+| qdata_ani | stock、v1、cal、v2 | v2、cal、v1、stock | v2 | 动物 V2 (QDATA_ANI_V2，推荐)、动物 CAL (QDATA_ANI_CAL)、动物 V1 (QDATA_ANI)、原厂动物模型 |
+| qdata_veh | stock、v1、cal、v2 | v2、cal、v1、stock | v2 | 车辆 V2 (QDATA_VEH_V2，推荐)、车辆 CAL (QDATA_VEH_CAL)、车辆 V1 (QDATA_VEH)、原厂车辆模型 |
+
+脚本逐项核对的结果（`problems` 列表为空）：
+
+1. 7 个类别的变体键集合在注册表、`VARIANT_ORDER`、`CATALOG`、两份 JSON 里完全相同，共 22 个变体。每个类别的 `VARIANT_ORDER` 是变体集合的排列（没有重复、没有缺少），首项等于注册表的 `default_variant`。
+2. 排序规则与注释一致：版本新的在前，同一版本的校准版在普通版之前（744 的 v3_cal 在 v3 之前），原厂在最后。
+3. 每个 `VariantInfo.variant`、JSON 里的 `variant` 字段都与变体键相同；`name` 在 `CATALOG`、`build_model_info_payload()` 和本轮的 JSON 里相同。
+4. 15 个修改版变体的名称都包含对应模型文件的主名（例如 `PCNNP744_V4`、`QDATA_ANI_V2`），「推荐」只出现在默认变体上；7 个原厂变体在注册表里 `file` 为 None，名称以「原厂」开头。
+5. 数据目录里 15 个模型文件的 SHA-256 等于注册表的 `file_sha256`，`MODEL_EXPECTED` 也等于注册表。
+6. `render_model_info_json()` 在 47ae8cc 上的输出与 `build/audit-r2-gui-data/model-info.json` 逐字节相同，与第一轮的文件不同（预期的不同）。本组自己重建的数据目录 `build/audit-exp-f2/gui-data-f2` 与主审计组的 `build/audit-r2-gui-data` 43 个文件哈希全部相同（`gui-data-hashes-r2.f2.txt`）。
+7. 界面枚举出的 1920 个组合键与组合表的 1920 条完全相等；默认组合键 `700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2` 等于清单的 `combinations.default`，组合表里这一条的 `output_sha256`（`1abff5b6…3ccb8e`）等于清单的 `output.sha256`。
+
+#### 3.2 两份 model-info.json 的差异来源
+
+脚本把两个 JSON 逐字段比较，得到 20 处差异，分成四类，全部是本轮有意的改动：
+
+| 差异 | 处数 | 来源 |
+|---|---|---|
+| 7 个类别里 `variants` 的键顺序 | 7 | `build_model_info_payload()` 改为按 `VARIANT_ORDER` 输出（318e11b） |
+| 分组副标题 | 2 | 「Auto 模式下的动物与车辆检测模型」改成「自动模式下的对象类型检测模型」；「人物、动物、鸟类、车辆与飞机的主体检测模型」改成「各类对焦主体的识别模型」（318e11b） |
+| `qdata_ani`、`qdata_veh` 的 `label` | 2 | 「自动模式动物」「自动模式车辆」改成「动物」「车辆」（318e11b） |
+| 两个 QData 类别 8 个变体的 `name` | 8 | 去掉「自动模式」前缀（318e11b） |
+
+其余字段（`schema`、`key`、`default_variant`、全部 `summary`、`scenarios`、`metrics`，以及 5 个 PCNNP 类别的全部内容）完全相同。数据目录 43 个文件里另外 41 个与第一轮逐字节相同；`release-manifest.json` 的差异只有 `device_verified` 一行（false 改成 true，提交 fdbd9b8）。主审计组的 `build/audit-logs/round2-gui-data.sha256` 给出同样的结论。
+
+#### 3.3 顺序校验在什么输入下报错，报错后界面怎样
+
+`_check_variant_order()` 校验的是代码里的顺序表 `VARIANT_ORDER`，对照的是注册表 `CATEGORIES`，不看 JSON 文件。`load_model_info()` 调用它时传的是 `CATEGORIES` 的类别对象（`model_catalog.py` 第 457 行），所以它只在代码自身不一致时报错。实验 `13_order_check.f2.py`（输出 `order-check.f2.json`）：
+
+| 输入 | 结果 |
+|---|---|
+| 顺序表有重复项（qdata_ani 写成 v2、cal、v1、stock、v2） | `ValueError: variant order invalid for category qdata_ani: not a permutation of the variants` |
+| 顺序表缺项（744 只写 stock、v4） | `ValueError: variant order invalid for category 744: not a permutation of the variants` |
+| 首项不是默认版本（qdata_ani 写成 v1、v2、cal、stock） | `ValueError: variant order invalid for category qdata_ani: default variant is not first` |
+| 顺序表缺整个类别（删掉 754） | `ValueError: variant order invalid for category 754: not a permutation of the variants` |
+| JSON 里变体键顺序全部反转 | 程序正常启动，下拉和说明卡片的顺序不变（都取代码里的顺序表） |
+| JSON 里 `default_variant` 写错（qdata_ani 写成 v1） | 程序正常启动，下拉的默认项仍是对的，但说明卡片的「默认」标签标到了「动物 V1」后面（AUDIT-F-24） |
+| JSON 里某个变体的 `variant` 字段写错 | 程序正常启动，界面没有用到这个字段，没有可见变化 |
+| JSON 里某个 `name` 写错（V4 的名称写成 PCNNP744_V3） | 程序正常启动，下拉和说明卡片原样显示错误的名称。这是第一轮已经记下的情况：`load_model_info()` 不校验文字 |
+
+报错后的表现：异常在 `App()` 构造时抛出，入口的 `except BaseException` 调 `_startup_failed()`，弹出标题为「程序无法启动」的对话框，正文以「启动失败:」开头，后面是完整的 Python traceback；对话框关闭后入口把异常重新抛出，进程以非零码结束。实验里四种报错之后 `QApplication.topLevelWidgets()` 里都没有 `App`，主窗口没有被创建。所以不会带着残缺的目录启动。弹窗显示完整 traceback 是第一轮的 AUDIT-F-09，没有修复。
+
+
+### 4. 界面选择到构建参数（核查 3）
+
+链路本身没有改动。`App.generate()`（`app.py` 第 883 到 890 行）仍然把 `self.model_selection()` 原样传给 `controller.generate(model_selection=...)`，后者调 `run_build(model_selection=...)`，再经 `normalize_selection()`、`combination_key()`、组合表和 `derive_models()`。`controller.py`、`release.py`、`models.py`、`pcnnp.py`、`qdata.py` 在这个范围内没有改动。`app.py` 在范围内只有 3 个改动块：常量 `_QT_MAX_SIZE`、`_apply_size_hint()` 的两处。
+
+卡片这边的变化只有一处会影响取值：下拉的条目按 `ordered_variants(key)` 加入，`addItem(display, var_key)` 的数据仍然是变体键，`selection()` 仍然返回 `str(combo.currentData())`。显示名改为取 `model-info.json` 的 `name`，键不经过任何字符串转换。
+
+#### 4.1 测试核对（`02_model_selection.f2.py`，日志 `model-selection-pytest.f2.log`）
+
+把第一轮的 `test_model_selection.f.py` 原样用在 47ae8cc 上重跑，数据目录换成 `build/audit-r2-gui-data`，再追加 15 项顺序核对，共 79 项通过。原样的 64 项包括：
+
+1. 22 个变体逐个设置后，`selection()` 里这一类的值等于 `models.py` 的变体键，`normalize_selection()` 不改变它，`combination_key()` 等于按 `models.py` 独立拼出的键，并且这个键在组合表里。
+2. 界面枚举出的 1920 个组合键与组合表的键集合相等。
+3. 每个下拉项的文字等于 `model-info.json` 的 `name`。
+4. 15 个非原厂变体，只选这一类这一个变体调 `derive_models()`，唯一一条 Write 的内容等于数据目录里该变体模型文件的 body。
+5. 默认选择、`CATALOG` 的 `default_variant`、清单的 `combinations.default` 三者相同。
+
+追加的 15 项：注册表有 7 类 22 个变体、15 个模型文件；7 个类别的下拉条目数据等于 `VARIANT_ORDER`，首项是默认版本，末项是 stock；对每个下拉点开列表逐行点击（`showPopup()` 后在第 N 行按下、松开），选中的键等于 `VARIANT_ORDER` 的第 N 项；7 个类别的说明卡片名称顺序等于下拉顺序，「默认」标签紧跟第一个名称。
+
+#### 4.2 真实生成（`03_real_build.f2.py`，输出 `real-build.f2.json`）
+
+用真实数据目录、真实原厂包（`Z_8_0311.bin`）和真实生成。展开卡片用点击标题按钮完成，选变体用点开下拉列表再点第 N 行完成（N 是 `VARIANT_ORDER` 里的序号），没有调用 `set_variant()`。
+
+| 组合 | 界面取值等于预期 | 组合键在组合表 | 输出 SHA-256 等于组合表 | Build ID | 报告 | 状态标签 |
+|---|---|---|---|---|---|---|
+| 默认（不点） | 是 | 是 | 是（`1abff5b6…3ccb8e`） | 0xF9CAEA98 | PASS，键相同 | 默认 |
+| 744 第 3 行（v2），750 第 1 行（opt） | 是 | 是 | 是（`2e4dd9af…8be9e`） | 0x1B17C210 | PASS，键相同 | 自定义 |
+| qdata_ani 第 1 行（cal），qdata_veh 第 2 行（v1），744 第 1 行（v3_cal） | 是 | 是 | 是（`97ce4afe…`） | 0xB3ACFFA6 | PASS，键相同 | 自定义 |
+| 7 个下拉都点最后一行（全部原厂） | 是 | 是 | 是（`e6418c5c…94de`） | 0x97D1176C | PASS，键相同 | 自定义 |
+| qdata_ani 第 1 行，qdata_veh 第 1 行（两个 CAL） | 是 | 是 | 是（`cad5e329…`） | 0xDFB8C171 | PASS，键相同 | 自定义 |
+
+5 次的进度都是 1.0，结果卡片上的模型行只列出改动的类别，用的是模型层的全名（例如「自动模式动物=自动模式动物 Animal (CAL)」），与第一轮相同。第一轮用 `set_variant()` 做的前两种自定义组合得到相同的 SHA-256 和 Build ID。
+
+结论：模型卡片重设计之后，从控件取值到传给 `run_build` 的链路与第一轮一致，没有回归。
+
+
+### 5. 固定窗口尺寸（核查 4）
+
+提交 32d7ef3 把四个窗口的尺寸改成固定值。实验脚本是 `05_probe_sizes.f2.py`、`06_window_sizes.f2.py`、`07_window_shrink.f2.py`、`08_main_window_rows.f2.py`、`04_probe_dpi.f2.py`，输出是 `window-sizes-main-r1.f2.json`、`window-sizes-main-r2.f2.json`、`window-sizes.f2.json`、`window-shrink.f2.json`、`main-window-rows.f2.json`。
+
+#### 5.1 改了什么
+
+| 窗口 | 第一轮 | 47ae8cc | 位置 |
+|---|---|---|---|
+| 主窗口 | 宽固定 648，高度按内容 `resize()`，最小高度 0 | `setFixedSize(width, target_h)`，每次内容变化都重新设 | `app.py` `_apply_size_hint()`，由 `_relayout()` 同步调用一次，再由 `_relayout_timer` 在下一拍调用一次 |
+| 帮助窗口 | `resize(860, 620)`，最小 740 乘 520 | `setFixedSize(860, 620)`，`HELP_WINDOW_MIN_SIZE` 删除 | `help_window.py` 第 1013 行 |
+| 许可弹窗 | `resize(700, 520)`，最小 520 乘 380 | `setFixedSize(700, 520)` | `help_window.py` 第 637 行 |
+| 快门声窗口 | 最小宽 720，`resize(760, sizeHint().height())` | `setFixedSize(760, sizeHint().height())` | `shutter_sound.py` 第 1251 行 |
+
+主窗口的做法是先把最小尺寸设成 648 乘 0、最大尺寸设成 648 乘 16777215，`adjustSize()`，再 `setFixedSize()`。每次 `_relayout()` 会有两次调整（`adjustSize()` 一次，`setFixedSize()` 一次），第一轮也是两次，没有新增闪烁路径。
+
+#### 5.2 尺寸与内容（offscreen，逻辑像素）
+
+| 窗口和状态 | 第一轮（bb910332） | 47ae8cc | 布局最小高度 | 越界控件 | 被裁切的标签 |
+|---|---|---|---|---|---|
+| 主窗口，折叠，未选文件 | 648 乘 488 | 648 乘 483 | 483 | 0 | 0 |
+| 主窗口，折叠，已选文件 | 648 乘 522 | 648 乘 517 | 517 | 0 | 0 |
+| 主窗口，展开，未选文件 | 648 乘 867 | 648 乘 882 | 882 | 0 | 0 |
+| 主窗口，展开，已选文件 | 648 乘 901 | 648 乘 916 | 916 | 0 | 0 |
+| 主窗口，配套工具页 | 没有量 | 648 乘 916 | 没有量 | 滚动区内容 1 处（正常） | 0 |
+| 帮助窗口 | 860 乘 620 | 860 乘 620 | 238 乘 329 | 0 | 0 |
+| 许可弹窗 | 700 乘 520 | 700 乘 520 | 374 乘 239 | 0 | 0 |
+| 快门声窗口，空、已载入 | 760 乘内容高 | 760 乘 622 | 733 乘 622 | 0 | 0 |
+
+「越界控件」指可见子控件的矩形越出父控件；「被裁切的标签」指没有自动换行的 QLabel 宽度小于建议宽度，或者自动换行的 QLabel 高度小于它需要的宽度对应的高度。主窗口在三种状态下都没有越界和裁切。
+
+缩放的影响：程序用内嵌字体，字号用磅，Windows 上缩放比例改变的是逻辑屏幕尺寸，不改变文字在逻辑像素里的大小。本组在 offscreen 上用 `QT_FONT_DPI=120`、`144` 和 `QT_SCALE_FACTOR=1.5` 确认：设备像素比变成 1.25、1.5，窗口和文字的逻辑尺寸不变（`04_probe_dpi.f2.py`）。所以小屏幕的问题只取决于「内容逻辑高度」和「屏幕逻辑高度」的差。
+
+#### 5.3 主窗口在小屏幕和高缩放下
+
+主窗口的高度只由内容决定，`_apply_size_hint()` 不看屏幕。两个页面高 916 像素：配套工具页（不需要选文件，也不需要展开卡片），以及「选中文件且展开模型卡片」的固件页。下表按常见屏幕估算，工作区高度等于逻辑屏幕高度减任务栏（40 或 48 像素），再减标题栏约 31 像素，并假设用户已经把窗口拖到屏幕最上沿（程序启动时把窗口放在居中偏上 40 像素处，可见高度更小）。这些是估算值，没有在 Windows 上实测。
+
+| 屏幕和缩放 | 可见的客户区高度 | 固件页，展开且已选文件（916） | 配套工具页（916，滚动到底后） | 固件页，折叠且已选文件（517） |
+|---|---|---|---|---|
+| 1920 乘 1080，100% | 1009 | 放得下 | 放得下 | 放得下 |
+| 1920 乘 1080，125%（逻辑 1536 乘 864） | 785 | 放不下：「飞机」下拉和「生成并校验」按钮（853 到 894）在工作区以下 | 5 张卡片都可见，最后一张的底边被切 | 放得下 |
+| 1920 乘 1080，150%（逻辑 1280 乘 720） | 641 | 放不下：5 个主体识别下拉和「生成并校验」按钮在工作区以下 | 「色彩图鉴」卡片下半部和「快门声剪辑工具」整张卡片（696 到 894）在工作区以下，后者的按钮（717 到 758）看不到 | 放得下 |
+| 1366 乘 768，100% | 697 | 放不下：「鸟类」「车辆」「飞机」下拉和「生成并校验」按钮在工作区以下 | 「快门声剪辑工具」卡片的按钮（717 到 758）在工作区以下，卡片标题露出一部分 | 放得下 |
+| 2560 乘 1440，150%（逻辑 1707 乘 960） | 881 | 按钮上沿 853 在工作区内，下沿 894 在外，差 13 像素 | 放得下 | 放得下 |
+| 2560 乘 1600，150%（逻辑 1707 乘 1067） | 988 | 放得下 | 放得下 | 放得下 |
+| 2560 乘 1600，200%（逻辑 1280 乘 800） | 721 | 放不下：「鸟类」「车辆」「飞机」下拉和「生成并校验」按钮在工作区以下 | 「快门声剪辑工具」的按钮只露出上面 4 像素 | 放得下 |
+
+配套工具页的内部滚动区域最高只能到「展开态固件页的高度」，滚动范围是 95 像素，滚到底之后最后一张卡片仍在窗口的 696 到 894 像素处，所以内部滚动帮不上忙（`tools-page.f2.json`，脚本 `f2_11_tools_page.py`）。固件页不在滚动区域里。固定尺寸之后用户不能把窗口缩小，鼠标够不到的按钮只能靠键盘 Tab 移过去按，或者把窗口的标题栏移出屏幕上沿。固件页还有一个办法：先折叠卡片再生成，折叠后下拉隐藏，选过的变体保留。
+
+与第一轮的对比（`tools-resize-r1.f2.json`、`tools-resize-r2.f2.json`，脚本 `f2_12_tools_resize.py`）：bb910332 上配套工具页高 901 像素，最后一张卡片在 681 到 879 像素处，按钮在 702 到 743 像素处，按上表同样落在 1366 乘 768 和 1080p 150% 的工作区以外。第一轮的窗口名义上可以拖小（最小高度 256），但内部滚动区域的高度是固定的，拖小之后内容直接被切掉，滚动范围不变（实验：拖到 600 像素高后滚动范围仍是 110，按钮仍在 702 到 743 像素处）。所以这个条件不是本轮引入的，本轮的变化是高度从 901 增到 916，并且把尺寸明确固定下来。这是 AUDIT-F-20。
+
+#### 5.4 帮助窗口和许可弹窗
+
+帮助窗口四个页面都是 `QScrollArea`。860 乘 620 下，功能页内容高 4562 像素（滚动范围 3942），刷机页 1085 像素（滚动范围 465），组件与许可页 1728 像素（滚动范围 1108），使用说明页不需要滚动；四个页面横向滚动条最大值都是 0。`07_window_shrink.f2.py` 把窗口再改小试了三种尺寸：860 乘 520、760 乘 620、700 乘 620，四个页面仍然没有横向滚动条，没有被裁切的标签，内容的最小宽度在 184 到 396 像素之间。所以窗口比内容小时靠纵向滚动，不会出现看不到的内容。程序没有多语言机制，所有文字是写死的中文，最长的内容就是功能页。
+
+许可弹窗 700 乘 520：四个文档按钮在同一行（纵向 70 到 100），查找行在 111，互不重叠，查找状态不越出右边距；许可正文显示在一个只读的 `QPlainTextEdit` 里（第 709 行），按控件宽度换行，可以滚动。许可弹窗加上标题栏约 551 像素，上表最小的可见高度 641 也放得下。
+
+#### 5.5 快门声窗口
+
+固定宽 760、高等于构造时的 `sizeHint().height()`。空、载入、选区各状态下控件都在窗口内（`window-sizes.f2.json`）。两点记录：
+
+1. 长文件名。载入一个 76 个汉字文件名的 WAV 后，布局的最小宽度是 1393 像素，超过窗口宽度。布局把文件名标签压到 555 像素，文字被直接截断，没有省略号；右侧的「总时长」标签仍然完整可见；标签的悬停提示是完整文件名。第一轮窗口最小宽 720、可以拖宽，现在不能拖宽，只能靠悬停提示（提交 d90ee05 的说明写的就是这个目的）。这是 AUDIT-F-25。
+2. 固定高度怎么来的。高度在 `set_palette()` 之后量，样式表已经生效，量到的 622 等于布局最小高度。`07_window_shrink.f2.py` 把高度改成少 100 像素：波形区下沿超出卡片 9 像素，缩放和播放按钮行、起点终点输入框上移到波形区上面，互相重叠 30 像素。变异 F2-M28（高度少 100 像素）没有任何测试失败，见 AUDIT-G-20。
+
+#### 5.6 与屏幕相关的硬编码
+
+没有写死的屏幕尺寸。与屏幕有关的常量只有说明卡片的 `MAX_HEIGHT_INSET = 32`、`SCREEN_MARGIN = 8`，以及主窗口启动时居中用的上移 40 像素（`_center()`，第一轮就有）。固定尺寸的常量是 648、860 乘 620、700 乘 520、760，都不随屏幕变。说明卡片的限高用 `availableGeometry()`（扣掉任务栏）；变异 F2-M17 把它换成 `geometry()` 没有测试能发现，因为 offscreen 屏幕的两个值相同。
+
+
+### 6. 工具改名（核查 5）
+
+证据是 `tool-rename-grep.f2.txt`（脚本 `16_round1_status.f2.sh` 的后半部分）。
+
+#### 6.1 名称同步
+
+| 位置 | 47ae8cc 的文字 | 结论 |
+|---|---|---|
+| `companion_tools.py` 第 86 行（配套工具页标题） | 视频后期 F LUT 包（NikonFirmwarePatch） | 已改 |
+| `companion_tools.py` 第 90 行（说明） | 65 阶视频后期 LUT 压缩包 | 已改 |
+| `help_window.py` 第 455 行（组件说明） | 另附视频后期 F LUT 包（Xinmiao Zhao 等） | 已改 |
+| `README.md` 第 41、79 行 | 视频后期 F LUT 包、视频后期 F LUT 压缩包 | 已改 |
+| `docs/release-user-guide.md` 第 125 行 | 视频后期 F LUT 包 | 已改 |
+| `docs/release-user-guide.md` 第 131 行 | 视频后期 F LUT 包（NikonFirmwarePatch）：…65 阶后期 LUT 压缩包 | 标题已改，同一行里的「65 阶后期 LUT 压缩包」没有跟着改 |
+| `docs/release-assets.md` 第 40、96 行 | 视频后期 F LUT 包 | 已改 |
+| `scripts/build_gui_data.py` 第 10 行（模块说明） | 一个后期 LUT 压缩包 | 没有改，用户看不到 |
+| `BASELINE.md` 第 9 行 | 2026-12-15 的记录，写「后期 F LUT 压缩包」 | 历史条目，设计文档规定不改 |
+| `tests/test_gui_app.py` 第 2710、2713 行 | 注释写「后期 F LUT 包」，断言 `"后期 F LUT 包" in nfp.description` | 断言是子串判断，「视频后期 F LUT 包」包含这个子串，改名后照样通过，不再能约束名称 |
+| `tests/test_gui_data.py` 第 346、356 行 | 断言 `"后期 F LUT 包" in readme_para` 等 | 同上 |
+
+新的约束在 `tests/test_gui_companion_tools.py` 的 `test_companion_tool_titles_use_the_video_post_name`：标题里必须有新名、不能有不含「视频后期」的「后期 F LUT」，说明里必须有「65 阶视频后期 LUT 压缩包」，组件说明里不能有「另附后期 F LUT 包」。变异 F2-M37（标题改回旧名）被这个测试和 `test_companion_tools_file_spec_is_the_nfp_f_lut_zip` 检出。残留的三处旧说法是 AUDIT-F-26。
+
+#### 6.2 键、文件名、缓存目录
+
+- `EMBEDDED_TOOL_SPECS` 的键没有变：`slot_manager`、`lut_to_np3`、`nfp_f_lut`、`chroma_atlas`、`shutter_clipper`。
+- `source_rel`、`staged_name`、`expected_size`、`expected_sha256` 都没有变。`nfp_f_lut` 的源文件仍是 `build/inputs/lut/NikonFirmwarePatch-v0.5.1-F-LUT.zip`，暂存名仍是 `NikonFirmwarePatch-v0.5.1-F-LUT.zip`，大小 1,586,899 字节，SHA-256 `a88ecb13…0eed92`。
+- 数据目录 `tools/` 下三个文件名与第一轮相同（`gui-data-hashes-r1.f2.txt` 对 `gui-data-hashes-r2.f2.txt`），文件内容也相同。
+- 缓存目录按 `staged_name` 定位文件（`cache/<staged_name>`），同步时比较源文件和缓存副本的哈希。这两样都没有变，所以已经同步过的缓存文件继续有效，改名不触发重新同步。
+- 配套工具页的卡片标题长了两个汉字。配套工具页没有被裁切的标签（`window-sizes.f2.json` 的 `tools_page` 一项）。
+
+
+### 7. 快门声导出有没有回归（核查 6）
+
+本轮对 `shutter_sound.py` 的改动只有两类：窗口尺寸（去掉最小宽 720，改成 `setFixedSize(760, sizeHint().height())`）和文件名标签的悬停提示（`_set_file_name()`，三处 `setText` 改成调它）。导出用的 `shutter_audio.py`（`render_clip()`、`to_wav_bytes()`、`export_clip()`、`validate_output_filename()`）在范围内没有改动。窗口的导出入口 `export_file()` 也没有改动：取 `selection_seconds()` 和 `filename_edit.text()`，调 `export_clip()`。
+
+为了确认窗口这一层没有回归，`20_shutter_export.f2.py` 走窗口本身的路径：`handle_drop()` 载入，等后台线程结束，`set_selection(0, min(1.5, 时长))`，`filename_edit.setText("case.wav")`，`export()`。导出的 WAV 用第一轮写好的独立解析器 `parse_riff()` 和相机端 `parse()` 的移植 `camera_parse()` 核对（直接导入第一轮的 `f10b_audio_boundary.py`，没有改它）。输入取第一轮边界素材里的 14 个，输出是 `shutter-export.f2.json`：
+
+| 输入 | 时长（秒） | 选区（秒） | 导出帧数 | 相机端移植 | 峰值 dBFS | 全零 | 首末帧为 0 |
+|---|---|---|---|---|---|---|---|
+| `a_1p5s.wav`（正好 1.5 秒） | 1.5 | 0 到 1.5 | 72000 | M2_OK | -0.30 | 否 | 是 |
+| `a_2s.wav` | 2.0 | 0 到 1.5 | 72000 | M2_OK | -0.30 | 否 | 是 |
+| `w_3frames.wav` | 0.000063 | 全选 | 3 | M2_OK | -0.30 | 否 | 是 |
+| `w_1frames.wav` | 0.000021 | 全选 | 1 | M2_OK | 无（全零） | 是 | 是 |
+| `w_near_full_sine.wav` | 0.5 | 全选 | 24000 | M2_OK | -0.30 | 否 | 是 |
+| `w_float32_nan_inf.wav` | 0.5 | 全选 | 24000 | M2_OK | -0.30 | 否 | 是 |
+| `w_silence.wav` | 0.5 | 全选 | 24000 | M2_OK | 无（全零） | 是 | 是 |
+| `w_rate_1hz.wav` | 3.0 | 0 到 1.5 | 72000 | M2_OK | 无（全零） | 是 | 是 |
+| `w_format_extensible_float32.wav` | 0.5 | 全选 | 24000 | M2_OK | -0.30 | 否 | 是 |
+| `a_mp3_cbr.mp3` | 0.5 | 全选 | 24000 | M2_OK | -0.30 | 否 | 是 |
+| `v_mp4.mp4`（后台线程解码） | 3.008 | 0 到 1.5 | 72000 | M2_OK | -0.30 | 否 | 是 |
+| `names/中文 文件名.mp3` | 0.5 | 全选 | 24000 | M2_OK | -0.30 | 否 | 是 |
+| `a_long_31min.mp3` | 没有载入 | 没有导出 | 没有文件 | 提示「无法打开音频或视频：音轨超过 30 分钟，无法整段载入。请先把文件剪成较短的片段。」 | | | |
+| `w_truncated_half.wav` | 没有载入 | 没有导出 | 没有文件 | 提示「无法打开音频或视频：WAV 文件不完整」 | | | |
+
+12 个成功导出的文件都满足：RIFF 大小加 8 等于文件字节数；fmt 块是标签 1、2 声道、48000 Hz、字节率 192000、块对齐 4、16 位；文件不超过 524,288 字节。帧数和峰值与第一轮 4c 节的表逐项相同。中文文件名的那一项，标签文字和悬停提示相同。窗口尺寸在全部过程中是 760 乘 627（这个实验里没有先创建主窗口，字体与主窗口里不同，所以比 `window-sizes.f2.json` 的 622 高 5 像素）。
+
+载入失败时窗口保留上一次载入的音频，文件名标签也保留上一次的名字，导出按钮仍可点。这是第一轮就有的行为，本次没有改动。
+
+全静音和 1 帧的输入仍然导出成功并提示「导出完成」（第一轮的 AUDIT-F-07，没有修复）。
+
+结论：`shutter_sound.py` 的改动对导出流程没有影响。
+
+
+### 8. 新增测试的价值与变异矩阵（核查 7）
+
+本节先逐条看新增和修改的测试在验证什么，再给针对本轮新代码的变异实验结果。测试侧的问题条目（AUDIT-G-20 到 G-22）按产物规则写在 `docs/review/audit-tests.md` 第二轮的 F2 小节。
+
+#### 8.1 新增和修改的测试在验证什么
+
+`tests/test_gui_app.py` 从 161 项增加到 182 项，新增 21 项；`tests/test_gui_data.py` 新增 4 项并扩展现有断言；`tests/test_gui_companion_tools.py` 新增 1 项并改 1 项；`tests/test_gui_shutter_sound.py` 改 2 项。
+
+| 测试 | 验证的行为 | 评价 |
+|---|---|---|
+| `test_main_window_size_is_fixed_and_follows_content` | 最小尺寸等于最大尺寸，展开后变高，折叠后回到原高度 | 行为测试。变异 F2-M24、F2-M29 被检出 |
+| `test_help_window_has_a_fixed_size`、许可弹窗里的 `QSize(700, 520)` 断言 | 固定尺寸等于同一个常量 | 只能发现「没有固定」，发现不了常量写错（F2-M25、F2-M26 没有检出） |
+| `test_license_dialog_at_fixed_size_keeps_pills_and_status_visible`、`test_help_window_at_fixed_size_has_no_horizontal_scrollbars` | 固定尺寸下内容不溢出、没有横向滚动 | 行为测试。许可弹窗少 100 像素时被检出（F2-M27）；帮助窗口少 100 像素时内容靠滚动仍然满足断言 |
+| `test_popover_reshown_while_visible_keeps_full_height` | 卡片已显示时再显示，高度和正文高度仍正确，标签完整 | 行为测试，用 `monkeypatch` 换掉 `_max_height` 来分别试不限高和限高。检出 F2-M12、F2-M49 |
+| `test_popover_height_is_capped_to_screen_and_scrolls` | 限高 400 时高度是 400、滚动条可见、滚到底、Home 和 End、换类别后回到顶部 | 行为测试。限高值来自 `monkeypatch`，真正的 `_max_height()`（查屏幕）不在这个测试的路径上。检出 F2-M36 |
+| `test_popover_falls_back_to_the_primary_screen` | `_screen_at` 返回 None 时 `_max_height()` 等于主屏幕可用高度减 32 | 公式断言。检出 F2-M16、F2-M39；`availableGeometry()` 换成 `geometry()` 检不出（F2-M17） |
+| `test_popover_stays_inside_the_screen` | 主窗口贴右下角时卡片在屏幕内、在问号左侧 | 行为测试。测试里问号按钮已经在屏幕外，所以「翻到左侧」这条分支没有被真正考到（F2-M18 没有检出） |
+| `test_popover_title_and_order_follow_the_group_and_variant_order`、`test_model_selector_combo_lists_newest_first` | 标题、下拉顺序、卡片名称顺序、「默认」标签 | 名称顺序有字面期望；下拉顺序有一半是拿 `ordered_variants()` 和 `VARIANT_ORDER` 互相比，只有 qdata_ani 有字面列表。说明卡片改用 JSON 键顺序时检不出（F2-M20） |
+| `test_popover_name_rows_stay_on_one_line_and_tag_follows_the_name`、`test_popover_long_name_wraps_inside_the_row` | 名称保持一行，「默认」标签紧跟名称；超长名称在行内换行、没有横向滚动 | 行为测试。检出 F2-M21 |
+| `test_popover_click_shows_at_once_and_leaving_hides`、`test_popover_hover_and_leave_delays` | 点击立即显示并拿到焦点；进入 250 毫秒后显示，离开 180 毫秒后关闭；离开再进入不重建内容；卡片内移动时保持 | 行为测试，用 `QApplication.sendEvent` 发 Enter 和 Leave。检出 F2-M07、F2-M08、F2-M09、F2-M23、F2-M35 |
+| `test_popover_esc_closes_hovered_popover_without_focus` | 悬停显示后在主窗口按 Esc 关闭 | 断言与名字不符，见 AUDIT-G-21。Esc 分支的检出靠它（F2-M14） |
+| `test_popover_closes_when_the_card_collapses_and_survives_theme_change` | 折叠后关闭；切主题后仍显示、高度不变；卡片样式表里有深色值、标签没有内联样式 | 前半是行为测试。后半是对样式表文字的断言，没有看渲染结果。检出 F2-M11、F2-M40 |
+| `test_popover_uncapped_categories_do_not_show_scrollbar` | 700、740、754 不出现滚动条 | 行为测试。检出 F2-M13 |
+| `test_model_selector_header_geometry_is_stable_across_states` | 折叠、展开、默认、自定义四种状态下标题行元素位置相同 | 行为测试 |
+| `test_model_selector_rows_are_left_aligned_and_fill_width`、`test_model_selector_aligns_labels_to_the_widest_name` | 行内布局和名称栏宽度 | 行为测试。检出 F2-M34 |
+| `test_model_selector_new_title_and_two_groups_with_qdata_first`（修改） | 标题文字、两种状态图标不同、分组文字 | 图标只比较 `cacheKey()` 是否不同，方向对调检不出（F2-M22） |
+| `test_model_selector_disable_and_restore_controls` | 禁用和恢复全部控件，禁用态图标存在 | 行为测试 |
+| `test_model_card_rules_live_in_the_theme_stylesheet` | 样式表里有逐字的规则 | 只验证实现细节：规则文字改一个颜色值就失败，控件实际渲染成什么样没有验证（检出 F2-M30、F2-M31 靠的就是逐字比对） |
+| `test_help_feature_note_mentions_the_newest_first_order`、`test_companion_tool_titles_use_the_video_post_name`、`test_async_load_shows_animated_spinner_and_blocks_second_import`（修改） | 帮助备注、工具标题、长文件名的悬停提示 | 文字断言，检出 F2-M37、F2-M38 |
+| `test_gui_data.py` 的 4 项 | `VARIANT_ORDER` 的字面值；用 `monkeypatch.setitem` 改坏顺序表后 `build_model_info_payload()` 和 `load_model_info()` 抛 `ValueError` | 对校验逻辑是合适的做法，检出 F2-M01 到 F2-M06 |
+
+没有发现用 `Mock` 对象代替真实行为的用例。新测试都在真实的 `App`、`ModelSelectorCard` 和说明卡片上运行，数据目录由 `_fake_data()` 用真实的 `render_model_info_json()` 生成。两处替换点是 `monkeypatch` 换掉 `_max_height`（模拟矮屏幕）和模块级的 `_screen_at`（模拟找不到屏幕）。
+
+#### 8.2 变异实验
+
+方法：`30_mutate.f2.py` 从 `git archive 47ae8cc` 的副本（`build/audit-exp-f2/tree`，`refs` 和 `build/inputs` 用符号链接指向仓库）复制出 3 个工作副本，在副本的 `src/z8aio_gui` 里做精确文本替换（`31_mutants_def.f2.py`，每项的原文必须恰好出现 1 次），然后在副本目录里运行 `uv run --with PySide6-Essentials==6.12.1 python -m pytest`。每个变异跑完立即用保存的原始文件恢复，43 个变异的日志都记录「恢复原文: True」。导入位置核对用 F2-M00（把卡片标题改成「变异体标记」，有 1 个测试失败）和插件 `32_whereami.f2.py`（每个日志末尾的 `WHEREAMI` 行，模块路径都在 `build/audit-exp-f2/tree-wN/src/z8aio_gui/` 下）。没有修改任何被跟踪文件。
+
+运行的测试文件：卡片、主题、主窗口、帮助窗口、快门声窗口的变异跑 `test_gui_app.py` 和 `test_gui_shutter_sound.py`（203 项）；`model_catalog.py` 的变异加跑 `test_gui_data.py`（255 项）；`companion_tools.py` 的变异跑 `test_gui_companion_tools.py` 和 `test_gui_app.py`（194 项）。检出指至少一个在基线里通过的用例失败或报错。
+
+| 编号 | 变异内容 | 结果 | 检出它的用例 |
+|---|---|---|---|
+| F2-M01 | 排列校验改成恒真 | 检出 | `test_model_catalog_rejects_a_duplicate_in_the_variant_order` |
+| F2-M02 | 只去掉重复项（长度）校验 | 检出 | 同上 |
+| F2-M03 | 首项等于默认版本的校验改成恒假 | 检出 | `test_model_catalog_rejects_a_wrong_default_on_top_in_payload_and_loader` |
+| F2-M04 | 744 的顺序改成 v4、v2、v3、v3_cal、stock | 检出 | `test_model_catalog_variant_order_is_newest_first_with_default_on_top` |
+| F2-M05 | qdata_veh 的顺序改成 v2、v1、cal、stock | 检出 | `test_build_data_stages_models_combinations_and_model_info`、同上 |
+| F2-M06 | 动物 V1 的名称写成 QDATA_ANI_CAL | 检出 | 3 项（`test_gui_data.py` 的字面列表、下拉顺序、说明卡片顺序） |
+| F2-M07 | 悬停不再等 250 毫秒 | 检出 | `test_popover_hover_and_leave_delays`、`test_popover_click_shows_at_once_and_leaving_hides` |
+| F2-M08 | 悬停永不显示 | 检出 | 同上两项（`test_popover_esc_closes_hovered_popover_without_focus` 也失败） |
+| F2-M09 | 点击后不把焦点交给说明卡片 | 检出 | `test_popover_click_shows_at_once_and_leaving_hides` |
+| F2-M10 | 关闭时不把焦点交还问号按钮 | 检出 | `test_model_selector_popover_shows_all_category_variants_and_closes_on_esc` |
+| F2-M11 | 说明卡片 `set_palette()` 改成空操作 | 检出 | `test_popover_closes_when_the_card_collapses_and_survives_theme_change` |
+| F2-M12 | `_relayout_body()` 改成空操作 | 检出 | `test_popover_reshown_while_visible_keeps_full_height` |
+| F2-M13 | 未限高时不关闭滚动条 | 检出 | `test_popover_uncapped_categories_do_not_show_scrollbar` |
+| F2-M14 | 应用级事件过滤器不处理 Esc | 检出 | `test_popover_esc_closes_hovered_popover_without_focus` |
+| F2-M15 | 点击卡片和问号以外的位置不再关闭 | 未检出 | |
+| F2-M16 | 高度不受屏幕可用高度限制 | 检出 | `test_popover_falls_back_to_the_primary_screen` |
+| F2-M17 | 限高用 `geometry()`，不扣任务栏 | 未检出 | offscreen 屏幕两个值相同 |
+| F2-M18 | 右侧放不下时不翻到左侧 | 未检出 | |
+| F2-M19 | 下拉条目改回注册表顺序 | 检出 | `test_model_selector_combo_lists_newest_first` |
+| F2-M20 | 说明卡片改用 JSON 里的键顺序 | 未检出 | JSON 的键顺序与顺序表相同 |
+| F2-M21 | `_fit_name_rows()` 改成空操作 | 检出 | `test_popover_name_rows_stay_on_one_line_and_tag_follows_the_name` |
+| F2-M22 | 折叠箭头方向对调 | 未检出 | |
+| F2-M23 | 鼠标离开说明卡片后不再安排关闭 | 检出 | `test_popover_click_shows_at_once_and_leaving_hides` |
+| F2-M24 | 主窗口固定高度比内容少 100 像素 | 检出 | 4 项（页面高度、工具页高度等） |
+| F2-M25 | 帮助窗口 860 乘 520 | 未检出 | 内容靠滚动仍然满足断言，实际也没有功能损失 |
+| F2-M26 | 帮助窗口 760 乘 620 | 未检出 | 同上 |
+| F2-M27 | 许可弹窗 700 乘 420 | 检出 | 2 项（固定尺寸断言、胶囊和状态可见） |
+| F2-M28 | 快门声窗口固定高度比内容少 100 像素 | 未检出 | 实际表现是波形区和按钮行重叠（5.5 节） |
+| F2-M29 | 主窗口不再固定高度 | 检出 | `test_main_window_size_is_fixed_and_follows_content` |
+| F2-M30 | 分组面板底色从 window 改成 panel | 检出 | `test_model_card_rules_live_in_the_theme_stylesheet` |
+| F2-M31 | 默认状态标签文字色从 secondary 改成 text | 检出 | 同上 |
+| F2-M32 | 改动下拉后状态标签仍显示「默认」 | 检出 | `test_model_selector_expand_customize_and_reset` |
+| F2-M33 | `_update_custom_badge()` 里折叠时隐藏「恢复默认」 | 未检出 | 折叠和展开时不调用这个函数，变异实际不改变行为 |
+| F2-M34 | 类型名称不按最宽的名称对齐 | 检出 | `test_model_selector_aligns_labels_to_the_widest_name` |
+| F2-M35 | 卡片已显示时再次悬停同一个问号也重建内容 | 检出 | `test_popover_click_shows_at_once_and_leaving_hides` |
+| F2-M36 | 限高时方向键等不再滚动 | 检出 | `test_popover_height_is_capped_to_screen_and_scrolls` |
+| F2-M37 | 配套工具页标题改回「后期 F LUT 包」 | 检出 | 2 项 |
+| F2-M38 | 长文件名不设置悬停提示 | 检出 | `test_async_load_shows_animated_spinner_and_blocks_second_import` |
+| F2-M39 | 找不到屏幕时不回退到主屏幕 | 检出 | `test_popover_falls_back_to_the_primary_screen`、`test_popover_stays_inside_the_screen` |
+| F2-M40 | 折叠卡片时不再关闭说明卡片 | 检出 | `test_popover_closes_when_the_card_collapses_and_survives_theme_change` |
+| F2-M41 | `set_expanded()` 里折叠时隐藏「恢复默认」 | 检出 | `test_model_selector_expand_customize_and_reset` |
+| F2-M48 | 限高时不减去滚动条宽度重量一次 | 未检出 | 现有文字下没有可见差异 |
+| F2-M49 | 限高后不把高度压到上限 | 检出 | 2 项 |
+
+43 个变异里 33 个检出、10 个没有检出。没有检出的 10 个里，4 个会改变用户看得到的行为（F2-M15、F2-M18、F2-M22、F2-M28），1 个只在任务栏占高度的真实屏幕上有区别（F2-M17），1 个只在数据文件被改动时有区别（F2-M20），其余 4 个在现有内容和 offscreen 环境下没有可见差异（F2-M25、F2-M26、F2-M33、F2-M48）。测试侧的问题写在 AUDIT-G-20、AUDIT-G-21、AUDIT-G-22。
+
+
+### 9. 第一轮 GUI 问题在新 HEAD 上的状态（核查 8）
+
+证据是 `round1-status-grep.f2.txt`（脚本 `16_round1_status.f2.sh`）。第一轮问题涉及的文件里，`controller.py`、`shutter_audio.py`、`__main__.py`、`resources.py`、`release.py`、`models.py`、`scripts/build_gui_data.py`、`assets/` 在 `bb910332..47ae8cc` 没有改动（`git diff --stat` 没有输出）。`app.py` 只有 3 个改动块（常量和 `_apply_size_hint()`），`help_window.py` 只有 5 个（备注、组件说明、两个固定尺寸、删除最小尺寸常量），`companion_tools.py` 只有 1 个（标题和说明）。
+
+| 编号 | 第一轮的问题 | 47ae8cc 上的状态 | 依据 |
+|---|---|---|---|
+| AUDIT-F-01 | 生成中关窗后后台继续写 out，没有单实例保护，确认框没有说明 | 未修复 | `CLOSE_CONFIRM_TEXT` 原文未变（`app.py` 第 100 行）；`closeEvent` 没有改动；全文件没有 `QLockFile`、互斥量或 `QLocalServer` |
+| AUDIT-F-02 | ffmpeg 清理阶段先关 `stdout` 再等读取线程，特定条件下永久阻塞 | 未修复 | `shutter_audio.py` 没有改动，第 765 行 `process.stdout.close()` 仍在第 769 行 `reader.join(timeout=1.0)` 之前 |
+| AUDIT-F-03 | ffmpeg 失败原因取 stderr 最后一行 | 未修复 | `shutter_audio.py` 第 732 行 `reason = detail[-1]` |
+| AUDIT-F-04 | 清单的 `device_verified` 在界面上不显示 | 未修复，情况有变化 | `device_verified_status()` 仍然只有测试和 `--verify-bundle` 调用（`__main__.py` 第 263 行）；`test_device_verified_status_label_removed_from_main_window_and_help_rail` 仍然固定「不显示」。变化是清单已经改成 `true`（提交 fdbd9b8），界面照样什么都不显示；帮助窗口的文字没有跟着改，见 AUDIT-F-21 |
+| AUDIT-F-05（同 AUDIT-D-05） | 说明卡片的指标没有来源说明 | 未修复 | `model_catalog.py` 里「离线测量」仍然只出现在两个 QData CAL 变体的 `scenarios`（第 295、346 行）；`widgets.py` 的 `show_category()` 仍然只把 `metrics` 逐条拼成文字 |
+| AUDIT-F-06 | WAV 解析器对尾部多字节、data 大小写 0 的文件一律报「WAV 文件不完整」 | 未修复 | `shutter_audio.py` 没有改动；7 节的实验里 `w_truncated_half.wav` 仍报这个文字 |
+| AUDIT-F-07 | 全静音或 1 到 2 帧的选区导出全零 WAV，照样提示「导出完成」 | 未修复 | 7 节的实验：`w_1frames.wav`、`w_silence.wav`、`w_rate_1hz.wav` 导出全零文件，提示是「导出完成」；代码里没有相关的检查 |
+| AUDIT-F-08 | 创建 FENESTRA 目录失败时进度 100%、卡片报错，三种状态矛盾 | 未修复 | `controller.py` 第 448 行仍然先 `_record_step("fenestra")` 再调 `write_fenestra()` |
+| AUDIT-F-09 | 启动失败的弹窗显示完整 traceback | 未修复 | `__main__.py` 第 26 行未变；3.3 节的实验里顺序表校验失败时弹的就是「启动失败:」加 traceback |
+| AUDIT-F-10 | 正常运行时不核对配套工具、字体、许可文本的固定哈希 | 未修复 | `__main__.py` 里 `strict_hashes` 仍然只在 `"__compiled__" in globals()` 时为真，且只在 `--verify-bundle` 里用 |
+| AUDIT-F-11 | 同名文件直接覆盖；中文文件名的默认导出名丢失中文 | 未修复 | `shutter_audio.py` 第 1044 行 `os.replace(temp_path, target)` 未变 |
+| AUDIT-F-12 | 色彩图鉴的地址是临时隧道域名 | 未修复 | `companion_tools.py` 第 118 行仍是 `trycloudflare.com` 的地址 |
+| AUDIT-F-13 | 压缩包里 README 的四个 `../docs/...` 链接不存在 | 未修复 | 压缩包没有变（数据目录里该文件的哈希与第一轮相同）；README 第 17 行仍然链接 `../docs/log-colour.md` 等 |
+| AUDIT-D-05 | 模型指标卡片没有说明来源 | 未修复 | 同 AUDIT-F-05 |
+
+统计：13 条 GUI 问题里 0 条已修复、0 条部分修复、13 条未修复、0 条不再适用；AUDIT-D-05 未修复。本范围内的 GUI 提交都在做新功能和样式，没有一条提交说明提到第一轮的问题编号。唯一与第一轮问题有关的变化是清单的 `device_verified`，它没有带来界面上的改动。
+
+
+### 10. 新 HEAD 上的 GUI 数据构建（核查 9）
+
+数据目录是主审计组在 47ae8cc 上构建的 `build/audit-r2-gui-data`（`build/audit-logs/round2-gui-data.sha256`）。本组的核对：
+
+1. 文件数是 43，构成与第一轮相同：清单 1、补丁 1、组合表 1、模型说明 1、模型 15、配套工具 3、字体 3、许可文本 16、图标 2（`gui-data-hashes-r2.f2.txt`）。
+2. 与第一轮的 `build/gui-data` 逐文件比较（`gui-data-hashes-r1.f2.txt`），41 个文件哈希相同，只有 `model-info.json`（`4b541102…` 改成 `bd9e7f1b…`）和 `release-manifest.json`（`9b1552d0…` 改成 `7833a477…`，`device_verified` 一行）不同。差异的来源见 3.2 节。
+3. 15 个模型文件的哈希等于 `src/z8aio/models.py` 注册表的 `file_sha256`（`01_catalog.f2.py` 的第 5 条核对）。`model-combinations.json` 没有变。
+4. `model-info.json` 与 `render_model_info_json()` 在 47ae8cc 上的输出逐字节相同；`load_model_info()` 对它校验通过。
+5. 本组用 `scripts/build_gui_data.py --out build/audit-exp-f2/gui-data-f2` 自己重建了一次，43 个文件与主审计组的构建逐字节相同（`gui-data-hashes-own-build.f2.txt` 对 `gui-data-hashes-r2.f2.txt`）。也就是说重建结果不依赖构建目录，`model-info.json` 的顺序和名称完全由代码决定。
+6. `--prepare-stage` 在 WSL 里可以运行：`uv run python scripts/build_gui_data.py --repo-root . --data-dir build/audit-r2-gui-data --prepare-stage /tmp/opencode/f2-stage` 退出码 0，标准输出一行 JSON 元数据（`app_name`、`app_author`、`app_version` v1.1.0、`file_version` 1.1.0.0、`exe_name`，见 `gui-prepare-stage.f2.json`），与 `src/z8aio_gui/__init__.py` 第 6 到 10 行的常量一致。暂存目录里 `z8aio_gui_data` 下正好 43 个文件，哈希与数据目录相同（`gui-prepare-stage.f2.hashes`）；另有 `assets/app.ico`、11 个 z8-card-wav 文件、8 个用户侧模块、12 个 GUI 模块，共 75 个文件（`gui-prepare-stage.f2.files.txt`），与第一轮的数量相同。
+
+没有发现新问题。
+
+
+### 11. 对第一轮报告的更正
+
+1. 第一轮第 0 节第 2 条和第 2 节第 1 条写「21 个变体」。注册表实际有 22 个变体：700、740、754 各 2 个，750 有 3 个，744 有 5 个，qdata_ani 和 qdata_veh 各 4 个，合计 22 个，其中原厂 7 个、修改版 15 个。组合数 1920 等于 2 乘 2 乘 5 乘 3 乘 2 乘 4 乘 4，也只能由 22 个变体得出。第一轮的测试脚本 `test_model_selection.f.py` 枚举的是全部 22 个，只是报告里的数字写错了。
+2. 第一轮 AUDIT-F-04 写「帮助页只有 8 条功能说明里各有一句『本整合版本待真机确认』」。47ae8cc 上（这部分文字在范围内只改了一条备注）含「待真机确认」的是 5 条功能说明，共 7 行（`help_window.py` 第 122、133、134、147、148、166、196 行）；另有第 120 行写「这项功能没有在真机上验证」。8 是提到真机验证状态的行数，不是功能说明的条数。
+3. 第一轮第 2 节写「问号图标弹出 `ModelInfoPopover`，只有文字（名称、摘要、适用场景、三条指标）和分隔线」。47ae8cc 上卡片还多了一个「默认」标签（默认版本的名称后面），标题多了分组名。这是本轮的改动，不是第一轮写错，这里只说明现状。
+
+
+### 12. 问题条目
+
+本轮没有 P0、P1 问题。严重程度按 BRIEFING 的定义给出；证据只在 Linux offscreen 上取得的条目，在「验证状态」里写明。
+
+#### AUDIT-F-20
+
+- 严重程度：P2
+- 所属模块：主窗口尺寸与布局（固件页第一步、配套工具页）
+- 受影响文件：src/z8aio_gui/app.py（`_apply_size_hint()` 第 699 到 714 行、`_relayout()` 第 670 到 697 行、`_compute_firmware_expanded_max_height()` 第 487 行起）
+- 受影响提交：32d7ef3（窗口尺寸固定）；6e04df1（配套工具页高度取展开态固件页的高度，第一轮范围内的提交）；f664a6b（卡片重设计后增高 15 像素）
+- 涉及固件版本及 Build ID：无
+- 涉及固件地址：无
+- 问题描述：主窗口的高度只由内容决定，不与屏幕比较。配套工具页恒为 916 像素高，不需要选文件，也不需要展开卡片；固件页在「已选文件且展开模型卡片」时也是 916 像素。32d7ef3 之后窗口不能缩小。配套工具页的内部滚动区域最高只能到展开态固件页的高度，滚动范围 95 像素，滚到底以后最后一张卡片（快门声剪辑工具）仍在窗口的 696 到 894 像素处，按钮在 717 到 758 像素处。固件页不在滚动区域里，「生成并校验」按钮在 853 到 894 像素处。屏幕矮的时候这些控件落在任务栏以下，鼠标点不到。
+- 独立核验过程：`08_main_window_rows.f2.py` 在真实数据目录的主窗口里量折叠按钮、7 个下拉、「恢复默认」和「生成并校验」的纵向位置；`f2_11_tools_page.py` 量配套工具页滚动到底后 5 张卡片和按钮的位置；`f2_12_tools_resize.py` 在 bb910332 和 47ae8cc 的副本上各跑一次，比较窗口能不能缩小、缩小后滚动范围变不变。
+- 实际代码或机器指令证据：`main-window-rows.f2.json`、`tools-page.f2.json`、`tools-resize-r1.f2.json`、`tools-resize-r2.f2.json`。按工作区高度减标题栏 31 像素估算可见的客户区高度：1366 乘 768 是 697，1920 乘 1080 的 125% 是 785，150% 是 641。配套工具页滚到底后，「快门声剪辑工具」的按钮在 717 到 758：1366 乘 768 下在工作区以下 20 像素，1080p 150% 下整张卡片都在工作区以下。固件页展开且已选文件时，「生成并校验」在 853 到 894：1080p 的 125% 和 150% 下都在工作区以下。折叠且已选文件时窗口高 517，上表所有屏幕都放得下。`_apply_size_hint()` 里没有任何读取屏幕的代码。
+- 根本原因：`_apply_size_hint()` 把高度设成 `heightForWidth` 的结果，没有上限；固件页没有滚动区域；配套工具页滚动区域的高度在构造时就按展开态固件页的高度固定下来（`_tools_scroll.setFixedHeight(...)`），窗口变矮或屏幕变矮都不会重新计算。
+- 触发条件：屏幕工作区减去标题栏后不到约 900 像素：1366 乘 768（任何缩放）、1920 乘 1080 的 125% 和 150%、2560 乘 1600 的 200%。
+- 实际影响：这些屏幕上，配套工具页的快门声剪辑工具入口按钮鼠标点不到；展开模型卡片后「生成并校验」鼠标点不到。程序启动时窗口在居中偏上 40 像素处，把窗口拖到屏幕最上沿能多露出约 80 像素，但不足以解决。键盘 Tab 可以移到这些按钮再按空格或回车；固件页可以先折叠卡片再生成，选过的变体保留。这个条件在 bb910332 已经存在（当时窗口高 901，按钮在 702 到 743 和 838 到 879 像素处，同样落在这些屏幕的工作区以外），本轮增高 15 像素并明确固定。
+- 是否可能影响刷机或设备安全：否。生成的固件不受影响。
+- 目前测试是否能够发现：不能。`test_main_window_size_is_fixed_and_follows_content` 只验证最小尺寸等于最大尺寸，`test_tools_page_is_capped_to_expanded_firmware_height_and_scrolls_by_wheel` 验证的是工具页高度等于展开态固件页高度。没有任何测试在矮屏幕条件下检查控件是否可达。
+- 修复建议：`_apply_size_hint()` 里把高度上限设成 `screen.availableGeometry().height()` 减去标题栏的高度；固件页的内容放进滚动区域，或者展开卡片时限制卡片区域的高度并让它内部滚动；配套工具页的滚动区域高度按窗口的实际高度算，不按展开态固件页的高度固定。
+- 修复后需要增加的测试：把屏幕高度做成可替换的入口（现在只有说明卡片的 `_max_height()` 是），在客户区 600 像素高的模拟屏幕上断言：主窗口高度不超过屏幕；配套工具页滚到底后最后一张卡片的按钮在窗口内；固件页展开且已选文件时「生成并校验」可以滚动到窗口内。
+- 验证状态：部分验证。几何数值来自 Linux offscreen 平台，字体是程序内嵌的 Sarasa Ui SC 和 Cascadia Mono；屏幕工作区高度和标题栏高度是估算；Windows 上没有实测。
+- 结论置信度：中。问题存在是确定的；具体在哪些屏幕配置下出现取决于 Windows 上标题栏和任务栏的实际高度。严重程度按最坏合理情形给出：常见笔记本分辨率下有一个功能入口鼠标点不到。
+
+#### AUDIT-F-21
+
+- 严重程度：P3
+- 所属模块：帮助窗口的功能说明、真机验证状态的显示
+- 受影响文件：src/z8aio_gui/help_window.py（第 112 到 200 行的 5 条 `FeatureItem`）、src/z8aio_gui/resources.py（`device_verified_status()`）、src/z8aio_gui/app.py
+- 受影响提交：fdbd9b8（清单 `device_verified` 改成 true，文档同步，没有改帮助窗口）；bcdb9a4487（删除界面上的验证状态显示，第一轮已记为 AUDIT-F-04）
+- 涉及固件版本及 Build ID：05.01.p1，0xF9CAEA98
+- 涉及固件地址：无
+- 问题描述：fdbd9b8 把清单的 `device_verified` 改成 true，并在 `docs/manual-verification.md` 第九节记下真机结果：S&Q 影片在机内回放卡住的问题没有再出现；HEIF（HIF）实况照片、实况照片关闭时连拍 9 张以上、HDF 异步处理都已有真机结论；HDF 在 JPEG 连拍里只有部分照片生效是新问题；10-bit HIF 的颗粒与 HDF 未通过。图形界面没有同步，有两点。第一，界面仍然不显示验证状态，清单是 true 还是 false 用户都看不到（第一轮 AUDIT-F-04 没有修复）。第二，帮助窗口「功能」页的 5 条说明里还有 7 行写「本整合版本待真机确认」，其中第 196 行（S&Q 回放）、第 147 行（HEIF 实况照片）、第 148 行（连拍卡死）、第 133 行（HDF 异步处理）、第 122 行（10-bit HIF 的颗粒与 HDF）都已经有真机结果；HDF 连拍只对部分照片生效这个已知问题，帮助窗口没有提。
+- 独立核验过程：`grep` 帮助窗口里的「待真机确认」「真机」；读 `git show fdbd9b8` 的说明和 `docs/manual-verification.md` 第九节第 5 小节的表；对照 README 第 58、59 行。
+- 实际代码或机器指令证据：`round1-status-grep.f2.txt` 的 AUDIT-F-04 一节：`device_verified_status()` 的调用方只有 `--verify-bundle`；`help_window.py` 第 122、133、134、147、148、166、196 行。`release-manifest.json` 第 7 行 `"device_verified": true`。`docs/manual-verification.md` 第九节：「D8 场景 8：S&Q 回放 | 旧问题没有再出现」「D8 其余场景（2、3、5、6、7）| 用户确认已验证，没有逐项结论 | 实况照片关闭时连拍 9 张以上、HEIF（HIF）实况照片、RAW 预览应用、拍后自动回看、LUT 页黑边」。
+- 根本原因：帮助文字是写在代码里的常量，不随清单和核验记录变；fdbd9b8 只改了清单、测试和文档，没有改 `help_window.py`。
+- 触发条件：用户打开帮助窗口的「功能」页。
+- 实际影响：用户看到的验证状态比实际旧。已经验证过的功能还写着待确认，已经有已知问题的功能没有提醒。不影响固件功能。
+- 是否可能影响刷机或设备安全：否。
+- 目前测试是否能够发现：不能。`test_gui_text_never_claims_a_fixed_device_verification_result` 只禁止界面出现「已通过真机验证」；第 2647 到 2663 行的测试要求上游声称的修复一律写成「待真机确认」。没有测试检查帮助文字与核验记录是否一致。
+- 修复建议：按第九节的结果改写这 5 条说明：已有结论的改成结论，HDF 连拍的问题写明；第 134、166 行「拍后自动回看不显示预览」在核验记录里没有单独结论，可以继续写待确认；10-bit HIF 的颗粒与 HDF 改成「已知问题」。另外按第一轮 AUDIT-F-04 的建议，在刷机页加一句由清单 `device_verified` 决定的状态文字。
+- 修复后需要增加的测试：把允许出现「待真机确认」的条目列成一份明确的清单，断言帮助文字里这个词只出现在这些条目里；清单 `device_verified` 为 true 和 false 时界面文字不同。
+- 验证状态：已验证（文字比对）。每一条应当怎么写以维护者的核验记录为准，本组只指出不一致的地方。
+- 结论置信度：高（不一致存在）。
+
+#### AUDIT-F-22
+
+- 严重程度：P4
+- 所属模块：模型说明卡片（`ModelInfoPopover`）的悬停显示与键盘焦点
+- 受影响文件：src/z8aio_gui/widgets.py（`show_category()` 末尾的 `self.show()`、`dismiss()`、第 439 到 444 行的窗口标志）
+- 受影响提交：46c2e8d（说明卡片改为只跟随鼠标）、7edb323（点击交焦点）
+- 涉及固件版本及 Build ID：无
+- 涉及固件地址：无
+- 问题描述：只用鼠标悬停显示说明卡片时，卡片窗口被激活，键盘焦点进入卡片，落在卡片里的 `QScrollArea` 上。鼠标移开、卡片关闭后，`dismiss()` 把焦点设到问号按钮。用户原来的键盘焦点位置（例如「生成并校验」按钮或某个下拉框）丢失。设计里只有点击显示才交焦点，悬停显示得到的是同样的结果。
+- 独立核验过程：`11_popover_focus.f2.py`：先把焦点放在「生成并校验」按钮上，鼠标进入问号按钮，320 毫秒后记录活动窗口和焦点控件；鼠标离开，卡片关闭后再记录。把焦点放在下拉框上重复一遍。
+- 实际代码或机器指令证据：`popover-focus.f2.log`。第 1 步「第一次悬停显示：popover active True，app active False，focus QScrollArea」；第 2 步「鼠标离开后关闭：app active True，focus _ModelHelpButton (744 问号)」；第 10 到 12 步焦点从下拉框变成问号按钮。
+- 根本原因：显示顶层窗口时没有设置 `Qt.WA_ShowWithoutActivating`，Qt 在显示窗口时激活它；`dismiss()` 只看卡片是不是活动窗口，不区分这次显示来自点击还是悬停。
+- 触发条件：鼠标在问号按钮上停留 250 毫秒以上，同时用户在用键盘操作主窗口。
+- 实际影响：键盘用户下一次按空格或回车触发的是问号按钮（卡片再次弹出）；Tab 键从问号按钮开始走。没有数据影响。
+- 是否可能影响刷机或设备安全：否。
+- 目前测试是否能够发现：不能。`test_popover_esc_closes_hovered_popover_without_focus` 只断言 `qapp.focusWidget() is not popover`，实际焦点在卡片的滚动区上，断言照样通过（见 AUDIT-G-21）。
+- 修复建议：悬停显示时给卡片设 `Qt.WA_ShowWithoutActivating`，点击显示时再 `activateWindow()` 和 `setFocus()`；`dismiss()` 只在卡片是活动窗口、而且这次显示来自点击时才把焦点交还问号按钮。
+- 修复后需要增加的测试：悬停显示后断言 `QApplication.focusWindow()` 仍是主窗口、`focusWidget()` 不是卡片的子孙控件；卡片关闭后焦点与显示前相同。
+- 验证状态：已验证（Linux offscreen）。Windows 上 `Qt.Tool` 窗口显示时是否激活没有实测。
+- 结论置信度：中。
+
+#### AUDIT-F-23
+
+- 严重程度：P4
+- 所属模块：模型说明卡片与问号按钮的生命周期
+- 受影响文件：src/z8aio_gui/widgets.py（`_on_hover_timeout()`、`eventFilter()`）
+- 受影响提交：46c2e8d
+- 涉及固件版本及 Build ID：无
+- 涉及固件地址：无
+- 问题描述：说明卡片显示期间，问号按钮所在的页面被切走（例如用键盘触发生成，界面进入第二步），卡片不会关闭，留在第二步页面上面。悬停定时器触发时如果问号按钮已经被隐藏，卡片照样按按钮原来的位置弹出。
+- 独立核验过程：`10_popover.f2.py` 的 `anchor_hidden` 一段：卡片显示后把页面栈切到第二步，300 毫秒后看卡片；鼠标进入问号按钮后立刻切页，400 毫秒后看卡片。
+- 实际代码或机器指令证据：`popover.f2.json`：`popover_stays_visible_when_page_hidden: true`，`hover_timer_shows_for_hidden_anchor: true`，`anchor_visible: false`。
+- 根本原因：卡片的关闭只由鼠标离开、Esc、点击卡片外部和卡片折叠触发，没有监听问号按钮的隐藏；`_on_hover_timeout()` 不检查问号按钮是否可见。
+- 触发条件：鼠标停在问号按钮上的同时用键盘触发页面切换（焦点在「生成并校验」上按空格或回车）。
+- 实际影响：第二步页面上多出一张说明卡片。鼠标移开 180 毫秒后关闭，点击任意位置或按 Esc 也关闭。没有数据影响。
+- 是否可能影响刷机或设备安全：否。
+- 目前测试是否能够发现：不能。
+- 修复建议：在已有的应用级事件过滤器里判断 `watched is self._anchor` 且事件是 `QEvent.Hide` 时 `dismiss()`；`_on_hover_timeout()` 里问号按钮不可见时直接返回。
+- 修复后需要增加的测试：卡片显示后把页面切到第二步，断言卡片不可见；悬停定时器触发之前隐藏问号按钮，断言卡片没有出现。
+- 验证状态：已验证（Linux offscreen）。
+- 结论置信度：高（现象存在）。
+
+#### AUDIT-F-24
+
+- 严重程度：P4
+- 所属模块：模型说明卡片的「默认」标签、`load_model_info()` 的校验范围
+- 受影响文件：src/z8aio_gui/widgets.py（第 573 到 575 行）、src/z8aio_gui/model_catalog.py（`load_model_info()`）
+- 受影响提交：f664a6b（加「默认」标签）
+- 涉及固件版本及 Build ID：无
+- 涉及固件地址：无
+- 问题描述：说明卡片的「默认」标签标在 `category_info["default_variant"]` 对应的版本后面，这个值取自 `model-info.json`。下拉框的默认项取自注册表（`DEFAULT_SELECTION`）。`load_model_info()` 校验类别键集合、变体键集合、分组和代码里的顺序表，不校验 JSON 的 `default_variant`。数据目录里的 JSON 被改动或者与程序版本不配时，下拉框默认选一个版本，卡片把「默认」标在另一个版本上。
+- 独立核验过程：`13_order_check.f2.py` 把数据目录复制一份，把 qdata_ani 的 `default_variant` 改成 `v1`，正常启动后看下拉的当前项和卡片的标签位置。
+- 实际代码或机器指令证据：`order-check.f2.json` 的 `json_wrong_default_variant`：`combo_default_items` 的 qdata_ani 仍是「动物 V2 (QDATA_ANI_V2，推荐)」，`popover_default_tag_after_first_name: false`（标签在「动物 V1」后面）。`catalog-consistency.f2.json`：正常构建的数据目录里两者一致。
+- 根本原因：标签和下拉框用了两个不同的默认版本来源，其中 JSON 的那个不受校验。
+- 触发条件：数据目录里的 `model-info.json` 被改动，或者数据目录与程序不是同一个版本。正常构建不会出现。
+- 实际影响：只影响说明卡片上的标记，不影响选择值和生成的固件。
+- 是否可能影响刷机或设备安全：否。
+- 目前测试是否能够发现：不能。没有测试改动 JSON 的 `default_variant`。
+- 修复建议：标签改用 `DEFAULT_SELECTION[cat_key]`，与下拉框同一个来源；或者在 `load_model_info()` 里校验 JSON 的 `default_variant` 等于注册表。
+- 修复后需要增加的测试：改动 JSON 的 `default_variant` 之后，要么 `load_model_info()` 报错，要么标签仍然标在下拉框的默认项上。
+- 验证状态：已验证。
+- 结论置信度：高。
+
+#### AUDIT-F-25
+
+- 严重程度：P4
+- 所属模块：快门声剪辑窗口的文件名显示
+- 受影响文件：src/z8aio_gui/shutter_sound.py（第 1251 行、第 1372 到 1373 行、第 1600 到 1603 行）
+- 受影响提交：32d7ef3（窗口尺寸固定）、d90ee05（加悬停提示）
+- 涉及固件版本及 Build ID：无
+- 涉及固件地址：无
+- 问题描述：窗口宽度固定 760 像素。文件名标签没有自动换行，也没有省略号，文件名超过约 40 个汉字时文字被直接切掉，只能把鼠标停在标签上看悬停提示。第一轮窗口可以拖宽，现在不能。
+- 独立核验过程：`06_window_sizes.f2.py` 载入一个 76 个汉字文件名的 WAV，量标签宽度和布局最小宽度。
+- 实际代码或机器指令证据：`window-sizes.f2.json` 的 `shutter_dialog.long_name`：`minHint` 宽 1393 大于窗口宽 760，文件名标签宽 555（文字需要 1188），「总时长」标签仍在窗口内，`tooltip_equals_text: true`。
+- 根本原因：固定宽度之后没有给可能超长的文字留显示办法，悬停提示是事后的补救。
+- 触发条件：打开文件名很长的音频或视频。
+- 实际影响：看不到完整的文件名。导出用的文件名在下面的输入框里，可以看也可以改。
+- 是否可能影响刷机或设备安全：否。
+- 目前测试是否能够发现：不能发现显示效果的问题。`test_async_load_shows_animated_spinner_and_blocks_second_import` 只断言悬停提示等于标签文字。
+- 修复建议：文件名标签用 `QFontMetrics.elidedText()` 显示中间省略号，并保持悬停提示。
+- 修复后需要增加的测试：长文件名时标签高度不超过一行、「总时长」标签仍在窗口内、悬停提示是完整文件名。
+- 验证状态：已验证（Linux offscreen）。
+- 结论置信度：高。
+
+#### AUDIT-F-26
+
+- 严重程度：P4
+- 所属模块：配套工具的名称、相关测试断言
+- 受影响文件：scripts/build_gui_data.py（第 10 行）、docs/release-user-guide.md（第 131 行）、tests/test_gui_app.py（第 2710、2713 行）、tests/test_gui_data.py（第 346、356 行）
+- 受影响提交：440d5c8
+- 涉及固件版本及 Build ID：无
+- 涉及固件地址：无
+- 问题描述：440d5c8 把「后期 F LUT 包」改成「视频后期 F LUT 包」，界面和三份文档改了，有三处没有跟上。用户指南第 131 行的标题改了，同一行里的「65 阶后期 LUT 压缩包」没有改。`scripts/build_gui_data.py` 的模块说明仍写「一个后期 LUT 压缩包」（用户看不到）。`BASELINE.md` 第 9 行是 2026-12-15 的记录，设计文档规定历史条目不改，这一处是有意的。另外两处测试断言是子串判断（`"后期 F LUT 包" in ...`），改名后照样通过，不再能约束名称。
+- 独立核验过程：`tool-rename-grep.f2.txt`。
+- 实际代码或机器指令证据：`docs/release-user-guide.md:131:   - 视频后期 F LUT 包（NikonFirmwarePatch）：NikonFirmwarePatch 发布的 65 阶后期 LUT 压缩包，…`；`scripts/build_gui_data.py:10: 一个后期 LUT 压缩包和两个界面图标；`；`tests/test_gui_app.py:2713:    assert "后期 F LUT 包" in nfp.description`。
+- 根本原因：改名按字面「后期 F LUT 包」搜索替换，漏掉了「后期 LUT 压缩包」的说法；旧断言用的是子串。
+- 触发条件：阅读用户指南或模块说明。
+- 实际影响：文档里同一个工具两种叫法。界面上的名称是一致的。
+- 是否可能影响刷机或设备安全：否。
+- 目前测试是否能够发现：`test_companion_tool_titles_use_the_video_post_name` 约束界面和组件说明；没有测试约束用户指南第 131 行。
+- 修复建议：用户指南第 131 行改成「65 阶视频后期 LUT 压缩包」；`build_gui_data.py` 的说明一并改；两处子串断言改成新名的完整字符串。
+- 修复后需要增加的测试：文档测试断言「视频后期 F LUT 包」和「视频后期 LUT 压缩包」，并断言不出现不带「视频」的「后期 F LUT 包」。
+- 验证状态：已验证。
+- 结论置信度：高。
+
+
+### 13. 未验证事项
+
+1. Windows 冻结程序上的一切运行时表现。本组的几何、焦点和事件实验都在 Linux 的 offscreen 平台上。具体没有验证的有：主窗口、帮助窗口、快门声窗口在 Windows 上的像素高度（AUDIT-F-20 依赖这个数值）；`Qt.Tool` 窗口显示时是否激活（AUDIT-F-22）；按下拉列表里某一行、拖动滚动条时鼠标离开卡片的时序；长文件名的截断位置。需要的条件是在 Windows 上运行 `scripts/build_gui_exe.ps1` 的产物并做界面操作。
+2. 说明卡片的 2 倍图标在 150% 和 200% 缩放下的实际清晰度。offscreen 只验证了逻辑尺寸。
+3. AUDIT-F-20 的工作区高度和标题栏高度是估算值（任务栏 40 或 48 像素，标题栏 31 像素），没有在真实屏幕上量过。
+4. 帮助窗口每一条「待真机确认」应当改成什么，以维护者的核验记录为准。本组只对照了 `docs/manual-verification.md` 第九节和 README，没有核对真机测试的原始记录。
+5. 快门声导出的对照只在 host 模式（系统 ffmpeg 8.0.1）下做。内嵌的 `ffmpeg.exe`（slim 模式）本轮没有重跑，理由是 `shutter_audio.py` 和 `ffmpeg.exe` 都没有改动。
+
+
+### 14. 跨模块依赖
+
+1. 文档组（H 组第二轮）：AUDIT-F-21（帮助窗口文字与核验记录不一致）和 AUDIT-F-26（工具改名残留）同时涉及文档和界面文字，两组的结论需要合并。README 第 58、59 行已经写了真机结论，帮助窗口没有跟上是界面侧的问题。
+2. 模型组（D 组第二轮）：AUDIT-F-24（「默认」标签的来源）与模型目录的校验范围有关；AUDIT-F-05（同 AUDIT-D-05）仍未修复。
+3. 构建发布组（E 组第二轮）：`build/audit-r2-gui-data` 是该组在后台构建的，本组只做核对。重新打包的 exe 如果还没有包含 47ae8cc 的界面改动，需要该组确认。
+4. 测试组（G 组第二轮）：AUDIT-G-20、AUDIT-G-21、AUDIT-G-22 写在 `docs/review/audit-tests.md` 第二轮的 F2 小节，内容与本报告第 8 节相同。
+5. 主审计组：AUDIT-F-20 的严重程度请复核。本组按「常见笔记本分辨率下有功能入口鼠标点不到」给 P2，证据只在 offscreen 上取得；如果 Windows 上的实测高度明显更小，可以降为 P3。AUDIT-F-22 在 Windows 上的表现需要实测后决定是否保留。
+
+
+### 15. 证据文件
+
+全部在 `docs/review/audit-evidence/`，文件名带 `.f2`。实验脚本的工作副本在 `build/audit-exp-f2/`。
+
+| 文件 | 内容 |
+|---|---|
+| `00_copy_evidence.f2.sh` | 证据复制脚本，含文件对应表 |
+| `01_catalog.f2.py`，`catalog-consistency.f2.json`，`catalog-consistency.f2.tsv` | 模型目录与注册表、两份 `model-info.json` 的逐项比较；22 个变体的键、名称、默认标记、文件哈希 |
+| `13_order_check.f2.py`，`order-check.f2.json` | 顺序表校验的 4 种报错输入和 JSON 被改动的 4 种输入，启动后的界面表现 |
+| `02_model_selection.f2.py`，`model-selection-pytest.f2.log` | 第一轮 64 项模型选择测试加本轮 15 项，共 79 项的日志 |
+| `03_real_build.f2.py`，`real-build.f2.json` | 点开下拉列表选变体后的 5 次真实生成 |
+| `04_probe_dpi.f2.py` | offscreen 平台上 `QT_FONT_DPI`、`QT_SCALE_FACTOR` 对逻辑尺寸的影响 |
+| `05_probe_sizes.f2.py`，`window-sizes-main-r1.f2.json`，`window-sizes-main-r2.f2.json` | 主窗口和帮助窗口在 bb910332 与 47ae8cc 的尺寸对比 |
+| `06_window_sizes.f2.py`，`window-sizes.f2.json` | 四个窗口各状态的尺寸、越界控件、被裁切标签；下拉列表宽度；长文件名 |
+| `07_window_shrink.f2.py`，`window-shrink.f2.json` | 固定尺寸比内容小时的裁切情况（对应未检出的变异 F2-M25、M26、M28） |
+| `08_main_window_rows.f2.py`，`main-window-rows.f2.json` | 主窗口里各控件的纵向位置和常见屏幕工作区的对照 |
+| `09a_tools_page.f2.py`，`09b_tools_resize.f2.py`，`tools-page.f2.json`，`tools-resize-r1.f2.json`，`tools-resize-r2.f2.json` | 配套工具页滚动到底后各卡片的位置；两个版本上窗口能否缩小 |
+| `10_popover.f2.py`，`popover.f2.json`，`popover-scale-1.5.f2.json`，`popover-scale-2.f2.json` | 说明卡片 84 个几何情形、18 个位置情形、悬停时间、点击焦点、主题、折叠、回退、问号按钮隐藏、生命周期 |
+| `11_popover_focus.f2.py`，`popover-focus.f2.log` | 悬停显示前后活动窗口和键盘焦点的 13 步记录 |
+| `12_popover_theme_pixels.f2.py` | 说明卡片在浅色、深色、切回浅色时的像素颜色统计 |
+| `14_qss_names.f2.py`，`qss-names.f2.txt` | 本轮新增的样式表规则与 objectName、动态属性的对应 |
+| `15_combo_popup.f2.py` | 下拉列表弹出宽度的探针 |
+| `16_round1_status.f2.sh`，`round1-status-grep.f2.txt` | 第一轮 13 条问题和 AUDIT-D-05 在 47ae8cc 上的代码核对 |
+| `tool-rename-grep.f2.txt` | 工具改名的同步核对 |
+| `20_shutter_export.f2.py`，`shutter-export.f2.json` | 14 个边界输入经快门声窗口导出的结果 |
+| `30_mutate.f2.py`，`31_mutants_def.f2.py`，`32_whereami.f2.py` | 变异驱动、44 项变异定义、导入位置核对插件 |
+| `mutation-matrix.f2.tsv`，`mutation-matrix.f2.json`，`mutation.f2.log` | 变异矩阵（43 个变异加 1 项导入核对）和每个变异的摘要日志；完整 pytest 输出在 `build/audit-exp-f2/mut/<编号>.log` |
+| `gui-data-hashes-r1.f2.txt`，`gui-data-hashes-r2.f2.txt`，`gui-data-hashes-own-build.f2.txt` | 第一轮数据目录、主审计组的第二轮数据目录、本组自己重建的第二轮数据目录，各 43 个文件的哈希 |
+| `gui-prepare-stage.f2.json`，`gui-prepare-stage.f2.files.txt`，`gui-prepare-stage.f2.hashes` | `--prepare-stage` 在 WSL 的运行结果 |
+| `baseline-gui.f2.log` | 本组在 47ae8cc 上的 GUI 测试基线（254 项） |
+| `registry.f2.tsv` | 固件地址登记表（只有表头） |
+

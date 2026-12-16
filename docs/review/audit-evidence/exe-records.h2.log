@@ -1,0 +1,8 @@
+selfcheck-report.txt: PASS 行数 6 device_verified: True = True 生成哈希等于 1abff5b6 = True
+ffmpeg.exe: 4847104 30acb33e695b3af1c8f566866a5a45fc82b9657ee74977a0801bf8f3ea98b84c
+build/gui/SHA256SUMS.txt: 516f4af83fd521cc9afe378297cd6795ebfac18f7ab13d3707a8c013ed36bd3e  z8-modfusion-gui-v1.1.0-win64.exe  mtime 2026-12-13 23:37:16
+rows: 4
+   9e372fd 本次构建 0xF9CAEA98 z8-modfusion-gui-v1.1.0-win64.exe 63137792 acf59a25088e actual 63137792 acf59a25088e 一致 一致
+   87738eb 前一版构建 0xF9CAEA98 z8-modfusion-gui-v1.1.0-win64.exe 63133696 a780b995b8d3 actual 63137792 acf59a25088e 无法核对（同名文件已被新构建覆盖） 无法核对（同名文件已被新构建覆盖）
+   912cbec 前一版构建 0xF9CAEA98 z8-modfusion-gui-v1.1.0-win64.exe 63132672 2a0f2afb011d actual 63137792 acf59a25088e 无法核对（同名文件已被新构建覆盖） 无法核对（同名文件已被新构建覆盖）
+   8b46831 前一版构建 0x3F36A3C0 z8-modfusion-gui-v1.1.0-win64.exe 67437568 09660bd7bdeb actual 63137792 acf59a25088e 无法核对（同名文件已被新构建覆盖） 无法核对（同名文件已被新构建覆盖）

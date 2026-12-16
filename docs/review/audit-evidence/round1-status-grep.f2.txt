@@ -1,0 +1,178 @@
+# HEAD: 47ae8cced5ff0316af1da176475bd0fd676d517f
+
+## A. 第一轮问题涉及的文件在 bb910332..47ae8cc 有没有改动
+（上面没有输出表示这些文件在范围内没有改动）
+
+## B. app.py 在范围内的改动块
+@@ -101,6 +101,8 @@ CLOSE_CONFIRM_TEXT = "正在生成，确定现在关闭窗口？"
+@@ -697,7 +699,8 @@ class App(QWidget):
+@@ -705,8 +708,10 @@ class App(QWidget):
+
+## C. help_window.py 在范围内的改动块
+@@ -388,7 +388,8 @@ FEATURE_GROUPS: tuple[FeatureGroup, ...] = (
+@@ -451,7 +452,7 @@ COMPONENTS: tuple[ComponentEntry, ...] = (
+@@ -597,7 +598,6 @@ RAIL_WIDTH_PX = 200
+@@ -634,8 +634,7 @@ class LicenseDialog(QDialog):
+@@ -1011,8 +1010,7 @@ class HelpWindow(QDialog):
+
+## D. companion_tools.py 在范围内的改动块
+@@ -83,11 +83,11 @@ COMPANION_TOOLS: tuple[CompanionToolSpec, ...] = (
+
+## AUDIT-F-01 关窗确认文字与单实例保护
+100:CLOSE_CONFIRM_TEXT = "正在生成，确定现在关闭窗口？"
+1355:                    CLOSE_CONFIRM_TEXT,
+    def closeEvent(self, event) -> None:
+        if self._confirming_close:
+            event.ignore()
+            return
+        if self._workers and self._generating:
+            self._confirming_close = True
+            try:
+                answer = QMessageBox.question(
+                    self,
+                    "正在生成",
+                    CLOSE_CONFIRM_TEXT,
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+            finally:
+                self._confirming_close = False
+            pending = self._pending_generated
+            self._pending_generated = None
+            pending_tools = self._pending_tool_results
+            self._pending_tool_results = []
+            if answer != QMessageBox.StandardButton.Yes:
+                event.ignore()
+                if pending is not None:
+                    self._on_generated(pending)
+                if pending_tools:
+                    self._replay_pending_tool_results(pending_tools)
+                return
+        # 窗口马上关。后台任务还在跑，Qt 不允许在线程运行时销毁它，
+
+## AUDIT-F-02 ffmpeg 清理顺序（shutter_audio.py）
+                    pass
+                try:
+                    process.wait(timeout=2)
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
+            if process.stdout is not None:
+                try:
+                    process.stdout.close()
+                except OSError:
+                    pass
+        if reader is not None:
+            reader.join(timeout=1.0)
+        stderr_file.close()
+
+
+
+## AUDIT-F-03 ffmpeg 失败原因取最后一行
+                .decode("utf-8", errors="replace")
+                .strip()
+                .splitlines()
+            )
+            reason = detail[-1] if detail else f"退出码 {process.returncode}"
+            raise AudioError(f"无法解码音频：{reason}")
+        if total_frames <= 0:
+
+## AUDIT-F-04 device_verified 的引用
+src/z8aio_gui/__main__.py:263:        lines.append(f"device_verified: {resources.manifest.device_verified}")
+src/z8aio_gui/resources.py:87:def device_verified_status(device_verified: bool) -> str:
+src/z8aio_gui/resources.py:88:    """把清单里的真机验证状态（device_verified）转成界面上显示的一句话。
+src/z8aio_gui/resources.py:92:    if not isinstance(device_verified, bool):
+src/z8aio_gui/resources.py:94:            f"device_verified must be bool, got {type(device_verified).__name__}"
+src/z8aio_gui/resources.py:96:    return DEVICE_VERIFIED_TEXT if device_verified else DEVICE_UNVERIFIED_TEXT
+--- 调用 device_verified_status 的地方
+grep: src/z8aio_gui/__pycache__/resources.cpython-312.pyc: binary file matches
+grep: tests/__pycache__/test_gui_app.cpython-312-pytest-9.2.0.pyc: binary file matches
+grep: tests/__pycache__/test_gui_data.cpython-312-pytest-9.2.0.pyc: binary file matches
+src/z8aio_gui/resources.py:87:def device_verified_status(device_verified: bool) -> str:
+tests/test_gui_data.py:1072:def test_device_verified_status_label(resources_mod):
+tests/test_gui_data.py:1075:        resources_mod.device_verified_status(False)
+tests/test_gui_data.py:1078:    assert resources_mod.device_verified_status(True) == "真机验证状态：已完成真机验证"
+tests/test_gui_data.py:1081:            resources_mod.device_verified_status(bad)
+tests/test_gui_app.py:599:def test_device_verified_status_label_removed_from_main_window_and_help_rail(
+--- 测试固定「不显示」
+@pytest.mark.parametrize("device_verified", [False, True])
+def test_device_verified_status_label_removed_from_main_window_and_help_rail(
+    tmp_path, qapp, device_verified
+):
+    """主窗口和帮助页左侧栏不再显示「真机验证状态」段落。"""
+    data, _stock = _fake_data(tmp_path, device_verified=device_verified)
+    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window.show()
+    qapp.processEvents()
+
+    assert not any("真机验证状态" in text for text in _labels(window))
+
+    help_window = window.show_help()
+    qapp.processEvents()
+    assert not any("真机验证状态" in text for text in _labels(help_window))
+    help_window.close()
+    window.close()
+
+
+def test_select_firmware_accepts_the_stock_package(tmp_path, qapp, monkeypatch):
+--- 帮助窗口里仍写「待真机确认」的行
+120:                    "因此这项功能没有在真机上验证。颗粒写入 JPEG 照片。对 10-bit "
+122:                    "版本待真机确认。"
+133:                    "这是上游 r32 的新改动，本整合版本待真机确认。拍后自动回看"
+134:                    "不显示柔焦的问题，上游 r32 声称已修复，本整合版本待真机确认；"
+147:                    "本整合版本待真机确认。实况照片关闭时连拍，上游 r32 还声称"
+148:                    "已修复从第 9 张起 8 个槽位永久卡死的问题，同样待真机确认。"
+166:                    "问题，上游 r32 声称已修复，本整合版本待真机确认；确认前，如"
+196:                    "本整合版本待真机确认。"
+--- 清单
+6:  "device_verified": true,
+
+## AUDIT-F-05（AUDIT-D-05）说明卡片有没有固定的来源说明
+src/z8aio_gui/model_catalog.py:295:                scenarios="沿用 V1 且希望减少无动物画面误触发时选用；离线测量，尚未在相机上实测。",
+src/z8aio_gui/model_catalog.py:346:                scenarios="沿用 V1 且 Auto 模式空画面出现车辆框时选用；离线测量，尚未在相机上实测。",
+
+## AUDIT-F-06 WAV 解析器的报错条件
+426:                raise AudioError("WAV 文件不完整")
+
+## AUDIT-F-07 全零输出有没有提示
+（没有输出表示没有相关提示）
+
+## AUDIT-F-08 进度记步在动作之前
+    _record_step("fenestra")
+    try:
+        write_fenestra(out_dir / "FENESTRA")
+    except OSError as exc:
+        _cleanup_partial_out(out_dir, manifest.output.filename)
+
+## AUDIT-F-09 启动失败弹窗显示 traceback
+def _startup_failed(exc: BaseException) -> None:
+    """启动阶段的异常没有控制台可看：自检模式写进报告，普通模式弹错误框。"""
+    text = "启动失败:\n" + "".join(traceback.format_exception(exc))
+    args = sys.argv[1:]
+
+## AUDIT-F-10 运行时不核对固定哈希
+75:def _verify_companion_tools(resources: Resources, *, strict_hashes: bool) -> None:
+92:            if strict_hashes:
+207:                resources, strict_hashes=("__compiled__" in globals())
+
+## AUDIT-F-11 同名直接覆盖
+        with temp_path.open("xb") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp_path, target)
+    except OSError as exc:
+        detail = exc.strerror or type(exc).__name__
+
+## AUDIT-F-12 在线工具地址
+118:        url="https://legend-authentication-phoenix-assess.trycloudflare.com",
+
+## AUDIT-F-13 压缩包内 README 的 ../docs 链接
+NikonFirmwarePatch-v0.5.1-F-LUT/LICENSE
+NikonFirmwarePatch-v0.5.1-F-LUT/NOTICE.md
+NikonFirmwarePatch-v0.5.1-F-LUT/README.md
+NikonFirmwarePatch-v0.5.1-F-LUT/RWG_Log3G10_F_v1_65.cube
+NikonFirmwarePatch-v0.5.1-F-LUT/RWG_Log3G10_F_v1_65.json
+NikonFirmwarePatch-v0.5.1-F-LUT/verification.json
+3:[下载 65³ LUT](RWG_Log3G10_F_v1_65.cube)（各版本 [release](https://github.com/XinmiaoZhao/NikonFirmwarePatch/releases) 附有 `N
+17:Resolve／FCP 的具体设置与处理顺序见 [Log 后期流程](../docs/log-colour.md)。本 LUT 的数值核验只说明 LUT 与 F 模型一致，不能补偿机内矩阵的残余色差；录像颜色见[色彩报告](../do
+65:Each [release](https://github.com/XinmiaoZhao/NikonFirmwarePatch/releases) also offers this folder as `NikonFirmwareP

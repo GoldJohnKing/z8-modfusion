@@ -1,0 +1,45 @@
+编号	代码区域	变异内容	文件	检出状态	检出用例数	检出用例	结果摘要
+F2-M00	导入位置核对	标题文字改成「变异体标记」：只用来确认测试导入的是副本	widgets.py	检出	1	tests/test_gui_app.py::test_model_selector_new_title_and_two_groups_with_qdata_first	1 failed, 202 passed
+F2-M01	变体顺序表校验	排列校验改成恒真（集合与长度两项都去掉）	model_catalog.py	检出	1	tests/test_gui_data.py::test_model_catalog_rejects_a_duplicate_in_the_variant_order	1 failed, 254 passed
+F2-M02	变体顺序表校验	只去掉重复项（长度）校验	model_catalog.py	检出	1	tests/test_gui_data.py::test_model_catalog_rejects_a_duplicate_in_the_variant_order	1 failed, 254 passed
+F2-M03	变体顺序表校验	首项等于默认版本的校验改成恒假	model_catalog.py	检出	1	tests/test_gui_data.py::test_model_catalog_rejects_a_wrong_default_on_top_in_payload_and_loader	1 failed, 254 passed
+F2-M04	目录排序	744 的顺序改成 v4、v2、v3、v3_cal、stock（首项仍是默认版本，其余不再从新到旧）	model_catalog.py	检出	1	tests/test_gui_data.py::test_model_catalog_variant_order_is_newest_first_with_default_on_top	1 failed, 254 passed
+F2-M05	目录排序	qdata_veh 的顺序改成 v2、v1、cal、stock（首项仍是默认版本）	model_catalog.py	检出	2	tests/test_gui_data.py::test_build_data_stages_models_combinations_and_model_info; tests/test_gui_data.py::test_model_catalog_variant_order_is_newest_first_with_default_on_top	2 failed, 253 passed
+F2-M06	QData 名称映射	动物 V1 的名称写成 QDATA_ANI_CAL（名称映射错一个）	model_catalog.py	检出	3	tests/test_gui_app.py::test_model_selector_combo_lists_newest_first; tests/test_gui_app.py::test_popover_title_and_order_follow_the_group_and_variant_order; tests/test_gui_data.py::test_build_data_stages_models_combinations_and_model_info	3 failed, 252 passed
+F2-M07	说明卡片悬停	悬停不再等 250 毫秒，进入问号按钮立即显示	widgets.py	检出	2	tests/test_gui_app.py::test_popover_click_shows_at_once_and_leaving_hides; tests/test_gui_app.py::test_popover_hover_and_leave_delays	2 failed, 201 passed
+F2-M08	说明卡片悬停	悬停永不显示（不启动悬停定时器）	widgets.py	检出	2	tests/test_gui_app.py::test_popover_esc_closes_hovered_popover_without_focus; tests/test_gui_app.py::test_popover_hover_and_leave_delays	2 failed, 201 passed
+F2-M09	点击交焦点	点击问号后不再把焦点交给说明卡片	widgets.py	检出	1	tests/test_gui_app.py::test_popover_click_shows_at_once_and_leaving_hides	1 failed, 202 passed
+F2-M10	点击交焦点	关闭说明卡片时不再把焦点交还问号按钮	widgets.py	检出	1	tests/test_gui_app.py::test_model_selector_popover_shows_all_category_variants_and_closes_on_esc	1 failed, 202 passed
+F2-M11	主题切换颜色	说明卡片的 set_palette 改成空操作（切主题不刷新颜色）	widgets.py	检出	1	tests/test_gui_app.py::test_popover_closes_when_the_card_collapses_and_survives_theme_change	1 failed, 202 passed
+F2-M12	弹窗高度测量	_relayout_body 改成空操作（去掉 d90ee05 的修复）	widgets.py	检出	1	tests/test_gui_app.py::test_popover_reshown_while_visible_keeps_full_height	1 failed, 202 passed
+F2-M13	去掉多余滚动条	内容未限高时不再关闭滚动条、不固定滚动区高度	widgets.py	检出	1	tests/test_gui_app.py::test_popover_uncapped_categories_do_not_show_scrollbar	1 failed, 202 passed
+F2-M14	事件过滤器	应用级事件过滤器不再处理 Esc	widgets.py	检出	1	tests/test_gui_app.py::test_popover_esc_closes_hovered_popover_without_focus	1 failed, 202 passed
+F2-M15	事件过滤器	点击卡片和问号按钮以外的位置不再关闭说明卡片	widgets.py	未检出	0		203 passed
+F2-M16	弹窗超出屏幕	说明卡片高度不再受屏幕可用高度限制	widgets.py	检出	1	tests/test_gui_app.py::test_popover_falls_back_to_the_primary_screen	1 failed, 202 passed
+F2-M17	弹窗超出屏幕	限高用屏幕总高度，不扣任务栏（geometry 代替 availableGeometry）	widgets.py	未检出	0		203 passed
+F2-M18	弹窗超出屏幕	右侧放不下时不再翻到问号左侧	widgets.py	未检出	0		203 passed
+F2-M19	目录排序	下拉条目改回注册表顺序，不按 VARIANT_ORDER	widgets.py	检出	1	tests/test_gui_app.py::test_model_selector_combo_lists_newest_first	1 failed, 202 passed
+F2-M20	目录排序	说明卡片的版本顺序改用 model-info.json 里的键顺序，不用 VARIANT_ORDER	widgets.py	未检出	0		203 passed
+F2-M21	名称保持一行	_fit_name_rows 改成空操作（名称提前换行）	widgets.py	检出	1	tests/test_gui_app.py::test_popover_name_rows_stay_on_one_line_and_tag_follows_the_name	1 failed, 202 passed
+F2-M22	折叠箭头	折叠箭头方向对调（折叠时朝下，展开时朝右）	widgets.py	未检出	0		203 passed
+F2-M23	说明卡片悬停	鼠标离开说明卡片后不再安排关闭	widgets.py	检出	1	tests/test_gui_app.py::test_popover_click_shows_at_once_and_leaving_hides	1 failed, 202 passed
+F2-M24	固定窗口尺寸	主窗口固定高度比内容少 100 像素	app.py	检出	4	tests/test_gui_app.py::test_app_mode_switcher_toggles_pages_relayouts_and_blocks_drop_in_tools_mode; tests/test_gui_app.py::test_generation_page_has_no_reserved_blank_space; tests/test_gui_app.py::test_tools_page_is_capped_to_expanded_firmware_height_and_scrolls_by_wheel; tests/test_gui_app.py::test_window_height_follows_the_current_page	4 failed, 199 passed
+F2-M25	固定窗口尺寸	帮助窗口固定尺寸少 100 像素高（860 乘 520）	help_window.py	未检出	0		203 passed
+F2-M26	固定窗口尺寸	帮助窗口固定尺寸少 100 像素宽（760 乘 620）	help_window.py	未检出	0		203 passed
+F2-M27	固定窗口尺寸	许可弹窗固定尺寸少 100 像素高（700 乘 420）	help_window.py	检出	2	tests/test_gui_app.py::test_license_dialog_at_fixed_size_keeps_pills_and_status_visible; tests/test_gui_app.py::test_license_dialog_displays_all_bundled_docs_and_switches_tabs	2 failed, 201 passed
+F2-M28	固定窗口尺寸	快门声窗口固定高度比内容少 100 像素	shutter_sound.py	未检出	0		203 passed
+F2-M29	固定窗口尺寸	主窗口不再固定高度（只固定宽度，高度按内容调整但可拖动）	app.py	检出	1	tests/test_gui_app.py::test_main_window_size_is_fixed_and_follows_content	1 failed, 202 passed
+F2-M30	样式表	分组面板底色从 window 改成 panel	theme.py	检出	1	tests/test_gui_app.py::test_model_card_rules_live_in_the_theme_stylesheet	1 failed, 202 passed
+F2-M31	样式表	默认状态标签的文字色从 secondary 改成 text	theme.py	检出	1	tests/test_gui_app.py::test_model_card_rules_live_in_the_theme_stylesheet	1 failed, 202 passed
+F2-M32	状态标签	改动下拉后状态标签仍显示「默认」	widgets.py	检出	1	tests/test_gui_app.py::test_model_selector_expand_customize_and_reset	1 failed, 202 passed
+F2-M33	恢复默认按钮	折叠时隐藏「恢复默认」按钮	widgets.py	未检出	0		203 passed
+F2-M34	类型名称栏	类型名称不再按最宽的名称对齐	widgets.py	检出	1	tests/test_gui_app.py::test_model_selector_aligns_labels_to_the_widest_name	1 failed, 202 passed
+F2-M35	说明卡片悬停	卡片已显示时再次悬停同一个问号也重建内容	widgets.py	检出	1	tests/test_gui_app.py::test_popover_click_shows_at_once_and_leaving_hides	1 failed, 202 passed
+F2-M36	键盘滚动	限高时方向键、PageUp、PageDown、Home、End 不再滚动卡片内容	widgets.py	检出	1	tests/test_gui_app.py::test_popover_height_is_capped_to_screen_and_scrolls	1 failed, 202 passed
+F2-M37	工具改名	配套工具页的标题改回「后期 F LUT 包」	companion_tools.py	检出	2	tests/test_gui_companion_tools.py::test_companion_tool_titles_use_the_video_post_name; tests/test_gui_companion_tools.py::test_companion_tools_file_spec_is_the_nfp_f_lut_zip	2 failed, 192 passed
+F2-M38	文件名悬停提示	长文件名不再设置悬停提示	shutter_sound.py	检出	1	tests/test_gui_shutter_sound.py::test_async_load_shows_animated_spinner_and_blocks_second_import	1 failed, 202 passed
+F2-M39	弹窗超出屏幕	找不到坐标处的屏幕时不再回退到主屏幕	widgets.py	检出	2	tests/test_gui_app.py::test_popover_falls_back_to_the_primary_screen; tests/test_gui_app.py::test_popover_stays_inside_the_screen	2 failed, 201 passed
+F2-M40	说明卡片生命周期	折叠卡片时不再关闭说明卡片	widgets.py	检出	1	tests/test_gui_app.py::test_popover_closes_when_the_card_collapses_and_survives_theme_change	1 failed, 202 passed
+F2-M41	恢复默认按钮	折叠时隐藏「恢复默认」按钮（在 set_expanded 里按展开状态设置可见性）	widgets.py	检出	1	tests/test_gui_app.py::test_model_selector_expand_customize_and_reset	1 failed, 202 passed
+F2-M48	弹窗高度测量	限高时不再减去滚动条宽度重新量一次（内容按没有滚动条的宽度排版）	widgets.py	未检出	0		203 passed
+F2-M49	弹窗高度测量	限高后不把高度压到上限（total = min(total, max_h) 去掉）	widgets.py	检出	2	tests/test_gui_app.py::test_popover_height_is_capped_to_screen_and_scrolls; tests/test_gui_app.py::test_popover_reshown_while_visible_keeps_full_height	2 failed, 201 passed

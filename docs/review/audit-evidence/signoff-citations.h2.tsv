@@ -1,0 +1,16 @@
+citation	record_location	audit_source	audit_value	record_value	result
+V1 无卡引导冒烟 208 项全过，firmware_sha256 是 8bfb5523…	manual-verification.md 第 360 行	audit-verification.md 第 6 节；build/audit-qemu/boot-nocard/result.json	208 项，8bfb5523…	同	一致
+慢速测试 61 通过、0 失败、10 分 05 秒	第 361 行	第 7 节；build/audit-logs/pytest-slow.log	61 passed, 329 deselected in 605.75s	同	一致
+非慢速测试不重复的 290 项（第一次 266 通过、16 失败、8 错误；补上补丁后 93 通过，其中 69 项重复）	第 362 行	第 3 节与第 9、14、17 节写 359（266 加 93）	359	290	签收记录的更正成立；第一轮报告的 359 是重复计数，本组复核：24 项失败与错误全在 tests/test_release_tool.py，93 减 24 等于 69
+GUI 测试 326 通过、1 跳过	第 363 行	第 8 节；build/audit-logs/pytest-gui.log	326 passed, 1 skipped	同	一致
+V4 读卡证据与 V5 固定 12 步按键巡检没有在这个冻结上执行	第 199、203、362、364 行	第 5 节 V4 没有执行；第 13 节 V5 巡检于 2026-12-16 04:30 执行并通过（build/audit-logs/qemu-menu-walk.log：1 passed in 240.31s）	V5 已执行	没有执行	过时：fdbd9b8（00:44）写入时属实，58f0894（09:54）更正时已过时
+两个慢速测试数来自不同的检出（61 在 bb910332，62 在主检出）	第 396 行	第 7 节 61；第 13、14 节 62（61 加巡检 1）	61 与 62	同	一致
+被测产物由提交 bb910332 的工具重新生成，哈希等于冻结值	第 342 行	第 2 节：合成 main.main 8bfb5523…，升级包 1abff5b6…，补丁 f17853cd…	同	同	一致
+用户侧 build 与 verify：35 项 PASS、1 项 NOT_RUN	第 350 行	第 17 节由 E 组做对抗用例；H2 复核 build/verify-0xF9CAEA98/out 与 out-recheck 的 verification.json	不直接对应	35 PASS、1 NOT_RUN（independent.alternate_decoder）	一致（H2 复核）
+用户侧升级包与开发侧合成的升级包逐字节相同	第 350 行	—	—	out、out-recheck、aio 三个包 sha256 相同	一致（H2 复核）
+会话甲 62 次按键、520 条检查记录、32.6 秒到 87.8 秒、stderr.log 156,932 行	第 367、185 行	第 12 节只是转述，不是审计会话执行的验证；会话产物在 /tmp/opencode/v5-ui-out-0xF9CAEA98，不在 build/audit-logs/	不适用	H2 复核：62、520、4 种、32.63、87.83、156,932、零 panic、零 Z8_UNKNOWN、端口 8778、result.json 00:24:22	一致；记录没有写明会话产物的位置
+固件在虚拟时间 149.3 秒进入关电待机；最长 3600 秒；23:26 进入拍摄就绪	第 367 行	无留存文件（result.json 的样本没有时间戳，stderr.log 没有关电记录）	—	—	无法核对
+快速测试 437 通过、3 跳过、62 项未选、206 秒	第 395 行	主审计组 rebase 后在同一检出上的运行是 328 加 313（build/audit-logs/post-rebase-tests.log），测试范围不同	不对应	437	无法核对（主检出当时的运行，日志没有留存）
+审计会话在同一个 worktree 里运行测试，日志在 build/audit-logs/ 与 build/audit-qemu/	第 356 行	日志确实在这两处	—	—	一致
+真机 D1 到 D8 加两类自动模式模型由用户签收	第 376 到 390 行	第 12 节只读取记录，没有独立复核	不适用	以用户签收为准	没有把真机结果归给审计，没有超出审计结论
+引用的提交号 bb910332、912cbec、3c0bec1	第 342、395、396 行	第 12 节引用的是 83c9ed6	83c9ed6 已被改写为 fdbd9b8，不在任何分支的历史里	签收记录引用的三个提交都在历史里	一致；过时的是第一轮报告（见 history-rewrite.h2.log）

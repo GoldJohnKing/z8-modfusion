@@ -1033,3 +1033,50 @@ D 组的发现属实。`release.py` 第 1437 行是 `by_output_sha = {c.output_s
 | `exp_i_write.py`、`exp_i2_diskfull.py` | 写入失败用例 |
 | `exp_fx_base.py`、`exp_buildkit.py` | 开发侧场景 |
 | `buildid_table.py`、`patch_format.py`、`registry_e.py` | 对照表、补丁格式证据、地址登记表 |
+
+# 第二轮：bb910332 到 47ae8cc
+
+第二轮目标提交：`47ae8cced5ff0316af1da176475bd0fd676d517f`。审计时间 2026-12-16。本章由主审计组编写（第二轮的构建发布范围很小，没有单独派组）。第一轮的正文没有改动。
+
+## R2.1 结论
+
+这个范围内固件合成链路的代码没有任何改动，src/z8aio、scripts、rules、子模块和 model-combinations.json 与第一轮逐字节相同。release-manifest.json 只把 device_verified 从 false 改成 true（提交 fdbd9b8），全部哈希、长度和 Build ID 不变。用户侧套件在新 HEAD 上重新组装后，用系统 Python 在清空的环境里 build 和 verify 都通过，产出的升级包与 manifest 一致。没有发现 P0 到 P2 的新问题，新增一条 P3。
+
+## R2.2 核对结果
+
+| 项目 | 结果 |
+|---|---|
+| manifest 改动 | 只有 device_verified 一行，从 false 到 true。build_id、base_build_id、patch、combinations、stock_package、stock_main、base_main、target_main、output 九处的哈希和长度都不变 |
+| 用户侧套件 | `build_release_kit.py build/audit-r2-kit` 组装成功。套件内 README.txt 第 18 到 19 行写「本版本 05.01.p1 已通过真机验证，五类主体识别模型与两类自动模式对象分类模型的检测效果也完成了真机验证」 |
+| 零安装运行 | 在套件目录用 `/usr/bin/python3 -I -O -B scripts/release_firmware.py build`（env -i 清空环境）运行，退出码 0，7 步全部执行，产出升级包 SHA-256 `1abff5b6…`，等于 manifest 的 output.sha256 |
+| verify | 同样方式运行，退出码 0，result 为 PASS，36 项检查里 1 项 NOT_RUN（independent.alternate_decoder，用户侧不执行，与第一轮相同） |
+| 合成复现 | `compose()` 在新 HEAD 的输出与第一轮相同：main.main `8bfb5523…`，Build ID `0xF9CAEA98` |
+| tests/test_release_tool.py 的改动 | 三处断言随 manifest 翻转：两处 `assert m.device_verified is True`，一处把「尚未完成真机验证」改成「已通过真机验证」 |
+
+## R2.3 第一轮构建发布问题在新 HEAD 上的状态
+
+涉及的全部代码在第二轮没有改动，所以下列问题的状态都是未修复：AUDIT-D-01（`build_release_patch.py` 第 263 行 device_verified 缺省为 True 并原样沿用旧值）、AUDIT-D-03（同一脚本三步非原子写入）、AUDIT-E-01 到 E-12（反查唯一性、畸形组合键未捕获异常、清单交叉字段不核对、输出文件名与报告同名时覆盖、fixtures 的缓存失效、build_kit 的半成品、字体未按哈希固定、用户指南与命令行行为不一致等）。AUDIT-D-08 已并入 AUDIT-E-01。
+
+## R2.4 问题条目
+
+### AUDIT-E-20
+
+- 严重程度：P3
+- 所属模块：发布清单与测试（真机验证标记）
+- 受影响文件：release-manifest.json、tests/test_release_tool.py、src/z8aio/release.py 的 `_kit_readme`、scripts/build_release_patch.py 第 263 行
+- 受影响提交：fdbd9b8（第二轮）
+- 涉及固件版本及 Build ID：05.01.p1，0xF9CAEA98
+- 涉及固件地址：不适用
+- 问题描述：device_verified 是清单里一个独立的布尔值，没有任何字段把它和被验证的产物身份（Build ID 或升级包哈希）绑定。测试把它写死成 `is True` 和「已通过真机验证」，注释写明重冻结时要人工改回 false。将来重冻结时如果只换了补丁和组合表、忘了改标记和测试，套件说明会继续写「已通过真机验证」。这与 AUDIT-D-01 是同一个根因的测试侧表现。
+- 独立核验过程：读 tests/test_release_tool.py 在 bb910332 到 47ae8cc 的 diff；读 release.py 的 `load_manifest` 和 `_kit_readme`；读 build_release_patch.py 第 263 行；在新 HEAD 组装套件并运行。
+- 实际代码或机器指令证据：diff 里的 `+    assert m.device_verified is True` 和注释「2026-12-15 用户真机验证签收后改回 true」；`_kit_readme` 里由 `m.device_verified` 决定的两句固定文字。
+- 根本原因：验证状态是人工维护的布尔值，不是从产物身份推导出来的。
+- 触发条件：重冻结（补丁、底座或组合表变化）时漏改 device_verified 和对应测试。
+- 实际影响：未经真机验证的新固件在套件说明里被写成已验证。当前标记为 true 与维护者的签收记录一致，没有实际错误。
+- 是否可能影响刷机或设备安全：不直接影响。影响用户对验证状态的认知。
+- 目前测试是否能够发现：不能，测试本身写死了期望值。G 组的变异 G-D03（把第 263 行的缺省值改动）没有被任何测试检出。
+- 修复建议：在清单里增加 device_verified_build_id（或被验证的升级包哈希），load_manifest 在 device_verified 为 true 而该值不等于清单 build_id 时报错；build_release_patch.py 发现补丁或组合表的哈希变化时把 device_verified 置回 false 并要求显式确认。
+- 修复后需要增加的测试：构造 device_verified 为 true 但 device_verified_build_id 与 build_id 不符的清单，断言 load_manifest 拒绝；构造重冻结后标记未复位的输入，断言 build_release_patch.py 报错。
+- 验证状态：已验证
+- 结论置信度：高
+

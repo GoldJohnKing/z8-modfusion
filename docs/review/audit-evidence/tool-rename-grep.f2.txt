@@ -1,0 +1,91 @@
+# HEAD: 47ae8cced5ff0316af1da176475bd0fd676d517f
+
+## 旧名在本范围之后的出现位置（不含审计报告、build、refs、superpowers）
+./scripts/build_gui_data.py:10:一个后期 LUT 压缩包和两个界面图标；
+./README.md:41:图形界面程序顶部还可以切换到“配套工具”，离线打开滤镜槽管理（Nikon Slot Manager）与 LUT 转 NP3 工具（LUT → NP3）。前者用于管理存储卡 `FENESTRA` 目录中的 C-10 到 C-64 滤镜槽，后者用于将 `.cube` 文件转换为 `.NP3` 配方。同一页面还内嵌了 NikonFirmwarePatch 发布的视频后期 F LUT 包，点击“打开”后由系统默认程序打开。在线工具色彩
+./README.md:79:图形界面程序内嵌预编译基础补丁、15 个可选修改版模型、`model-combinations.json` 1920 组合校验表、两份离线配套工具网页、一份视频后期 F LUT 压缩包，以及本项目用 LLVM-MinGW 精简构建的 FFmpeg 9.0.2 可执行文件。用户提供官方 C 3.11 固件后，程序在本地应用补丁、写入所选模型（默认推荐组合为 `700:opt|740:opt|744:v4|750:cal|754:
+./docs/release-assets.md:40:| 图形界面程序自带 | `src/z8aio_gui/`（界面、流程接线、资源定位）、`src/z8aio/{__init__,identity,envelope,release}.py`、`refs/z8-card-wav/` vendor 子集（`z8cardwav` 封包代码与 `resources/input.json`）、`assets/app.ico`、`assets/github.sv
+./docs/release-assets.md:96:| 配套工具视频后期 F LUT 包（NikonFirmwarePatch release v0.5.1 的资产 `NikonFirmwarePatch-v0.5.1-F-LUT.zip`，1,586,899 字节，SHA-256 `a88ecb13365f6c16b777d755e80a4ce7e1dcd8ee0de2351329a5afdb005eed92`，内嵌为 `tools/NikonFir
+./docs/analysis/gui-exe-build.md:4:本次构建（2026-12-16，遗留评审小项修复重编，Build ID `0xF9CAEA98`）：`z8-modfusion-gui-v1.1.0-win64.exe`，63,137,792 字节，SHA-256 `acf59a25088e2e2fe330a727ef049de5d5a0f302fd118bc13c4c5649b4ee0bd6`。数据目录 43 个白名单文件，Nuitk
+./docs/analysis/gui-exe-build.md:5:前一版构建（2026-12-16，说明卡片悬停显示、窗口尺寸固定与工具改名，Build ID `0xF9CAEA98`）：`z8-modfusion-gui-v1.1.0-win64.exe`，63,133,696 字节，SHA-256 `a780b995b8d3b2fd3d92ec0adfcfc63ebf8cb6b7d931ca6b83a1d3a40d2c7921`。数据目录 43 个
+./docs/release-user-guide.md:125:图形界面程序内嵌了滤镜槽管理、LUT 转 NP3 工具和视频后期 F LUT 包，另有一个在线的色彩图鉴和内置的快门声剪辑工具，都可以从程序里直接打开。
+./docs/release-user-guide.md:131:   - 视频后期 F LUT 包（NikonFirmwarePatch）：NikonFirmwarePatch 发布的 65 阶视频后期 LUT 压缩包，点击后由系统默认程序打开，解压后按包内的说明使用。
+./tests/test_gui_companion_tools.py:143:    assert "视频后期 F LUT 包（NikonFirmwarePatch）" in titles
+./tests/test_gui_companion_tools.py:144:    assert not any("后期 F LUT" in title and "视频后期 F LUT" not in title for title in titles)
+./tests/test_gui_companion_tools.py:145:    assert "65 阶视频后期 LUT 压缩包" in get_tool_spec("nfp_f_lut").description
+./tests/test_gui_companion_tools.py:147:    assert "视频后期 F LUT 包" in descriptions
+./tests/test_gui_companion_tools.py:148:    assert "另附后期 F LUT 包" not in descriptions
+./tests/test_gui_companion_tools.py:156:        title="视频后期 F LUT 包（NikonFirmwarePatch）",
+./tests/test_gui_companion_tools.py:160:            "NikonFirmwarePatch 发布的 65 阶视频后期 LUT 压缩包，内含 .cube 文件和使用说明。"
+./tests/test_gui_data.py:335:    """README、用户指南和资产清单都要写到后期 F LUT 压缩包。"""
+./tests/test_gui_data.py:346:    assert "后期 F LUT 包" in readme_para
+./tests/test_gui_data.py:356:    assert "后期 F LUT 包（NikonFirmwarePatch）" in bullets[2]
+./tests/test_gui_data.py:506:    # 后期 F LUT 压缩包原样进入数据目录，二进制内容逐字节一致
+./tests/test_gui_app.py:2710:    """帮助窗口的 NikonFirmwarePatch 组件说明写到后期 F LUT 包，许可文档不变。"""
+./tests/test_gui_app.py:2713:    assert "后期 F LUT 包" in nfp.description
+./tests/test_gui_app.py:4254:        # 第三张卡片是内嵌的后期 F LUT 压缩包：两枚徽标和说明都在卡片内，按钮写“打开”
+./src/z8aio_gui/help_window.py:455:            "扩展，另附视频后期 F LUT 包（Xinmiao Zhao 等）"
+./src/z8aio_gui/companion_tools.py:86:        title="视频后期 F LUT 包（NikonFirmwarePatch）",
+./src/z8aio_gui/companion_tools.py:90:            "NikonFirmwarePatch 发布的 65 阶视频后期 LUT 压缩包，内含 .cube 文件和使用说明。"
+./BASELINE.md:9:2026-12-15 图形界面程序新增内嵌 NikonFirmwarePatch v0.5.1 发布的后期 F LUT 压缩包（`build/inputs/lut/NikonFirmwarePatch-v0.5.1-F-LUT.zip`，1,586,899 字节，SHA-256 `a88ecb13365f6c16b777d755e80a4ce7e1dcd8ee0de2351329a5afdb005eed92`，GPL-3.0
+
+## 新名「视频后期」的出现位置
+./README.md:41:图形界面程序顶部还可以切换到“配套工具”，离线打开滤镜槽管理（Nikon Slot Manager）与 LUT 转 NP3 工具（LUT → NP3）。前者用于管理存储卡 `FENESTRA` 目录中的 C-10 到 C-64 滤镜槽，后者用于将 `.cube` 文件转换为 `.NP3` 配方。同一页面还内嵌了 NikonFirmwarePatch 发布的视频后期 F LUT 包，点击“打开”后由系统默认程序打开。在线工具色彩
+./README.md:79:图形界面程序内嵌预编译基础补丁、15 个可选修改版模型、`model-combinations.json` 1920 组合校验表、两份离线配套工具网页、一份视频后期 F LUT 压缩包，以及本项目用 LLVM-MinGW 精简构建的 FFmpeg 9.0.2 可执行文件。用户提供官方 C 3.11 固件后，程序在本地应用补丁、写入所选模型（默认推荐组合为 `700:opt|740:opt|744:v4|750:cal|754:
+./docs/release-assets.md:40:| 图形界面程序自带 | `src/z8aio_gui/`（界面、流程接线、资源定位）、`src/z8aio/{__init__,identity,envelope,release}.py`、`refs/z8-card-wav/` vendor 子集（`z8cardwav` 封包代码与 `resources/input.json`）、`assets/app.ico`、`assets/github.sv
+./docs/release-assets.md:96:| 配套工具视频后期 F LUT 包（NikonFirmwarePatch release v0.5.1 的资产 `NikonFirmwarePatch-v0.5.1-F-LUT.zip`，1,586,899 字节，SHA-256 `a88ecb13365f6c16b777d755e80a4ce7e1dcd8ee0de2351329a5afdb005eed92`，内嵌为 `tools/NikonFir
+./docs/analysis/gui-exe-build.md:4:本次构建（2026-12-16，遗留评审小项修复重编，Build ID `0xF9CAEA98`）：`z8-modfusion-gui-v1.1.0-win64.exe`，63,137,792 字节，SHA-256 `acf59a25088e2e2fe330a727ef049de5d5a0f302fd118bc13c4c5649b4ee0bd6`。数据目录 43 个白名单文件，Nuitk
+./docs/analysis/gui-exe-build.md:5:前一版构建（2026-12-16，说明卡片悬停显示、窗口尺寸固定与工具改名，Build ID `0xF9CAEA98`）：`z8-modfusion-gui-v1.1.0-win64.exe`，63,133,696 字节，SHA-256 `a780b995b8d3b2fd3d92ec0adfcfc63ebf8cb6b7d931ca6b83a1d3a40d2c7921`。数据目录 43 个
+./docs/release-user-guide.md:125:图形界面程序内嵌了滤镜槽管理、LUT 转 NP3 工具和视频后期 F LUT 包，另有一个在线的色彩图鉴和内置的快门声剪辑工具，都可以从程序里直接打开。
+./docs/release-user-guide.md:131:   - 视频后期 F LUT 包（NikonFirmwarePatch）：NikonFirmwarePatch 发布的 65 阶视频后期 LUT 压缩包，点击后由系统默认程序打开，解压后按包内的说明使用。
+./tests/test_gui_companion_tools.py:143:    assert "视频后期 F LUT 包（NikonFirmwarePatch）" in titles
+./tests/test_gui_companion_tools.py:144:    assert not any("后期 F LUT" in title and "视频后期 F LUT" not in title for title in titles)
+./tests/test_gui_companion_tools.py:145:    assert "65 阶视频后期 LUT 压缩包" in get_tool_spec("nfp_f_lut").description
+./tests/test_gui_companion_tools.py:147:    assert "视频后期 F LUT 包" in descriptions
+./tests/test_gui_companion_tools.py:156:        title="视频后期 F LUT 包（NikonFirmwarePatch）",
+./tests/test_gui_companion_tools.py:160:            "NikonFirmwarePatch 发布的 65 阶视频后期 LUT 压缩包，内含 .cube 文件和使用说明。"
+./src/z8aio_gui/help_window.py:455:            "扩展，另附视频后期 F LUT 包（Xinmiao Zhao 等）"
+./src/z8aio_gui/companion_tools.py:86:        title="视频后期 F LUT 包（NikonFirmwarePatch）",
+./src/z8aio_gui/companion_tools.py:90:            "NikonFirmwarePatch 发布的 65 阶视频后期 LUT 压缩包，内含 .cube 文件和使用说明。"
+
+## EMBEDDED_TOOL_SPECS 的键、源文件、暂存名
+49:        key="slot_manager",
+59:        source_rel="refs/nikon-slot-manager/Nikon-Slot-Manager.html",
+60:        staged_name="Nikon-Slot-Manager.html",
+61:        expected_size=507419,
+67:        key="lut_to_np3",
+77:        source_rel="refs/lut-to-np3/LUT-to-NP3.html",
+78:        staged_name="LUT-to-NP3.html",
+79:        expected_size=11938038,
+85:        key="nfp_f_lut",
+96:        source_rel="build/inputs/lut/NikonFirmwarePatch-v0.5.1-F-LUT.zip",
+97:        staged_name="NikonFirmwarePatch-v0.5.1-F-LUT.zip",
+98:        expected_size=1586899,
+108:        key="chroma_atlas",
+121:        key="shutter_clipper",
+
+## bb910332..47ae8cc 里 companion_tools.py 的全部改动
+-        title="后期 F LUT 包（NikonFirmwarePatch）",
++        title="视频后期 F LUT 包（NikonFirmwarePatch）",
+-            "NikonFirmwarePatch 发布的 65 阶后期 LUT 压缩包，内含 .cube 文件和使用说明。"
++            "NikonFirmwarePatch 发布的 65 阶视频后期 LUT 压缩包，内含 .cube 文件和使用说明。"
+
+## 数据目录 tools/ 下文件名的第一轮与第二轮对比
+tools/ 下文件名相同
+
+## 440d5c8 涉及的文件
+440d5c8 feat(gui): rename the F LUT package tool to Video Post-Production F LUT Package
+
+ README.md                         |  4 ++--
+ docs/release-assets.md            |  4 ++--
+ docs/release-user-guide.md        |  4 ++--
+ src/z8aio_gui/companion_tools.py  |  2 +-
+ src/z8aio_gui/help_window.py      |  2 +-
+ tests/test_gui_companion_tools.py | 12 +++++++++++-
+ 6 files changed, 19 insertions(+), 9 deletions(-)
+
+## 仍用旧名做子串断言的测试
+tests/test_gui_app.py:2713:    assert "后期 F LUT 包" in nfp.description
+tests/test_gui_data.py:335:    """README、用户指南和资产清单都要写到后期 F LUT 压缩包。"""
+tests/test_gui_data.py:346:    assert "后期 F LUT 包" in readme_para
+tests/test_gui_data.py:356:    assert "后期 F LUT 包（NikonFirmwarePatch）" in bullets[2]

@@ -1,0 +1,202 @@
+{
+ "cases": [
+  {
+   "case": "baseline_untouched",
+   "main_return": 0,
+   "exception": null,
+   "dialogs": [],
+   "app_window_exists": true,
+   "combo_default_items": {
+    "qdata_ani": "动物 V2 (QDATA_ANI_V2，推荐)",
+    "qdata_veh": "车辆 V2 (QDATA_VEH_V2，推荐)",
+    "700": "人物优化版 (PCNNP700，推荐)",
+    "740": "动物优化版 (PCNNP740，推荐)",
+    "744": "鸟类 V4 姿态均衡 (PCNNP744_V4，推荐)",
+    "750": "车辆校准版 (PCNNP750_CAL，推荐)",
+    "754": "飞机优化版 (PCNNP754，推荐)"
+   },
+   "popover_names_qdata_ani": [
+    "动物 V2 (QDATA_ANI_V2，推荐)",
+    "动物 CAL (QDATA_ANI_CAL)",
+    "动物 V1 (QDATA_ANI)",
+    "原厂动物模型"
+   ],
+   "popover_default_tag_after_first_name": true,
+   "popover_names_744": [
+    "鸟类 V4 姿态均衡 (PCNNP744_V4，推荐)",
+    "鸟类 V3_CAL 极限锁眼 (PCNNP744_V3_CAL)",
+    "鸟类 V3 极低误报 (PCNNP744_V3)",
+    "鸟类 V2 远距高召回 (PCNNP744_V2)",
+    "原厂鸟类模型"
+   ]
+  },
+  {
+   "case": "table_duplicate",
+   "main_return": "异常从 main() 抛出（入口随后重新抛出，进程以非零码结束）",
+   "exception": "ValueError: variant order invalid for category qdata_ani: not a permutation of the variants",
+   "dialogs": [
+    [
+     "程序无法启动",
+     "启动失败: / Traceback (most recent call last): /   File \"/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f2/f2_08_order_check.py\", line 60, in run_main /     rec[\"main_return\"] = gui_main.main([]) /                          ^^^^^^^^^^^^^^^^^ /   File \"/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/src/z8aio_gui/__main__.py\", line 292, in main /     window = app.App(resources, exe_dir() / \"out\") /              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /   File \"/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/src/z8aio_gui/app.py\", line 217, in __init__ /     self._build() /   File \"/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/src/z8aio_gui/app.py\", line 404, in _build /     model_info = load_model_info(self._resources.model_info_path) /                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /   File \"/home/"
+    ]
+   ],
+   "app_window_exists": false
+  },
+  {
+   "case": "table_not_a_permutation",
+   "main_return": "异常从 main() 抛出（入口随后重新抛出，进程以非零码结束）",
+   "exception": "ValueError: variant order invalid for category 744: not a permutation of the variants",
+   "dialogs": [
+    [
+     "程序无法启动",
+     "启动失败: / Traceback (most recent call last): /   File \"/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f2/f2_08_order_check.py\", line 60, in run_main /     rec[\"main_return\"] = gui_main.main([]) /                          ^^^^^^^^^^^^^^^^^ /   File \"/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/src/z8aio_gui/__main__.py\", line 292, in main /     window = app.App(resources, exe_dir() / \"out\") /              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /   File \"/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/src/z8aio_gui/app.py\", line 217, in __init__ /     self._build() /   File \"/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/src/z8aio_gui/app.py\", line 404, in _build /     model_info = load_model_info(self._resources.model_info_path) /                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /   File \"/home/"
+    ]
+   ],
+   "app_window_exists": false
+  },
+  {
+   "case": "table_default_not_first",
+   "main_return": "异常从 main() 抛出（入口随后重新抛出，进程以非零码结束）",
+   "exception": "ValueError: variant order invalid for category qdata_ani: default variant is not first",
+   "dialogs": [
+    [
+     "程序无法启动",
+     "启动失败: / Traceback (most recent call last): /   File \"/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f2/f2_08_order_check.py\", line 60, in run_main /     rec[\"main_return\"] = gui_main.main([]) /                          ^^^^^^^^^^^^^^^^^ /   File \"/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/src/z8aio_gui/__main__.py\", line 292, in main /     window = app.App(resources, exe_dir() / \"out\") /              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /   File \"/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/src/z8aio_gui/app.py\", line 217, in __init__ /     self._build() /   File \"/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/src/z8aio_gui/app.py\", line 404, in _build /     model_info = load_model_info(self._resources.model_info_path) /                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /   File \"/home/"
+    ]
+   ],
+   "app_window_exists": false
+  },
+  {
+   "case": "table_missing_category",
+   "main_return": "异常从 main() 抛出（入口随后重新抛出，进程以非零码结束）",
+   "exception": "ValueError: variant order invalid for category 754: not a permutation of the variants",
+   "dialogs": [
+    [
+     "程序无法启动",
+     "启动失败: / Traceback (most recent call last): /   File \"/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f2/f2_08_order_check.py\", line 60, in run_main /     rec[\"main_return\"] = gui_main.main([]) /                          ^^^^^^^^^^^^^^^^^ /   File \"/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/src/z8aio_gui/__main__.py\", line 292, in main /     window = app.App(resources, exe_dir() / \"out\") /              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /   File \"/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/src/z8aio_gui/app.py\", line 217, in __init__ /     self._build() /   File \"/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/src/z8aio_gui/app.py\", line 404, in _build /     model_info = load_model_info(self._resources.model_info_path) /                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ /   File \"/home/"
+    ]
+   ],
+   "app_window_exists": false
+  },
+  {
+   "case": "json_reversed_order",
+   "main_return": 0,
+   "exception": null,
+   "dialogs": [],
+   "app_window_exists": true,
+   "combo_default_items": {
+    "qdata_ani": "动物 V2 (QDATA_ANI_V2，推荐)",
+    "qdata_veh": "车辆 V2 (QDATA_VEH_V2，推荐)",
+    "700": "人物优化版 (PCNNP700，推荐)",
+    "740": "动物优化版 (PCNNP740，推荐)",
+    "744": "鸟类 V4 姿态均衡 (PCNNP744_V4，推荐)",
+    "750": "车辆校准版 (PCNNP750_CAL，推荐)",
+    "754": "飞机优化版 (PCNNP754，推荐)"
+   },
+   "popover_names_qdata_ani": [
+    "动物 V2 (QDATA_ANI_V2，推荐)",
+    "动物 CAL (QDATA_ANI_CAL)",
+    "动物 V1 (QDATA_ANI)",
+    "原厂动物模型"
+   ],
+   "popover_default_tag_after_first_name": true,
+   "popover_names_744": [
+    "鸟类 V4 姿态均衡 (PCNNP744_V4，推荐)",
+    "鸟类 V3_CAL 极限锁眼 (PCNNP744_V3_CAL)",
+    "鸟类 V3 极低误报 (PCNNP744_V3)",
+    "鸟类 V2 远距高召回 (PCNNP744_V2)",
+    "原厂鸟类模型"
+   ]
+  },
+  {
+   "case": "json_wrong_default_variant",
+   "main_return": 0,
+   "exception": null,
+   "dialogs": [],
+   "app_window_exists": true,
+   "combo_default_items": {
+    "qdata_ani": "动物 V2 (QDATA_ANI_V2，推荐)",
+    "qdata_veh": "车辆 V2 (QDATA_VEH_V2，推荐)",
+    "700": "人物优化版 (PCNNP700，推荐)",
+    "740": "动物优化版 (PCNNP740，推荐)",
+    "744": "鸟类 V4 姿态均衡 (PCNNP744_V4，推荐)",
+    "750": "车辆校准版 (PCNNP750_CAL，推荐)",
+    "754": "飞机优化版 (PCNNP754，推荐)"
+   },
+   "popover_names_qdata_ani": [
+    "动物 V2 (QDATA_ANI_V2，推荐)",
+    "动物 CAL (QDATA_ANI_CAL)",
+    "动物 V1 (QDATA_ANI)",
+    "原厂动物模型"
+   ],
+   "popover_default_tag_after_first_name": false,
+   "popover_names_744": [
+    "鸟类 V4 姿态均衡 (PCNNP744_V4，推荐)",
+    "鸟类 V3_CAL 极限锁眼 (PCNNP744_V3_CAL)",
+    "鸟类 V3 极低误报 (PCNNP744_V3)",
+    "鸟类 V2 远距高召回 (PCNNP744_V2)",
+    "原厂鸟类模型"
+   ]
+  },
+  {
+   "case": "json_wrong_variant_field",
+   "main_return": 0,
+   "exception": null,
+   "dialogs": [],
+   "app_window_exists": true,
+   "combo_default_items": {
+    "qdata_ani": "动物 V2 (QDATA_ANI_V2，推荐)",
+    "qdata_veh": "车辆 V2 (QDATA_VEH_V2，推荐)",
+    "700": "人物优化版 (PCNNP700，推荐)",
+    "740": "动物优化版 (PCNNP740，推荐)",
+    "744": "鸟类 V4 姿态均衡 (PCNNP744_V4，推荐)",
+    "750": "车辆校准版 (PCNNP750_CAL，推荐)",
+    "754": "飞机优化版 (PCNNP754，推荐)"
+   },
+   "popover_names_qdata_ani": [
+    "动物 V2 (QDATA_ANI_V2，推荐)",
+    "动物 CAL (QDATA_ANI_CAL)",
+    "动物 V1 (QDATA_ANI)",
+    "原厂动物模型"
+   ],
+   "popover_default_tag_after_first_name": true,
+   "popover_names_744": [
+    "鸟类 V4 姿态均衡 (PCNNP744_V4，推荐)",
+    "鸟类 V3_CAL 极限锁眼 (PCNNP744_V3_CAL)",
+    "鸟类 V3 极低误报 (PCNNP744_V3)",
+    "鸟类 V2 远距高召回 (PCNNP744_V2)",
+    "原厂鸟类模型"
+   ]
+  },
+  {
+   "case": "json_wrong_name_file",
+   "main_return": 0,
+   "exception": null,
+   "dialogs": [],
+   "app_window_exists": true,
+   "combo_default_items": {
+    "qdata_ani": "动物 V2 (QDATA_ANI_V2，推荐)",
+    "qdata_veh": "车辆 V2 (QDATA_VEH_V2，推荐)",
+    "700": "人物优化版 (PCNNP700，推荐)",
+    "740": "动物优化版 (PCNNP740，推荐)",
+    "744": "鸟类 V4 姿态均衡 (PCNNP744_V3，推荐)",
+    "750": "车辆校准版 (PCNNP750_CAL，推荐)",
+    "754": "飞机优化版 (PCNNP754，推荐)"
+   },
+   "popover_names_qdata_ani": [
+    "动物 V2 (QDATA_ANI_V2，推荐)",
+    "动物 CAL (QDATA_ANI_CAL)",
+    "动物 V1 (QDATA_ANI)",
+    "原厂动物模型"
+   ],
+   "popover_default_tag_after_first_name": true,
+   "popover_names_744": [
+    "鸟类 V4 姿态均衡 (PCNNP744_V3，推荐)",
+    "鸟类 V3_CAL 极限锁眼 (PCNNP744_V3_CAL)",
+    "鸟类 V3 极低误报 (PCNNP744_V3)",
+    "鸟类 V2 远距高召回 (PCNNP744_V2)",
+    "原厂鸟类模型"
+   ]
+  }
+ ]
+}
