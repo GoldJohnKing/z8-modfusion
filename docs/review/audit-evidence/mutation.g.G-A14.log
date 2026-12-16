@@ -1,0 +1,80 @@
+变异 G-A14  类别：固件补丁
+内容：cwburst: kind 门跳板命中集合后不再把 x8 置 6（mov x8,#6 换成 mov x9,#1，反汇编期望同步改）
+结果：未检出（检出用例 0 个）
+失败形态：{}
+未运行用例：0  导入位置异常的作业：[]  重跑作业：['nonslow:tests/test_release_tool.py#2']
+基线轮次：672 个用例（非慢速 616 加不含 QEMU 的慢速 56）
+
+== 相对真实源码的改动 ==
+--- a/src/z8aio/cwburst.py
++++ b/src/z8aio/cwburst.py
+@@ -173,5 +173,5 @@
+         _TST_X9_X10,  # 6: (1<<kind) & mask
+         _b_cond(0x0, 2 * 4),  # 7: b.eq → 9（不在集合，x8 原样 ≠6）
+-        _MOV_X8_6,  # 8: 在集合 → x8 = 6
++        _MOV_X9_1,  # MUTANT 8: 在集合但 x8 不变
+         CMP_KIND6,  # 9: cmp x8,#6（与被换指令同字）
+         _b(shim_va + 10 * 4, return_va),  # 10: 回原 b.ne
+@@ -190,5 +190,5 @@
+             ("tst", "x9, x10"),
+             ("b.eq", f"#{hex(shim_va + 9 * 4)}"),
+-            ("mov", "x8, #6"),
++            ("mov", "x9, #1"),
+             ("cmp", "x8, #6"),
+             ("b", f"#{hex(return_va)}"),
+
+== 作业表（rc 5 表示该文件没有该类用例）==
+nonslow:tests/test_audit.py#0	rc=0	n=6	0.5s
+nonslow:tests/test_base.py#0	rc=0	n=6	0.3s
+nonslow:tests/test_chain.py#0	rc=0	n=9	11.0s
+nonslow:tests/test_compose.py#0	rc=0	n=10	0.7s
+nonslow:tests/test_cwburst.py#0	rc=0	n=8	1.6s
+nonslow:tests/test_extbank.py#0	rc=0	n=5	1.2s
+nonslow:tests/test_fixtures.py#0	rc=0	n=2	0.4s
+nonslow:tests/test_gui_app.py#0	rc=0	n=161	53.2s
+nonslow:tests/test_gui_companion_tools.py#0	rc=0	n=11	0.3s
+nonslow:tests/test_gui_controller.py#0	rc=0	n=38	0.5s
+nonslow:tests/test_gui_data.py#0	rc=0	n=69	1.1s
+nonslow:tests/test_gui_shutter_audio.py#0	rc=0	n=26	1.3s
+nonslow:tests/test_gui_shutter_sound.py#0	rc=0	n=21	1.9s
+nonslow:tests/test_identity.py#0	rc=0	n=10	5.1s
+nonslow:tests/test_liveguard.py#0	rc=0	n=13	71.8s
+nonslow:tests/test_menus.py#0	rc=0	n=5	73.4s
+nonslow:tests/test_models.py#0	rc=0	n=5	0.4s
+nonslow:tests/test_nraw.py#0	rc=0	n=1	68.0s
+nonslow:tests/test_pcnnp.py#0	rc=0	n=26	0.5s
+nonslow:tests/test_ramalias.py#0	rc=0	n=4	0.4s
+nonslow:tests/test_release_tool.py#0	rc=0	n=52	195.9s
+nonslow:tests/test_release_tool.py#1	rc=0	n=9	76.7s
+nonslow:tests/test_release_tool.py#2	rc=0	n=8	54.3s
+nonslow:tests/test_release_tool.py#3	rc=0	n=24	83.1s
+nonslow:tests/test_relocate.py#0	rc=0	n=4	10.9s
+nonslow:tests/test_rules.py#0	rc=0	n=14	0.6s
+nonslow:tests/test_smoke.py#0	rc=0	n=22	0.9s
+nonslow:tests/test_spaf_defaults.py#0	rc=0	n=4	5.2s
+nonslow:tests/test_spaf_harvest.py#0	rc=0	n=3	1.3s
+nonslow:tests/test_stringids.py#0	rc=0	n=31	3.1s
+nonslow:tests/test_windows.py#0	rc=0	n=4	1.2s
+nonslow:tests/test_writeset.py#0	rc=0	n=5	1.1s
+slow:tests/test_audit.py#0	rc=0	n=1	54.2s
+slow:tests/test_base.py#0	rc=0	n=2	1.6s
+slow:tests/test_cardwav_harvest.py#0	rc=0	n=5	41.6s
+slow:tests/test_chain.py#0	rc=0	n=2	20.1s
+slow:tests/test_compose.py#0	rc=0	n=1	146.6s
+slow:tests/test_compose.py#1	rc=0	n=14	155.9s
+slow:tests/test_compose.py#2	rc=0	n=2	160.3s
+slow:tests/test_fixtures.py#0	rc=0	n=1	0.9s
+slow:tests/test_gui_controller.py#0	rc=0	n=1	9.5s
+slow:tests/test_liveguard.py#0	rc=0	n=10	99.7s
+slow:tests/test_menus.py#0	rc=0	n=2	28.8s
+slow:tests/test_nfp_parity.py#0	rc=0	n=4	8.8s
+slow:tests/test_nraw.py#0	rc=0	n=1	100.9s
+slow:tests/test_pcnnp.py#0	rc=0	n=3	99.7s
+slow:tests/test_release_tool.py#0	rc=0	n=1	21.8s
+slow:tests/test_relocate.py#0	rc=0	n=2	43.7s
+slow:tests/test_spaf_defaults.py#0	rc=0	n=1	96.4s
+slow:tests/test_spaf_harvest.py#0	rc=0	n=1	3.2s
+slow:tests/test_stringids.py#0	rc=0	n=2	69.4s
+
+== 检出用例 ==
+（无）

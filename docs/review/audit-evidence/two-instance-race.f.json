@@ -1,0 +1,232 @@
+[
+ {
+  "offset_s": 1.5,
+  "A": {
+   "sel": "default",
+   "result": "PASS",
+   "message": "生成完成，全部校验通过",
+   "sha": "1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e",
+   "exit": 0,
+   "elapsed": 4.05,
+   "snapshot_at_return": {
+    "FENESTRA": "dir",
+    "Z_8_AIO_0501p1.bin": "1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e",
+    "verification.json": 6381
+   }
+  },
+  "B": {
+   "sel": "744=v2",
+   "result": "ERROR",
+   "message": "创建 FENESTRA 目录失败：目标已存在：/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/race_out/FENESTRA",
+   "sha": null,
+   "exit": 2,
+   "elapsed": 4.0,
+   "snapshot_at_return": {
+    "FENESTRA": "dir"
+   }
+  },
+  "final": {
+   "FENESTRA": "dir"
+  },
+  "verdict": {
+   "bin_is_B_expected": false,
+   "bin_is_A_expected": false,
+   "bin_missing": true,
+   "report_matches_bin": null,
+   "B_said_pass": false,
+   "A_said_pass": true
+  }
+ },
+ {
+  "offset_s": 2.5,
+  "A": {
+   "sel": "default",
+   "result": "PASS",
+   "message": "生成完成，全部校验通过",
+   "sha": "1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e",
+   "exit": 0,
+   "elapsed": 4.03,
+   "snapshot_at_return": {
+    "FENESTRA": "dir",
+    "Z_8_AIO_0501p1.bin": "1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e",
+    "verification.json": 6381
+   }
+  },
+  "B": {
+   "sel": "744=v2",
+   "result": "FAIL",
+   "message": "生成失败（输出文件已存在且内容不匹配），请查看 out/verification.json",
+   "sha": null,
+   "exit": 1,
+   "elapsed": 1.82,
+   "snapshot_at_return": {
+    "FENESTRA": "dir",
+    "Z_8_AIO_0501p1.bin": "1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e",
+    "verification.json": 5707
+   }
+  },
+  "final": {
+   "FENESTRA": "dir",
+   "Z_8_AIO_0501p1.bin": "1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e",
+   "verification.json": 5707,
+   "report.result": "FAIL",
+   "report.combination_key": "700:opt|740:opt|744:v2|750:cal|754:opt|q",
+   "report.output_sha256": null,
+   "report.fail": [
+    "output.exists"
+   ]
+  },
+  "verdict": {
+   "bin_is_B_expected": false,
+   "bin_is_A_expected": true,
+   "bin_missing": false,
+   "report_matches_bin": false,
+   "B_said_pass": false,
+   "A_said_pass": true
+  }
+ },
+ {
+  "offset_s": 3.2,
+  "A": {
+   "sel": "default",
+   "result": "PASS",
+   "message": "生成完成，全部校验通过",
+   "sha": "1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e",
+   "exit": 0,
+   "elapsed": 3.99,
+   "snapshot_at_return": {
+    "FENESTRA": "dir",
+    "Z_8_AIO_0501p1.bin": "1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e",
+    "verification.json": 6381
+   }
+  },
+  "B": {
+   "sel": "744=v2",
+   "result": "FAIL",
+   "message": "生成失败（输出文件已存在且内容不匹配），请查看 out/verification.json",
+   "sha": null,
+   "exit": 1,
+   "elapsed": 1.83,
+   "snapshot_at_return": {
+    "FENESTRA": "dir",
+    "Z_8_AIO_0501p1.bin": "1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e",
+    "verification.json": 5707
+   }
+  },
+  "final": {
+   "FENESTRA": "dir",
+   "Z_8_AIO_0501p1.bin": "1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e",
+   "verification.json": 5707,
+   "report.result": "FAIL",
+   "report.combination_key": "700:opt|740:opt|744:v2|750:cal|754:opt|q",
+   "report.output_sha256": null,
+   "report.fail": [
+    "output.exists"
+   ]
+  },
+  "verdict": {
+   "bin_is_B_expected": false,
+   "bin_is_A_expected": true,
+   "bin_missing": false,
+   "report_matches_bin": false,
+   "B_said_pass": false,
+   "A_said_pass": true
+  }
+ },
+ {
+  "offset_s": 3.5,
+  "A": {
+   "sel": "default",
+   "result": "PASS",
+   "message": "生成完成，全部校验通过",
+   "sha": "1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e",
+   "exit": 0,
+   "elapsed": 4.0,
+   "snapshot_at_return": {
+    "FENESTRA": "dir",
+    "Z_8_AIO_0501p1.bin": "1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e",
+    "verification.json": 6381
+   }
+  },
+  "B": {
+   "sel": "744=v2",
+   "result": "FAIL",
+   "message": "生成失败（输出文件已存在且内容不匹配），请查看 out/verification.json",
+   "sha": null,
+   "exit": 1,
+   "elapsed": 1.82,
+   "snapshot_at_return": {
+    "FENESTRA": "dir",
+    "Z_8_AIO_0501p1.bin": "1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e",
+    "verification.json": 5707
+   }
+  },
+  "final": {
+   "FENESTRA": "dir",
+   "Z_8_AIO_0501p1.bin": "1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e",
+   "verification.json": 5707,
+   "report.result": "FAIL",
+   "report.combination_key": "700:opt|740:opt|744:v2|750:cal|754:opt|q",
+   "report.output_sha256": null,
+   "report.fail": [
+    "output.exists"
+   ]
+  },
+  "verdict": {
+   "bin_is_B_expected": false,
+   "bin_is_A_expected": true,
+   "bin_missing": false,
+   "report_matches_bin": false,
+   "B_said_pass": false,
+   "A_said_pass": true
+  }
+ },
+ {
+  "offset_s": 3.8,
+  "A": {
+   "sel": "default",
+   "result": "PASS",
+   "message": "生成完成，全部校验通过",
+   "sha": "1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e",
+   "exit": 0,
+   "elapsed": 3.96,
+   "snapshot_at_return": {
+    "FENESTRA": "dir",
+    "Z_8_AIO_0501p1.bin": "1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e",
+    "verification.json": 6381
+   }
+  },
+  "B": {
+   "sel": "744=v2",
+   "result": "FAIL",
+   "message": "生成失败（输出文件已存在且内容不匹配），请查看 out/verification.json",
+   "sha": null,
+   "exit": 1,
+   "elapsed": 1.84,
+   "snapshot_at_return": {
+    "FENESTRA": "dir",
+    "Z_8_AIO_0501p1.bin": "1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e",
+    "verification.json": 5707
+   }
+  },
+  "final": {
+   "FENESTRA": "dir",
+   "Z_8_AIO_0501p1.bin": "1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e",
+   "verification.json": 5707,
+   "report.result": "FAIL",
+   "report.combination_key": "700:opt|740:opt|744:v2|750:cal|754:opt|q",
+   "report.output_sha256": null,
+   "report.fail": [
+    "output.exists"
+   ]
+  },
+  "verdict": {
+   "bin_is_B_expected": false,
+   "bin_is_A_expected": true,
+   "bin_missing": false,
+   "report_matches_bin": false,
+   "B_said_pass": false,
+   "A_said_pass": true
+  }
+ }
+]

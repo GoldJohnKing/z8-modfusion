@@ -1,0 +1,72 @@
+=== identity:pub_ver @ 0x410129FC（12 字节 = 3 条指令）===
+   原像（r32 底座）08868652c825a672e9068052 → 新值 08a68652c805a67229068052；AIO 同位 08a68652c805a67229068052 一致=True
+   底座 +0x0: 52868608 mov w8, #0x3430                  imm16=0x3430 → 字符 b'04'
+   底座 +0x4: 72a625c8 movk w8, #0x312e, lsl #16         imm16=0x312e → 字符 b'.1'
+   底座 +0x8: 528006e9 mov w9, #0x37                    imm16=0x0037 → 字符 b'7\x00'
+   AIO +0x0: 5286a608 mov w8, #0x3530                  imm16=0x3530 → 字符 b'05'
+   AIO +0x4: 72a605c8 movk w8, #0x302e, lsl #16         imm16=0x302e → 字符 b'.0'
+   AIO +0x8: 52800629 mov w9, #0x31                    imm16=0x0031 → 字符 b'1\x00'
+   底座解码版本串 b'04.17'，AIO 解码版本串 b'05.01'，原厂 b'03.11'
+   上下文（AIO 0x410129F0..0x41012A30）：
+410129f0: 790053ff  strh     wzr, [sp, #0x28]
+410129f4: f90013ff  str      xzr, [sp, #0x20]
+410129f8: 97f5629a  bl       #0x40d6b460
+410129fc: 5286a608  mov      w8, #0x3530
+41012a00: 72a605c8  movk     w8, #0x302e, lsl #16
+41012a04: 52800629  mov      w9, #0x31
+41012a08: 5288e000  mov      w0, #0x4700
+41012a0c: 52800141  mov      w1, #0xa
+41012a10: b90023e8  str      w8, [sp, #0x20]
+41012a14: 910083e2  add      x2, sp, #0x20
+41012a18: 79004be9  strh     w9, [sp, #0x24]
+41012a1c: 94000d29  bl       #0x41015ec0
+41012a20: d29b9980  mov      x0, #0xdccc
+41012a24: f2a077a0  movk     x0, #0x3bd, lsl #16
+41012a28: f2c00140  movk     x0, #0xa, lsl #32
+41012a2c: f2e00000  movk     x0, #0, lsl #48
+   原厂同区：
+410129f0: 790053ff  strh     wzr, [sp, #0x28]
+410129f4: f90013ff  str      xzr, [sp, #0x20]
+410129f8: 97f5629a  bl       #0x40d6b460
+410129fc: 52866608  mov      w8, #0x3330
+41012a00: 72a625c8  movk     w8, #0x312e, lsl #16
+41012a04: 52800629  mov      w9, #0x31
+41012a08: 5288e000  mov      w0, #0x4700
+41012a0c: 52800141  mov      w1, #0xa
+41012a10: b90023e8  str      w8, [sp, #0x20]
+41012a14: 910083e2  add      x2, sp, #0x20
+41012a18: 79004be9  strh     w9, [sp, #0x24]
+41012a1c: 94000d29  bl       #0x41015ec0
+41012a20: d29b9980  mov      x0, #0xdccc
+41012a24: f2a077a0  movk     x0, #0x3bd, lsl #16
+41012a28: f2c00140  movk     x0, #0xa, lsl #32
+41012a2c: f2e00000  movk     x0, #0, lsl #48
+   独立按公式拼字：08a68652c805a67229068052 与 AIO 一致=True
+=== identity:runtime @ 0x4164aa90（文件偏移 0x14eaa90，9 字节）===
+   原像 b'04.17.p0\x00' → 新值 b'05.01.p1\x00'；AIO 同位 b'05.01.p1\x00'；末字节 NUL=True；内部无 NUL=True；前一字节 0x2e 后一字节 0x20
+   所在整串（NUL 到 NUL）@ 0x4164aa8c: b'Ver.05.01.p1\x00 %u/%u/%u %02u:%02u:%02u(UTC)\x00'
+   原厂同位整串: b'Ver.03.11.b0\x00'；底座: b'Ver.04.17.p0\x00'
+   边界：off+ln = 0x14eaa99，镜像长度 0x4e10715，不在末尾；原厂/底座长度 0x4e0495d，不在原厂末尾
+=== identity:trailer @ 0x44f64954（文件偏移 0x4e04954，9 字节）===
+   原像 b'04.17.p0\x00' → 新值 b'05.01.p1\x00'；AIO 同位 b'05.01.p1\x00'；末字节 NUL=True；内部无 NUL=True；前一字节 0x2e 后一字节 0x00
+   边界：off+ln = 0x4e0495d，镜像长度 0x4e10715，不在末尾；原厂/底座长度 0x4e0495d，恰为原厂镜像末尾
+   尾身份之后 0x44F6495D..0x44F64960（原厂镜像尾 5 字节）AIO：000000；再之后到追加表起点 0x44F64960 的填充：000000
+   原厂尾身份前文 0x44F64940..0x44F64954：b'h@u@\x00\x00\x00\x00\x8c@u@\x00\x00\x00\x00Ver.'
+=== identity:tail_banner @ 0x44f70708（文件偏移 0x4e10708，13 字节）===
+   原像 b'Ver.04.23.w0\x00' → 新值 b'Ver.05.01.p1\x00'；AIO 同位 b'Ver.05.01.p1\x00'；末字节 NUL=True；内部无 NUL=True；前一字节 0x00 后一字节 -0x1
+   边界：off+ln = 0x4e10715，镜像长度 0x4e10715，恰为镜像末尾；原厂/底座长度 0x4e0495d，不在原厂末尾
+=== identity:build_id @ 0x401FE060（文件偏移 0x9E060，4 字节）===
+   原像 f5bed0b5（0xb5d0bef5）→ 新值 98eacaf9（0xf9caea98）；AIO 同位 98eacaf9；原厂同位 00000000
+   独立重算：清零后 SHA-256 = 98eacaf866fa2f26ba9e58db0eb6b29daae51077df0322c4ab3416b1b86d4177；前 4 字节小端 = 0xf8caea98；OR 0x01000000 = 0xf9caea98；等于 0xF9CAEA98：True；等于镜像字：True
+   对 r32 底座同法重算 = 0xb5d0bef5，底座镜像字 = 0xb5d0bef5，一致：True
+   新字最高字节 = 0xf9（公式的 0x01 固定位）；摘要前 4 字节原值 = 98eacaf8
+   CRC16 邻域 0x410129D0：AIO d2ffff17，底座 d2ffff17，原厂 d2ffff17
+=== 残留旧版本串扫描（AIO / BASE / STOCK）===
+   AIO: b'03.11' 出现 1 处 @ ['0x4d1cb73'] 例 [b'03.11.b0']
+   BASE: b'03.11' 出现 1 处 @ ['0x4d1cb73'] 例 [b'03.11.b0']
+   STOCK: b'03.11' 出现 3 处 @ ['0x14eaa90', '0x4d1cb73', '0x4e04954'] 例 [b'03.11.b0', b'03.11.b0', b'03.11.b0']
+   BASE: b'04.17' 出现 2 处 @ ['0x14eaa90', '0x4e04954'] 例 [b'04.17.p0', b'04.17.p0']
+   AIO: b'05.01' 出现 3 处 @ ['0x14eaa90', '0x4e04954', '0x4e1070c'] 例 [b'05.01.p1', b'05.01.p1', b'05.01.p1']
+   AIO: b'Ver.' 出现 7 处 @ ['0x9c01a', '0x14eaa8c', '0x3f6de30', '0x4ccfaed', '0x4d1cb6f', '0x4e04950', '0x4e10708'] 例 [b'Ver.04.06', b'Ver.05.01.p1', b'Ver.', b'Ver.0.01, fo', b'Ver.03.11.b0', b'Ver.05.01.p1', b'Ver.05.01.p1']
+   BASE: b'Ver.' 出现 6 处 @ ['0x9c01a', '0x14eaa8c', '0x3f6de30', '0x4ccfaed', '0x4d1cb6f', '0x4e04950'] 例 [b'Ver.04.06', b'Ver.04.17.p0', b'Ver.', b'Ver.0.01, fo', b'Ver.03.11.b0', b'Ver.04.17.p0']
+   STOCK: b'Ver.' 出现 5 处 @ ['0x14eaa8c', '0x3f6de30', '0x4ccfaed', '0x4d1cb6f', '0x4e04950'] 例 [b'Ver.03.11.b0', b'Ver.', b'Ver.0.01, fo', b'Ver.03.11.b0', b'Ver.03.11.b0']

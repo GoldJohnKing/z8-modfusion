@@ -1,0 +1,714 @@
+====================================================================================================
+CASE   : c_hash_patch_wrong
+MUTATE : manifest.patch.sha256 改一个十六进制字符（文件本身正常）
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 1   wall=1.26s
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_hash_patch_wrong/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_hash_patch_wrong/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_hash_patch_wrong/inputs/Z_8_AIO_0501p1.patch
+  err> ERROR: release check failed: input.patch.sha256
+-- output dir tree --
+  F 0o600       3542 0e59123c31eb51ea verification.json
+-- verification.json: mode=build result=FAIL build_id=0xF9CAEA98 combo=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 checks=13 pass=12
+   FAIL input.patch.sha256: f17853cdc46d1523f9318b3e477b743bb4d0b1d712618399bb80f0ce9ae7035e != expected 017853cdc46d1523f9318b3e477b743bb4d0b1d712618399bb80f0ce9ae7035e
+   NOT_RUN: []
+   output: None
+====================================================================================================
+CASE   : c_hash_stock_wrong
+MUTATE : manifest.stock_package.sha256 改一个字符
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 1   wall=0.19s
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_hash_stock_wrong/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_hash_stock_wrong/inputs/Z_8_0311.bin
+  err> ERROR: release check failed: input.stock.sha256
+-- output dir tree --
+  F 0o600       2645 826b3677fe10e0bd verification.json
+-- verification.json: mode=build result=FAIL build_id=0xF9CAEA98 combo=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 checks=7 pass=6
+   FAIL input.stock.sha256: d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96 != expected 067413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96
+   NOT_RUN: []
+   output: None
+====================================================================================================
+CASE   : c_hash_combos_wrong
+MUTATE : manifest.combinations.sha256 改一个字符
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 1   wall=0.11s
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_hash_combos_wrong/release-manifest.json
+  err> ERROR: release check failed: input.combinations.sha256
+-- output dir tree --
+  F 0o600       2030 78028a96fffa85d1 verification.json
+-- verification.json: mode=build result=FAIL build_id=0xF9CAEA98 combo=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 checks=3 pass=2
+   FAIL input.combinations.sha256: 69f42cb32f3d86cd877ca179a61685616d0af0ecd689b29cd2f5ea69351a6e60 != expected 09f42cb32f3d86cd877ca179a61685616d0af0ecd689b29cd2f5ea69351a6e60
+   NOT_RUN: []
+   output: None
+====================================================================================================
+CASE   : c_hash_patch_size_wrong
+MUTATE : manifest.patch.size 加 1
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 1   wall=1.21s
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_hash_patch_size_wrong/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_hash_patch_size_wrong/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_hash_patch_size_wrong/inputs/Z_8_AIO_0501p1.patch
+  err> ERROR: release check failed: input.patch.size
+-- output dir tree --
+  F 0o600       3366 77748934edbca2aa verification.json
+-- verification.json: mode=build result=FAIL build_id=0xF9CAEA98 combo=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 checks=12 pass=11
+   FAIL input.patch.size: 1951745 != expected 1951746
+   NOT_RUN: []
+   output: None
+====================================================================================================
+CASE   : c_hash_combos_size_wrong
+MUTATE : manifest.combinations.size 减 1
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 1   wall=0.11s
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_hash_combos_size_wrong/release-manifest.json
+  err> ERROR: release check failed: input.combinations.size
+-- output dir tree --
+  F 0o600       1836 c6409d54cd5698cc verification.json
+-- verification.json: mode=build result=FAIL build_id=0xF9CAEA98 combo=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 checks=2 pass=1
+   FAIL input.combinations.size: 647495 != expected 647494
+   NOT_RUN: []
+   output: None
+====================================================================================================
+CASE   : c_stock_main_size_wrong
+MUTATE : manifest.stock_main.size 加 1
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 1   wall=1.13s
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_stock_main_size_wrong/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_stock_main_size_wrong/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  err> ERROR: release check failed: input.stock_main.size
+-- output dir tree --
+  F 0o600       2996 3b8f775fbf0d4a0e verification.json
+-- verification.json: mode=build result=FAIL build_id=0xF9CAEA98 combo=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 checks=10 pass=9
+   FAIL input.stock_main.size: EG module 81807711 != expected 81807712
+   NOT_RUN: []
+   output: None
+====================================================================================================
+CASE   : c_stock_main_sha_wrong
+MUTATE : manifest.stock_main.sha256 改一个字符
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 1   wall=1.21s
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_stock_main_sha_wrong/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_stock_main_sha_wrong/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  err> ERROR: release check failed: input.stock_main.sha256
+-- output dir tree --
+  F 0o600       3094 5796dfae1b048e49 verification.json
+-- verification.json: mode=build result=FAIL build_id=0xF9CAEA98 combo=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 checks=10 pass=9
+   FAIL input.stock_main.sha256: 2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853 != expected 0b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853
+   NOT_RUN: []
+   output: None
+====================================================================================================
+CASE   : c_base_build_id_wrong
+MUTATE : manifest.base_build_id 改成 0x00000001
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 1   wall=1.21s
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_base_build_id_wrong/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_base_build_id_wrong/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_base_build_id_wrong/inputs/Z_8_AIO_0501p1.patch
+  err> ERROR: release check failed: patch.build_id
+-- output dir tree --
+  F 0o600       3796 5a72bfb588e0c369 verification.json
+-- verification.json: mode=build result=FAIL build_id=0xF9CAEA98 combo=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 checks=16 pass=15
+   FAIL patch.build_id: '0x97D1176C' != 0x00000001
+   NOT_RUN: []
+   output: None
+====================================================================================================
+CASE   : c_base_main_sha_wrong
+MUTATE : manifest.base_main.sha256 改一个字符
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 1   wall=1.21s
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_base_main_sha_wrong/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_base_main_sha_wrong/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_base_main_sha_wrong/inputs/Z_8_AIO_0501p1.patch
+  err> ERROR: release check failed: patch.target_main
+-- output dir tree --
+  F 0o600       4070 7371f0873e9d925c verification.json
+-- verification.json: mode=build result=FAIL build_id=0xF9CAEA98 combo=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 checks=18 pass=17
+   FAIL patch.target_main: patch target_main reference differs from manifest
+   NOT_RUN: []
+   output: None
+====================================================================================================
+CASE   : c_base_main_size_wrong
+MUTATE : manifest.base_main.size 加 1（补丁头未同步）
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 1   wall=1.2s
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_base_main_size_wrong/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_base_main_size_wrong/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_base_main_size_wrong/inputs/Z_8_AIO_0501p1.patch
+  err> ERROR: release check failed: patch.target_main
+-- output dir tree --
+  F 0o600       4077 cc6b80b01c5d48e8 verification.json
+-- verification.json: mode=build result=FAIL build_id=0xF9CAEA98 combo=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 checks=18 pass=17
+   FAIL patch.target_main: patch target_main reference differs from manifest
+   NOT_RUN: []
+   output: None
+====================================================================================================
+CASE   : c_build_id_inconsistent
+MUTATE : manifest.build_id 改成 0x00000001（与默认组合 0xF9CAEA98 不一致）
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 0   wall=4.1s
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0x00000001)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_build_id_inconsistent/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_build_id_inconsistent/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_build_id_inconsistent/inputs/Z_8_AIO_0501p1.patch
+  out> [5/7] apply subject-detection models: 700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2
+  out> [6/7] repack upgrade package from patched main
+  out> [7/7] readback verification: PASS
+  out> wrote /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_build_id_inconsistent/out/Z_8_AIO_0501p1.bin
+  out> wrote /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_build_id_inconsistent/out/verification.json — result: PASS
+-- output dir tree --
+  F 0o600   99099685 1abff5b66a03859f Z_8_AIO_0501p1.bin
+  F 0o600       6647 72f2be2c839711bf verification.json
+-- verification.json: mode=build result=PASS build_id=0xF9CAEA98 combo=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 checks=35 pass=34
+   NOT_RUN: ['independent.alternate_decoder']
+   output: {'path': '/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_build_id_inconsistent/out/Z_8_AIO_0501p1.bin', 'size': 99099685, 'sha256': '1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e'}
+====================================================================================================
+CASE   : c_target_main_inconsistent
+MUTATE : manifest.target_main.sha256 改成全 0（与默认组合不一致）
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 0   wall=4.06s
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_target_main_inconsistent/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_target_main_inconsistent/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_target_main_inconsistent/inputs/Z_8_AIO_0501p1.patch
+  out> [5/7] apply subject-detection models: 700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2
+  out> [6/7] repack upgrade package from patched main
+  out> [7/7] readback verification: PASS
+  out> wrote /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_target_main_inconsistent/out/Z_8_AIO_0501p1.bin
+  out> wrote /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_target_main_inconsistent/out/verification.json — result: PASS
+-- output dir tree --
+  F 0o600   99099685 1abff5b66a03859f Z_8_AIO_0501p1.bin
+  F 0o600       6671 cba5479c1931673d verification.json
+-- verification.json: mode=build result=PASS build_id=0xF9CAEA98 combo=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 checks=35 pass=34
+   NOT_RUN: ['independent.alternate_decoder']
+   output: {'path': '/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_target_main_inconsistent/out/Z_8_AIO_0501p1.bin', 'size': 99099685, 'sha256': '1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e'}
+====================================================================================================
+CASE   : c_output_sha_inconsistent
+MUTATE : manifest.output.sha256 改成全 0（与默认组合不一致）
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 0   wall=4.06s
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_output_sha_inconsistent/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_output_sha_inconsistent/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_output_sha_inconsistent/inputs/Z_8_AIO_0501p1.patch
+  out> [5/7] apply subject-detection models: 700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2
+  out> [6/7] repack upgrade package from patched main
+  out> [7/7] readback verification: PASS
+  out> wrote /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_output_sha_inconsistent/out/Z_8_AIO_0501p1.bin
+  out> wrote /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_output_sha_inconsistent/out/verification.json — result: PASS
+-- output dir tree --
+  F 0o600   99099685 1abff5b66a03859f Z_8_AIO_0501p1.bin
+  F 0o600       6663 2a13b3229af534b1 verification.json
+-- verification.json: mode=build result=PASS build_id=0xF9CAEA98 combo=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 checks=35 pass=34
+   NOT_RUN: ['independent.alternate_decoder']
+   output: {'path': '/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_output_sha_inconsistent/out/Z_8_AIO_0501p1.bin', 'size': 99099685, 'sha256': '1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e'}
+====================================================================================================
+CASE   : c_output_size_inconsistent
+MUTATE : manifest.output.size 加 1（与默认组合不一致）
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 0   wall=4.09s
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_output_size_inconsistent/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_output_size_inconsistent/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_output_size_inconsistent/inputs/Z_8_AIO_0501p1.patch
+  out> [5/7] apply subject-detection models: 700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2
+  out> [6/7] repack upgrade package from patched main
+  out> [7/7] readback verification: PASS
+  out> wrote /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_output_size_inconsistent/out/Z_8_AIO_0501p1.bin
+  out> wrote /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_output_size_inconsistent/out/verification.json — result: PASS
+-- output dir tree --
+  F 0o600   99099685 1abff5b66a03859f Z_8_AIO_0501p1.bin
+  F 0o600       6671 efb0fb88800d3072 verification.json
+-- verification.json: mode=build result=PASS build_id=0xF9CAEA98 combo=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 checks=35 pass=34
+   NOT_RUN: ['independent.alternate_decoder']
+   output: {'path': '/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_output_size_inconsistent/out/Z_8_AIO_0501p1.bin', 'size': 99099685, 'sha256': '1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e'}
+====================================================================================================
+CASE   : c_combos_default_inconsistent
+MUTATE : manifest.combinations.default 改成另一个组合键
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 0   wall=4.15s
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_combos_default_inconsistent/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_combos_default_inconsistent/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_combos_default_inconsistent/inputs/Z_8_AIO_0501p1.patch
+  out> [5/7] apply subject-detection models: 700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2
+  out> [6/7] repack upgrade package from patched main
+  out> [7/7] readback verification: PASS
+  out> wrote /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_combos_default_inconsistent/out/Z_8_AIO_0501p1.bin
+  out> wrote /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_combos_default_inconsistent/out/verification.json — result: PASS
+-- output dir tree --
+  F 0o600   99099685 1abff5b66a03859f Z_8_AIO_0501p1.bin
+  F 0o600       6695 6d8d8d7bb4767988 verification.json
+-- verification.json: mode=build result=PASS build_id=0xF9CAEA98 combo=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 checks=35 pass=34
+   NOT_RUN: ['independent.alternate_decoder']
+   output: {'path': '/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_combos_default_inconsistent/out/Z_8_AIO_0501p1.bin', 'size': 99099685, 'sha256': '1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e'}
+====================================================================================================
+CASE   : c_combos_count_wrong
+MUTATE : manifest.combinations.count 改成 7
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 0   wall=4.07s
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_combos_count_wrong/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_combos_count_wrong/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_combos_count_wrong/inputs/Z_8_AIO_0501p1.patch
+  out> [5/7] apply subject-detection models: 700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2
+  out> [6/7] repack upgrade package from patched main
+  out> [7/7] readback verification: PASS
+  out> wrote /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_combos_count_wrong/out/Z_8_AIO_0501p1.bin
+  out> wrote /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_combos_count_wrong/out/verification.json — result: PASS
+-- output dir tree --
+  F 0o600   99099685 1abff5b66a03859f Z_8_AIO_0501p1.bin
+  F 0o600       6623 47316bc73168196c verification.json
+-- verification.json: mode=build result=PASS build_id=0xF9CAEA98 combo=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 checks=35 pass=34
+   NOT_RUN: ['independent.alternate_decoder']
+   output: {'path': '/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_combos_count_wrong/out/Z_8_AIO_0501p1.bin', 'size': 99099685, 'sha256': '1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e'}
+====================================================================================================
+CASE   : c_output_filename_is_report
+MUTATE : manifest.output.filename 改成 "verification.json"（与报告文件同名）
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 0   wall=4.09s
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_output_filename_is_report/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_output_filename_is_report/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_output_filename_is_report/inputs/Z_8_AIO_0501p1.patch
+  out> [5/7] apply subject-detection models: 700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2
+  out> [6/7] repack upgrade package from patched main
+  out> [7/7] readback verification: PASS
+  out> wrote /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_output_filename_is_report/out/verification.json
+  out> wrote /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_output_filename_is_report/out/verification.json — result: PASS
+-- output dir tree --
+  F 0o600       6678 7656feff39146076 verification.json
+-- verification.json: mode=build result=PASS build_id=0xF9CAEA98 combo=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 checks=35 pass=34
+   NOT_RUN: ['independent.alternate_decoder']
+   output: {'path': '/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_output_filename_is_report/out/verification.json', 'size': 99099685, 'sha256': '1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e'}
+====================================================================================================
+CASE   : c_output_filename_is_combos
+MUTATE : manifest.output.filename 改成 "model-combinations.json"，--output-dir 指向套件根目录
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build --output-dir .   (cwd=-)
+EXIT   : 1   wall=1.85s
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_output_filename_is_combos/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_output_filename_is_combos/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_output_filename_is_combos/inputs/Z_8_AIO_0501p1.patch
+  out> [5/7] apply subject-detection models: 700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2
+  err> ERROR: release check failed: output.exists
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_output_filename_is_combos/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_missing_device_verified
+MUTATE : manifest 删掉顶层字段 device_verified
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_device_verified/release-manifest.json: missing required field 'device_verified'
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_device_verified/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_missing_build_id
+MUTATE : manifest 删掉顶层字段 build_id
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_build_id/release-manifest.json: invalid build_id None, expected 0xXXXXXXXX
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_build_id/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_missing_base_build_id
+MUTATE : manifest 删掉顶层字段 base_build_id
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_base_build_id/release-manifest.json: invalid base_build_id None, expected 0xXXXXXXXX
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_base_build_id/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_missing_firmware_version
+MUTATE : manifest 删掉顶层字段 firmware_version
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_firmware_version/release-manifest.json: invalid firmware_version None, expected NN.NN.xx (8 chars)
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_firmware_version/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_missing_schema
+MUTATE : manifest 删掉顶层字段 schema
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_schema/release-manifest.json: unsupported manifest schema None, expected 'z8-modfusion-release/v4'
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_schema/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_missing_patch
+MUTATE : manifest 删掉顶层字段 patch 段
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_patch/release-manifest.json: missing section 'patch'
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_patch/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_missing_combinations
+MUTATE : manifest 删掉顶层字段 combinations 段
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_combinations/release-manifest.json: missing section 'combinations'
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_combinations/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_missing_stock_package
+MUTATE : manifest 删掉顶层字段 stock_package 段
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_stock_package/release-manifest.json: missing section 'stock_package'
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_stock_package/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_missing_stock_main
+MUTATE : manifest 删掉顶层字段 stock_main 段
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_stock_main/release-manifest.json: missing or invalid section 'stock_main'
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_stock_main/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_missing_base_main
+MUTATE : manifest 删掉顶层字段 base_main 段
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_base_main/release-manifest.json: missing or invalid section 'base_main'
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_base_main/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_missing_target_main
+MUTATE : manifest 删掉顶层字段 target_main 段
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_target_main/release-manifest.json: missing or invalid section 'target_main'
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_target_main/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_missing_output
+MUTATE : manifest 删掉顶层字段 output 段
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_output/release-manifest.json: missing section 'output'
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_output/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_missing_references
+MUTATE : manifest 删掉顶层字段 references 段（load_manifest 不要求）
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 0   wall=4.13s
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_references/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_references/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_references/inputs/Z_8_AIO_0501p1.patch
+  out> [5/7] apply subject-detection models: 700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2
+  out> [6/7] repack upgrade package from patched main
+  out> [7/7] readback verification: PASS
+  out> wrote /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_references/out/Z_8_AIO_0501p1.bin
+  out> wrote /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_references/out/verification.json — result: PASS
+-- output dir tree --
+  F 0o600   99099685 1abff5b66a03859f Z_8_AIO_0501p1.bin
+  F 0o600       6623 5e6b9076eb983c92 verification.json
+-- verification.json: mode=build result=PASS build_id=0xF9CAEA98 combo=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 checks=35 pass=34
+   NOT_RUN: ['independent.alternate_decoder']
+   output: {'path': '/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_references/out/Z_8_AIO_0501p1.bin', 'size': 99099685, 'sha256': '1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e'}
+====================================================================================================
+CASE   : c_missing_patch_source
+MUTATE : manifest.patch 段删掉字段 source
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_patch_source/release-manifest.json: section 'patch' missing field 'source'
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_patch_source/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_missing_patch_role
+MUTATE : manifest.patch 段删掉字段 role
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_patch_role/release-manifest.json: section 'patch' missing field 'role'
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_patch_role/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_missing_stock_package_source
+MUTATE : manifest.stock_package 段删掉字段 source
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_stock_package_source/release-manifest.json: section 'stock_package' missing field 'source'
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_stock_package_source/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_missing_output_source
+MUTATE : manifest.output 段删掉字段 source
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_output_source/release-manifest.json: section 'output' missing field 'source'
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_output_source/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_missing_combinations_role
+MUTATE : manifest.combinations 段删掉字段 role
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_combinations_role/release-manifest.json: section 'combinations' missing field 'role'
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_combinations_role/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_missing_patch_sha256
+MUTATE : manifest.patch 段删掉字段 sha256
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_patch_sha256/release-manifest.json: section 'patch' missing field 'sha256'
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_patch_sha256/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_missing_patch_filename
+MUTATE : manifest.patch 段删掉字段 filename
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_patch_filename/release-manifest.json: section 'patch' missing field 'filename'
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_patch_filename/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_missing_stock_package_size
+MUTATE : manifest.stock_package 段删掉字段 size
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_stock_package_size/release-manifest.json: section 'stock_package' missing field 'size'
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_stock_package_size/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_device_verified_字符串_false
+MUTATE : manifest.device_verified 改成字符串 false
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_device_verified_字符串_false/release-manifest.json: invalid device_verified 'false', expected true or false
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_device_verified_字符串_false/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_device_verified_null
+MUTATE : manifest.device_verified 改成null
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_device_verified_null/release-manifest.json: invalid device_verified None, expected true or false
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_device_verified_null/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_device_verified_数字_0
+MUTATE : manifest.device_verified 改成数字 0
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_device_verified_数字_0/release-manifest.json: invalid device_verified 0, expected true or false
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_device_verified_数字_0/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_device_verified_数字_1
+MUTATE : manifest.device_verified 改成数字 1
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_device_verified_数字_1/release-manifest.json: invalid device_verified 1, expected true or false
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_device_verified_数字_1/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_device_verified_空串
+MUTATE : manifest.device_verified 改成空串
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_device_verified_空串/release-manifest.json: invalid device_verified '', expected true or false
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_device_verified_空串/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_device_verified_true
+MUTATE : manifest.device_verified 改成 true
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 0   wall=4.06s
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_device_verified_true/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_device_verified_true/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_device_verified_true/inputs/Z_8_AIO_0501p1.patch
+  out> [5/7] apply subject-detection models: 700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2
+  out> [6/7] repack upgrade package from patched main
+  out> [7/7] readback verification: PASS
+  out> wrote /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_device_verified_true/out/Z_8_AIO_0501p1.bin
+  out> wrote /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_device_verified_true/out/verification.json — result: PASS
+-- output dir tree --
+  F 0o600   99099685 1abff5b66a03859f Z_8_AIO_0501p1.bin
+  F 0o600       6639 fa7c6b1fe4dfd451 verification.json
+-- verification.json: mode=build result=PASS build_id=0xF9CAEA98 combo=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 checks=35 pass=34
+   NOT_RUN: ['independent.alternate_decoder']
+   output: {'path': '/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_device_verified_true/out/Z_8_AIO_0501p1.bin', 'size': 99099685, 'sha256': '1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e'}
+====================================================================================================
+CASE   : c_schema_v3
+MUTATE : manifest.schema 改成 z8-modfusion-release/v3
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_schema_v3/release-manifest.json: unsupported manifest schema 'z8-modfusion-release/v3', expected 'z8-modfusion-release/v4'
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_schema_v3/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_schema_v5
+MUTATE : manifest.schema 改成 z8-modfusion-release/v5
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_schema_v5/release-manifest.json: unsupported manifest schema 'z8-modfusion-release/v5', expected 'z8-modfusion-release/v4'
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_schema_v5/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_invalid_json
+MUTATE : manifest 不是合法 JSON
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: manifest JSON parse error in /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_invalid_json/release-manifest.json: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_invalid_json/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_json_array
+MUTATE : manifest 是 JSON 数组而不是对象
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_json_array/release-manifest.json: manifest must be a JSON object
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_json_array/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_empty_file
+MUTATE : manifest 是空文件
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: manifest JSON parse error in /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_empty_file/release-manifest.json: Expecting value: line 1 column 1 (char 0)
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_empty_file/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_bom
+MUTATE : manifest 带 UTF-8 BOM（记事本常见）
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: manifest JSON parse error in /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_bom/release-manifest.json: Unexpected UTF-8 BOM (decode using utf-8-sig): line 1 column 1 (char 0)
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_bom/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_missing_file
+MUTATE : manifest 文件不存在
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build --manifest release-manifest.json   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: manifest file not found: release-manifest.json
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_missing_file/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_version_bad_format
+MUTATE : manifest.firmware_version 改成 5.01.p1（格式不符）
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_version_bad_format/release-manifest.json: invalid firmware_version '5.01.p1', expected NN.NN.xx (8 chars)
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_version_bad_format/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_build_id_lowercase
+MUTATE : manifest.build_id 改成小写 0xf9caea98
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_build_id_lowercase/release-manifest.json: invalid build_id '0xf9caea98', expected 0xXXXXXXXX
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_build_id_lowercase/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_patch_filename_with_slash
+MUTATE : manifest.patch.filename 改成 "sub/patch.bin"
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_patch_filename_with_slash/release-manifest.json: section 'patch' has invalid filename
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_patch_filename_with_slash/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_patch_filename_empty
+MUTATE : manifest.patch.filename 改成空串
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_patch_filename_empty/release-manifest.json: section 'patch' has invalid filename
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_patch_filename_empty/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_patch_size_negative
+MUTATE : manifest.patch.size 改成 -1
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_patch_size_negative/release-manifest.json: section 'patch' has invalid size
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_patch_size_negative/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_patch_size_bool
+MUTATE : manifest.patch.size 改成 true
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_patch_size_bool/release-manifest.json: section 'patch' has invalid size
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_patch_size_bool/out
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : c_verify_mode_bad_manifest
+MUTATE : verify 模式：manifest 删掉 device_verified
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py verify   (cwd=-)
+EXIT   : 2   wall=0.04s
+  err> ERROR: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_verify_mode_bad_manifest/release-manifest.json: missing required field 'device_verified'
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/c_verify_mode_bad_manifest/out
+-- verification.json: ABSENT

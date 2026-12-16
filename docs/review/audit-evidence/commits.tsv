@@ -1,0 +1,109 @@
+f2c4ef92cf60deddad3f2601495a8ad658457e2c	2026-12-13T00:57:59+08:00	docs,fix(gui): resolve supplementary review findings
+c1a27a8acf5c83c4e9fb85a79ea1679202046751	2026-12-13T10:29:57+08:00	docs: record HIF FilmSim/HDF, auto-review and XM6 toolchain analysis
+c5152452a0d318ec57c2351c57c6f4978be61ac2	2026-12-13T11:01:30+08:00	docs: add acknowledgments to README.md
+e19030bc95fa719bd23abda90419f6efaa551750	2026-12-13T12:41:04+08:00	build(base): upgrade fenestra-z8 submodule and base builder to V71.7-r31
+91062fa26157a1442b703cf2d97ac0dc9873a356	2026-12-13T12:50:39+08:00	fix(liveguard): update r31 wanted() address to 0x4019FB10 and guard photo-mode load
+46744a5dac376eb32d40e31ffefb76860b55893b	2026-12-13T13:07:48+08:00	refactor(menus,compose,stringids): drop 32 passthrough hooks, guard R4 identity skip order and update r31 string ID bounds
+3dccce71a601949e09ac7cffcf3025bd00703a60	2026-12-13T13:24:42+08:00	feat(compose): compose 05.01.p1 on V71.7-r31 base and verify static/determinism gates
+3ae67641271c84845b3463c7c176f66deca4bfac	2026-12-13T13:52:34+08:00	feat(smoke): add card validation, qtest NfControlState probe, r31 card builder and manual verification guide
+20b149fdfa0e7ab125df22787498185d4e647b70	2026-12-13T14:03:30+08:00	docs(verify): fix section cross-reference and template card count wording
+a794c7b2509863092cccb3b316c793bd9c755a95	2026-12-13T18:19:53+08:00	release(v1.1.0): bump manifest schema to v3 with device_verified and freeze 05.01.p1 patch
+3776045831e2ae67342f3a1d27ddbb636fba5606	2026-12-13T18:55:23+08:00	docs,fix(release): make user guide rollback section agree with the flash steps
+d2b4c04d4229a28d5c3a16559aa8ef9ec9a90584	2026-12-13T19:37:44+08:00	feat(gui): upgrade GUI to v1.1.0 for zero-fenestra r31, 31-item catalog and device_verified indicator
+d741626c44fa10889652ee06ab850b84e5d0ac0c	2026-12-13T20:20:04+08:00	docs(device): sync plan-device-stages to 05.01.p1 and r31 observation items
+16651dad306b61f89f7921c88997b7eee3ca8703	2026-12-13T21:17:44+08:00	docs(verify): fix SAFE.FLAG recovery wording, pre-frozen status and V9/card notes
+6705351d21d061f5a3c2880cf25b218e90928bf6	2026-12-13T22:38:38+08:00	fix: address valuable deferred review minors across pipeline, card builder, GUI and docs
+20f062283119b5a041bca60442ff6ab1cc218cd8	2026-12-13T23:18:28+08:00	feat(smoke,docs): archive r31 audit docs, add V5 menu-walk smoke test and sync 05.01 display notes
+03b132c3c5e3faac8ca2849a846750658f963cf1	2026-12-13T23:49:07+08:00	release(v1.1.0): mark 05.01.p1 device_verified and verify v1.1.0 GUI exe
+90ada06da97c8abe320279d7c5ca13257c2bb0b2	2026-12-14T00:09:30+08:00	docs(release): align feature catalog, grain verification scope and track r31 spec/plan/reviews
+015b727bec0bbdd7b40da72df6d9fdc882beb663	2026-12-14T00:40:49+08:00	fix,docs: document ZF_GRAIN.BIN unavailability and tighten pipeline/test guards
+4bbaa2a622c3c9453706291078715bb97c319732	2026-12-13T23:31:41+08:00	docs: add spaf default-all-on design spec and implementation plan
+b702f4086ebd1d955e9c6e6ff43af1b852c5c524	2026-12-13T23:38:39+08:00	feat(spaf): add default-all-on lazy-init shim module and unit tests
+22cf4591e53fb638e3ae4125fad9a7ee3ae7f6dc	2026-12-13T23:49:17+08:00	feat(compose): wire z8aio/spaf_defaults shim and reconciliation rules
+429be4c917be329b805b33763730aaa3a6ad8bd7	2026-12-14T00:11:00+08:00	chore(release): re-freeze 05.01.p1 hashes and patch after spaf default-all-on
+043b0e8353858915e5fd3e0f09568b456dda2679	2026-12-14T00:15:57+08:00	docs: register spaf default-all-on fix in feature catalog, README and GUI help
+05765479347f68c99d373bbb7595aca5c22b0a36	2026-12-14T00:47:39+08:00	fix(spaf): correct _movk_w base opcode and signed 19-bit branch range checks
+ce4acdccae3ae57dc4ac345263fd0f2458480c0b	2026-12-14T01:00:39+08:00	fix: address all four deferred review minors (spec, tests, smoke comment, device plan)
+8072a0166c1f869843dee8d166c92aaa64ab6b83	2026-12-14T01:22:55+08:00	docs: add custom PCNNP subject-detection model selection design
+6856f6018875a9c2a9148db329efb114b3e37037	2026-12-14T01:33:52+08:00	docs: refine custom PCNNP design after builder check
+81c0ef8f677dffe2f1f1ef3e87f0675369a248fa	2026-12-14T01:34:23+08:00	docs(verify): record 2026-12-14 z8-qemu interactive pass for 05.01.p1 (0x35236C7C)
+57c78c6553b27c1967c0d2ace2536c5e2c88493b	2026-12-14T01:40:00+08:00	release(05.01.p1): mark 0x35236C7C device_verified after real-camera re-verification
+28ec722e6974edcb11650e781ba9f0afe70cf607	2026-12-14T01:41:28+08:00	docs: mark custom PCNNP design as approved (Option A)
+3e6e71ee0c43e8acf7836ebaf47a5e81f495bb79	2026-12-14T01:42:07+08:00	docs: add implementation plan for custom PCNNP models
+8658b32c7e286d19dd1552a59900a27a74a96e4f	2026-12-14T01:43:46+08:00	docs: simplify user-facing verification summary in README and user guide
+8a6b9b322088a6495dabf7512139c6fe9175307a	2026-12-14T08:07:13+08:00	fix(pipeline,rules,base): harden assembler, reconciler, string ID, rules and base preflight guards
+c24f546ea3858775fc0de3aff576b7eff84f71fa	2026-12-14T08:07:13+08:00	fix(smoke,cards): tighten card builder atomicity, exFAT validation and smoke assertions
+98df98e252bab63090a2a13d33716e09ddadb0c6	2026-12-14T08:07:13+08:00	fix(release,gui,docs): harden GUI/release guards, sync help restrictions and align release docs
+505be07ab939b35189f604d065c9265ccea81b31	2026-12-14T01:57:03+08:00	feat(pcnnp): upgrade expeed7-models to ba7270a and add multi-variant registry
+3d6dd44d43d78610ad35553a120781f8b207eaea	2026-12-14T02:13:30+08:00	feat(release): split base patch and generate 120 PCNNP combinations manifest v4
+82b626b37dfbc8ab06d506c3008b9a03cdc26a7d	2026-12-14T02:32:11+08:00	feat(release): support v4 manifest, 7-step model build, and 120-combination verify
+01fe56985f6c960f75e7b8319a96151428f53d1b	2026-12-14T02:38:51+08:00	feat(gui-data): bundle PCNNP models, combinations, model-info, and benchmark PNGs
+ec5ef13644836a1bb4754efce0679e6ed396ab5a	2026-12-14T03:00:43+08:00	feat(gui): add collapsible model selector card and benchmark popover
+f3322bab8920e1ca3c5df960d2c8cbfc68f303d1	2026-12-14T03:07:34+08:00	docs: sync v4 frozen hashes and 120-combo manifest, polish GUI helpers
+f5efb1654130e257f3345f9f6decae38957d1f4c	2026-12-14T07:09:57+08:00	fix: toggle pinned benchmark popover on repeat click and fix patch size docstring
+106097e896df5e287bad9076007054e2d1ab6590	2026-12-14T09:06:10+08:00	fix(gui-build): explicitly include .BIN models in Nuitka and verify packed payload
+750e542b62c7db9670b7f919eba19adab5b07f3d	2026-12-14T09:18:59+08:00	fix(gui): polish model selector styling, circular ? icons, and collapse sizing
+4c73bd72da0a957ee64fde415b51e999f48adb3f	2026-12-14T09:20:41+08:00	fix(gui-build): resolve full path before slicing relative path in payload check
+b28aa9787085beaf10ce12b3acacf0ea34565e3d	2026-12-14T09:50:58+08:00	fix(gui): match help icon style, show all-variant text popover, fix combo arrow and collapse height
+bcdb9a44872d23e5436ced52f9a5d948cd2b5ca2	2026-12-14T09:59:07+08:00	fix(gui): pad combo box text via proxy style and remove device verified status line
+b7b788b2fb3234dec3d1a098c6fd7ed8c15347cb	2026-12-14T10:18:10+08:00	fix(gui): use font-metric combo padding and right-aligned QGridLayout labels
+4101b7bb2fb3d917de56eba22bf83a8ac9f51a26	2026-12-14T10:48:56+08:00	docs: sync bird V4 default and custom model selector; commit slow 120-combo test
+1aab3ad963192db872b5bf1993a85ab924311cfe	2026-12-14T13:42:55+08:00	docs: add companion tools embedding design spec
+b0d4d013d982d61893ddf8ad93c3a4a4419364b3	2026-12-14T13:50:57+08:00	docs: add implementation plan for companion tools embedding
+351f90a245a1beb7ee0531e9f776e4a2a27780d8	2026-12-14T21:08:19+08:00	fix(compose): restore DS item entries hijacked by spaf carrier patches
+a56a4398b5323b00000e6595b7c7fe00e6399a00	2026-12-14T21:08:31+08:00	chore(release): re-freeze 05.01.p1 with extbank fix (0x6BBE681E)
+afe6c23c417f9794a91a5c90be44526de77494b7	2026-12-14T23:15:44+08:00	fix(compose): card-wav burst kinds and tail-release point (z8aio/cwburst)
+0d42e9db0adee24abf3f9acafab66a4067ee81ea	2026-12-14T23:15:53+08:00	chore(release): re-freeze 05.01.p1 with cardwav burst fix (0x3F36A3C0)
+9b0f31f1dbc31eafed867562d7b81d1a5e6c42e2	2026-12-14T14:35:35+08:00	feat(gui): add companion tools submodules, catalog, and hash-verified cache sync
+1374921e685200303716cfc2573857f345917bb2	2026-12-14T14:45:33+08:00	fix(gui): reject dotdot traversal and wrap path probe OSErrors in sync_html_tool
+9e0b78cb258a22a4ab848d7d090d4fc9feff0a49	2026-12-14T15:40:26+08:00	feat(gui-data): bundle companion tool HTMLs, MIT license, and help component entries
+ecdb68f4a189e5654d152906697a2b0f613cf013	2026-12-14T16:15:32+08:00	feat(gui): add ModeSwitcher, CompanionToolsView widgets and theme styles
+1947cfca342d15f7b7d1013d09c160402ca421d7	2026-12-14T20:43:26+08:00	feat(gui): integrate U1 mode switcher, async companion tool launcher, and bundle checks
+39f14e40b5162fb0bf513820b1755f3dce5d3dd7	2026-12-14T21:07:56+08:00	fix(gui): defer companion tool callbacks during close confirmation
+c332b70fd558c75a9174264b411b3314b9519f0d	2026-12-14T21:28:04+08:00	docs(gui): add companion tools usage guidance and update repository docs
+baea6822621da8b5ef9af2a6865748f2c96e9d5c	2026-12-14T22:07:51+08:00	fix(gui): ignore hidden Pages size policies and polish companion tool flow
+eb06fc60d108291cfade12af1b8a142fbb0a8ae2	2026-12-14T22:07:51+08:00	docs: add companion tool submodules to BASELINE.md
+672cd772c4611081fcac945668099f98ddaa61d9	2026-12-15T00:12:59+08:00	test(gui): guard Pages wrapper lifetime and characterize ValueError branches
+5830a5c1a986953f45e4b92a18352201301b6f3d	2026-12-15T00:12:59+08:00	docs: move companion tools section after camera upgrade and note new submodules
+a5be74c60a821fd8a25659e2adbf67de3fd167b9	2026-12-15T00:41:44+08:00	refactor(gui): drop companion tools card from help usage page and tip box from tools page
+33d1c21889df0d5a7c073188abd96312280af975	2026-12-15T00:52:49+08:00	feat(gui): add online Chroma Atlas link tool to companion tools page
+c96716f718338e054d575231c6a006a1c481bf7e	2026-12-15T01:11:26+08:00	feat(gui): show a spinning icon with a minimum busy time for companion tools
+b1ad48a036e2b06120b6acc97a68fbb1f426311b	2026-12-15T01:24:22+08:00	text(gui): reword FENESTRA folder guidance, simplify close confirmation, drop LUT tool note
+52e0eed3c78e324371fa2cc37847b51744b5dda0	2026-12-15T01:36:32+08:00	refactor(gui): rename HTML-only companion tool helpers to embedded-file names
+b8fdd2e93f71b9b534dfb5f7a65161d886780dcf	2026-12-15T01:37:20+08:00	text(gui): drop the note line from the Chroma Atlas card
+3d57d0ca33bceaf32647ca6bf8554ed0db0e54c5	2026-12-15T01:38:01+08:00	text(gui): say that verification.json is a check report that stays on the computer
+eb5dd2541d5e547e58c9052662c971eabdfe6bf0	2026-12-15T01:44:04+08:00	feat(gui): embed the NikonFirmwarePatch post-production F LUT zip as a file tool
+980ea51ff090463d45d71ba35a817796360ce897	2026-12-15T01:51:14+08:00	text(gui): generalize the open-failure warning and sync tool counts in docs
+09fd150e9b236f04c7c51686841fa125a456e1ca	2026-12-15T02:10:41+08:00	fix(gui): smooth the busy spinner cadence (24 frames at 40 ms, precise timer)
+20352a87c93bba99c124a075164177ba3c7d3928	2026-12-15T02:17:11+08:00	docs(release): record the 2026-12-15 GUI rebuild with the 0x3F36A3C0 patch
+376f12db25f265c750c4a001dced3bb02b689089	2026-12-15T03:05:57+08:00	feat(gui): add custom shutter sound clipper and exporter
+6e04df1c1c16ffd744edd8ad8fac1e19dc405c20	2026-12-15T09:25:59+08:00	feat(gui): bundle FFmpeg and polish shutter tool workflow
+69aef66e8630052909f6c44e9b41bf58f10ff205	2026-12-15T11:19:27+08:00	feat(gui): slim FFmpeg build and merge sound import into trim card
+fb28a377f1f1f5b196e5c47df5207d6d371fabcf	2026-12-15T12:16:01+08:00	feat(gui): speed up startup and add waveform zoom and selection pan
+c3568bf33b65594c56d368b9a2cdd469c7cd934d	2026-12-15T13:17:10+08:00	feat(gui): use wave control icons and trim sound dialog hints
+2505fc4ab9bed0ced11dfbb032d2edb0532f1ddf	2026-12-15T13:31:28+08:00	feat(gui): align sound dialog controls and unify input styling
+0f0613e74b4bc54b2ad3135080efb8251f5bbfe9	2026-12-15T13:39:37+08:00	fix(gui): shrink waveform handle hit zones and document middle drag
+8b46831b00bd612cdbe00a0373fda9167d2e0cea	2026-12-15T17:51:49+08:00	fix(gui): address review findings and refine help dialog
+1bbd1a5a08d3a92ca6efbc9ee129bedce2ac992e	2026-12-15T03:16:42+08:00	docs: add fenestra-z8 V71.7-r32 integration design and plan
+d9396bcfc418ff261fdbe47d0724abbc9c375c45	2026-12-15T03:22:47+08:00	build(base): upgrade fenestra-z8 submodule and base builder to V71.7-r32
+11827d6b8ec02ba0b803287ac872bd80ba4b8f93	2026-12-15T03:24:59+08:00	chore: also ignore a tools symlink in worktrees
+130e623b05cf163e5903805c78ef7b36ef4e6e5d	2026-12-15T03:34:35+08:00	docs(base): state r32 hash provenance from build.py pinned constants
+ec5026b84f39d46098dac21b8da08148ca6161ca	2026-12-15T03:50:16+08:00	test,pipeline: pin r32 assertions, probe site and reconciliation wording
+934dea87f40febcd8a62957e04ece8fcede7fc4f	2026-12-15T03:52:33+08:00	test(smoke): sync chain handler name in docstrings to r32 base
+d649e3e4a90e86e0f15b59688602df1f5423881b	2026-12-15T04:22:16+08:00	feat(compose): pass r32 pipeline with window and chain-site hardening
+79eab0fbca0b7c6013c136cd3e8c87fb287596c8	2026-12-15T05:15:02+08:00	chore(release): freeze 05.01.p1 on V71.7-r32 base
+1cbb728c678109c6676fd5339c2893ecbbfdf15e	2026-12-15T08:49:03+08:00	docs,gui: sync wording and docs to V71.7-r32 base
+64e18817573227bae5db9a6b1a94161c78e8ee9e	2026-12-15T09:20:38+08:00	docs: correct Live Photo 8-slot stall trigger and tidy r32 wording
+674dca7373ced6150e8fe39b3b2462e58d8936aa	2026-12-15T09:31:35+08:00	docs: carry Live Photo stall condition into design and plan, clarify same-version rollback
+5ca47d4b541432869911e7b92459ce214ad3ba6d	2026-12-15T09:46:50+08:00	style(compose): clear the two ruff findings in compose.py and test_compose.py
+b8f950535276866af8c290788bdb64ae33ee1f71	2026-12-15T10:30:30+08:00	docs(verify): record r32 automated gates and prepare device stages
+d11340aa9985680dde4d141b890243f2928f31bc	2026-12-15T10:59:27+08:00	docs(verify): persist the r31 rollback package and complete D7 toggles
+9565078d1cb3eadde918ec971f1d6309d194a352	2026-12-15T13:35:33+08:00	fix(compose): accept a shim at the chain-shim boundary and cover the cwburst shim body
+3b2d453feae2f77368c4c2ba22cdfc0934587955	2026-12-15T13:47:10+08:00	docs: close final-review findings on rollback locations, the unchanged exe name and stale status lines
+25ce6614683489e9c0394414896d640e636f72a7	2026-12-15T18:40:03+08:00	docs,compose: refresh post-rebase wording and stale status rows
+e2f031f4de9b059818dd6307c18637e50b1b54f6	2026-12-15T19:04:13+08:00	docs(verify): record the test results after the second rebase
+da4f206b0a71f82134122b1bf2bef15626806444	2026-12-15T19:12:18+08:00	docs,compose: close the re-review findings on rollback paths and stale facts
+6b58867f379e48bba281be62f406c27bb978fec3	2026-12-15T19:23:49+08:00	feat(models): add QData auto-mode models and grouped focus-model UI
+954dd9c4e6edfbc761215eb6999ef9ddc8e21ee8	2026-12-15T19:31:06+08:00	docs(review): add the r32 docs verification report
+80b27584e1d5acf1bc9267dc73da05e563534e70	2026-12-15T19:45:08+08:00	docs(verify): record the final full-suite run and the V1 smoke count flake
+bb910332ce3c1de07455ee95c7489e95f5c188aa	2026-12-15T20:32:31+08:00	docs(review): append the docs verification of the 6b58867 delta

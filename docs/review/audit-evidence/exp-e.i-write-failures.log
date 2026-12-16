@@ -1,0 +1,347 @@
+====================================================================================================
+CASE   : i_dir_readonly_no_existing
+MUTATE : 输出目录只读（chmod 555），目录里没有文件；不带 --force
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=4.12s
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_dir_readonly_no_existing/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_dir_readonly_no_existing/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_dir_readonly_no_existing/inputs/Z_8_AIO_0501p1.patch
+  out> [5/7] apply subject-detection models: 700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2
+  out> [6/7] repack upgrade package from patched main
+  err> ERROR: release check failed: cannot write temporary file /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_dir_readonly_no_existing/out: [Errno 13] Permission denied: '/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_dir_readonly_no_existing/out/.Z_8_AIO_0501p1.bin.23mz2saq.tmp'
+  err> ERROR: cannot write verification report: cannot write temporary file /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_dir_readonly_no_existing/out: [Errno 13] Permission denied: '/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_dir_readonly_no_existing/out/.verification.json.zluf109b.tmp'
+EXTRA  : {"out_before": [], "out_after": [], "report_after": null}
+-- output dir tree --
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : i_dir_readonly_existing_valid
+MUTATE : 输出目录只读，目录里已有默认组合的合法包（应当走复用路径，但报告写不进去）
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build   (cwd=-)
+EXIT   : 2   wall=3.18s
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_dir_readonly_existing_valid/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_dir_readonly_existing_valid/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_dir_readonly_existing_valid/inputs/Z_8_AIO_0501p1.patch
+  out> [5/7] apply subject-detection models: 700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2
+  out> [6/7] existing output matches combination, reuse: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_dir_readonly_existing_valid/out/Z_8_AIO_0501p1.bin
+  out> [7/7] readback verification: PASS
+  err> ERROR: cannot write verification report: cannot write temporary file /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_dir_readonly_existing_valid/out: [Errno 13] Permission denied: '/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_dir_readonly_existing_valid/out/.verification.json.o_ruuvd_.tmp'
+EXTRA  : {"out_before": ["F 0o600  99099685 1abff5b66a03 Z_8_AIO_0501p1.bin"], "out_after": ["F 0o600  99099685 1abff5b66a03 Z_8_AIO_0501p1.bin"], "report_after": null}
+-- output dir tree --
+  F 0o600   99099685 1abff5b66a03859f Z_8_AIO_0501p1.bin
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : i_dir_readonly_existing_other_force
+MUTATE : 输出目录只读，目录里已有 744:v3 的合法包；带 --force 重建默认组合
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build --force   (cwd=-)
+EXIT   : 2   wall=4.06s
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_dir_readonly_existing_other_force/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_dir_readonly_existing_other_force/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_dir_readonly_existing_other_force/inputs/Z_8_AIO_0501p1.patch
+  out> [5/7] apply subject-detection models: 700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2
+  out> [6/7] repack upgrade package from patched main
+  err> ERROR: release check failed: cannot write temporary file /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_dir_readonly_existing_other_force/out: [Errno 13] Permission denied: '/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_dir_readonly_existing_other_force/out/.Z_8_AIO_0501p1.bin.bpd366g8.tmp'
+  err> ERROR: cannot write verification report: cannot write temporary file /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_dir_readonly_existing_other_force/out: [Errno 13] Permission denied: '/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_dir_readonly_existing_other_force/out/.verification.json.7azqu2xj.tmp'
+EXTRA  : {"out_before": ["F 0o600  99099685 4aeb0c9feecb Z_8_AIO_0501p1.bin"], "out_after": ["F 0o600  99099685 4aeb0c9feecb Z_8_AIO_0501p1.bin"], "report_after": null}
+-- output dir tree --
+  F 0o600   99099685 4aeb0c9feecb8cb1 Z_8_AIO_0501p1.bin
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : i_fsync_error
+MUTATE : 模拟 fsync 抛 EIO（写盘后落盘出错）
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/run_patched.py /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_fsync_error fsync_error   (cwd=-)
+EXIT   : 2   wall=4.09s
+  out> PATCHED[before] out=[]
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_fsync_error/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_fsync_error/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_fsync_error/inputs/Z_8_AIO_0501p1.patch
+  out> [5/7] apply subject-detection models: 700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2
+  out> [6/7] repack upgrade package from patched main
+  out> PATCHED[after] out=[]
+  out> PATCHED: state {'replace_calls': 0, 'sha_tmp_calls': 0, 'sha_pkg_calls': 0}
+  err> ERROR: release check failed: cannot write temporary file /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_fsync_error/out/.Z_8_AIO_0501p1.bin.3ygs7uqz.tmp: [Errno 5] I/O error
+  err> ERROR: cannot write verification report: cannot write temporary file /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_fsync_error/out/.verification.json.jpb4v8ae.tmp: [Errno 5] I/O error
+EXTRA  : {"out_before": ["(out 目录不存在)"], "out_after": [], "report_after": null}
+-- output dir tree --
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : i_kill_during_write
+MUTATE : 模拟写入中途进程被硬杀（写完 99 MB、fsync 之前 os._exit）：随后在同一目录正常再 build 一次
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/run_patched.py /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_kill_during_write kill_during_write   (cwd=-)
+EXIT   : 3   wall=3.9s
+  out> PATCHED[before] out=[]
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_kill_during_write/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_kill_during_write/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_kill_during_write/inputs/Z_8_AIO_0501p1.patch
+  out> [5/7] apply subject-detection models: 700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2
+  out> [6/7] repack upgrade package from patched main
+EXTRA  : {"out_before": ["(out 目录不存在)"], "out_after": ["F 0o600  99099685 1abff5b66a03 .Z_8_AIO_0501p1.bin.bhl8n3nc.tmp"], "report_after": null, "followup": {"cmd": "build", "exit": 0, "out_after_followup": ["F 0o600  99099685 1abff5b66a03 .Z_8_AIO_0501p1.bin.bhl8n3nc.tmp", "F 0o600  99099685 1abff5b66a03 Z_8_AIO_0501p1.bin", "F 0o600      6615 694c0e1c8cf5 verification.json"], "stderr": []}}
+-- output dir tree --
+  F 0o600   99099685 1abff5b66a03859f .Z_8_AIO_0501p1.bin.bhl8n3nc.tmp
+  F 0o600   99099685 1abff5b66a03859f Z_8_AIO_0501p1.bin
+  F 0o600       6615 694c0e1c8cf5d10d verification.json
+-- verification.json: mode=build result=PASS build_id=0xF9CAEA98 combo=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 checks=35 pass=34
+   NOT_RUN: ['independent.alternate_decoder']
+   output: {'path': '/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_kill_during_write/out/Z_8_AIO_0501p1.bin', 'size': 99099685, 'sha256': '1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e'}
+====================================================================================================
+CASE   : i_kill_during_write_existing_other
+MUTATE : 同上，但目录里先放一个 744:v3 的合法包并带 --force：观察旧包是否被覆盖
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/run_patched.py /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_kill_during_write_existing_other kill_during_write --force   (cwd=-)
+EXIT   : 3   wall=3.9s
+  out> PATCHED[before] out=['Z_8_AIO_0501p1.bin:99099685']
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_kill_during_write_existing_other/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_kill_during_write_existing_other/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_kill_during_write_existing_other/inputs/Z_8_AIO_0501p1.patch
+  out> [5/7] apply subject-detection models: 700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2
+  out> [6/7] repack upgrade package from patched main
+EXTRA  : {"out_before": ["F 0o600  99099685 4aeb0c9feecb Z_8_AIO_0501p1.bin"], "out_after": ["F 0o600  99099685 1abff5b66a03 .Z_8_AIO_0501p1.bin.ebvkujeg.tmp", "F 0o600  99099685 4aeb0c9feecb Z_8_AIO_0501p1.bin"], "report_after": null, "followup": {"cmd": "build", "exit": 1, "out_after_followup": ["F 0o600  99099685 1abff5b66a03 .Z_8_AIO_0501p1.bin.ebvkujeg.tmp", "F 0o600  99099685 4aeb0c9feecb Z_8_AIO_0501p1.bin", "F 0o600      6061 852b7484db11 verification.json"], "stderr": ["ERROR: release check failed: output.exists"]}}
+-- output dir tree --
+  F 0o600   99099685 1abff5b66a03859f .Z_8_AIO_0501p1.bin.ebvkujeg.tmp
+  F 0o600   99099685 4aeb0c9feecb8cb1 Z_8_AIO_0501p1.bin
+  F 0o600       6061 852b7484db111b74 verification.json
+-- verification.json: mode=build result=FAIL build_id=0xF9CAEA98 combo=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 checks=31 pass=30
+   FAIL output.exists: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_kill_during_write_existing_other/out/Z_8_AIO_0501p1.bin exists with sha256 4aeb0c9feecb8cb1b4cc232525a20b8ce117948234ec25b1bddf1f981a76a511, expected 1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e; remove it or pass --force
+   NOT_RUN: []
+   output: None
+====================================================================================================
+CASE   : i_ctrl_c_during_write
+MUTATE : 模拟写入中途用户按 Ctrl+C（fsync 处抛 KeyboardInterrupt）
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/run_patched.py /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_ctrl_c_during_write ctrl_c_during_write   (cwd=-)
+EXIT   : -2   wall=3.88s
+  out> PATCHED[before] out=[]
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_ctrl_c_during_write/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_ctrl_c_during_write/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_ctrl_c_during_write/inputs/Z_8_AIO_0501p1.patch
+  out> [5/7] apply subject-detection models: 700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2
+  out> [6/7] repack upgrade package from patched main
+  err> Traceback (most recent call last):
+  err>   File "/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/run_patched.py", line 103, in <module>
+  err>     rc = R.cli(["build", "--output-dir", str(OUT), *(["--force"] if force else [])])
+  err>          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  err>   File "/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_ctrl_c_during_write/src/z8aio/release.py", line 2087, in cli
+  err>     return run_build(
+  err>            ^^^^^^^^^^
+  err>   File "/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_ctrl_c_during_write/src/z8aio/release.py", line 1319, in run_build
+  err>     _atomic_write_bytes(
+  err>   File "/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_ctrl_c_during_write/src/z8aio/release.py", line 943, in _atomic_write_bytes
+  err>     os.fsync(handle.fileno())
+  err>   File "/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/run_patched.py", line 61, in _fsync
+  err>     raise KeyboardInterrupt
+  err> KeyboardInterrupt
+EXTRA  : {"out_before": ["(out 目录不存在)"], "out_after": [], "report_after": null, "followup": {"cmd": "build", "exit": 0, "out_after_followup": ["F 0o600  99099685 1abff5b66a03 Z_8_AIO_0501p1.bin", "F 0o600      6631 4ce9f1b59903 verification.json"], "stderr": []}}
+-- output dir tree --
+  F 0o600   99099685 1abff5b66a03859f Z_8_AIO_0501p1.bin
+  F 0o600       6631 4ce9f1b599031eb9 verification.json
+-- verification.json: mode=build result=PASS build_id=0xF9CAEA98 combo=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 checks=35 pass=34
+   NOT_RUN: ['independent.alternate_decoder']
+   output: {'path': '/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_ctrl_c_during_write/out/Z_8_AIO_0501p1.bin', 'size': 99099685, 'sha256': '1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e'}
+====================================================================================================
+CASE   : i_target_dir_removed_before_write
+MUTATE : 封包完成后、写盘之前，输出目录被别的程序删掉
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/run_patched.py /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_target_dir_removed_before_write target_dir_removed_before_write   (cwd=-)
+EXIT   : 0   wall=4.01s
+  out> PATCHED[before] out=[]
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_target_dir_removed_before_write/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_target_dir_removed_before_write/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_target_dir_removed_before_write/inputs/Z_8_AIO_0501p1.patch
+  out> [5/7] apply subject-detection models: 700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2
+  out> [6/7] repack upgrade package from patched main
+  out> PATCHED: removed out dir after build_package
+  out> [7/7] readback verification: PASS
+  out> wrote /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_target_dir_removed_before_write/out/Z_8_AIO_0501p1.bin
+  out> wrote /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_target_dir_removed_before_write/out/verification.json — result: PASS
+  out> PATCHED[after] out=['Z_8_AIO_0501p1.bin:99099685', 'verification.json:6727']
+  out> PATCHED: state {'replace_calls': 0, 'sha_tmp_calls': 0, 'sha_pkg_calls': 0}
+EXTRA  : {"out_before": [], "out_after": ["F 0o600  99099685 1abff5b66a03 Z_8_AIO_0501p1.bin", "F 0o600      6727 78f5d8e1abab verification.json"], "report_after": "PASS"}
+-- output dir tree --
+  F 0o600   99099685 1abff5b66a03859f Z_8_AIO_0501p1.bin
+  F 0o600       6727 78f5d8e1ababc6e9 verification.json
+-- verification.json: mode=build result=PASS build_id=0xF9CAEA98 combo=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 checks=35 pass=34
+   NOT_RUN: ['independent.alternate_decoder']
+   output: {'path': '/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_target_dir_removed_before_write/out/Z_8_AIO_0501p1.bin', 'size': 99099685, 'sha256': '1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e'}
+====================================================================================================
+CASE   : i_target_dir_removed_before_replace
+MUTATE : 临时文件写好并通过盘上哈希校验后、os.replace 之前，输出目录被删掉
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/run_patched.py /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_target_dir_removed_before_replace target_dir_removed_before_replace   (cwd=-)
+EXIT   : 1   wall=4.37s
+  out> PATCHED[before] out=[]
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_target_dir_removed_before_replace/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_target_dir_removed_before_replace/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_target_dir_removed_before_replace/inputs/Z_8_AIO_0501p1.patch
+  out> [5/7] apply subject-detection models: 700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2
+  out> [6/7] repack upgrade package from patched main
+  out> PATCHED: removed out dir before first os.replace
+  out> PATCHED[after] out=['verification.json:7243']
+  out> PATCHED: state {'replace_calls': 4, 'sha_tmp_calls': 0, 'sha_pkg_calls': 0}
+  err> ERROR: release check failed: cannot replace /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_target_dir_removed_before_replace/out/Z_8_AIO_0501p1.bin: [Errno 2] No such file or directory: '/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_target_dir_removed_before_replace/out/.Z_8_AIO_0501p1.bin.1lvpk6af.tmp' -> '/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_target_dir_removed_before_replace/out/Z_8_AIO_0501p1.bin'
+EXTRA  : {"out_before": [], "out_after": ["F 0o600      7243 a1fecb8d0dc0 verification.json"], "report_after": "FAIL"}
+-- output dir tree --
+  F 0o600       7243 a1fecb8d0dc077b3 verification.json
+-- verification.json: mode=build result=FAIL build_id=0xF9CAEA98 combo=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 checks=36 pass=34
+   FAIL output.write: atomic write of /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_target_dir_removed_before_replace/out/Z_8_AIO_0501p1.bin failed: cannot replace /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_target_dir_removed_before_replace/out/Z_8_AIO_0501p1.bin: [Errno 2] No such file or directory: '/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_target_dir_removed_before_replace/out/.Z_8_AIO_0501p1.bin.1lvpk6af.tmp' -> '/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_target_dir_removed_before_replace/out/Z_8_AIO_0501p1.bin'
+   NOT_RUN: ['independent.alternate_decoder']
+   output: None
+====================================================================================================
+CASE   : i_replace_permission_retry_ok
+MUTATE : 模拟 Windows 上目标被占用：os.replace 前两次抛 PermissionError，第三次成功
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/run_patched.py /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_replace_permission_retry_ok replace_permission_retry_ok --force   (cwd=-)
+EXIT   : 0   wall=4.42s
+  out> PATCHED[before] out=['Z_8_AIO_0501p1.bin:99099685']
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_replace_permission_retry_ok/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_replace_permission_retry_ok/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_replace_permission_retry_ok/inputs/Z_8_AIO_0501p1.patch
+  out> [5/7] apply subject-detection models: 700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2
+  out> [6/7] repack upgrade package from patched main
+  out> [7/7] readback verification: PASS
+  out> wrote /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_replace_permission_retry_ok/out/Z_8_AIO_0501p1.bin
+  out> wrote /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_replace_permission_retry_ok/out/verification.json — result: PASS
+  out> PATCHED[after] out=['Z_8_AIO_0501p1.bin:99099685', 'verification.json:6695']
+  out> PATCHED: state {'replace_calls': 4, 'sha_tmp_calls': 0, 'sha_pkg_calls': 0}
+EXTRA  : {"out_before": ["F 0o600  99099685 4aeb0c9feecb Z_8_AIO_0501p1.bin"], "out_after": ["F 0o600  99099685 1abff5b66a03 Z_8_AIO_0501p1.bin", "F 0o600      6695 7be1b197f9ba verification.json"], "report_after": "PASS"}
+-- output dir tree --
+  F 0o600   99099685 1abff5b66a03859f Z_8_AIO_0501p1.bin
+  F 0o600       6695 7be1b197f9baed19 verification.json
+-- verification.json: mode=build result=PASS build_id=0xF9CAEA98 combo=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 checks=35 pass=34
+   NOT_RUN: ['independent.alternate_decoder']
+   output: {'path': '/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_replace_permission_retry_ok/out/Z_8_AIO_0501p1.bin', 'size': 99099685, 'sha256': '1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e'}
+====================================================================================================
+CASE   : i_replace_permission_always
+MUTATE : os.replace 始终抛 PermissionError（目标一直被占用）；目录里已有 744:v3 的合法包，带 --force
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/run_patched.py /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_replace_permission_always replace_permission_always --force   (cwd=-)
+EXIT   : 2   wall=5.41s
+  out> PATCHED[before] out=['Z_8_AIO_0501p1.bin:99099685']
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_replace_permission_always/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_replace_permission_always/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_replace_permission_always/inputs/Z_8_AIO_0501p1.patch
+  out> [5/7] apply subject-detection models: 700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2
+  out> [6/7] repack upgrade package from patched main
+  out> PATCHED[after] out=['Z_8_AIO_0501p1.bin:99099685']
+  out> PATCHED: state {'replace_calls': 9, 'sha_tmp_calls': 0, 'sha_pkg_calls': 0}
+  err> ERROR: release check failed: cannot replace /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_replace_permission_always/out/Z_8_AIO_0501p1.bin: [Errno 13] Permission denied (simulated: target open in another program)
+  err> ERROR: cannot write verification report: cannot replace /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_replace_permission_always/out/verification.json: [Errno 13] Permission denied (simulated: target open in another program)
+EXTRA  : {"out_before": ["F 0o600  99099685 4aeb0c9feecb Z_8_AIO_0501p1.bin"], "out_after": ["F 0o600  99099685 4aeb0c9feecb Z_8_AIO_0501p1.bin"], "report_after": null}
+-- output dir tree --
+  F 0o600   99099685 4aeb0c9feecb8cb1 Z_8_AIO_0501p1.bin
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : i_ondisk_hash_mismatch_temp
+MUTATE : 临时文件写盘后的盘上哈希复核不符（模拟写盘后内容被改动）；目录里已有 744:v3 的合法包，带 --force
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/run_patched.py /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_ondisk_hash_mismatch_temp ondisk_hash_mismatch_temp --force   (cwd=-)
+EXIT   : 2   wall=4.11s
+  out> PATCHED[before] out=['Z_8_AIO_0501p1.bin:99099685']
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_ondisk_hash_mismatch_temp/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_ondisk_hash_mismatch_temp/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_ondisk_hash_mismatch_temp/inputs/Z_8_AIO_0501p1.patch
+  out> [5/7] apply subject-detection models: 700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2
+  out> [6/7] repack upgrade package from patched main
+  out> PATCHED[after] out=['Z_8_AIO_0501p1.bin:99099685']
+  out> PATCHED: state {'replace_calls': 0, 'sha_tmp_calls': 3, 'sha_pkg_calls': 0}
+  err> ERROR: release check failed: on-disk verification of temporary file failed: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_ondisk_hash_mismatch_temp/out/.Z_8_AIO_0501p1.bin.g0tnum5k.tmp
+  err> ERROR: cannot write verification report: on-disk verification of temporary file failed: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_ondisk_hash_mismatch_temp/out/.verification.json.tpaee4d5.tmp
+EXTRA  : {"out_before": ["F 0o600  99099685 4aeb0c9feecb Z_8_AIO_0501p1.bin"], "out_after": ["F 0o600  99099685 4aeb0c9feecb Z_8_AIO_0501p1.bin"], "report_after": null}
+-- output dir tree --
+  F 0o600   99099685 4aeb0c9feecb8cb1 Z_8_AIO_0501p1.bin
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : i_ondisk_mismatch_after_replace
+MUTATE : os.replace 成功后对最终文件再做一次盘上哈希校验，结果不符（工具应当删除刚写出的文件）
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/run_patched.py /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_ondisk_mismatch_after_replace ondisk_mismatch_after_replace   (cwd=-)
+EXIT   : 1   wall=3.97s
+  out> PATCHED[before] out=[]
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_ondisk_mismatch_after_replace/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_ondisk_mismatch_after_replace/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_ondisk_mismatch_after_replace/inputs/Z_8_AIO_0501p1.patch
+  out> [5/7] apply subject-detection models: 700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2
+  out> [6/7] repack upgrade package from patched main
+  out> [7/7] readback verification: PASS
+  out> output NOT written or removed: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_ondisk_mismatch_after_replace/out/Z_8_AIO_0501p1.bin (see verification.json)
+  out> wrote /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_ondisk_mismatch_after_replace/out/verification.json — result: FAIL
+  out> PATCHED[after] out=['verification.json:7094']
+  out> PATCHED: state {'replace_calls': 0, 'sha_tmp_calls': 0, 'sha_pkg_calls': 1}
+  err> ERROR: verification failed, see verification.json
+EXTRA  : {"out_before": ["(out 目录不存在)"], "out_after": ["F 0o600      7094 3d699a5d6c81 verification.json"], "report_after": "FAIL"}
+-- output dir tree --
+  F 0o600       7094 3d699a5d6c817117 verification.json
+-- verification.json: mode=build result=FAIL build_id=0xF9CAEA98 combo=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 checks=36 pass=34
+   FAIL output.ondisk: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_ondisk_mismatch_after_replace/out/Z_8_AIO_0501p1.bin on-disk sha256 1111111111111111111111111111111111111111111111111111111111111111 != expected 1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e
+   NOT_RUN: ['independent.alternate_decoder']
+   output: {'path': '/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_ondisk_mismatch_after_replace/out/Z_8_AIO_0501p1.bin', 'size': 99099685, 'sha256': '1111111111111111111111111111111111111111111111111111111111111111'}
+====================================================================================================
+CASE   : i_readonly_parent_new_outdir
+MUTATE : --output-dir 是只读目录下的新子目录（mkdir 失败）
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python scripts/release_firmware.py build --output-dir ro/new   (cwd=-)
+EXIT   : 2   wall=0.05s
+  err> ERROR: cannot create output directory ro/new: [Errno 13] Permission denied: 'ro/new'
+-- output dir tree --
+  (missing) /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_readonly_parent_new_outdir/ro/new
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : i_disk_full_on_write
+MUTATE : 模拟磁盘满：写临时文件时先真实写入 30 MB，再抛 ENOSPC；目录里已有 744:v3 的合法包，带 --force
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/run_patched.py /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_disk_full_on_write disk_full_on_write --force   (cwd=-)
+EXIT   : 2   wall=4.08s
+  out> PATCHED[before] out=['Z_8_AIO_0501p1.bin:99099685']
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_disk_full_on_write/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_disk_full_on_write/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_disk_full_on_write/inputs/Z_8_AIO_0501p1.patch
+  out> [5/7] apply subject-detection models: 700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2
+  out> [6/7] repack upgrade package from patched main
+  out> PATCHED[after] out=['Z_8_AIO_0501p1.bin:99099685']
+  out> PATCHED: state {'replace_calls': 0, 'sha_tmp_calls': 0, 'sha_pkg_calls': 0}
+  err> ERROR: release check failed: cannot write temporary file /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_disk_full_on_write/out/.Z_8_AIO_0501p1.bin.8z96cdbi.tmp: [Errno 28] No space left on device
+  err> ERROR: cannot write verification report: cannot write temporary file /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_disk_full_on_write/out/.verification.json.18c6wqsg.tmp: [Errno 28] No space left on device
+EXTRA  : {"out_before": ["F 0o600  99099685 4aeb0c9feecb Z_8_AIO_0501p1.bin"], "out_after": ["F 0o600  99099685 4aeb0c9feecb Z_8_AIO_0501p1.bin"]}
+-- output dir tree --
+  F 0o600   99099685 4aeb0c9feecb8cb1 Z_8_AIO_0501p1.bin
+-- verification.json: ABSENT
+====================================================================================================
+CASE   : i_existing_valid_force_diskfull
+MUTATE : 模拟磁盘满：目录里已有默认组合的合法包和 PASS 报告，带 --force 重建
+CMD    : /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/.venv/bin/python /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/run_patched.py /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_existing_valid_force_diskfull existing_valid_force_diskfull --force   (cwd=-)
+EXIT   : 2   wall=4.06s
+  out> PATCHED[before] out=['Z_8_AIO_0501p1.bin:99099685', 'verification.json:6447']
+  out> z8aio-release 1.2.0 — firmware 05.01.p1 (0xF9CAEA98)
+  out> [1/7] load manifest: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_existing_valid_force_diskfull/release-manifest.json
+  out> [2/7] verify stock package: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_existing_valid_force_diskfull/inputs/Z_8_0311.bin
+  out> [3/7] extract stock main from stock package
+  out> [4/7] apply precompiled patch: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_existing_valid_force_diskfull/inputs/Z_8_AIO_0501p1.patch
+  out> [5/7] apply subject-detection models: 700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2
+  out> [6/7] repack upgrade package from patched main
+  out> PATCHED[after] out=['Z_8_AIO_0501p1.bin:99099685', 'verification.json:6447']
+  out> PATCHED: state {'replace_calls': 0, 'sha_tmp_calls': 0, 'sha_pkg_calls': 0}
+  err> ERROR: release check failed: cannot write temporary file /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_existing_valid_force_diskfull/out/.Z_8_AIO_0501p1.bin.u33c29ha.tmp: [Errno 28] No space left on device
+  err> ERROR: cannot write verification report: cannot write temporary file /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/cases/i_existing_valid_force_diskfull/out/.verification.json.hog1fu0c.tmp: [Errno 28] No space left on device
+EXTRA  : {"out_before": ["F 0o600  99099685 1abff5b66a03 Z_8_AIO_0501p1.bin", "F 0o600      6447 18d80670888e verification.json"], "out_after": ["F 0o600  99099685 1abff5b66a03 Z_8_AIO_0501p1.bin", "F 0o600      6447 18d80670888e verification.json"]}
+-- output dir tree --
+  F 0o600   99099685 1abff5b66a03859f Z_8_AIO_0501p1.bin
+  F 0o600       6447 18d80670888e7bc4 verification.json
+-- verification.json: mode=build result=PASS build_id=0xF9CAEA98 combo=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 checks=35 pass=34
+   NOT_RUN: ['independent.alternate_decoder']
+   output: {'path': '/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-e/base/out/Z_8_AIO_0501p1.bin', 'size': 99099685, 'sha256': '1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e'}

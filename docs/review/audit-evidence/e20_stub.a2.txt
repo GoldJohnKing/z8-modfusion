@@ -1,0 +1,32 @@
+== 保存桩 aio 0x40A333E0..0x40A33458 逐字 ==
+40a333e0: b8745ac9  ldr      w9, [x22, w20, uxtw #2]   | upstream: 401e43e0: b8745ac9  ldr      w9, [x22, w20, uxtw #2]
+40a333e4: b94002aa  ldr      w10, [x21]   | upstream: 401e43e4: b94002aa  ldr      w10, [x21]
+40a333e8: 6a09015f  tst      w10, w9   | upstream: 401e43e8: 6a09015f  tst      w10, w9
+40a333ec: 1a9f07e1  cset     w1, ne   | upstream: 401e43ec: 1a9f07e1  cset     w1, ne
+40a333f0: b8745ae0  ldr      w0, [x23, w20, uxtw #2]   | upstream: 401e43f0: b8745ae0  ldr      w0, [x23, w20, uxtw #2]
+40a333f4: 97eb5c81  bl       #0x4050a5f8   | upstream: 401e43f4: 940c9881  bl       #0x4050a5f8
+40a333f8: d293a109  mov      x9, #0x9d08   | upstream: 401e43f8: d293a109  mov      x9, #0x9d08
+40a333fc: f2a07a89  movk     x9, #0x3d4, lsl #16   | upstream: 401e43fc: f2a07a89  movk     x9, #0x3d4, lsl #16
+40a33400: f2c00149  movk     x9, #0xa, lsl #32   | upstream: 401e4400: f2c00149  movk     x9, #0xa, lsl #32
+40a33404: eb0902bf  cmp      x21, x9   | upstream: 401e4404: eb0902bf  cmp      x21, x9
+40a33408: 5283aec1  mov      w1, #0x1d76   | upstream: 401e4408: 5283aec1  mov      w1, #0x1d76
+40a3340c: 72a04001  movk     w1, #0x200, lsl #16   | upstream: 401e440c: 72a04001  movk     w1, #0x200, lsl #16
+40a33410: 54000060  b.eq     #0x40a3341c   | upstream: 401e4410: 54000060  b.eq     #0x401e441c
+40a33414: 5280a961  mov      w1, #0x54b   | upstream: 401e4414: 5280a961  mov      w1, #0x54b
+40a33418: 72a04001  movk     w1, #0x200, lsl #16   | upstream: 401e4418: 72a04001  movk     w1, #0x200, lsl #16
+40a3341c: b81f0fe1  str      w1, [sp, #-0x10]!   | upstream: 401e441c: b81f0fe1  str      w1, [sp, #-0x10]!
+40a33420: 2a1f03e0  mov      w0, wzr   | upstream: 401e4420: 2a1f03e0  mov      w0, wzr
+40a33424: aa1f03e0  mov      x0, xzr   | upstream: 401e4424: 9438c040  bl       #0x41014524
+40a33428: b40000e0  cbz      x0, #0x40a33444   | upstream: 401e4428: b40000e0  cbz      x0, #0x401e4444
+40a3342c: f90007e0  str      x0, [sp, #8]   | upstream: 401e442c: f90007e0  str      x0, [sp, #8]
+40a33430: b94003e1  ldr      w1, [sp]   | upstream: 401e4430: b94003e1  ldr      w1, [sp]
+40a33434: b94002a2  ldr      w2, [x21]   | upstream: 401e4434: b94002a2  ldr      w2, [x21]
+40a33438: 941783d5  bl       #0x4101438c   | upstream: 401e4438: 9438bfd5  bl       #0x4101438c
+40a3343c: f94007e0  ldr      x0, [sp, #8]   | upstream: 401e443c: f94007e0  ldr      x0, [sp, #8]
+40a33440: 94178370  bl       #0x41014200   | upstream: 401e4440: 9438bf70  bl       #0x41014200
+40a33444: 910043ff  add      sp, sp, #0x10   | upstream: 401e4444: 910043ff  add      sp, sp, #0x10
+40a33448: d2829c1e  mov      x30, #0x14e0   | upstream: 401e4448: d2829c1e  mov      x30, #0x14e0
+40a3344c: f2a81e9e  movk     x30, #0x40f4, lsl #16   | upstream: 401e444c: f2a81e9e  movk     x30, #0x40f4, lsl #16
+40a33450: 14143828  b        #0x40f414f0   | upstream: 401e4450: 14357428  b        #0x40f414f0
+40a33454: d503201f  nop         | upstream: 401e4454: d503201f  nop      
+== 序列化表中覆盖 0xA03D481C8 / 0xA03D702F4 / 0xA03D49D04 的记录 ==

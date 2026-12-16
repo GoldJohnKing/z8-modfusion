@@ -1,0 +1,4 @@
+movz/movk references to class table 0x4320a3cc in stock (whole image): 1
+  movz @ 0x403ee460 (file 0x28e460, within builder search window 0x13c0000: True) instrs=['0x403ee460', '0x403ee464', '0x403ee468', '0x403ee46c'] -> final value 0x44f64b40  PATCHED
+64-bit aligned literals == 0x4320a3cc in stock: 0 []
+32-bit aligned words == 0x4320a3cc in stock: 0 []

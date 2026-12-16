@@ -1,0 +1,98 @@
+=== spaf-defaults-gate：起点 0x40F411E4（ldr x14 字面量），终点 0x40F18DFC（尾跳）===
+   临时寄存器 w9/w11/w12 在终点前被原函数改写。未初始化场景下 w9/w11/w12 与 NZCV 随掩码变化属预期（识别门打开）。
+  zero         : 不一致 0/64  
+  magic0_photo : 不一致 0/64  
+  magic0_video : 不一致 0/64  
+  magic0_both  : 不一致 0/64  
+  magic_alloff : 不一致 0/64  
+  magic_some   : 不一致 0/64  
+  randmagic    : 不一致 0/64  
+=== spaf-defaults-menu-populate：起点 0x40F41394（函数入口），终点 0x40F41428（blr 前）/ 0x40F41438（ret）===
+   命中页面时 w10/w11/w12 在终点前被循环改写；未命中时它们是调用方保存寄存器，允许残留差异。复选框数组 0xA032F9C04 随掩码变化属预期。
+  id=0x1ab zero         : 不一致 0/48  
+  id=0x1ab magic0_photo : 不一致 0/48  
+  id=0x1ab magic0_video : 不一致 0/48  
+  id=0x1ab magic0_both  : 不一致 0/48  
+  id=0x1ab magic_alloff : 不一致 0/48  
+  id=0x1ab magic_some   : 不一致 0/48  
+  id=0x1ab randmagic    : 不一致 0/48  
+  id=0x1b1 zero         : 不一致 0/48  
+  id=0x1b1 magic0_photo : 不一致 0/48  
+  id=0x1b1 magic0_video : 不一致 0/48  
+  id=0x1b1 magic0_both  : 不一致 0/48  
+  id=0x1b1 magic_alloff : 不一致 0/48  
+  id=0x1b1 magic_some   : 不一致 0/48  
+  id=0x1b1 randmagic    : 不一致 0/48  
+  id=0x123 zero         : 不一致 0/48  
+  id=0x123 magic0_photo : 不一致 0/48  
+  id=0x123 magic0_video : 不一致 0/48  
+  id=0x123 magic0_both  : 不一致 0/48  
+  id=0x123 magic_alloff : 不一致 0/48  
+  id=0x123 magic_some   : 不一致 0/48  
+  id=0x123 randmagic    : 不一致 0/48  
+=== spaf-defaults-menu-toggle：起点 0x40F4143C（函数入口），终点 0x40F414D4（str 掩码之后）/ 0x40F414E0（收尾）===
+   命中时掩码被 eor 一位。初始化场景下原路径 0^bit，Hook 路径 0x5FF^bit（视频 0x6F1^bit），属预期。
+  id=0x1ab idx= 0 zero         : 不一致 0/16  
+  id=0x1ab idx= 0 magic0_photo : 不一致 0/16  
+  id=0x1ab idx= 0 magic0_video : 不一致 0/16  
+  id=0x1ab idx= 0 magic0_both  : 不一致 0/16  
+  id=0x1ab idx= 0 magic_alloff : 不一致 0/16  
+  id=0x1ab idx= 0 magic_some   : 不一致 0/16  
+  id=0x1ab idx= 0 randmagic    : 不一致 0/16  
+  id=0x1ab idx= 9 zero         : 不一致 0/16  
+  id=0x1ab idx= 9 magic0_photo : 不一致 0/16  
+  id=0x1ab idx= 9 magic0_video : 不一致 0/16  
+  id=0x1ab idx= 9 magic0_both  : 不一致 0/16  
+  id=0x1ab idx= 9 magic_alloff : 不一致 0/16  
+  id=0x1ab idx= 9 magic_some   : 不一致 0/16  
+  id=0x1ab idx= 9 randmagic    : 不一致 0/16  
+  id=0x1ab idx=10 zero         : 不一致 0/16  
+  id=0x1ab idx=10 magic0_photo : 不一致 0/16  
+  id=0x1ab idx=10 magic0_video : 不一致 0/16  
+  id=0x1ab idx=10 magic0_both  : 不一致 0/16  
+  id=0x1ab idx=10 magic_alloff : 不一致 0/16  
+  id=0x1ab idx=10 magic_some   : 不一致 0/16  
+  id=0x1ab idx=10 randmagic    : 不一致 0/16  
+  id=0x1ab idx=13 zero         : 不一致 0/16  
+  id=0x1ab idx=13 magic0_photo : 不一致 0/16  
+  id=0x1ab idx=13 magic0_video : 不一致 0/16  
+  id=0x1ab idx=13 magic0_both  : 不一致 0/16  
+  id=0x1ab idx=13 magic_alloff : 不一致 0/16  
+  id=0x1ab idx=13 magic_some   : 不一致 0/16  
+  id=0x1ab idx=13 randmagic    : 不一致 0/16  
+  id=0x1b1 idx= 0 zero         : 不一致 0/16  
+  id=0x1b1 idx= 0 magic0_photo : 不一致 0/16  
+  id=0x1b1 idx= 0 magic0_video : 不一致 0/16  
+  id=0x1b1 idx= 0 magic0_both  : 不一致 0/16  
+  id=0x1b1 idx= 0 magic_alloff : 不一致 0/16  
+  id=0x1b1 idx= 0 magic_some   : 不一致 0/16  
+  id=0x1b1 idx= 0 randmagic    : 不一致 0/16  
+  id=0x1b1 idx= 6 zero         : 不一致 0/16  
+  id=0x1b1 idx= 6 magic0_photo : 不一致 0/16  
+  id=0x1b1 idx= 6 magic0_video : 不一致 0/16  
+  id=0x1b1 idx= 6 magic0_both  : 不一致 0/16  
+  id=0x1b1 idx= 6 magic_alloff : 不一致 0/16  
+  id=0x1b1 idx= 6 magic_some   : 不一致 0/16  
+  id=0x1b1 idx= 6 randmagic    : 不一致 0/16  
+  id=0x1b1 idx= 7 zero         : 不一致 0/16  
+  id=0x1b1 idx= 7 magic0_photo : 不一致 0/16  
+  id=0x1b1 idx= 7 magic0_video : 不一致 0/16  
+  id=0x1b1 idx= 7 magic0_both  : 不一致 0/16  
+  id=0x1b1 idx= 7 magic_alloff : 不一致 0/16  
+  id=0x1b1 idx= 7 magic_some   : 不一致 0/16  
+  id=0x1b1 idx= 7 randmagic    : 不一致 0/16  
+  id=0x1b1 idx=10 zero         : 不一致 0/16  
+  id=0x1b1 idx=10 magic0_photo : 不一致 0/16  
+  id=0x1b1 idx=10 magic0_video : 不一致 0/16  
+  id=0x1b1 idx=10 magic0_both  : 不一致 0/16  
+  id=0x1b1 idx=10 magic_alloff : 不一致 0/16  
+  id=0x1b1 idx=10 magic_some   : 不一致 0/16  
+  id=0x1b1 idx=10 randmagic    : 不一致 0/16  
+  id=0x123 idx= 0 zero         : 不一致 0/16  
+  id=0x123 idx= 0 magic0_photo : 不一致 0/16  
+  id=0x123 idx= 0 magic0_video : 不一致 0/16  
+  id=0x123 idx= 0 magic0_both  : 不一致 0/16  
+  id=0x123 idx= 0 magic_alloff : 不一致 0/16  
+  id=0x123 idx= 0 magic_some   : 不一致 0/16  
+  id=0x123 idx= 0 randmagic    : 不一致 0/16  
+完成

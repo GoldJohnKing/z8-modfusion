@@ -1,0 +1,54 @@
+编号	类别	变异内容	是否检出	检出用例数	失败形态	检出文件	备注
+G-A01	固件补丁	spaf_defaults: DEFAULT_PHOTO_MASK 0x5FF -> 0x5DF	检出	35	夹具阶段自检抛错30；自检抛错5	test_compose、test_liveguard、test_nraw、test_pcnnp、test_spaf_defaults	
+G-A02	固件补丁	cwburst: kind 掩码 0x2222040 -> 0x2223040（指令常量、反汇编期望、报告常量一起改，内部自检保持一致）	检出	2	断言失败2	test_cwburst	
+G-A03	固件补丁	cwburst: kind 掩码只改指令常量（0x2222040 -> 0x2223040），反汇编期望不动	检出	34	夹具阶段自检抛错30；自检抛错4	test_compose、test_cwburst、test_liveguard、test_nraw、test_pcnnp、test_spaf_defaults	
+G-A04	固件补丁	spaf_defaults: HookSite.entry_va 偏移 4 字节（三处挂钩都跳到入口 +4）	检出	3	断言失败3	test_spaf_defaults	
+G-A05	固件补丁	nraw: 钩字目标偏移 4 字节（b NRAW_SHIM_VA+4）	检出	2	断言失败2	test_nraw	
+G-A06	固件补丁	liveguard: 钩字目标偏移 4 字节（b SHIM_VA+4）	检出	11	异常10；断言失败1	test_liveguard	
+G-A07	固件补丁	nraw: 跳板里 2->1、3->0 对调成 2->0、3->1（交换 mov w8,#0 与 mov w8,#1）	检出	2	断言失败2	test_nraw	
+G-A08	固件补丁	identity: DEFAULT_VERSION 05.01.p1 -> 05.01.p2	检出	8	断言失败7；自检抛错1	test_compose、test_identity、test_pcnnp、test_release_tool	
+G-A09	固件补丁	identity: Build ID 摘要前 4 字节按大端解读（<I -> >I）	检出	21	断言失败10；夹具阶段自检抛错10；自检抛错1	test_gui_controller、test_identity、test_release_tool	
+G-A10	固件补丁	liveguard: 跳板第 4 条 cbz w0 反转成 cbnz w0（wanted 成立与否的走向对调）	检出	11	断言失败11	test_liveguard	
+G-A11	固件补丁	spaf_defaults: 三处入口都重放 AF 门控的原指令（菜单两处重放成 ldr w9,[x14,#4]）	检出	3	异常2；断言失败1	test_spaf_defaults	
+G-A12	固件补丁	extbank: carrier 重定向只剔除 video_aux 以外的 3 条（CARRIER_PATCH_TAGS 少一项，断言随之下调）	检出	33	夹具阶段自检抛错30；自检抛错2；断言失败1	test_compose、test_extbank、test_liveguard、test_nraw、test_pcnnp、test_spaf_defaults	
+G-A13	固件补丁	cwburst: 序列收尾跳板 cbnz w10 反转成 cbz w10（已释放反而再释放，反汇编期望同步改）	未检出	0			真实缺口：cwburst 尾段释放跳板没有执行用例
+G-A14	固件补丁	cwburst: kind 门跳板命中集合后不再把 x8 置 6（mov x8,#6 换成 mov x9,#1，反汇编期望同步改）	未检出	0			真实缺口：cwburst kind 门跳板没有执行用例；合成结果没有冻结哈希可比
+G-B01	合成器	compose: 对账表删除 va:0x4032E130（链首）条目	检出	33	夹具阶段自检抛错30；自检抛错2；断言失败1	test_compose、test_liveguard、test_nraw、test_pcnnp、test_rules、test_spaf_defaults	
+G-B02	合成器	compose: 单写者白名单加宽一个区间（0x40F9CEAC 起 8 字节）	未检出	0			等价变异：加宽的区间里没有多写者，行为不变
+G-B03	合成器	compose: spaf_defaults 跳板同时登记为 spaf 的写入（真实双写者）+ SANCTIONED_MULTI_WRITERS 加一项放行	检出	2	自检抛错1；断言失败1	test_compose	
+G-B04	合成器	compose: SANCTIONED_MULTI_WRITERS 只加一项（0x40F9CEAC 起 8 字节，该处并无双写者）	未检出	0			等价变异：只加白名单项，没有真实双写者，行为不变
+G-B05	合成器	compose: assert_copy_end 的 < 改成 <=	未检出	0			真实缺口：assert_copy_end 的相等边界没有用例
+G-B06	合成器	compose: 身份终写整块挪到模型写入之前（Build ID 不含模型字节）	检出	1	断言失败1	test_compose	
+G-B07	合成器	compose: audit_applied 不再调用 assert_single_writer	检出	1	自检抛错1	test_compose	
+G-B08	合成器	compose: 只引入真实双写者（spaf_defaults 跳板登记两次），不动白名单与单写者检查（对照组）	检出	32	夹具阶段自检抛错30；自检抛错2	test_compose、test_liveguard、test_nraw、test_pcnnp、test_spaf_defaults	
+G-B09	合成器	compose: 真实双写者 + 去掉 assert_single_writer（只有独立测试才可能发现）	检出	3	自检抛错2；断言失败1	test_compose	
+G-B10	合成器	compose._Reconciler.decide: R4/R2 裁决由 skip 改成 applied（上游写入不再让位给身份终写与链）	检出	34	夹具阶段自检抛错30；自检抛错2；断言失败2	test_compose、test_liveguard、test_nraw、test_pcnnp、test_spaf_defaults	
+G-B11	合成器	compose: 失配字节的归因检查去掉（_attributed 恒真）	检出	2	异常2	test_compose	
+G-C01	模型	pcnnp: 744 类 body 的写入起点与原厂前像整体 +4（错位写入，越过记录尾 2 字节）	检出	23	断言失败12；夹具阶段自检抛错10；自检抛错1	test_gui_controller、test_pcnnp、test_release_tool	
+G-C02	模型	pcnnp: 744 类 body 长度减 1（1543726 -> 1543725）	检出	53	夹具阶段自检抛错40；断言失败9；自检抛错4	test_compose、test_gui_controller、test_liveguard、test_models、test_nraw、test_pcnnp、test_release_tool、test_spaf_defaults	
+G-C03	模型	qdata: qdata_veh 的 stock_sha256 末位 6 -> 7	检出	52	夹具阶段自检抛错40；断言失败8；自检抛错4	test_compose、test_gui_controller、test_liveguard、test_models、test_nraw、test_pcnnp、test_release_tool、test_spaf_defaults	
+G-C04	模型	models.DEFAULT_SELECTION: 744 改成 stock（只改这个字典常量）	检出	1	断言失败1	test_gui_app	
+G-C05	模型	models.iter_all_selections: 类别键顺序反向	未检出	0			等价变异：枚举顺序对任何输出都不可见
+G-C06	模型	pcnnp: 744 类 default_variant v4 -> stock（默认构建不带鸟类模型）	检出	30	断言失败22；夹具阶段自检抛错8	test_release_tool	导入 z8aio.pcnnp 时模块级表格断言失败，432 个用例无法收集；记为导入期自检检出
+G-C07	模型	pcnnp: 744 类 offset 0x21B0000 -> 0x21B0004	检出	53	夹具阶段自检抛错40；断言失败9；自检抛错4	test_compose、test_gui_controller、test_liveguard、test_models、test_nraw、test_pcnnp、test_release_tool、test_spaf_defaults	
+G-D01	发布工具	release.verify_main_identity: Build ID 读校验失效	未检出	0			冗余校验：Build ID 读校验被整镜像 SHA-256 校验遮蔽，没有用例让它成为唯一防线
+G-D02	发布工具	release.verify_main_identity: 尾横幅读校验失效	未检出	0			冗余校验：尾横幅读校验被整镜像 SHA-256 校验遮蔽，没有用例让它成为唯一防线
+G-D03	发布工具	scripts/build_release_patch.py:263 device_verified 缺省值 True -> False	未检出	0			真实缺口：build_release_patch.py 的清单生成步骤没有用例
+G-D04	发布工具	release.run_build: 步骤 5（models）的进度提前到补丁应用之前发出	未检出	0			真实缺口：步骤进度只在成功路径核对顺序，失败路径不核对
+G-D05	发布工具	release._atomic_write_bytes: 改成直接写目标文件（无临时文件、无盘上哈希复核、无原子替换）	检出	3	断言失败3	test_release_tool	
+G-D06	发布工具	release.run_build: output.collision（输出路径与输入相同）校验失效	检出	1	夹具阶段自检抛错1	test_release_tool	
+G-D07	发布工具	release._apply_models: models.main.sha256（叠加模型后整镜像哈希）校验失效	未检出	0			冗余校验：被 models.build_id 校验遮蔽，没有用例让它成为唯一防线
+G-D08	发布工具	release: MIN_STOCK_MATCH 16 -> 8（补丁可携带更短的原厂子串）	检出	12	异常11；断言失败1	test_release_tool	
+G-E01	GUI	model_catalog.CATALOG: 744 类变体字典键 v3_cal -> v3cal	检出	162	夹具阶段自检抛错162	test_gui_app、test_gui_controller、test_gui_data	
+G-E02	GUI	controller.generate: 传给 run_build 的选择字典删掉 744 类	检出	1	断言失败1	test_gui_controller	
+G-E03	GUI	shutter_audio.to_wav_bytes: WAV 头采样率写成 44100	检出	3	断言失败3	test_gui_shutter_audio、test_gui_shutter_sound	
+G-E04	GUI	companion_tools.sync_tool_file: 去掉同步后的哈希校验	未检出	0			真实缺口：同步后的哈希复核没有用例
+G-E05	GUI	companion_tools.COMPANION_TOOLS: nfp_f_lut 的 expected_sha256 末位 2 -> 3	检出	3	断言失败2；自检抛错1	test_gui_companion_tools、test_gui_controller	
+G-F01	冒烟	smoke.MIN_CHECKS 200 -> 50	未检出	0			真实缺口：MIN_CHECKS 下限没有单元测试；本组未跑 QEMU 用例
+G-F02	冒烟	smoke.CHAIN_GATES 去掉 chain-base-handler	未检出	0			真实缺口：CHAIN_GATES 的期望值取自被测模块；本组未跑 QEMU 用例
+G-X01	其它模块	base.BASE_BUILD_ID 0xB5D0BEF5 -> 0xB5D0BEF4	检出	2	断言失败2	test_base、test_identity	
+G-X02	其它模块	menus.EXPECTED_PASSTHROUGH_COUNT 32 -> 31	检出	39	夹具阶段自检抛错35；自检抛错2；断言失败1；异常1	test_compose、test_liveguard、test_menus、test_nraw、test_pcnnp、test_spaf_defaults	
+G-X03	其它模块	chain: 解栈跳板两组 ldp 的栈偏移对调（恢复错寄存器）	未检出	0			真实缺口：链跳板恢复的被调方保存寄存器没有用例核对
+G-X04	其它模块	relocate.reencode_branch: 去掉分支范围与对齐检查	未检出	0			真实缺口：reencode_branch 的 26 位范围检查没有反例
+G-X05	其它模块	writeset.WriteSet.apply: 去掉前像校验	检出	1	异常1	test_writeset	
+G-X06	其它模块	stringids: assert_new_ids 不再拒绝 12 位越界 id（v > ID_MAX）	检出	4	断言失败4	test_stringids	

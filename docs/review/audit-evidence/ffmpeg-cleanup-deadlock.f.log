@@ -1,0 +1,63 @@
+===== child_holds_stdout: returned=False result={} elapsed=15.0s
+--- thread 125001050527424 (worker/reader):
+  File "/home/gjk/.local/share/uv/python/cpython-3.12.13-linux-x86_64-gnu/lib/python3.12/threading.py", line 1032, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/gjk/.local/share/uv/python/cpython-3.12.13-linux-x86_64-gnu/lib/python3.12/threading.py", line 1075, in _bootstrap_inner
+    self.run()
+  File "/home/gjk/.local/share/uv/python/cpython-3.12.13-linux-x86_64-gnu/lib/python3.12/threading.py", line 1012, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/src/z8aio_gui/shutter_audio.py", line 572, in _pump_stdout
+    chunk = stream.read(DECODE_CHUNK_BYTES)
+
+--- thread 125001058920128 (worker/reader):
+  File "/home/gjk/.local/share/uv/python/cpython-3.12.13-linux-x86_64-gnu/lib/python3.12/threading.py", line 1032, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/gjk/.local/share/uv/python/cpython-3.12.13-linux-x86_64-gnu/lib/python3.12/threading.py", line 1075, in _bootstrap_inner
+    self.run()
+  File "/home/gjk/.local/share/uv/python/cpython-3.12.13-linux-x86_64-gnu/lib/python3.12/threading.py", line 1012, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/f11b_deadlock.py", line 44, in run_decode
+    sa.decode_audio(MP3, peak_points=1600)
+  File "/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/src/z8aio_gui/shutter_audio.py", line 804, in decode_audio
+    audio = _decode_with_ffmpeg(
+  File "/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/src/z8aio_gui/shutter_audio.py", line 765, in _decode_with_ffmpeg
+    process.stdout.close()
+
+--- thread 125001067456320 (main):
+  File "/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/f11b_deadlock.py", line 66, in <module>
+    run("child_holds_stdout", wrapper("deadlock_child", "head -c 65536 /dev/zero\nsleep 1000 &\nwait\n"))
+  File "/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/f11b_deadlock.py", line 59, in run
+    stack = traceback.format_stack(frame)
+
+===== single_process_exec: returned=True result={'r': 'AudioError: 调用 ffmpeg 解码超时', 'done_at': 3.01} elapsed=3.0s
+--- thread 125001050527424 (worker/reader):
+  File "/home/gjk/.local/share/uv/python/cpython-3.12.13-linux-x86_64-gnu/lib/python3.12/threading.py", line 1032, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/gjk/.local/share/uv/python/cpython-3.12.13-linux-x86_64-gnu/lib/python3.12/threading.py", line 1075, in _bootstrap_inner
+    self.run()
+  File "/home/gjk/.local/share/uv/python/cpython-3.12.13-linux-x86_64-gnu/lib/python3.12/threading.py", line 1012, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/src/z8aio_gui/shutter_audio.py", line 572, in _pump_stdout
+    chunk = stream.read(DECODE_CHUNK_BYTES)
+
+--- thread 125001058920128 (worker/reader):
+  File "/home/gjk/.local/share/uv/python/cpython-3.12.13-linux-x86_64-gnu/lib/python3.12/threading.py", line 1032, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/gjk/.local/share/uv/python/cpython-3.12.13-linux-x86_64-gnu/lib/python3.12/threading.py", line 1075, in _bootstrap_inner
+    self.run()
+  File "/home/gjk/.local/share/uv/python/cpython-3.12.13-linux-x86_64-gnu/lib/python3.12/threading.py", line 1012, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/f11b_deadlock.py", line 44, in run_decode
+    sa.decode_audio(MP3, peak_points=1600)
+  File "/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/src/z8aio_gui/shutter_audio.py", line 804, in decode_audio
+    audio = _decode_with_ffmpeg(
+  File "/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/src/z8aio_gui/shutter_audio.py", line 765, in _decode_with_ffmpeg
+    process.stdout.close()
+
+--- thread 125001067456320 (main):
+  File "/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/f11b_deadlock.py", line 67, in <module>
+    run("single_process_exec", wrapper("deadlock_exec", 'exec python3 -c "import sys,time; sys.stdout.buffer.write(bytes(65536)); sys.stdout.buffer.flush(); time.sleep(1000)"\n'))
+  File "/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/f11b_deadlock.py", line 59, in run
+    stack = traceback.format_stack(frame)
+
+done

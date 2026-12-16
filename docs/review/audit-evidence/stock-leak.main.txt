@@ -1,0 +1,8 @@
+records: {'data': 492545, 'copy': 3122} header keys: ['build_id', 'firmware_version', 'schema', 'stock_leak_check', 'stock_main', 'target_main']
+index windows: 81807702
+data bytes total: 2309903
+hits (>=16B stock substrings): 0
+
+real	6m29.050s
+user	6m15.799s
+sys	0m3.704s

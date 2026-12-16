@@ -1,0 +1,72 @@
+===== media/v_noaudio.mp4
+exit=234
+[out#0/f32le] Output file does not contain any stream
+Error opening output file -.
+Error opening output files: Invalid argument
+===== media/w_32ch.wav
+exit=234
+[auto_aresample_0] [SWR @ 0x73bdac005d40] Rematrix is needed between 32 channels and stereo but there is not enough information to do it
+[auto_aresample_0] Failed to configure output pad on auto_aresample_0
+[af#0:0] Error reinitializing filters!
+[af#0:0] Task finished with error code: -22 (Invalid argument)
+[aost#0:0/pcm_f32le] [enc:pcm_f32le @ 0x57a136b0d300] Could not open encoder before EOF
+[aost#0:0/pcm_f32le] Task finished with error code: -22 (Invalid argument)
+[aost#0:0/pcm_f32le] Terminating thread with return code -22 (Invalid argument)
+[af#0:0] Terminating thread with return code -22 (Invalid argument)
+[out#0/f32le] Nothing was written into output file, because at least one of its streams received no packets.
+===== media/v_garbage.mp4
+exit=183
+[mov,mp4,m4a,3gp,3g2,mj2] moov atom not found
+[in#0] Error opening input: Invalid data found when processing input
+Error opening input file media/v_garbage.mp4.
+Error opening input files: Invalid data found when processing input
+===== media/a_garbage.flac
+exit=183
+[af#0:0] Cannot determine format of input 0:0 after EOF
+[af#0:0] Task finished with error code: -1094995529 (Invalid data found when processing input)
+[aost#0:0/pcm_f32le] [enc:pcm_f32le @ 0x57815f2c9280] Could not open encoder before EOF
+[aost#0:0/pcm_f32le] Task finished with error code: -22 (Invalid argument)
+[aost#0:0/pcm_f32le] Terminating thread with return code -22 (Invalid argument)
+[af#0:0] Terminating thread with return code -1094995529 (Invalid data found when processing input)
+[out#0/f32le] Nothing was written into output file, because at least one of its streams received no packets.
+===== media/corrupt_trunc60_v_mp4.mp4
+exit=183
+[mov,mp4,m4a,3gp,3g2,mj2] moov atom not found
+[in#0] Error opening input: Invalid data found when processing input
+Error opening input file media/corrupt_trunc60_v_mp4.mp4.
+Error opening input files: Invalid data found when processing input
+===== media/w_format_mpeg_layer3.wav
+exit=69
+[mp3float] Header missing
+    Last message repeated 8 times
+[mp3float] Header missing
+[aist#0:0/mp3] [dec:mp3float @ 0x5e28ff3c9ec0] Error submitting packet to decoder: Invalid data found when processing input
+[mp3float] Header missing
+[aist#0:0/mp3] [dec:mp3float @ 0x5e28ff3c9ec0] Error submitting packet to decoder: Invalid data found when processing input
+[mp3float] Header missing
+[aist#0:0/mp3] [dec:mp3float @ 0x5e28ff3c9ec0] Error submitting packet to decoder: Invalid data found when processing input
+[mp3float] Header missing
+[aist#0:0/mp3] [dec:mp3float @ 0x5e28ff3c9ec0] Error submitting packet to decoder: Invalid data found when processing input
+[mp3float] Header missing
+[aist#0:0/mp3] [dec:mp3float @ 0x5e28ff3c9ec0] Error submitting packet to decoder: Invalid data found when processing input
+[mp3float] Header missing
+[aist#0:0/mp3] [dec:mp3float @ 0x5e28ff3c9ec0] Error submitting packet to decoder: Invalid data found when processing input
+[mp3float] Header missing
+[aist#0:0/mp3] [dec:mp3float @ 0x5e28ff3c9ec0] Error submitting packet to decoder: Invalid data found when processing input
+[mp3float] Header missing
+[aist#0:0/mp3] [dec:mp3float @ 0x5e28ff3c9ec0] Error submitting packet to decoder: Invalid data found when processing input
+[mp3float] Header missing
+[aist#0:0/mp3] [dec:mp3float @ 0x5e28ff3c9ec0] Error submitting packet to decoder: Invalid data found when processing input
+[aist#0:0/mp3] [dec:mp3float @ 0x5e28ff3c9ec0] Decode error rate 1 exceeds maximum 0.666667
+[aist#0:0/mp3] [dec:mp3float @ 0x5e28ff3c9ec0] Task finished with error code: -1145393733 (Error number -1145393733 occurred)
+[aist#0:0/mp3] [dec:mp3float @ 0x5e28ff3c9ec0] Terminating thread with return code -1145393733 (Error number -1145393733 occurred)
+===== media/a_empty_file.dts
+exit=234
+[out#0/f32le] Output file does not contain any stream
+Error opening output file -.
+Error opening output files: Invalid argument
+===== media/names/not audio.txt
+exit=183
+[in#0] Error opening input: Invalid data found when processing input
+Error opening input file media/names/not audio.txt.
+Error opening input files: Invalid data found when processing input

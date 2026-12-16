@@ -1,0 +1,173 @@
+=== (a) copy end ===
+  stock: words=['0xd29f1e08', '0xf2a81168', '0xd2800015', '0xf2c00008', '0xf2a80415', '0xf2e00008', '0xf2c00015', '0xf2e00015'] -> x8(copy end)=0x408bf8f0  decode_copy_end=0x408bf8f0  copy_len=0x6bf8f0 (6.748 MiB)
+     remap size w2 @0x41184DD8: 0x52a01402 (1322 MiB); src x21 @0x41184D94..: (3531603989, 4072669192, 4071097365)
+  base: words=['0xd2800008', '0xf2a81808', '0xd2800015', '0xf2c00008', '0xf2a80415', '0xf2e00008', '0xf2c00015', '0xf2e00015'] -> x8(copy end)=0x40c00000  decode_copy_end=0x40c00000  copy_len=0xa00000 (10.000 MiB)
+     remap size w2 @0x41184DD8: 0x52a01402 (1322 MiB); src x21 @0x41184D94..: (3531603989, 4072669192, 4071097365)
+  final: words=['0xd2800008', '0xf2a81808', '0xd2800015', '0xf2c00008', '0xf2a80415', '0xf2e00008', '0xf2c00015', '0xf2e00015'] -> x8(copy end)=0x40c00000  decode_copy_end=0x40c00000  copy_len=0xa00000 (10.000 MiB)
+     remap size w2 @0x41184DD8: 0x52a01402 (1322 MiB); src x21 @0x41184D94..: (3531603989, 4072669192, 4071097365)
+  final == base in [0x41184D40, 0x41184E48): True
+  final vs stock differing bytes in [0x41184D40, 0x41184E48): ['0x41184d8d', '0x41184d8e', '0x41184d90', '0x41184d91', '0x41184de8', '0x41184de9', '0x41184dea', '0x41184deb']
+  spaf window top 0x40A382C0 <= copy end 0x40C00000: True
+  appended region 0x44F64960..0x44F70715 beyond copy end (served from ROM mapping like stock code >= 0x40C00000): True
+
+=== (c) Build ID ===
+  recomputed build id = 0x45b8f653; stored = 0xf9caea98
+  base recomputed = 0x55a26645; stored = 0xb5d0bef5
+
+=== (b) constants equal to stock lengths / end addresses ===
+  stock MAIN len 81807709 (0x4E0495D):
+     stock: 64-bit hits 0 []; 32-bit aligned hits 0 []
+     final[:L]: 64-bit hits 0 []; 32-bit aligned hits 0 []
+  stock EG len 81807711 (0x4E0495F):
+     stock: 64-bit hits 0 []; 32-bit aligned hits 0 []
+     final[:L]: 64-bit hits 0 []; 32-bit aligned hits 0 []
+  stock MAIN end VA 0x44F6495D:
+     stock: 64-bit hits 0 []; 32-bit aligned hits 0 []
+     final[:L]: 64-bit hits 0 []; 32-bit aligned hits 0 []
+  stock EG end VA 0x44F6495F:
+     stock: 64-bit hits 0 []; 32-bit aligned hits 0 []
+     final[:L]: 64-bit hits 0 []; 32-bit aligned hits 0 []
+  appended start VA 0x44F64960:
+     stock: 64-bit hits 0 []; 32-bit aligned hits 0 []
+     final[:L]: 64-bit hits 1 ['0x44d36040']; 32-bit aligned hits 1 ['0x44d36040']
+  stock tail banner start 0x44F64954:
+     stock: 64-bit hits 0 []; 32-bit aligned hits 0 []
+     final[:L]: 64-bit hits 0 []; 32-bit aligned hits 0 []
+  stock len rounded up 4K 0x4E05000:
+     stock: 64-bit hits 0 []; 32-bit aligned hits 0 []
+     final[:L]: 64-bit hits 0 []; 32-bit aligned hits 0 []
+  stock len rounded down 4K 0x4E04000:
+     stock: 64-bit hits 0 []; 32-bit aligned hits 0 []
+     final[:L]: 64-bit hits 0 []; 32-bit aligned hits 0 []
+  final MAIN len 81856277 (0x4E10715):
+     stock: 64-bit hits 0 []; 32-bit aligned hits 0 []
+     final[:L]: 64-bit hits 0 []; 32-bit aligned hits 0 []
+  unit start 0x44F6C000 / file 0x4E0C000:
+     stock: 64-bit hits 0 []; 32-bit aligned hits 0 []
+     final[:L]: 64-bit hits 0 []; 32-bit aligned hits 0 []
+  unit RX end 0x44F71000:
+     stock: 64-bit hits 0 []; 32-bit aligned hits 0 []
+     final[:L]: 64-bit hits 1 ['0x44f16060']; 32-bit aligned hits 1 ['0x44f16060']
+  81807709-2 (0x4E0495B):
+     stock: 64-bit hits 0 []; 32-bit aligned hits 0 []
+     final[:L]: 64-bit hits 0 []; 32-bit aligned hits 0 []
+  81807709-9 (0x4E04954):
+     stock: 64-bit hits 0 []; 32-bit aligned hits 0 []
+     final[:L]: 64-bit hits 0 []; 32-bit aligned hits 0 []
+  0x44F64950:
+     stock: 64-bit hits 1 ['0x44f16120']; 32-bit aligned hits 1 ['0x44f16120']
+     final[:L]: 64-bit hits 0 []; 32-bit aligned hits 0 []
+  0x44F20000 (RO region start):
+     stock: 64-bit hits 3 ['0x43cee82e', '0x44f16118', '0x44f16128']; 32-bit aligned hits 2 ['0x44f16118', '0x44f16128']
+     final[:L]: 64-bit hits 3 ['0x43cee82e', '0x44f16118', '0x44f16128']; 32-bit aligned hits 2 ['0x44f16118', '0x44f16128']
+  0x45980000 (card-wav upper assert):
+     stock: 64-bit hits 5 ['0x4178571a', '0x44d88b30', '0x44d88b58', '0x44f15e10', '0x44f15e30']; 32-bit aligned hits 4 ['0x44d88b30', '0x44d88b58', '0x44f15e10', '0x44f15e30']
+     final[:L]: 64-bit hits 5 ['0x4178571a', '0x44d88b30', '0x44d88b58', '0x44f15e10', '0x44f15e30']; 32-bit aligned hits 4 ['0x44d88b30', '0x44d88b58', '0x44f15e10', '0x44f15e30']
+  appended region 64-bit words in [0x40160000, 0x46000000):
+     file 0x4e04a70 VA 0x44f64a70: 0x43d9edc0
+     file 0x4e04a78 VA 0x44f64a78: 0x43d9edc0
+     file 0x4e04a80 VA 0x44f64a80: 0x43d9edc0
+     file 0x4e04a88 VA 0x44f64a88: 0x43d9edc0
+     file 0x4e04a90 VA 0x44f64a90: 0x43d9edc0
+     file 0x4e04a98 VA 0x44f64a98: 0x43d9edc0
+     file 0x4e04aa0 VA 0x44f64aa0: 0x43d9edc0
+     file 0x4e04aa8 VA 0x44f64aa8: 0x43d9edc0
+     file 0x4e04ab0 VA 0x44f64ab0: 0x43d9edc0
+     file 0x4e04ab8 VA 0x44f64ab8: 0x43d9edc0
+     file 0x4e04ac0 VA 0x44f64ac0: 0x43d9edc0
+     file 0x4e04ac8 VA 0x44f64ac8: 0x43d9edc0
+     file 0x4e04ad0 VA 0x44f64ad0: 0x43d9edc0
+     file 0x4e04ad8 VA 0x44f64ad8: 0x43d9edc0
+     file 0x4e04ae0 VA 0x44f64ae0: 0x43d9edc0
+     file 0x4e04ae8 VA 0x44f64ae8: 0x43d9edc0
+     file 0x4e04af0 VA 0x44f64af0: 0x43d9edc0
+     file 0x4e04af8 VA 0x44f64af8: 0x43d9edc0
+     file 0x4e04b00 VA 0x44f64b00: 0x43d9edc0
+     file 0x4e04b08 VA 0x44f64b08: 0x43d9edc0
+     file 0x4e04b10 VA 0x44f64b10: 0x43d9edc0
+     file 0x4e04b18 VA 0x44f64b18: 0x43d9edc0
+     file 0x4e04b20 VA 0x44f64b20: 0x43d9edc0
+     file 0x4e04b28 VA 0x44f64b28: 0x43d9edc0
+     file 0x4e04b30 VA 0x44f64b30: 0x43d9edc0
+     file 0x4e04b38 VA 0x44f64b38: 0x43d9edc0
+     file 0x4e10338 VA 0x44f70338: 0x44f6ccd0
+     file 0x4e10340 VA 0x44f70340: 0x44f6cce0
+     file 0x4e10348 VA 0x44f70348: 0x44f6ccf0
+     file 0x4e10350 VA 0x44f70350: 0x44f6cd00
+     file 0x4e10358 VA 0x44f70358: 0x44f6cd10
+     file 0x4e10360 VA 0x44f70360: 0x44f6cd20
+     file 0x4e10368 VA 0x44f70368: 0x44f6cd30
+     file 0x4e10370 VA 0x44f70370: 0x44f6cd40
+     file 0x4e10378 VA 0x44f70378: 0x44f6cd50
+     file 0x4e10380 VA 0x44f70380: 0x44f6cd60
+     file 0x4e10388 VA 0x44f70388: 0x44f6cd70
+     file 0x4e10390 VA 0x44f70390: 0x44f6cd80
+     file 0x4e10398 VA 0x44f70398: 0x44f6cd90
+     file 0x4e103a0 VA 0x44f703a0: 0x44f6cda0
+     file 0x4e103a8 VA 0x44f703a8: 0x44f6cdb0
+     file 0x4e103b0 VA 0x44f703b0: 0x44f6cdc0
+     file 0x4e103b8 VA 0x44f703b8: 0x44f6cdd0
+     file 0x4e103c0 VA 0x44f703c0: 0x44f6cde0
+     file 0x4e103c8 VA 0x44f703c8: 0x44f6cdf0
+     file 0x4e103d0 VA 0x44f703d0: 0x44f6ce00
+     file 0x4e103d8 VA 0x44f703d8: 0x44f6ce10
+     file 0x4e103e0 VA 0x44f703e0: 0x44f6ce20
+     file 0x4e103e8 VA 0x44f703e8: 0x44f6ce30
+     file 0x4e103f0 VA 0x44f703f0: 0x44f6ce40
+     file 0x4e103f8 VA 0x44f703f8: 0x44f6ce50
+     file 0x4e10400 VA 0x44f70400: 0x44f6ce60
+     file 0x4e10408 VA 0x44f70408: 0x44f6ce70
+     file 0x4e10410 VA 0x44f70410: 0x44f6ce80
+     file 0x4e10418 VA 0x44f70418: 0x44f6ce90
+     file 0x4e10420 VA 0x44f70420: 0x44f6cea0
+     file 0x4e10428 VA 0x44f70428: 0x44f6ceb0
+     file 0x4e10430 VA 0x44f70430: 0x44f6cec0
+     file 0x4e10438 VA 0x44f70438: 0x44f6ced0
+     file 0x4e10440 VA 0x44f70440: 0x44f6cee0
+     file 0x4e10448 VA 0x44f70448: 0x44f6cef0
+     file 0x4e10450 VA 0x44f70450: 0x44f6cf00
+     file 0x4e10458 VA 0x44f70458: 0x44f6cf10
+     file 0x4e10460 VA 0x44f70460: 0x44f6cf20
+     file 0x4e10468 VA 0x44f70468: 0x44f6cf30
+     file 0x4e10470 VA 0x44f70470: 0x44f6cf40
+     file 0x4e10478 VA 0x44f70478: 0x44f6cf50
+     file 0x4e10480 VA 0x44f70480: 0x44f6cf60
+     file 0x4e10488 VA 0x44f70488: 0x44f6cf70
+     file 0x4e10490 VA 0x44f70490: 0x44f6cf80
+     file 0x4e10498 VA 0x44f70498: 0x44f6cf90
+     file 0x4e104a0 VA 0x44f704a0: 0x44f6cfa0
+     file 0x4e104a8 VA 0x44f704a8: 0x44f6cfb0
+     file 0x4e104b0 VA 0x44f704b0: 0x44f6cfc0
+     file 0x4e104b8 VA 0x44f704b8: 0x44f6cfd0
+     file 0x4e104c0 VA 0x44f704c0: 0x44f6cfe0
+     file 0x4e104c8 VA 0x44f704c8: 0x44f6cff0
+     file 0x4e104d0 VA 0x44f704d0: 0x44f6d000
+     file 0x4e104d8 VA 0x44f704d8: 0x44f6d010
+     file 0x4e104e0 VA 0x44f704e0: 0x44f6d020
+     file 0x4e104e8 VA 0x44f704e8: 0x44f6d030
+     file 0x4e104f0 VA 0x44f704f0: 0x44f6d040
+     file 0x4e104f8 VA 0x44f704f8: 0x44f6d050
+     file 0x4e10500 VA 0x44f70500: 0x44f6d060
+     file 0x4e10508 VA 0x44f70508: 0x44f6d070
+     file 0x4e10510 VA 0x44f70510: 0x44f6d080
+     file 0x4e10518 VA 0x44f70518: 0x44f6d090
+     file 0x4e10520 VA 0x44f70520: 0x44f6d0a0
+     file 0x4e10528 VA 0x44f70528: 0x44f6d0b0
+     file 0x4e10530 VA 0x44f70530: 0x44f6d0c0
+     file 0x4e106b8 VA 0x44f706b8: 0x44f6f6cc
+     file 0x4e106c0 VA 0x44f706c0: 0x44f6f73c
+     file 0x4e106c8 VA 0x44f706c8: 0x44f6f770
+     file 0x4e106d0 VA 0x44f706d0: 0x44f6f79c
+     file 0x4e106e0 VA 0x44f706e0: 0x44f6f6cc
+     file 0x4e106e8 VA 0x44f706e8: 0x44f6f73c
+     file 0x4e106f0 VA 0x44f706f0: 0x44f6f874
+     file 0x4e106f8 VA 0x44f706f8: 0x44f6f79c
+  appended region 32-bit aligned words in [0x44000000, 0x46000000):
+     file 0x4e0cc55 VA 0x44f6cc55: 0x45f90023
+     file 0x4e0cee9 VA 0x44f6cee9: 0x45528004
+     file 0x4e10555 VA 0x44f70555: 0x444e5332
+     file 0x4e10569 VA 0x44f70569: 0x44434241
+  module 0 'ex2070_030000.bi' (524290 B, sha 4b7ea2ea4036): 81807709: 64-bit 0 / 32-bit 0; 81807711: 64-bit 0 / 32-bit 0; 0x44F6495D: 64-bit 0 / 32-bit 0; 0x44F6495F: 64-bit 0 / 32-bit 0; 0x44F20000: 64-bit 0 / 32-bit 0
+  module 1 '_tpj01_0210.bin' (57346 B, sha 689f80feb0d2): 81807709: 64-bit 0 / 32-bit 0; 81807711: 64-bit 0 / 32-bit 0; 0x44F6495D: 64-bit 0 / 32-bit 0; 0x44F6495F: 64-bit 0 / 32-bit 0; 0x44F20000: 64-bit 0 / 32-bit 0
+  module 3 'vr2070_010100.bi' (838664 B, sha b8f319bf9fde): 81807709: 64-bit 0 / 32-bit 0; 81807711: 64-bit 0 / 32-bit 0; 0x44F6495D: 64-bit 0 / 32-bit 0; 0x44F6495F: 64-bit 0 / 32-bit 0; 0x44F20000: 64-bit 0 / 32-bit 0
+  module 4 'li2070_0311b0.bi' (15822850 B, sha 24fd9892ee8a): 81807709: 64-bit 0 / 32-bit 0; 81807711: 64-bit 0 / 32-bit 0; 0x44F6495D: 64-bit 0 / 32-bit 0; 0x44F6495F: 64-bit 0 / 32-bit 0; 0x44F20000: 64-bit 0 / 32-bit 0

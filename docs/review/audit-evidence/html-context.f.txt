@@ -1,0 +1,50 @@
+===== LUT-to-NP3.html postMessage\s*\(
+@224711: () => { const ch = new MessageChannel(); return () => new Promise(res => { ch.port1.onmessage = res; ch.port2.postMessage(0); }); })() \n       : () => new Promise(resolve => setTimeout(resolve, 0)); \n     async function maybeYield(force
+@11833445: it L.fit(m.cube,{...m.settings,_inWorker:true},p=>{const t=Date.now();if(p.percent===100||t-lp>=40){lp=t;self.postMessage({type:'prog',id:m.id,percent:p.percent});}});let baked=null;try{if(r&&r.params){const rend=L.makeRenderer(r.pa
+@11833722: ardToZeroFcRgb(rgb)):rend);}}catch{}const tx=baked&&baked.data&&baked.data.buffer?[baked.data.buffer]:[];self.postMessage({type:'done',id:m.id,result:r,fitLut:baked,fitLutPreZfc:Boolean(m.preZfc)},tx);}catch(err){self.postMessage({t
+@11833830: f.postMessage({type:'done',id:m.id,result:r,fitLut:baked,fitLutPreZfc:Boolean(m.preZfc)},tx);}catch(err){self.postMessage({type:'err',id:m.id,message:err&&err.message||String(err),messageEn:err&&err.messageEn||''});}}};`; \n         wo
+@11834841:        fitWorker=null; \n         if(workerJob){const j=workerJob;workerJob=null;j.fallback();} \n       }; \n       w.postMessage({type:'init',model:window.NikonModelData}); \n       fitWorker=w; \n       return w; \n     }catch{ \n       workerDisable
+@11835535: d).then(resolve,reject);} \n       }; \n       const preZfc=settings.baseline==='standard'&&!isSrcZeroFc(); \n       w.postMessage({type:'fit',id,cube:sourceCube,settings,preZfc}); \n     }); \n   } \n  \n   const origDefilter=D.defilterRgba,origDecodeB
+@11838000: a&&r.data.buffer&&r.data.byteOffset===0&&r.data.byteLength===r.data.buffer.byteLength?[r.data.buffer]:[];self.postMessage({type:'done',id:m.id,result:r},tx);}catch(err){self.postMessage({type:'err',id:m.id||0,init:m.type==='init',me
+@11838064: ata.buffer.byteLength?[r.data.buffer]:[];self.postMessage({type:'done',id:m.id,result:r},tx);}catch(err){self.postMessage({type:'err',id:m.id||0,init:m.type==='init',message:err&&err.message||String(err),messageEn:err&&err.messageEn
+@11838826: ge processing failed.')})); \n       }; \n       w.onerror=ev=>{ev?.preventDefault?.();failPhotoWorker();}; \n       w.postMessage({type:'init',model:window.NikonModelData}); \n       photoWorker=w; \n       return w; \n     }catch{ \n       photoWorker
+@11839688: ve().then(()=>D.defilterRgba(rgba,width,height,meta,C,cachedInvLut)).then(resolve,reject);} \n       }); \n       w.postMessage({type:'defilter',id,rgba,width,height,meta,cachedInvLut}); \n     }); \n   } \n   function runPhotoBayer(bytes,options=
+@11840403: llback(){Promise.resolve().then(()=>D.decodeRawBayer(bytes,options)).then(resolve,reject);} \n       }); \n       w.postMessage({type:'bayer',id,bytes,options}); \n     }); \n   } \n   function applyLutLocal(rgba,lut,invLut,stdChrScale){ \n     if(lu
+@11841706: olve().then(()=>({data:applyLutLocal(rgba,lut,invLut,stdChrScale)})).then(resolve,reject);} \n       }); \n       w.postMessage({type:'applyLut',id,rgba:copy,lut,invLut,stdChrScale},[copy.buffer]); \n     }); \n   } \n  \n   function syncSaveButtons(
+===== Nikon-Slot-Manager.html postMessage\s*\(
+@217715: () => { const ch = new MessageChannel(); return () => new Promise(res => { ch.port1.onmessage = res; ch.port2.postMessage(0); }); })() \n       : () => new Promise(resolve => setTimeout(resolve, 0)); \n     async function maybeYield(force
+===== LUT-to-NP3.html \.src\s*=\s*url
+@11864819: reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(Error('decode-failed'));img.src=url;}).finally(()=>URL.revokeObjectURL(url)); \n   } \n   function makeImageData(ctx,data,w,h){ \n     if(typeof ImageData
+===== LUT-to-NP3.html \.innerHTML\s*=
+@11845302: ('privacyBadge'))$('privacyBadge').textContent=d.privacy(P.entries.length); \n     if($('lutLinks'))$('lutLinks').innerHTML=d.lutLinks; \n     if($('presetCount'))$('presetCount').textContent=d.presetCount(P.entries.length); \n     if($('pr
+@11887349: de()==='piccon'; \n     if($('slotField'))$('slotField').hidden=!isPiccon; \n     if($('exportHint'))$('exportHint').innerHTML=isPiccon?d.exportHint:d.exportHintLut; \n     const rawVal=String($('presetName')?.value||''); \n     const trimmed=
+===== LUT-to-NP3.html new\s+Image\b
+@11864729: lobViaImg(blob){ \n     const url=URL.createObjectURL(blob); \n     return new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(Error('decode-failed'));img.src=url;}).finally(()=>URL.r
+===== LUT-to-NP3.html localStorage
+@11810401: /g,' '))):null; \n     }catch{return null;} \n   } \n   function getSavedLang(){ \n     try{return I.normalizeLang(window.localStorage?.getItem(STORAGE_LANG_KEY));}catch{return null;} \n   } \n   function detectSystemLang(){ \n     try{ \n       const nav=
+@11844435: Language(nextLang,persist=false){ \n     lang=I.normalizeLang(nextLang)||'en'; \n     if(persist){ \n       try{window.localStorage?.setItem(STORAGE_LANG_KEY,lang);}catch{} \n     } \n     const d=T(); \n     if(document.documentElement)document.docu
+===== Nikon-Slot-Manager.html localStorage
+@433025: ll; \n     } catch { \n       return null; \n     } \n   } \n  \n   function getSavedLang() { \n     try { \n       if (typeof window.localStorage !== 'undefined' && window.localStorage) { \n         return I18N_MOD.normalizeLang(window.localStorage.getItem(I
+@433064:   } \n   } \n  \n   function getSavedLang() { \n     try { \n       if (typeof window.localStorage !== 'undefined' && window.localStorage) { \n         return I18N_MOD.normalizeLang(window.localStorage.getItem(I18N_MOD.LANG_STORAGE_KEY)); \n       } \n    
+@433125: of window.localStorage !== 'undefined' && window.localStorage) { \n         return I18N_MOD.normalizeLang(window.localStorage.getItem(I18N_MOD.LANG_STORAGE_KEY)); \n       } \n     } catch {} \n     return null; \n   } \n  \n   function detectSystemLang
+@433640: xtLang) || 'en'; \n     state.lang = resolved; \n     if (persist === true) { \n       try { \n         if (typeof window.localStorage !== 'undefined' && window.localStorage) { \n           window.localStorage.setItem(I18N_MOD.LANG_STORAGE_KEY, st
+@433679: ved; \n     if (persist === true) { \n       try { \n         if (typeof window.localStorage !== 'undefined' && window.localStorage) { \n           window.localStorage.setItem(I18N_MOD.LANG_STORAGE_KEY, state.lang); \n         } \n       } catch {} \n  
+@433712:       try { \n         if (typeof window.localStorage !== 'undefined' && window.localStorage) { \n           window.localStorage.setItem(I18N_MOD.LANG_STORAGE_KEY, state.lang); \n         } \n       } catch {} \n     } \n     if (document.documentEle
+===== Nikon-Slot-Manager.html showDirectoryPicker
+@441148: ardClick() { \n     if (state.busy) return; \n     const canPickNativeDir = \n       typeof window.showDirectoryPicker === 'function' && window.isSecureContext; \n  \n     if (!canPickNativeDir) { \n       els.cardDir
+@441376: ardDirInput.click(); \n       return; \n     } \n  \n     try { \n       const rootHandle = await window.showDirectoryPicker({ mode: 'readwrite' }); \n       await readFromDirHandle(rootHandle); \n     } catch (err) { \n   
+@455888: ortFolderClick() { \n     if (state.busy) return; \n     const canPickNativeDir = typeof window.showDirectoryPicker === 'function' && window.isSecureContext; \n     if (!canPickNativeDir) { \n       els.importFo
+@456123: rtFolderInput.click(); \n       return; \n     } \n     try { \n       const dirHandle = await window.showDirectoryPicker({ mode: 'read' }); \n       const collected = await collectFilesFromDirHandle(dirHandle); \n   
+===== LUT-to-NP3.html Blob\(|createObjectURL
+@43874:  \n  * fs.writeFileSync("test.NP3", buf); \n  * // Browser \n  * URL.createObjectURL(new Blob([buf], { type: "application/octet-stream" })); \n  * 
+@43894: ("test.NP3", buf); \n  * // Browser \n  * URL.createObjectURL(new Blob([buf], { type: "application/octet-stream" })); \n  * ``` \n  */ \n fu
+@11833968: n:err&&err.messageEn||''});}}};`; \n         workerBlobUrl=URL.createObjectURL(new Blob([code],{type:'application/javascript'})); \n       } \n 
+@11833988: ||''});}}};`; \n         workerBlobUrl=URL.createObjectURL(new Blob([code],{type:'application/javascript'})); \n       } \n       cons
+@11838230: r&&err.messageEn||''});}};`; \n         photoWorkerBlobUrl=URL.createObjectURL(new Blob([code],{type:'application/javascript'})); \n       } \n 
+@11838250: });}};`; \n         photoWorkerBlobUrl=URL.createObjectURL(new Blob([code],{type:'application/javascript'})); \n       } \n       cons
+@11864654: ; \n   } \n  \n   function decodeBlobViaImg(blob){ \n     const url=URL.createObjectURL(blob); \n     return new Promise((resolve,reject)=>{const img=
+@11873898:     if(rawPrev){ \n           try{ \n             const jBlob=new Blob([rawPrev.jpeg],{type:'image/jpeg'}); \n             const img=a
+===== LUT-to-NP3.html id=\"third-party-license\"[^<]{0,400}
+@11891743: id="third-party-license">third_party/nikon-flexible-color-picture-control/LICENSE \n MIT License \n  \n Copyright (c) 2025 TOMIKAWA Sotaro \n  \n Permission is hereby granted, free of charge, to any person obtaining a copy \n of this software and associated documentation files (the "Software"), to deal \n in the Software without restriction, including without limitation the rights \n to use, copy, modify, merge, publish, distribute, sublicense,
+===== Nikon-Slot-Manager.html id=\"third-party-license\"[^<]{0,400}
+@487400: id="third-party-license">third_party/nikon-flexible-color-picture-control/LICENSE \n MIT License \n  \n Copyright (c) 2025 TOMIKAWA Sotaro \n  \n Permission is hereby granted, free of charge, to any person obtaining a copy \n of this software and associated documentation files (the "Software"), to deal \n in the Software without restriction, including without limitation the rights \n to use, copy, modify, merge, publish, distribute, sublicense,

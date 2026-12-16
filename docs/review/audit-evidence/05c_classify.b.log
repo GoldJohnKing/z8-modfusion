@@ -1,0 +1,70 @@
+stock 32-bit words with value in the whole zero region [0x408BF8F0,0x40C00000): 2503
+in [0x40A30000,0x40A3A000): 52 hits; 4-aligned values: 13; unaligned values: 39
+0x4173b8b8 val 0x40a37022 (val&3=2) hi_word=0x1c218 prev=[0x6804ea39,0xe1be05c3] next2=[0xf8000001] ctx=<stock-bytes-omitted len=36 sha256=cde84a2f57ef754d> 
+0x41f32c58 val 0x40a32d3c (val&3=0) hi_word=0x2c02012c prev=[0x2c2c012c,0x12c1c01] next2=[0x12c2201] ctx=<stock-bytes-omitted len=36 sha256=628938c9d58783e4> 
+0x41f3cd04 val 0x40a36c86 (val&3=2) hi_word=0x642cf560 prev=[0xca2c90c1,0xa700858] next2=[0x962c8bc6] ctx=<stock-bytes-omitted len=36 sha256=74d8d8c3b28902d7> 
+0x41f411e4 val 0x40a32cbf (val&3=3) hi_word=0x144e2cc prev=[0xab0c2003,0x6c460003] next2=[0x2c50c32c] ctx=<stock-bytes-omitted len=36 sha256=d2490727d6ddd87e> 
+0x423103f8 val 0x40a34393 (val&3=3) hi_word=0x0 prev=[0x0,0x446d0000] next2=[0x0] ctx=<stock-bytes-omitted len=36 sha256=d85c834543f755c6> 
+0x42312a20 val 0x40a34393 (val&3=3) hi_word=0x0 prev=[0x0,0x446d0000] next2=[0x0] ctx=<stock-bytes-omitted len=36 sha256=d85c834543f755c6> 
+0x42315048 val 0x40a34393 (val&3=3) hi_word=0x0 prev=[0x0,0x446d0000] next2=[0x0] ctx=<stock-bytes-omitted len=36 sha256=d85c834543f755c6> 
+0x42317670 val 0x40a34393 (val&3=3) hi_word=0x0 prev=[0x0,0x446d0000] next2=[0x0] ctx=<stock-bytes-omitted len=36 sha256=d85c834543f755c6> 
+0x42319c98 val 0x40a34393 (val&3=3) hi_word=0x0 prev=[0x0,0x446d0000] next2=[0x0] ctx=<stock-bytes-omitted len=36 sha256=d85c834543f755c6> 
+0x4231c2b8 val 0x40a34393 (val&3=3) hi_word=0x0 prev=[0x0,0x446d0000] next2=[0x0] ctx=<stock-bytes-omitted len=36 sha256=d85c834543f755c6> 
+0x4231e878 val 0x40a34393 (val&3=3) hi_word=0x0 prev=[0x0,0x446d0000] next2=[0x0] ctx=<stock-bytes-omitted len=36 sha256=d85c834543f755c6> 
+0x42320e40 val 0x40a34393 (val&3=3) hi_word=0x0 prev=[0x0,0x446d0000] next2=[0x0] ctx=<stock-bytes-omitted len=36 sha256=d85c834543f755c6> 
+0x42323468 val 0x40a34393 (val&3=3) hi_word=0x0 prev=[0x0,0x446d0000] next2=[0x0] ctx=<stock-bytes-omitted len=36 sha256=d85c834543f755c6> 
+0x42325a88 val 0x40a34393 (val&3=3) hi_word=0x0 prev=[0x0,0x446d0000] next2=[0x0] ctx=<stock-bytes-omitted len=36 sha256=d85c834543f755c6> 
+0x42328048 val 0x40a34393 (val&3=3) hi_word=0x0 prev=[0x0,0x446d0000] next2=[0x0] ctx=<stock-bytes-omitted len=36 sha256=d85c834543f755c6> 
+0x4232a610 val 0x40a34393 (val&3=3) hi_word=0x0 prev=[0x0,0x446d0000] next2=[0x0] ctx=<stock-bytes-omitted len=36 sha256=d85c834543f755c6> 
+0x4232cc38 val 0x40a34393 (val&3=3) hi_word=0x0 prev=[0x0,0x446d0000] next2=[0x0] ctx=<stock-bytes-omitted len=36 sha256=d85c834543f755c6> 
+0x4232f258 val 0x40a34393 (val&3=3) hi_word=0x0 prev=[0x0,0x446d0000] next2=[0x0] ctx=<stock-bytes-omitted len=36 sha256=d85c834543f755c6> 
+0x42331818 val 0x40a34393 (val&3=3) hi_word=0x0 prev=[0x0,0x446d0000] next2=[0x0] ctx=<stock-bytes-omitted len=36 sha256=d85c834543f755c6> 
+0x42333de0 val 0x40a34393 (val&3=3) hi_word=0x0 prev=[0x0,0x446d0000] next2=[0x0] ctx=<stock-bytes-omitted len=36 sha256=d85c834543f755c6> 
+0x42336408 val 0x40a34393 (val&3=3) hi_word=0x0 prev=[0x0,0x446d0000] next2=[0x0] ctx=<stock-bytes-omitted len=36 sha256=d85c834543f755c6> 
+0x42338a30 val 0x40a34393 (val&3=3) hi_word=0x0 prev=[0x0,0x446d0000] next2=[0x0] ctx=<stock-bytes-omitted len=36 sha256=d85c834543f755c6> 
+0x4233b058 val 0x40a34393 (val&3=3) hi_word=0x0 prev=[0x0,0x446d0000] next2=[0x0] ctx=<stock-bytes-omitted len=36 sha256=d85c834543f755c6> 
+0x4233d680 val 0x40a34393 (val&3=3) hi_word=0x0 prev=[0x0,0x446d0000] next2=[0x0] ctx=<stock-bytes-omitted len=36 sha256=d85c834543f755c6> 
+0x429f1b34 val 0x40a34187 (val&3=3) hi_word=0xb04bb968 prev=[0xa4000000,0x104830] next2=[0xc234a9a1] ctx=<stock-bytes-omitted len=36 sha256=0f0e7ef7d3a45d9d> 
+0x42e1db4c val 0x40a34e30 (val&3=0) hi_word=0x6ad62369 prev=[0x2a3a0a5e,0x3e08e87d] next2=[0xa2dcf11] ctx=<stock-bytes-omitted len=36 sha256=d279bffed9326cb3> 
+0x42e80df0 val 0x40a37546 (val&3=2) hi_word=0x8014f575 prev=[0x1375658,0x3a238e46] next2=[0xed1cddc1] ctx=<stock-bytes-omitted len=36 sha256=43036f448a52a401> 
+0x42ee37f8 val 0x40a30611 (val&3=1) hi_word=0xba59a3c8 prev=[0x3e5b6006,0x600d92e1] next2=[0x45423582] ctx=<stock-bytes-omitted len=36 sha256=fb19b988a9707b44> 
+0x42ef4bbc val 0x40a36e31 (val&3=1) hi_word=0xb79f8518 prev=[0x54414449,0x96ad8948] next2=[0x8d6ae572] ctx=<stock-bytes-omitted len=36 sha256=a6e765e6e3f98f34> 
+0x42fe35cc val 0x40a38288 (val&3=0) hi_word=0xe8005d4b prev=[0x97000174,0x88905012] next2=[0xc3418b2e] ctx=<stock-bytes-omitted len=36 sha256=d4b2bcb9837f7507> 
+0x4303f874 val 0x40a39a8e (val&3=2) hi_word=0x2c662c00 prev=[0x131ebb06,0x1b625021] next2=[0x1ea009c7] ctx=<stock-bytes-omitted len=36 sha256=5fbea757c0181d01> 
+0x43044b18 val 0x40a36787 (val&3=3) hi_word=0xd79f5dbf prev=[0xe76d9489,0x2ecef5fd] next2=[0x4d46c10a] ctx=<stock-bytes-omitted len=36 sha256=938e7f6f23b14821> 
+0x43048afc val 0x40a38012 (val&3=2) hi_word=0x492a9ec1 prev=[0xa4a4a6a9,0x525e6005] next2=[0xeee4de73] ctx=<stock-bytes-omitted len=36 sha256=f1de675c8ec7cbfb> 
+0x4304c5cc val 0x40a381dd (val&3=1) hi_word=0x23b1d814 prev=[0xdf736124,0x9f0d817b] next2=[0xbbb0bd] ctx=<stock-bytes-omitted len=36 sha256=2382b252dbf6e1a6> 
+0x4308dcac val 0x40a39683 (val&3=3) hi_word=0xa4b33fc9 prev=[0x1c4f5bc7,0x6c879eed] next2=[0x8e0d1a0d] ctx=<stock-bytes-omitted len=36 sha256=b36396008becd07b> 
+0x430f1b74 val 0x40a3775e (val&3=2) hi_word=0xf3f3ec1 prev=[0x386a3402,0xbdb5eaa0] next2=[0x1bd83c0a] ctx=<stock-bytes-omitted len=36 sha256=2178678735f44e56> 
+0x4316162c val 0x40a313bd (val&3=1) hi_word=0x697fef4c prev=[0x62f39340,0x79e2a465] next2=[0x491b7879] ctx=<stock-bytes-omitted len=36 sha256=e8c0af54f6ef7b3a> 
+0x43166370 val 0x40a32757 (val&3=3) hi_word=0x290e031f prev=[0xeddbb4a2,0x71f1f1ce] next2=[0x8c7f6578] ctx=<stock-bytes-omitted len=36 sha256=0357d6bd06cce2ab> 
+0x43171b30 val 0x40a38f23 (val&3=3) hi_word=0xfe9bbca6 prev=[0xd020198a,0x2043ff5b] next2=[0x5942559e] ctx=<stock-bytes-omitted len=36 sha256=33d17e116de74c8c> 
+0x43176184 val 0x40a32757 (val&3=3) hi_word=0x290e031f prev=[0xeddbb4a2,0x71f1f1ce] next2=[0x8c7f6578] ctx=<stock-bytes-omitted len=36 sha256=0357d6bd06cce2ab> 
+0x4317baf8 val 0x40a38139 (val&3=1) hi_word=0x9f9b20d7 prev=[0xa6ac6fb0,0xd2534c5b] next2=[0xa7bf379f] ctx=<stock-bytes-omitted len=36 sha256=05cca1b728bc7a42> 
+0x43ffd3e0 val 0x40a340a7 (val&3=3) hi_word=0x49414942 prev=[0x2b7c2b7a,0x36a936aa] next2=[0x505f5059] ctx=<stock-bytes-omitted len=36 sha256=427e84edb723b61e> 
+0x44b4a95c val 0x40a38800 (val&3=0) hi_word=0x0 prev=[0x409f4000,0x0] next2=[0x0] ctx=<stock-bytes-omitted len=36 sha256=bce8055f7c5e12e4> 
+0x44b4ac9c val 0x40a38800 (val&3=0) hi_word=0x0 prev=[0x409f4000,0x0] next2=[0x0] ctx=<stock-bytes-omitted len=36 sha256=bce8055f7c5e12e4> 
+0x44b4afdc val 0x40a38800 (val&3=0) hi_word=0x0 prev=[0x409f4000,0x0] next2=[0x0] ctx=<stock-bytes-omitted len=36 sha256=bce8055f7c5e12e4> 
+0x44b4b31c val 0x40a38800 (val&3=0) hi_word=0x0 prev=[0x409f4000,0x0] next2=[0x0] ctx=<stock-bytes-omitted len=36 sha256=bce8055f7c5e12e4> 
+0x44b4b65c val 0x40a38800 (val&3=0) hi_word=0x0 prev=[0x409f4000,0x0] next2=[0x0] ctx=<stock-bytes-omitted len=36 sha256=bce8055f7c5e12e4> 
+0x44b4bad4 val 0x40a38800 (val&3=0) hi_word=0x0 prev=[0x409f4000,0x0] next2=[0x40a77000] ctx=<stock-bytes-omitted len=36 sha256=b1df05b4ccc6bb9f> 
+0x44b4c164 val 0x40a38800 (val&3=0) hi_word=0x25db8323 prev=[0x409f4000,0x0] next2=[0xbe599243] ctx=<stock-bytes-omitted len=36 sha256=304f01187367205d> 
+0x44b4c7e4 val 0x40a38800 (val&3=0) hi_word=0x24a40acc prev=[0x409f4000,0x0] next2=[0xbe355170] ctx=<stock-bytes-omitted len=36 sha256=0541c2cd4753e7e4> 
+0x44b4d83c val 0x40a38800 (val&3=0) hi_word=0x0 prev=[0x409f4000,0x0] next2=[0x0] ctx=<stock-bytes-omitted len=36 sha256=bce8055f7c5e12e4> 
+0x44b8b94c val 0x40a352f0 (val&3=0) hi_word=0xbb7b4cde prev=[0x528ae3bc,0x9f3e8e41] next2=[0x51b55266] ctx=<stock-bytes-omitted len=36 sha256=294404bdf856bf14> 
+floats near 0x44b4a95c: [4.47656, 0.0, 4.73242, 0.0, 4.97656, 0.0, 5.11035, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+base/final table around 0x44d2c2c0 (16 bytes per row):
+  0x44d2c260: stock=<stock-bytes-omitted len=16 sha256=3b6a34e84a6cab76> final=<stock-bytes-omitted len=16 sha256=3b6a34e84a6cab76>
+  0x44d2c270: stock=<stock-bytes-omitted len=16 sha256=5eff0d338f4c822e> final=<stock-bytes-omitted len=16 sha256=5eff0d338f4c822e>
+  0x44d2c280: stock=<stock-bytes-omitted len=16 sha256=4cbbd8ca5215b8d1> final=<stock-bytes-omitted len=16 sha256=4cbbd8ca5215b8d1>
+  0x44d2c290: stock=00000000000000000000000000000000 final=00000000000000000000000000000000
+  0x44d2c2a0: stock=<stock-bytes-omitted len=16 sha256=74baee5847ef184f> final=<stock-bytes-omitted len=16 sha256=74baee5847ef184f>
+  0x44d2c2b0: stock=<stock-bytes-omitted len=16 sha256=c35b4a286bec9fdd> final=<stock-bytes-omitted len=16 sha256=c35b4a286bec9fdd>
+  0x44d2c2c0: stock=<stock-bytes-omitted len=16 sha256=dc69f77371ae641d> final=0000a340000000000010a34000000000
+  0x44d2c2d0: stock=<stock-bytes-omitted len=16 sha256=701b1fdfb923e5fc> final=2d004c003a00c402e0014c003a00c402
+  0x44d2c2e0: stock=<stock-bytes-omitted len=16 sha256=c0ab86f1ec49dfab> final=<stock-bytes-omitted len=16 sha256=c0ab86f1ec49dfab>
+  0x44d2c2f0: stock=<stock-bytes-omitted len=16 sha256=0de9ef4802fb2fab> final=<stock-bytes-omitted len=16 sha256=0de9ef4802fb2fab>
+  0x44d2c300: stock=<stock-bytes-omitted len=16 sha256=661749f8dd47c6dc> final=<stock-bytes-omitted len=16 sha256=661749f8dd47c6dc>
+  0x44d2c310: stock=<stock-bytes-omitted len=16 sha256=beeef3c6cea3337d> final=<stock-bytes-omitted len=16 sha256=beeef3c6cea3337d>
+  0x44d2c320: stock=<stock-bytes-omitted len=16 sha256=cadc82ccd08e7484> final=<stock-bytes-omitted len=16 sha256=cadc82ccd08e7484>
+  0x44d2c330: stock=<stock-bytes-omitted len=16 sha256=430b967f72c791da> final=<stock-bytes-omitted len=16 sha256=430b967f72c791da>

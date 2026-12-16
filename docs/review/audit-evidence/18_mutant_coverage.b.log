@@ -1,0 +1,37 @@
+A. 合成器口径（applied ∪ fenestra）: assert_coverage PASS
+D. 测试 test_compose_audit_single_writer_and_coverage 的口径（缺 z8aio/cwburst）: assert_coverage PASS
+E. applied + skipped（同名合并）: assert_coverage FAIL -> no reconciliation entry for conflict at 0x40618b84..0x40618b87
+F. applied + idempotent（同名合并）: assert_coverage PASS
+
+skipped/idempotent 写入与 fenestra 差异字节的交集 → 条目覆盖：
+  [skipped] spaf fx_z8_system_dispatch                [0x40d60ec8,0x40d60ecc) -> NO ENTRY
+  [skipped] spaf fx_native_ui_wait_native             [0x40618b84,0x40618b87) -> NO ENTRY
+  [skipped] spaf fx_native_ui_poll_native             [0x40618be0,0x40618be3) -> NO ENTRY
+  [skipped] spaf UI message3137 extended title lookup [0x4032e130,0x4032e134) -> 1 entry: va:0x4032E130 (R2)
+  [skipped] spaf Application public version string re [0x410129fd,0x410129fe) -> 1 entry: range:0x410129FC-0x41012A08 (R4)
+  [skipped] spaf Application public version string re [0x41012a04,0x41012a05) -> 1 entry: range:0x410129FC-0x41012A08 (R4)
+  [skipped] spaf Application runtime identity text    [0x4164aa91,0x4164aa92) -> 1 entry: range:0x4164AA90-0x4164AA99 (R4)
+  [skipped] spaf Application runtime identity text    [0x4164aa94,0x4164aa95) -> 1 entry: range:0x4164AA90-0x4164AA99 (R4)
+  [skipped] spaf Application runtime identity text    [0x4164aa96,0x4164aa97) -> 1 entry: range:0x4164AA90-0x4164AA99 (R4)
+  [skipped] spaf Language35 offset directory shares b [0x4327c6b8,0x4327c6bc) -> 1 entry: range:0x4327C6B8-0x4327C6C0 (R4)
+  [skipped] spaf EG application trailing identity tex [0x44f64955,0x44f64956) -> 1 entry: range:0x44F64954-0x44F6495D (R4)
+  [skipped] spaf EG application trailing identity tex [0x44f64958,0x44f64959) -> 1 entry: range:0x44F64954-0x44F6495D (R4)
+  [skipped] spaf EG application trailing identity tex [0x44f6495a,0x44f6495b) -> 1 entry: range:0x44F64954-0x44F6495D (R4)
+  [skipped] spaf public_version                       [0x410129fd,0x410129fe) -> 1 entry: range:0x410129FC-0x41012A08 (R4)
+  [skipped] spaf public_version                       [0x41012a04,0x41012a05) -> 1 entry: range:0x410129FC-0x41012A08 (R4)
+  [skipped] spaf identity_runtime                     [0x4164aa91,0x4164aa92) -> 1 entry: range:0x4164AA90-0x4164AA99 (R4)
+  [skipped] spaf identity_runtime                     [0x4164aa94,0x4164aa95) -> 1 entry: range:0x4164AA90-0x4164AA99 (R4)
+  [skipped] spaf identity_runtime                     [0x4164aa96,0x4164aa97) -> 1 entry: range:0x4164AA90-0x4164AA99 (R4)
+  [skipped] spaf identity_trailer                     [0x44f64955,0x44f64956) -> 1 entry: range:0x44F64954-0x44F6495D (R4)
+  [skipped] spaf identity_trailer                     [0x44f64958,0x44f64959) -> 1 entry: range:0x44F64954-0x44F6495D (R4)
+  [skipped] spaf identity_trailer                     [0x44f6495a,0x44f6495b) -> 1 entry: range:0x44F64954-0x44F6495D (R4)
+  [skipped] spaf fx_z8_menu_text                      [0x4032e130,0x4032e134) -> 1 entry: va:0x4032E130 (R2)
+  [skipped] cardwav diff[0xeb2a04..0xeb2a05)#0           [0x41012a04,0x41012a05) -> 1 entry: range:0x410129FC-0x41012A08 (R4)
+  [skipped] cardwav diff[0x14eaa93..0x14eaa95)#0         [0x4164aa94,0x4164aa95) -> 1 entry: range:0x4164AA90-0x4164AA99 (R4)
+  [skipped] cardwav diff[0x14eaa96..0x14eaa97)#0         [0x4164aa96,0x4164aa97) -> 1 entry: range:0x4164AA90-0x4164AA99 (R4)
+  [skipped] cardwav diff[0x4e04957..0x4e04959)#0         [0x44f64958,0x44f64959) -> 1 entry: range:0x44F64954-0x44F6495D (R4)
+  [skipped] cardwav diff[0x4e0495a..0x4e0495b)#0         [0x44f6495a,0x44f6495b) -> 1 entry: range:0x44F64954-0x44F6495D (R4)
+  [idempotent] cardwav diff[0x1ce130..0x1ce134)#0           [0x4032e130,0x4032e134) -> 1 entry: va:0x4032E130 (R2)
+  [idempotent] cardwav diff[0xeb29fd..0xeb29fe)#0           [0x410129fd,0x410129fe) -> 1 entry: range:0x410129FC-0x41012A08 (R4)
+  [idempotent] cardwav diff[0x14eaa91..0x14eaa92)#0         [0x4164aa91,0x4164aa92) -> 1 entry: range:0x4164AA90-0x4164AA99 (R4)
+  [idempotent] cardwav diff[0x4e04955..0x4e04956)#0         [0x44f64955,0x44f64956) -> 1 entry: range:0x44F64954-0x44F6495D (R4)

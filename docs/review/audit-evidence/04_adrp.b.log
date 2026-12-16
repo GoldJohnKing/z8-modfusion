@@ -1,0 +1,58 @@
+spaf core (final 0x40A32000..+0x610): 6 ADRP/ADR
+  adrp @0x40a320d0 word 90000008 -> 0x40a32000
+  adrp @0x40a320dc word 90000008 -> 0x40a32000
+  adr @0x40a320ec word 10002461 -> 0x40a32578
+  adr @0x40a32104 word 100023a1 -> 0x40a32578
+  adr @0x40a3211c word 100022e1 -> 0x40a32578
+  adr @0x40a324ec word 10000749 -> 0x40a325d4
+spaf arena (final 0x40A33000..+0x1DB0): 0 ADRP/ADR
+chain shim: 0 ADRP/ADR
+nraw shim: 0 ADRP/ADR
+liveguard shim: 0 ADRP/ADR
+spaf_defaults shim: 0 ADRP/ADR
+cwburst shims: 0 ADRP/ADR
+
+spans (final bytes) ADRP/ADR whose page target lies in old or new core/arena:
+span 0x1cdb6c len 4: 0 ADRP/ADR
+span 0x1ce130 len 4: 0 ADRP/ADR
+span 0x1ce19c len 4: 0 ADRP/ADR
+span 0x1ce258 len 4: 0 ADRP/ADR
+span 0x1ce2a0 len 4: 0 ADRP/ADR
+span 0x1ce364 len 4: 0 ADRP/ADR
+span 0x1ce458 len 4: 0 ADRP/ADR
+span 0x1ce4b0 len 4: 0 ADRP/ADR
+span 0x1ce554 len 4: 0 ADRP/ADR
+span 0x1ce618 len 4: 0 ADRP/ADR
+span 0x3b852c len 4: 0 ADRP/ADR
+span 0x3b85d8 len 4: 0 ADRP/ADR
+span 0x3b87a4 len 4: 0 ADRP/ADR
+span 0x3b87ac len 4: 0 ADRP/ADR
+span 0x3b87b0 len 4: 0 ADRP/ADR
+span 0x3b87bc len 4: 0 ADRP/ADR
+span 0x3b87c4 len 4: 0 ADRP/ADR
+span 0x3bab04 len 4: 0 ADRP/ADR
+span 0x3cee60 len 16: 0 ADRP/ADR
+span 0x3cee9c len 4: 0 ADRP/ADR
+span 0x3ceeac len 16: 0 ADRP/ADR
+span 0x3ceee4 len 4: 0 ADRP/ADR
+span 0xdb8ddc len 4: 0 ADRP/ADR
+span 0xdd911c len 41680: 2 ADRP/ADR
+  adrp @0x40f41264 word b00119c8 -> 0x4327a000
+  adrp @0x40f41274 word b00119c8 -> 0x4327a000
+span 0xe7bc7c len 4: 0 ADRP/ADR
+span 0xeb29fc len 12: 0 ADRP/ADR
+span 0x14eaa90 len 8: 1 ADRP/ADR
+  adr @0x4164aa90 word 302e3530 -> 0x416a7135
+span 0x3119498 len 5564: 0 ADRP/ADR
+span 0x311c6b8 len 8: 0 ADRP/ADR
+span 0x3939dd8 len 4224: 0 ADRP/ADR
+span 0x393ae58 len 768: 0 ADRP/ADR
+span 0x4bf4fe8 len 8: 0 ADRP/ADR
+span 0x4c09d08 len 8: 0 ADRP/ADR
+span 0x4c09d30 len 8: 0 ADRP/ADR
+span 0x4c09f48 len 8: 0 ADRP/ADR
+span 0x4c09f70 len 8: 0 ADRP/ADR
+span 0x4d36070 len 8: 0 ADRP/ADR
+span 0x4d694b0 len 11584: 0 ADRP/ADR
+span 0x4e04954 len 8: 1 ADRP/ADR
+  adr @0x44f64954 word 302e3530 -> 0x44fc0ff9

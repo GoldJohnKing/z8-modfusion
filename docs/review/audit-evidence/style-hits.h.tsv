@@ -1,0 +1,9 @@
+file	line	rule	context
+docs/feature-catalog.md	17	程度词	trol 配置槽位管理，支持 9、32、64 三档槽位上限和首选存储卡选择，并提供 `[FC]C-10` 至 `[FC]C-
+docs/manual-verification.md	257	黑话	计：配方位点 1,323，已覆盖 1,312，NFP 自身未落地 11，真缺口 0，覆盖内字节分歧 275。与 r32 整合
+docs/release-assets.md	41	比喻词	须恰好 C 3.11）。原厂固件不得随本项目分发；它既是封包骨架也是补丁基底，工具会按哈希与结构双重校验 |
+src/z8aio_gui/help_window.py	173	程度词	置槽位管理，槽位上限可选 9、32、64 三档，并可手动选择首选存储卡。提供 [FC]C-10 至 [FC]C-64 原生图
+src/z8aio_gui/help_window.py	374	程度词	默认采用 PCNNP744_V4 鸟类检测权重，全面提升鸟类身体、头部及眼部识别表现，并支持在主窗口第一步展开「自定
+src/z8aio_gui/model_catalog.py	123	程度词	零额外推理延迟，大幅增强暗光与远景小动物检出，并减少误报。
+src/z8aio_gui/model_catalog.py	152	程度词	默认全能首选，兼顾难姿态鸟眼锁焦、小鸟起锁与取景纯净度。
+src/z8aio_gui/model_catalog.py	254	程度词	零额外推理延迟，显著增强暗光、远景小飞机与座舱锁定能力。

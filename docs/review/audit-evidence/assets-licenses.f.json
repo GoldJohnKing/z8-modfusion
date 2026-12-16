@@ -1,0 +1,553 @@
+{
+ "licenses": [
+  {
+   "rel": "LICENSE",
+   "staged": "LICENSE",
+   "src_exists": true,
+   "dst_exists": true,
+   "same": true,
+   "bytes": 29431,
+   "utf8": true
+  },
+  {
+   "rel": "refs/z8-card-wav/LICENSE",
+   "staged": "z8-card-wav-LICENSE",
+   "src_exists": true,
+   "dst_exists": true,
+   "same": true,
+   "bytes": 35149,
+   "utf8": true
+  },
+  {
+   "rel": "refs/z8-card-wav/NOTICE.md",
+   "staged": "z8-card-wav-NOTICE",
+   "src_exists": true,
+   "dst_exists": true,
+   "same": true,
+   "bytes": 2181,
+   "utf8": true
+  },
+  {
+   "rel": "refs/fenestra-z8/LICENSE",
+   "staged": "fenestra-LICENSE",
+   "src_exists": true,
+   "dst_exists": true,
+   "same": true,
+   "bytes": 20850,
+   "utf8": true
+  },
+  {
+   "rel": "refs/fenestra-z8/LICENSE-Z8.md",
+   "staged": "fenestra-LICENSE-Z8.md",
+   "src_exists": true,
+   "dst_exists": true,
+   "same": true,
+   "bytes": 2146,
+   "utf8": true
+  },
+  {
+   "rel": "refs/fenestra-z8/EXCEPTIONS.md",
+   "staged": "fenestra-EXCEPTIONS.md",
+   "src_exists": true,
+   "dst_exists": true,
+   "same": true,
+   "bytes": 2464,
+   "utf8": true
+  },
+  {
+   "rel": "refs/fenestra-z8/NOTICE",
+   "staged": "fenestra-NOTICE",
+   "src_exists": true,
+   "dst_exists": true,
+   "same": true,
+   "bytes": 2000,
+   "utf8": true
+  },
+  {
+   "rel": "refs/NikonFirmwarePatch/NOTICE.md",
+   "staged": "nfp-NOTICE.md",
+   "src_exists": true,
+   "dst_exists": true,
+   "same": true,
+   "bytes": 6362,
+   "utf8": true
+  },
+  {
+   "rel": "assets/LICENSE-LGPL-3.0.txt",
+   "staged": "LGPL-3.0.txt",
+   "src_exists": true,
+   "dst_exists": true,
+   "same": true,
+   "bytes": 7652,
+   "utf8": true
+  },
+  {
+   "rel": "assets/LICENSE-GPL-3.0.txt",
+   "staged": "GPL-3.0.txt",
+   "src_exists": true,
+   "dst_exists": true,
+   "same": true,
+   "bytes": 35149,
+   "utf8": true
+  },
+  {
+   "rel": "assets/LICENSE-Octicons-MIT.txt",
+   "staged": "Octicons-MIT.txt",
+   "src_exists": true,
+   "dst_exists": true,
+   "same": true,
+   "bytes": 1068,
+   "utf8": true
+  },
+  {
+   "rel": "assets/LICENSE-Sarasa-OFL-1.1.txt",
+   "staged": "Sarasa-OFL-1.1.txt",
+   "src_exists": true,
+   "dst_exists": true,
+   "same": true,
+   "bytes": 4702,
+   "utf8": true
+  },
+  {
+   "rel": "assets/LICENSE-CascadiaMono-OFL-1.1.txt",
+   "staged": "CascadiaMono-OFL-1.1.txt",
+   "src_exists": true,
+   "dst_exists": true,
+   "same": true,
+   "bytes": 4489,
+   "utf8": true
+  },
+  {
+   "rel": "refs/nikon-slot-manager/LICENSE",
+   "staged": "nikon-slot-manager-LICENSE",
+   "src_exists": true,
+   "dst_exists": true,
+   "same": true,
+   "bytes": 1062,
+   "utf8": true
+  },
+  {
+   "rel": "assets/FFmpeg-NOTICE.md",
+   "staged": "FFmpeg-NOTICE.md",
+   "src_exists": true,
+   "dst_exists": true,
+   "same": true,
+   "bytes": 1700,
+   "utf8": true
+  },
+  {
+   "rel": "assets/LICENSE-LGPL-2.1.txt",
+   "staged": "LGPL-2.1.txt",
+   "src_exists": true,
+   "dst_exists": true,
+   "same": true,
+   "bytes": 26517,
+   "utf8": true
+  }
+ ],
+ "duplicate_staged_names": [],
+ "license_dir_extra": [],
+ "assets": {
+  "FFmpeg-NOTICE.md": {
+   "referenced": true,
+   "bytes": 1700,
+   "sha256": "4b7b4a3ff9a59df181d0b8e1e2331aafa6b3192199fc5d16ec9cf5f08df2f2df"
+  },
+  "LICENSE-CascadiaMono-OFL-1.1.txt": {
+   "referenced": true,
+   "bytes": 4489,
+   "sha256": "51882cd3cdba4e16f220f44ddb08a635c38c44ea6e0975db2574f4be6f958238"
+  },
+  "LICENSE-GPL-3.0.txt": {
+   "referenced": true,
+   "bytes": 35149,
+   "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+  },
+  "LICENSE-LGPL-2.1.txt": {
+   "referenced": true,
+   "bytes": 26517,
+   "sha256": "246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30"
+  },
+  "LICENSE-LGPL-3.0.txt": {
+   "referenced": true,
+   "bytes": 7652,
+   "sha256": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118"
+  },
+  "LICENSE-Octicons-MIT.txt": {
+   "referenced": true,
+   "bytes": 1068,
+   "sha256": "da259c8bd0de62713ccdcf88910aebca810644f98c2c912bad814fc79ea778df"
+  },
+  "LICENSE-Sarasa-OFL-1.1.txt": {
+   "referenced": true,
+   "bytes": 4702,
+   "sha256": "32c932e0dbae4f6e6386964bbc2d04178707665a05ca65cf636241af13d50a53"
+  },
+  "README.md": {
+   "referenced": false,
+   "bytes": 2146,
+   "sha256": "f5439dd3963dd20f6170668606eebd5c302e3f8383641bbae2e9037aa52e9ce1"
+  },
+  "app.ico": {
+   "referenced": true,
+   "bytes": 14021,
+   "sha256": "b37ac845ac34c50efb713cf01604549071227bc6ac4a8d205d7a4eea5329c4de"
+  },
+  "github.svg": {
+   "referenced": true,
+   "bytes": 684,
+   "sha256": "612540a75607bd7f8e92525509766d7132b2a5c8b51d1e529ff61fe80ac57c28"
+  },
+  "help.svg": {
+   "referenced": true,
+   "bytes": 768,
+   "sha256": "00d12df55f782298012eb673f09a8f32a1a6c363063337a79193b2ad5ff54f16"
+  }
+ },
+ "referenced_but_missing_in_assets": [],
+ "asset_reference_counts_in_code": {
+  "FFmpeg-NOTICE.md": 2,
+  "github.svg": 2,
+  "help.svg": 2,
+  "LICENSE-CascadiaMono-OFL-1.1.txt": 1,
+  "LICENSE-GPL-3.0.txt": 1,
+  "LICENSE-LGPL-2.1.txt": 1,
+  "LICENSE-LGPL-3.0.txt": 1,
+  "LICENSE-Octicons-MIT.txt": 1,
+  "LICENSE-Sarasa-OFL-1.1.txt": 1,
+  "README.md": 1,
+  "app.ico": 2
+ },
+ "assets_unreferenced_in_code": [],
+ "components": [
+  {
+   "key": "z8modfusion",
+   "name": "Z8 ModFusion",
+   "licenses": [
+    [
+     "AGPL-3.0",
+     "LICENSE",
+     true
+    ]
+   ],
+   "links": [
+    "https://github.com/GoldJohnKing/z8-modfusion"
+   ]
+  },
+  {
+   "key": "fenestra",
+   "name": "fenestra-z8",
+   "licenses": [
+    [
+     "CC BY-NC-SA 4.0",
+     "fenestra-LICENSE",
+     true
+    ],
+    [
+     "LICENSE-Z8",
+     "fenestra-LICENSE-Z8.md",
+     true
+    ],
+    [
+     "商业摄影豁免",
+     "fenestra-EXCEPTIONS.md",
+     true
+    ],
+    [
+     "NOTICE",
+     "fenestra-NOTICE",
+     true
+    ]
+   ],
+   "links": [
+    "https://github.com/YCX81/fenestra-z8"
+   ]
+  },
+  {
+   "key": "nfp",
+   "name": "NikonFirmwarePatch",
+   "licenses": [
+    [
+     "GPL-3.0-only",
+     "GPL-3.0.txt",
+     true
+    ],
+    [
+     "NOTICE",
+     "nfp-NOTICE.md",
+     true
+    ]
+   ],
+   "links": [
+    "https://github.com/XinmiaoZhao/NikonFirmwarePatch"
+   ]
+  },
+  {
+   "key": "spaf",
+   "name": "z8-single-point-subject-detection",
+   "licenses": [
+    [
+     "GPL-3.0",
+     "GPL-3.0.txt",
+     true
+    ]
+   ],
+   "links": [
+    "https://github.com/South-Bridge/z8-single-point-subject-detection"
+   ]
+  },
+  {
+   "key": "cardwav",
+   "name": "z8-card-wav",
+   "licenses": [
+    [
+     "GPL-3.0-only",
+     "z8-card-wav-LICENSE",
+     true
+    ],
+    [
+     "NOTICE",
+     "z8-card-wav-NOTICE",
+     true
+    ]
+   ],
+   "links": [
+    "https://github.com/PIPA12344/z8-card-wav"
+   ]
+  },
+  {
+   "key": "models",
+   "name": "expeed7-models",
+   "licenses": [],
+   "links": [
+    "https://github.com/YCX81/expeed7-models"
+   ]
+  },
+  {
+   "key": "nikon_slot_manager",
+   "name": "Nikon Slot Manager",
+   "licenses": [
+    [
+     "MIT",
+     "nikon-slot-manager-LICENSE",
+     true
+    ]
+   ],
+   "links": [
+    "https://github.com/YCX81/nikon-slot-manager"
+   ]
+  },
+  {
+   "key": "lut_to_np3",
+   "name": "LUT → NP3",
+   "licenses": [],
+   "links": [
+    "https://github.com/YCX81/lut-to-np3"
+   ]
+  },
+  {
+   "key": "qt",
+   "name": "Qt / PySide6",
+   "licenses": [
+    [
+     "LGPL-3.0",
+     "LGPL-3.0.txt",
+     true
+    ],
+    [
+     "GPL-3.0",
+     "GPL-3.0.txt",
+     true
+    ]
+   ],
+   "links": [
+    "https://download.qt.io",
+    "https://code.qt.io/cgit/pyside/pyside-setup.git"
+   ]
+  },
+  {
+   "key": "octicons",
+   "name": "Primer Octicons",
+   "licenses": [
+    [
+     "MIT",
+     "Octicons-MIT.txt",
+     true
+    ]
+   ],
+   "links": [
+    "https://github.com/primer/octicons"
+   ]
+  },
+  {
+   "key": "sarasa",
+   "name": "Sarasa Gothic",
+   "licenses": [
+    [
+     "SIL OFL 1.1",
+     "Sarasa-OFL-1.1.txt",
+     true
+    ]
+   ],
+   "links": [
+    "https://github.com/be5invis/Sarasa-Gothic",
+    "https://github.com/be5invis/Sarasa-Gothic/releases/tag/v1.0.44"
+   ]
+  },
+  {
+   "key": "cascadia_mono",
+   "name": "Cascadia Mono",
+   "licenses": [
+    [
+     "SIL OFL 1.1",
+     "CascadiaMono-OFL-1.1.txt",
+     true
+    ]
+   ],
+   "links": [
+    "https://github.com/microsoft/cascadia-code",
+    "https://github.com/microsoft/cascadia-code/releases/tag/v2407.24"
+   ]
+  },
+  {
+   "key": "ffmpeg",
+   "name": "FFmpeg",
+   "licenses": [
+    [
+     "LGPL-2.1",
+     "LGPL-2.1.txt",
+     true
+    ],
+    [
+     "NOTICE",
+     "FFmpeg-NOTICE.md",
+     true
+    ]
+   ],
+   "links": [
+    "https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz",
+    "https://github.com/GoldJohnKing/z8-modfusion/blob/main/scripts/build_ffmpeg_slim.py"
+   ]
+  }
+ ],
+ "license_names_not_used_by_any_component": [],
+ "fonts": {
+  "SarasaUiSC-Regular.ttf": {
+   "data_exists": true,
+   "data_sha": "d353d39e948f6f826a9db6cf86ee93a68c435fc7133c33fbf29ff9d0e2edd2c0",
+   "expected": "d353d39e948f6f826a9db6cf86ee93a68c435fc7133c33fbf29ff9d0e2edd2c0",
+   "match": true
+  },
+  "SarasaUiSC-Bold.ttf": {
+   "data_exists": true,
+   "data_sha": "c147f2e5b512ea864b3b011e2e97c35d38e084c5800a48428340327bbd7f55fc",
+   "expected": "c147f2e5b512ea864b3b011e2e97c35d38e084c5800a48428340327bbd7f55fc",
+   "match": true
+  },
+  "CascadiaMono-Regular.ttf": {
+   "data_exists": true,
+   "data_sha": "06520d032ec274fa5040b22c6f4a1d829081b24ba40b2da56dae89bf10c7b481",
+   "expected": "06520d032ec274fa5040b22c6f4a1d829081b24ba40b2da56dae89bf10c7b481",
+   "match": true
+  }
+ },
+ "icons": {
+  "github.svg": {
+   "data": true
+  },
+  "help.svg": {
+   "data": true
+  }
+ },
+ "data_file_count": 43,
+ "data_files": [
+  "Z_8_AIO_0501p1.patch",
+  "fonts/CascadiaMono-Regular.ttf",
+  "fonts/SarasaUiSC-Bold.ttf",
+  "fonts/SarasaUiSC-Regular.ttf",
+  "github.svg",
+  "help.svg",
+  "licenses/CascadiaMono-OFL-1.1.txt",
+  "licenses/FFmpeg-NOTICE.md",
+  "licenses/GPL-3.0.txt",
+  "licenses/LGPL-2.1.txt",
+  "licenses/LGPL-3.0.txt",
+  "licenses/LICENSE",
+  "licenses/Octicons-MIT.txt",
+  "licenses/Sarasa-OFL-1.1.txt",
+  "licenses/fenestra-EXCEPTIONS.md",
+  "licenses/fenestra-LICENSE",
+  "licenses/fenestra-LICENSE-Z8.md",
+  "licenses/fenestra-NOTICE",
+  "licenses/nfp-NOTICE.md",
+  "licenses/nikon-slot-manager-LICENSE",
+  "licenses/z8-card-wav-LICENSE",
+  "licenses/z8-card-wav-NOTICE",
+  "model-combinations.json",
+  "model-info.json",
+  "models/PCNNP700.BIN",
+  "models/PCNNP740.BIN",
+  "models/PCNNP744_V2.BIN",
+  "models/PCNNP744_V3.BIN",
+  "models/PCNNP744_V3_CAL.BIN",
+  "models/PCNNP744_V4.BIN",
+  "models/PCNNP750.BIN",
+  "models/PCNNP750_CAL.BIN",
+  "models/PCNNP754.BIN",
+  "models/QDATA_ANI.BIN",
+  "models/QDATA_ANI_CAL.BIN",
+  "models/QDATA_ANI_V2.BIN",
+  "models/QDATA_VEH.BIN",
+  "models/QDATA_VEH_CAL.BIN",
+  "models/QDATA_VEH_V2.BIN",
+  "release-manifest.json",
+  "tools/LUT-to-NP3.html",
+  "tools/Nikon-Slot-Manager.html",
+  "tools/NikonFirmwarePatch-v0.5.1-F-LUT.zip"
+ ],
+ "svg": {
+  "github.svg": {
+   "len": 684,
+   "has_fill": true,
+   "head": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" fill=\"#000000\"><path d=\"M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.0"
+  },
+  "help.svg": {
+   "len": 768,
+   "has_fill": true,
+   "head": "<svg fill=\"#000000\" xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" viewBox=\"0 0 16 16\"><path d=\"M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 "
+  }
+ },
+ "app.ico": {
+  "bytes": 14021,
+  "images": 5,
+  "sizes": [
+   [
+    256,
+    256
+   ],
+   [
+    4112,
+    256
+   ],
+   [
+    8224,
+    256
+   ],
+   [
+    12336,
+    256
+   ],
+   [
+    16448,
+    256
+   ]
+  ]
+ },
+ "assets_readme_mentions_missing": [
+  "CascadiaMono-Regular.ttf",
+  "LGPL-2.1.txt",
+  "SarasaUiSC-Bold.ttf",
+  "SarasaUiSC-Regular.ttf"
+ ],
+ "assets_readme": "# assets\n\n图形界面工具用到的图像资源和随程序分发的第三方许可正文。\n\n| 文件 | 来源 | 用途 |\n|---|---|---|\n| `github.svg` | GitHub 标志的矢量图，图形来自 Primer Octicons 的 `mark-github-16`（MIT 许可） | 界面右上角的按钮图标，点击打开本项目仓库 |\n| `help.svg` | 带外圈的问号，图形来自 Primer Octicons 的 `question-16`（MIT 许可） | 界面右上角的帮助按钮图标 |\n| `app.ico` | 本项目生成：蓝色圆角方块加白色 `Z8`，含 16、32、48、64、256 五个尺寸 | 程序图标 |\n| `LICENSE-LGPL-3.0.txt`、`LICENSE-GPL-3.0.txt` | GNU 官方的 LGPLv3 和 GPLv3 正文 | 程序用到 Qt 和 PySide6，随程序带上这两份正文 |\n| `LICENSE-Octicons-MIT.txt` | Primer Octicons 仓库的 MIT 许可正文（原样复制） | 两个 SVG 图标的图形来自 Octicons，随程序带上来源许可 |\n| `LICENSE-Sarasa-OFL-1.1.txt` | Sarasa Gothic（`be5invis/Sarasa-Gothic` v1.0.44）的 SIL OFL 1.1 许可正文（原样复制） | 内嵌正文界面字体 `SarasaUiSC-Regular.ttf` 与 `SarasaUiSC-Bold.ttf` 的许可原文（字体二进制存放在 gitignored 的 `build/inputs/fonts/`） |\n| `LICENSE-CascadiaMono-OFL-1.1.txt` | Cascadia Code（`microsoft/cascadia-code` v2407.24）的 SIL OFL 1.1 许可正文（原样复制） | 内嵌等宽字体 `CascadiaMono-Regular.ttf` 的许可原文（字体二进制存放在 gitignored 的 `build/inputs/fonts/`） |\n| `LICENSE-LGPL-2.1.txt` | GNU 官方的 LGPLv2.1 正文（原样复制） | 内嵌精简 FFmpeg 的许可原文，随程序暂存为 `LGPL-2.1.txt` |\n| `FFmpeg-NOTICE.md` | 本项目编写 | 内嵌精简 FFmpeg 的来源、工具链、配置摘要和许可说明 |\n\n两个 SVG 的根节点带 `fill=\"#000000\"`。程序运行时把第一个 `fill` 换成当前主题的文字颜色，所以浅色主题下是深色，深色主题下是浅色。\n\nGitHub 标志是 GitHub 的商标。这里只按原样使用它来链接到本项目在 GitHub 上的仓库，\n不改形，也不用于其它用途。\n\n`app.ico` 是一次性生成的产物，已提交，平时不用重新生成。\n"
+}

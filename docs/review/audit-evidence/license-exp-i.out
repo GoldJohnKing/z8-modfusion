@@ -1,0 +1,798 @@
+
+
+######## exp_i1.out ########
+patch sha256 f17853cdc46d1523f9318b3e477b743bb4d0b1d712618399bb80f0ce9ae7035e size 1951745
+header {"build_id": "0x97D1176C", "firmware_version": "05.01.p1", "schema": "z8-modfusion-patch/v1", "stock_leak_check": {"data_bytes": 2309903, "leak_bytes": 0, "leak_segments": 0, "min_match": 16}, "stock_main": {"sha256": "2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853", "size": 81807709}, "target_main": {"sha256": "6a49ac51accb32140a0f570f6cb536374c7627f8b9f8d0016b0f57f42a7d090b", "size": 81856277}}
+records 3122 copy 95034 B; 492545 data 2309903 B
+target sha256 6a49ac51accb32140a0f570f6cb536374c7627f8b9f8d0016b0f57f42a7d090b len 81856277
+
+== arena_v35.bin: 7600 B sha256 68f01f1cb9df467c
+  full-blob hits in target: []
+  full-blob hits in stock: -1
+  target[0x84000:+7600] == blob: False
+  record kind over [0x84000, +7600): data=6793 copy=69 untouched=738
+  stock[0x84000:+7600] all zero: True
+  printable strings (>=6): ['*hb@9H', '6h&I9h', 'L@y6!*Ki>S', 'SU!,Kv!)K', 'Thr@yh']
+  >=16B overlaps with Z8 C3.11 stock MAIN: {'leak_segments': 76, 'leak_bytes': 3443, 'data_bytes': 7600}
+
+== core_lite.bin: 1552 B sha256 bddb329f746446e6
+  full-blob hits in target: []
+  full-blob hits in stock: -1
+  target[0x40000:+1552] == blob: False
+  record kind over [0x40000, +1552): data=1117 copy=0 untouched=435
+  stock[0x40000:+1552] all zero: True
+  printable strings (>=6): ['!@)J}@']
+  >=16B overlaps with Z8 C3.11 stock MAIN: {'leak_segments': 4, 'leak_bytes': 73, 'data_bytes': 1552}
+
+== core.bin (v35 full, not used by lite): 278310 B sha256 a0e501aa17939d57
+  full-blob hits in target: []
+  full-blob hits in stock: -1
+  printable strings (>=6): [' (incompatible)', ' (invalid)', '!@)J}@', '%@81n|', "'B)`B5", '(hj8+ij8', '*+<@9Ha', '*@>@9VZ@9&"', '*BV@9c ', '*D^@9q`', '*F*@9""', '*FF@91>', '*KikxT', '*Q.@90`', '*QJ@9!@', '*QR@9! ', '*Vkh864', '*hf@yp.@', '*hh8)A@9?', '*ijx)a', '*j&[)k', '+hi8JA@9_', ',ij8kA@9', '.disabled', '.wlm.disabled', '0123456789ABCDEF', '04.47 AF observer', '2*M@x+', '4+i*8J', '4Ki)8)', '4hB@9iF@9', '4hR@9iV@9', '4i6@9)', '4iB@9i', '5h"@9i&@9', '5hB@9iF@9', '5hb@9if@9', '5hr@9iv@9', '6H!oyI)oy', '8SOLXF']
+  >=16B overlaps with Z8 C3.11 stock MAIN: {'leak_segments': 513, 'leak_bytes': 22903, 'data_bytes': 278310}
+
+== af0447-spans-lite.json: 134402 B, head: b'{\n "schema": "z8-af0447-spans-lite/v1",\n "note": "composed values for v36-lite (branch targets point into the lite core)",\n "count": 39,\n "spans": [\n  {\n   "file_offset": "0x1cdb6c",\n   "va": "0x4032db6c",\n   "bytes": "b44d3014",\n   "purpose": "UI message3137 extended title lookup; existing message '
+
+== core-lite-hooks.json: 4918 B, head: b'{\n "schema": "z8-af0447-core-lite-hooks/v1",\n "code_begin": "0x401a0000",\n "code_bytes": 1552,\n "code_sha256": "bddb329f746446e61e3641ee7162b5a212a568dddd4689164915db937c4f247a",\n "hooks": [\n  {\n   "va": "0x403db694",\n   "before": "1f180071",\n   "after": "5b12f717",\n   "kind": "function-entry",\n   "'
+
+== patches-lite.json: 5536 B, head: b'{\n "schema": "z8-af0447-v36lite-patches/v1",\n "stock_sha256": "2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853",\n "patches": [\n  {\n   "name": "entry_S2_dualbox_E",\n   "va": "0x403852c4",\n   "file_offset": "0x2252c4",\n   "width": 4,\n   "old_hex": "1f4d0071",\n   "new_hex": "a382f917",'
+
+== core-lite-hooks.json: 4918 B, head: b'{\n "schema": "z8-af0447-core-lite-hooks/v1",\n "code_begin": "0x401a0000",\n "code_bytes": 1552,\n "code_sha256": "bddb329f746446e61e3641ee7162b5a212a568dddd4689164915db937c4f247a",\n "hooks": [\n  {\n   "va": "0x403db694",\n   "before": "1f180071",\n   "after": "5b12f717",\n   "kind": "function-entry",\n   "'
+EXIT=0
+
+
+######## exp_i1b.out ########
+requested demuxers: 24 enabled: 23 missing: ['webm'] extra: []
+requested decoders: 45 enabled: 45 missing: [] extra: []
+requested parsers: 10 enabled: 10 missing: [] extra: []
+enabled demuxers: ['aac', 'ac3', 'aiff', 'ape', 'asf', 'avi', 'caf', 'dts', 'eac3', 'flac', 'flv', 'matroska', 'mlp', 'mov', 'mp3', 'mpegps', 'mpegts', 'ogg', 'tak', 'truehd', 'w64', 'wav', 'wv']
+  configure: matroska_audio_muxer_select="matroska_muxer"
+  configure: matroska_demuxer_select="riffdec"
+  configure: matroska_demuxer_suggest="bzlib zlib"
+  configure: matroska_muxer_select="iso_writer mpeg4audio riffenc aac_adtstoasc_bsf pgs_frame_merge_bsf vp9_superframe_bsf"
+  configure: webm_chunk_muxer_select="webm_muxer"
+  configure: webm_dash_manifest_demuxer_select="matroska_demuxer"
+embedded configuration == manifest flags (token multiset): True | n_tokens 21
+embedded configuration string literal == ffmpeg-style render: False
+  first diff at 0 '' vs ''
+   libavcodec license: LGPL version 2.1 or later
+   libavformat license: LGPL version 2.1 or later
+   libavutil license: LGPL version 2.1 or later
+   libswscale license: LGPL version 2.1 or later
+   libswresample license: LGPL version 2.1 or later
+   libavfilter license: LGPL version 2.1 or later
+  copyright string: NOT FOUND
+   needle b'GNU Lesser General Public License' count 0
+   needle b'either version 2.1' count 0
+   needle b'General Public License' count 1
+   needle b'nunit-780' count 0
+   needle b'zlib' count 2
+   needle b'liblzma' count 0
+   needle b'OpenSSL' count 0
+   needle b'mingw' count 63
+   needle b'LLVM' count 0
+  exe sha256 4759d6094296a921e82f66288147c08bfeaf8b82f07a1990b071ae8cf77a3beb size 4847104 | manifest 4759d6094296a921e82f66288147c08bfeaf8b82f07a1990b071ae8cf77a3beb 4847104
+arena: target[0x84000:+7600] equal bytes to upstream arena_v35.bin = 422/7600 (5.6%) longest common run = 8 B at target off 0x84094
+core_lite: target[0x40000:+1552] equal bytes to upstream core_lite.bin = 107/1552 (6.9%)
+arena first-64-bytes found in target at: 0x8d3000 | in stock: -1
+
+
+######## exp_i1c.out ########
+== arena_v35.bin (7600 B): first16 probe hits in target at ['0x8d3000']
+   best alignment: target off 0x8d3000 (delta +0) equal bytes 7516/7600 (98.9%), longest equal run 2110 B, upstream zero bytes 993 (13.1%), patch record bytes over this window: {'data': 5614, 'copy': 994}, stock-zero here: True
+== core_lite.bin (1552 B): first16 probe hits in target at ['0x8d2000']
+   best alignment: target off 0x8d2000 (delta +0) equal bytes 1544/1552 (99.5%), longest equal run 1133 B, upstream zero bytes 276 (17.8%), patch record bytes over this window: {'data': 1235, 'copy': 40}, stock-zero here: True
+
+
+######## exp_i2.out ########
+stock sha256 2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853
+{"file": "PCNNP700.BIN", "bytes": 1301036, "sha256": "f5b0800857bbe9aacd9e4ae0ff8da704c2f79c941d11779a7a06bc94450df556", "win": 76551, "covered": 156819, "len": 1301036, "segments": 5899, "longest": 1437, "covered_pct": 12.053, "strings": 269, "nikon_strings": []}
+{"file": "PCNNP740.BIN", "bytes": 1165700, "sha256": "7601c2aa6877a81c729c79a21ca12973ab5905f1f440818b9fd9cb29e3d15d1b", "win": 57884, "covered": 99450, "len": 1165700, "segments": 3590, "longest": 3131, "covered_pct": 8.531, "strings": 296, "nikon_strings": []}
+{"file": "PCNNP744_V2.BIN", "bytes": 1543790, "sha256": "608ef3d22fa15d9b7522d21735b3a87d3e41c13ae103de785b6c32a41c6b2196", "win": 61324, "covered": 103447, "len": 1543790, "segments": 3503, "longest": 3130, "covered_pct": 6.701, "strings": 429, "nikon_strings": []}
+{"file": "PCNNP744_V3.BIN", "bytes": 1543790, "sha256": "76ac843ec014c259cb7078922aa7890ba89bbc3367da5d83ed853858c3ed2543", "win": 61964, "covered": 103505, "len": 1543790, "segments": 3503, "longest": 3130, "covered_pct": 6.705, "strings": 451, "nikon_strings": []}
+{"file": "PCNNP744_V3_CAL.BIN", "bytes": 1543790, "sha256": "8b1d904215e7e967e6b18e6097d199f826082a3f5f0309a88f6617147f927205", "win": 61964, "covered": 103505, "len": 1543790, "segments": 3503, "longest": 3130, "covered_pct": 6.705, "strings": 451, "nikon_strings": []}
+{"file": "PCNNP744_V4.BIN", "bytes": 1543790, "sha256": "e8bdffbbd230db63e8e8d451afa4377cdabfc5ac3d24ea759d97af158d12694a", "win": 61667, "covered": 103490, "len": 1543790, "segments": 3503, "longest": 3130, "covered_pct": 6.704, "strings": 452, "nikon_strings": []}
+{"file": "PCNNP750.BIN", "bytes": 1130174, "sha256": "943f6f89c3da241546383c5d0e1eefa3d5a7907597cddf041e5b227d3152992d", "win": 61783, "covered": 101091, "len": 1130174, "segments": 3500, "longest": 3130, "covered_pct": 8.945, "strings": 321, "nikon_strings": []}
+{"file": "PCNNP750_CAL.BIN", "bytes": 1130174, "sha256": "a5f1bb540d83d3dc44338e595feca75d4634e9330ff0986d0fc70d9d7f150d0c", "win": 61783, "covered": 101091, "len": 1130174, "segments": 3500, "longest": 3130, "covered_pct": 8.945, "strings": 321, "nikon_strings": []}
+{"file": "PCNNP754.BIN", "bytes": 1540614, "sha256": "ebfdf5c2a568799c7ecc74f3bfd0fadc8c0f325c96d1368c0e90c8034b332682", "win": 59284, "covered": 100661, "len": 1540614, "segments": 3323, "longest": 3131, "covered_pct": 6.534, "strings": 447, "nikon_strings": []}
+{"file": "QDATA_ANI.BIN", "bytes": 1083248, "sha256": "a897c6798e7d9dbca3f23fb683c7c35a25c324baec45c4b67c53ab25525aade2", "win": 111409, "covered": 116856, "len": 1083248, "segments": 1907, "longest": 1830, "covered_pct": 10.788, "strings": 75, "nikon_strings": []}
+{"file": "QDATA_ANI_CAL.BIN", "bytes": 1083248, "sha256": "45e9faaf433bed01e663691e1951ea7b65ad7c86b44629d6da04247623545bbd", "win": 111409, "covered": 116856, "len": 1083248, "segments": 1907, "longest": 1830, "covered_pct": 10.788, "strings": 75, "nikon_strings": []}
+{"file": "QDATA_ANI_V2.BIN", "bytes": 1083248, "sha256": "1be1ce6e46203a1cbd9b422a4f4c695a121553b01034874aa1ba5b5b9431e82d", "win": 111407, "covered": 116839, "len": 1083248, "segments": 1906, "longest": 1830, "covered_pct": 10.786, "strings": 75, "nikon_strings": []}
+{"file": "QDATA_VEH.BIN", "bytes": 1042864, "sha256": "b8a6e29584106e06206bd24bda07dc279cb5e8eb9ef9da29965cb10f7119a018", "win": 105002, "covered": 108015, "len": 1042864, "segments": 1670, "longest": 1587, "covered_pct": 10.358, "strings": 79, "nikon_strings": []}
+{"file": "QDATA_VEH_CAL.BIN", "bytes": 1042864, "sha256": "ce48782809f706c3c978b9372a647d8d799be5959b291dfd3e58a86a6e455498", "win": 105002, "covered": 108015, "len": 1042864, "segments": 1670, "longest": 1587, "covered_pct": 10.358, "strings": 79, "nikon_strings": []}
+{"file": "QDATA_VEH_V2.BIN", "bytes": 1042864, "sha256": "70e33d0ffe4d7abf89d7da9423f60b15fd84b1ad54a0674fcb9145ac267f9f0e", "win": 105022, "covered": 107990, "len": 1042864, "segments": 1667, "longest": 1587, "covered_pct": 10.355, "strings": 79, "nikon_strings": []}
+
+== e7_weights (upstream's copies of the stock weights) ==
+e7_weights/ipu/pcnnp_700_people.bin 1301216 full-in-stock@ 32309248 head@ 32309248
+e7_weights/ipu/pcnnp_740_animal.bin 1165824 full-in-stock@ 34144256 head@ 34144256
+e7_weights/ipu/pcnnp_744_bird.bin 1543904 full-in-stock@ 35323904 head@ 35323904
+e7_weights/ipu/pcnnp_750_vehicle.bin 1130288 full-in-stock@ 36896768 head@ 36896768
+e7_weights/ipu/pcnnp_754_airplane.bin 1540736 full-in-stock@ 38076416 head@ 38076416
+e7_weights/neupro_s/qdata_animal.bin 1083248 full-in-stock@ 30078944 head@ 29036080
+e7_weights/neupro_s/qdata_vehicle.bin 1042864 full-in-stock@ 29036080 head@ 29036080
+
+== optimized vs upstream stock weight: aligned identical bytes ==
+ipu/PCNNP700.BIN                   len  1301036 stock len  1301216 delta  -180 align d=  +176 equal=  510198/ 1301036 (39.21%) head48_eq=26/48 first64_in_stock@-1 first32_in_stock@-1
+ipu/PCNNP740.BIN                   len  1165700 stock len  1165824 delta  -124 align d=  +112 equal=  396913/ 1165700 (34.05%) head48_eq=27/48 first64_in_stock@-1 first32_in_stock@-1
+ipu/PCNNP744_V2.BIN                len  1543790 stock len  1543904 delta  -114 align d=  +112 equal=  411992/ 1543790 (26.69%) head48_eq=26/48 first64_in_stock@-1 first32_in_stock@-1
+ipu/PCNNP744_V3.BIN                len  1543790 stock len  1543904 delta  -114 align d=  +112 equal=  403372/ 1543790 (26.13%) head48_eq=26/48 first64_in_stock@-1 first32_in_stock@-1
+ipu/PCNNP744_V3_CAL.BIN            len  1543790 stock len  1543904 delta  -114 align d=  +112 equal=  403369/ 1543790 (26.13%) head48_eq=26/48 first64_in_stock@-1 first32_in_stock@-1
+ipu/PCNNP744_V4.BIN                len  1543790 stock len  1543904 delta  -114 align d=  +112 equal=  403100/ 1543790 (26.11%) head48_eq=26/48 first64_in_stock@-1 first32_in_stock@-1
+ipu/PCNNP750.BIN                   len  1130174 stock len  1130288 delta  -114 align d=  +112 equal=  373125/ 1130174 (33.01%) head48_eq=26/48 first64_in_stock@-1 first32_in_stock@-1
+ipu/PCNNP750_CAL.BIN               len  1130174 stock len  1130288 delta  -114 align d=  +112 equal=  373123/ 1130174 (33.01%) head48_eq=26/48 first64_in_stock@-1 first32_in_stock@-1
+ipu/PCNNP754.BIN                   len  1540614 stock len  1540736 delta  -122 align d=  +112 equal=  503779/ 1540614 (32.70%) head48_eq=26/48 first64_in_stock@-1 first32_in_stock@-1
+neupro_s/QDATA_ANI.BIN             len  1083248 stock len  1083248 delta     0 align d=    +0 equal=  527221/ 1083248 (48.67%) head48_eq=48/48 first64_in_stock@29036080 first32_in_stock@29036080
+neupro_s/QDATA_ANI_CAL.BIN         len  1083248 stock len  1083248 delta     0 align d=    +0 equal=  527219/ 1083248 (48.67%) head48_eq=48/48 first64_in_stock@29036080 first32_in_stock@29036080
+neupro_s/QDATA_ANI_V2.BIN          len  1083248 stock len  1083248 delta     0 align d=    +0 equal=  523332/ 1083248 (48.31%) head48_eq=48/48 first64_in_stock@29036080 first32_in_stock@29036080
+neupro_s/QDATA_VEH.BIN             len  1042864 stock len  1042864 delta     0 align d=    +0 equal=  503317/ 1042864 (48.26%) head48_eq=48/48 first64_in_stock@29036080 first32_in_stock@29036080
+neupro_s/QDATA_VEH_CAL.BIN         len  1042864 stock len  1042864 delta     0 align d=    +0 equal=  503315/ 1042864 (48.26%) head48_eq=48/48 first64_in_stock@29036080 first32_in_stock@29036080
+neupro_s/QDATA_VEH_V2.BIN          len  1042864 stock len  1042864 delta     0 align d=    +0 equal=  491387/ 1042864 (47.12%) head48_eq=48/48 first64_in_stock@29036080 first32_in_stock@29036080
+EXIT=0
+
+
+######## exp_i3a.out ########
+dependency closure size: 110
+license-relevant names in closure: {}
+
+-- direct select/deps/require of each explicit top-level component that has any --
+  aac_decoder                  select=['adts_header', 'mpeg4audio', 'sinewin'] deps=[] require=[] suggest=[]
+  aac_fixed_decoder            select=['adts_header', 'mpeg4audio'] deps=[] require=[] suggest=[]
+  aac_latm_decoder             select=['aac_decoder', 'aac_latm_parser'] deps=[] require=[] suggest=[]
+  mp1_decoder                  select=['mpegaudio'] deps=[] require=[] suggest=[]
+  mp2_decoder                  select=['mpegaudio'] deps=[] require=[] suggest=[]
+  mp3_decoder                  select=['mpegaudio'] deps=[] require=[] suggest=[]
+  mp3float_decoder             select=['mpegaudio'] deps=[] require=[] suggest=[]
+  opus_decoder                 select=[] deps=['swresample'] require=[] suggest=[]
+  wmav1_decoder                select=['sinewin', 'wma_freqs'] deps=[] require=[] suggest=[]
+  wmav2_decoder                select=['sinewin', 'wma_freqs'] deps=[] require=[] suggest=[]
+  wmapro_decoder               select=['sinewin', 'wma_freqs'] deps=[] require=[] suggest=[]
+  wmalossless_decoder          select=['llauddsp'] deps=[] require=[] suggest=[]
+  ac3_decoder                  select=['ac3_parser', 'ac3dsp', 'bswapdsp', 'fmtconvert'] deps=[] require=[] suggest=[]
+  ac3_fixed_decoder            select=['ac3_parser', 'ac3dsp', 'bswapdsp'] deps=[] require=[] suggest=[]
+  eac3_decoder                 select=['ac3_decoder'] deps=[] require=[] suggest=[]
+  truehd_decoder               select=['mlp_parser'] deps=[] require=[] suggest=[]
+  mlp_decoder                  select=['mlp_parser'] deps=[] require=[] suggest=[]
+  ape_decoder                  select=['bswapdsp', 'llauddsp'] deps=[] require=[] suggest=[]
+  tak_decoder                  select=['audiodsp'] deps=[] require=[] suggest=[]
+  mov_demuxer                  select=['iso_media', 'riffdec'] deps=[] require=[] suggest=['iamfdec', 'zlib']
+  matroska_demuxer             select=['riffdec'] deps=[] require=[] suggest=['bzlib', 'zlib']
+  avi_demuxer                  select=['riffdec'] deps=[] require=[] suggest=[]
+  mpegts_demuxer               select=['iso_media'] deps=[] require=[] suggest=[]
+  ogg_demuxer                  select=['dirac_parse'] deps=[] require=[] suggest=[]
+  flac_demuxer                 select=['flac_parser'] deps=[] require=[] suggest=[]
+  mp3_demuxer                  select=['mpegaudio_parser'] deps=[] require=[] suggest=[]
+  ac3_demuxer                  select=['ac3_parser'] deps=[] require=[] suggest=[]
+  eac3_demuxer                 select=['ac3_parser'] deps=[] require=[] suggest=[]
+  asf_demuxer                  select=['riffdec'] deps=[] require=[] suggest=[]
+  wav_demuxer                  select=['riffdec'] deps=[] require=[] suggest=[]
+  w64_demuxer                  select=['wav_demuxer'] deps=[] require=[] suggest=[]
+  caf_demuxer                  select=['iso_media'] deps=[] require=[] suggest=[]
+  tak_demuxer                  select=['tak_parser'] deps=[] require=[] suggest=[]
+  dts_demuxer                  select=['dca_parser'] deps=[] require=[] suggest=[]
+  mlp_demuxer                  select=['mlp_parser'] deps=[] require=[] suggest=[]
+  truehd_demuxer               select=['mlp_parser'] deps=[] require=[] suggest=[]
+  aac_parser                   select=['adts_header', 'mpeg4audio'] deps=[] require=[] suggest=[]
+  mpegaudio_parser             select=['mpegaudioheader'] deps=[] require=[] suggest=[]
+  aresample_filter             select=[] deps=['swresample'] require=[] suggest=[]
+  aac_adtstoasc_bsf            select=['adts_header', 'mpeg4audio'] deps=[] require=[] suggest=[]
+  ffmpeg                       select=[] deps=['avcodec', 'avfilter', 'avformat', 'threads'] require=[] suggest=['ole32', 'psapi', 'shell32']
+  avcodec                      select=[] deps=['avutil'] require=[] suggest=['libm', 'stdatomic', 'zlib']
+  avformat                     select=[] deps=['avcodec', 'avutil'] require=[] suggest=['libm', 'network', 'zlib', 'stdatomic']
+  avfilter                     select=[] deps=['avutil'] require=[] suggest=['libm', 'stdatomic', 'zlib']
+  swscale                      select=[] deps=['avutil'] require=[] suggest=['libm', 'stdatomic']
+  swresample                   select=[] deps=['avutil'] require=[] suggest=['libm', 'libsoxr', 'stdatomic']
+  swscale                      select=[] deps=['avutil'] require=[] suggest=['libm', 'stdatomic']
+
+-- closure of everything, grouped by suffix --
+{
+ "_bsf": [
+  "aac_adtstoasc",
+  "null"
+ ],
+ "_decoder": [
+  "aac",
+  "aac_fixed",
+  "aac_latm",
+  "ac3",
+  "ac3_fixed",
+  "adpcm_ima_qt",
+  "adpcm_ima_wav",
+  "adpcm_ms",
+  "alac",
+  "ape",
+  "dca",
+  "eac3",
+  "flac",
+  "mlp",
+  "mp1",
+  "mp2",
+  "mp3",
+  "mp3float",
+  "opus",
+  "pcm_alaw",
+  "pcm_f32be",
+  "pcm_f32le",
+  "pcm_f64be",
+  "pcm_f64le",
+  "pcm_mulaw",
+  "pcm_s16be",
+  "pcm_s16le",
+  "pcm_s16le_planar",
+  "pcm_s24be",
+  "pcm_s24le",
+  "pcm_s24le_planar",
+  "pcm_s32be",
+  "pcm_s32le",
+  "pcm_s32le_planar",
+  "pcm_s8",
+  "pcm_s8_planar",
+  "pcm_u8",
+  "tak",
+  "truehd",
+  "vorbis",
+  "wavpack",
+  "wmalossless",
+  "wmapro",
+  "wmav1",
+  "wmav2"
+ ],
+ "_demuxer": [
+  "aac",
+  "ac3",
+  "aiff",
+  "ape",
+  "asf",
+  "avi",
+  "caf",
+  "dts",
+  "eac3",
+  "flac",
+  "flv",
+  "matroska",
+  "mlp",
+  "mov",
+  "mp3",
+  "mpegps",
+  "mpegts",
+  "ogg",
+  "tak",
+  "truehd",
+  "w64",
+  "wav",
+  "webm",
+  "wv"
+ ],
+ "_parser": [
+  "aac_latm",
+  "aac",
+  "ac3",
+  "dca",
+  "flac",
+  "mlp",
+  "mpegaudio",
+  "opus",
+  "tak",
+  "vorbis"
+ ],
+ "_filter": [
+  "aresample"
+ ],
+ "_protocol": [
+  "file",
+  "pipe"
+ ],
+ "_encoder": [
+  "pcm_f32le"
+ ],
+ "_muxer": [
+  "pcm_f32le"
+ ]
+}
+non-component config names reached: ['ac3dsp', 'adts_header', 'audiodsp', 'avcodec', 'avfilter', 'avformat', 'avutil', 'bswapdsp', 'dirac_parse', 'ffmpeg', 'fmtconvert', 'golomb', 'iso_media', 'llauddsp', 'mpeg4audio', 'mpegaudio', 'mpegaudiodsp', 'mpegaudioheader', 'riffdec', 'sinewin', 'swresample', 'swscale', 'threads', 'wma_freqs']
+
+
+######## exp_i3b.out ########
+configure exit=0
+== config.h license-related ==
+#define FFMPEG_LICENSE "LGPL version 2.1 or later"
+#define CONFIG_GPL 0
+#define CONFIG_NONFREE 0
+#define CONFIG_VERSION3 0
+#define CONFIG_GPLV3 0
+#define CONFIG_LGPLV3 0
+== config_components.h counts ==
+DECODER enabled: 45
+DEMUXER enabled: 23
+PARSER enabled: 10
+FILTER enabled: 12
+ENCODER enabled: 1
+MUXER enabled: 1
+BSF enabled: 2
+PROTOCOL enabled: 2
+HWACCEL enabled: 0
+== enabled decoders ==
+AAC AAC_FIXED AAC_LATM AC3 AC3_FIXED ADPCM_IMA_QT ADPCM_IMA_WAV ADPCM_MS ALAC APE DCA EAC3 FLAC MLP MP1 MP2 MP3 MP3FLOAT OPUS PCM_ALAW PCM_F32BE PCM_F32LE PCM_F64BE PCM_F64LE PCM_MULAW PCM_S16BE PCM_S16LE PCM_S16LE_PLANAR PCM_S24BE PCM_S24LE PCM_S24LE_PLANAR PCM_S32BE PCM_S32LE PCM_S32LE_PLANAR PCM_S8 PCM_S8_PLANAR PCM_U8 TAK TRUEHD VORBIS WAVPACK WMALOSSLESS WMAPRO WMAV1 WMAV2 
+== enabled filters / encoders / muxers / bsfs / protocols / hwaccels ==
+AAC_ADTSTOASC (BSF);AFORMAT (FILTER);ANULL (FILTER);ARESAMPLE (FILTER);ATRIM (FILTER);CROP (FILTER);FILE (PROTOCOL);FORMAT (FILTER);HFLIP (FILTER);NULL (BSF);NULL (FILTER);PCM_F32LE (ENCODER);PCM_F32LE (MUXER);PIPE (PROTOCOL);ROTATE (FILTER);TRANSPOSE (FILTER);TRIM (FILTER);VFLIP (FILTER);
+== IJG DCT / GPL file objects in config ==
+config.h:#define CONFIG_FAANIDCT 1
+== tail of configure.log ==
+Enabled outdevs:
+
+License: LGPL version 2.1 or later
+
+WARNING: x86_64-w64-mingw32-pkg-config not found, library detection may fail.
+EXIT=0
+
+
+######## exp_i6a.out ########
+cjk_ext_1.hif: 569095 B sha256 efca043d12ef6055 | target[0x766000:+569095] identical: True | stock all zero here: True | patch record bytes over window: data=447652 copy=8764
+cjk_ext_2.hif: 483182 B sha256 d3f624c68612ef1a | target[0xa2a000:+483182] identical: True | stock all zero here: True | patch record bytes over window: data=380977 copy=7264
+data-record bytes in whole patch: 2309903 | of which in the two CJK_EXT windows: 828629 (35.9%)
+build/aio/main.main carries cjk_ext_1.hif: True
+build/aio/main.main carries cjk_ext_2.hif: True
+build/gui-data patch identical to build/aio patch: True | sha256 f17853cdc46d1523f9318b3e477b743bb4d0b1d712618399bb80f0ce9ae7035e
+
+msyh.ttc exists: True
+msyh.ttc size 19704352 sha256 d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e4cb07a3f | BASELINE.md pins 19704352 B d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e4cb07a3f
+build_cjk_hif.py exit 0
+  stdout tail:   "total_new_glyphs": 3603,
+  "gb2312_l1_covered_zh_cn": 3755,
+  "gb2312_l1_total": 3755,
+  "gb2312_l1_covered_zh_tw": 3755,
+  "big5_common_covered_zh_tw": 2898
+}
+  rebuilt cjk_ext_1.hif: 569095 B sha256 efca043d12ef6055 | identical to base-build copy: True
+  rebuilt cjk_ext_2.hif: 483182 B sha256 d3f624c68612ef1a | identical to base-build copy: True
+EXIT=0
+
+
+######## exp_i7.out ########
+=== fonts: hash vs FONT_EXPECTED, name table ===
+- SarasaUiSC-Regular.ttf: sha256 d353d39e948f6f82 match=True size=24049996
+    name[0] copyright: Copyright (c) 2015-2025, Renzhi Li (aka. Belleve Invis, belleve@typeof.net). Portions Copyright (c) 2016 The Inter Project Authors. Portions Copyright
+    name[1] family: Sarasa UI SC
+    name[2] subfamily: Regular
+    name[4] full: Sarasa UI SC
+    name[5] version: Version 1.0.44; ttfautohint (v1.8.4)
+    name[13] license: 
+    name[14] license URL: 
+    name[16] typo family: Sarasa UI SC
+    name[17] typo subfamily: Regular
+    fsType (embedding): 0 | tables: ['GDEF', 'GPOS', 'GSUB', 'GlyphOrder', 'OS/2', 'VORG', 'cmap', 'cvt ', 'fpgm', 'gasp', 'glyf', 'head', 'hhea', 'hmtx', 'loca', 'maxp', 'name', 'post', 'prep', 'vhea', 'vmtx']
+- SarasaUiSC-Bold.ttf: sha256 c147f2e5b512ea86 match=True size=23896256
+    name[0] copyright: Copyright (c) 2015-2025, Renzhi Li (aka. Belleve Invis, belleve@typeof.net). Portions Copyright (c) 2016 The Inter Project Authors. Portions Copyright
+    name[1] family: Sarasa UI SC
+    name[2] subfamily: Bold
+    name[4] full: Sarasa UI SC Bold
+    name[5] version: Version 1.0.44; ttfautohint (v1.8.4)
+    name[13] license: 
+    name[14] license URL: 
+    name[16] typo family: Sarasa UI SC
+    name[17] typo subfamily: Bold
+    fsType (embedding): 0 | tables: ['GDEF', 'GPOS', 'GSUB', 'GlyphOrder', 'OS/2', 'VORG', 'cmap', 'cvt ', 'fpgm', 'gasp', 'glyf', 'head', 'hhea', 'hmtx', 'loca', 'maxp', 'name', 'post', 'prep', 'vhea', 'vmtx']
+- CascadiaMono-Regular.ttf: sha256 06520d032ec274fa match=True size=575912
+    name[0] copyright: © 2021 Microsoft Corporation. All Rights Reserved.
+    name[1] family: Cascadia Mono
+    name[2] subfamily: Regular
+    name[4] full: Cascadia Mono Regular
+    name[5] version: Version 2407.024; ttfautohint (v1.8.4)
+    name[13] license: Microsoft supplied font. You may use this font to create, display, and print content as permitted by the license terms or terms of use, of the Microso
+    name[14] license URL: https://scripts.sil.org/OFL
+    name[16] typo family: 
+    name[17] typo subfamily: 
+    fsType (embedding): 0 | tables: ['DSIG', 'GDEF', 'GPOS', 'GSUB', 'GlyphOrder', 'OS/2', 'cmap', 'cvt ', 'fpgm', 'gasp', 'glyf', 'head', 'hhea', 'hmtx', 'loca', 'maxp', 'name', 'post', 'prep']
+
+=== app.ico ===
+reserved 0 type 1 count 5 sha256 b37ac845ac34c50e
+  entry 0: 16x16 32 bpp 660 B PNG
+  entry 1: 32x32 32 bpp 1459 B PNG
+  entry 2: 48x48 32 bpp 2202 B PNG
+  entry 3: 64x64 32 bpp 2999 B PNG
+  entry 4: 256x256 32 bpp 6615 B PNG
+  identical to staged copy: True | in gui-data? (not staged as data file; used as exe icon)
+
+=== SVG ===
+--- github.svg (684 chars) ---
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" fill="#000000"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+--- help.svg (768 chars) ---
+<svg fill="#000000" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.92 6.085h.001a.749.749 0 1 1-1.342-.67c.169-.339.436-.701.849-.977C6.845 4.16 7.369 4 8 4a2.756 2.756 0 0 1 1.637.525c.503.377.863.965.863 1.725 0 .448-.115.83-.329 1.15-.205.307-.47.513-.692.662-.109.072-.22.138-.313.195l-.006.004a6.24 6.24 0 0 0-.26.16.952.952 0 0 0-.276.245.75.75 0 0 1-1.248-.832c.184-.264.42-.489.692-.661.103-.067.207-.132.313-.195l.007-.004c.1-.061.182-.11.258-.161a.969.969 0 0 0 .277-.245C8.96 6.514 9 6.427 9 6.25a.612.612 0 0 0-.262-.525A1.27 1.27 0 0 0 8 5.5c-.369 0-.595.09-.74.187a1.01 1.01 0 0 0-.34.398ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z"/></svg>
+
+=== license texts vs /usr/share/common-licenses ===
+- assets/LICENSE-GPL-3.0.txt: 35149 B vs GPL-3: 35149 B identical=True
+- assets/LICENSE-LGPL-2.1.txt: 26517 B vs LGPL-2.1: 26419 B identical=False
+    differing lines (ignoring trailing ws): 18
+      - <https://fsf.org/>
+      + 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
+      -
+      -
+      -
+      -
+      -
+      -
+      -
+      -
+      -
+      -    License along with this library; if not, see <https://www.gnu.org/licenses/>.
+- assets/LICENSE-LGPL-3.0.txt: 7652 B vs LGPL-3: 7652 B identical=True
+- LICENSE: bytes 29431 lines 571 | 'Version 3, 19 November 2007' in text: True | sections 0..17 headings present: True | END OF TERMS: True | section 13 remote network: True
+  How-to-Apply block (project-specific part):
+     
+         Z8 ModFusion — user-side precompiled-patch release toolkit
+         Copyright (C) 2026 GoldJohnKing
+     
+         This program is free software: you can redistribute it and/or modify
+         it under the terms of the GNU Affero General Public License as
+         published by the Free Software Foundation, either version 3 of the
+         License, or (at your option) any later version.
+     
+         This program is distributed in the hope that it it will be useful,
+         but WITHOUT ANY WARRANTY; without even the implied warranty of
+         MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+
+=== F-LUT zip ===
+size 1586899 sha256 a88ecb13365f6c16b777d755e80a4ce7e1dcd8ee0de2351329a5afdb005eed92
+  NikonFirmwarePatch-v0.5.1-F-LUT/LICENSE                           35149
+  NikonFirmwarePatch-v0.5.1-F-LUT/NOTICE.md                          6362
+  NikonFirmwarePatch-v0.5.1-F-LUT/README.md                          6564
+  NikonFirmwarePatch-v0.5.1-F-LUT/RWG_Log3G10_F_v1_65.cube        7415148
+  NikonFirmwarePatch-v0.5.1-F-LUT/RWG_Log3G10_F_v1_65.json            872
+  NikonFirmwarePatch-v0.5.1-F-LUT/verification.json                  1391
+  --- NikonFirmwarePatch-v0.5.1-F-LUT/LICENSE (35149 chars) head ---
+                          GNU GENERAL PUBLIC LICENSE
+                             Version 3, 29 June 2007
+      
+       Copyright (C) 2007 Free Software Foundation, Inc. <https://fsf.org/>
+       Everyone is permitted to copy and distribute verbatim copies
+       of this license document, but changing it is not allowed.
+      
+                                  Preamble
+      
+        The GNU General Public License is a free, copyleft license for
+      software and other kinds of works.
+      
+        The licenses for most software and other practical works are designed
+      to take away your freedom to share and change the works.  By contrast,
+  --- NikonFirmwarePatch-v0.5.1-F-LUT/NOTICE.md (6000 chars) head ---
+      # Attribution and license scope
+      
+      Copyright (C) 2026 Xinmiao Zhao and contributors.
+      
+      The original tool source and the precompiled patch built from it are licensed under **GPL-3.0-only**; see [LICENSE](LICENSE). This license does not grant rights to user-s
+      
+      ## References and dependencies
+      
+      - The Nikon package XOR indexing format was studied with reference to [Nikon Hacker's Package.cs](https://github.com/simeonpilgrim/nikon-firmware-tools/blob/main/Nikon-Pa
+      - [Capstone 5.0.7](https://github.com/capstone-engine/capstone/tree/5.0.7) is installed separately to inspect generated ARM64 instructions. Its code and runtime are not b
+      - [Clang/LLVM](https://clang.llvm.org/) is an optional external dependency for explicit native-patch source builds and release preparation. The default Release toolkit us
+      
+      The compatibility profile contains hashes and layout parameters, not firmware contents. The release toolkit includes twenty patch units (pre-capture, pixel-shift main/AF,
+      
+  --- NikonFirmwarePatch-v0.5.1-F-LUT/README.md (4363 chars) head ---
+      # 后期 F 色彩映射 / Post-production F colour mapping
+      
+      [下载 65³ LUT](RWG_Log3G10_F_v1_65.cube)（各版本 [release](https://github.com/XinmiaoZhao/NikonFirmwarePatch/releases) 附有 `NikonFirmwarePatch-<版本>-F-LUT.zip`）· [文件身份](RWG_Log3G
+      
+      `RWG_Log3G10_F_v1_65.cube` 为本项目提供的 **F 饱和度映射模型**，用于给当前不含 F 的 Log3G10 录像，近似补上 **RED 解码 Nikon N-RAW 时引入的饱和度映射**。本项目参照使用的 REDline 65.2.1 会在解码链中加入 F；它与 RWG 色域、Log3G10 曲线是独立的处
+      
+      | 项目 | 值 |
+      |---|---|
+      | 网格 | 65 × 65 × 65，共 274,625 点 |
+      | 建议插值 | 四面体（tetrahedral） |
+      | 文件大小 | 7,415,148 字节，约 7.42 MB |
+      | SHA-256 | `2862a0c6ee17f73d9e83fcee04a706413742b00d53bc538d224a6a70bb3f93da` |
+      | 许可 | 本项目 GPL-3.0-only；生成源码随仓库提供 |
+      
+
+=== Nikon-Slot-Manager.html: license / third-party / external ===
+size 494178 sha256 5101b1be78f524ca
+  @25125: lot</button> </div> </div> </div> </div> <script>/* MIT: Copyright (c) 2025 TOMIKAWA Sotaro. See third_party/nikon-flexible-color-picture-control/LICENSE. Generated by tools/build-reference.mjs. *
+  @25214: TOMIKAWA Sotaro. See third_party/nikon-flexible-color-picture-control/LICENSE. Generated by tools/build-reference.mjs. */ (function(root,factory){if(typeof module==="object"&&module.exports)module.exports=fa
+  @268536:  _factory: lutNp3Factory}; }); </script> <script>/* Pre-fitted 39 MIT-licensed Nikon Flexible Color NP3 presets. */ (function(root){const DATA=[{"index":1,"defaultSlot":10,"id":"fuji-pro-neg-hi","name":"Fuji
+  @487404:  false); } init(); })(); </script> <script type="text/plain" id="third-party-license">third_party/nikon-flexible-color-picture-control/LICENSE MIT License Copyright (c) 2025 TOMIKAWA Sotaro Permission is 
+  @487416:  init(); })(); </script> <script type="text/plain" id="third-party-license">third_party/nikon-flexible-color-picture-control/LICENSE MIT License Copyright (c) 2025 TOMIKAWA Sotaro Permission is hereby g
+  @487474: third-party-license">third_party/nikon-flexible-color-picture-control/LICENSE MIT License Copyright (c) 2025 TOMIKAWA Sotaro Permission is hereby granted, free of charge, to any person obtaining a copy of 
+  @487482: rty-license">third_party/nikon-flexible-color-picture-control/LICENSE MIT License Copyright (c) 2025 TOMIKAWA Sotaro Permission is hereby granted, free of charge, to any person obtaining a copy of this softwar
+  @487495: third_party/nikon-flexible-color-picture-control/LICENSE MIT License Copyright (c) 2025 TOMIKAWA Sotaro Permission is hereby granted, free of charge, to any person obtaining a copy of this software and assoc
+  @487816: ation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following c
+  @487975: s furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVI
+  @488328: TICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, O
+  @488590: R OTHER DEALINGS IN THE SOFTWARE. third_party/preset-sources/GRKIT-LICENSE.txt MIT License Copyright (c) 2026 ahonn Permission is hereby granted, free of charge, to any person obtaining a copy of this s
+  @488602: INGS IN THE SOFTWARE. third_party/preset-sources/GRKIT-LICENSE.txt MIT License Copyright (c) 2026 ahonn Permission is hereby granted, free of charge, to any person obtaining a copy of this software and asso
+  @488615: OFTWARE. third_party/preset-sources/GRKIT-LICENSE.txt MIT License Copyright (c) 2026 ahonn Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated docu
+  @488926: ation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following c
+  @489085: s furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVI
+  @489438: TICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, O
+  @489712: INGS IN THE SOFTWARE. third_party/preset-sources/SPECTRAL-FILM-LUT-LICENSE.txt MIT License Copyright (c) 2026 Jan Lohse Permission is hereby granted, free of charge, to any person obtaining a copy of th
+  @489724: SOFTWARE. third_party/preset-sources/SPECTRAL-FILM-LUT-LICENSE.txt MIT License Copyright (c) 2026 Jan Lohse Permission is hereby granted, free of charge, to any person obtaining a copy of this software and 
+  @489737: third_party/preset-sources/SPECTRAL-FILM-LUT-LICENSE.txt MIT License Copyright (c) 2026 Jan Lohse Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated 
+  @490052: ation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following c
+  @490211: s furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVI
+  @490564: TICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, O
+  @490831: ER DEALINGS IN THE SOFTWARE. third_party/preset-sources/T3MUJINPACK-LICENSE.txt MIT License Copyright (c) 2017 João Almeida Permission is hereby granted, free of charge, to any person obtaining a copy of
+  @490843: IN THE SOFTWARE. third_party/preset-sources/T3MUJINPACK-LICENSE.txt MIT License Copyright (c) 2017 João Almeida Permission is hereby granted, free of charge, to any person obtaining a copy of this software a
+  @490856: RE. third_party/preset-sources/T3MUJINPACK-LICENSE.txt MIT License Copyright (c) 2017 João Almeida Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associat
+  @491174: ation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following c
+  @491333: s furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVI
+  @491686: TICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, O
+  @491952: HER DEALINGS IN THE SOFTWARE. third_party/preset-sources/FILM-LUTS-LICENSE.txt MIT License Copyright (c) 2024 Yahia Permission is hereby granted, free of charge, to any person obtaining a copy of this s
+  @491964:  IN THE SOFTWARE. third_party/preset-sources/FILM-LUTS-LICENSE.txt MIT License Copyright (c) 2024 Yahia Permission is hereby granted, free of charge, to any person obtaining a copy of this software and asso
+  @491977: ARE. third_party/preset-sources/FILM-LUTS-LICENSE.txt MIT License Copyright (c) 2024 Yahia Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated docu
+  @492288: ation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following c
+  @492447: s furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVI
+  @492800: TICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, O
+  @493066: HER DEALINGS IN THE SOFTWARE. third_party/preset-sources/DERBY-FILM-LICENSE.txt MIT License Copyright (c) 2026 Derby contributors Permission is hereby granted, free of charge, to any person obtaining a c
+  @493078:  IN THE SOFTWARE. third_party/preset-sources/DERBY-FILM-LICENSE.txt MIT License Copyright (c) 2026 Derby contributors Permission is hereby granted, free of charge, to any person obtaining a copy of this soft
+  @493091: ARE. third_party/preset-sources/DERBY-FILM-LICENSE.txt MIT License Copyright (c) 2026 Derby contributors Permission is hereby granted, free of charge, to any person obtaining a copy of this software and as
+  @493415: ation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following c
+  @493574: s furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVI
+  @493927: TICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, O
+  external URLs in HTML (all): 0
+  fetch(/XMLHttpRequest/WebSocket/importScripts occurrences: 0
+  <script src=> tags: []
+  <link href=> tags: []
+
+=== LUT-to-NP3.html: license / third-party / external ===
+size 11898520 sha256 09366200cd875f63
+  @32118: 名与中文机内名称。</p> </div> </section> </div> </main> <script>/* MIT: Copyright (c) 2025 TOMIKAWA Sotaro. See third_party/nikon-flexible-color-picture-control/LICENSE. Generated by tools/build-refer
+  @32123: 内名称。</p> </div> </section> </div> </main> <script>/* MIT: Copyright (c) 2025 TOMIKAWA Sotaro. See third_party/nikon-flexible-color-picture-control/LICENSE. Generated by tools/build-reference.mjs. *
+  @32212: TOMIKAWA Sotaro. See third_party/nikon-flexible-color-picture-control/LICENSE. Generated by tools/build-reference.mjs. */ (function(root,factory){if(typeof module==="object"&&module.exports)module.exports=fa
+  @52538: st lastCodeUnit = trimmed.charCodeAt(trimmed.length - 1); // Avoid emitting a dangling high surrogate when trimming by UTF-16 code units. if (lastCodeUnit >= 0xd800 && lastCodeUnit <= 0xdbff) { t
+  @214717: ), maxChannelError255: 255 * max}; } const exceedsNeutral = (e, limit) => e.rgbRmse255 > limit.rgbRmse255 + 1e-9 || e.chromaRmse255 > limit.chromaRmse255 + 1e-9 || e.maxChannelError255 > limit.maxCha
+  @214742: 5 * max}; } const exceedsNeutral = (e, limit) => e.rgbRmse255 > limit.rgbRmse255 + 1e-9 || e.chromaRmse255 > limit.chromaRmse255 + 1e-9 || e.maxChannelError255 > limit.maxChannelError255 + 1e-9; co
+  @214787: mit) => e.rgbRmse255 > limit.rgbRmse255 + 1e-9 || e.chromaRmse255 > limit.chromaRmse255 + 1e-9 || e.maxChannelError255 > limit.maxChannelError255 + 1e-9; const luma = rgb => 0.299 * rgb[0] + 0.587 * rg
+  @214840: hromaRmse255 > limit.chromaRmse255 + 1e-9 || e.maxChannelError255 > limit.maxChannelError255 + 1e-9; const luma = rgb => 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]; // Expected RMS model drift
+  @223322: ng[i][j] = v; }, bounds: () => { const other = p.grading[i][1 - j], limit = Math.sqrt(Math.max(0, 10000 - other * other)); return [-limit, limit]; }, scale: 1}); gradeControls.push({kind: 'grade', 
+  @223386: j], limit = Math.sqrt(Math.max(0, 10000 - other * other)); return [-limit, limit]; }, scale: 1}); gradeControls.push({kind: 'grade', zoneIdx: i, get: () => p.grading[i][2], set: v => { p.grading[i]
+  @223393: it = Math.sqrt(Math.max(0, 10000 - other * other)); return [-limit, limit]; }, scale: 1}); gradeControls.push({kind: 'grade', zoneIdx: i, get: () => p.grading[i][2], set: v => { p.grading[i][2] = v
+  @224272: tYield = Date.now(); const STAGES = [24, 12, 6, 3, 1]; const emitProgress = (pct, loss) => { const pInt = Math.max(lastPct, Math.min(99, Math.round(pct))); lastPct = pInt; progr
+  @228474: false; qValid3 = false; } } sDone++; emitProgress(pStart + (pEnd - pStart) * (sDone / totalS), best); if (cancelled()) throw bErr('已取消转换。', 'Conversion cancelled
+  @228902:  sDone += (maxPass - 1) - Math.min(maxPass - 1, pass); } emitProgress(pEnd, best); return best; } // Phase 1 — fit the LUT's own neutral ramp (tone curve + 3-zone grading). 
+  @230233: lack, worst = k => Math.max(anchor[k], roundedAnchor[k]); const limits = {rgbRmse255: Math.max(slack.rgb, worst('rgbRmse255') + 0.25), chromaRmse255: Math.max(slack.chroma, worst('chromaRmse255') + 0
+  @231282: d3 = true; if (neutBatch.exceedsNeutral(qGuard, nRefFlat, limits)) return Infinity; } else { for (let k = 0; k < 17; k++) qGuard.curve[k] = Math.round(clamp(p.curve[k]) * 255)
+  @231498:  if (neutBatch.exceedsNeutralFromStage4(qGuard.curve, nRefFlat, limits)) return Infinity; } return score; } else if (kind === 'mixer') { if (!valid12) { trainBatch.prime
+  @232341: oChroma) qNoChromaFail = neutBatch.exceedsNeutral(qGuard, nRefFlat, limits); else neutBatch.primeStage12(qGuard); qValid12 = true; } else if (!qNoChroma) { for (let 
+  @232997:  if (neutBatch.exceedsNeutralFromStage3(qGuard, nRefFlat, limits)) return Infinity; } return score; } else if (kind === 'grade' && validGradeBase) { rawLoss = trai
+  @233473: quantize(p); if (neutBatch.exceedsNeutral(qGuard, nRefFlat, limits)) return Infinity; return score; } else if (kind === 'blendbal' && validGradeBase) { rawLoss = trainBatch.
+  @233934: quantize(p); if (neutBatch.exceedsNeutral(qGuard, nRefFlat, limits)) return Infinity; return score; } else if (kind === 'sat' && validGradeBase) { rawLoss = trainBatch.evalS
+  @234385: quantize(p); if (neutBatch.exceedsNeutral(qGuard, nRefFlat, limits)) return Infinity; return score; } else { valid12 = false; valid3 = false; validMixBase = false; validGrad
+  @234885: quantize(p); if (neutBatch.exceedsNeutral(qGuard, nRefFlat, limits)) return Infinity; return score; } }; const all = [...colourControls, ...curveControls, ...gradeControls];
+  @250524: ); break; } lambda *= 4; } itDone++; emitProgress(pStart + (pEnd - pStart) * Math.min(1, itDone / totalIt), cost / (3 * nRows)); if (cancelled()) throw bErr('已取消
+  @250816:  (outer === 0) itDone = iterations; break; } } } emitProgress(pEnd, 0); return fromVec(v); } const trainLoss = q => trainNNBatch.evalAllPercepLoss(q, tRefAdj, tWL, tWAB
+  @251383: sen = quantize(coordinate), chosenLoss = fastExceedsNeutral(chosen, limits) ? Infinity : trainLoss(chosen), refinement = 'coordinate'; if (opts.polish !== false && chosenLoss > 1e-11) { const s
+  @252109: p1, p2); const q = quantize(p); if (fastExceedsNeutral(q, limits)) continue; const loss = trainLoss(q); if (loss < chosenLoss) { chosen = q; chosenLoss = loss; refinement = label; } 
+  @252416:  chosen, restoredAnchor = false; if (fastExceedsNeutral(params, limits)) { params = cloneParams(anchorParams); restoredAnchor = true; } const validation = randomSamples(1024, 708193); for (l
+  @257185: OTO_TRAIN.length, refinement, neutralGuard: {anchor: roundedAnchor, limits, final: neutralMetrics(params, neutralSet), restoredAnchor}, renderer: 'physics-informed stage-decomposed residual neural surrog
+  @275513: cubeText, demoCube, _factory: lutNp3Factory}; }); </script><script>/* MIT-only built-in film presets (39 looks). See #third-party-license for full MIT notices. */ (function(root,data){if(typeof module===
+  external URLs in HTML (all): 38
+     http://ns.adobe.com/xap/1.0/
+     http://ns.adobe.com/xap/1.0/\0
+     https://github.com/JanLohse/spectral_film_lut/tree/9245e7fb83e3fdf01a755369e55f25dfc1cd0e5d
+     https://github.com/YahiaAngelo/Film-Luts/blob/af957b631a304e6be94778b96cb3395de3438e9f/luts/bw/ilford_delta_100.cube
+     https://github.com/YahiaAngelo/Film-Luts/blob/af957b631a304e6be94778b96cb3395de3438e9f/luts/bw/ilford_xp_2.cube
+     https://github.com/YahiaAngelo/Film-Luts/blob/af957b631a304e6be94778b96cb3395de3438e9f/luts/bw/kodak_t-max_400.cube
+     https://github.com/YahiaAngelo/Film-Luts/blob/af957b631a304e6be94778b96cb3395de3438e9f/luts/colorslide/agfa_precisa_100.cube
+     https://github.com/YahiaAngelo/Film-Luts/blob/af957b631a304e6be94778b96cb3395de3438e9f/luts/colorslide/fuji_astia_100f.cube
+     https://github.com/YahiaAngelo/Film-Luts/blob/af957b631a304e6be94778b96cb3395de3438e9f/luts/colorslide/fuji_provia_400x.cube
+     https://github.com/YahiaAngelo/Film-Luts/blob/af957b631a304e6be94778b96cb3395de3438e9f/luts/fujixtransiii/fuji_xtrans_iii_acros%2Bg.cube
+     https://github.com/YahiaAngelo/Film-Luts/blob/af957b631a304e6be94778b96cb3395de3438e9f/luts/fujixtransiii/fuji_xtrans_iii_acros%2Br.cube
+     https://github.com/YahiaAngelo/Film-Luts/blob/af957b631a304e6be94778b96cb3395de3438e9f/luts/fujixtransiii/fuji_xtrans_iii_acros%2Bye.cube
+     https://github.com/YahiaAngelo/Film-Luts/blob/af957b631a304e6be94778b96cb3395de3438e9f/luts/fujixtransiii/fuji_xtrans_iii_pro_neg_hi.cube
+     https://github.com/YahiaAngelo/Film-Luts/blob/af957b631a304e6be94778b96cb3395de3438e9f/luts/negative_color/agfa_ultra_color_100.cube
+     https://github.com/YahiaAngelo/Film-Luts/blob/af957b631a304e6be94778b96cb3395de3438e9f/luts/negative_color/agfa_vista_200.cube
+     https://github.com/YahiaAngelo/Film-Luts/blob/af957b631a304e6be94778b96cb3395de3438e9f/luts/negative_new/fuji_160c.cube
+     https://github.com/YahiaAngelo/Film-Luts/blob/af957b631a304e6be94778b96cb3395de3438e9f/luts/negative_new/fuji_800z.cube
+     https://github.com/YahiaAngelo/Film-Luts/blob/af957b631a304e6be94778b96cb3395de3438e9f/luts/negative_new/kodak_portra_160.cube
+     https://github.com/YahiaAngelo/Film-Luts/blob/af957b631a304e6be94778b96cb3395de3438e9f/luts/negative_new/kodak_portra_800.cube
+     https://github.com/YahiaAngelo/Film-Luts/blob/af957b631a304e6be94778b96cb3395de3438e9f/luts/print/kodak_2393_cuspclip.cube
+     https://github.com/ahonn/GRKit/tree/439b955a6907664e4e8224b000ae2392d21eb79b/effects/aerocolor-iv-v1
+     https://github.com/ahonn/GRKit/tree/439b955a6907664e4e8224b000ae2392d21eb79b/effects/double-x-5222-mono-v1
+     https://github.com/ahonn/GRKit/tree/439b955a6907664e4e8224b000ae2392d21eb79b/effects/eterna-500t-3523xd-v1
+     https://github.com/ahonn/GRKit/tree/439b955a6907664e4e8224b000ae2392d21eb79b/effects/red-filter-mono-v1
+     https://github.com/ahonn/GRKit/tree/439b955a6907664e4e8224b000ae2392d21eb79b/effects/trix-400-mono-v1
+     https://github.com/joinfiber/derby-film/blob/5d59c6a819180678edd5caa4d7135c7c1887c9e2/looks/ZESTY.cube
+     https://github.com/t3mujinpack/t3mujinpack/blob/0b421f3e25209ed78253d1724a29cc6255c5e7fe/haldcluts/t3mujinpack%20-%20Black%20and%20White%20-
+     https://github.com/t3mujinpack/t3mujinpack/blob/0b421f3e25209ed78253d1724a29cc6255c5e7fe/haldcluts/t3mujinpack%20-%20Black%20and%20White%20-
+     https://github.com/t3mujinpack/t3mujinpack/blob/0b421f3e25209ed78253d1724a29cc6255c5e7fe/haldcluts/t3mujinpack%20-%20Color%20Negative%20-%20
+     https://github.com/t3mujinpack/t3mujinpack/blob/0b421f3e25209ed78253d1724a29cc6255c5e7fe/haldcluts/t3mujinpack%20-%20Color%20Negative%20-%20
+     https://github.com/t3mujinpack/t3mujinpack/blob/0b421f3e25209ed78253d1724a29cc6255c5e7fe/haldcluts/t3mujinpack%20-%20Color%20Negative%20-%20
+     https://github.com/t3mujinpack/t3mujinpack/blob/0b421f3e25209ed78253d1724a29cc6255c5e7fe/haldcluts/t3mujinpack%20-%20Color%20Negative%20-%20
+     https://github.com/t3mujinpack/t3mujinpack/blob/0b421f3e25209ed78253d1724a29cc6255c5e7fe/haldcluts/t3mujinpack%20-%20Color%20Negative%20-%20
+     https://github.com/t3mujinpack/t3mujinpack/blob/0b421f3e25209ed78253d1724a29cc6255c5e7fe/haldcluts/t3mujinpack%20-%20Color%20Slide%20-%20Fuj
+     https://github.com/t3mujinpack/t3mujinpack/blob/0b421f3e25209ed78253d1724a29cc6255c5e7fe/haldcluts/t3mujinpack%20-%20Color%20Slide%20-%20Fuj
+     https://github.com/t3mujinpack/t3mujinpack/blob/0b421f3e25209ed78253d1724a29cc6255c5e7fe/haldcluts/t3mujinpack%20-%20Color%20Slide%20-%20Kod
+     https://www.fujifilm-x.com/global/support/download/lut/
+     https://www.ricoh-imaging.co.jp/english/products/gr-3/feature/03/
+  fetch/XHR/WebSocket occurrences: 0
+  <script src=> tags: []
+  <link href=> tags: []
+EXIT=0
+
+
+######## exp_i9c.out ########
+project LICENSE: 572 lines (466 non-blank), 29431 B
+canonical AGPLv3: 661 lines, 34523 B | canonical GPLv3: 674 lines, 35149 B
+project non-blank lines found verbatim in canonical AGPLv3: 336 (72.1%)
+project non-blank lines found verbatim in canonical GPLv3 but NOT in AGPLv3: 0 (0.0%)
+project non-blank lines found in neither text: 130 (27.9%)
+canonical AGPLv3 non-blank lines absent from the project text: 208 of 544
+  section  0: canonical non-blank lines  29, present in project  21  <-- differs
+  section  1: canonical non-blank lines  34, present in project  21  <-- differs
+  section  2: canonical non-blank lines  20, present in project  11  <-- differs
+  section  3: canonical non-blank lines  12, present in project   1  <-- differs
+  section  4: canonical non-blank lines   9, present in project   8  <-- differs
+  section  5: canonical non-blank lines  29, present in project  21  <-- differs
+  section  6: canonical non-blank lines  84, present in project  61  <-- differs
+  section  7: canonical non-blank lines  50, present in project  21  <-- differs
+  section  8: canonical non-blank lines  22, present in project  21  <-- differs
+  section  9: canonical non-blank lines   8, present in project   3  <-- differs
+  section 10: canonical non-blank lines  20, present in project  18  <-- differs
+  section 11: canonical non-blank lines  59, present in project  22  <-- differs
+  section 12: canonical non-blank lines   9, present in project   9
+  section 13: canonical non-blank lines  17, present in project   9  <-- differs
+  section 14: canonical non-blank lines  20, present in project   5  <-- differs
+  section 15: canonical non-blank lines   8, present in project   8
+  section 16: canonical non-blank lines   9, present in project   9
+  section 17: canonical non-blank lines  39, present in project  31  <-- differs
+full unified diff written to docs/review/audit-evidence/license-agpl-diff.i.txt: 489 lines
+
+== remaining comparisons ==
+- LICENSE-GPL-3.0.txt vs gnu.org gpl-3.0.txt: byte-identical=True (project 35149 B / ref 35149 B) differing lines=0
+- LICENSE-LGPL-3.0.txt vs gnu.org lgpl-3.0.txt: byte-identical=True (project 7652 B / ref 7652 B) differing lines=0
+- LICENSE-LGPL-2.1.txt vs gnu.org old-licenses/lgpl-2.1.txt: byte-identical=False (project 26517 B / ref 26419 B) differing lines=18
+      - <https://fsf.org/>
+      + 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
+      -
+      -
+      -
+      -
+      -
+      -
+      -
+      -
+      -
+      -    License along with this library; if not, see <https://www.gnu.org/licenses/>.
+      +    License along with this library; if not, write to the Free Software
+      +    Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
+      -  <signature of Moe Ghoul>, 1 April 1990
+      -  Moe Ghoul, President of Vice
+- LICENSE-LGPL-2.1.txt vs FFmpeg 9.0.2 COPYING.LGPLv2.1: byte-identical=True (project 26517 B / ref 26517 B) differing lines=0
+- LICENSE-Sarasa-OFL-1.1.txt vs be5invis/Sarasa-Gothic v1.0.44 LICENSE: byte-identical=True (project 4702 B / ref 4702 B) differing lines=0
+- LICENSE-Octicons-MIT.txt vs primer/octicons main LICENSE: byte-identical=True (project 1068 B / ref 1068 B) differing lines=0
+
+== SVG path data vs primer/octicons main ==
+- github.svg: paths project=1 upstream=1 path-data identical=False
+   project : M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02
+   upstream: M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3
+- help.svg: paths project=1 upstream=1 path-data identical=True
+
+
+######## exp_i10a.out ########
+downloading nuitka-4.4.2.tar.gz
+nuitka 4.4.2: nuitka-4.4.2.tar.gz 5070679 B | lock hash match: True
+downloading pyside6_essentials-6.12.1-cp310-abi3-win_amd64.whl
+pyside6-essentials 6.12.1: pyside6_essentials-6.12.1-cp310-abi3-win_amd64.whl 81906382 B | lock hash match: True
+downloading shiboken6-6.12.1-cp310-abi3-win_amd64.whl
+shiboken6 6.12.1: shiboken6-6.12.1-cp310-abi3-win_amd64.whl 1284082 B | lock hash match: True
+downloading zstandard-0.26.0.tar.gz
+zstandard 0.26.0: zstandard-0.26.0.tar.gz 730858 B | lock hash match: True
+done
+EXIT=0
+
+
+######## configure.log (tail) ########
+install prefix            /opt/ffmpeg-slim
+source path               /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-i/ff/ffmpeg-9.0.2
+C compiler                x86_64-w64-mingw32-clang
+C library                 mingw64
+host C compiler           gcc
+host C library            glibc
+ARCH                      x86 (generic)
+big-endian                no
+runtime cpu detection     yes
+standalone assembly       no
+x86 assembler             nasm
+MMX enabled               yes
+MMXEXT enabled            yes
+SSE enabled               yes
+SSSE3 enabled             yes
+AESNI enabled             yes
+CLMUL enabled             yes
+AVX enabled               yes
+AVX2 enabled              yes
+AVX-512 enabled           yes
+AVX-512ICL enabled        yes
+XOP enabled               yes
+FMA3 enabled              yes
+FMA4 enabled              yes
+i686 features enabled     yes
+CMOV is fast              yes
+EBX available             yes
+EBP available             yes
+debug symbols             no
+strip symbols             yes
+optimize for size         no
+optimizations             yes
+static                    yes
+shared                    no
+network support           no
+threading support         w32threads
+safe bitstream reader     yes
+texi2html enabled         no
+perl enabled              yes
+pod2man enabled           yes
+makeinfo enabled          no
+makeinfo supports HTML    no
+experimental features     yes
+xmllint enabled           no
+
+External libraries:
+
+External libraries providing hardware acceleration:
+
+Libraries:
+avcodec                 avformat                swresample
+avfilter                avutil                  swscale
+
+Programs:
+ffmpeg
+
+Enabled decoders:
+aac                     mp2                     pcm_s24le_planar
+aac_fixed               mp3                     pcm_s32be
+aac_latm                mp3float                pcm_s32le
+ac3                     opus                    pcm_s32le_planar
+ac3_fixed               pcm_alaw                pcm_s8
+adpcm_ima_qt            pcm_f32be               pcm_s8_planar
+adpcm_ima_wav           pcm_f32le               pcm_u8
+adpcm_ms                pcm_f64be               tak
+alac                    pcm_f64le               truehd
+ape                     pcm_mulaw               vorbis
+dca                     pcm_s16be               wavpack
+eac3                    pcm_s16le               wmalossless
+flac                    pcm_s16le_planar        wmapro
+mlp                     pcm_s24be               wmav1
+mp1                     pcm_s24le               wmav2
+
+Enabled encoders:
+pcm_f32le
+
+Enabled hwaccels:
+
+Enabled parsers:
+aac                     flac                    tak
+aac_latm                mlp                     vorbis
+ac3                     mpegaudio
+dca                     opus
+
+Enabled demuxers:
+aac                     eac3                    mpegts
+ac3                     flac                    ogg
+aiff                    flv                     tak
+ape                     matroska                truehd
+asf                     mlp                     w64
+avi                     mov                     wav
+caf                     mp3                     wv
+dts                     mpegps
+
+Enabled muxers:
+pcm_f32le
+
+Enabled protocols:
+file                    pipe
+
+Enabled filters:
+aformat                 crop                    rotate
+anull                   format                  transpose
+aresample               hflip                   trim
+atrim                   null                    vflip
+
+Enabled bsfs:
+aac_adtstoasc           null
+
+Enabled indevs:
+
+Enabled outdevs:
+
+License: LGPL version 2.1 or later
+
+WARNING: x86_64-w64-mingw32-pkg-config not found, library detection may fail.

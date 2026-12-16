@@ -1,0 +1,10 @@
+[0x1CAF7E0] gsize=0x3380 dsize=0x1053b0 records=18
+   data/384x256; layer1-conv/16/act2/k3/s2; layer2-conv/16/act2/k3/s2; layer3-conv/16/act2/k3/s1; layer4-conv/32/act2/k3/s2; layer5-conv/32/act2/k3/s1; layer6-conv/32/act2/k3/s1; layer7-conv/64/act2/k3/s1; layer9-conv/64/out/act2/k3/s1; layer10-conv/64/act2/k3/s1; layer11-conv/128/act2/k3/s1; layer12-conv/128/act2/k3/s1; layer13-conv/30/out/act0/k1/s1; layer16-maxpool; layer17-conv/64/act2/k3/s1; layer18-conv/64/act2/k3/s1; layer19-conv/96/act2/k3/s1; layer20-conv/30/out/act0/k1/s1
+   sub-table @0x33c0 layers=8 first-layer 11 u32=['0x2c0', '0x8c0', '0x900', '0x940', '0x950', '0x970', '0x0', '0x980', '0x2c890', '0x6', '0x1b0']
+   sub-table @0x41780 layers=4 first-layer 11 u32=['0x120', '0x12120', '0x12220', '0x12320', '0x12360', '0x123e0', '0x0', '0x12420', '0x81300', '0x1', '0x100']
+   sub-table @0xc4e00 layers=4 first-layer 11 u32=['0x120', '0x12120', '0x12220', '0x12320', '0x12360', '0x123e0', '0x0', '0x12420', '0x41620', '0x1', '0x100']
+[0x1BB0E30] gsize=0x30c0 dsize=0xfb8b0 records=17
+   data/384x256; layer1-conv/16/act2/k3/s2; layer2-conv/16/act2/k3/s2; layer3-conv/16/act2/k3/s1; layer4-conv/32/act2/k3/s2; layer5-conv/32/act2/k3/s1; layer6-conv/32/act2/k3/s1; layer7-conv/64/act2/k3/s1; layer9-conv/64/out/act2/k3/s1; layer10-conv/64/act2/k3/s1; layer11-conv/128/act2/k3/s1; layer12-conv/128/act2/k3/s1; layer13-conv/26/out/act0/k1/s1; layer16-maxpool; layer17-conv/64/act2/k3/s1; layer18-conv/128/act2/k3/s1; layer19-conv/26/out/act0/k1/s1
+   sub-table @0x3100 layers=8 first-layer 11 u32=['0x2c0', '0x8c0', '0x900', '0x940', '0x950', '0x970', '0x0', '0x980', '0x2c890', '0x6', '0x1b0']
+   sub-table @0x414c0 layers=4 first-layer 11 u32=['0x120', '0x12120', '0x12220', '0x12320', '0x12360', '0x123e0', '0x0', '0x12420', '0x80ee0', '0x1', '0x100']
+   sub-table @0xc4700 layers=3 first-layer 11 u32=['0xf0', '0x120f0', '0x121f0', '0x122f0', '0x12330', '0x123b0', '0x0', '0x123f0', '0x38830', '0x1', '0xd4']

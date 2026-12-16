@@ -1,0 +1,37 @@
+Z8M1 header decode (u32 fields at +0x04,+0x08,+0x0C,+0x10,+0x14,+0x18,+0x1C,+0x20; u32 at +0x3C)
+700:opt PCNNP700.BIN: ver=1 f08=5 f0c=0 body_len=1300972 body_crc32=0x6c6f51cd f18=0 hdr_len=0xf0 f20=0x2bc(700) zeros[0x24:0x3C]=True hdr_crc32=0x0800a919
+    vs stock record: hdr_len match=True body_len match=True f20==int(key)=True body_crc32(stock body)=0xc571f75a
+    body[0:64]==stock body[0:64]: False; body[0:64]=<stock-bytes-omitted len=64 sha256=c90e5c42a38eea5a>
+    stock body[0:64]=<stock-bytes-omitted len=64 sha256=5d4fcd64619085b7>
+740:opt PCNNP740.BIN: ver=1 f08=6 f0c=0 body_len=1165636 body_crc32=0xee2f6617 f18=0 hdr_len=0xb0 f20=0x2e4(740) zeros[0x24:0x3C]=True hdr_crc32=0x8ac7d9f4
+    vs stock record: hdr_len match=True body_len match=True f20==int(key)=True body_crc32(stock body)=0x2eceb8fc
+    body[0:64]==stock body[0:64]: False; body[0:64]=<stock-bytes-omitted len=64 sha256=f9f4ccd3b68f935d>
+    stock body[0:64]=<stock-bytes-omitted len=64 sha256=5a7303e232bc563e>
+744:v4 PCNNP744_V4.BIN: ver=1 f08=0 f0c=0 body_len=1543726 body_crc32=0xb141d808 f18=0 hdr_len=0xb0 f20=0x4(4) zeros[0x24:0x3C]=True hdr_crc32=0x2ede8b84
+    vs stock record: hdr_len match=True body_len match=True f20==int(key)=False body_crc32(stock body)=0xd6a044d5
+    body[0:64]==stock body[0:64]: False; body[0:64]=<stock-bytes-omitted len=64 sha256=29a609a41e314a0c>
+    stock body[0:64]=<stock-bytes-omitted len=64 sha256=065cc89505eae126>
+744:v3_cal PCNNP744_V3_CAL.BIN: ver=1 f08=0 f0c=0 body_len=1543726 body_crc32=0xebfcc41e f18=0 hdr_len=0xb0 f20=0x3(3) zeros[0x24:0x3C]=True hdr_crc32=0xbec5062e
+    vs stock record: hdr_len match=True body_len match=True f20==int(key)=False body_crc32(stock body)=0xd6a044d5
+    body[0:64]==stock body[0:64]: False; body[0:64]=<stock-bytes-omitted len=64 sha256=29a609a41e314a0c>
+    stock body[0:64]=<stock-bytes-omitted len=64 sha256=065cc89505eae126>
+744:v3 PCNNP744_V3.BIN: ver=1 f08=0 f0c=0 body_len=1543726 body_crc32=0x1edac0e6 f18=0 hdr_len=0xb0 f20=0x3(3) zeros[0x24:0x3C]=True hdr_crc32=0xdb9a7114
+    vs stock record: hdr_len match=True body_len match=True f20==int(key)=False body_crc32(stock body)=0xd6a044d5
+    body[0:64]==stock body[0:64]: False; body[0:64]=<stock-bytes-omitted len=64 sha256=29a609a41e314a0c>
+    stock body[0:64]=<stock-bytes-omitted len=64 sha256=065cc89505eae126>
+744:v2 PCNNP744_V2.BIN: ver=1 f08=0 f0c=0 body_len=1543726 body_crc32=0x4baec45a f18=0 hdr_len=0xb0 f20=0x2(2) zeros[0x24:0x3C]=True hdr_crc32=0xa77d2219
+    vs stock record: hdr_len match=True body_len match=True f20==int(key)=False body_crc32(stock body)=0xd6a044d5
+    body[0:64]==stock body[0:64]: False; body[0:64]=<stock-bytes-omitted len=64 sha256=b47a5218ec9ab52b>
+    stock body[0:64]=<stock-bytes-omitted len=64 sha256=065cc89505eae126>
+750:cal PCNNP750_CAL.BIN: ver=1 f08=7 f0c=0 body_len=1130110 body_crc32=0xd5825f72 f18=0 hdr_len=0xb0 f20=0x2ee(750) zeros[0x24:0x3C]=True hdr_crc32=0x7056e498
+    vs stock record: hdr_len match=True body_len match=True f20==int(key)=True body_crc32(stock body)=0xba00c504
+    body[0:64]==stock body[0:64]: False; body[0:64]=<stock-bytes-omitted len=64 sha256=e1480ffd12a8a00a>
+    stock body[0:64]=<stock-bytes-omitted len=64 sha256=d9a1e9e8f113955c>
+750:opt PCNNP750.BIN: ver=1 f08=7 f0c=0 body_len=1130110 body_crc32=0x0eaafa29 f18=0 hdr_len=0xb0 f20=0x2ee(750) zeros[0x24:0x3C]=True hdr_crc32=0x287b9f8b
+    vs stock record: hdr_len match=True body_len match=True f20==int(key)=True body_crc32(stock body)=0xba00c504
+    body[0:64]==stock body[0:64]: False; body[0:64]=<stock-bytes-omitted len=64 sha256=e1480ffd12a8a00a>
+    stock body[0:64]=<stock-bytes-omitted len=64 sha256=d9a1e9e8f113955c>
+754:opt PCNNP754.BIN: ver=1 f08=4 f0c=0 body_len=1540550 body_crc32=0xdc47cabd f18=0 hdr_len=0xb0 f20=0x2f2(754) zeros[0x24:0x3C]=True hdr_crc32=0x23465407
+    vs stock record: hdr_len match=True body_len match=True f20==int(key)=True body_crc32(stock body)=0xa00b1350
+    body[0:64]==stock body[0:64]: False; body[0:64]=<stock-bytes-omitted len=64 sha256=689487831c9050f3>
+    stock body[0:64]=<stock-bytes-omitted len=64 sha256=a6f5c463fadc2884>

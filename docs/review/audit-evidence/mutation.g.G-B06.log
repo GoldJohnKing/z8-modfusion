@@ -1,0 +1,118 @@
+变异 G-B06  类别：合成器
+内容：compose: 身份终写整块挪到模型写入之前（Build ID 不含模型字节）
+结果：检出（检出用例 1 个）
+失败形态：{'断言失败': 1}
+未运行用例：0  导入位置异常的作业：[]  重跑作业：['slow:tests/test_compose.py#2']
+基线轮次：672 个用例（非慢速 616 加不含 QEMU 的慢速 56）
+
+== 相对真实源码的改动 ==
+--- a/src/z8aio/compose.py
++++ b/src/z8aio/compose.py
+@@ -705,4 +705,24 @@
+         reconciler.note_applied(cw_shim_w)
+ 
++    # ---------- 6) 身份终写（Build ID 最后盖）----------
++    tail_lo = len(image) - 13
++    pre_tail = bytes(image[tail_lo:])
++    build_id = stamp_identity(image, version=version)
++    for off, n, tag, old_bytes in (
++        (0xEB29FC, 12, "identity:pub_ver", base[0xEB29FC : 0xEB29FC + 12]),
++        (0x14EAA90, 9, "identity:runtime", base[0x14EAA90 : 0x14EAA90 + 9]),
++        (0x4E04954, 9, "identity:trailer", base[0x4E04954 : 0x4E04954 + 9]),
++        (0x9E060, 4, "identity:build_id", base[0x9E060 : 0x9E060 + 4]),
++        (tail_lo, 13, "identity:tail_banner", pre_tail),
++    ):
++        _register(
++            applied,
++            "z8aio/identity",
++            Write(
++                off, old_bytes, bytes(image[off : off + n]),
++                "z8aio/identity", tag,
++            ),
++        )
++
+     # ---------- 5d) 对焦优化模型权重（等长覆盖；身份终写之前）----------
+     model_writes: list[Write] = []
+@@ -724,24 +744,4 @@
+     pcnnp_writes = [w for w in model_writes if w.owner == "z8aio/pcnnp"]
+     qdata_writes = [w for w in model_writes if w.owner == "z8aio/qdata"]
+-
+-    # ---------- 6) 身份终写（Build ID 最后盖）----------
+-    tail_lo = len(image) - 13
+-    pre_tail = bytes(image[tail_lo:])
+-    build_id = stamp_identity(image, version=version)
+-    for off, n, tag, old_bytes in (
+-        (0xEB29FC, 12, "identity:pub_ver", base[0xEB29FC : 0xEB29FC + 12]),
+-        (0x14EAA90, 9, "identity:runtime", base[0x14EAA90 : 0x14EAA90 + 9]),
+-        (0x4E04954, 9, "identity:trailer", base[0x4E04954 : 0x4E04954 + 9]),
+-        (0x9E060, 4, "identity:build_id", base[0x9E060 : 0x9E060 + 4]),
+-        (tail_lo, 13, "identity:tail_banner", pre_tail),
+-    ):
+-        _register(
+-            applied,
+-            "z8aio/identity",
+-            Write(
+-                off, old_bytes, bytes(image[off : off + n]),
+-                "z8aio/identity", tag,
+-            ),
+-        )
+ 
+     # ---------- 6b) 构建期对账与启动拷贝范围 ----------
+
+== 作业表（rc 5 表示该文件没有该类用例）==
+nonslow:tests/test_audit.py#0	rc=0	n=6	0.8s
+nonslow:tests/test_base.py#0	rc=0	n=6	0.6s
+nonslow:tests/test_chain.py#0	rc=0	n=9	12.5s
+nonslow:tests/test_compose.py#0	rc=0	n=10	1.1s
+nonslow:tests/test_cwburst.py#0	rc=0	n=8	2.3s
+nonslow:tests/test_extbank.py#0	rc=0	n=5	1.6s
+nonslow:tests/test_fixtures.py#0	rc=0	n=2	0.5s
+nonslow:tests/test_gui_app.py#0	rc=0	n=161	31.7s
+nonslow:tests/test_gui_companion_tools.py#0	rc=0	n=11	0.8s
+nonslow:tests/test_gui_controller.py#0	rc=0	n=38	1.0s
+nonslow:tests/test_gui_data.py#0	rc=0	n=69	1.6s
+nonslow:tests/test_gui_shutter_audio.py#0	rc=0	n=26	2.0s
+nonslow:tests/test_gui_shutter_sound.py#0	rc=0	n=21	2.5s
+nonslow:tests/test_identity.py#0	rc=0	n=10	6.2s
+nonslow:tests/test_liveguard.py#0	rc=0	n=13	46.3s
+nonslow:tests/test_menus.py#0	rc=0	n=5	44.0s
+nonslow:tests/test_models.py#0	rc=0	n=5	0.6s
+nonslow:tests/test_nraw.py#0	rc=0	n=1	40.8s
+nonslow:tests/test_pcnnp.py#0	rc=0	n=26	0.6s
+nonslow:tests/test_ramalias.py#0	rc=0	n=4	0.5s
+nonslow:tests/test_release_tool.py#0	rc=0	n=52	93.4s
+nonslow:tests/test_release_tool.py#1	rc=0	n=9	53.5s
+nonslow:tests/test_release_tool.py#2	rc=0	n=8	58.4s
+nonslow:tests/test_release_tool.py#3	rc=0	n=24	58.8s
+nonslow:tests/test_relocate.py#0	rc=0	n=4	7.8s
+nonslow:tests/test_rules.py#0	rc=0	n=14	0.3s
+nonslow:tests/test_smoke.py#0	rc=0	n=22	0.6s
+nonslow:tests/test_spaf_defaults.py#0	rc=0	n=4	3.1s
+nonslow:tests/test_spaf_harvest.py#0	rc=0	n=3	0.5s
+nonslow:tests/test_stringids.py#0	rc=0	n=31	2.0s
+nonslow:tests/test_windows.py#0	rc=0	n=4	0.5s
+nonslow:tests/test_writeset.py#0	rc=0	n=5	0.4s
+slow:tests/test_audit.py#0	rc=0	n=1	27.8s
+slow:tests/test_base.py#0	rc=0	n=2	0.8s
+slow:tests/test_cardwav_harvest.py#0	rc=0	n=5	25.4s
+slow:tests/test_chain.py#0	rc=0	n=2	10.7s
+slow:tests/test_compose.py#0	rc=0	n=1	125.7s
+slow:tests/test_compose.py#1	rc=1	n=14	148.0s
+slow:tests/test_compose.py#2	rc=0	n=2	84.8s
+slow:tests/test_fixtures.py#0	rc=0	n=1	0.4s
+slow:tests/test_gui_controller.py#0	rc=0	n=1	6.0s
+slow:tests/test_liveguard.py#0	rc=0	n=10	72.5s
+slow:tests/test_menus.py#0	rc=0	n=2	19.1s
+slow:tests/test_nfp_parity.py#0	rc=0	n=4	3.9s
+slow:tests/test_nraw.py#0	rc=0	n=1	80.8s
+slow:tests/test_pcnnp.py#0	rc=0	n=3	84.5s
+slow:tests/test_release_tool.py#0	rc=0	n=1	23.4s
+slow:tests/test_relocate.py#0	rc=0	n=2	39.4s
+slow:tests/test_spaf_defaults.py#0	rc=0	n=1	82.9s
+slow:tests/test_spaf_harvest.py#0	rc=0	n=1	2.2s
+slow:tests/test_stringids.py#0	rc=0	n=2	53.3s
+
+== 检出用例 ==
+test_compose.py::test_compose_identity_and_chain_sites  [断言失败]
+    AssertionError: assert 2547062636 == 4190825112
+ +  where 4190825112 = <function compute_build_id at 0x75736c011120>(b'\xdfO\x03\xd5\xa2\x00\x00XB\x04\x00\xd1_\x00\x00\xf1\xc1\xff\xffT\x03\x00\x00\x14\x01\x00\x00\x00\x00\x00\x00\x00\xa...x00\x00\x00\x00t\xf8\xf6D\x00\x00\x00\x00\x9c\xf7\xf6D\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00Ver.05.01.p1\x00')

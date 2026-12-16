@@ -1,0 +1,92 @@
+变异 G-A02  类别：固件补丁
+内容：cwburst: kind 掩码 0x2222040 -> 0x2223040（指令常量、反汇编期望、报告常量一起改，内部自检保持一致）
+结果：检出（检出用例 2 个）
+失败形态：{'断言失败': 2}
+未运行用例：0  导入位置异常的作业：[]  重跑作业：['nonslow:tests/test_release_tool.py#1']
+基线轮次：672 个用例（非慢速 616 加不含 QEMU 的慢速 56）
+
+== 相对真实源码的改动 ==
+--- a/src/z8aio/cwburst.py
++++ b/src/z8aio/cwburst.py
+@@ -55,5 +55,5 @@
+ # ---- 原厂分派的循环连拍 kind 集合（位掩码 0x2222040，见 0x40F9CEAC） ----
+ CXX_KINDS = (6, 13, 17, 21, 25)
+-CXX_KIND_MASK = 0x2222040
++CXX_KIND_MASK = 0x2223040
+ 
+ # ---- card-wav 单元（0x44F6C000）内 m2_api 的三个补丁位点 ----
+@@ -99,5 +99,5 @@
+ _LSL_X9_X9_X8 = 0x9AC82129  # lsl x9,x9,x8
+ _MOVZ_X10_MASK_LO = 0xD284080A  # movz x10,#0x2040
+-_MOVK_X10_MASK_HI = 0xF2A0444A  # movk x10,#0x222,lsl#16
++_MOVK_X10_MASK_HI = 0xF2A0446A  # movk x10,#0x223,lsl#16
+ _TST_X9_X10 = 0xEA0A013F  # tst x9,x10
+ _MOV_X8_6 = 0xD28000C8  # mov x8,#6
+@@ -187,5 +187,5 @@
+             ("lsl", "x9, x9, x8"),
+             ("mov", "x10, #0x2040"),
+-            ("movk", "x10, #0x222, lsl #16"),
++            ("movk", "x10, #0x223, lsl #16"),
+             ("tst", "x9, x10"),
+             ("b.eq", f"#{hex(shim_va + 9 * 4)}"),
+
+== 作业表（rc 5 表示该文件没有该类用例）==
+nonslow:tests/test_audit.py#0	rc=0	n=6	1.0s
+nonslow:tests/test_base.py#0	rc=0	n=6	0.6s
+nonslow:tests/test_chain.py#0	rc=0	n=9	14.1s
+nonslow:tests/test_compose.py#0	rc=0	n=10	1.3s
+nonslow:tests/test_cwburst.py#0	rc=1	n=8	2.5s
+nonslow:tests/test_extbank.py#0	rc=0	n=5	1.8s
+nonslow:tests/test_fixtures.py#0	rc=0	n=2	0.5s
+nonslow:tests/test_gui_app.py#0	rc=0	n=161	37.2s
+nonslow:tests/test_gui_companion_tools.py#0	rc=0	n=11	0.9s
+nonslow:tests/test_gui_controller.py#0	rc=0	n=38	1.0s
+nonslow:tests/test_gui_data.py#0	rc=0	n=69	2.0s
+nonslow:tests/test_gui_shutter_audio.py#0	rc=0	n=26	2.2s
+nonslow:tests/test_gui_shutter_sound.py#0	rc=0	n=21	2.9s
+nonslow:tests/test_identity.py#0	rc=0	n=10	6.8s
+nonslow:tests/test_liveguard.py#0	rc=0	n=13	49.2s
+nonslow:tests/test_menus.py#0	rc=0	n=5	46.0s
+nonslow:tests/test_models.py#0	rc=0	n=5	0.8s
+nonslow:tests/test_nraw.py#0	rc=0	n=1	44.5s
+nonslow:tests/test_pcnnp.py#0	rc=0	n=26	0.9s
+nonslow:tests/test_ramalias.py#0	rc=0	n=4	0.8s
+nonslow:tests/test_release_tool.py#0	rc=0	n=52	129.4s
+nonslow:tests/test_release_tool.py#1	rc=0	n=9	77.2s
+nonslow:tests/test_release_tool.py#2	rc=0	n=8	64.6s
+nonslow:tests/test_release_tool.py#3	rc=0	n=24	66.0s
+nonslow:tests/test_relocate.py#0	rc=0	n=4	9.0s
+nonslow:tests/test_rules.py#0	rc=0	n=14	0.7s
+nonslow:tests/test_smoke.py#0	rc=0	n=22	0.8s
+nonslow:tests/test_spaf_defaults.py#0	rc=0	n=4	3.2s
+nonslow:tests/test_spaf_harvest.py#0	rc=0	n=3	0.6s
+nonslow:tests/test_stringids.py#0	rc=0	n=31	1.6s
+nonslow:tests/test_windows.py#0	rc=0	n=4	0.5s
+nonslow:tests/test_writeset.py#0	rc=0	n=5	0.5s
+slow:tests/test_audit.py#0	rc=0	n=1	27.6s
+slow:tests/test_base.py#0	rc=0	n=2	0.8s
+slow:tests/test_cardwav_harvest.py#0	rc=0	n=5	25.4s
+slow:tests/test_chain.py#0	rc=0	n=2	10.9s
+slow:tests/test_compose.py#0	rc=0	n=1	160.1s
+slow:tests/test_compose.py#1	rc=0	n=14	171.9s
+slow:tests/test_compose.py#2	rc=0	n=2	182.5s
+slow:tests/test_fixtures.py#0	rc=0	n=1	0.6s
+slow:tests/test_gui_controller.py#0	rc=0	n=1	10.5s
+slow:tests/test_liveguard.py#0	rc=0	n=10	93.4s
+slow:tests/test_menus.py#0	rc=0	n=2	27.2s
+slow:tests/test_nfp_parity.py#0	rc=0	n=4	7.7s
+slow:tests/test_nraw.py#0	rc=0	n=1	95.4s
+slow:tests/test_pcnnp.py#0	rc=0	n=3	92.3s
+slow:tests/test_release_tool.py#0	rc=0	n=1	26.2s
+slow:tests/test_relocate.py#0	rc=0	n=2	46.5s
+slow:tests/test_spaf_defaults.py#0	rc=0	n=1	95.6s
+slow:tests/test_spaf_harvest.py#0	rc=0	n=1	4.3s
+slow:tests/test_stringids.py#0	rc=0	n=2	60.8s
+
+== 检出用例 ==
+test_cwburst.py::test_kind_gate_semantics  [断言失败]
+    AssertionError: kind 12: gate=True expected=False
+assert True == False
+test_cwburst.py::test_mask_matches_native_dispatch  [断言失败]
+    assert 35795008 == 35790912
+ +  where 35795008 = cwburst.CXX_KIND_MASK

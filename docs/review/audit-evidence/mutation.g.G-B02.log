@@ -1,0 +1,71 @@
+变异 G-B02  类别：合成器
+内容：compose: 单写者白名单加宽一个区间（0x40F9CEAC 起 8 字节）
+结果：未检出（检出用例 0 个）
+失败形态：{}
+未运行用例：0  导入位置异常的作业：[]  重跑作业：[]
+基线轮次：672 个用例（非慢速 616 加不含 QEMU 的慢速 56）
+
+== 相对真实源码的改动 ==
+--- a/src/z8aio/compose.py
++++ b/src/z8aio/compose.py
+@@ -254,4 +254,5 @@
+     wl.extend((va - VA_BASE, va - VA_BASE + n) for va, n, _ in SANCTIONED_MULTI_WRITERS)
+     wl.append((main_len - 13, main_len))  # 模块末尾横幅：card-wav 带入、identity 终写覆盖
++    wl.append((0x40F9CEAC - VA_BASE, 0x40F9CEAC - VA_BASE + 8))  # MUTANT: widened by one interval
+     return wl
+
+== 作业表（rc 5 表示该文件没有该类用例）==
+nonslow:tests/test_audit.py#0	rc=0	n=6	1.0s
+nonslow:tests/test_base.py#0	rc=0	n=6	0.9s
+nonslow:tests/test_chain.py#0	rc=0	n=9	20.8s
+nonslow:tests/test_compose.py#0	rc=0	n=10	1.6s
+nonslow:tests/test_cwburst.py#0	rc=0	n=8	2.9s
+nonslow:tests/test_extbank.py#0	rc=0	n=5	2.3s
+nonslow:tests/test_fixtures.py#0	rc=0	n=2	1.0s
+nonslow:tests/test_gui_app.py#0	rc=0	n=161	49.2s
+nonslow:tests/test_gui_companion_tools.py#0	rc=0	n=11	0.8s
+nonslow:tests/test_gui_controller.py#0	rc=0	n=38	1.1s
+nonslow:tests/test_gui_data.py#0	rc=0	n=69	2.3s
+nonslow:tests/test_gui_shutter_audio.py#0	rc=0	n=26	2.8s
+nonslow:tests/test_gui_shutter_sound.py#0	rc=0	n=21	3.7s
+nonslow:tests/test_identity.py#0	rc=0	n=10	9.5s
+nonslow:tests/test_liveguard.py#0	rc=0	n=13	64.0s
+nonslow:tests/test_menus.py#0	rc=0	n=5	61.5s
+nonslow:tests/test_models.py#0	rc=0	n=5	1.0s
+nonslow:tests/test_nraw.py#0	rc=0	n=1	58.9s
+nonslow:tests/test_pcnnp.py#0	rc=0	n=26	1.4s
+nonslow:tests/test_ramalias.py#0	rc=0	n=4	1.2s
+nonslow:tests/test_release_tool.py#0	rc=0	n=52	95.0s
+nonslow:tests/test_release_tool.py#1	rc=0	n=9	66.8s
+nonslow:tests/test_release_tool.py#2	rc=0	n=8	70.5s
+nonslow:tests/test_release_tool.py#3	rc=0	n=24	69.6s
+nonslow:tests/test_relocate.py#0	rc=0	n=4	12.5s
+nonslow:tests/test_rules.py#0	rc=0	n=14	0.5s
+nonslow:tests/test_smoke.py#0	rc=0	n=22	0.7s
+nonslow:tests/test_spaf_defaults.py#0	rc=0	n=4	4.3s
+nonslow:tests/test_spaf_harvest.py#0	rc=0	n=3	0.9s
+nonslow:tests/test_stringids.py#0	rc=0	n=31	2.6s
+nonslow:tests/test_windows.py#0	rc=0	n=4	1.1s
+nonslow:tests/test_writeset.py#0	rc=0	n=5	1.0s
+slow:tests/test_audit.py#0	rc=0	n=1	34.7s
+slow:tests/test_base.py#0	rc=0	n=2	1.4s
+slow:tests/test_cardwav_harvest.py#0	rc=0	n=5	31.3s
+slow:tests/test_chain.py#0	rc=0	n=2	11.7s
+slow:tests/test_compose.py#0	rc=0	n=1	100.9s
+slow:tests/test_compose.py#1	rc=0	n=14	115.6s
+slow:tests/test_compose.py#2	rc=0	n=2	146.8s
+slow:tests/test_fixtures.py#0	rc=0	n=1	0.4s
+slow:tests/test_gui_controller.py#0	rc=0	n=1	6.2s
+slow:tests/test_liveguard.py#0	rc=0	n=10	47.7s
+slow:tests/test_menus.py#0	rc=0	n=2	17.8s
+slow:tests/test_nfp_parity.py#0	rc=0	n=4	4.8s
+slow:tests/test_nraw.py#0	rc=0	n=1	50.7s
+slow:tests/test_pcnnp.py#0	rc=0	n=3	50.4s
+slow:tests/test_release_tool.py#0	rc=0	n=1	15.9s
+slow:tests/test_relocate.py#0	rc=0	n=2	24.0s
+slow:tests/test_spaf_defaults.py#0	rc=0	n=1	53.5s
+slow:tests/test_spaf_harvest.py#0	rc=0	n=1	1.6s
+slow:tests/test_stringids.py#0	rc=0	n=2	32.0s
+
+== 检出用例 ==
+（无）

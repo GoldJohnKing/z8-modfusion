@@ -1,0 +1,14 @@
+coverage by applied only: changed bytes 7978104, uncovered 2302819
+coverage by applied + fenestra: changed bytes 7978104, uncovered 0
+fenestra-changed bytes inside applied write ranges: 20
+  [0x401fe060, 0x401fe064) len 4: z8aio/identity:identity:build_id | final==stock: 0/4
+  [0x4032e130, 0x4032e134) len 4: z8aio/chain:chain-head | final==stock: 0/4
+  [0x40f3e78c, 0x40f3e790) len 4: spaf:Equivalent AF cache dispatch | final==stock: 0/4
+  [0x410129fd, 0x410129fe) len 1: z8aio/identity:identity:pub_ver | final==stock: 0/1
+  [0x41012a04, 0x41012a05) len 1: z8aio/identity:identity:pub_ver | final==stock: 1/1
+  [0x4164aa91, 0x4164aa92) len 1: z8aio/identity:identity:runtime | final==stock: 0/1
+  [0x4164aa94, 0x4164aa95) len 1: z8aio/identity:identity:runtime | final==stock: 1/1
+  [0x4164aa96, 0x4164aa97) len 1: z8aio/identity:identity:runtime | final==stock: 0/1
+  [0x44f64955, 0x44f64956) len 1: z8aio/identity:identity:trailer | final==stock: 0/1
+  [0x44f64958, 0x44f64959) len 1: z8aio/identity:identity:trailer | final==stock: 1/1
+  [0x44f6495a, 0x44f6495b) len 1: z8aio/identity:identity:trailer | final==stock: 0/1

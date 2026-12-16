@@ -1,0 +1,22 @@
+M:aio-p0-backup-20261211/Z_8_AIO_0406p0.bin: stored=0xBD0FEC37 computed=0xBD0FEC37 sel=700:stock|740:stock|744:stock|750:stock|754:stock|qdata_ani:stock|qdata_veh:stock diffs={"r17": 101818, "r31": 902954, "r32": 906565, "r32w": 906565} src=从升级包提取，EG 名 eg2070_0406p0.bi
+M:archive-0x35236C7C/main.main: stored=0x35236C7C computed=0x35236C7C sel=700:opt|740:opt|744:v3_cal|750:cal|754:opt|qdata_ani:stock|qdata_veh:stock diffs={"r17": 903131, "r31": 101995, "r32": 716457, "r32w": 716457} src=文件本体
+M:base-r32/main.main: stored=0xB5D0BEF5 computed=0xB5D0BEF5 sel=原厂 MAIN（长度 81807709） diffs=- src=文件本体
+M:aio-frozen-50dd1db/Z_8_AIO_0406p0.bin: stored=0xB1BB1860 computed=0xB1BB1860 sel=700:stock|740:stock|744:stock|750:stock|754:stock|qdata_ani:stock|qdata_veh:stock diffs={"r17": 101784, "r31": 902920, "r32": 906531, "r32w": 906531} src=从升级包提取，EG 名 eg2070_0406p0.bi
+M:base-r31/main.main: stored=0xB99C5FF2 computed=0xB99C5FF2 sel=原厂 MAIN（长度 81807709） diffs=- src=文件本体
+M:archive-0x81EF5A99/main.main: stored=0x81EF5A99 computed=0x81EF5A99 sel=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:stock|qdata_veh:stock diffs={"r17": 906851, "r31": 716566, "r32": 102104, "r32w": 102104} src=文件本体
+M:archive-0x81EF5A99/fallback-0501p0/Z_8_0501p0.bin: stored=0xC584B79F computed=0xC584B79F sel=原厂 MAIN（长度 81807709） diffs=- src=从升级包提取，EG 名 eg2070_0501p0.bi
+M:base-r17/main.main: stored=0x03492697 computed=0x03492697 sel=原厂 MAIN（长度 81807709） diffs=- src=文件本体
+M:archive-0x3F36A3C0/Z_8_AIO_0501p1.bin: stored=0x3F36A3C0 computed=0x3F36A3C0 sel=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:stock|qdata_veh:stock diffs={"r17": 903240, "r31": 102104, "r32": 716566, "r32w": 716566} src=从升级包提取，EG 名 eg2070_0501p1.bi
+M:aio/main.main: stored=0xCB2B4F19 computed=0xCB2B4F19 sel=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 diffs={"r17": 903240, "r31": 102104, "r32": 716566, "r32w": 716566} src=文件本体
+M:aio-0406p1-backup-20261212/main.main: stored=0x7F71DFF6 computed=0x7F71DFF6 sel=700:opt|740:opt|744:v3_cal|750:cal|754:opt|qdata_ani:stock|qdata_veh:stock diffs={"r17": 101818, "r31": 902954, "r32": 906565, "r32w": 906565} src=文件本体
+M:fallback-0501p0/Z_8_0501p0.bin: stored=0xA764D2CD computed=0xA764D2CD sel=原厂 MAIN（长度 81807709） diffs=- src=从升级包提取，EG 名 eg2070_0501p0.bi
+W:build/aio/main.main: stored=0xF9CAEA98 computed=0xF9CAEA98 sel=700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 diffs={"r17": 906851, "r31": 716566, "r32": 102104, "r32w": 102104} src=文件本体
+W:build/verify-0xF9CAEA98/aio-base/main.main: stored=0x97D1176C computed=0x97D1176C sel=700:stock|740:stock|744:stock|750:stock|754:stock|qdata_ani:stock|qdata_veh:stock diffs={"r17": 906851, "r31": 716566, "r32": 102104, "r32w": 102104} src=文件本体
+W:z8-qemu/.local/firmware/MAIN_0448p0.bi: stored=0x00000000 computed=0x89C8E340 sel=原厂 MAIN（长度 81807709） diffs=- src=文件本体
+W:z8-qemu/.local/firmware/MAIN_0416p0.freeze2.bi: stored=0xC769A4D5 computed=0xC769A4D5 sel=原厂 MAIN（长度 81807709） diffs=- src=文件本体
+W:z8-qemu/.local/firmware/MAIN_0416p0.nospaf.bi: stored=0x8B37B59B computed=0x8B37B59B sel=原厂 MAIN（长度 81807709） diffs=- src=文件本体
+W:z8-qemu/.local/firmware/MAIN.bi: stored=0x00000000 computed=0x1DA3432B sel=原厂 MAIN（长度 81807709） diffs=- src=文件本体
+W:z8-qemu/.local/firmware/MAIN_0416p0.bi: stored=0x3917F427 computed=0x3917F427 sel=原厂 MAIN（长度 81807709） diffs=- src=文件本体
+W:z8-qemu/.local/firmware/MAIN_0447n1.bi: stored=0x00000000 computed=0xBB6D4CD2 sel=原厂 MAIN（长度 81807709） diffs=- src=文件本体
+W:z8-qemu/.local/firmware/MAIN_0416p0.freeze1.bi: stored=0x85CBB1D3 computed=0x85CBB1D3 sel=原厂 MAIN（长度 81807709） diffs=- src=文件本体
+E:golden/alt744v3/Z_8_AIO_0501p1.bin: stored=0xE98B886E computed=0xE98B886E sel=700:opt|740:opt|744:v3|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2 diffs={"r17": 906851, "r31": 716566, "r32": 102104, "r32w": 102104} src=从升级包提取，EG 名 eg2070_0501p1.bi

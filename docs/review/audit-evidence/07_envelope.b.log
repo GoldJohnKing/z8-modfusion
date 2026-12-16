@@ -1,0 +1,62 @@
+stock pkg len 99051117 sha d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96
+final pkg len 99099685 sha 1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e delta 48568
+
+--- outer header (bytes 0..32) ---
+stock sha1[0:20]: 61060072cc6f4032491ef95570e1e7e9e053b8fd
+final sha1[0:20]: 6ba6be468e654fe9403732d80096e6ac4896fb29
+stock [20:32] OUTER_FIELD: 5866cd124269c27e621da226  final: 5866cd124269c27e621da226 same
+final body len 99099653 stock body len 99051085
+SHA1 check final: True
+CRC check final (crc_hqx(body[:-14])==0): True
+CRC check stock : True
+trailer final body[-14:] zero: True
+body[:32] spaces final: True
+directory header final body[32:48]: (5, 208, 0, 0) stock: (5, 208, 0, 0)
+
+--- module directory ---
+  [0] stock name=b'ex2070_030000.bi' start=208 size=524290 r=(0,0)
+      final name=b'ex2070_030000.bi' start=208 size=524290 r=(0,0)  delta_size=0
+  [1] stock name=b'_tpj01_0210.bin\x00' start=524498 size=57346 r=(0,0)
+      final name=b'_tpj01_0210.bin\x00' start=524498 size=57346 r=(0,0)  delta_size=0
+  [2] stock name=b'eg2070_0311b0.bi' start=581844 size=81807711 r=(0,0)
+      final name=b'eg2070_0501p1.bi' start=581844 size=81856279 r=(0,0)  delta_size=48568
+      !!! name differs
+  [3] stock name=b'vr2070_010100.bi' start=82389555 size=838664 r=(0,0)
+      final name=b'vr2070_010100.bi' start=82438123 size=838664 r=(0,0)  delta_size=0
+  [4] stock name=b'li2070_0311b0.bi' start=83228219 size=15822850 r=(0,0)
+      final name=b'li2070_0311b0.bi' start=83276787 size=15822850 r=(0,0)  delta_size=0
+
+--- header region body[0:208] diff ---
+differing bytes in body[0:208]: 12
+  body[0x78:0x7a] (pkg off 0x98): stock=3331 final=3530  ascii stock=b'31' final=b'50'
+  body[0x7b:0x7d] (pkg off 0x9b): stock=6230 final=7031  ascii stock=b'b0' final=b'p1'
+  body[0x85:0x88] (pkg off 0xa5): stock=e0495f final=e10717  ascii stock=b'\xe0I_' final=b'\xe1\x07\x17'
+  body[0xa2:0xa4] (pkg off 0xc2): stock=2a33 final=e7eb  ascii stock=b'*3' final=b'\xe7\xeb'
+  body[0xc1:0xc4] (pkg off 0xe1): stock=f5f63b final=f6b3f3  ascii stock=b'\xf5\xf6;' final=b'\xf6\xb3\xf3'
+
+--- other modules byte compare ---
+  module 0 b'ex2070_030000.bi': stock sha256=4b7ea2ea40360717 final sha256=4b7ea2ea40360717 identical=True crc0=True
+  module 1 b'_tpj01_0210.bin\x00': stock sha256=689f80feb0d271d7 final sha256=689f80feb0d271d7 identical=True crc0=True
+  module 3 b'vr2070_010100.bi': stock sha256=30e363077655f993 final sha256=30e363077655f993 identical=True crc0=True
+  module 4 b'li2070_0311b0.bi': stock sha256=804a55508cd6b323 final sha256=804a55508cd6b323 identical=True crc0=True
+
+--- layout contiguity ---
+  [0] dir start=208 expected=208 OK; end=524498
+  [1] dir start=524498 expected=524498 OK; end=581844
+  [2] dir start=581844 expected=581844 OK; end=82438123
+  [3] dir start=82438123 expected=82438123 OK; end=83276787
+  [4] dir start=83276787 expected=83276787 OK; end=99099637
+  after last module: 99099637 body len 99099653 trailer bytes 16 (expect 2 CRC + 14 zero)
+  CRC field final: 0218 = crc_hqx(body[:-16]) = 0218
+  CRC field stock : c811 = crc_hqx(body[:-16]) = c811
+
+--- EG module ---
+  final EG len 81856279 = main 81856277 + 2: True
+  EG[:len(main)] == main.main: True
+  EG trailer: 2cce = crc_hqx(main,0): 2cce  crc_hqx(eg,0)==0: True
+  stock EG len 81807711 trailer 201b crc_hqx(stock eg,0)==0: True EG[:-2]==stock_main.bi: True
+
+--- raw packet tail ---
+  stock raw[-32:]: fe682bd7a9dfd1b7a46fffdb8008d235aa7a36e850eb796e19ad5790dcb2098c
+  final raw[-32:]: 925dfc2c39bcd6e3c14791de54cabf297767d14222d8ce1417bad20513ab0e90
+  ciphertext xor == plaintext xor on common length: True (99051085/99051085)

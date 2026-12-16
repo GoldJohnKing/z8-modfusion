@@ -1,0 +1,67 @@
+== 类别与变体键 ==
+  CATALOG keys ['700', '740', '744', '750', '754', 'qdata_ani', 'qdata_veh'] == CATEGORIES keys ['700', '740', '744', '750', '754', 'qdata_ani', 'qdata_veh']: True
+  [700] label CATALOG='人物' models='人物' same=True; default CATALOG='opt' models='opt' same=True
+      stock: models.label='原厂' | gui.name='原厂人物模型' | file=None | name mentions file=False | name says 推荐=False is_default=False
+      opt: models.label='人 People' | gui.name='人物优化版 (PCNNP700，推荐)' | file=PCNNP700.BIN | name mentions file=True | name says 推荐=True is_default=True
+  [740] label CATALOG='动物' models='动物' same=True; default CATALOG='opt' models='opt' same=True
+      stock: models.label='原厂' | gui.name='原厂动物模型' | file=None | name mentions file=False | name says 推荐=False is_default=False
+      opt: models.label='动物 Animal' | gui.name='动物优化版 (PCNNP740，推荐)' | file=PCNNP740.BIN | name mentions file=True | name says 推荐=True is_default=True
+  [744] label CATALOG='鸟类' models='鸟类' same=True; default CATALOG='v4' models='v4' same=True
+      stock: models.label='原厂' | gui.name='原厂鸟类模型' | file=None | name mentions file=False | name says 推荐=False is_default=False
+      v4: models.label='鸟 Bird (V4)' | gui.name='鸟类 V4 姿态均衡 (PCNNP744_V4，推荐)' | file=PCNNP744_V4.BIN | name mentions file=True | name says 推荐=True is_default=True
+      v3_cal: models.label='鸟 Bird (V3_CAL)' | gui.name='鸟类 V3_CAL 极限锁眼 (PCNNP744_V3_CAL)' | file=PCNNP744_V3_CAL.BIN | name mentions file=True | name says 推荐=False is_default=False
+      v3: models.label='鸟 Bird (V3)' | gui.name='鸟类 V3 极低误报 (PCNNP744_V3)' | file=PCNNP744_V3.BIN | name mentions file=True | name says 推荐=False is_default=False
+      v2: models.label='鸟 Bird (V2)' | gui.name='鸟类 V2 远距高召回 (PCNNP744_V2)' | file=PCNNP744_V2.BIN | name mentions file=True | name says 推荐=False is_default=False
+  [750] label CATALOG='车辆' models='车辆' same=True; default CATALOG='cal' models='cal' same=True
+      stock: models.label='原厂' | gui.name='原厂车辆模型' | file=None | name mentions file=False | name says 推荐=False is_default=False
+      cal: models.label='车辆 Vehicle (CAL)' | gui.name='车辆校准版 (PCNNP750_CAL，推荐)' | file=PCNNP750_CAL.BIN | name mentions file=True | name says 推荐=True is_default=True
+      opt: models.label='车辆 Vehicle' | gui.name='车辆优化版 (PCNNP750)' | file=PCNNP750.BIN | name mentions file=True | name says 推荐=False is_default=False
+  [754] label CATALOG='飞机' models='飞机' same=True; default CATALOG='opt' models='opt' same=True
+      stock: models.label='原厂' | gui.name='原厂飞机模型' | file=None | name mentions file=False | name says 推荐=False is_default=False
+      opt: models.label='飞机 Airplane' | gui.name='飞机优化版 (PCNNP754，推荐)' | file=PCNNP754.BIN | name mentions file=True | name says 推荐=True is_default=True
+  [qdata_ani] label CATALOG='自动模式动物' models='自动模式动物' same=True; default CATALOG='v2' models='v2' same=True
+      stock: models.label='原厂' | gui.name='原厂自动模式动物模型' | file=None | name mentions file=False | name says 推荐=False is_default=False
+      v1: models.label='自动模式动物 Animal (V1)' | gui.name='自动模式动物 V1 (QDATA_ANI)' | file=QDATA_ANI.BIN | name mentions file=True | name says 推荐=False is_default=False
+      cal: models.label='自动模式动物 Animal (CAL)' | gui.name='自动模式动物 CAL (QDATA_ANI_CAL)' | file=QDATA_ANI_CAL.BIN | name mentions file=True | name says 推荐=False is_default=False
+      v2: models.label='自动模式动物 Animal (V2)' | gui.name='自动模式动物 V2 (QDATA_ANI_V2，推荐)' | file=QDATA_ANI_V2.BIN | name mentions file=True | name says 推荐=True is_default=True
+  [qdata_veh] label CATALOG='自动模式车辆' models='自动模式车辆' same=True; default CATALOG='v2' models='v2' same=True
+      stock: models.label='原厂' | gui.name='原厂自动模式车辆模型' | file=None | name mentions file=False | name says 推荐=False is_default=False
+      v1: models.label='自动模式车辆 Vehicle (V1)' | gui.name='自动模式车辆 V1 (QDATA_VEH)' | file=QDATA_VEH.BIN | name mentions file=True | name says 推荐=False is_default=False
+      cal: models.label='自动模式车辆 Vehicle (CAL)' | gui.name='自动模式车辆 CAL (QDATA_VEH_CAL)' | file=QDATA_VEH_CAL.BIN | name mentions file=True | name says 推荐=False is_default=False
+      v2: models.label='自动模式车辆 Vehicle (V2)' | gui.name='自动模式车辆 V2 (QDATA_VEH_V2，推荐)' | file=QDATA_VEH_V2.BIN | name mentions file=True | name says 推荐=True is_default=True
+== 分组 ==
+  MODEL_GROUPS: [('object', '对象分类模型', ('qdata_ani', 'qdata_veh')), ('subject', '主体识别模型', ('700', '740', '744', '750', '754'))]
+  groups cover all categories exactly once: True
+== MODEL_FILES / MODEL_EXPECTED（由 CATEGORIES 派生）==
+  MODEL_FILES count 15 == 15: True; unique=True
+  MODEL_EXPECTED entries 15; all equal table: True
+== GUI 数据目录 build/gui-data ==
+  model-info.json == render_model_info_json(): True
+  load_model_info OK: True
+  release-manifest.json == repo: True
+  model-combinations.json == repo: True
+  patch == build/aio patch: True
+  models dir files 15: True
+      PCNNP700.BIN: bytes identical to submodule=True sha=f5b0800857bbe9aacd9e4ae0ff8da704c2f79c941d11779a7a06bc94450df556
+      PCNNP740.BIN: bytes identical to submodule=True sha=7601c2aa6877a81c729c79a21ca12973ab5905f1f440818b9fd9cb29e3d15d1b
+      PCNNP744_V2.BIN: bytes identical to submodule=True sha=608ef3d22fa15d9b7522d21735b3a87d3e41c13ae103de785b6c32a41c6b2196
+      PCNNP744_V3.BIN: bytes identical to submodule=True sha=76ac843ec014c259cb7078922aa7890ba89bbc3367da5d83ed853858c3ed2543
+      PCNNP744_V3_CAL.BIN: bytes identical to submodule=True sha=8b1d904215e7e967e6b18e6097d199f826082a3f5f0309a88f6617147f927205
+      PCNNP744_V4.BIN: bytes identical to submodule=True sha=e8bdffbbd230db63e8e8d451afa4377cdabfc5ac3d24ea759d97af158d12694a
+      PCNNP750.BIN: bytes identical to submodule=True sha=943f6f89c3da241546383c5d0e1eefa3d5a7907597cddf041e5b227d3152992d
+      PCNNP750_CAL.BIN: bytes identical to submodule=True sha=a5f1bb540d83d3dc44338e595feca75d4634e9330ff0986d0fc70d9d7f150d0c
+      PCNNP754.BIN: bytes identical to submodule=True sha=ebfdf5c2a568799c7ecc74f3bfd0fadc8c0f325c96d1368c0e90c8034b332682
+      QDATA_ANI.BIN: bytes identical to submodule=True sha=a897c6798e7d9dbca3f23fb683c7c35a25c324baec45c4b67c53ab25525aade2
+      QDATA_ANI_CAL.BIN: bytes identical to submodule=True sha=45e9faaf433bed01e663691e1951ea7b65ad7c86b44629d6da04247623545bbd
+      QDATA_ANI_V2.BIN: bytes identical to submodule=True sha=1be1ce6e46203a1cbd9b422a4f4c695a121553b01034874aa1ba5b5b9431e82d
+      QDATA_VEH.BIN: bytes identical to submodule=True sha=b8a6e29584106e06206bd24bda07dc279cb5e8eb9ef9da29965cb10f7119a018
+      QDATA_VEH_CAL.BIN: bytes identical to submodule=True sha=ce48782809f706c3c978b9372a647d8d799be5959b291dfd3e58a86a6e455498
+      QDATA_VEH_V2.BIN: bytes identical to submodule=True sha=70e33d0ffe4d7abf89d7da9423f60b15fd84b1ad54a0674fcb9145ac267f9f0e
+  model-info [700]: default_variant=opt variants=['opt', 'stock'] metrics counts=[3, 3]
+  model-info [740]: default_variant=opt variants=['opt', 'stock'] metrics counts=[3, 3]
+  model-info [744]: default_variant=v4 variants=['stock', 'v2', 'v3', 'v3_cal', 'v4'] metrics counts=[3, 3, 3, 3, 3]
+  model-info [750]: default_variant=cal variants=['cal', 'opt', 'stock'] metrics counts=[3, 3, 3]
+  model-info [754]: default_variant=opt variants=['opt', 'stock'] metrics counts=[3, 3]
+  model-info [qdata_ani]: default_variant=v2 variants=['cal', 'stock', 'v1', 'v2'] metrics counts=[3, 3, 3, 3]
+  model-info [qdata_veh]: default_variant=v2 variants=['cal', 'stock', 'v1', 'v2'] metrics counts=[3, 3, 3, 3]
+TOTAL failures: 0

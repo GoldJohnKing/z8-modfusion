@@ -1,0 +1,938 @@
+{
+ "close_yes_during_generation": {
+  "select": "Z_8_0311.bin · SHA-256 与期望值一致",
+  "during": {
+   "generating": true,
+   "checking": false,
+   "workers": 1,
+   "visible": true,
+   "closing": false,
+   "step": 2,
+   "progress": 0.25,
+   "step_text": "校验原厂包",
+   "status": "Z_8_0311.bin · SHA-256 与期望值一致",
+   "result_text": "",
+   "generate_enabled": false,
+   "open_enabled": false,
+   "copy_enabled": false,
+   "reselect_visible": false,
+   "quit_on_last": true
+  },
+  "listing_during": {},
+  "after_close": {
+   "generating": true,
+   "checking": false,
+   "workers": 1,
+   "visible": false,
+   "closing": true,
+   "step": 2,
+   "progress": 0.25,
+   "step_text": "校验原厂包",
+   "status": "Z_8_0311.bin · SHA-256 与期望值一致",
+   "result_text": "",
+   "generate_enabled": false,
+   "open_enabled": false,
+   "copy_enabled": false,
+   "reselect_visible": false,
+   "quit_on_last": false
+  },
+  "dialogs_after_close": [
+   [
+    "question",
+    "正在生成",
+    "正在生成，确定现在关闭窗口？"
+   ]
+  ],
+  "samples_while_closed": [
+   {
+    "t": 0.26,
+    "files": {}
+   },
+   {
+    "t": 0.73,
+    "files": {}
+   },
+   {
+    "t": 0.94,
+    "files": {}
+   },
+   {
+    "t": 1.14,
+    "files": {}
+   },
+   {
+    "t": 1.4,
+    "files": {}
+   },
+   {
+    "t": 1.73,
+    "files": {}
+   },
+   {
+    "t": 2.47,
+    "files": {}
+   },
+   {
+    "t": 2.88,
+    "files": {}
+   },
+   {
+    "t": 3.19,
+    "files": {}
+   },
+   {
+    "t": 3.41,
+    "files": {}
+   },
+   {
+    "t": 3.82,
+    "files": {
+     "Z_8_AIO_0501p1.bin": 99099685
+    }
+   },
+   {
+    "t": 4.02,
+    "files": {
+     "FENESTRA": "dir",
+     "Z_8_AIO_0501p1.bin": 99099685,
+     "verification.json": 6390
+    }
+   }
+  ],
+  "final": {
+   "generating": false,
+   "checking": false,
+   "workers": 0,
+   "visible": false,
+   "closing": true,
+   "step": 2,
+   "progress": 1.0,
+   "step_text": "创建 FENESTRA 目录",
+   "status": "Z_8_0311.bin · SHA-256 与期望值一致",
+   "result_text": "",
+   "generate_enabled": false,
+   "open_enabled": false,
+   "copy_enabled": false,
+   "reselect_visible": false,
+   "quit_on_last": true
+  },
+  "listing_final": {
+   "FENESTRA": "dir",
+   "Z_8_AIO_0501p1.bin": 99099685,
+   "verification.json": 6390
+  },
+  "quit_calls": 1,
+  "dialogs_all": [
+   [
+    "question",
+    "正在生成"
+   ]
+  ],
+  "app_exit_side_effect": true,
+  "report_result": "PASS"
+ },
+ "close_no_during_generation": {
+  "after_close_no": {
+   "generating": true,
+   "checking": false,
+   "workers": 1,
+   "visible": true,
+   "closing": false,
+   "step": 2,
+   "progress": 0.25,
+   "step_text": "校验原厂包",
+   "status": "Z_8_0311.bin · SHA-256 与期望值一致",
+   "result_text": "",
+   "generate_enabled": false,
+   "open_enabled": false,
+   "copy_enabled": false,
+   "reselect_visible": false,
+   "quit_on_last": true
+  },
+  "dialogs_so_far": [
+   [
+    "question",
+    "正在生成"
+   ]
+  ],
+  "final": {
+   "generating": false,
+   "checking": false,
+   "workers": 0,
+   "visible": true,
+   "closing": false,
+   "step": 2,
+   "progress": 1.0,
+   "step_text": "创建 FENESTRA 目录",
+   "status": "Z_8_0311.bin · SHA-256 与期望值一致",
+   "result_text": "生成完成，全部校验通过\nZ_8_AIO_0501p1.bin · 99099685 字节\n对焦优化模型：默认推荐组合\n实际 1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e\n期望 1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e\n请与发布页公布的 SHA-256 核对。",
+   "generate_enabled": false,
+   "open_enabled": true,
+   "copy_enabled": true,
+   "reselect_visible": true,
+   "quit_on_last": true
+  },
+  "dialogs_all": [
+   [
+    "question",
+    "正在生成"
+   ],
+   [
+    "information",
+    "生成完成"
+   ]
+  ],
+  "information_text": "把 out 文件夹里的升级包 .bin 文件和 FENESTRA 文件夹拷贝到存储卡根目录。\nFENESTRA 文件夹现在是空的，也要一起拷贝。扩展功能靠这个文件夹启用，固件会把一些功能的信息存成文件放在里面。\n卡上只保留这一个 .bin 文件，其它 .bin 文件先删掉。\nverification.json 为校验报告，无需复制到存储卡，留存备查即可。\n然后在相机上执行固件升级。",
+  "quit_calls": 0,
+  "listing": {
+   "FENESTRA": "dir",
+   "Z_8_AIO_0501p1.bin": 99099685,
+   "verification.json": 6389
+  }
+ },
+ "generate_without_selection": {
+  "workers": 0,
+  "dialogs": [],
+  "generating": false,
+  "checking": false,
+  "visible": true,
+  "closing": false,
+  "step": 1,
+  "progress": 0.0,
+  "step_text": "",
+  "status": "",
+  "result_text": "",
+  "generate_enabled": false,
+  "open_enabled": true,
+  "copy_enabled": true,
+  "reselect_visible": false,
+  "quit_on_last": true
+ },
+ "double_click": {
+  "workers_after_triple_click": 1,
+  "drop_during": false,
+  "during": {
+   "generating": true,
+   "checking": false,
+   "workers": 1,
+   "visible": true,
+   "closing": false,
+   "step": 2,
+   "progress": 0.0,
+   "step_text": "准备生成…",
+   "status": "Z_8_0311.bin · SHA-256 与期望值一致",
+   "result_text": "",
+   "generate_enabled": false,
+   "open_enabled": false,
+   "copy_enabled": false,
+   "reselect_visible": false,
+   "quit_on_last": true
+  },
+  "mode_after_switch": "tools",
+  "final": {
+   "generating": false,
+   "checking": false,
+   "workers": 0,
+   "visible": true,
+   "closing": false,
+   "step": 2,
+   "progress": 1.0,
+   "step_text": "创建 FENESTRA 目录",
+   "status": "Z_8_0311.bin · SHA-256 与期望值一致",
+   "result_text": "生成完成，全部校验通过\nZ_8_AIO_0501p1.bin · 99099685 字节\n对焦优化模型：默认推荐组合\n实际 1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e\n期望 1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e\n请与发布页公布的 SHA-256 核对。",
+   "generate_enabled": false,
+   "open_enabled": true,
+   "copy_enabled": true,
+   "reselect_visible": true,
+   "quit_on_last": true
+  },
+  "mode_after_done": "firmware",
+  "dialogs": [
+   [
+    "information",
+    "生成完成"
+   ]
+  ],
+  "listing": {
+   "FENESTRA": "dir",
+   "Z_8_AIO_0501p1.bin": 99099685,
+   "verification.json": 6387
+  }
+ },
+ "progress_full_but_failed": {
+  "real_fenestra_file": {
+   "state": {
+    "generating": false,
+    "checking": false,
+    "workers": 0,
+    "visible": true,
+    "closing": false,
+    "step": 2,
+    "progress": 1.0,
+    "step_text": "创建 FENESTRA 目录",
+    "status": "Z_8_0311.bin · SHA-256 与期望值一致",
+    "result_text": "创建 FENESTRA 目录失败：目标已存在：/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/app/fenestra_file/out/FENESTRA",
+    "generate_enabled": false,
+    "open_enabled": true,
+    "copy_enabled": false,
+    "reselect_visible": true,
+    "quit_on_last": true
+   },
+   "listing": {
+    "FENESTRA": 1
+   },
+   "dialogs": []
+  },
+  "patched_write_fenestra_error": {
+   "state": {
+    "generating": false,
+    "checking": false,
+    "workers": 0,
+    "visible": true,
+    "closing": false,
+    "step": 2,
+    "progress": 1.0,
+    "step_text": "创建 FENESTRA 目录",
+    "status": "Z_8_0311.bin · SHA-256 与期望值一致",
+    "result_text": "创建 FENESTRA 目录失败：[Errno 13] Permission denied",
+    "generate_enabled": false,
+    "open_enabled": false,
+    "copy_enabled": false,
+    "reselect_visible": true,
+    "quit_on_last": true
+   },
+   "listing": {
+    "<absent>": null
+   },
+   "dialogs": []
+  }
+ },
+ "failures": {
+  "select": "Z_8_0311 copy.bin · SHA-256 与期望值一致",
+  "stock_deleted": {
+   "state": {
+    "generating": false,
+    "checking": false,
+    "workers": 0,
+    "visible": true,
+    "closing": false,
+    "step": 2,
+    "progress": 0.25,
+    "step_text": "校验原厂包",
+    "status": "Z_8_0311 copy.bin · SHA-256 与期望值一致",
+    "result_text": "生成失败（原厂固件文件不存在），请查看 out/verification.json",
+    "generate_enabled": false,
+    "open_enabled": true,
+    "copy_enabled": false,
+    "reselect_visible": true,
+    "quit_on_last": true
+   },
+   "listing": {
+    "verification.json": 2113
+   },
+   "dialogs": []
+  },
+  "stock_replaced_same_size": {
+   "state": {
+    "generating": false,
+    "checking": false,
+    "workers": 0,
+    "visible": true,
+    "closing": false,
+    "step": 2,
+    "progress": 0.25,
+    "step_text": "校验原厂包",
+    "status": "Z_8_0311 copy.bin · SHA-256 与期望值一致",
+    "result_text": "生成失败（原厂固件 SHA-256 不匹配），请查看 out/verification.json",
+    "generate_enabled": false,
+    "open_enabled": true,
+    "copy_enabled": false,
+    "reselect_visible": true,
+    "quit_on_last": true
+   },
+   "listing": {
+    "verification.json": 2490
+   },
+   "dialogs": []
+  },
+  "stock_deleted_during_check": {
+   "state": {
+    "generating": false,
+    "checking": false,
+    "workers": 0,
+    "visible": true,
+    "closing": false,
+    "step": 1,
+    "progress": 0.0,
+    "step_text": "",
+    "status": "Z_8_0311 copy.bin · 文件不存在",
+    "result_text": "",
+    "generate_enabled": false,
+    "open_enabled": true,
+    "copy_enabled": true,
+    "reselect_visible": false,
+    "quit_on_last": true
+   },
+   "dialogs": []
+  },
+  "unexpected_exception": {
+   "state": {
+    "generating": false,
+    "checking": false,
+    "workers": 0,
+    "visible": true,
+    "closing": false,
+    "step": 2,
+    "progress": 0.0,
+    "step_text": "准备生成…",
+    "status": "Z_8_0311.bin · SHA-256 与期望值一致",
+    "result_text": "生成过程中出错：[Errno 2] No such file or directory: '/internal/path/x.bin'",
+    "generate_enabled": false,
+    "open_enabled": false,
+    "copy_enabled": false,
+    "reselect_visible": true,
+    "quit_on_last": true
+   },
+   "listing": {
+    "<absent>": null
+   },
+   "dialogs": [
+    [
+     "critical",
+     "生成出错",
+     "生成过程中出错：[Errno 2] No such file or directory: '/internal/path/x.bin'"
+    ]
+   ]
+  }
+ },
+ "bad_data_dir": {
+  "model_byte_flipped": {
+   "load_resources": "OK",
+   "started": true,
+   "github_icon_null": false,
+   "help_icon_null": false,
+   "state": {
+    "generating": false,
+    "checking": false,
+    "workers": 0,
+    "visible": true,
+    "closing": false,
+    "step": 1,
+    "progress": 0.0,
+    "step_text": "",
+    "status": "Z_8_0311.bin · SHA-256 与期望值一致",
+    "result_text": "",
+    "generate_enabled": true,
+    "open_enabled": true,
+    "copy_enabled": true,
+    "reselect_visible": false,
+    "quit_on_last": true
+   },
+   "listing": {},
+   "dialogs": [
+    [
+     "question",
+     "确认删除 out 文件夹",
+     "/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/app/baddata_out/model_byte_flipped 已存在，里面有 0 个文件。\n开始生成会删除整个文件夹。"
+    ]
+   ]
+  },
+  "patch_byte_flipped": {
+   "load_resources": "OK",
+   "started": true,
+   "github_icon_null": false,
+   "help_icon_null": false,
+   "state": {
+    "generating": false,
+    "checking": false,
+    "workers": 0,
+    "visible": true,
+    "closing": false,
+    "step": 1,
+    "progress": 0.0,
+    "step_text": "",
+    "status": "Z_8_0311.bin · SHA-256 与期望值一致",
+    "result_text": "",
+    "generate_enabled": true,
+    "open_enabled": true,
+    "copy_enabled": true,
+    "reselect_visible": false,
+    "quit_on_last": true
+   },
+   "listing": {},
+   "dialogs": [
+    [
+     "question",
+     "确认删除 out 文件夹",
+     "/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/app/baddata_out/patch_byte_flipped 已存在，里面有 0 个文件。\n开始生成会删除整个文件夹。"
+    ]
+   ]
+  },
+  "combinations_byte_flipped": {
+   "load_resources": "OK",
+   "started": true,
+   "github_icon_null": false,
+   "help_icon_null": false,
+   "state": {
+    "generating": false,
+    "checking": false,
+    "workers": 0,
+    "visible": true,
+    "closing": false,
+    "step": 1,
+    "progress": 0.0,
+    "step_text": "",
+    "status": "Z_8_0311.bin · SHA-256 与期望值一致",
+    "result_text": "",
+    "generate_enabled": true,
+    "open_enabled": true,
+    "copy_enabled": true,
+    "reselect_visible": false,
+    "quit_on_last": true
+   },
+   "listing": {},
+   "dialogs": [
+    [
+     "question",
+     "确认删除 out 文件夹",
+     "/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/app/baddata_out/combinations_byte_flipped 已存在，里面有 0 个文件。\n开始生成会删除整个文件夹。"
+    ]
+   ]
+  },
+  "manifest_deleted_after_start": {
+   "state": {
+    "generating": false,
+    "checking": false,
+    "workers": 0,
+    "visible": true,
+    "closing": false,
+    "step": 2,
+    "progress": 0.0,
+    "step_text": "准备生成…",
+    "status": "Z_8_0311.bin · SHA-256 与期望值一致",
+    "result_text": "输出目录不可用或清单无法读取，请把程序放到可写位置后重试",
+    "generate_enabled": false,
+    "open_enabled": true,
+    "copy_enabled": false,
+    "reselect_visible": true,
+    "quit_on_last": true
+   },
+   "listing": {},
+   "dialogs": []
+  },
+  "manifest_output_sha_changed": {
+   "state": {
+    "generating": false,
+    "checking": false,
+    "workers": 0,
+    "visible": true,
+    "closing": false,
+    "step": 1,
+    "progress": 0.0,
+    "step_text": "",
+    "status": "Z_8_0311.bin · SHA-256 与期望值一致",
+    "result_text": "",
+    "generate_enabled": true,
+    "open_enabled": true,
+    "copy_enabled": true,
+    "reselect_visible": false,
+    "quit_on_last": true
+   },
+   "listing": {},
+   "dialogs": [
+    [
+     "question",
+     "确认删除 out 文件夹",
+     "/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/app/baddata_out/manifest_output_sha_changed 已存在，里面有 0 个文件。\n开始生成会删除整个文件夹。"
+    ]
+   ]
+  },
+  "model_info_garbage": {
+   "load_resources": "OK",
+   "start_exception": "JSONDecodeError: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
+  },
+  "font_truncated": {
+   "load_resources": "OK",
+   "started": true,
+   "github_icon_null": false,
+   "help_icon_null": false,
+   "help_opened": true,
+   "model_selector_ok": true
+  },
+  "tool_html_truncated": {
+   "load_resources": "OK",
+   "started": true,
+   "github_icon_null": false,
+   "help_icon_null": false,
+   "help_opened": true,
+   "model_selector_ok": true
+  },
+  "license_empty": {
+   "load_resources": "OK",
+   "started": true,
+   "github_icon_null": false,
+   "help_icon_null": false,
+   "help_opened": true,
+   "model_selector_ok": true
+  },
+  "svg_corrupt": {
+   "load_resources": "OK",
+   "started": true,
+   "github_icon_null": false,
+   "help_icon_null": true,
+   "help_opened": true,
+   "model_selector_ok": true
+  },
+  "missing_model_file": "ResourceError: 内嵌数据缺失：/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/app/baddata/missing_file/models/PCNNP744_V4.BIN",
+  "main_missing_data": {
+   "exit_code": 2,
+   "dialogs": [
+    [
+     "critical",
+     "程序数据缺失",
+     "程序数据缺失：内嵌数据缺失：/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/app/baddata/missing_file/models/PCNNP744_V4.BIN"
+    ]
+   ]
+  },
+  "main_normal_boot_exit_code": 0,
+  "main_normal_boot_dialogs": [],
+  "data_root_with_env": "/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/gui-data",
+  "exe_dir_in_source_mode": "/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f",
+  "exe_dir_custom_argv0": [
+   "/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/C:/Users/me/Downloads Z8",
+   "/opt/app/bin",
+   "/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build",
+   "/a"
+  ]
+ },
+ "out_states": {
+  "existing_out_answer_no": {
+   "listing": {
+    "keep.txt": 1,
+    "sub": "dir",
+    "sub/y.bin": 2
+   },
+   "state": {
+    "generating": false,
+    "checking": false,
+    "workers": 0,
+    "visible": true,
+    "closing": false,
+    "step": 1,
+    "progress": 0.0,
+    "step_text": "",
+    "status": "Z_8_0311.bin · SHA-256 与期望值一致",
+    "result_text": "",
+    "generate_enabled": true,
+    "open_enabled": true,
+    "copy_enabled": true,
+    "reselect_visible": false,
+    "quit_on_last": true
+   },
+   "dialogs": [
+    [
+     "question",
+     "确认删除 out 文件夹",
+     "/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/app/outstates/a/out 已存在，里面有 2 个文件。\n开始生成会删除整个文件夹。"
+    ]
+   ]
+  },
+  "existing_out_answer_yes": {
+   "listing": {
+    "FENESTRA": "dir",
+    "Z_8_AIO_0501p1.bin": 99099685,
+    "verification.json": 6392
+   },
+   "dialogs": [
+    [
+     "question",
+     "确认删除 out 文件夹"
+    ],
+    [
+     "information",
+     "生成完成"
+    ]
+   ],
+   "state": {
+    "generating": false,
+    "checking": false,
+    "workers": 0,
+    "visible": true,
+    "closing": false,
+    "step": 2,
+    "progress": 1.0,
+    "step_text": "创建 FENESTRA 目录",
+    "status": "Z_8_0311.bin · SHA-256 与期望值一致",
+    "result_text": "生成完成，全部校验通过\nZ_8_AIO_0501p1.bin · 99099685 字节\n对焦优化模型：默认推荐组合\n实际 1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e\n期望 1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e\n请与发布页公布的 SHA-256 核对。",
+    "generate_enabled": false,
+    "open_enabled": true,
+    "copy_enabled": true,
+    "reselect_visible": true,
+    "quit_on_last": true
+   }
+  },
+  "out_is_file": {
+   "listing": {
+    "out": 1
+   },
+   "dialogs": [
+    [
+     "critical",
+     "无法生成",
+     "/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/app/outstates/b/out 是文件，不是文件夹。"
+    ]
+   ],
+   "state": {
+    "generating": false,
+    "checking": false,
+    "workers": 0,
+    "visible": true,
+    "closing": false,
+    "step": 1,
+    "progress": 0.0,
+    "step_text": "",
+    "status": "Z_8_0311.bin · SHA-256 与期望值一致",
+    "result_text": "",
+    "generate_enabled": true,
+    "open_enabled": true,
+    "copy_enabled": true,
+    "reselect_visible": false,
+    "quit_on_last": true
+   }
+  },
+  "out_is_symlink": {
+   "victim_listing": {
+    "important.txt": 13
+   },
+   "dialogs": [
+    [
+     "critical",
+     "无法生成",
+     "/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/app/outstates/c/out 是符号链接，不是普通文件夹。"
+    ]
+   ],
+   "state": {
+    "generating": false,
+    "checking": false,
+    "workers": 0,
+    "visible": true,
+    "closing": false,
+    "step": 1,
+    "progress": 0.0,
+    "step_text": "",
+    "status": "Z_8_0311.bin · SHA-256 与期望值一致",
+    "result_text": "",
+    "generate_enabled": true,
+    "open_enabled": true,
+    "copy_enabled": true,
+    "reselect_visible": false,
+    "quit_on_last": true
+   }
+  },
+  "stock_inside_out": {
+   "listing": {
+    "Z_8_0311.bin": 99051117
+   },
+   "dialogs": [
+    [
+     "critical",
+     "无法生成",
+     "原厂固件在 out 文件夹里：\n/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/app/outstates/d/out/Z_8_0311.bin\n开始生成会删除整个 out 文件夹。请先把原厂固件移到别的位置。"
+    ]
+   ],
+   "state": {
+    "generating": false,
+    "checking": false,
+    "workers": 0,
+    "visible": true,
+    "closing": false,
+    "step": 1,
+    "progress": 0.0,
+    "step_text": "",
+    "status": "Z_8_0311.bin · SHA-256 与期望值一致",
+    "result_text": "",
+    "generate_enabled": true,
+    "open_enabled": true,
+    "copy_enabled": true,
+    "reselect_visible": false,
+    "quit_on_last": true
+   }
+  },
+  "drop_three_files": {
+   "accepted": true,
+   "status": "Z_8_0311.bin · SHA-256 与期望值一致（另外 2 个文件没有用）",
+   "generate_enabled": true
+  },
+  "drop_directory": {
+   "accepted": true,
+   "status": "app · 请选择文件，不是文件夹",
+   "generate_enabled": false
+  },
+  "drop_remote_only": {
+   "accepted": false,
+   "status": "app · 请选择文件，不是文件夹"
+  }
+ },
+ "theme_and_selection": {
+  "dark_mid": {
+   "palette": true,
+   "generating": true,
+   "step_text": "校验原厂包"
+  },
+  "dark_done": {
+   "title": "生成完成，全部校验通过",
+   "title_color": "color: #6ccb5f; background: transparent;",
+   "status_color": "#6ccb5f"
+  },
+  "light_done": {
+   "palette": true,
+   "title_color": "color: #0f7b0f; background: transparent;"
+  },
+  "custom_selection": {
+   "qdata_ani": "v2",
+   "qdata_veh": "v2",
+   "700": "opt",
+   "740": "opt",
+   "744": "v2",
+   "750": "opt",
+   "754": "opt"
+  },
+  "badge_visible": true,
+  "custom_done": {
+   "result_text": "",
+   "listing": {
+    "FENESTRA": "dir",
+    "Z_8_AIO_0501p1.bin": 99099685,
+    "verification.json": 6386
+   }
+  },
+  "custom_report": {
+   "combination_key": "700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2",
+   "model_selection": {
+    "700": "opt",
+    "740": "opt",
+    "744": "v4",
+    "750": "cal",
+    "754": "opt",
+    "qdata_ani": "v2",
+    "qdata_veh": "v2"
+   },
+   "build_id": "0xF9CAEA98"
+  },
+  "after_reset": {
+   "selection": {
+    "qdata_ani": "v2",
+    "qdata_veh": "v2",
+    "700": "opt",
+    "740": "opt",
+    "744": "v4",
+    "750": "cal",
+    "754": "opt"
+   },
+   "badge_visible": false
+  }
+ },
+ "paths": {
+  "select": "Z_8 0311 - 原厂 & copy's.bin · SHA-256 与期望值一致",
+  "state": {
+   "generating": false,
+   "checking": false,
+   "workers": 0,
+   "visible": true,
+   "closing": false,
+   "step": 2,
+   "progress": 1.0,
+   "step_text": "创建 FENESTRA 目录",
+   "status": "Z_8 0311 - 原厂 & copy's.bin · SHA-256 与期望值一致",
+   "result_text": "生成完成，全部校验通过\nZ_8_AIO_0501p1.bin · 99099685 字节\n对焦优化模型：默认推荐组合\n实际 1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e\n期望 1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e\n请与发布页公布的 SHA-256 核对。",
+   "generate_enabled": false,
+   "open_enabled": true,
+   "copy_enabled": true,
+   "reselect_visible": true,
+   "quit_on_last": true
+  },
+  "listing": {
+   "FENESTRA": "dir",
+   "Z_8_AIO_0501p1.bin": 99099685,
+   "verification.json": 6605
+  },
+  "dialogs": [
+   [
+    "information",
+    "生成完成"
+   ]
+  ],
+  "open_folder_url": "file:///home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/app/paths/中文 目录 (测试) & it's %5Bok%5D/  nested space  /输出 out 目录/deep",
+  "clipboard_hash": "1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e",
+  "long_path_len": 622,
+  "long_path_select": "Z_8_0311.bin · SHA-256 与期望值一致",
+  "long_path_result": "生成完成，全部校验通过\nZ_8_AIO_0501p1.bin · 99099685 字节\n对焦优化模型：默认推荐组合\n实际 1abff5b66a03859f07",
+  "long_path_listing": {
+   "FENESTRA": "dir",
+   "Z_8_AIO_0501p1.bin": 99099685,
+   "verification.json": 6918
+  }
+ },
+ "startup_failure": {
+  "startup_dialog": [
+   [
+    "critical",
+    "程序无法启动",
+    "启动失败:\nTraceback (most recent call last):\n  File \"/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/f20_app_lifecycle.py\", line 622, in case_startup_failure\n    gui_main.main([])\n  File \"/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/src/z8aio_gui/__main__.py\", line 292, in main\n    window = app.App(resources, exe_dir() / \"out\")\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/f20_app_lifecycle.py\", line 618, in boom\n    raise RuntimeError(\"simulated init failure\")\nRuntimeError: simulated init failure\n"
+   ]
+  ]
+ },
+ "companion": {
+  "cache_dir_default": "/home/gjk/.cache/Z8ModFusion/tools",
+  "opened": [
+   "file:///home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/app/companion/cache/Nikon-Slot-Manager.html",
+   "file:///home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/app/companion/cache/LUT-to-NP3.html",
+   "file:///home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/app/companion/cache/NikonFirmwarePatch-v0.5.1-F-LUT.zip",
+   "https://legend-authentication-phoenix-assess.trycloudflare.com"
+  ],
+  "dialogs": [],
+  "cache_listing": {
+   "LUT-to-NP3.html": 11938038,
+   "Nikon-Slot-Manager.html": 507419,
+   "NikonFirmwarePatch-v0.5.1-F-LUT.zip": 1586899
+  },
+  "opened_second": "file:///home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/app/companion/cache/Nikon-Slot-Manager.html",
+  "resync_after_tamper": {
+   "size": 507419,
+   "sha": "5101b1be78f524ca42c6d77fbddd0f7e41d8f3afcf6c7b09fa4817915cb3bf07"
+  },
+  "busy_state": {
+   "workers": 0,
+   "busy": true,
+   "button_text": ""
+  },
+  "after_restore": {
+   "busy": false,
+   "text": "打开"
+  },
+  "missing_source": "CompanionToolError: 内嵌工具源文件无法访问：/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/app/companion/nonexistent.html（[Errno 2] No such file or directory: '/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/app/companion/nonexistent.html'）",
+  "sync_tampered_source_accepted": {
+   "returned": "cache/x/Nikon-Slot-Manager.html",
+   "size": 17
+  },
+  "trials": {
+   "staged_with_slash": "CompanionToolError: 工具缓存文件名无效：'../outside/evil.html'",
+   "staged_dotdot": "CompanionToolError: 工具缓存文件名无效：'..'",
+   "staged_backslash": "CompanionToolError: 工具缓存文件名无效：'..\\\\evil.html'",
+   "staged_empty": "CompanionToolError: 工具缓存文件名无效：''",
+   "cache_dotted": "CompanionToolError: 缓存目录路径包含上级目录引用，已拒绝写入：/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/app/companion2/cache/../outside",
+   "cache_outside_boundary": "OK -> outside/ok.html",
+   "cache_without_boundary": "OK -> outside/ok.html",
+   "symlink_in_cache_chain": "CompanionToolError: 缓存目录层级包含符号链接或目录联接，已拒绝写入：/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/app/companion2/linkroot/Z8ModFusion",
+   "dst_is_symlink": "CompanionToolError: 目标缓存文件是符号链接或目录联接，已拒绝覆盖：/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/app/companion2/cache/Nikon-Slot-Manager.html",
+   "victim_after": "victim",
+   "dst_is_dir": "CompanionToolError: 目标缓存路径是目录，无法覆盖为文件：/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-f/app/companion2/cache/Nikon-Slot-Manager.html",
+   "dst_readonly": "OK size=507419"
+  },
+  "outside_listing": {
+   "ok.html": 507419
+  },
+  "tmp_leftovers": []
+ },
+ "_elapsed_s": 71.4
+}

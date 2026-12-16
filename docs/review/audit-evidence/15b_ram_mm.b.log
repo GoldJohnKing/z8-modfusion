@@ -1,0 +1,3 @@
+stock: movk #imm,lsl32 with imm==0xA: 103625; in RAM tail: 0 []; in window alias: 0 []
+base: movk #imm,lsl32 with imm==0xA: 104489; in RAM tail: 0 []; in window alias: 0 []
+final: movk #imm,lsl32 with imm==0xA: 103817; in RAM tail: 0 []; in window alias: 0 []

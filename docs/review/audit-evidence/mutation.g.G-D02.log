@@ -1,0 +1,73 @@
+变异 G-D02  类别：发布工具
+内容：release.verify_main_identity: 尾横幅读校验失效
+结果：未检出（检出用例 0 个）
+失败形态：{}
+未运行用例：0  导入位置异常的作业：[]  重跑作业：[]
+基线轮次：672 个用例（非慢速 616 加不含 QEMU 的慢速 56）
+
+== 相对真实源码的改动 ==
+--- a/src/z8aio/release.py
++++ b/src/z8aio/release.py
+@@ -409,5 +409,5 @@
+ 
+     banner = b"Ver." + version.encode("ascii") + b"\x00"
+-    if len(banner) != TAIL_BANNER_LEN or bytes(data[-TAIL_BANNER_LEN:]) != banner:
++    if False:  # MUTANT
+         log.fail("main.identity.tail_banner", "tail banner does not match version")
+         raise ReleaseError("main.identity.tail_banner")
+
+== 作业表（rc 5 表示该文件没有该类用例）==
+nonslow:tests/test_audit.py#0	rc=0	n=6	0.9s
+nonslow:tests/test_base.py#0	rc=0	n=6	0.6s
+nonslow:tests/test_chain.py#0	rc=0	n=9	14.3s
+nonslow:tests/test_compose.py#0	rc=0	n=10	1.3s
+nonslow:tests/test_cwburst.py#0	rc=0	n=8	2.5s
+nonslow:tests/test_extbank.py#0	rc=0	n=5	2.0s
+nonslow:tests/test_fixtures.py#0	rc=0	n=2	0.7s
+nonslow:tests/test_gui_app.py#0	rc=0	n=161	37.9s
+nonslow:tests/test_gui_companion_tools.py#0	rc=0	n=11	1.5s
+nonslow:tests/test_gui_controller.py#0	rc=0	n=38	1.6s
+nonslow:tests/test_gui_data.py#0	rc=0	n=69	2.4s
+nonslow:tests/test_gui_shutter_audio.py#0	rc=0	n=26	2.2s
+nonslow:tests/test_gui_shutter_sound.py#0	rc=0	n=21	2.9s
+nonslow:tests/test_identity.py#0	rc=0	n=10	6.5s
+nonslow:tests/test_liveguard.py#0	rc=0	n=13	50.6s
+nonslow:tests/test_menus.py#0	rc=0	n=5	49.6s
+nonslow:tests/test_models.py#0	rc=0	n=5	0.9s
+nonslow:tests/test_nraw.py#0	rc=0	n=1	46.5s
+nonslow:tests/test_pcnnp.py#0	rc=0	n=26	0.8s
+nonslow:tests/test_ramalias.py#0	rc=0	n=4	0.7s
+nonslow:tests/test_release_tool.py#0	rc=0	n=52	105.1s
+nonslow:tests/test_release_tool.py#1	rc=0	n=9	57.4s
+nonslow:tests/test_release_tool.py#2	rc=0	n=8	60.4s
+nonslow:tests/test_release_tool.py#3	rc=0	n=24	59.5s
+nonslow:tests/test_relocate.py#0	rc=0	n=4	9.0s
+nonslow:tests/test_rules.py#0	rc=0	n=14	0.4s
+nonslow:tests/test_smoke.py#0	rc=0	n=22	0.8s
+nonslow:tests/test_spaf_defaults.py#0	rc=0	n=4	3.3s
+nonslow:tests/test_spaf_harvest.py#0	rc=0	n=3	0.7s
+nonslow:tests/test_stringids.py#0	rc=0	n=31	2.1s
+nonslow:tests/test_windows.py#0	rc=0	n=4	0.6s
+nonslow:tests/test_writeset.py#0	rc=0	n=5	0.6s
+slow:tests/test_audit.py#0	rc=0	n=1	31.5s
+slow:tests/test_base.py#0	rc=0	n=2	1.0s
+slow:tests/test_cardwav_harvest.py#0	rc=0	n=5	27.4s
+slow:tests/test_chain.py#0	rc=0	n=2	11.8s
+slow:tests/test_compose.py#0	rc=0	n=1	142.1s
+slow:tests/test_compose.py#1	rc=0	n=14	158.7s
+slow:tests/test_compose.py#2	rc=0	n=2	192.0s
+slow:tests/test_fixtures.py#0	rc=0	n=1	0.5s
+slow:tests/test_gui_controller.py#0	rc=0	n=1	6.6s
+slow:tests/test_liveguard.py#0	rc=0	n=10	77.8s
+slow:tests/test_menus.py#0	rc=0	n=2	15.2s
+slow:tests/test_nfp_parity.py#0	rc=0	n=4	4.5s
+slow:tests/test_nraw.py#0	rc=0	n=1	97.0s
+slow:tests/test_pcnnp.py#0	rc=0	n=3	88.6s
+slow:tests/test_release_tool.py#0	rc=0	n=1	24.5s
+slow:tests/test_relocate.py#0	rc=0	n=2	40.6s
+slow:tests/test_spaf_defaults.py#0	rc=0	n=1	95.5s
+slow:tests/test_spaf_harvest.py#0	rc=0	n=1	2.3s
+slow:tests/test_stringids.py#0	rc=0	n=2	61.2s
+
+== 检出用例 ==
+（无）

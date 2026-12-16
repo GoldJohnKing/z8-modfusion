@@ -1,0 +1,280 @@
+=== stock ===
+  32-bit aligned words in [0x40a30000,0x40a3a000): 52
+    @ 0x4173b8b8 value 0x40a37022
+    @ 0x41f32c58 value 0x40a32d3c
+    @ 0x41f3cd04 value 0x40a36c86
+    @ 0x41f411e4 value 0x40a32cbf
+    @ 0x423103f8 value 0x40a34393
+    @ 0x42312a20 value 0x40a34393
+    @ 0x42315048 value 0x40a34393
+    @ 0x42317670 value 0x40a34393
+    @ 0x42319c98 value 0x40a34393
+    @ 0x4231c2b8 value 0x40a34393
+    @ 0x4231e878 value 0x40a34393
+    @ 0x42320e40 value 0x40a34393
+    @ 0x42323468 value 0x40a34393
+    @ 0x42325a88 value 0x40a34393
+    @ 0x42328048 value 0x40a34393
+    @ 0x4232a610 value 0x40a34393
+    @ 0x4232cc38 value 0x40a34393
+    @ 0x4232f258 value 0x40a34393
+    @ 0x42331818 value 0x40a34393
+    @ 0x42333de0 value 0x40a34393
+    @ 0x42336408 value 0x40a34393
+    @ 0x42338a30 value 0x40a34393
+    @ 0x4233b058 value 0x40a34393
+    @ 0x4233d680 value 0x40a34393
+    @ 0x429f1b34 value 0x40a34187
+    @ 0x42e1db4c value 0x40a34e30
+    @ 0x42e80df0 value 0x40a37546
+    @ 0x42ee37f8 value 0x40a30611
+    @ 0x42ef4bbc value 0x40a36e31
+    @ 0x42fe35cc value 0x40a38288
+    @ 0x4303f874 value 0x40a39a8e
+    @ 0x43044b18 value 0x40a36787
+    @ 0x43048afc value 0x40a38012
+    @ 0x4304c5cc value 0x40a381dd
+    @ 0x4308dcac value 0x40a39683
+    @ 0x430f1b74 value 0x40a3775e
+    @ 0x4316162c value 0x40a313bd
+    @ 0x43166370 value 0x40a32757
+    @ 0x43171b30 value 0x40a38f23
+    @ 0x43176184 value 0x40a32757
+    @ 0x4317baf8 value 0x40a38139
+    @ 0x43ffd3e0 value 0x40a340a7
+    @ 0x44b4a95c value 0x40a38800
+    @ 0x44b4ac9c value 0x40a38800
+    @ 0x44b4afdc value 0x40a38800
+    @ 0x44b4b31c value 0x40a38800
+    @ 0x44b4b65c value 0x40a38800
+    @ 0x44b4bad4 value 0x40a38800
+    @ 0x44b4c164 value 0x40a38800
+    @ 0x44b4c7e4 value 0x40a38800
+    @ 0x44b4d83c value 0x40a38800
+    @ 0x44b8b94c value 0x40a352f0
+  64-bit LE words (any alignment) in range: 27
+    @ 0x423103f8 (align8=True) value 0x40a34393
+    @ 0x42312a20 (align8=True) value 0x40a34393
+    @ 0x42315048 (align8=True) value 0x40a34393
+    @ 0x42317670 (align8=True) value 0x40a34393
+    @ 0x42319c98 (align8=True) value 0x40a34393
+    @ 0x4231c2b8 (align8=True) value 0x40a34393
+    @ 0x4231e878 (align8=True) value 0x40a34393
+    @ 0x42320e40 (align8=True) value 0x40a34393
+    @ 0x42323468 (align8=True) value 0x40a34393
+    @ 0x42325a88 (align8=True) value 0x40a34393
+    @ 0x42328048 (align8=True) value 0x40a34393
+    @ 0x4232a610 (align8=True) value 0x40a34393
+    @ 0x4232cc38 (align8=True) value 0x40a34393
+    @ 0x4232f258 (align8=True) value 0x40a34393
+    @ 0x42331818 (align8=True) value 0x40a34393
+    @ 0x42333de0 (align8=True) value 0x40a34393
+    @ 0x42336408 (align8=True) value 0x40a34393
+    @ 0x42338a30 (align8=True) value 0x40a34393
+    @ 0x4233b058 (align8=True) value 0x40a34393
+    @ 0x4233d680 (align8=True) value 0x40a34393
+    @ 0x44b4a95c (align8=False) value 0x40a38800
+    @ 0x44b4ac9c (align8=False) value 0x40a38800
+    @ 0x44b4afdc (align8=False) value 0x40a38800
+    @ 0x44b4b31c (align8=False) value 0x40a38800
+    @ 0x44b4b65c (align8=False) value 0x40a38800
+    @ 0x44b4bad4 (align8=False) value 0x40a38800
+    @ 0x44b4d83c (align8=False) value 0x40a38800
+=== base ===
+  32-bit aligned words in [0x40a30000,0x40a3a000): 55
+    @ 0x40ba1c84 value 0x40a300fe
+    @ 0x4173b8b8 value 0x40a37022
+    @ 0x41f32c58 value 0x40a32d3c
+    @ 0x41f3cd04 value 0x40a36c86
+    @ 0x41f411e4 value 0x40a32cbf
+    @ 0x423103f8 value 0x40a34393
+    @ 0x42312a20 value 0x40a34393
+    @ 0x42315048 value 0x40a34393
+    @ 0x42317670 value 0x40a34393
+    @ 0x42319c98 value 0x40a34393
+    @ 0x4231c2b8 value 0x40a34393
+    @ 0x4231e878 value 0x40a34393
+    @ 0x42320e40 value 0x40a34393
+    @ 0x42323468 value 0x40a34393
+    @ 0x42325a88 value 0x40a34393
+    @ 0x42328048 value 0x40a34393
+    @ 0x4232a610 value 0x40a34393
+    @ 0x4232cc38 value 0x40a34393
+    @ 0x4232f258 value 0x40a34393
+    @ 0x42331818 value 0x40a34393
+    @ 0x42333de0 value 0x40a34393
+    @ 0x42336408 value 0x40a34393
+    @ 0x42338a30 value 0x40a34393
+    @ 0x4233b058 value 0x40a34393
+    @ 0x4233d680 value 0x40a34393
+    @ 0x429f1b34 value 0x40a34187
+    @ 0x42e1db4c value 0x40a34e30
+    @ 0x42e80df0 value 0x40a37546
+    @ 0x42ee37f8 value 0x40a30611
+    @ 0x42ef4bbc value 0x40a36e31
+    @ 0x42fe35cc value 0x40a38288
+    @ 0x4303f874 value 0x40a39a8e
+    @ 0x43044b18 value 0x40a36787
+    @ 0x43048afc value 0x40a38012
+    @ 0x4304c5cc value 0x40a381dd
+    @ 0x4308dcac value 0x40a39683
+    @ 0x430f1b74 value 0x40a3775e
+    @ 0x4316162c value 0x40a313bd
+    @ 0x43166370 value 0x40a32757
+    @ 0x43171b30 value 0x40a38f23
+    @ 0x43176184 value 0x40a32757
+    @ 0x4317baf8 value 0x40a38139
+    @ 0x43ffd3e0 value 0x40a340a7
+    @ 0x44b4a95c value 0x40a38800
+    @ 0x44b4ac9c value 0x40a38800
+    @ 0x44b4afdc value 0x40a38800
+    @ 0x44b4b31c value 0x40a38800
+    @ 0x44b4b65c value 0x40a38800
+    @ 0x44b4bad4 value 0x40a38800
+    @ 0x44b4c164 value 0x40a38800
+    @ 0x44b4c7e4 value 0x40a38800
+    @ 0x44b4d83c value 0x40a38800
+    @ 0x44b8b94c value 0x40a352f0
+    @ 0x44d2c2c0 value 0x40a30000
+    @ 0x44d2c2c8 value 0x40a31000
+  64-bit LE words (any alignment) in range: 29
+    @ 0x423103f8 (align8=True) value 0x40a34393
+    @ 0x42312a20 (align8=True) value 0x40a34393
+    @ 0x42315048 (align8=True) value 0x40a34393
+    @ 0x42317670 (align8=True) value 0x40a34393
+    @ 0x42319c98 (align8=True) value 0x40a34393
+    @ 0x4231c2b8 (align8=True) value 0x40a34393
+    @ 0x4231e878 (align8=True) value 0x40a34393
+    @ 0x42320e40 (align8=True) value 0x40a34393
+    @ 0x42323468 (align8=True) value 0x40a34393
+    @ 0x42325a88 (align8=True) value 0x40a34393
+    @ 0x42328048 (align8=True) value 0x40a34393
+    @ 0x4232a610 (align8=True) value 0x40a34393
+    @ 0x4232cc38 (align8=True) value 0x40a34393
+    @ 0x4232f258 (align8=True) value 0x40a34393
+    @ 0x42331818 (align8=True) value 0x40a34393
+    @ 0x42333de0 (align8=True) value 0x40a34393
+    @ 0x42336408 (align8=True) value 0x40a34393
+    @ 0x42338a30 (align8=True) value 0x40a34393
+    @ 0x4233b058 (align8=True) value 0x40a34393
+    @ 0x4233d680 (align8=True) value 0x40a34393
+    @ 0x44b4a95c (align8=False) value 0x40a38800
+    @ 0x44b4ac9c (align8=False) value 0x40a38800
+    @ 0x44b4afdc (align8=False) value 0x40a38800
+    @ 0x44b4b31c (align8=False) value 0x40a38800
+    @ 0x44b4b65c (align8=False) value 0x40a38800
+    @ 0x44b4bad4 (align8=False) value 0x40a38800
+    @ 0x44b4d83c (align8=False) value 0x40a38800
+    @ 0x44d2c2c0 (align8=True) value 0x40a30000
+    @ 0x44d2c2c8 (align8=True) value 0x40a31000
+=== final ===
+  32-bit aligned words in [0x40a30000,0x40a3a000): 55
+    @ 0x40ba1c84 value 0x40a300fe
+    @ 0x4173b8b8 value 0x40a37022
+    @ 0x41f32c58 value 0x40a32d3c
+    @ 0x41f3cd04 value 0x40a36c86
+    @ 0x41f411e4 value 0x40a32cbf
+    @ 0x423103f8 value 0x40a34393
+    @ 0x42312a20 value 0x40a34393
+    @ 0x42315048 value 0x40a34393
+    @ 0x42317670 value 0x40a34393
+    @ 0x42319c98 value 0x40a34393
+    @ 0x4231c2b8 value 0x40a34393
+    @ 0x4231e878 value 0x40a34393
+    @ 0x42320e40 value 0x40a34393
+    @ 0x42323468 value 0x40a34393
+    @ 0x42325a88 value 0x40a34393
+    @ 0x42328048 value 0x40a34393
+    @ 0x4232a610 value 0x40a34393
+    @ 0x4232cc38 value 0x40a34393
+    @ 0x4232f258 value 0x40a34393
+    @ 0x42331818 value 0x40a34393
+    @ 0x42333de0 value 0x40a34393
+    @ 0x42336408 value 0x40a34393
+    @ 0x42338a30 value 0x40a34393
+    @ 0x4233b058 value 0x40a34393
+    @ 0x4233d680 value 0x40a34393
+    @ 0x429f1b34 value 0x40a34187
+    @ 0x42e1db4c value 0x40a34e30
+    @ 0x42e80df0 value 0x40a37546
+    @ 0x42ee37f8 value 0x40a30611
+    @ 0x42ef4bbc value 0x40a36e31
+    @ 0x42fe35cc value 0x40a38288
+    @ 0x4303f874 value 0x40a39a8e
+    @ 0x43044b18 value 0x40a36787
+    @ 0x43048afc value 0x40a38012
+    @ 0x4304c5cc value 0x40a381dd
+    @ 0x4308dcac value 0x40a39683
+    @ 0x430f1b74 value 0x40a3775e
+    @ 0x4316162c value 0x40a313bd
+    @ 0x43166370 value 0x40a32757
+    @ 0x43171b30 value 0x40a38f23
+    @ 0x43176184 value 0x40a32757
+    @ 0x4317baf8 value 0x40a38139
+    @ 0x43ffd3e0 value 0x40a340a7
+    @ 0x44b4a95c value 0x40a38800
+    @ 0x44b4ac9c value 0x40a38800
+    @ 0x44b4afdc value 0x40a38800
+    @ 0x44b4b31c value 0x40a38800
+    @ 0x44b4b65c value 0x40a38800
+    @ 0x44b4bad4 value 0x40a38800
+    @ 0x44b4c164 value 0x40a38800
+    @ 0x44b4c7e4 value 0x40a38800
+    @ 0x44b4d83c value 0x40a38800
+    @ 0x44b8b94c value 0x40a352f0
+    @ 0x44d2c2c0 value 0x40a30000
+    @ 0x44d2c2c8 value 0x40a31000
+  64-bit LE words (any alignment) in range: 29
+    @ 0x423103f8 (align8=True) value 0x40a34393
+    @ 0x42312a20 (align8=True) value 0x40a34393
+    @ 0x42315048 (align8=True) value 0x40a34393
+    @ 0x42317670 (align8=True) value 0x40a34393
+    @ 0x42319c98 (align8=True) value 0x40a34393
+    @ 0x4231c2b8 (align8=True) value 0x40a34393
+    @ 0x4231e878 (align8=True) value 0x40a34393
+    @ 0x42320e40 (align8=True) value 0x40a34393
+    @ 0x42323468 (align8=True) value 0x40a34393
+    @ 0x42325a88 (align8=True) value 0x40a34393
+    @ 0x42328048 (align8=True) value 0x40a34393
+    @ 0x4232a610 (align8=True) value 0x40a34393
+    @ 0x4232cc38 (align8=True) value 0x40a34393
+    @ 0x4232f258 (align8=True) value 0x40a34393
+    @ 0x42331818 (align8=True) value 0x40a34393
+    @ 0x42333de0 (align8=True) value 0x40a34393
+    @ 0x42336408 (align8=True) value 0x40a34393
+    @ 0x42338a30 (align8=True) value 0x40a34393
+    @ 0x4233b058 (align8=True) value 0x40a34393
+    @ 0x4233d680 (align8=True) value 0x40a34393
+    @ 0x44b4a95c (align8=False) value 0x40a38800
+    @ 0x44b4ac9c (align8=False) value 0x40a38800
+    @ 0x44b4afdc (align8=False) value 0x40a38800
+    @ 0x44b4b31c (align8=False) value 0x40a38800
+    @ 0x44b4b65c (align8=False) value 0x40a38800
+    @ 0x44b4bad4 (align8=False) value 0x40a38800
+    @ 0x44b4d83c (align8=False) value 0x40a38800
+    @ 0x44d2c2c0 (align8=True) value 0x40a30000
+    @ 0x44d2c2c8 (align8=True) value 0x40a31000
+=== stock: boundary constants ===
+  0x408BF8F0 stock copy end: 64-bit words 0 ; 32-bit words 0
+  0x40C00000 base copy end: 64-bit words 0 ; 32-bit words 33 @ 0x42b6cfec @ 0x42b9ef58 @ 0x42bd5dbc @ 0x42bdc2ac @ 0x42bde7e0 @ 0x42bea13c @ 0x42c6be58 @ 0x42c75700 @ 0x42c99218 @ 0x42c9b5c4 @ 0x42ce6af4 @ 0x42cea588
+  0x40A30000: 64-bit words 0 ; 32-bit words 0
+  0x40A32000: 64-bit words 0 ; 32-bit words 0
+  0x40A39000: 64-bit words 0 ; 32-bit words 0
+  0x40A3A000: 64-bit words 0 ; 32-bit words 0
+  0x40A40F00: 64-bit words 0 ; 32-bit words 0
+=== base: boundary constants ===
+  0x408BF8F0 stock copy end: 64-bit words 0 ; 32-bit words 0
+  0x40C00000 base copy end: 64-bit words 0 ; 32-bit words 52 @ 0x408c9bc0 @ 0x408ce650 @ 0x408d4af0 @ 0x408edbe0 @ 0x408f3c54 @ 0x40902014 @ 0x40908794 @ 0x4092d0e4 @ 0x40946610 @ 0x40b98b3c @ 0x40ba6bb8 @ 0x40bb532c
+  0x40A30000: 64-bit words 1 @ 0x44d2c2c0 ; 32-bit words 1 @ 0x44d2c2c0
+  0x40A32000: 64-bit words 0 ; 32-bit words 0
+  0x40A39000: 64-bit words 0 ; 32-bit words 0
+  0x40A3A000: 64-bit words 0 ; 32-bit words 0
+  0x40A40F00: 64-bit words 1 @ 0x40a413b8 ; 32-bit words 1 @ 0x40a413b8
+=== final: boundary constants ===
+  0x408BF8F0 stock copy end: 64-bit words 0 ; 32-bit words 0
+  0x40C00000 base copy end: 64-bit words 0 ; 32-bit words 52 @ 0x408c9bc0 @ 0x408ce650 @ 0x408d4af0 @ 0x408edbe0 @ 0x408f3c54 @ 0x40902014 @ 0x40908794 @ 0x4092d0e4 @ 0x40946610 @ 0x40b98b3c @ 0x40ba6bb8 @ 0x40bb532c
+  0x40A30000: 64-bit words 1 @ 0x44d2c2c0 ; 32-bit words 1 @ 0x44d2c2c0
+  0x40A32000: 64-bit words 0 ; 32-bit words 0
+  0x40A39000: 64-bit words 0 ; 32-bit words 0
+  0x40A3A000: 64-bit words 0 ; 32-bit words 0
+  0x40A40F00: 64-bit words 1 @ 0x40a413b8 ; 32-bit words 1 @ 0x40a413b8

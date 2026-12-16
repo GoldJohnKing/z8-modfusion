@@ -1,0 +1,80 @@
+== stock 页面 0x1AB 回调结构 ROM 0x44D5EAD0 (RAM 0xA028EA6D0) vs aio 0x4327A550 ==
+  +0x0: stock 0x4067537c  aio 0x40f41338   <-- 不同
+  +0x8: stock 0x40662350  aio 0x40f41388   <-- 不同
+  +0x10: stock 0x0  aio 0x403b2210   <-- 不同
+  +0x18: stock 0x0  aio 0x40f4138c   <-- 不同
+  +0x20: stock 0x406756e8  aio 0x40f41394   <-- 不同
+  +0x28: stock 0x4067585c  aio 0x80001020   <-- 不同
+  +0x30: stock 0x40662350  aio 0x4327a118   <-- 不同
+  +0x38: stock 0x0  aio 0x4327a2f4   <-- 不同
+  +0x40: stock 0x0  aio 0x4327a4b0   <-- 不同
+  +0x48: stock 0x406753e0  aio 0x2c4003a004c000a   <-- 不同
+  +0x50: stock 0x406754b0  aio 0x1a8   <-- 不同
+  +0x58: stock 0x40662350  aio 0x0   <-- 不同
+  stock 回调结构之后 0x40 字节: <stock-bytes-omitted len=64 sha256=34e56bbdd263a63d>
+== stock 页面 0x1B1 回调结构 0xA028EA7C0 (ROM 0x44d557c0) vs aio 0x4327A948 ==
+  +0x0: stock 0x4052165c  aio 0x40f41360   <-- 不同
+  +0x8: stock 0x40521660  aio 0x40f41388   <-- 不同
+  +0x10: stock 0x403b2210  aio 0x403b2210
+  +0x18: stock 0x40518c10  aio 0x40f4138c   <-- 不同
+  +0x20: stock 0x40521664  aio 0x40f41394   <-- 不同
+  +0x28: stock 0x40521668  aio 0x80001020   <-- 不同
+  +0x30: stock 0x405216c0  aio 0x4327a5c8   <-- 不同
+  +0x38: stock 0x403b2210  aio 0x4327a7a4   <-- 不同
+  +0x40: stock 0x405216c4  aio 0x4327a8d8   <-- 不同
+  +0x48: stock 0x405216cc  aio 0x2c4003a004c0007   <-- 不同
+== 页面 0x1AB 页结构 stock RAM 0xA028B9330 (ROM 0x44d24330) 0x100 字节 == 
+  stock: <stock-bytes-omitted len=256 sha256=7eae9f7fd45e73e4>
+  aio  : 201000800000000018a1274300000000f4a2274300000000b0a42743000000000a004c003a00c402a801000000000000000000000000000000000000000000003830ed430000000005000000000000000000000006000000000000000000000000000000000000004c000000d00238004c000000d002380027000000270000002700000027000000030000000000000000000000ad0f000001000000010000000100000000000000000000007800080045023000780008004502300038000000380000002700000027000000930900000000000000000000970d0000040000000000000000000000000000000000000052000b0076002f0052000b0076002f00
+== 页面 0x1B1 页结构 stock RAM 0xA028B9510 vs aio 0x4327A970 ==
+  stock: <stock-bytes-omitted len=256 sha256=edc5d9303eeed469>
+  aio  : 2010008000000000c8a5274300000000a4a7274300000000d8a827430000000007004c003a00c402a801000000000000000000000000000000000000000000003830ed43000000000500000000000000e8a8f3400000000098bef34000000000b8bef34000000000d8bef34000000000f8bef34000000000f6210004000000000100000000000000e8a927430000000041006300740069007600650020007300750062006a00650063007400200064006500740065006300740069006f006e0020006f007000740069006f006e0073003b6da852cd624464f95b618ca64f4b6d0990799892cf000094cf0000a2cf0000bccf0000d2cf0000decf0000e8cf0000
+== 事件记录 stock 0x43AD2AF0 (0x2C0 字节) 与 aio 0x43279498 的逐段比较 ==
+  首个不同字节偏移: 184
+  +0x000 stock <stock-bytes-omitted len=32 sha256=ac9713757fcb97eb>
+         aio   <stock-bytes-omitted len=32 sha256=ac9713757fcb97eb>
+  +0x020 stock <stock-bytes-omitted len=32 sha256=be78693cf43d556f>
+         aio   <stock-bytes-omitted len=32 sha256=be78693cf43d556f>
+  +0x040 stock <stock-bytes-omitted len=32 sha256=68ffc3b270083bc0>
+         aio   <stock-bytes-omitted len=32 sha256=68ffc3b270083bc0>
+  +0x060 stock <stock-bytes-omitted len=32 sha256=6de14e1211b83ae2>
+         aio   <stock-bytes-omitted len=32 sha256=6de14e1211b83ae2>
+  +0x080 stock <stock-bytes-omitted len=32 sha256=816e1212893d780a>
+         aio   <stock-bytes-omitted len=32 sha256=816e1212893d780a>
+  +0x0a0 stock <stock-bytes-omitted len=32 sha256=0f08c35f8ca11d63>
+         aio   <stock-bytes-omitted len=32 sha256=d546a15604e0de6e>   <-- 不同
+  +0x0c0 stock <stock-bytes-omitted len=32 sha256=0985fdbfbd603d82>
+         aio   <stock-bytes-omitted len=32 sha256=f434cb3816feac35>   <-- 不同
+  +0x0e0 stock <stock-bytes-omitted len=32 sha256=b03a2b38716e7cdd>
+         aio   <stock-bytes-omitted len=32 sha256=b03a2b38716e7cdd>
+  +0x100 stock <stock-bytes-omitted len=32 sha256=b0c66c394f8bd5a6>
+         aio   <stock-bytes-omitted len=32 sha256=b0c66c394f8bd5a6>
+  +0x120 stock <stock-bytes-omitted len=32 sha256=e646fc5466a1106f>
+         aio   <stock-bytes-omitted len=32 sha256=c99df6ef757c628a>   <-- 不同
+  +0x140 stock <stock-bytes-omitted len=32 sha256=0a9f7504eaf9641d>
+         aio   <stock-bytes-omitted len=32 sha256=0a9f7504eaf9641d>
+  +0x160 stock <stock-bytes-omitted len=32 sha256=2f194fe06fed044a>
+         aio   <stock-bytes-omitted len=32 sha256=1de5ab5a2111755f>   <-- 不同
+  +0x180 stock <stock-bytes-omitted len=32 sha256=0496e7283fc55206>
+         aio   <stock-bytes-omitted len=32 sha256=0496e7283fc55206>
+  +0x1a0 stock <stock-bytes-omitted len=32 sha256=88de4837aaaad826>
+         aio   <stock-bytes-omitted len=32 sha256=88de4837aaaad826>
+  +0x1c0 stock <stock-bytes-omitted len=32 sha256=12bcf53ae4e0bedd>
+         aio   <stock-bytes-omitted len=32 sha256=12bcf53ae4e0bedd>
+  +0x1e0 stock <stock-bytes-omitted len=32 sha256=c09bf9325aabea60>
+         aio   <stock-bytes-omitted len=32 sha256=c09bf9325aabea60>
+  +0x200 stock <stock-bytes-omitted len=32 sha256=156f36cc6ba72214>
+         aio   <stock-bytes-omitted len=32 sha256=156f36cc6ba72214>
+  +0x220 stock <stock-bytes-omitted len=32 sha256=d5027b73baa6748a>
+         aio   <stock-bytes-omitted len=32 sha256=d5027b73baa6748a>
+  +0x240 stock <stock-bytes-omitted len=32 sha256=99d71b942a49eeab>
+         aio   <stock-bytes-omitted len=32 sha256=99d71b942a49eeab>
+  +0x260 stock <stock-bytes-omitted len=32 sha256=9f4a6187e309b453>
+         aio   <stock-bytes-omitted len=32 sha256=9f4a6187e309b453>
+  +0x280 stock <stock-bytes-omitted len=32 sha256=a9dba1534a2a2c47>
+         aio   <stock-bytes-omitted len=32 sha256=a9dba1534a2a2c47>
+  +0x2a0 stock <stock-bytes-omitted len=32 sha256=a98ec16d937cd85c>
+         aio   <stock-bytes-omitted len=32 sha256=a98ec16d937cd85c>
+== stock 事件指针表 96 项与相邻事件记录的间隔 ==
+  stock 前 40 项: ['0x43acdaf0', '0x43acddb0', '0x43ace070', '0x43ace330', '0x43ace5f0', '0x43ace8d0', '0x43aceb90', '0x43acee50', '0x43acf0f0', '0x43acf3b0', '0x43acf690', '0x43acf930', '0x43acfc10', '0x43acfed0', '0x43ad0190', '0x43ad0470', '0x43ad0730', '0x43ad0a10', '0x43ad0cd0', '0x43ad0f90', '0x43ad1250', '0x43ad1530', '0x43ad17f0', '0x43ad1ab0', '0x43ad1d90', '0x43ad2050', '0x43ad2310', '0x43ad25b0', '0x43ad2850', '0x43ad2af0', '0x43ad2dd0', '0x43ad3090', '0x43ad3350', '0x43ad35f0', '0x43ad38d0', '0x43ad3b90', '0x43ad3e70', '0x43ad4130', '0x43ad4410', '0x43ad46f0']
+  唯一事件指针数: 96  范围 0x43acdaf0 0x43ade150

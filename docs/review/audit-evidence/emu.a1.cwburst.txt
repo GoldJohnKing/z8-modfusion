@@ -1,0 +1,14 @@
+=== cwburst gate1/gate2/slot-kind：m2_api 整函数仿真，起点 0x44F6C2E0，终点 0x44F6C664（ret）===
+   原路径 = card-wav v0.1.1 原样（liveguard 钩字一并还原）；Hook 路径 = cwburst 生效
+   比较规则：寄存器允许 x8/x9/x10（跳板残值）与 x11（0x44F6C454 装入的 kind，K 对 6）不同，它们都是调用方保存寄存器；args[0] 是 kind 本身不比；内存只允许 kind 字段（state+0x10 与 slots[i].kind）不同
+   场景数 1584，不一致 0
+    ('集合覆盖', 'selected,unused,pcm(288000B)') 32
+    ('集合覆盖', 'selected,used=2') 32
+    ('集合覆盖', 'cxx_enabled=1') 32
+    ('集合覆盖', 'native7009=2') 32
+    ('集合覆盖', 'not selected') 32
+    ('集合覆盖', 'pending=1') 32
+   kind=6 回归：原路径与 Hook 路径一致（允许 x8/x9/x10 残值），不一致 0/36；仅调用方保存寄存器残值的场景 1 组 [('x10', 'x9')]
+=== cwburst seq-end：原厂函数 0x40F9D06C..0x40F9D080(ret) 原路径 vs Hook 路径 ===
+   场景数 36，不一致 0
+   跳板 C 的指令：movz/movk/ldur/ldr/str/cbz/cbnz/mov/add(非 adds)，均不改 NZCV；上面寄存器差异里没有 nzcv 即为验证

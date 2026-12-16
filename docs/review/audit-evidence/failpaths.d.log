@@ -1,0 +1,50 @@
+== 1) derive_models 直接调用（models_dir 指向损坏副本；默认选择）==
+  [missing] RuntimeError: missing model file: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-d/fail/models/missing/PCNNP740.BIN (source https://
+  [corrupt] RuntimeError: model file PCNNP744_V4.BIN sha256 mismatch (expected e8bdffbbd230db63e8e8d451afa4377cdabfc5ac3d24ea759d97af158d12694a); re-sync from https://github.co
+  [toolong] RuntimeError: model file QDATA_ANI_V2.BIN is 1083264 bytes, expected 1083248 (bare NeuPro-S payload)
+  [tooshort] RuntimeError: model file PCNNP700.BIN is 1301035 bytes, expected 1301036 (Z8M1 header + body)
+  [swap_diff_len] RuntimeError: model file PCNNP744_V4.BIN is 1165700 bytes, expected 1543790 (Z8M1 header + body)
+  [swap_same_len] RuntimeError: model file PCNNP744_V4.BIN sha256 mismatch (expected e8bdffbbd230db63e8e8d451afa4377cdabfc5ac3d24ea759d97af158d12694a); re-sync from https://github.co
+  [bad_magic] RuntimeError: model file PCNNP754.BIN sha256 mismatch (expected ebfdf5c2a568799c7ecc74f3bfd0fadc8c0f325c96d1368c0e90c8034b332682); re-sync from https://github.com/Y
+  [hdr_body_len] NO ERROR (writes=7)
+  [qdata_first16] RuntimeError: model file QDATA_VEH_V2.BIN sha256 mismatch (expected 70e33d0ffe4d7abf89d7da9423f60b15fd84b1ad54a0674fcb9145ac267f9f0e); re-sync from https://github.c
+  [missing, all stock] writes=0
+== 2) compose(include_models=True) 在进程内改 MODELS_DIR 指向损坏副本 ==
+  [missing] RuntimeError: missing model file: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-d/fail/models/missing
+        out_dir after failure: ['KEEP.marker']
+  [corrupt] RuntimeError: model file PCNNP744_V4.BIN sha256 mismatch (expected e8bdffbbd230db63e8e8d451afa4377cdabfc5ac3d24ea759d97af158d12694a); 
+        out_dir after failure: ['KEEP.marker']
+  [toolong] RuntimeError: model file QDATA_ANI_V2.BIN is 1083264 bytes, expected 1083248 (bare NeuPro-S payload)
+        out_dir after failure: ['KEEP.marker']
+  [tooshort] RuntimeError: model file PCNNP700.BIN is 1301035 bytes, expected 1301036 (Z8M1 header + body)
+        out_dir after failure: ['KEEP.marker']
+  [swap_diff_len] RuntimeError: model file PCNNP744_V4.BIN is 1165700 bytes, expected 1543790 (Z8M1 header + body)
+        out_dir after failure: ['KEEP.marker']
+  [swap_same_len] RuntimeError: model file PCNNP744_V4.BIN sha256 mismatch (expected e8bdffbbd230db63e8e8d451afa4377cdabfc5ac3d24ea759d97af158d12694a); 
+        out_dir after failure: ['KEEP.marker']
+  [bad_magic] RuntimeError: model file PCNNP754.BIN sha256 mismatch (expected ebfdf5c2a568799c7ecc74f3bfd0fadc8c0f325c96d1368c0e90c8034b332682); re-
+        out_dir after failure: ['KEEP.marker']
+  [hdr_body_len] NO ERROR
+        out_dir after failure: ['Z_8_AIO_0501p1.bin', 'main.main', 'report.json']
+  [qdata_first16] RuntimeError: model file QDATA_VEH_V2.BIN sha256 mismatch (expected 70e33d0ffe4d7abf89d7da9423f60b15fd84b1ad54a0674fcb9145ac267f9f0e);
+        out_dir after failure: ['KEEP.marker']
+  [wrong_pin] RuntimeError: refs/expeed7-models HEAD ba7270a658793eb3cb0d1136e5aa2241d54ccb0c != pinned 0000000000000000000000000000000000000000; up
+        out_dir after failure: ['KEEP.marker']
+== 3) release.run_build 用损坏的 models_dir（GUI 数据目录布局）==
+  [missing] exit=1 output_exists=False dir=['verification.json'] result=FAIL fails=[('models.apply', 'missing model file: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/a')]
+  [corrupt] exit=1 output_exists=False dir=['verification.json'] result=FAIL fails=[('models.apply', 'model file PCNNP744_V4.BIN sha256 mismatch (expected e8bdffbbd230db63e8e8d451afa4377cdabfc')]
+  [toolong] exit=1 output_exists=False dir=['verification.json'] result=FAIL fails=[('models.apply', 'model file QDATA_ANI_V2.BIN is 1083264 bytes, expected 1083248 (bare NeuPro-S payload)')]
+  [tooshort] exit=1 output_exists=False dir=['verification.json'] result=FAIL fails=[('models.apply', 'model file PCNNP700.BIN is 1301035 bytes, expected 1301036 (Z8M1 header + body)')]
+  [swap_diff_len] exit=1 output_exists=False dir=['verification.json'] result=FAIL fails=[('models.apply', 'model file PCNNP744_V4.BIN is 1165700 bytes, expected 1543790 (Z8M1 header + body)')]
+  [swap_same_len] exit=1 output_exists=False dir=['verification.json'] result=FAIL fails=[('models.apply', 'model file PCNNP744_V4.BIN sha256 mismatch (expected e8bdffbbd230db63e8e8d451afa4377cdabfc')]
+  [bad_magic] exit=1 output_exists=False dir=['verification.json'] result=FAIL fails=[('models.apply', 'model file PCNNP754.BIN sha256 mismatch (expected ebfdf5c2a568799c7ecc74f3bfd0fadc8c0f325c')]
+  [hdr_body_len] exit=0 output_exists=True dir=['Z_8_AIO_0501p1.bin', 'verification.json'] result=PASS fails=[]
+  [qdata_first16] exit=1 output_exists=False dir=['verification.json'] result=FAIL fails=[('models.apply', 'model file QDATA_VEH_V2.BIN sha256 mismatch (expected 70e33d0ffe4d7abf89d7da9423f60b15fd84')]
+  [missing_but_stock] exit=0 output_exists=True
+== 4) scripts/build_release_patch.py：子模块提交不符 / 模型损坏（进程内改常量后用 runpy 执行原脚本）==
+  [wrong_pin] exception: RuntimeError: refs/expeed7-models HEAD ba7270a658793eb3cb0d1136e5aa2241d54ccb0c != pinned 0000000000000000000000000000000000000000; update CATEGORIES and 
+  [wrong_pin] exit=exc:RuntimeError; files: {'out': (False, None), 'combos': (False, None), 'manifest': (True, 2527)}
+  [corrupt_model] exception: RuntimeError: model file PCNNP744_V4.BIN sha256 mismatch (expected e8bdffbbd230db63e8e8d451afa4377cdabfc5ac3d24ea759d97af158d12694a); re-sync from https:/
+  [corrupt_model] exit=exc:RuntimeError; files: {'out': (True, 1951745), 'combos': (False, None), 'manifest': (True, 2527)}
+  [missing_model] exception: RuntimeError: missing model file: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-d/fail/models/missing/PCNNP740.BIN (sourc
+  [missing_model] exit=exc:RuntimeError; files: {'out': (True, 1951745), 'combos': (False, None), 'manifest': (True, 2527)}

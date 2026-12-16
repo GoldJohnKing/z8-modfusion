@@ -1,0 +1,130 @@
+stock_main sha256 2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853 81807709
+submodule HEAD ba7270a658793eb3cb0d1136e5aa2241d54ccb0c
+submodule status --porcelain: ''
+[PCNNP 700] 人物 offset=0x1ed0000 header=0xf0 body=1300972 total=1301216 body_off=0x1ed00f0 body_end=0x200dadc rec_end=0x200dae0 pad_len=4 pad_allzero=True stock_body_sha256=1c3e9753aaf23635b033ad15be3505ae1fdc9477e53363eb302e7954bc2fbbad default=opt
+   variant stock: label='原厂' (stock, no file)
+  FAIL: 700:opt file check
+   variant opt: label='人 People' file=PCNNP700.BIN exists=True len=1301036 (expect 1301036)
+      file_sha256=f5b0800857bbe9aacd9e4ae0ff8da704c2f79c941d11779a7a06bc94450df556 table=f5b0800857bbe9aacd9e4ae0ff8da704c2f79c941d11779a7a06bc94450df556 match=True
+      body_sha256=719f4b12c3f30d520fb08948566447e43459542eb729e36129f2a32f49bc9061 table=719f4b12c3f30d520fb08948566447e43459542eb729e36129f2a32f49bc9061 match=True
+      first64==stock_rec_header: False; Z8M1 hdr: magic=b'Z8M1' +0x10 body_len=1300972 +0x14 body_crc32=0x6c6f51cd calc=0x6c6f51cd +0x3C hdr_crc32=0x0800a919 calc=0x0800a919
+      hdr[0:0x40]=5a384d31010000000500000000000000ecd91300cd516f6c00000000f0000000bc02000000000000000000000000000000000000000000000000000019a90008
+      diff_bytes_vs_stock_body=790811
+      stock header[240] = <stock-bytes-omitted len=240 sha256=448b99b1d227bad7>
+[PCNNP 740] 动物 offset=0x2090000 header=0xb0 body=1165636 total=1165824 body_off=0x20900b0 body_end=0x21ac9f4 rec_end=0x21aca00 pad_len=12 pad_allzero=True stock_body_sha256=2cd4c959add30076c872a36d4275ebc8e102c469b405a9e034476c0872fac4d0 default=opt
+   variant stock: label='原厂' (stock, no file)
+  FAIL: 740:opt file check
+   variant opt: label='动物 Animal' file=PCNNP740.BIN exists=True len=1165700 (expect 1165700)
+      file_sha256=7601c2aa6877a81c729c79a21ca12973ab5905f1f440818b9fd9cb29e3d15d1b table=7601c2aa6877a81c729c79a21ca12973ab5905f1f440818b9fd9cb29e3d15d1b match=True
+      body_sha256=89c0bd9daf6a9dbbc51547b908f8c7aecd91c09c3271626bf817a9f037e8f286 table=89c0bd9daf6a9dbbc51547b908f8c7aecd91c09c3271626bf817a9f037e8f286 match=True
+      first64==stock_rec_header: False; Z8M1 hdr: magic=b'Z8M1' +0x10 body_len=1165636 +0x14 body_crc32=0xee2f6617 calc=0xee2f6617 +0x3C hdr_crc32=0x8ac7d9f4 calc=0x8ac7d9f4
+      hdr[0:0x40]=5a384d3101000000060000000000000044c9110017662fee00000000b0000000e4020000000000000000000000000000000000000000000000000000f4d9c78a
+      diff_bytes_vs_stock_body=768759
+      stock header[176] = <stock-bytes-omitted len=176 sha256=389c45dbc25b2bb1>
+[PCNNP 744] 鸟类 offset=0x21b0000 header=0xb0 body=1543726 total=1543904 body_off=0x21b00b0 body_end=0x2328ede rec_end=0x2328ee0 pad_len=2 pad_allzero=True stock_body_sha256=e8d371e77efc3035d0c633c8c90aa4851f1675e5abcf7999edb23adc6439722b default=v4
+   variant stock: label='原厂' (stock, no file)
+  FAIL: 744:v4 file check
+   variant v4: label='鸟 Bird (V4)' file=PCNNP744_V4.BIN exists=True len=1543790 (expect 1543790)
+      file_sha256=e8bdffbbd230db63e8e8d451afa4377cdabfc5ac3d24ea759d97af158d12694a table=e8bdffbbd230db63e8e8d451afa4377cdabfc5ac3d24ea759d97af158d12694a match=True
+      body_sha256=b29bb376d3e93c76f5dea2af9b1917122628eb950225b1d54f41c1504f29cfa8 table=b29bb376d3e93c76f5dea2af9b1917122628eb950225b1d54f41c1504f29cfa8 match=True
+      first64==stock_rec_header: False; Z8M1 hdr: magic=b'Z8M1' +0x10 body_len=1543726 +0x14 body_crc32=0xb141d808 calc=0xb141d808 +0x3C hdr_crc32=0x2ede8b84 calc=0x2ede8b84
+      hdr[0:0x40]=5a384d310100000000000000000000002e8e170008d841b100000000b000000004000000000000000000000000000000000000000000000000000000848bde2e
+      diff_bytes_vs_stock_body=1140663
+  FAIL: 744:v3_cal file check
+   variant v3_cal: label='鸟 Bird (V3_CAL)' file=PCNNP744_V3_CAL.BIN exists=True len=1543790 (expect 1543790)
+      file_sha256=8b1d904215e7e967e6b18e6097d199f826082a3f5f0309a88f6617147f927205 table=8b1d904215e7e967e6b18e6097d199f826082a3f5f0309a88f6617147f927205 match=True
+      body_sha256=d829bd0ddc0ce7e0e60a9a5ef7d0488ffc7754e2efddfbf2b131a4109bd7c2a1 table=d829bd0ddc0ce7e0e60a9a5ef7d0488ffc7754e2efddfbf2b131a4109bd7c2a1 match=True
+      first64==stock_rec_header: False; Z8M1 hdr: magic=b'Z8M1' +0x10 body_len=1543726 +0x14 body_crc32=0xebfcc41e calc=0xebfcc41e +0x3C hdr_crc32=0xbec5062e calc=0xbec5062e
+      hdr[0:0x40]=5a384d310100000000000000000000002e8e17001ec4fceb00000000b0000000030000000000000000000000000000000000000000000000000000002e06c5be
+      diff_bytes_vs_stock_body=1140394
+  FAIL: 744:v3 file check
+   variant v3: label='鸟 Bird (V3)' file=PCNNP744_V3.BIN exists=True len=1543790 (expect 1543790)
+      file_sha256=76ac843ec014c259cb7078922aa7890ba89bbc3367da5d83ed853858c3ed2543 table=76ac843ec014c259cb7078922aa7890ba89bbc3367da5d83ed853858c3ed2543 match=True
+      body_sha256=d9eb7e29b9b9de1f10445763a7952a6b8a8953de40c98b374b1eda563db508bd table=d9eb7e29b9b9de1f10445763a7952a6b8a8953de40c98b374b1eda563db508bd match=True
+      first64==stock_rec_header: False; Z8M1 hdr: magic=b'Z8M1' +0x10 body_len=1543726 +0x14 body_crc32=0x1edac0e6 calc=0x1edac0e6 +0x3C hdr_crc32=0xdb9a7114 calc=0xdb9a7114
+      hdr[0:0x40]=5a384d310100000000000000000000002e8e1700e6c0da1e00000000b00000000300000000000000000000000000000000000000000000000000000014719adb
+      diff_bytes_vs_stock_body=1140391
+  FAIL: 744:v2 file check
+   variant v2: label='鸟 Bird (V2)' file=PCNNP744_V2.BIN exists=True len=1543790 (expect 1543790)
+      file_sha256=608ef3d22fa15d9b7522d21735b3a87d3e41c13ae103de785b6c32a41c6b2196 table=608ef3d22fa15d9b7522d21735b3a87d3e41c13ae103de785b6c32a41c6b2196 match=True
+      body_sha256=de9703fcc8d1711a9121581140cf376c7fe25dbf46fc493ad38da2d95fb0e838 table=de9703fcc8d1711a9121581140cf376c7fe25dbf46fc493ad38da2d95fb0e838 match=True
+      first64==stock_rec_header: False; Z8M1 hdr: magic=b'Z8M1' +0x10 body_len=1543726 +0x14 body_crc32=0x4baec45a calc=0x4baec45a +0x3C hdr_crc32=0xa77d2219 calc=0xa77d2219
+      hdr[0:0x40]=5a384d310100000000000000000000002e8e17005ac4ae4b00000000b00000000200000000000000000000000000000000000000000000000000000019227da7
+      diff_bytes_vs_stock_body=1131771
+      stock header[176] = <stock-bytes-omitted len=176 sha256=5f380e8579fa7c36>
+[PCNNP 750] 车辆 offset=0x2330000 header=0xb0 body=1130110 total=1130288 body_off=0x23300b0 body_end=0x2443f2e rec_end=0x2443f30 pad_len=2 pad_allzero=True stock_body_sha256=67e8ff4a578200a9a94f67b27bf49a9e5f29497180d980d71812b72d2457dd34 default=cal
+   variant stock: label='原厂' (stock, no file)
+  FAIL: 750:cal file check
+   variant cal: label='车辆 Vehicle (CAL)' file=PCNNP750_CAL.BIN exists=True len=1130174 (expect 1130174)
+      file_sha256=a5f1bb540d83d3dc44338e595feca75d4634e9330ff0986d0fc70d9d7f150d0c table=a5f1bb540d83d3dc44338e595feca75d4634e9330ff0986d0fc70d9d7f150d0c match=True
+      body_sha256=aabf107a4917744c5fe6fa87ca6db3ca602e2df6decbc589052a10be12c3c14e table=aabf107a4917744c5fe6fa87ca6db3ca602e2df6decbc589052a10be12c3c14e match=True
+      first64==stock_rec_header: False; Z8M1 hdr: magic=b'Z8M1' +0x10 body_len=1130110 +0x14 body_crc32=0xd5825f72 calc=0xd5825f72 +0x3C hdr_crc32=0x7056e498 calc=0x7056e498
+      hdr[0:0x40]=5a384d310100000007000000000000007e3e1100725f82d500000000b0000000ee02000000000000000000000000000000000000000000000000000098e45670
+      diff_bytes_vs_stock_body=757023
+  FAIL: 750:opt file check
+   variant opt: label='车辆 Vehicle' file=PCNNP750.BIN exists=True len=1130174 (expect 1130174)
+      file_sha256=943f6f89c3da241546383c5d0e1eefa3d5a7907597cddf041e5b227d3152992d table=943f6f89c3da241546383c5d0e1eefa3d5a7907597cddf041e5b227d3152992d match=True
+      body_sha256=fc282213d349b7cf0c314a02b88b6a47bb4059e42ab42fdd799a445645971b3a table=fc282213d349b7cf0c314a02b88b6a47bb4059e42ab42fdd799a445645971b3a match=True
+      first64==stock_rec_header: False; Z8M1 hdr: magic=b'Z8M1' +0x10 body_len=1130110 +0x14 body_crc32=0x0eaafa29 calc=0x0eaafa29 +0x3C hdr_crc32=0x287b9f8b calc=0x287b9f8b
+      hdr[0:0x40]=5a384d310100000007000000000000007e3e110029faaa0e00000000b0000000ee0200000000000000000000000000000000000000000000000000008b9f7b28
+      diff_bytes_vs_stock_body=757021
+      stock header[176] = <stock-bytes-omitted len=176 sha256=2ca1da3d55754cb2>
+[PCNNP 754] 飞机 offset=0x2450000 header=0xb0 body=1540550 total=1540736 body_off=0x24500b0 body_end=0x25c8276 rec_end=0x25c8280 pad_len=10 pad_allzero=True stock_body_sha256=66a34f2456804699256b3c9d79da3bb241e2d5b617877b18948c37bdd898d32d default=opt
+   variant stock: label='原厂' (stock, no file)
+  FAIL: 754:opt file check
+   variant opt: label='飞机 Airplane' file=PCNNP754.BIN exists=True len=1540614 (expect 1540614)
+      file_sha256=ebfdf5c2a568799c7ecc74f3bfd0fadc8c0f325c96d1368c0e90c8034b332682 table=ebfdf5c2a568799c7ecc74f3bfd0fadc8c0f325c96d1368c0e90c8034b332682 match=True
+      body_sha256=cf5ff57d979fd3b377e1b15ed9473df993f207f02b26fc2770cc9a67dec90d3f table=cf5ff57d979fd3b377e1b15ed9473df993f207f02b26fc2770cc9a67dec90d3f match=True
+      first64==stock_rec_header: False; Z8M1 hdr: magic=b'Z8M1' +0x10 body_len=1540550 +0x14 body_crc32=0xdc47cabd calc=0xdc47cabd +0x3C hdr_crc32=0x23465407 calc=0x23465407
+      hdr[0:0x40]=5a384d31010000000400000000000000c6811700bdca47dc00000000b0000000f202000000000000000000000000000000000000000000000000000007544623
+      diff_bytes_vs_stock_body=1036807
+      stock header[176] = <stock-bytes-omitted len=176 sha256=d22684025b36eb43>
+[QDATA qdata_ani] 自动模式动物 offset=0x1caf7e0 body=1083248 end=0x1db7f50 stock_sha256=418f21fae72c525a7d9b598f0375b520464daeabda8018696e1db69405bb2541 table=418f21fae72c525a7d9b598f0375b520464daeabda8018696e1db69405bb2541 match=True default=v2
+      stock first 64 = <stock-bytes-omitted len=64 sha256=ebfb9cf3e349347b>
+      stock last  64 = <stock-bytes-omitted len=64 sha256=af0bbdfdfaa20dbe>
+   variant stock: label='原厂' (stock, no file)
+   variant v1: label='自动模式动物 Animal (V1)' file=QDATA_ANI.BIN exists=True len=1083248 (expect 1083248)
+      file_sha256=a897c6798e7d9dbca3f23fb683c7c35a25c324baec45c4b67c53ab25525aade2 table=a897c6798e7d9dbca3f23fb683c7c35a25c324baec45c4b67c53ab25525aade2 match=True
+      first16=<stock-bytes-omitted len=16 sha256=08118562a66744eb> stock_first16=<stock-bytes-omitted len=16 sha256=08118562a66744eb> match=True; diff_bytes_vs_stock=556027
+      first 64 = <stock-bytes-omitted len=64 sha256=ebfb9cf3e349347b>
+      last  64 = <stock-bytes-omitted len=64 sha256=af0bbdfdfaa20dbe>
+   variant cal: label='自动模式动物 Animal (CAL)' file=QDATA_ANI_CAL.BIN exists=True len=1083248 (expect 1083248)
+      file_sha256=45e9faaf433bed01e663691e1951ea7b65ad7c86b44629d6da04247623545bbd table=45e9faaf433bed01e663691e1951ea7b65ad7c86b44629d6da04247623545bbd match=True
+      first16=<stock-bytes-omitted len=16 sha256=08118562a66744eb> stock_first16=<stock-bytes-omitted len=16 sha256=08118562a66744eb> match=True; diff_bytes_vs_stock=556029
+      first 64 = <stock-bytes-omitted len=64 sha256=ebfb9cf3e349347b>
+      last  64 = <stock-bytes-omitted len=64 sha256=af0bbdfdfaa20dbe>
+   variant v2: label='自动模式动物 Animal (V2)' file=QDATA_ANI_V2.BIN exists=True len=1083248 (expect 1083248)
+      file_sha256=1be1ce6e46203a1cbd9b422a4f4c695a121553b01034874aa1ba5b5b9431e82d table=1be1ce6e46203a1cbd9b422a4f4c695a121553b01034874aa1ba5b5b9431e82d match=True
+      first16=<stock-bytes-omitted len=16 sha256=08118562a66744eb> stock_first16=<stock-bytes-omitted len=16 sha256=08118562a66744eb> match=True; diff_bytes_vs_stock=559916
+      first 64 = <stock-bytes-omitted len=64 sha256=ebfb9cf3e349347b>
+      last  64 = <stock-bytes-omitted len=64 sha256=af0bbdfdfaa20dbe>
+[QDATA qdata_veh] 自动模式车辆 offset=0x1bb0e30 body=1042864 end=0x1caf7e0 stock_sha256=1a14b38f7905898d4de87f477d7ec945f4cbcbdcd28482640f16cffc3e156a76 table=1a14b38f7905898d4de87f477d7ec945f4cbcbdcd28482640f16cffc3e156a76 match=True default=v2
+      stock first 64 = <stock-bytes-omitted len=64 sha256=ebfb9cf3e349347b>
+      stock last  64 = <stock-bytes-omitted len=64 sha256=af0bbdfdfaa20dbe>
+   variant stock: label='原厂' (stock, no file)
+   variant v1: label='自动模式车辆 Vehicle (V1)' file=QDATA_VEH.BIN exists=True len=1042864 (expect 1042864)
+      file_sha256=b8a6e29584106e06206bd24bda07dc279cb5e8eb9ef9da29965cb10f7119a018 table=b8a6e29584106e06206bd24bda07dc279cb5e8eb9ef9da29965cb10f7119a018 match=True
+      first16=<stock-bytes-omitted len=16 sha256=08118562a66744eb> stock_first16=<stock-bytes-omitted len=16 sha256=08118562a66744eb> match=True; diff_bytes_vs_stock=539547
+      first 64 = <stock-bytes-omitted len=64 sha256=ebfb9cf3e349347b>
+      last  64 = <stock-bytes-omitted len=64 sha256=af0bbdfdfaa20dbe>
+   variant cal: label='自动模式车辆 Vehicle (CAL)' file=QDATA_VEH_CAL.BIN exists=True len=1042864 (expect 1042864)
+      file_sha256=ce48782809f706c3c978b9372a647d8d799be5959b291dfd3e58a86a6e455498 table=ce48782809f706c3c978b9372a647d8d799be5959b291dfd3e58a86a6e455498 match=True
+      first16=<stock-bytes-omitted len=16 sha256=08118562a66744eb> stock_first16=<stock-bytes-omitted len=16 sha256=08118562a66744eb> match=True; diff_bytes_vs_stock=539549
+      first 64 = <stock-bytes-omitted len=64 sha256=ebfb9cf3e349347b>
+      last  64 = <stock-bytes-omitted len=64 sha256=af0bbdfdfaa20dbe>
+   variant v2: label='自动模式车辆 Vehicle (V2)' file=QDATA_VEH_V2.BIN exists=True len=1042864 (expect 1042864)
+      file_sha256=70e33d0ffe4d7abf89d7da9423f60b15fd84b1ad54a0674fcb9145ac267f9f0e table=70e33d0ffe4d7abf89d7da9423f60b15fd84b1ad54a0674fcb9145ac267f9f0e match=True
+      first16=<stock-bytes-omitted len=16 sha256=08118562a66744eb> stock_first16=<stock-bytes-omitted len=16 sha256=08118562a66744eb> match=True; diff_bytes_vs_stock=551477
+      first 64 = <stock-bytes-omitted len=64 sha256=ebfb9cf3e349347b>
+      last  64 = <stock-bytes-omitted len=64 sha256=af0bbdfdfaa20dbe>
+
+== upstream e7_weights vs stock MAIN regions ==
+PCNNP 700: upstream len=1301216 region len=1301216 identical=True up_sha=88018978d6b5ccaf94ab267e47a863a89193588fd9b7c7116b4f755fa4ea302c
+PCNNP 740: upstream len=1165824 region len=1165824 identical=True up_sha=4b2952a1904e74e7e503aabeb0738399e47f1a8d253091db5bb6b67c457f14a9
+PCNNP 744: upstream len=1543904 region len=1543904 identical=True up_sha=c5b564ff0c08f876b717649cacdd22ae5e997e0b1239fd99f9e7300531193f72
+PCNNP 750: upstream len=1130288 region len=1130288 identical=True up_sha=a80116d8b84c4a826ac666a62e8c374f1ac1a1d2169a5ad109edc30da42feb48
+PCNNP 754: upstream len=1540736 region len=1540736 identical=True up_sha=3962a9c1c2f2e0fb298cde36fa4254805d7d19495af88e732c33417c83db3c44
+QDATA qdata_ani: upstream len=1083248 region len=1083248 identical=True
+QDATA qdata_veh: upstream len=1042864 region len=1042864 identical=True
+
+TOTAL model files checked: 15; failures: 9

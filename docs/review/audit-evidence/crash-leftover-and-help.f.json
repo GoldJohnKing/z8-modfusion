@@ -1,0 +1,235 @@
+{
+ "kill_during_write": [
+  {
+   "kill_at_s": 3.3,
+   "was_alive": true,
+   "listing": {}
+  },
+  {
+   "kill_at_s": 3.7,
+   "was_alive": true,
+   "listing": {}
+  },
+  {
+   "kill_at_s": 3.85,
+   "was_alive": true,
+   "listing": {}
+  },
+  {
+   "kill_at_s": 3.95,
+   "was_alive": true,
+   "listing": {
+    ".Z_8_AIO_0501p1.bin.ixffdsu7.tmp": 99099685
+   }
+  },
+  {
+   "kill_at_s": 4.05,
+   "was_alive": true,
+   "listing": {
+    "Z_8_AIO_0501p1.bin": 99099685
+   }
+  }
+ ],
+ "help_window": {
+  "nav_titles": [
+   "功能列表",
+   "使用步骤",
+   "刷机步骤",
+   "组件与许可"
+  ],
+  "feature_count_all": 34,
+  "features_subtitles": [
+   "功能列表",
+   "基于 Nikon Z8 官方固件 C 3.11，整合以下六类共 34 项功能。",
+   "没有找到匹配的功能"
+  ],
+  "filter_nfp": 10,
+  "filter_fenestra": 9,
+  "search_lut": 2,
+  "search_none": 0,
+  "search_none_visible": [],
+  "external_urls": [
+   "https://code.qt.io/cgit/pyside/pyside-setup.git",
+   "https://download.qt.io",
+   "https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz",
+   "https://github.com/GoldJohnKing/z8-modfusion",
+   "https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/feature-catalog.md",
+   "https://github.com/GoldJohnKing/z8-modfusion/blob/main/scripts/build_ffmpeg_slim.py",
+   "https://github.com/PIPA12344/z8-card-wav",
+   "https://github.com/South-Bridge/z8-single-point-subject-detection",
+   "https://github.com/XinmiaoZhao/NikonFirmwarePatch",
+   "https://github.com/YCX81/expeed7-models",
+   "https://github.com/YCX81/fenestra-z8",
+   "https://github.com/YCX81/lut-to-np3",
+   "https://github.com/YCX81/nikon-slot-manager",
+   "https://github.com/be5invis/Sarasa-Gothic",
+   "https://github.com/be5invis/Sarasa-Gothic/releases/tag/v1.0.44",
+   "https://github.com/microsoft/cascadia-code",
+   "https://github.com/microsoft/cascadia-code/releases/tag/v2407.24",
+   "https://github.com/primer/octicons"
+  ],
+  "non_https_urls": [],
+  "page_features_title_present": true,
+  "page_usage_title_present": true,
+  "page_flash_title_present": true,
+  "page_licenses_title_present": true,
+  "flash_page_mentions": {
+   "FENESTRA": true,
+   "Z_8_AIO_0501p1.bin": true,
+   "Z_8_0311.bin": true,
+   "SAFE.FLAG": true,
+   "Nikon 售后": true
+  },
+  "usage_page_mentions": {
+   "Z_8_0311.bin": true,
+   "out": true,
+   "SHA-256": true,
+   "FENESTRA": true
+  },
+  "features_page_device_verified_words": [
+   "目前没有公开的获取方法和途径，因此这项功能没有在真机上验证",
+   " r32 声称已修复不含颗粒与 HDF 的问题，本整合版本待真机确认",
+   "HDF 异步处理），这是上游 r32 的新改动，本整合版本待真机确认",
+   "回看不显示柔焦的问题，上游 r32 声称已修复，本整合版本待真机确认",
+   "也可以拍摄实况照片，这是上游 r32 的新改动，本整合版本待真机确认",
+   "还声称已修复从第 9 张起 8 个槽位永久卡死的问题，同样待真机确认",
+   " LUT 预览的问题，上游 r32 声称已修复，本整合版本待真机确认",
+   "2 声称已修复慢动作影片在机内回放时卡住的问题，本整合版本待真机确认"
+  ],
+  "device_verified_label_anywhere_in_help": false,
+  "device_verified_label_rail": false,
+  "license_page_component_names": [
+   "FENESTRA 扩展",
+   "Z8 扩展菜单与只读诊断",
+   "Nikon Zf 动态胶片颗粒模拟",
+   "三风格高光柔焦 HDF（Highlight Diffusion Filter）",
+   "连续实况照片（Live Photo）",
+   "Live Photo 状态显示与快捷回放",
+   "实时 3D LUT 调色",
+   "C64 Picture Control 滤镜槽",
+   "竖屏录像（Portrait Video）",
+   "原生慢与快动作（S&Q）",
+   "NikonFirmwarePatch 扩展",
+   "N-RAW 12-bit 3:2 / Open Gate",
+   "N-RAW 四档画质选择",
+   "变形宽银幕反挤压显示（Anamorphic Desqueeze）",
+   "ProRes 画质选择",
+   "H.265 视频码率选择",
+   "Log 色彩模式扩展",
+   "SDR HEIF 照片格式",
+   "新增照片画幅比例",
+   "机内 Pixel Shift 像素位移合成",
+   "C15 / C30 RAW 预拍（RAW Pre-Capture）",
+   "单点主体侦测",
+   "单点 AF 主体侦测",
+   "单点 AF 双框显示",
+   "主体侦测选项与状态持久化",
+   "存储卡自定义 WAV 快门音",
+   "自定义 WAV 快门音",
+   "自定义快门音管理",
+   "对焦优化模型",
+   "自动模式动物模型优化（QDATA_ANI_V2）",
+   "自动模式车辆模型优化（QDATA_VEH_V2）",
+   "人物识别模型优化（PCNNP700）",
+   "动物识别模型优化（PCNNP740）",
+   "鸟类识别模型优化（默认 PCNNP744_V4）",
+   "车辆识别模型优化（PCNNP750_CAL）",
+   "飞机识别模型优化（PCNNP754）",
+   "ModFusion 兼容适配",
+   "N-RAW 画质行为恢复",
+   "Live Photo 与自定义快门音协调",
+   "单点主体侦测默认全开",
+   "选择官方原厂固件",
+   "生成并校验",
+   "核对并取出文件",
+   "1. 刷写前准备",
+   "2. 拷贝文件到存储卡根目录",
+   "3. 在相机上执行升级",
+   "4. 如果出现异常",
+   "5. 从 05.00.p1 升级的存储卡",
+   "Z8 ModFusion",
+   "fenestra-z8",
+   "NikonFirmwarePatch",
+   "z8-single-point-subject-detection",
+   "z8-card-wav",
+   "expeed7-models",
+   "Nikon Slot Manager",
+   "LUT → NP3",
+   "Qt / PySide6",
+   "Primer Octicons",
+   "Sarasa Gothic",
+   "Cascadia Mono",
+   "FFmpeg"
+  ],
+  "license_dialog_qt": {
+   "visible": true,
+   "doc_label": "LGPL-3.0",
+   "body_len": 7652,
+   "header": "Qt / PySide6\nLGPL-3.0"
+  },
+  "license_dialog_qt_doc2": {
+   "doc_label": "GPL-3.0",
+   "body_head": "                    GNU GENERAL PUBLIC LICENSE\n             "
+  },
+  "license_search": {
+   "found": true,
+   "status": "",
+   "not_found": false,
+   "status2": "没有找到匹配的关键词"
+  },
+  "license_dialog_closed": true,
+  "license_models": {
+   "docs": [],
+   "body_len": 16,
+   "body_head": "该组件没有随程序内嵌的许可原文。"
+  },
+  "license_lut_to_np3": {
+   "docs": [],
+   "body_len": 16,
+   "body_head": "该组件没有随程序内嵌的许可原文。"
+  },
+  "license_spaf": {
+   "docs": [
+    "GPL-3.0"
+   ],
+   "body_len": 35149,
+   "body_head": "                    GNU GENERAL PUBLIC LICENSE    "
+  },
+  "license_cardwav": {
+   "docs": [
+    "GPL-3.0-only",
+    "NOTICE"
+   ],
+   "body_len": 35149,
+   "body_head": "                    GNU GENERAL PUBLIC LICENSE    "
+  },
+  "license_ffmpeg": {
+   "docs": [
+    "LGPL-2.1",
+    "NOTICE"
+   ],
+   "body_len": 26517,
+   "body_head": "                  GNU LESSER GENERAL PUBLIC LICENS"
+  },
+  "license_fenestra": {
+   "docs": [
+    "CC BY-NC-SA 4.0",
+    "LICENSE-Z8",
+    "商业摄影豁免",
+    "NOTICE"
+   ],
+   "body_len": 20846,
+   "body_head": "Attribution-NonCommercial-ShareAlike 4.0 Internati"
+  },
+  "license_z8modfusion": {
+   "docs": [
+    "AGPL-3.0"
+   ],
+   "body_len": 29429,
+   "body_head": "                    GNU AFFERO GENERAL PUBLIC LICE"
+  },
+  "license_unknown": "ValueError: 未知组件：nope",
+  "palette_switch_ok": true,
+  "help_closed": true
+ }
+}

@@ -1,0 +1,208 @@
+变异 G-A03  类别：固件补丁
+内容：cwburst: kind 掩码只改指令常量（0x2222040 -> 0x2223040），反汇编期望不动
+结果：检出（检出用例 34 个）
+失败形态：{'夹具阶段自检抛错': 30, '自检抛错': 4}
+未运行用例：0  导入位置异常的作业：[]  重跑作业：[]
+基线轮次：672 个用例（非慢速 616 加不含 QEMU 的慢速 56）
+
+== 相对真实源码的改动 ==
+--- a/src/z8aio/cwburst.py
++++ b/src/z8aio/cwburst.py
+@@ -99,5 +99,5 @@
+ _LSL_X9_X9_X8 = 0x9AC82129  # lsl x9,x9,x8
+ _MOVZ_X10_MASK_LO = 0xD284080A  # movz x10,#0x2040
+-_MOVK_X10_MASK_HI = 0xF2A0444A  # movk x10,#0x222,lsl#16
++_MOVK_X10_MASK_HI = 0xF2A0446A  # movk x10,#0x223,lsl#16
+ _TST_X9_X10 = 0xEA0A013F  # tst x9,x10
+ _MOV_X8_6 = 0xD28000C8  # mov x8,#6
+
+== 作业表（rc 5 表示该文件没有该类用例）==
+nonslow:tests/test_audit.py#0	rc=0	n=6	0.4s
+nonslow:tests/test_base.py#0	rc=0	n=6	0.2s
+nonslow:tests/test_chain.py#0	rc=0	n=9	10.6s
+nonslow:tests/test_compose.py#0	rc=0	n=10	0.5s
+nonslow:tests/test_cwburst.py#0	rc=1	n=8	1.4s
+nonslow:tests/test_extbank.py#0	rc=0	n=5	0.9s
+nonslow:tests/test_fixtures.py#0	rc=0	n=2	0.3s
+nonslow:tests/test_gui_app.py#0	rc=0	n=161	31.3s
+nonslow:tests/test_gui_companion_tools.py#0	rc=0	n=11	0.8s
+nonslow:tests/test_gui_controller.py#0	rc=0	n=38	0.9s
+nonslow:tests/test_gui_data.py#0	rc=0	n=69	1.4s
+nonslow:tests/test_gui_shutter_audio.py#0	rc=0	n=26	2.1s
+nonslow:tests/test_gui_shutter_sound.py#0	rc=0	n=21	2.5s
+nonslow:tests/test_identity.py#0	rc=0	n=10	5.3s
+nonslow:tests/test_liveguard.py#0	rc=1	n=13	31.5s
+nonslow:tests/test_menus.py#0	rc=0	n=5	44.3s
+nonslow:tests/test_models.py#0	rc=0	n=5	0.4s
+nonslow:tests/test_nraw.py#0	rc=1	n=1	26.7s
+nonslow:tests/test_pcnnp.py#0	rc=0	n=26	0.6s
+nonslow:tests/test_ramalias.py#0	rc=0	n=4	0.6s
+nonslow:tests/test_release_tool.py#0	rc=0	n=52	81.7s
+nonslow:tests/test_release_tool.py#1	rc=0	n=9	58.1s
+nonslow:tests/test_release_tool.py#2	rc=0	n=8	61.3s
+nonslow:tests/test_release_tool.py#3	rc=0	n=24	61.5s
+nonslow:tests/test_relocate.py#0	rc=0	n=4	7.0s
+nonslow:tests/test_rules.py#0	rc=0	n=14	0.2s
+nonslow:tests/test_smoke.py#0	rc=0	n=22	0.4s
+nonslow:tests/test_spaf_defaults.py#0	rc=0	n=4	3.0s
+nonslow:tests/test_spaf_harvest.py#0	rc=0	n=3	0.6s
+nonslow:tests/test_stringids.py#0	rc=0	n=31	1.9s
+nonslow:tests/test_windows.py#0	rc=0	n=4	0.5s
+nonslow:tests/test_writeset.py#0	rc=0	n=5	0.4s
+slow:tests/test_audit.py#0	rc=0	n=1	29.2s
+slow:tests/test_base.py#0	rc=0	n=2	0.7s
+slow:tests/test_cardwav_harvest.py#0	rc=0	n=5	25.8s
+slow:tests/test_chain.py#0	rc=0	n=2	11.8s
+slow:tests/test_compose.py#0	rc=1	n=1	30.3s
+slow:tests/test_compose.py#1	rc=1	n=14	64.1s
+slow:tests/test_compose.py#2	rc=1	n=2	58.8s
+slow:tests/test_fixtures.py#0	rc=0	n=1	0.4s
+slow:tests/test_gui_controller.py#0	rc=0	n=1	6.7s
+slow:tests/test_liveguard.py#0	rc=1	n=10	33.9s
+slow:tests/test_menus.py#0	rc=0	n=2	20.2s
+slow:tests/test_nfp_parity.py#0	rc=0	n=4	8.6s
+slow:tests/test_nraw.py#0	rc=1	n=1	31.1s
+slow:tests/test_pcnnp.py#0	rc=1	n=3	33.9s
+slow:tests/test_release_tool.py#0	rc=0	n=1	14.1s
+slow:tests/test_relocate.py#0	rc=0	n=2	21.0s
+slow:tests/test_spaf_defaults.py#0	rc=1	n=1	31.6s
+slow:tests/test_spaf_harvest.py#0	rc=0	n=1	1.4s
+slow:tests/test_stringids.py#0	rc=0	n=2	30.9s
+
+== 检出用例 ==
+test_compose.py::test_applied_contains_no_idempotent_writes  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_compose.py::test_compose_audit_diff_decomposition  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_compose.py::test_compose_audit_id3137_residue  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_compose.py::test_compose_audit_single_writer_and_coverage  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_compose.py::test_compose_cwburst_patches  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_compose.py::test_compose_deterministic  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_compose.py::test_compose_envelope_roundtrip  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_compose.py::test_compose_extbank_item_entries_restored  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_compose.py::test_compose_identity_and_chain_sites  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_compose.py::test_compose_include_models_false  [自检抛错]
+    RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_compose.py::test_compose_independent_envelope_decode  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_compose.py::test_compose_new_ids  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_compose.py::test_compose_passes_real_write_sets_to_reconciliation  [自检抛错]
+    RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_compose.py::test_compose_ram_alias_census  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_compose.py::test_idempotent_bucket_contents  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_cwburst.py::test_derive_apply_assert_roundtrip  [自检抛错]
+    RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_cwburst.py::test_shim_disasm_roundtrip  [自检抛错]
+    RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_liveguard.py::test_liveguard_execution_patched_stubs  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_liveguard.py::test_liveguard_execution_real_wanted  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_liveguard.py::test_liveguard_first_request_import_empty  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_liveguard.py::test_liveguard_first_request_import_path  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_liveguard.py::test_liveguard_hit_path_leaves_args_and_state[shape0]  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_liveguard.py::test_liveguard_hit_path_leaves_args_and_state[shape1]  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_liveguard.py::test_liveguard_hit_path_leaves_args_and_state[shape2]  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_liveguard.py::test_liveguard_miss_path_is_invisible[shape0]  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_liveguard.py::test_liveguard_miss_path_is_invisible[shape1]  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_liveguard.py::test_liveguard_miss_path_is_invisible[shape2]  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_liveguard.py::test_liveguard_structure  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_nraw.py::test_nraw_execution_mapping  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_nraw.py::test_nraw_structural_invariants  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_pcnnp.py::test_compose_pcnnp_applied  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_pcnnp.py::test_compose_pcnnp_identity  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_pcnnp.py::test_compose_pcnnp_report  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]
+test_spaf_defaults.py::test_spaf_defaults_composed_integration  [夹具阶段自检抛错]
+    failed on setup with "RuntimeError: shim at 0x40a38200 disassembly mismatch:
+  got      [('cmp', 'x8, #0x1f'), ('b.hi', '#0x40a38224'), ('mov', 'x9, #1'), ('lsl', 'x9, x9, x8'), ('mov', 'x10, #0x2040'), ('movk', 'x10, #0x223, lsl #16'), ('tst', 'x9, x10'), ('b.eq', '#0x40a38224'), ('mov', 'x8, #6'), ('cmp', 'x8, #6'), ('b', '#0x44f6c3dc')]
+[+1 more line; full report in element text]

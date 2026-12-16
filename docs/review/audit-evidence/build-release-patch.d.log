@@ -1,0 +1,13 @@
+== 6a 类别区间重叠：注册表加入与 744 完全同区间的类别 744x ==
+  derive_models raises ValueError: overlapping writes in one set: z8aio/pcnnp/pcnnp:744 @0x21b00b0 vs z8aio/pcnnp/pcnnp:744x @0x21b00b0
+  _load_verified_bodies: NO ERROR, 19 bodies (contains 744x: [('744x', 'v4'), ('744x', 'v3_cal'), ('744x', 'v3'), ('744x', 'v2')])
+  write order by sorted key: ['744', '744x']; final bytes at 744 body == v3 body: True; == v2 body: False
+  derive_models with out-of-bounds category raises RuntimeError: model 744oob record [0x4e1070b, 0x4f895eb) exceeds image bounds
+  python slice write at start==len(buf): len 81856277 -> 81856281 (appends silently)
+  python slice write at start>len(buf): len stays 81856281 (writes nothing silently)
+== 6b device_verified 默认值 ==
+  raw_manifest.get('device_verified', True) on manifest without the key -> True
+  release.load_manifest rejects: ManifestError: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-d/fail/manifest-nodv.json: missing required field 'device_verified'
+  current manifest device_verified=False; script carries the old value into the new manifest regardless of whether the models changed (code: raw_manifest.get(...))
+== 6c 重复键 ==
+  selections=1920 unique keys=1920

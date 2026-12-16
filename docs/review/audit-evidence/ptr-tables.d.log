@@ -1,0 +1,85 @@
+[700] interior 64-bit pointers: 5495 in 35 clusters; target offset range +0x190 .. +0xf435c; body len 0x13d9ec
+   cluster @0x41c4d138..0x41c4d378 (37 ptrs) context u64: ['0x7380', '0x335600050000', '0x4203fd00', '0x40d00090000', '0x4203f4a0']
+   cluster @0x41c4d3f8..0x41c4d5d8 (31 ptrs) context u64: ['0x7440', '0x5f6e00050000', '0x42042ad4', '0x44000090000', '0x420429c0']
+   cluster @0x41c4d658..0x41c52898 (1269 ptrs) context u64: ['0x7500', '0x99e00050000', '0x42045fd8', '0x63c00090000', '0x42045b80']
+   cluster @0x41c528e8..0x41c53678 (208 ptrs) context u64: ['0x7a60', '0x4a6200050000', '0x420fcce0', '0x2c8000090000', '0x420fd320']
+   cluster @0x41c53868..0x41c53ac8 (38 ptrs) context u64: ['0x7ea0', '0x7e900050000', '0x4211a950', '0x691c00090000', '0x7f20']
+   cluster @0x41c9e568..0x41cada28 (3883 ptrs) context u64: ['0x4202f560', '0x50cf00090000', '0x42030e0c', '0x39c300090000', '0x42030de6']
+   cluster @0x428d8530..0x428d8530 (1 ptrs) context u64: ['0x0', '0x3f23000000000000', '0x42084406', '0x0', '0x0']
+   cluster @0x428e19d0..0x428e19d0 (1 ptrs) context u64: ['0x0', '0x3f23000000000000', '0x42084406', '0x0', '0x0']
+   cluster @0x440d2e40..0x440d2e40 (1 ptrs) context u64: ['0x440d2f00', '0x3', '0x4211000a', '0x4072feb0', '0xa04617430']
+   targets whose first 64 bytes are identical in default replacement: 55; different: 5440; first 16 identical: 340
+   target 0x4203fd00 (+0xfc10) stock[0:48]=<stock-bytes-omitted len=48 sha256=c80ecbb85a600473>
+                                  repl [0:48]=15a6bd22052dfeab8a3435b38e2d5db1122ae5a8882ca7b04a2ca3adbb2e4c3366b12e0e50afd5b597aef32c70303634
+   target 0x42042ad4 (+0x129e4) stock[0:48]=<stock-bytes-omitted len=48 sha256=53b79afb1ad3ffdc>
+                                  repl [0:48]=22b631a4dfadddb2ffb6bdadf72962a6bdb2ab327eaf7a34f6b3de2ae037621f34b1c7b2f8ad333506384a1ccba42caf
+   target 0x42045fd8 (+0x15ee8) stock[0:48]=<stock-bytes-omitted len=48 sha256=9deab7d802774770>
+                                  repl [0:48]=<stock-bytes-omitted len=48 sha256=9deab7d802774770>
+[740] interior 64-bit pointers: 234 in 167 clusters; target offset range +0xe28 .. +0xfa8d6; body len 0x11c944
+   cluster @0x41795280..0x417952a0 (2 ptrs) context u64: ['0x100000001', '0x4223f9c00048bfe0', '0x4223f9c0', '0x6000000bc', '0x100000001']
+   cluster @0x41bd26a0..0x41bd26a0 (1 ptrs) context u64: ['0x0', '0x0', '0x421f0ed8', '0x500000000', '0x0']
+   cluster @0x41bd2988..0x41bd2988 (1 ptrs) context u64: ['0x0', '0x0', '0x421f11c0', '0x0', '0x0']
+   cluster @0x41bfe338..0x41bfe370 (2 ptrs) context u64: ['0x4221cbd84221cb70', '0x4221cb50422214a0', '0x4221cbe4', '0x506176654332314e', '0x326d726f6674616c']
+   cluster @0x41bfe5c0..0x41bfe5c0 (1 ptrs) context u64: ['0x4545454563', '0x4221ce30422214a0', '0x4221deb0', '0x41d1dfc04221cf14', '0x41d36a2041d1e020']
+   cluster @0x41bfeff8..0x41bfeff8 (1 ptrs) context u64: ['0x65646f6e5f635f5f', '0x4222147800000045', '0x4221d8a0', '0x32315f5f3374534e', '0x706362696c5f5f34']
+   cluster @0x424bb410..0x424bb410 (1 ptrs) context u64: ['0x0', '0xc0f4000000000000', '0x422bb9d7', '0x0', '0x0']
+   cluster @0x424bda38..0x424bda38 (1 ptrs) context u64: ['0x0', '0xc0f4000000000000', '0x422bb9d7', '0x0', '0x0']
+   cluster @0x431d2278..0x431d2278 (1 ptrs) context u64: ['0x1a8c172f4912034', '0x480519f20000c183', '0x422ea986', '0x826042ae444e4549', '0xa1a0a0d474e5089']
+   targets whose first 64 bytes are identical in default replacement: 1; different: 233; first 16 identical: 8
+   target 0x4223f9c0 (+0x4f910) stock[0:48]=<stock-bytes-omitted len=48 sha256=a202e41f84134979>
+                                  repl [0:48]=0594d122f71a4da7aca33a21d225042772a0f229942754123c2fcd1cc228aea769a42d2cbeada5a796ad2431caaa669e
+   target 0x421f0ed8 (+0xe28) stock[0:48]=<stock-bytes-omitted len=48 sha256=63b6f3db91b9b61b>
+                                  repl [0:48]=<stock-bytes-omitted len=48 sha256=4945873554d10e48>
+   target 0x421f11c0 (+0x1110) stock[0:48]=<stock-bytes-omitted len=48 sha256=e4a6668fe5e1f0ce>
+                                  repl [0:48]=<stock-bytes-omitted len=48 sha256=e4a6668fe5e1f0ce>
+[744] no interior 64-bit pointers
+[750] interior 64-bit pointers: 2 in 2 clusters; target offset range +0xe4050 .. +0xe40a2; body len 0x113e7e
+   cluster @0x44e2e7e8..0x44e2e7e8 (1 ptrs) context u64: ['0x1600000001', '0x4754530000002000', '0x42574152', '0x100000000', '0x200000000018']
+   cluster @0x44e2ead8..0x44e2ead8 (1 ptrs) context u64: ['0x200000000', '0x20000000001d', '0x42574100', '0x0', '0x1200000001']
+   targets whose first 64 bytes are identical in default replacement: 0; different: 2; first 16 identical: 0
+   target 0x42574152 (+0xe40a2) stock[0:48]=<stock-bytes-omitted len=48 sha256=0b7a5816778dea09>
+                                  repl [0:48]=11ac0f260b2f792c4b30f623c2aa8b27731a64ab669ec0a7662cc28f4ba8a0a90ab01c1c7faea59cf617581e4d1e622e
+   target 0x42574100 (+0xe4050) stock[0:48]=<stock-bytes-omitted len=48 sha256=19edb66ef86c5f39>
+                                  repl [0:48]=cb2e952b44aeefac542996a7f2a7f7afce2b7f2b4426192760ad3a9d8829b72de2a59a1a582b502c332b49aa6e1da2a8
+[754] interior 64-bit pointers: 2 in 2 clusters; target offset range +0x44295 .. +0x743b5; body len 0x1781c6
+   cluster @0x41647b88..0x41647b88 (1 ptrs) context u64: ['0x0', '0x5354454e5f535845', '0x425f4345', '0x0', '0x0']
+   cluster @0x440f6f60..0x440f6f60 (1 ptrs) context u64: ['0x656e656353004162', '0x6e65635300446244', '0x42624465', '0x0', '0x410d6f40']
+   targets whose first 64 bytes are identical in default replacement: 0; different: 2; first 16 identical: 0
+   target 0x425f4345 (+0x44295) stock[0:48]=<stock-bytes-omitted len=48 sha256=75f0d47c1b3bcd0e>
+                                  repl [0:48]=b3b9a657ade0ad833230241f2c4eb0f9309522e7ac92aae1a871b33c8dd1b1562a832c6da7d7a87bb3e4a75a28b927d3
+   target 0x42624465 (+0x743b5) stock[0:48]=<stock-bytes-omitted len=48 sha256=b18e1e059c071cf5>
+                                  repl [0:48]=161bad99a84498111ee7a5142e252211a0b3a80e299d24a1a2232e5427962830acf2286aa6ce2dd31cb12b78aa642c34
+[qdata_ani] interior 64-bit pointers: 6551 in 32 clusters; target offset range +0x60 .. +0x1085a0; body len 0x108770
+   cluster @0x41c0b118..0x41c0b118 (1 ptrs) context u64: ['0x41e497a041e49702', '0x41e4976041e497a0', '0x41e49780', '0x42229a7400000000', '0x41e405c041e40320']
+   cluster @0x41c0b3f8..0x41c0b3f8 (1 ptrs) context u64: ['0x41e52bea41e52c98', '0x41e52c4a41e52c20', '0x41e52c80', '0x42229d0400000000', '0x41e52d4041e52d20']
+   cluster @0x41c0be18..0x41c0be18 (1 ptrs) context u64: ['0x41e5ecb041e5ecb0', '0x41e5e82041e5ecb0', '0x41e5ed80', '0x4222a8a400000000', '0x41e5ddc041e5dda0']
+   cluster @0x41c0cad0..0x41c0cad0 (1 ptrs) context u64: ['0x41d36c0041d36be0', '0x41e67d4041d36c60', '0x41e67e00', '0x0', '0x31315f5f3374534e']
+   cluster @0x41c0ce08..0x41c0ce08 (1 ptrs) context u64: ['0x41e5318041e53160', '0x41e531c041e531a0', '0x41e531e0', '0x41e6c7404222b718', '0x41e6cc0041e6c760']
+   cluster @0x41c3c3f8..0x41c3d718 (303 ptrs) context u64: ['0x0', '0x2c02fff10004', '0x41e76240', '0x2c0b00090000', '0x41e76b40']
+   cluster @0x42766398..0x42766398 (1 ptrs) context u64: ['0x0', '0x3e56000000000000', '0x41f140c7', '0x0', '0x0']
+   cluster @0x4276d6a0..0x4276d6a0 (1 ptrs) context u64: ['0x0', '0x3e56000000000000', '0x41f140c7', '0x0', '0x0']
+   cluster @0x427749a8..0x427749a8 (1 ptrs) context u64: ['0x0', '0x3e56000000000000', '0x41f140c7', '0x0', '0x0']
+   targets whose first 64 bytes are identical in default replacement: 686; different: 5865; first 16 identical: 697
+   target 0x41e49780 (+0x39fa0) stock[0:48]=<stock-bytes-omitted len=48 sha256=ae636762e7ba2708>
+                                  repl [0:48]=<stock-bytes-omitted len=48 sha256=ae636762e7ba2708>
+   target 0x41e52c80 (+0x434a0) stock[0:48]=<stock-bytes-omitted len=48 sha256=e6ce8080af3d7880>
+                                  repl [0:48]=2a02f303700664003101f9fda4eb7c079eff35fed6f0680d84feaa038a0be0f17701eef82a0aebfd13003efa1f031dfb
+   target 0x41e5ed80 (+0x4f5a0) stock[0:48]=<stock-bytes-omitted len=48 sha256=7af6410fdafc3c63>
+                                  repl [0:48]=04048c0265ffee089c023bf9f6feaff83bfde2044e06a40cccfc15fbc2fe31fd9dfd8e04150254017a0026018d0178fd
+[qdata_veh] interior 64-bit pointers: 10207 in 118 clusters; target offset range +0x8 .. +0xfe8f0; body len 0xfe9b0
+   cluster @0x4179d058..0x4179d058 (1 ptrs) context u64: ['0x8098ffffffe0', '0x41df2fa041df2da0', '0x41da5e20', '0x43796c6c75463931', '0x64657463656e6e6f']
+   cluster @0x41bd1ae0..0x41bd1ae0 (1 ptrs) context u64: ['0x0', '0x0', '0x41d33da0', '0x0', '0x0']
+   cluster @0x41bd26b8..0x41bd26b8 (1 ptrs) context u64: ['0x500000000', '0x0', '0x41d683e0', '0x0', '0x0']
+   cluster @0x41bd2920..0x41bd2920 (1 ptrs) context u64: ['0x0', '0x0', '0x41d714e0', '0x421f125441d68620', '0x100']
+   cluster @0x41bfe0f0..0x41bfe0f0 (1 ptrs) context u64: ['0x41d1af804221c9e0', '0x41d1b04041d1af40', '0x41d1b180', '0x0', '0x6f725075654e364e']
+   cluster @0x41bfe440..0x41bfe440 (1 ptrs) context u64: ['0x4e4f', '0x41d1d5a04221cd28', '0x41d1d5c0', '0x0', '0x6f725075654e364e']
+   cluster @0x42338e48..0x42338e48 (1 ptrs) context u64: ['0x0', '0x44db000000000000', '0x41df4468', '0x0', '0x0']
+   cluster @0x4233b470..0x4233b470 (1 ptrs) context u64: ['0x0', '0x44db000000000000', '0x41df4468', '0x0', '0x0']
+   cluster @0x4233da98..0x4233da98 (1 ptrs) context u64: ['0x0', '0x44db000000000000', '0x41df4468', '0x0', '0x0']
+   targets whose first 64 bytes are identical in default replacement: 1166; different: 9041; first 16 identical: 1179
+   target 0x41da5e20 (+0x94ff0) stock[0:48]=<stock-bytes-omitted len=48 sha256=13975c5c69046f65>
+                                  repl [0:48]=06fe10ff30011afaedfcf3ff2d03d10275feb6fe26ff7bfbeffc6bff790166fe11004c002f0007fe1bf96b001afbecfc
+   target 0x41d33da0 (+0x22f70) stock[0:48]=<stock-bytes-omitted len=48 sha256=60f5e0e3f07bebcf>
+                                  repl [0:48]=3afd8b00fbfeaf02810087030fff9506c4014d028601770059fabe0320fbe5f776f565fd7a03d303f6fddefa050369fe
+   target 0x41d683e0 (+0x575b0) stock[0:48]=<stock-bytes-omitted len=48 sha256=19b6c2a6f2f380db>
+                                  repl [0:48]=7aff59ff7b00d60547019cfcc7fc7cffc9015000900139f9aaffcefbdc023303cb0346fba0fc4d00f5f80cfd66fbdcfd

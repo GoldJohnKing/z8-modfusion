@@ -1,0 +1,29 @@
+Formats:
+ D.. = Demuxing supported
+ .E. = Muxing supported
+ ..d = Is a device
+ ---
+ D   aac             raw ADTS AAC (Advanced Audio Coding)
+ D   ac3             raw AC-3
+ D   aiff            Audio IFF
+ D   ape             Monkey's Audio
+ D   asf             ASF (Advanced / Active Streaming Format)
+ D   avi             AVI (Audio Video Interleaved)
+ D   caf             Apple CAF (Core Audio Format)
+ D   dts             raw DTS
+ D   eac3            raw E-AC-3
+  E  f32le           PCM 32-bit floating-point little-endian
+ D   flac            raw FLAC
+ D   flv             FLV (Flash Video)
+ D   matroska,webm   Matroska / WebM
+ D   mlp             raw MLP
+ D   mov,mp4,m4a,3gp,3g2,mj2 QuickTime / MOV
+ D   mp3             MP2/3 (MPEG audio layer 2/3)
+ D   mpeg            MPEG-PS (MPEG-2 Program Stream)
+ D   mpegts          MPEG-TS (MPEG-2 Transport Stream)
+ D   ogg             Ogg
+ D   tak             raw TAK
+ D   truehd          raw TrueHD
+ D   w64             Sony Wave64
+ D   wav             WAV / WAVE (Waveform Audio)
+ D   wv              WavPack

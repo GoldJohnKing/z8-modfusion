@@ -1,0 +1,8 @@
+[A hdr_len_used] RuntimeError: model file PCNNP750_CAL.BIN sha256 mismatch (expected a5f1bb540d83d3dc44338e595feca75d4634e9330ff0986d0fc70d9d7f150d0c); re-sync from https://github.com/YCX81/e
+[B body_flip] RuntimeError: model file PCNNP750_CAL.BIN sha256 mismatch (expected a5f1bb540d83d3dc44338e595feca75d4634e9330ff0986d0fc70d9d7f150d0c); re-sync from https://github.com/YCX81/e
+[C unreadable] PermissionError: [Errno 13] Permission denied: '/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-d/fail/models/unreadable/QDATA_ANI_V2.BIN'
+[D dir_as_file] RuntimeError: missing model file: /home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-d/fail/models/dir_as_file/QDATA_ANI_V2.BIN (source https://gi
+[E run_build A hdr_len_used] exit=1 output_exists=False result=FAIL fails=[('models.apply', 'model file PCNNP750_CAL.BIN sha256 mismatch (expected a5f1bb540d83d3dc44338e595feca75d4634')]
+[E run_build C unreadable] exit=1 output_exists=False result=FAIL fails=[('models.apply', "[Errno 13] Permission denied: '/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910")]
+[F compose unreadable] PermissionError: [Errno 13] Permission denied: '/home/gjk/.local/share/opencode/worktree/d0ebfd/audit-bb910332/build/audit-exp-d/fail/models/unreadable/QDATA_ANI_V2.BIN'
+    out_dir after: ['KEEP.marker']

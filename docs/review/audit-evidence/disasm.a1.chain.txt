@@ -1,0 +1,267 @@
+# A1 组证据反汇编：chain（目标提交 bb910332ce3c1de07455ee95c7489e95f5c188aa，2026-12-15）
+# 反汇编器：llvm-objdump 19.1.7（镜像段包成 ELF64 aarch64 目标后 -d）；编码比对用 capstone 5.0.9 文本经 keystone 0.9.2 重汇编
+
+## 链跳板 0x40A35000（8 条）
+  地址         指令字       capstone 反汇编                       keystone 重汇编（按 capstone 文本）
+  0x40a35000  2a1503e0  mov w0, w21                          2a1503e0  相同
+  0x40a35004  2a1603e1  mov w1, w22                          2a1603e1  相同
+  0x40a35008  aa1403e2  mov x2, x20                          aa1403e2  相同
+  0x40a3500c  aa1303e3  mov x3, x19                          aa1303e3  相同
+  0x40a35010  a9424ff4  ldp x20, x19, [sp, #0x20]            a9424ff4  相同
+  0x40a35014  a94157f6  ldp x22, x21, [sp, #0x10]            a94157f6  相同
+  0x40a35018  a8c37bfd  ldp x29, x30, [sp], #0x30            a8c37bfd  相同
+  0x40a3501c  17dedd7f  b #0x401ec618                        17dedd7f  相同
+
+## 跳板 llvm-objdump
+40a35000: 2a1503e0     	mov	w0, w21
+40a35004: 2a1603e1     	mov	w1, w22
+40a35008: aa1403e2     	mov	x2, x20
+40a3500c: aa1303e3     	mov	x3, x19
+40a35010: a9424ff4     	ldp	x20, x19, [sp, #0x20]
+40a35014: a94157f6     	ldp	x22, x21, [sp, #0x10]
+40a35018: a8c37bfd     	ldp	x29, x30, [sp], #0x30
+40a3501c: 17dedd7f     	b	0x401ec618
+
+### 原厂 MAIN：文本查找函数族 F 0x4032E130 起与 9 个 3137 查找点的原厂形态（节选 0x4032DB40..0x4032DB80、0x4032E130..0x4032E1C0）
+4032e130: d2958909     	mov	x9, #0xac48             // =44104
+4032e134: d299ab88     	mov	x8, #0xcd5c             // =52572
+4032e138: f2a05e49     	movk	x9, #0x2f2, lsl #16
+4032e13c: f2a05028     	movk	x8, #0x281, lsl #16
+4032e140: f2c00149     	movk	x9, #0xa, lsl #32
+4032e144: f2c00148     	movk	x8, #0xa, lsl #32
+4032e148: f2e00009     	movk	x9, #0x0, lsl #48
+4032e14c: f2e00008     	movk	x8, #0x0, lsl #48
+4032e150: d295870a     	mov	x10, #0xac38            // =44088
+4032e154: f9400129     	ldr	x9, [x9]
+4032e158: f2a05e4a     	movk	x10, #0x2f2, lsl #16
+4032e15c: b9400108     	ldr	w8, [x8]
+4032e160: f2c0014a     	movk	x10, #0xa, lsl #32
+4032e164: f2e0000a     	movk	x10, #0x0, lsl #48
+4032e168: f860d929     	ldr	x9, [x9, w0, sxtw #3]
+4032e16c: 6b01011f     	cmp	w8, w1
+4032e170: f9400148     	ldr	x8, [x10]
+4032e174: 1a9fc02a     	csel	w10, w1, wzr, gt
+4032e178: 8b2ac929     	add	x9, x9, w10, sxtw #2
+4032e17c: f860d908     	ldr	x8, [x8, w0, sxtw #3]
+4032e180: 2940252a     	ldp	w10, w9, [x9]
+4032e184: 93407d4a     	sxtw	x10, w10
+4032e188: 8b0a0108     	add	x8, x8, x10
+4032e18c: 4b0a0129     	sub	w9, w9, w10
+4032e190: f9000048     	str	x8, [x2]
+4032e194: b9000069     	str	w9, [x3]
+4032e198: d65f03c0     	ret
+4032e19c: d299ab88     	mov	x8, #0xcd5c             // =52572
+4032e1a0: f2a05028     	movk	x8, #0x281, lsl #16
+4032e1a4: f2c00148     	movk	x8, #0xa, lsl #32
+4032e1a8: f2e00008     	movk	x8, #0x0, lsl #48
+4032e1ac: d2958109     	mov	x9, #0xac08             // =44040
+4032e1b0: f2a05e49     	movk	x9, #0x2f2, lsl #16
+4032e1b4: b940010b     	ldr	w11, [x8]
+4032e1b8: f2c00149     	movk	x9, #0xa, lsl #32
+4032e1bc: f2e00009     	movk	x9, #0x0, lsl #48
+4032db40: d63f0100     	blr	x8
+4032db44: b9000293     	str	w19, [x20]
+4032db48: a9417bf3     	ldp	x19, x30, [sp, #0x10]
+4032db4c: f84207f4     	ldr	x20, [sp], #0x20
+4032db50: d65f03c0     	ret
+4032db54: d2956e08     	mov	x8, #0xab70             // =43888
+4032db58: f2a05e48     	movk	x8, #0x2f2, lsl #16
+4032db5c: f2c00148     	movk	x8, #0xa, lsl #32
+4032db60: f2e00008     	movk	x8, #0x0, lsl #48
+4032db64: b9400100     	ldr	w0, [x8]
+4032db68: d65f03c0     	ret
+4032db6c: d299ab89     	mov	x9, #0xcd5c             // =52572
+4032db70: d2956e0a     	mov	x10, #0xab70            // =43888
+4032db74: f2a05029     	movk	x9, #0x281, lsl #16
+4032db78: f2a05e4a     	movk	x10, #0x2f2, lsl #16
+4032db7c: f2c00149     	movk	x9, #0xa, lsl #32
+
+### 合成 MAIN：链头 0x4032E130 与 9 个分支（b → spaf blob 桩）
+4032e130: 1530fbf2     	b	0x44f6d0f8 <.text+0x4c3efc8>
+4032e134: d299ab88     	mov	x8, #0xcd5c             // =52572
+4032e138: f2a05e49     	movk	x9, #0x2f2, lsl #16
+4032e13c: f2a05028     	movk	x8, #0x281, lsl #16
+4032e140: f2c00149     	movk	x9, #0xa, lsl #32
+4032e144: f2c00148     	movk	x8, #0xa, lsl #32
+4032e148: f2e00009     	movk	x9, #0x0, lsl #48
+4032e14c: f2e00008     	movk	x8, #0x0, lsl #48
+4032e150: d295870a     	mov	x10, #0xac38            // =44088
+4032e154: f9400129     	ldr	x9, [x9]
+4032e158: f2a05e4a     	movk	x10, #0x2f2, lsl #16
+4032e15c: b9400108     	ldr	w8, [x8]
+4032e160: f2c0014a     	movk	x10, #0xa, lsl #32
+4032e164: f2e0000a     	movk	x10, #0x0, lsl #48
+4032e168: f860d929     	ldr	x9, [x9, w0, sxtw #3]
+4032e16c: 6b01011f     	cmp	w8, w1
+4032e170: f9400148     	ldr	x8, [x10]
+4032e174: 1a9fc02a     	csel	w10, w1, wzr, gt
+4032e178: 8b2ac929     	add	x9, x9, w10, sxtw #2
+4032e17c: f860d908     	ldr	x8, [x8, w0, sxtw #3]
+4032e180: 2940252a     	ldp	w10, w9, [x9]
+4032e184: 93407d4a     	sxtw	x10, w10
+4032e188: 8b0a0108     	add	x8, x8, x10
+4032e18c: 4b0a0129     	sub	w9, w9, w10
+4032e190: f9000048     	str	x8, [x2]
+4032e194: b9000069     	str	w9, [x3]
+4032e198: d65f03c0     	ret
+4032e19c: 14304c3e     	b	0x40f41294 <.text+0xc13164>
+4032e1a0: f2a05028     	movk	x8, #0x281, lsl #16
+4032e1a4: f2c00148     	movk	x8, #0xa, lsl #32
+4032e1a8: f2e00008     	movk	x8, #0x0, lsl #48
+4032e1ac: d2958109     	mov	x9, #0xac08             // =44040
+4032e1b0: f2a05e49     	movk	x9, #0x2f2, lsl #16
+4032e1b4: b940010b     	ldr	w11, [x8]
+4032e1b8: f2c00149     	movk	x9, #0xa, lsl #32
+4032e1bc: f2e00009     	movk	x9, #0x0, lsl #48
+4032db6c: 14304db4     	b	0x40f4123c <.text+0xc136d0>
+4032db70: d2956e0a     	mov	x10, #0xab70            // =43888
+4032db74: f2a05029     	movk	x9, #0x281, lsl #16
+4032db78: f2a05e4a     	movk	x10, #0x2f2, lsl #16
+4032db7c: f2c00149     	movk	x9, #0xa, lsl #32
+
+### 合成 MAIN：card-wav 桩 0x44F6D0F8
+44f6d0f8: 713eb83f     	cmp	w1, #0xfae
+44f6d0fc: 54000063     	b.lo	0x44f6d108 <.text+0x10>
+44f6d100: 713f0c3f     	cmp	w1, #0xfc3
+44f6d104: 5400cd03     	b.lo	0x44f6eaa4 <.text+0x19ac>
+44f6d108: d2958909     	mov	x9, #0xac48             // =44104
+44f6d10c: 16eb13cd     	b	0x40a32040
+
+### 合成 MAIN：spaf 入口 0x40A32040..0x40A320C8（落空块首指令已改为 b 0x40A35000，其后为死代码）
+40a32040: a9bd7bfd     	stp	x29, x30, [sp, #-0x30]!
+40a32044: a90157f6     	stp	x22, x21, [sp, #0x10]
+40a32048: 910003fd     	mov	x29, sp
+40a3204c: 2a0103f6     	mov	w22, w1
+40a32050: a9024ff4     	stp	x20, x19, [sp, #0x20]
+40a32054: aa0303f3     	mov	x19, x3
+40a32058: aa0203f4     	mov	x20, x2
+40a3205c: 2a0003f5     	mov	w21, w0
+40a32060: 9400011b     	bl	0x40a324cc <.text+0x48c>
+40a32064: 350002a0     	cbnz	w0, 0x40a320b8 <.text+0x78>
+40a32068: 14000be6     	b	0x40a35000 <.text+0x2fc0>
+40a3206c: d2958709     	mov	x9, #0xac38             // =44088
+40a32070: f2a05028     	movk	x8, #0x281, lsl #16
+40a32074: f2a05e49     	movk	x9, #0x2f2, lsl #16
+40a32078: f2c00148     	movk	x8, #0xa, lsl #32
+40a3207c: f2c00149     	movk	x9, #0xa, lsl #32
+40a32080: b9400108     	ldr	w8, [x8]
+40a32084: f940092a     	ldr	x10, [x9, #0x10]
+40a32088: 6b16011f     	cmp	w8, w22
+40a3208c: f875d948     	ldr	x8, [x10, w21, sxtw #3]
+40a32090: f9400129     	ldr	x9, [x9]
+40a32094: 1a9fc2ca     	csel	w10, w22, wzr, gt
+40a32098: 8b2ac908     	add	x8, x8, w10, sxtw #2
+40a3209c: f875d929     	ldr	x9, [x9, w21, sxtw #3]
+40a320a0: 2940210a     	ldp	w10, w8, [x8]
+40a320a4: 93407d4a     	sxtw	x10, w10
+40a320a8: 8b0a0129     	add	x9, x9, x10
+40a320ac: 4b0a0108     	sub	w8, w8, w10
+40a320b0: f9000289     	str	x9, [x20]
+40a320b4: b9000268     	str	w8, [x19]
+40a320b8: a9424ff4     	ldp	x20, x19, [sp, #0x20]
+40a320bc: a94157f6     	ldp	x22, x21, [sp, #0x10]
+40a320c0: a8c37bfd     	ldp	x29, x30, [sp], #0x30
+40a320c4: d65f03c0     	ret
+
+### r32 底座 MAIN：fenestra 处理器 0x401EC618 与落空落点 0x401FDD80
+401ec618: a9bd7bfd     	stp	x29, x30, [sp, #-0x30]!
+401ec61c: 1283e7e8     	mov	w8, #-0x1f40            // =-8000
+401ec620: a90157f6     	stp	x22, x21, [sp, #0x10]
+401ec624: 2a0103f5     	mov	w21, w1
+401ec628: 0b080028     	add	w8, w1, w8
+401ec62c: a9024ff4     	stp	x20, x19, [sp, #0x20]
+401ec630: aa0303f3     	mov	x19, x3
+401ec634: aa0203f4     	mov	x20, x2
+401ec638: 7100291f     	cmp	w8, #0xa
+401ec63c: 2a0003f6     	mov	w22, w0
+401ec640: 910003fd     	mov	x29, sp
+401ec644: 54000108     	b.hi	0x401ec664 <.text+0x4c>
+401ec648: 2a1603e0     	mov	w0, w22
+401ec64c: 2a1503e1     	mov	w1, w21
+401ec650: aa1403e2     	mov	x2, x20
+401ec654: aa1303e3     	mov	x3, x19
+401ec658: 941e5807     	bl	0x40982674 <.text+0x79605c>
+401ec65c: 35000180     	cbnz	w0, 0x401ec68c <.text+0x74>
+401ec660: 1400000f     	b	0x401ec69c <.text+0x84>
+401ec664: 1283e9e8     	mov	w8, #-0x1f50            // =-8016
+401ec668: 0b0802a8     	add	w8, w21, w8
+401ec66c: 71007d1f     	cmp	w8, #0x1f
+401ec670: 54000168     	b.hi	0x401ec69c <.text+0x84>
+401ec674: 2a1603e0     	mov	w0, w22
+401ec678: 2a1503e1     	mov	w1, w21
+401ec67c: aa1403e2     	mov	x2, x20
+401ec680: aa1303e3     	mov	x3, x19
+401ec684: 97ff1c07     	bl	0x401b36a0
+401ec688: 340000a0     	cbz	w0, 0x401ec69c <.text+0x84>
+401ec68c: a9424ff4     	ldp	x20, x19, [sp, #0x20]
+401ec690: a94157f6     	ldp	x22, x21, [sp, #0x10]
+401ec694: a8c37bfd     	ldp	x29, x30, [sp], #0x30
+401ec698: d65f03c0     	ret
+401ec69c: 2a1603e0     	mov	w0, w22
+401fdd80: d2958909     	mov	x9, #0xac48             // =44104
+401fdd84: 1404c0ec     	b	0x4032e134 <.text+0x1303b4>
+
+### 合成 MAIN：spaf blob 内 10 个桩 0x40F4123C..0x40F41334
+40f4123c: b9400008     	ldr	w8, [x0]
+40f41240: 713eb51f     	cmp	w8, #0xfad
+40f41244: 54000041     	b.ne	0x40f4124c <.text+0x10>
+40f41248: 17cfb243     	b	0x4032db54
+40f4124c: d299ab89     	mov	x9, #0xcd5c             // =52572
+40f41250: 17cfb248     	b	0x4032db70
+40f41254: 713eb43f     	cmp	w1, #0xfad
+40f41258: 540001a1     	b.ne	0x40f4128c <.text+0x50>
+40f4125c: 7100201f     	cmp	w0, #0x8
+40f41260: 540000a0     	b.eq	0x40f41274 <.text+0x38>
+40f41264: b00119c8     	adrp	x8, 0x4327a000 <.text+0x2338dc4>
+40f41268: 91280108     	add	x8, x8, #0xa00
+40f4126c: 52800809     	mov	w9, #0x40               // =64
+40f41270: 14000004     	b	0x40f41280 <.text+0x44>
+40f41274: b00119c8     	adrp	x8, 0x4327a000 <.text+0x2338dc4>
+40f41278: 91290108     	add	x8, x8, #0xa40
+40f4127c: 52800289     	mov	w9, #0x14               // =20
+40f41280: f9000048     	str	x8, [x2]
+40f41284: b9000069     	str	w9, [x3]
+40f41288: d65f03c0     	ret
+40f4128c: d2958909     	mov	x9, #0xac48             // =44104
+40f41290: 17cfb3a9     	b	0x4032e134
+40f41294: 713eb43f     	cmp	w1, #0xfad
+40f41298: 54000041     	b.ne	0x40f412a0 <.text+0x64>
+40f4129c: 5280e1e1     	mov	w1, #0x70f              // =1807
+40f412a0: d299ab88     	mov	x8, #0xcd5c             // =52572
+40f412a4: 17cfb3bf     	b	0x4032e1a0
+40f412a8: 713eb43f     	cmp	w1, #0xfad
+40f412ac: 54000041     	b.ne	0x40f412b4 <.text+0x78>
+40f412b0: 5280e1e1     	mov	w1, #0x70f              // =1807
+40f412b4: d299ab88     	mov	x8, #0xcd5c             // =52572
+40f412b8: 17cfb3e9     	b	0x4032e25c
+40f412bc: 713eb43f     	cmp	w1, #0xfad
+40f412c0: 54000041     	b.ne	0x40f412c8 <.text+0x8c>
+40f412c4: 5280e1e1     	mov	w1, #0x70f              // =1807
+40f412c8: d299ab88     	mov	x8, #0xcd5c             // =52572
+40f412cc: 17cfb3f6     	b	0x4032e2a4
+40f412d0: 713eb43f     	cmp	w1, #0xfad
+40f412d4: 54000041     	b.ne	0x40f412dc <.text+0xa0>
+40f412d8: 5280e1e1     	mov	w1, #0x70f              // =1807
+40f412dc: d299ab88     	mov	x8, #0xcd5c             // =52572
+40f412e0: 17cfb422     	b	0x4032e368
+40f412e4: 713eb43f     	cmp	w1, #0xfad
+40f412e8: 54000041     	b.ne	0x40f412f0 <.text+0xb4>
+40f412ec: 5280e1e1     	mov	w1, #0x70f              // =1807
+40f412f0: d299ab88     	mov	x8, #0xcd5c             // =52572
+40f412f4: 17cfb45a     	b	0x4032e45c
+40f412f8: 713eb43f     	cmp	w1, #0xfad
+40f412fc: 54000041     	b.ne	0x40f41304 <.text+0xc8>
+40f41300: 5280e1e1     	mov	w1, #0x70f              // =1807
+40f41304: d299ab88     	mov	x8, #0xcd5c             // =52572
+40f41308: 17cfb46b     	b	0x4032e4b4
+40f4130c: 713eb43f     	cmp	w1, #0xfad
+40f41310: 54000041     	b.ne	0x40f41318 <.text+0xdc>
+40f41314: 5280e1e1     	mov	w1, #0x70f              // =1807
+40f41318: d299ab88     	mov	x8, #0xcd5c             // =52572
+40f4131c: 17cfb48f     	b	0x4032e558
+40f41320: 713eb43f     	cmp	w1, #0xfad
+40f41324: 54000041     	b.ne	0x40f4132c <.text+0xf0>
+40f41328: 5280e1e1     	mov	w1, #0x70f              // =1807
+40f4132c: d299ab88     	mov	x8, #0xcd5c             // =52572
+40f41330: 17cfb4bb     	b	0x4032e61c
+

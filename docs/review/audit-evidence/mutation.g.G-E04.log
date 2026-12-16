@@ -1,0 +1,73 @@
+变异 G-E04  类别：GUI
+内容：companion_tools.sync_tool_file: 去掉同步后的哈希校验
+结果：未检出（检出用例 0 个）
+失败形态：{}
+未运行用例：0  导入位置异常的作业：[]  重跑作业：[]
+基线轮次：672 个用例（非慢速 616 加不含 QEMU 的慢速 56）
+
+== 相对真实源码的改动 ==
+--- a/src/z8aio_gui/companion_tools.py
++++ b/src/z8aio_gui/companion_tools.py
+@@ -337,5 +337,5 @@
+ 
+         tmp_sha256 = sha256_file(tmp_path)
+-        if tmp_sha256 != src_sha256:
++        if False:  # MUTANT
+             raise CompanionToolError(
+                 f"同步工具文件后校验不一致，已放弃写入：{dst_path}"
+
+== 作业表（rc 5 表示该文件没有该类用例）==
+nonslow:tests/test_audit.py#0	rc=0	n=6	1.3s
+nonslow:tests/test_base.py#0	rc=0	n=6	1.2s
+nonslow:tests/test_chain.py#0	rc=0	n=9	26.8s
+nonslow:tests/test_compose.py#0	rc=0	n=10	2.1s
+nonslow:tests/test_cwburst.py#0	rc=0	n=8	3.4s
+nonslow:tests/test_extbank.py#0	rc=0	n=5	2.6s
+nonslow:tests/test_fixtures.py#0	rc=0	n=2	1.0s
+nonslow:tests/test_gui_app.py#0	rc=0	n=161	70.1s
+nonslow:tests/test_gui_companion_tools.py#0	rc=0	n=11	1.4s
+nonslow:tests/test_gui_controller.py#0	rc=0	n=38	1.3s
+nonslow:tests/test_gui_data.py#0	rc=0	n=69	3.4s
+nonslow:tests/test_gui_shutter_audio.py#0	rc=0	n=26	4.0s
+nonslow:tests/test_gui_shutter_sound.py#0	rc=0	n=21	5.3s
+nonslow:tests/test_identity.py#0	rc=0	n=10	11.2s
+nonslow:tests/test_liveguard.py#0	rc=0	n=13	89.2s
+nonslow:tests/test_menus.py#0	rc=0	n=5	88.9s
+nonslow:tests/test_models.py#0	rc=0	n=5	1.7s
+nonslow:tests/test_nraw.py#0	rc=0	n=1	83.7s
+nonslow:tests/test_pcnnp.py#0	rc=0	n=26	1.9s
+nonslow:tests/test_ramalias.py#0	rc=0	n=4	1.9s
+nonslow:tests/test_release_tool.py#0	rc=0	n=52	142.6s
+nonslow:tests/test_release_tool.py#1	rc=0	n=9	86.0s
+nonslow:tests/test_release_tool.py#2	rc=0	n=8	90.1s
+nonslow:tests/test_release_tool.py#3	rc=0	n=24	89.2s
+nonslow:tests/test_relocate.py#0	rc=0	n=4	16.3s
+nonslow:tests/test_rules.py#0	rc=0	n=14	0.7s
+nonslow:tests/test_smoke.py#0	rc=0	n=22	1.3s
+nonslow:tests/test_spaf_defaults.py#0	rc=0	n=4	6.6s
+nonslow:tests/test_spaf_harvest.py#0	rc=0	n=3	1.6s
+nonslow:tests/test_stringids.py#0	rc=0	n=31	4.0s
+nonslow:tests/test_windows.py#0	rc=0	n=4	1.7s
+nonslow:tests/test_writeset.py#0	rc=0	n=5	1.3s
+slow:tests/test_audit.py#0	rc=0	n=1	53.8s
+slow:tests/test_base.py#0	rc=0	n=2	1.7s
+slow:tests/test_cardwav_harvest.py#0	rc=0	n=5	41.4s
+slow:tests/test_chain.py#0	rc=0	n=2	20.4s
+slow:tests/test_compose.py#0	rc=0	n=1	118.2s
+slow:tests/test_compose.py#1	rc=0	n=14	129.9s
+slow:tests/test_compose.py#2	rc=0	n=2	162.3s
+slow:tests/test_fixtures.py#0	rc=0	n=1	0.8s
+slow:tests/test_gui_controller.py#0	rc=0	n=1	7.1s
+slow:tests/test_liveguard.py#0	rc=0	n=10	63.9s
+slow:tests/test_menus.py#0	rc=0	n=2	17.9s
+slow:tests/test_nfp_parity.py#0	rc=0	n=4	5.3s
+slow:tests/test_nraw.py#0	rc=0	n=1	63.6s
+slow:tests/test_pcnnp.py#0	rc=0	n=3	63.4s
+slow:tests/test_release_tool.py#0	rc=0	n=1	16.2s
+slow:tests/test_relocate.py#0	rc=0	n=2	26.3s
+slow:tests/test_spaf_defaults.py#0	rc=0	n=1	69.4s
+slow:tests/test_spaf_harvest.py#0	rc=0	n=1	2.1s
+slow:tests/test_stringids.py#0	rc=0	n=2	43.2s
+
+== 检出用例 ==
+（无）
