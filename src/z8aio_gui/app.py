@@ -101,6 +101,8 @@ CLOSE_CONFIRM_TEXT = "正在生成，确定现在关闭窗口？"
 # 配套工具按钮忙碌状态的最短显示时间。同步比它快结束时，按钮再转一会儿才恢复。
 TOOL_BUSY_MIN_MS = 300
 WINDOW_WIDTH = 648
+# Qt 的 QWIDGETSIZE_MAX，setMaximumSize 的无限制上限。
+_QT_MAX_SIZE = 16777215
 ICON_PX = 16
 # 右上角两个图标按钮一样大，都是正方形。
 HEADER_BUTTON_PX = 40
@@ -697,9 +699,8 @@ class App(QWidget):
         if root is not None:
             root.invalidate()
             root.activate()
-        self.setMinimumSize(0, 0)
-        self.setMaximumSize(16777215, 16777215)
-        self.setFixedWidth(WINDOW_WIDTH)
+        self.setMinimumSize(WINDOW_WIDTH, 0)
+        self.setMaximumSize(WINDOW_WIDTH, _QT_MAX_SIZE)
         self.adjustSize()
         if root is not None:
             root.activate()
@@ -709,6 +710,8 @@ class App(QWidget):
             target_h = self.sizeHint().height()
         if target_h > 0:
             self.setFixedSize(self.width(), target_h)
+        else:
+            self.setFixedSize(self.width(), self.height())
 
     def _center(self) -> None:
         screen = self.screen()

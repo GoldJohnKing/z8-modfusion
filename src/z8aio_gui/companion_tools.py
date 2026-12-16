@@ -87,7 +87,7 @@ COMPANION_TOOLS: tuple[CompanionToolSpec, ...] = (
         kind="file",
         badges=(("离线", "accent"), ("Log3G10 调色", "neutral")),
         description=(
-            "NikonFirmwarePatch 发布的 65 阶后期 LUT 压缩包，内含 .cube 文件和使用说明。"
+            "NikonFirmwarePatch 发布的 65 阶视频后期 LUT 压缩包，内含 .cube 文件和使用说明。"
             "它给未带 F 映射的 Log3G10 素材在后期补上饱和度映射，"
             "输入和输出都是 RWG／Log3G10，之后还要接显示变换。"
         ),

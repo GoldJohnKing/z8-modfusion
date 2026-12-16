@@ -128,7 +128,7 @@ V71.7-r31 起不再加载旧的插件文件（V71.7-r32 沿用），存储卡的
 2. 点击对应卡片右侧的“打开”按钮：
    - 滤镜槽管理（Nikon Slot Manager）：直接读写存储卡 `FENESTRA` 目录中的 C-10 到 C-64 扩展优化校准槽，支持批量导入 `.NP3` 与 `.cube` 文件。
    - LUT 转 NP3 工具（LUT → NP3）：把 `.cube` 3D LUT 转换为尼康 `.NP3` 配方，导出的 `.NP3` 文件可以直接拖入“滤镜槽管理”写入存储卡。
-   - 视频后期 F LUT 包（NikonFirmwarePatch）：NikonFirmwarePatch 发布的 65 阶后期 LUT 压缩包，点击后由系统默认程序打开，解压后按包内的说明使用。
+   - 视频后期 F LUT 包（NikonFirmwarePatch）：NikonFirmwarePatch 发布的 65 阶视频后期 LUT 压缩包，点击后由系统默认程序打开，解压后按包内的说明使用。
    - 色彩图鉴（Chroma Atlas）：在线工具，点击后由系统默认浏览器打开网页，需要联网使用。
    - 快门声剪辑工具：内置工具，支持 WAV、MP3、FLAC、M4A 等音频和 MP4、MOV、MKV 等视频。导出文件写入程序目录的 `CUSTOM_SOUND` 文件夹，格式为 48 kHz、立体声、16-bit PCM WAV，首尾自动添加 2 ms 淡入淡出，并把峰值统一到 -0.3 dBFS。导出完成后，把 `CUSTOM_SOUND` 文件夹复制到存储卡根目录。
 

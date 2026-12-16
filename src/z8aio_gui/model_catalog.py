@@ -383,15 +383,19 @@ def ordered_variants(category_key: str) -> tuple[str, ...]:
     return VARIANT_ORDER[category_key]
 
 
-def _check_variant_order(category_key: str, cat) -> tuple[str, ...]:
+def _check_variant_order(category_key: str, cat: CategoryInfo) -> tuple[str, ...]:
     """校验顺序表是版本集合的排列且默认版本排在第一项。"""
     order = VARIANT_ORDER.get(category_key, ())
-    if (
-        set(order) != set(cat.variants)
-        or len(order) != len(cat.variants)
-        or order[0] != cat.default_variant
-    ):
-        raise ValueError(f"variant order invalid for category {category_key}")
+    if set(order) != set(cat.variants) or len(order) != len(cat.variants):
+        raise ValueError(
+            f"variant order invalid for category {category_key}: "
+            "not a permutation of the variants"
+        )
+    if order[0] != cat.default_variant:
+        raise ValueError(
+            f"variant order invalid for category {category_key}: "
+            "default variant is not first"
+        )
     return order
 
 

@@ -123,6 +123,8 @@ LABEL_FONT_PT: dict[str, tuple[float, str]] = {
     "status": (12, "normal"),
     "card_title": (13, "bold"),
     "card_body": (12, "normal"),
+    "model_badge": (10, "normal"),
+    "model_reset": (10.5, "normal"),
     "model_group_title": (11.5, "bold"),
     "model_group_desc": (10.5, "normal"),
     "mono": (9.5, "normal"),
@@ -243,6 +245,8 @@ def stylesheet(p: Palette) -> str:
     )
     title_pt, title_weight = LABEL_FONT_PT["card_title"]
     title_weight_css = QSS_WEIGHTS[title_weight]
+    badge_pt = f"{LABEL_FONT_PT['model_badge'][0]:g}"
+    reset_pt = f"{LABEL_FONT_PT['model_reset'][0]:g}"
     return f"""
 QWidget {{
     background: {p.window};
@@ -496,10 +500,10 @@ QToolTip {{
 
 /* 自定义对焦优化模型卡片 */
 QPushButton#modelToggle {{ border: none; background: transparent; padding: 0; text-align: left; font-size: {title_pt:g}pt; font-weight: {title_weight_css}; }}
-QLabel#modelStateBadge {{ border-radius: 10px; padding: 0 8px; font-size: 10pt; }}
+QLabel#modelStateBadge {{ border-radius: 10px; padding: 0 8px; font-size: {badge_pt}pt; }}
 QLabel#modelStateBadge[state="default"] {{ background-color: {p.rail}; color: {p.secondary}; border: 1px solid {p.border}; }}
 QLabel#modelStateBadge[state="custom"] {{ background-color: {p.accent_soft}; color: {p.accent}; border: 1px solid transparent; }}
-QPushButton#modelReset {{ padding: 0 10px; font-size: 10.5pt; border-radius: 5px; }}
+QPushButton#modelReset {{ padding: 0 10px; font-size: {reset_pt}pt; border-radius: 5px; }}
 QFrame#modelGroup {{ background: {p.window}; border: none; border-radius: 6px; }}
 QFrame#modelDivider {{ background: {p.border}; border: none; }}
 QScrollArea#modelInfoScroll {{ background: transparent; border: none; }}

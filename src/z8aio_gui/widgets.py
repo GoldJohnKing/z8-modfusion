@@ -442,7 +442,6 @@ class ModelInfoPopover(QFrame):
             | Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint,
         )
-        self._palette = palette
         self._anchor: QWidget | None = None
         self._filter_installed = False
 
@@ -483,6 +482,7 @@ class ModelInfoPopover(QFrame):
 
         self._body_text = ""
         self._name_labels: list[QLabel] = []
+        self._tag_labels: list[QLabel] = []
         self._name_rows: list[tuple[QLabel, int, QLabel | None]] = []
         self.set_palette(palette)
 
@@ -497,20 +497,10 @@ class ModelInfoPopover(QFrame):
         return [label.text() for label in self._name_labels]
 
     def default_tags(self) -> tuple[QLabel, ...]:
-        """按显示顺序返回正文里可见的「默认」标签。"""
-        tags: list[QLabel] = []
-        for index in range(self._body_layout.count()):
-            item = self._body_layout.itemAt(index)
-            widget = item.widget()
-            if widget is None:
-                continue
-            for label in widget.findChildren(QLabel):
-                if label.objectName() == "popoverDefaultTag" and label.isVisible():
-                    tags.append(label)
-        return tuple(tags)
+        """按显示顺序返回正文里的「默认」标签。"""
+        return tuple(self._tag_labels)
 
     def set_palette(self, palette: Palette) -> None:
-        self._palette = palette
         self.setStyleSheet(
             f"""
             QFrame#benchmarkPopover {{
@@ -526,14 +516,7 @@ class ModelInfoPopover(QFrame):
                 background-color: {palette.border};
                 border: none;
             }}
-            QFrame#benchmarkPopover QLabel#popoverDefaultTag {{
-                background-color: {palette.accent_soft};
-                color: {palette.accent};
-                border: none;
-                border-radius: 8px;
-                padding: 0 6px;
-                font-size: 9.5pt;
-            }}
+            QFrame#benchmarkPopover QLabel#popoverDefaultTag {{ background-color: {palette.accent_soft}; color: {palette.accent}; border: none; border-radius: 8px; padding: 0 6px; font-size: 9.5pt; }}
             QFrame#benchmarkPopover QLabel[kind="variantName"] {{
                 color: {palette.text};
                 font-weight: bold;
@@ -578,6 +561,7 @@ class ModelInfoPopover(QFrame):
 
         self._clear_body()
         self._name_labels = []
+        self._tag_labels = []
         self._name_rows = []
         fresh: list[QWidget] = []
         variants_info = category_info.get("variants") or {}
@@ -632,6 +616,7 @@ class ModelInfoPopover(QFrame):
                 tag.setSizePolicy(
                     QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed
                 )
+                self._tag_labels.append(tag)
                 name_row.addWidget(tag)
                 fresh.append(tag)
             self._name_rows.append((name_label, text_width, tag))
@@ -725,6 +710,7 @@ class ModelInfoPopover(QFrame):
         layouts.append(self._body_layout)
         for layout in layouts:
             layout.invalidate()
+        for layout in layouts:
             layout.setGeometry(layout.geometry())
 
     @staticmethod
@@ -1277,11 +1263,15 @@ class ModelSelectorCard(Card):
         if self._hover_target is None:
             return
         category_key, anchor = self._hover_target
+        if self.popover.isVisible() and self.popover._anchor is anchor:
+            return
         self.popover.show_category(self._category_info(category_key), anchor)
 
     def _on_help_clicked(self, category_key: str, anchor: QWidget) -> None:
+        self.popover.cancel_hide()
         self._hover_timer.stop()
         if self.popover.isVisible() and self.popover._anchor is anchor:
+            self.popover._position_near(anchor)
             self.popover.raise_()
             self.popover.activateWindow()
             self.popover.setFocus()

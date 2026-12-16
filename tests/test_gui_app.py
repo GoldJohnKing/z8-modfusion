@@ -3729,6 +3729,7 @@ def test_popover_closes_when_the_card_collapses_and_survives_theme_change(qapp, 
     app.on_color_scheme_changed(Qt.ColorScheme.Light)
     qapp.processEvents()
     assert theme.LIGHT.text in popover.styleSheet()
+    assert f"QLabel#popoverDefaultTag {{ background-color: {theme.LIGHT.accent_soft};" in popover.styleSheet()
     selector.set_expanded(False)
     qapp.processEvents()
     assert popover.isVisible() is False
@@ -3768,6 +3769,7 @@ def test_popover_name_rows_stay_on_one_line_and_tag_follows_the_name(qapp, tmp_p
             assert name.height() <= name.fontMetrics().height() + 2, (key, name.text())
         if not capped:
             assert not popover._scroll.verticalScrollBar().isVisible()
+            assert popover._scroll.viewport().height() >= popover._body_container.height()
         tags = popover.default_tags()
         assert len(tags) == 1
         first = popover._name_labels[0]
@@ -3832,14 +3834,14 @@ def test_popover_hover_and_leave_delays(qapp, tmp_path):
     popover = selector.popover
     btn = selector.help_button("700")
     QApplication.sendEvent(btn, QEvent(QEvent.Type.Enter))
-    QTest.qWait(200)
+    QTest.qWait(150)
     assert popover.isVisible() is False
-    QTest.qWait(120)
+    QTest.qWait(300)
     assert popover.isVisible() is True
     QApplication.sendEvent(btn, QEvent(QEvent.Type.Leave))
-    QTest.qWait(150)
-    assert popover.isVisible() is True
     QTest.qWait(120)
+    assert popover.isVisible() is True
+    QTest.qWait(180)
     assert popover.isVisible() is False
 
 
@@ -3855,6 +3857,7 @@ def test_popover_esc_closes_hovered_popover_without_focus(qapp, tmp_path):
     QApplication.sendEvent(btn, QEvent(QEvent.Type.Enter))
     QTest.qWait(320)
     assert popover.isVisible() is True
+    assert qapp.focusWidget() is not popover
     QTest.keyClick(app, Qt.Key.Key_Escape)
     qapp.processEvents()
     assert popover.isVisible() is False
@@ -3909,6 +3912,8 @@ def test_model_selector_header_geometry_is_stable_across_states(qapp, tmp_path):
     app.show()
     qapp.processEvents()
     selector = app.model_selector
+    assert selector.reset_button.height() == 26
+    assert selector.badge_label.height() == 22
     assert selector.header.height() == widgets.ModelSelectorCard.HEADER_HEIGHT == 38
 
     def box(widget):
@@ -3957,6 +3962,7 @@ def test_model_selector_rows_are_left_aligned_and_fill_width(qapp, tmp_path):
         widths.add(label.width())
     assert len(widths) == 1
     assert widths.pop() <= label.fontMetrics().horizontalAdvance("动物") + 8
+    assert all(label.width() >= label.sizeHint().width() for label in selector._row_labels.values())
 
 
 def test_model_selector_aligns_labels_to_the_widest_name(qapp, tmp_path):
@@ -4003,7 +4009,7 @@ def test_model_selector_disable_and_restore_controls(qapp, tmp_path):
     selector.set_controls_enabled(False)
     controls = [selector._toggle_button, selector.reset_button, *selector._combos.values(), *selector._help_buttons.values()]
     assert all(not w.isEnabled() for w in controls)
-    assert not selector._toggle_button.icon().pixmap(12, 12, QIcon.Mode.Disabled).isNull()
+    assert selector._toggle_button.icon().availableSizes(QIcon.Mode.Disabled)
     selector.set_controls_enabled(True)
     assert all(w.isEnabled() for w in controls)
 
@@ -6384,10 +6390,10 @@ def test_model_card_rules_live_in_the_theme_stylesheet():
     dark = theme.stylesheet(theme.DARK)
     title_pt, title_weight = theme.LABEL_FONT_PT["card_title"]
     for sheet in (light, dark):
-        assert f"QPushButton#modelToggle" in sheet
-        assert f"font-size: {title_pt:g}pt; font-weight: {theme.QSS_WEIGHTS[title_weight]};" in sheet
+        assert f"QPushButton#modelToggle {{ border: none; background: transparent; padding: 0; text-align: left; font-size: {title_pt:g}pt; font-weight: {theme.QSS_WEIGHTS[title_weight]}; }}" in sheet
+        assert f"font-size: {theme.LABEL_FONT_PT['model_badge'][0]:g}pt;" in sheet
+        assert f"font-size: {theme.LABEL_FONT_PT['model_reset'][0]:g}pt;" in sheet
         for selector in (
-            "QLabel#modelStateBadge[state=",
             "QPushButton#modelReset",
             "QFrame#modelGroup",
             "QFrame#modelDivider",

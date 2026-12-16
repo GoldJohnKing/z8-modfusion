@@ -42,6 +42,8 @@
 
 所有 `popover.show_category(..., pin=True)` 和 `pin=False` 改为不带 `pin`。删除 `assert popover.is_pinned() is True` 这类断言。`test_model_selector_popover_shows_all_category_variants_and_closes_on_esc` 里点击后只断言 `popover.isVisible() is True`。新增：
 
+终审修复时补充：卡片已显示时再次显示的用例要在限高和不限高两种情况下都断言高度等于量出的需要高度。
+
 ```python
 def test_popover_name_rows_stay_on_one_line_and_tag_follows_the_name(qapp, tmp_path, monkeypatch):
     data, _stock = _fake_data(tmp_path)
@@ -114,7 +116,7 @@ def test_popover_click_shows_at_once_and_leaving_hides(qapp, tmp_path):
 
 - [ ] **步骤 3：改 `src/z8aio_gui/widgets.py`**
 
-1. `ModelInfoPopover`：删除 `_pinned`、`is_pinned()` 和 `show_category` 的 `pin` 参数，删除锁定时的 `raise_`、`activateWindow`、`setFocus` 调用（保留 `show()`）。`schedule_hide` 无条件启动计时器，`_on_hide_timeout` 只检查 `underMouse()`。`keyPressEvent` 处理 Esc 和六个滚动键，滚动键只在 `self._scroll.verticalScrollBar().maximum() > minimum()` 时处理，不再看锁定状态。类的 docstring 改为「悬停 250 毫秒或点击显示，鼠标离开问号按钮和卡片后关闭，Esc 和点击外部也关闭」。
+1. `ModelInfoPopover`：删除 `_pinned`、`is_pinned()` 和 `show_category` 的 `pin` 参数，删除锁定时的 `raise_`、`activateWindow`、`setFocus` 调用（保留 `show()`）。`schedule_hide` 无条件启动计时器，`_on_hide_timeout` 只检查 `underMouse()`。`keyPressEvent` 处理 Esc 和六个滚动键，滚动键只在 `self._scroll.verticalScrollBar().maximum() > minimum()` 时处理，不再看锁定状态。类的 docstring 改为「悬停 250 毫秒或点击显示，鼠标离开问号按钮和卡片后关闭，Esc 和点击外部也关闭」。终审修复时改为：点击问号按钮后保留 raise_、activateWindow 和 setFocus，把键盘焦点交给卡片。
 2. 名称行：建名称标签时记录 `(name_label, text_width, tag)` 到 `self._name_rows`，其中 `text_width` 是 `name_label.ensurePolished()` 之后 `QFontMetricsF(name_label.font()).horizontalAdvance(name)` 的整数结果。保留 `name_row.addStretch(1)`。
 3. 新增 `_fit_name_rows(text_width)`：对每一行算 `available = text_width`，有标签时再减去 `tag.ensurePolished()` 后的 `tag.sizeHint().width() + NAME_ROW_GAP`，然后 `name_label.setMinimumWidth(max(0, min(text_width_of_label, available)))`。
 4. `show_category` 量高度前先调用 `_fit_name_rows(inner)`。限高后 `inner` 减去滚动条宽度时，再调用一次 `_fit_name_rows(inner)` 然后才重量。

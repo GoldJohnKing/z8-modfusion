@@ -9,6 +9,10 @@ from pathlib import Path
 
 import pytest
 
+# 这份测试在构建环境里跑，那个环境没有安装仓库本身，所以把 src 加进搜索路径。
+REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO_ROOT / "src"))
+
 from z8aio.release import sha256_file
 from z8aio_gui import help_window as gui_help
 from z8aio_gui.companion_tools import (
@@ -23,7 +27,6 @@ from z8aio_gui.companion_tools import (
     sync_tool_file,
 )
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
 _POSIX_CHMOD_GUARD = pytest.mark.skipif(
     sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
     reason="POSIX chmod 权限测试需要非 root POSIX 环境",
@@ -138,7 +141,8 @@ def test_companion_tools_native_shutter_clipper_spec_is_built_in():
 def test_companion_tool_titles_use_the_video_post_name():
     titles = [spec.title for spec in COMPANION_TOOLS]
     assert "视频后期 F LUT 包（NikonFirmwarePatch）" in titles
-    assert not any(title.startswith("后期 F LUT 包") for title in titles)
+    assert not any("后期 F LUT" in title and "视频后期 F LUT" not in title for title in titles)
+    assert "65 阶视频后期 LUT 压缩包" in get_tool_spec("nfp_f_lut").description
     descriptions = " ".join(entry.description for entry in gui_help.COMPONENTS)
     assert "视频后期 F LUT 包" in descriptions
     assert "另附后期 F LUT 包" not in descriptions
@@ -153,7 +157,7 @@ def test_companion_tools_file_spec_is_the_nfp_f_lut_zip():
         kind="file",
         badges=(("离线", "accent"), ("Log3G10 调色", "neutral")),
         description=(
-            "NikonFirmwarePatch 发布的 65 阶后期 LUT 压缩包，内含 .cube 文件和使用说明。"
+            "NikonFirmwarePatch 发布的 65 阶视频后期 LUT 压缩包，内含 .cube 文件和使用说明。"
             "它给未带 F 映射的 Log3G10 素材在后期补上饱和度映射，"
             "输入和输出都是 RWG／Log3G10，之后还要接显示变换。"
         ),
