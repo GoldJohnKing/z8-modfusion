@@ -2490,11 +2490,11 @@ def test_main_window_size_is_fixed_and_follows_content(qapp, tmp_path):
     assert app.minimumSize() == app.maximumSize() == collapsed
 
 
-def test_help_window_and_license_dialog_have_fixed_sizes(tmp_path, qapp):
+def test_help_window_has_a_fixed_size(tmp_path, qapp):
     data, _stock = _fake_data(tmp_path)
     app = gui_app.App(load_resources(data), tmp_path / "out")
     app.show()
-    help_window = window = app.show_help()
+    window = app.show_help()
     qapp.processEvents()
     assert window.minimumSize() == window.maximumSize() == QSize(*gui_help.HELP_WINDOW_SIZE)
     assert not hasattr(gui_help, "HELP_WINDOW_MIN_SIZE")
@@ -3571,6 +3571,7 @@ def test_model_selector_popover_shows_all_category_variants_and_closes_on_esc(qa
         QTest.keyClick(popover, Qt.Key.Key_Escape)
         qapp.processEvents()
         assert popover.isVisible() is False
+        assert qapp.focusWidget() is selector.help_button("744")
     finally:
         app.close()
 
@@ -3595,19 +3596,46 @@ def test_popover_reshown_while_visible_keeps_full_height(qapp, tmp_path, monkeyp
     selector.set_expanded(True)
     qapp.processEvents()
     popover = selector.popover
-    monkeypatch.setattr(popover, "_max_height", lambda _anchor: 10**6)
     btn = selector.help_button("744")
-    popover.show_category(selector._category_info("744"), btn)
-    QTest.qWait(30)
-    assert popover.height() == popover._needed_height(popover._body_container.width())[0]
-    # 卡片已显示时再次显示（悬停后再点击，或换一个问号），高度必须仍然正确
-    popover.show_category(selector._category_info("744"), btn)
-    QTest.qWait(30)
-    assert _labels_fit(popover)
-    assert popover.isVisible() is True
-    popover.show_category(selector._category_info("qdata_ani"), selector.help_button("qdata_ani"))
-    QTest.qWait(30)
-    assert _labels_fit(popover)
+    other = selector.help_button("qdata_ani")
+    for max_h in (10**6, 400):
+        monkeypatch.setattr(popover, "_max_height", lambda _anchor, m=max_h: m)
+        popover.hide()
+        qapp.processEvents()
+        popover.show_category(selector._category_info("744"), btn)
+        QTest.qWait(30)
+        needed_total, needed_body = popover._needed_height(
+            popover._body_container.width()
+        )
+        assert popover.height() == min(needed_total, max_h)
+        assert popover._body_container.minimumHeight() == needed_body
+
+        # 悬停显示后再点击同一个问号，不应重建内容或改变高度
+        QApplication.sendEvent(btn, QEvent(QEvent.Type.Enter))
+        height_before = popover.height()
+        btn.click()
+        QTest.qWait(30)
+        assert popover.height() == height_before
+        assert _labels_fit(popover)
+
+        # 卡片已显示时再次显示（同一类别、换一个问号），高度必须仍然正确
+        popover.show_category(selector._category_info("744"), btn)
+        QTest.qWait(30)
+        needed_total, needed_body = popover._needed_height(
+            popover._body_container.width()
+        )
+        assert popover.height() == min(needed_total, max_h)
+        assert popover._body_container.minimumHeight() == needed_body
+        assert _labels_fit(popover)
+        assert popover.isVisible() is True
+        popover.show_category(selector._category_info("qdata_ani"), other)
+        QTest.qWait(30)
+        needed_total, needed_body = popover._needed_height(
+            popover._body_container.width()
+        )
+        assert popover.height() == min(needed_total, max_h)
+        assert popover._body_container.minimumHeight() == needed_body
+        assert _labels_fit(popover)
 
 
 def test_popover_height_is_capped_to_screen_and_scrolls(qapp, tmp_path, monkeypatch):
@@ -3779,6 +3807,7 @@ def test_popover_click_shows_at_once_and_leaving_hides(qapp, tmp_path):
     btn.click()
     QTest.qWait(30)
     assert popover.isVisible() is True
+    assert qapp.focusWidget() is popover
     QApplication.sendEvent(btn, QEvent(QEvent.Type.Enter))
     QTest.qWait(260)
     assert popover.isVisible() is True

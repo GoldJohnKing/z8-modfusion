@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLayout,
     QProgressBar,
     QProxyStyle,
     QPushButton,
@@ -685,12 +686,14 @@ class ModelInfoPopover(QFrame):
             - margins.right()
         )
         self._fit_name_rows(inner)
+        self._relayout_body()
         total, body_h = self._needed_height(inner)
         max_h = self._max_height(anchor)
         capped = total > max_h
         if capped:
             inner -= self.SCROLLBAR_WIDTH
             self._fit_name_rows(inner)
+            self._relayout_body()
             total, body_h = self._needed_height(inner)
             total = min(total, max_h)
         body_h = max(body_h, 0)
@@ -710,6 +713,29 @@ class ModelInfoPopover(QFrame):
                 tag.ensurePolished()
                 available -= tag.sizeHint().width() + self.NAME_ROW_GAP
             name_label.setMinimumWidth(max(0, min(label_width, available)))
+
+    def _relayout_body(self) -> None:
+        """刷新正文里的全部布局，避免 heightForWidth 沿用换行变化前的缓存。"""
+        nested = [
+            layout
+            for layout in self._body_container.findChildren(QLayout)
+            if layout is not self._body_layout
+        ]
+        layouts = sorted(nested, key=self._layout_depth, reverse=True)
+        layouts.append(self._body_layout)
+        for layout in layouts:
+            layout.invalidate()
+            layout.setGeometry(layout.geometry())
+
+    @staticmethod
+    def _layout_depth(layout: QLayout) -> int:
+        """返回布局嵌套在父布局中的层数，供子布局先于父布局刷新。"""
+        depth = 0
+        parent = layout.parent()
+        while isinstance(parent, QLayout):
+            depth += 1
+            parent = parent.parent()
+        return depth
 
     def _lock_scroll_to_content(self, locked: bool, body_h: int) -> None:
         """内容未限高时关闭滚动条并固定滚动区高度，限高时恢复按需滚动。"""
@@ -1255,6 +1281,11 @@ class ModelSelectorCard(Card):
 
     def _on_help_clicked(self, category_key: str, anchor: QWidget) -> None:
         self._hover_timer.stop()
+        if self.popover.isVisible() and self.popover._anchor is anchor:
+            self.popover.raise_()
+            self.popover.activateWindow()
+            self.popover.setFocus()
+            return
         self.popover.show_category(self._category_info(category_key), anchor)
         self.popover.raise_()
         self.popover.activateWindow()

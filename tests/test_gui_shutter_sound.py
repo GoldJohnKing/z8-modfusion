@@ -256,6 +256,7 @@ def test_dialog_loads_audio_export_popup_and_theme(tmp_path, qapp, monkeypatch):
     dialog.show()
     assert dialog.minimumSize() == dialog.maximumSize() == dialog.size()
     qapp.processEvents()
+    assert dialog.width() == 760
     try:
         assert dialog.windowTitle() == "快门声剪辑工具"
         assert dialog.export_dir == export_dir
@@ -645,7 +646,7 @@ def test_async_load_shows_animated_spinner_and_blocks_second_import(
 ):
     source = _write_wav(tmp_path / "source.wav", 0.4, rate=48000, channels=2)
     audio = shutter_sound.decode_audio(source)
-    video = tmp_path / "long.mp4"
+    video = tmp_path / "很长的视频文件名_用来确认固定宽度窗口里的文件名被截断后仍能通过悬停提示看完整.mp4"
     video.write_bytes(b"fake video bytes")
     started = threading.Event()
     release = threading.Event()
@@ -674,7 +675,8 @@ def test_async_load_shows_animated_spinner_and_blocks_second_import(
         assert "正在解析" in dialog.loading_label.text()
         assert dialog.cancel_load_button.isVisible() is True
         assert dialog.cancel_load_button.isEnabled() is True
-        assert dialog.file_name_label.text() == "long.mp4"
+        assert dialog.file_name_label.text() == video.name
+        assert dialog.file_name_label.toolTip() == dialog.file_name_label.text()
         assert dialog.choose_button.isEnabled() is False
         assert dialog.export_button.isEnabled() is False
         assert dialog.play_button.isEnabled() is False
@@ -701,7 +703,7 @@ def test_async_load_shows_animated_spinner_and_blocks_second_import(
         assert dialog.audio is audio
         assert dialog.preview_stack.currentWidget() is dialog.waveform
         assert dialog.loading_label.text() == "正在解析音轨并生成波形…"
-        assert dialog.file_name_label.text() == "long.mp4"
+        assert dialog.file_name_label.text() == video.name
         assert dialog.file_meta_label.text() == f"总时长 {audio.duration:.3f} 秒"
         assert dialog.loading_spinner.is_spinning() is False
         assert dialog.choose_button.isEnabled() is True

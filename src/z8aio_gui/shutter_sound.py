@@ -1369,7 +1369,8 @@ class ShutterSoundDialog(QDialog):
         file_info = QHBoxLayout()
         file_info.setContentsMargins(0, 0, 0, 0)
         file_info.setSpacing(8)
-        self.file_name_label = self._label("未选择文件", "small", "secondary")
+        self.file_name_label = self._label("", "small", "secondary")
+        self._set_file_name("未选择文件")
         self.file_meta_label = self._label("", "small", "hint")
         self.file_meta_label.setAlignment(
             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
@@ -1596,6 +1597,11 @@ class ShutterSoundDialog(QDialog):
             return ""
         return f"总时长 {audio.duration:.3f} 秒"
 
+    def _set_file_name(self, text: str) -> None:
+        """设置文件名标签，并让悬停提示显示完整名称，避免长文件名被裁掉。"""
+        self.file_name_label.setText(text)
+        self.file_name_label.setToolTip(text)
+
     # ---------- 打开与拖放 ----------
 
     def _should_load_async(self, path: Path) -> bool:
@@ -1624,7 +1630,7 @@ class ShutterSoundDialog(QDialog):
         self.end_spin.setEnabled(False)
         self.filename_edit.setEnabled(False)
         self._update_zoom_controls()
-        self.file_name_label.setText(path.name)
+        self._set_file_name(path.name)
         self.file_meta_label.setText("")
         self.loading_label.setText("正在解析音轨并生成波形…")
         self.preview_stack.setCurrentWidget(self.loading_page)
@@ -1671,7 +1677,7 @@ class ShutterSoundDialog(QDialog):
         self.loading_label.setText("正在解析音轨并生成波形…")
         self.file_meta_label.setText(self._duration_text(self._audio))
         if self._audio is None:
-            self.file_name_label.setText("未选择文件")
+            self._set_file_name("未选择文件")
             self.filename_edit.clear()
             self.filename_edit.setEnabled(False)
             self.start_spin.setEnabled(False)
@@ -1681,7 +1687,7 @@ class ShutterSoundDialog(QDialog):
             self.waveform.set_audio(None)
             self.preview_stack.setCurrentWidget(self.empty_page)
         else:
-            self.file_name_label.setText(self._audio.path.name)
+            self._set_file_name(self._audio.path.name)
             self.filename_edit.setEnabled(True)
             self.start_spin.setEnabled(True)
             self.end_spin.setEnabled(True)
@@ -1728,7 +1734,7 @@ class ShutterSoundDialog(QDialog):
         self.start_spin.setEnabled(True)
         self.end_spin.setEnabled(True)
         self._sync_selection_controls(self.waveform.start_seconds, self.waveform.end_seconds)
-        self.file_name_label.setText(file_path.name)
+        self._set_file_name(file_path.name)
         self.file_meta_label.setText(self._duration_text(audio))
         self.filename_edit.setText(suggest_filename(file_path))
         self.filename_edit.setEnabled(True)
