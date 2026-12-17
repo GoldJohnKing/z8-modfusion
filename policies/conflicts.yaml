@@ -1,0 +1,291 @@
+schema: modfusion-conflicts/v1
+note: "Structured conflict policy records migrated from rules/reconciliation.json (R1-R7) plus semantic conflict policies."
+
+conflicts:
+  - conflict_id: conflict.settings.persistence.001
+    type: SEMANTIC_CONFLICT
+    participants:
+      - feature: spaf
+      - feature: extbank
+    target:
+      symbol_id: settings.storage.entry_table
+    decision:
+      strategy: TRANSFORM
+      action: remove-carrier-redirection
+      legacy_rule: R7
+      executor_implemented: true
+      winner_feature: extbank
+      drop_features:
+        - spaf
+    reason:
+      - settings-storage-location-changed
+      - persistence-invariant-violated
+    evidence:
+      - docs/analysis/extbank-persistence.md
+    review:
+      status: approved
+
+  - conflict_id: conflict.text.resolver.chain.001
+    type: FUNCTION_CONFLICT
+    participants:
+      - feature: fenestra
+      - feature: card-wav
+      - feature: spaf
+      - feature: z8aio/chain
+    target:
+      symbol_id: nikon.text.resolver
+      site: "va:0x4032E130"
+    decision:
+      strategy: CHAIN
+      action: three-party-text-chain-cardwav-spaf-fenestra
+      legacy_rule: R2
+      executor_implemented: true
+    reason:
+      - shared-string-resolver-entry
+    evidence:
+      - docs/analysis/chain-0x4032e130.md
+      - rules/reconciliation.json
+    review:
+      status: approved
+
+  - conflict_id: conflict.boot.bss.size.001
+    type: BYTE_OVERLAP
+    participants:
+      - feature: card-wav
+      - feature: fenestra
+    target:
+      symbol_id: boot.bss_size_field
+      site: "range:0x401680E8-0x401680F0"
+    decision:
+      strategy: COMPOSE
+      action: additive-bss-size-delta-8192
+      legacy_rule: R3
+      executor_implemented: false
+    reason:
+      - bss-field-additive-semantics-unimplemented
+    evidence:
+      - rules/reconciliation.json
+    review:
+      status: approved
+
+  - conflict_id: conflict.identity.pub_ver.001
+    type: BYTE_OVERLAP
+    participants:
+      - feature: fenestra
+      - feature: spaf
+      - feature: card-wav
+      - feature: identity
+      - feature: z8aio/identity
+    target:
+      symbol_id: identity.public_version
+      site: "range:0x410129FC-0x41012A08"
+    decision:
+      strategy: OVERRIDE
+      action: sole-writer-identity-module
+      legacy_rule: R4
+      executor_implemented: true
+      winner_feature: identity
+    reason:
+      - unified-firmware-identity-governance
+    evidence:
+      - src/z8aio/identity.py
+      - rules/reconciliation.json
+    review:
+      status: approved
+
+  - conflict_id: conflict.identity.runtime.001
+    type: BYTE_OVERLAP
+    participants:
+      - feature: fenestra
+      - feature: spaf
+      - feature: card-wav
+      - feature: identity
+      - feature: z8aio/identity
+    target:
+      symbol_id: identity.runtime
+      site: "range:0x4164AA90-0x4164AA99"
+    decision:
+      strategy: OVERRIDE
+      action: sole-writer-identity-module
+      legacy_rule: R4
+      executor_implemented: true
+      winner_feature: identity
+    reason:
+      - unified-firmware-identity-governance
+    evidence:
+      - src/z8aio/identity.py
+    review:
+      status: approved
+
+  - conflict_id: conflict.identity.trailer.001
+    type: BYTE_OVERLAP
+    participants:
+      - feature: fenestra
+      - feature: spaf
+      - feature: card-wav
+      - feature: identity
+      - feature: z8aio/identity
+    target:
+      symbol_id: identity.trailer
+      site: "range:0x44F64954-0x44F6495D"
+    decision:
+      strategy: OVERRIDE
+      action: sole-writer-identity-module
+      legacy_rule: R4
+      executor_implemented: true
+      winner_feature: identity
+    reason:
+      - unified-firmware-identity-governance
+    evidence:
+      - src/z8aio/identity.py
+    review:
+      status: approved
+
+  - conflict_id: conflict.identity.build_id.001
+    type: BYTE_OVERLAP
+    participants:
+      - feature: fenestra
+      - feature: identity
+      - feature: z8aio/identity
+    target:
+      symbol_id: identity.build_id
+      site: "range:0x401FE060-0x401FE064"
+    decision:
+      strategy: OVERRIDE
+      action: compute-build-id-last
+      legacy_rule: R4
+      executor_implemented: true
+      winner_feature: identity
+    reason:
+      - build-id-must-hash-final-image
+    evidence:
+      - src/z8aio/identity.py
+    review:
+      status: approved
+
+  - conflict_id: conflict.nraw.derived_update.001
+    type: SEMANTIC_CONFLICT
+    participants:
+      - feature: spaf
+      - feature: fenestra
+      - feature: nfp
+    target:
+      symbol_id: hook.nraw.snapshot_store
+      site: "va:0x40F3E78C"
+    decision:
+      strategy: TRANSFORM
+      action: spaf-blob-wins-with-equivalent-store-trampoline-at-0x40F3D814
+      legacy_rule: R7
+      executor_implemented: true
+      winner_feature: spaf
+    reason:
+      - nfp-nraw-hook-inside-spaf-af-blob
+    evidence:
+      - src/z8aio/nraw.py
+      - rules/reconciliation.json
+    review:
+      status: approved
+
+  - conflict_id: conflict.spaf.lang35.001
+    type: BYTE_OVERLAP
+    participants:
+      - feature: spaf
+      - feature: fenestra
+    target:
+      site: "range:0x4327C6B8-0x4327C6C0"
+    decision:
+      strategy: OVERRIDE
+      action: preserve-fenestra-lang35-directory-entry
+      legacy_rule: R4
+      executor_implemented: true
+      winner_feature: fenestra
+    reason:
+      - spaf-strings-served-via-hook-chain
+    evidence:
+      - rules/reconciliation.json
+    review:
+      status: approved
+
+  - conflict_id: conflict.cardwav.liveguard.001
+    type: FUNCTION_CONFLICT
+    participants:
+      - feature: card-wav
+      - feature: fenestra
+      - feature: z8aio/liveguard
+    target:
+      symbol_id: hook.cardwav.liveguard
+      site: "va:0x44F6C330"
+    decision:
+      strategy: CHAIN
+      action: yield-cardwav-to-fenestra-during-live-photo-recording
+      legacy_rule: R2
+      executor_implemented: true
+    reason:
+      - live-photo-audio-channel-exclusivity
+    evidence:
+      - src/z8aio/liveguard.py
+    review:
+      status: approved
+
+  - conflict_id: conflict.nraw.hook.001
+    type: INSTRUCTION_CONFLICT
+    participants:
+      - feature: spaf
+      - feature: nfp
+      - feature: z8aio/nraw
+    target:
+      symbol_id: hook.nraw.snapshot_store
+      site: "va:0x40F3D814"
+    decision:
+      strategy: CHAIN
+      action: hook-spaf-af-blob-equivalent-store-for-nraw-normalization
+      legacy_rule: R2
+      executor_implemented: true
+    reason:
+      - nraw-trampoline-installed-over-spaf-af-blob-store
+    evidence:
+      - src/z8aio/nraw.py
+      - rules/reconciliation.json
+    review:
+      status: approved
+
+  - conflict_id: conflict.extbank.toggle_stub.001
+    type: INSTRUCTION_CONFLICT
+    participants:
+      - feature: spaf
+      - feature: extbank
+    target:
+      site: "range:0x40A33000-0x40A35000"
+    decision:
+      strategy: TRANSFORM
+      action: neutralize-spaf-arena-toggle-stub-acquire-to-mov-x0-xzr
+      legacy_rule: R7
+      executor_implemented: true
+    reason:
+      - prevent-borrowed-ds-id-transaction-corrupting-extbank-storage
+    evidence:
+      - docs/analysis/extbank-persistence.md
+      - src/z8aio/extbank.py
+    review:
+      status: approved
+
+  - conflict_id: conflict.cardwav.burst.001
+    type: INSTRUCTION_CONFLICT
+    participants:
+      - feature: card-wav
+      - feature: z8aio/cwburst
+    target:
+      symbol_id: nikon.capture.frame_stop
+      site: "va:0x40F9D00C"
+    decision:
+      strategy: CHAIN
+      action: revert-frame-stop-and-relocate-burst-release-to-sequence-end-0x40F9D06C
+      legacy_rule: R2
+      executor_implemented: true
+    reason:
+      - frame-stop-triggers-mid-burst
+    evidence:
+      - docs/analysis/cardwav-burst.md
+      - src/z8aio/cwburst.py
+    review:
+      status: approved

@@ -1,0 +1,11 @@
+schema: modfusion-compatibility/v1
+feature: fenestra
+profiles:
+  nikon-z8-c3.11-fenestra-r32:
+    status: PARTIAL
+    evidence_level: DEVICE_VERIFIED
+    build_id: "0xF9CAEA98"
+  nikon-z8-c3.11-fenestra-r31:
+    status: SUPPORTED
+    evidence_level: DEVICE_VERIFIED
+    build_id: "0x35236C7C"

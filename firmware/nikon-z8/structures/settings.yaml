@@ -1,0 +1,31 @@
+schema: modfusion-structures/v1
+
+structures:
+  - structure_id: nikon.ds.item_entry
+    size: 0x18
+    base_symbol: settings.storage.entry_table
+    description: "Nikon DS settings item descriptor table entry {type, len, storage, defaults_template}"
+    fields:
+      - name: type
+        offset: 0x00
+        size: 4
+        type: uint32
+      - name: length
+        offset: 0x04
+        size: 4
+        type: uint32
+      - name: storage_ptr
+        offset: 0x08
+        size: 8
+        type: uint64
+        semantic_role: persistent_ram_target
+        invariants:
+          - settings.persistence
+          - settings.extbank.persistence
+      - name: defaults_template_ptr
+        offset: 0x10
+        size: 8
+        type: uint64
+        semantic_role: defaults_template_target
+        invariants:
+          - settings.persistence

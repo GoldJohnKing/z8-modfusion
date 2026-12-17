@@ -1,0 +1,7 @@
+schema: modfusion-compatibility/v1
+feature: identity
+profiles:
+  nikon-z8-c3.11-fenestra-r32:
+    status: SUPPORTED
+    evidence_level: DEVICE_VERIFIED
+    build_id: "0xF9CAEA98"

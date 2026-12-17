@@ -1,0 +1,66 @@
+schema: modfusion-compatibility/v1
+note: "Evidence-bound Feature x Profile x Combination compatibility matrix (Spec 10.4)."
+
+entries:
+  - feature: fenestra
+    profile: nikon-z8-c3.11-fenestra-r32
+    combination: ["fenestra"]
+    status: PARTIAL
+    evidence_level: DEVICE_VERIFIED
+    build_id: "0xF9CAEA98"
+    notes: "Device signed off 2026-12-15; HIF grain/HDF and continuous JPEG HDF consistency remain open."
+
+  - feature: fenestra
+    profile: nikon-z8-c3.11-fenestra-r31
+    combination: ["fenestra"]
+    status: SUPPORTED
+    evidence_level: DEVICE_VERIFIED
+    build_id: "0x35236C7C"
+    notes: "Historical r31 base verified D1-D7."
+
+  - feature: spaf
+    profile: nikon-z8-c3.11-fenestra-r32
+    combination: ["fenestra", "spaf", "extbank"]
+    status: SUPPORTED
+    evidence_level: DEVICE_VERIFIED
+    build_id: "0xF9CAEA98"
+    notes: "Default-all-on photo (10) & video (7) verified on Z8; A/B bank switch caveat documented."
+
+  - feature: card-wav
+    profile: nikon-z8-c3.11-fenestra-r32
+    combination: ["fenestra", "spaf", "card-wav"]
+    status: SUPPORTED
+    evidence_level: DEVICE_VERIFIED
+    build_id: "0xF9CAEA98"
+    notes: "Custom WAV shutter sound + burst fix + liveguard verified on Z8."
+
+  - feature: extbank
+    profile: nikon-z8-c3.11-fenestra-r32
+    combination: ["fenestra", "spaf", "extbank"]
+    status: SUPPORTED
+    evidence_level: DEVICE_VERIFIED
+    build_id: "0xF9CAEA98"
+    notes: "Removes SPAF DS carrier repoints and neutralizes toggle stub acquire."
+
+  - feature: nfp
+    profile: nikon-z8-c3.11-fenestra-r32
+    combination: ["fenestra", "spaf", "nfp"]
+    status: SUPPORTED
+    evidence_level: EMULATOR_VERIFIED
+    build_id: "0xF9CAEA98"
+    notes: "NFP v0.5.1 parity & N-RAW derived_update trampoline verified in z8-qemu."
+
+  - feature: models
+    profile: nikon-z8-c3.11-fenestra-r32
+    combination: ["fenestra", "spaf", "card-wav", "extbank", "nfp", "models"]
+    status: SUPPORTED
+    evidence_level: DEVICE_VERIFIED
+    build_id: "0xF9CAEA98"
+    notes: "5 PCNNP + 2 QData Auto-mode models verified on Z8 (redistribution gated by license policy)."
+
+  - feature: card-wav
+    profile: nikon-z8-c3.11-stock
+    combination: ["card-wav"]
+    status: NEEDS_ADAPTATION
+    evidence_level: HYPOTHESIS
+    notes: "Stock profile lacks extended boot copy_end 0x40C00000 for zero-cave shims."

@@ -1,0 +1,26 @@
+schema: modfusion-structures/v1
+
+structures:
+  - structure_id: cardwav.runtime_state
+    size: 0x600
+    description: "Card-WAV runtime state block anchored at P+0x594 (&cxx_stops = 0xA04B89594)"
+    fields:
+      - name: cxx_enabled
+        offset: 0x57C
+        size: 4
+        type: uint32
+      - name: cxx_stops
+        offset: 0x594
+        size: 4
+        type: uint32
+      - name: selected
+        offset: 0x5C4
+        size: 4
+        type: uint32
+      - name: cxx_release
+        offset: 0x5D0
+        size: 4
+        type: uint32
+        semantic_role: burst_tail_release_flag
+        invariants:
+          - cardwav.burst_sequence_release

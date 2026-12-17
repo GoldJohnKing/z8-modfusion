@@ -1,0 +1,38 @@
+schema: modfusion-regions/v1
+
+regions:
+  - region_id: main.zero.region.01
+    address_space: MAIN_VA
+    start: 0x40A32000
+    end: 0x40A40F00
+    state: AVAILABLE
+    permissions:
+      read: true
+      write: true
+      execute: true
+    constraints:
+      alignment: 16
+      copied_to_ram: true
+      ram_alias_checked: true
+      reserved: false
+    description: "Verified zero code cave in stock ROM tail copied to RAM via Fenestra boot copy_end 0x40C00000"
+    profiles:
+      - nikon-z8-c3.11-fenestra-r31
+      - nikon-z8-c3.11-fenestra-r32
+
+  - region_id: main.boot.copy_range
+    address_space: MAIN_VA
+    start: 0x40200000
+    end: 0x40C00000
+    state: PROTECTED
+    permissions:
+      read: true
+      write: false
+      execute: true
+    constraints:
+      copied_to_ram: true
+      reserved: true
+    description: "ROM-to-RAM boot copy range configured by Fenestra r31/r32 base"
+    profiles:
+      - nikon-z8-c3.11-fenestra-r31
+      - nikon-z8-c3.11-fenestra-r32

@@ -1,0 +1,83 @@
+schema: modfusion-regions/v1
+
+regions:
+  - region_id: reserved.fenestra.core_display
+    address_space: MAIN_VA
+    start: 0x401A0000
+    end: 0x401E6000
+    state: RESERVED
+    permissions:
+      read: true
+      write: false
+      execute: true
+    constraints:
+      reserved: true
+    description: "Fenestra r31/r32 Pure EL1 display library and extended menus (old SPAF core/arena window)"
+    profiles:
+      - nikon-z8-c3.11-fenestra-r31
+      - nikon-z8-c3.11-fenestra-r32
+
+  - region_id: protected.identity.pub_ver
+    address_space: MAIN_VA
+    start: 0x410129FC
+    end: 0x41012A08
+    state: PROTECTED
+    permissions:
+      read: true
+      write: false
+      execute: true
+    constraints:
+      reserved: true
+    description: "Public firmware version instruction trio (sole writer: z8aio/identity)"
+
+  - region_id: protected.identity.crc16_hood
+    address_space: MAIN_VA
+    start: 0x410129D0
+    end: 0x410129D4
+    state: PROTECTED
+    permissions:
+      read: true
+      write: false
+      execute: true
+    constraints:
+      reserved: true
+    description: "CRC16 neighborhood word guarded by repacker/identity"
+
+  - region_id: protected.identity.runtime
+    address_space: MAIN_VA
+    start: 0x4164AA90
+    end: 0x4164AA99
+    state: PROTECTED
+    permissions:
+      read: true
+      write: false
+      execute: false
+    constraints:
+      reserved: true
+    description: "Runtime internal firmware identity string (sole writer: z8aio/identity)"
+
+  - region_id: protected.identity.trailer
+    address_space: MAIN_VA
+    start: 0x44F64954
+    end: 0x44F6495D
+    state: PROTECTED
+    permissions:
+      read: true
+      write: false
+      execute: false
+    constraints:
+      reserved: true
+    description: "Trailer internal firmware identity string (sole writer: z8aio/identity)"
+
+  - region_id: protected.identity.build_id
+    address_space: MAIN_VA
+    start: 0x401FE060
+    end: 0x401FE064
+    state: PROTECTED
+    permissions:
+      read: true
+      write: false
+      execute: false
+    constraints:
+      reserved: true
+    description: "Firmware Build ID word (computed and written last by identity module)"

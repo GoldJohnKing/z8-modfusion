@@ -1,0 +1,19 @@
+schema: modfusion-regions/v1
+
+regions:
+  - region_id: main.init_data.alias_window
+    address_space: FILE_OFFSET
+    start: 0x4B13000
+    end: 0x4DC0000
+    state: ALIAS_WINDOW
+    permissions:
+      read: true
+      write: true
+      execute: false
+    constraints:
+      copied_to_ram: true
+      ram_alias_checked: true
+      reserved: true
+    description: "Init-data ROM window copied to RAM 0xA02808000; integration code/trampolines MUST NOT be placed here"
+    metadata:
+      ram_va_base: "0xA02808000"

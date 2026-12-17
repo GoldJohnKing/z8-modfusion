@@ -1,0 +1,89 @@
+{
+  "schema": "modfusion-symbols/v1",
+  "symbols": [
+    {
+      "symbol_id": "hook.text.resolver_chain",
+      "kind": "HOOK_POINT",
+      "description": "Three-party text resolver hook chain (card-wav -> spaf -> fenestra -> stock)",
+      "addresses": [
+        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x4032E130", "size": 4, "evidence_level": "EMULATOR_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x4032E130", "size": 4, "evidence_level": "DEVICE_VERIFIED"}
+      ],
+      "semantics": {
+        "preserves": ["x19-x28", "sp", "lr"],
+        "calling_convention": "aapcs64"
+      },
+      "evidence": {"level": "DEVICE_VERIFIED", "references": ["src/z8aio/chain.py"]}
+    },
+    {
+      "symbol_id": "hook.nraw.snapshot_store",
+      "kind": "HOOK_POINT",
+      "description": "SPAF AF blob equivalent store point for N-RAW Q3 derived_update normalization",
+      "addresses": [
+        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x40F3D814", "size": 4, "evidence_level": "EMULATOR_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x40F3D814", "size": 4, "evidence_level": "DEVICE_VERIFIED"}
+      ],
+      "evidence": {"level": "DEVICE_VERIFIED", "references": ["src/z8aio/nraw.py"]}
+    },
+    {
+      "symbol_id": "hook.spaf.defaults_gate",
+      "kind": "HOOK_POINT",
+      "description": "SPAF AF gate hook for lazy default-all-on subject detection initialization",
+      "addresses": [
+        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x40F411E8", "size": 4, "evidence_level": "DEVICE_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x40F411E8", "size": 4, "evidence_level": "DEVICE_VERIFIED"}
+      ],
+      "evidence": {"level": "DEVICE_VERIFIED", "references": ["src/z8aio/spaf_defaults.py"]}
+    },
+    {
+      "symbol_id": "hook.spaf.defaults_menu_populate",
+      "kind": "HOOK_POINT",
+      "description": "SPAF menu populate hook for lazy default-all-on initialization",
+      "addresses": [
+        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x40F413B0", "size": 4, "evidence_level": "DEVICE_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x40F413B0", "size": 4, "evidence_level": "DEVICE_VERIFIED"}
+      ],
+      "evidence": {"level": "DEVICE_VERIFIED", "references": ["src/z8aio/spaf_defaults.py"]}
+    },
+    {
+      "symbol_id": "hook.spaf.defaults_menu_toggle",
+      "kind": "HOOK_POINT",
+      "description": "SPAF menu toggle hook for lazy default-all-on initialization",
+      "addresses": [
+        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x40F41468", "size": 4, "evidence_level": "DEVICE_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x40F41468", "size": 4, "evidence_level": "DEVICE_VERIFIED"}
+      ],
+      "evidence": {"level": "DEVICE_VERIFIED", "references": ["src/z8aio/spaf_defaults.py"]}
+    },
+    {
+      "symbol_id": "hook.cardwav.liveguard",
+      "kind": "HOOK_POINT",
+      "description": "Card-WAV m2_api hook yielding shutter audio to Fenestra during Live Photo capture",
+      "addresses": [
+        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x44F6C330", "size": 4, "evidence_level": "DEVICE_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x44F6C330", "size": 4, "evidence_level": "DEVICE_VERIFIED"}
+      ],
+      "evidence": {"level": "DEVICE_VERIFIED", "references": ["src/z8aio/liveguard.py"]}
+    },
+    {
+      "symbol_id": "hook.cardwav.burst_gate1",
+      "kind": "HOOK_POINT",
+      "description": "Card-WAV m2_api cxx_pending kind gate (expanded from kind 6 to bitmask 0x2222040)",
+      "addresses": [
+        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x44F6C3D8", "size": 4, "evidence_level": "EMULATOR_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x44F6C3D8", "size": 4, "evidence_level": "DEVICE_VERIFIED"}
+      ],
+      "evidence": {"level": "DEVICE_VERIFIED", "references": ["src/z8aio/cwburst.py"]}
+    },
+    {
+      "symbol_id": "hook.cardwav.burst_gate2",
+      "kind": "HOOK_POINT",
+      "description": "Card-WAV m2_api bootstrap kind gate (expanded from kind 6 to bitmask 0x2222040)",
+      "addresses": [
+        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x44F6C44C", "size": 4, "evidence_level": "EMULATOR_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x44F6C44C", "size": 4, "evidence_level": "DEVICE_VERIFIED"}
+      ],
+      "evidence": {"level": "DEVICE_VERIFIED", "references": ["src/z8aio/cwburst.py"]}
+    }
+  ]
+}

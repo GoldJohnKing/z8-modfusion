@@ -1,0 +1,55 @@
+schema: modfusion-feature/v1
+
+feature:
+  id: card-wav
+  name: Card WAV Shutter Sound
+  version: "0.1.1"
+  category: capture-audio
+  description: "Loads user-supplied WAV shutter sounds from SD/CFexpress card, with burst sequence-end fix and Live Photo audio guard"
+
+source:
+  repository: https://github.com/PIPA12344/z8-card-wav
+  revision: "2e3fdebc84fe3f2fdde0a2dd3d15cb4b41d526a6"
+  license: GPL-3.0-only
+  redistribution_status: REDISTRIBUTABLE_WITH_CONDITIONS
+
+compatibility:
+  profiles:
+    - nikon-z8-c3.11-fenestra-r31
+    - nikon-z8-c3.11-fenestra-r32
+
+dependencies:
+  requires:
+    - boot-copy-extended-40c00000
+  optional:
+    - spaf
+    - fenestra
+  conflicts:
+    - incompatible-audio-backend
+
+capabilities:
+  requires:
+    - aarch64
+    - runtime-code-injection
+
+generator:
+  module: generator.py
+  entrypoint: generate
+
+validation:
+  required:
+    - preimage-check
+    - instruction-check
+    - kind-dispatch-test
+    - burst-state-test
+
+resources:
+  code:
+    - id: card-wav-burst-trampoline
+      size: 64
+      alignment: 16
+      executable: true
+  string_id:
+    - id: card-wav-label-ids
+      count: 21
+      preferred_va: 0xFAE

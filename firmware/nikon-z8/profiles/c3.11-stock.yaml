@@ -1,0 +1,63 @@
+schema: modfusion-firmware/v1
+version: "1.0.0"
+
+profile_id: nikon-z8-c3.11-stock
+vendor: Nikon
+device: Z8
+architecture: aarch64
+
+input:
+  package_sha256: "d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96"
+  package_size: 99051117
+
+stock:
+  main_sha256: "2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853"
+  main_size: 81807709
+
+address_spaces:
+  - id: FILE_OFFSET
+    type: file_offset
+    base: 0x0
+
+  - id: MAIN_VA
+    type: virtual_address
+    base: 0x40160000
+
+  - id: RAM_VA
+    type: runtime_address
+    base: 0xA02808000
+    file_offset_start: 0x4B13000
+    file_offset_end: 0x4DC0000
+
+components:
+  main:
+    format: raw
+    address_space: FILE_OFFSET
+    size: 81807709
+
+symbols:
+  databases:
+    - symbols/functions.json
+    - symbols/globals.json
+    - symbols/hooks.json
+
+structures:
+  databases:
+    - structures/capture.yaml
+    - structures/settings.yaml
+    - structures/audio.yaml
+
+regions:
+  databases:
+    - regions/main.yaml
+    - regions/ram.yaml
+    - regions/reserved.yaml
+
+capabilities:
+  - aarch64
+  - arm64
+  - qemu-boot
+  - runtime-code-injection
+
+limitations:
+  - "Official stock baseline C 3.11; boot copy end is 0x408BF8F0 (does not cover extended zero cave)."

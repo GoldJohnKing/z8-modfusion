@@ -1,0 +1,38 @@
+schema: modfusion-feature/v1
+
+feature:
+  id: extbank
+  name: Extended Shooting Menu Banks Persistence Guard
+  version: "1.0.0"
+  category: settings-persistence
+  description: "Preserves DS 0x0200054B & 0x02001D76 persistence by resolving SPAF carrier redirection semantic conflicts"
+
+source:
+  repository: https://github.com/GoldJohnKing/z8-modfusion
+  revision: "main"
+  license: AGPL-3.0-only
+  redistribution_status: REDISTRIBUTABLE
+
+compatibility:
+  profiles:
+    - nikon-z8-c3.11-fenestra-r31
+    - nikon-z8-c3.11-fenestra-r32
+
+dependencies:
+  requires:
+    - spaf
+  optional: []
+  conflicts: []
+
+capabilities:
+  requires:
+    - aarch64
+
+generator:
+  module: generator.py
+  entrypoint: generate
+
+validation:
+  required:
+    - extbank-ds-stock-integrity
+    - extbank-toggle-stub-neutralized

@@ -1,0 +1,47 @@
+schema: modfusion-config/v1
+
+firmware:
+  input: ./z8-qemu/.local/firmware/Z_8_0311.bin
+  profile: nikon-z8-c3.11-fenestra-r32
+
+features:
+  fenestra:
+    enabled: true
+
+  spaf:
+    enabled: true
+
+  extbank:
+    enabled: true
+
+  nfp:
+    enabled: true
+
+  card-wav:
+    enabled: true
+
+  models:
+    enabled: true
+    options:
+      700: opt
+      740: opt
+      744: v4
+      750: cal
+      754: opt
+      qdata_ani: v2
+      qdata_veh: v2
+
+  identity:
+    enabled: true
+    options:
+      firmware_version: "05.01.p1"
+
+validation:
+  profile: release
+  emulator: false
+  device: false
+
+release:
+  output: ./build/next
+  include_report: true
+  firmware_version: "05.01.p1"

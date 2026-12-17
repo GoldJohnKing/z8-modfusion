@@ -1,0 +1,38 @@
+schema: modfusion-feature/v1
+
+feature:
+  id: fenestra
+  name: FENESTRA Pure EL1 Extensions
+  version: "71.7-r32"
+  category: base-extensions
+  description: "Dynamic film grain, HDF, Live Photo, real-time 3D LUT, C64 slots, vertical video, and native S&Q"
+
+source:
+  repository: https://github.com/YCX81/fenestra-z8
+  revision: "c027a6b64e8c37a64be4e6976674aace52ad90f4"
+  license: CC-BY-NC-SA-4.0
+  redistribution_status: REDISTRIBUTABLE_WITH_CONDITIONS
+
+compatibility:
+  profiles:
+    - nikon-z8-c3.11-fenestra-r31
+    - nikon-z8-c3.11-fenestra-r32
+
+dependencies:
+  requires: []
+  optional: []
+  conflicts: []
+
+capabilities:
+  requires:
+    - aarch64
+    - pure-el1-fenestra
+
+generator:
+  module: generator.py
+  entrypoint: generate
+
+validation:
+  required:
+    - preimage-check
+    - text-chain-tail-check

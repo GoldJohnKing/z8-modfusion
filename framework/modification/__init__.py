@@ -1,0 +1,63 @@
+"""Declarative Modification models, standardized Operations, and Feature Manifest management."""
+
+from .manifest import (
+    FeatureDependencies,
+    FeatureDescriptor,
+    FeatureGenerator,
+    FeatureManager,
+    FeatureManifest,
+    FeatureResourceRequest,
+    FeatureSource,
+)
+from .models import (
+    Modification,
+    Provenance,
+    SemanticEffects,
+    SemanticInvariants,
+    TargetSpec,
+)
+from .operations import (
+    BranchRelocation,
+    ByteReplace,
+    CodeInjection,
+    CompositeOperation,
+    DataReplace,
+    HookInstall,
+    IdentityUpdate,
+    InstructionPatch,
+    OperationKind,
+    OperationSpec,
+    ResourceAppend,
+    StructureTransform,
+    TableTransform,
+    operation_from_dict,
+)
+
+__all__ = [
+    "BranchRelocation",
+    "ByteReplace",
+    "CodeInjection",
+    "CompositeOperation",
+    "DataReplace",
+    "FeatureDependencies",
+    "FeatureDescriptor",
+    "FeatureGenerator",
+    "FeatureManager",
+    "FeatureManifest",
+    "FeatureResourceRequest",
+    "FeatureSource",
+    "HookInstall",
+    "IdentityUpdate",
+    "InstructionPatch",
+    "Modification",
+    "OperationKind",
+    "OperationSpec",
+    "Provenance",
+    "ResourceAppend",
+    "SemanticEffects",
+    "SemanticInvariants",
+    "StructureTransform",
+    "TableTransform",
+    "TargetSpec",
+    "operation_from_dict",
+]

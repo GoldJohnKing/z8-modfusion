@@ -1,0 +1,47 @@
+schema: modfusion-feature/v1
+
+feature:
+  id: spaf
+  name: Single-Point AF Subject Detection
+  version: "v36-lite"
+  category: autofocus
+  description: "Enables subject detection in single-point AF mode with ModFusion default-all-on lazy initialization"
+
+source:
+  repository: https://github.com/South-Bridge/z8-single-point-subject-detection
+  revision: "f1f6ac97fc7eff3b04bfbce72c23597a351f88f0"
+  license: GPL-3.0-only
+  redistribution_status: REDISTRIBUTABLE_WITH_CONDITIONS
+
+compatibility:
+  profiles:
+    - nikon-z8-c3.11-fenestra-r31
+    - nikon-z8-c3.11-fenestra-r32
+
+dependencies:
+  requires:
+    - boot-copy-extended-40c00000
+  optional:
+    - fenestra
+  conflicts: []
+
+capabilities:
+  requires:
+    - aarch64
+    - runtime-code-injection
+
+generator:
+  module: generator.py
+  entrypoint: generate
+
+validation:
+  required:
+    - preimage-check
+    - id3137-zero-residue
+    - spaf-defaults-init-check
+
+resources:
+  string_id:
+    - id: spaf-title-id
+      count: 1
+      preferred_va: 0xFAD

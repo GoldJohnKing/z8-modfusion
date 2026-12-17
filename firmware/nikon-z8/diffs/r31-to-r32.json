@@ -1,0 +1,27 @@
+{
+  "schema": "modfusion-diff/v1",
+  "from_profile": "nikon-z8-c3.11-fenestra-r31",
+  "to_profile": "nikon-z8-c3.11-fenestra-r32",
+  "symbol_shifts": {
+    "fenestra.text.handler": {
+      "from_va": "0x401EC470",
+      "to_va": "0x401EC618",
+      "delta": "+0x1A8"
+    },
+    "fenestra.text.miss_trampoline": {
+      "from_va": "0x401FDE38",
+      "to_va": "0x401FDD80",
+      "delta": "-0xB8"
+    },
+    "nikon.live.ui_engine_get": {
+      "from_va": "0x401EC150",
+      "to_va": "0x401EC2F8",
+      "delta": "+0x1A8"
+    }
+  },
+  "notes": [
+    "Runtime identity changed from 04.16.p0 (C 4.16) to 04.17.p0 (C 4.17).",
+    "Fenestra hook count increased from 82 to 95; 13 new hooks have zero overlap with overlays.",
+    "Shared overlay touchpoints 0x4032E130, 0x40D60EC8, 0x40E30E3C reconciled identically."
+  ]
+}

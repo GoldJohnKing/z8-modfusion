@@ -1,0 +1,14 @@
+schema: modfusion-structures/v1
+
+structures:
+  - structure_id: nikon.capture.capability_snapshot
+    size: 0x400
+    description: "Capture capability snapshot struct (0x05001261); +0x378 stores normalized N-RAW quality"
+    fields:
+      - name: nraw_quality_value
+        offset: 0x378
+        size: 4
+        type: uint32
+        semantic_role: quality_normalized_value
+        invariants:
+          - nraw.quality_normalization

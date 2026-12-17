@@ -1,0 +1,199 @@
+{
+  "schema": "modfusion-symbols/v1",
+  "symbols": [
+    {
+      "symbol_id": "settings.storage.entry_table",
+      "kind": "TABLE",
+      "description": "Nikon DS settings item descriptor table (0x18 bytes per entry)",
+      "addresses": [
+        {"profile": "nikon-z8-c3.11-stock", "va": "0x4400A5C0", "size": 24, "evidence_level": "STATIC_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x4400A5C0", "size": 24, "evidence_level": "STATIC_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x4400A5C0", "size": 24, "evidence_level": "DEVICE_VERIFIED"}
+      ],
+      "semantics": {
+        "preserves": ["settings.persistence"]
+      },
+      "evidence": {
+        "level": "DEVICE_VERIFIED",
+        "references": ["docs/analysis/extbank-persistence.md", "src/z8aio/extbank.py"]
+      }
+    },
+    {
+      "symbol_id": "settings.ds.extbank_entry",
+      "kind": "STRUCTURE",
+      "description": "DS 0x0200054B Extended Shooting Menu Banks entry (group 5 item 0x4B)",
+      "addresses": [
+        {"profile": "nikon-z8-c3.11-stock", "va": "0x4400B838", "size": 24, "evidence_level": "STATIC_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x4400B838", "size": 24, "evidence_level": "STATIC_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x4400B838", "size": 24, "evidence_level": "DEVICE_VERIFIED"}
+      ],
+      "semantics": {
+        "preserves": ["settings.persistence", "settings.extbank.persistence"]
+      },
+      "evidence": {
+        "level": "DEVICE_VERIFIED",
+        "references": ["docs/analysis/extbank-persistence.md"]
+      }
+    },
+    {
+      "symbol_id": "settings.ds.photo_carrier_entry",
+      "kind": "STRUCTURE",
+      "description": "DS 0x02001D76 photo-side settings entry (must keep stock storage & defaults pointers)",
+      "addresses": [
+        {"profile": "nikon-z8-c3.11-stock", "va": "0x44013788", "size": 24, "evidence_level": "STATIC_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x44013788", "size": 24, "evidence_level": "STATIC_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x44013788", "size": 24, "evidence_level": "DEVICE_VERIFIED"}
+      ],
+      "semantics": {
+        "preserves": ["settings.persistence"]
+      },
+      "evidence": {
+        "level": "DEVICE_VERIFIED",
+        "references": ["docs/analysis/extbank-persistence.md"]
+      }
+    },
+    {
+      "symbol_id": "identity.public_version",
+      "kind": "INSTRUCTION",
+      "description": "Public firmware version instruction trio (VV.VV, 12 bytes)",
+      "addresses": [
+        {"profile": "nikon-z8-c3.11-stock", "va": "0x410129FC", "size": 12, "evidence_level": "STATIC_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x410129FC", "size": 12, "evidence_level": "EMULATOR_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x410129FC", "size": 12, "evidence_level": "DEVICE_VERIFIED"}
+      ],
+      "evidence": {"level": "DEVICE_VERIFIED", "references": ["src/z8aio/identity.py"]}
+    },
+    {
+      "symbol_id": "identity.runtime",
+      "kind": "STRING",
+      "description": "Runtime internal firmware identity string (9 bytes ASCII + NUL)",
+      "addresses": [
+        {"profile": "nikon-z8-c3.11-stock", "va": "0x4164AA90", "size": 9, "evidence_level": "STATIC_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x4164AA90", "size": 9, "evidence_level": "EMULATOR_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x4164AA90", "size": 9, "evidence_level": "DEVICE_VERIFIED"}
+      ],
+      "evidence": {"level": "DEVICE_VERIFIED", "references": ["src/z8aio/identity.py"]}
+    },
+    {
+      "symbol_id": "identity.trailer",
+      "kind": "STRING",
+      "description": "Trailer internal firmware identity string (9 bytes ASCII + NUL)",
+      "addresses": [
+        {"profile": "nikon-z8-c3.11-stock", "va": "0x44F64954", "size": 9, "evidence_level": "STATIC_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x44F64954", "size": 9, "evidence_level": "EMULATOR_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x44F64954", "size": 9, "evidence_level": "DEVICE_VERIFIED"}
+      ],
+      "evidence": {"level": "DEVICE_VERIFIED", "references": ["src/z8aio/identity.py"]}
+    },
+    {
+      "symbol_id": "identity.build_id",
+      "kind": "GLOBAL_VARIABLE",
+      "description": "Firmware Build ID 32-bit word (computed last over zeroed image SHA-256)",
+      "addresses": [
+        {"profile": "nikon-z8-c3.11-stock", "va": "0x401FE060", "size": 4, "evidence_level": "STATIC_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x401FE060", "size": 4, "evidence_level": "EMULATOR_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x401FE060", "size": 4, "evidence_level": "DEVICE_VERIFIED"}
+      ],
+      "evidence": {"level": "DEVICE_VERIFIED", "references": ["src/z8aio/identity.py"]}
+    },
+    {
+      "symbol_id": "identity.crc16_neighborhood",
+      "kind": "INSTRUCTION",
+      "description": "CRC16 neighborhood word guarded by identity/repacker (0xd2ffff17)",
+      "addresses": [
+        {"profile": "nikon-z8-c3.11-stock", "va": "0x410129D0", "size": 4, "expected_bytes_hex": "d2ffff17", "evidence_level": "STATIC_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x410129D0", "size": 4, "expected_bytes_hex": "d2ffff17", "evidence_level": "EMULATOR_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x410129D0", "size": 4, "expected_bytes_hex": "d2ffff17", "evidence_level": "DEVICE_VERIFIED"}
+      ],
+      "evidence": {"level": "DEVICE_VERIFIED", "references": ["src/z8aio/identity.py"]}
+    },
+    {
+      "symbol_id": "boot.bss_size_field",
+      "kind": "GLOBAL_VARIABLE",
+      "description": "Boot BSS size 64-bit field (card-wav adds +8192)",
+      "addresses": [
+        {"profile": "nikon-z8-c3.11-stock", "va": "0x401680E8", "size": 8, "evidence_level": "STATIC_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x401680E8", "size": 8, "evidence_level": "EMULATOR_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x401680E8", "size": 8, "evidence_level": "DEVICE_VERIFIED"}
+      ],
+      "evidence": {"level": "DEVICE_VERIFIED", "references": ["rules/reconciliation.json"]}
+    },
+    {
+      "symbol_id": "models.pcnnp.700_people",
+      "kind": "RESOURCE_REGION",
+      "description": "PCNNP 700 People subject detection IPU model body",
+      "addresses": [
+        {"profile": "nikon-z8-c3.11-stock", "offset": "0x1ED00F0", "size": 1300972, "evidence_level": "STATIC_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r31", "offset": "0x1ED00F0", "size": 1300972, "evidence_level": "DEVICE_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "offset": "0x1ED00F0", "size": 1300972, "evidence_level": "DEVICE_VERIFIED"}
+      ],
+      "evidence": {"level": "DEVICE_VERIFIED", "references": ["src/z8aio/pcnnp.py"]}
+    },
+    {
+      "symbol_id": "models.pcnnp.740_animal",
+      "kind": "RESOURCE_REGION",
+      "description": "PCNNP 740 Animal subject detection IPU model body",
+      "addresses": [
+        {"profile": "nikon-z8-c3.11-stock", "offset": "0x20900B0", "size": 1165636, "evidence_level": "STATIC_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r31", "offset": "0x20900B0", "size": 1165636, "evidence_level": "DEVICE_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "offset": "0x20900B0", "size": 1165636, "evidence_level": "DEVICE_VERIFIED"}
+      ],
+      "evidence": {"level": "DEVICE_VERIFIED", "references": ["src/z8aio/pcnnp.py"]}
+    },
+    {
+      "symbol_id": "models.pcnnp.744_bird",
+      "kind": "RESOURCE_REGION",
+      "description": "PCNNP 744 Bird subject detection IPU model body",
+      "addresses": [
+        {"profile": "nikon-z8-c3.11-stock", "offset": "0x21B00B0", "size": 1543726, "evidence_level": "STATIC_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r31", "offset": "0x21B00B0", "size": 1543726, "evidence_level": "DEVICE_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "offset": "0x21B00B0", "size": 1543726, "evidence_level": "DEVICE_VERIFIED"}
+      ],
+      "evidence": {"level": "DEVICE_VERIFIED", "references": ["src/z8aio/pcnnp.py"]}
+    },
+    {
+      "symbol_id": "models.pcnnp.750_vehicle",
+      "kind": "RESOURCE_REGION",
+      "description": "PCNNP 750 Vehicle subject detection IPU model body",
+      "addresses": [
+        {"profile": "nikon-z8-c3.11-stock", "offset": "0x23300B0", "size": 1130110, "evidence_level": "STATIC_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r31", "offset": "0x23300B0", "size": 1130110, "evidence_level": "DEVICE_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "offset": "0x23300B0", "size": 1130110, "evidence_level": "DEVICE_VERIFIED"}
+      ],
+      "evidence": {"level": "DEVICE_VERIFIED", "references": ["src/z8aio/pcnnp.py"]}
+    },
+    {
+      "symbol_id": "models.pcnnp.754_airplane",
+      "kind": "RESOURCE_REGION",
+      "description": "PCNNP 754 Airplane subject detection IPU model body",
+      "addresses": [
+        {"profile": "nikon-z8-c3.11-stock", "offset": "0x24500B0", "size": 1540550, "evidence_level": "STATIC_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r31", "offset": "0x24500B0", "size": 1540550, "evidence_level": "DEVICE_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "offset": "0x24500B0", "size": 1540550, "evidence_level": "DEVICE_VERIFIED"}
+      ],
+      "evidence": {"level": "DEVICE_VERIFIED", "references": ["src/z8aio/pcnnp.py"]}
+    },
+    {
+      "symbol_id": "models.qdata.animal",
+      "kind": "RESOURCE_REGION",
+      "description": "NeuPro-S QData Auto-mode Animal object classification payload",
+      "addresses": [
+        {"profile": "nikon-z8-c3.11-stock", "offset": "0x1CAF7E0", "size": 1083248, "evidence_level": "STATIC_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r31", "offset": "0x1CAF7E0", "size": 1083248, "evidence_level": "STATIC_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "offset": "0x1CAF7E0", "size": 1083248, "evidence_level": "DEVICE_VERIFIED"}
+      ],
+      "evidence": {"level": "DEVICE_VERIFIED", "references": ["src/z8aio/qdata.py"]}
+    },
+    {
+      "symbol_id": "models.qdata.vehicle",
+      "kind": "RESOURCE_REGION",
+      "description": "NeuPro-S QData Auto-mode Vehicle object classification payload",
+      "addresses": [
+        {"profile": "nikon-z8-c3.11-stock", "offset": "0x1BB0E30", "size": 1042864, "evidence_level": "STATIC_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r31", "offset": "0x1BB0E30", "size": 1042864, "evidence_level": "STATIC_VERIFIED"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "offset": "0x1BB0E30", "size": 1042864, "evidence_level": "DEVICE_VERIFIED"}
+      ],
+      "evidence": {"level": "DEVICE_VERIFIED", "references": ["src/z8aio/qdata.py"]}
+    }
+  ]
+}

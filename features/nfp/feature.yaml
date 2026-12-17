@@ -1,0 +1,40 @@
+schema: modfusion-feature/v1
+
+feature:
+  id: nfp
+  name: NikonFirmwarePatch & N-RAW Snapshot Restore
+  version: "0.5.1"
+  category: video-photo-extensions
+  description: "N-RAW 3:2 Open Gate, ProRes, H.265 bitrate, Log curves, SDR HEIF, Pixel Shift, C15/C30 RAW pre-burst, and N-RAW derived_update normalization"
+
+source:
+  repository: https://github.com/XinmiaoZhao/NikonFirmwarePatch
+  revision: "25fefa1e17f321ee285bea77b3c54427f9912e4b"
+  license: GPL-3.0-only
+  redistribution_status: REDISTRIBUTABLE_WITH_CONDITIONS
+
+compatibility:
+  profiles:
+    - nikon-z8-c3.11-fenestra-r31
+    - nikon-z8-c3.11-fenestra-r32
+
+dependencies:
+  requires:
+    - boot-copy-extended-40c00000
+  optional:
+    - spaf
+  conflicts: []
+
+capabilities:
+  requires:
+    - aarch64
+    - runtime-code-injection
+
+generator:
+  module: generator.py
+  entrypoint: generate
+
+validation:
+  required:
+    - nfp-parity-check
+    - nraw-derived-update-check

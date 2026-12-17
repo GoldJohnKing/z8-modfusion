@@ -1,0 +1,21 @@
+schema: modfusion-release-gates/v1
+note: "Release gate policy keeping technical build, validation, license, and redistribution strictly independent (Spec 19.5)."
+
+profiles:
+  dev:
+    require_audit_pass: true
+    required_validation_levels: ["V0", "V1", "V2"]
+    allow_not_tested_levels: ["V3", "V4", "V5"]
+    block_unresolved_conflicts: true
+    enforce_redistribution_license_gate: false
+
+  release:
+    require_audit_pass: true
+    required_validation_levels: ["V0", "V1", "V2"]
+    allow_not_tested_levels: ["V3", "V4", "V5"]
+    block_unresolved_conflicts: true
+    enforce_redistribution_license_gate: true
+    allowed_public_license_statuses:
+      - REDISTRIBUTABLE
+      - REDISTRIBUTABLE_WITH_CONDITIONS
+    never_promote_unknown_license: true

@@ -1,0 +1,40 @@
+schema: modfusion-feature/v1
+
+feature:
+  id: models
+  name: EXPEED 7 Subject Detection & Auto-Mode Models
+  version: "2.0.0"
+  category: ai-models
+  description: "Optimized IPU subject-detection weights (5 PCNNP categories) and NeuPro-S Auto-mode classification weights (2 QData categories)"
+
+source:
+  repository: https://github.com/YCX81/expeed7-models
+  revision: "ba7270a658793eb3cb0d1136e5aa2241d54ccb0c"
+  license: "UNLICENSED (Derived from vendor firmware data)"
+  redistribution_status: PERMISSION_REQUIRED
+  binary_payload_origin: "YCX81/expeed7-models optimized_models/{ipu,neupro_s}"
+
+compatibility:
+  profiles:
+    - nikon-z8-c3.11-stock
+    - nikon-z8-c3.11-fenestra-r31
+    - nikon-z8-c3.11-fenestra-r32
+
+dependencies:
+  requires: []
+  optional: []
+  conflicts: []
+
+capabilities:
+  requires:
+    - aarch64
+
+generator:
+  module: generator.py
+  entrypoint: generate
+
+validation:
+  required:
+    - model-size-check
+    - model-sha256-check
+    - model-header-integrity
