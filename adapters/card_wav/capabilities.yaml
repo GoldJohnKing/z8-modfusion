@@ -1,0 +1,21 @@
+schema: modfusion-adapter-capabilities/v1
+capabilities:
+  - capability_id: card_wav.custom_shutter_sound
+    provider_id: z8_card_wav
+    source_type: UPSTREAM_DERIVED
+    provider_version: v0.1.1
+    upstream_id: z8_card_wav
+    upstream_revision: 2e3fdebc84fe3f2fdde0a2dd3d15cb4b41d526a6
+    required_capabilities:
+      - boot-copy-extended-40c00000
+    embedded_capabilities: []
+    independently_toggleable: true
+    alternative_implementations: []
+    implementation_identity: "z8_card_wav:v0.1.1:2e3fdebc84fe3f2fdde0a2dd3d15cb4b41d526a6:custom-shutter-sound"
+    equivalence_evidence:
+      - "upstreams/manifests/z8_card_wav.yaml (v0.1.1 llvm-19.1.7 build + grown MAIN m2_api 0x44F6C000)"
+    verification_status: PARTIALLY_VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: null
+    notes: "Custom WAV shutter sound from memory card; ModFusion overlay shims require boot-copy-extended-40c00000."

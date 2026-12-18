@@ -1,0 +1,44 @@
+adapter:
+  id: spaf
+  type: binary
+  version: "1.0.0"
+  upstream_id: z8_single_point_subject_detection
+  upstream_revision: f1f6ac97fc7eff3b04bfbce72c23597a351f88f0
+
+inputs:
+  - artifact_type: stock_main
+    required_firmware_profile: nikon-z8-c3.11-stock
+    accepted_state: pristine_stock_only
+    required_sha256: 2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853
+    required_size: 81807709
+
+dependencies:
+  source_dependencies: []
+  required_capabilities:
+    - boot-copy-extended-40c00000
+  required_artifacts:
+    - stock_z8_c311_main
+
+provides:
+  capabilities:
+    - spaf.single_point_subject_detection
+  embedded_capabilities: []
+
+output:
+  artifact_type: modification_set
+  firmware_profile: nikon-z8-c3.11-stock
+
+toolchains:
+  - python3
+
+validation:
+  preconditions:
+    - "refs/z8-single-point-subject-detection checked out at f1f6ac97fc7eff3b04bfbce72c23597a351f88f0 with clean worktree"
+    - "All 5 v36-lite files present under data/ (patches-lite.json, af0447-spans-lite.json, core-lite-hooks.json, core_lite.bin 1552 B, arena_v35.bin 7600 B)"
+    - "core_lite.bin length and SHA-256 match core-lite-hooks.json"
+    - "All span bounds, patch preimages, hook preimages, and zero-preimage unit windows verified against stock Z8 C 3.11 MAIN"
+  postconditions:
+    - "Emits 39 spans, 26 patches (4 carrier_* flagged with settings.persistence violation), 33 hooks (0x4032E130 + 32 passthrough), and 2 CodeInjection units (core_lite + arena_v35)"
+    - "Standalone re-application to stock_main reproduces 84c9b6f66dcd33dacfe89fe98ca61249df79e88c8d6b01cbdab727ac73df493f"
+    - "Attaches SpafHarvestData in output.metadata['spaf_harvest'] for integration composers"
+  verification_status: PARTIALLY_VERIFIED

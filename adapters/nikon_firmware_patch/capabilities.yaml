@@ -1,0 +1,89 @@
+schema: modfusion-capabilities/v1
+capabilities:
+  - capability_id: nfp.video_recording
+    provider_id: nikon_firmware_patch
+    source_type: UPSTREAM_DERIVED
+    provider_version: v0.5.1
+    upstream_id: nikon_firmware_patch
+    upstream_revision: 25fefa1e17f321ee285bea77b3c54427f9912e4b
+    required_capabilities: []
+    embedded_capabilities: []
+    independently_toggleable: true
+    alternative_implementations:
+      - "fenestra_z8:nfp.video_recording"
+    implementation_identity: "nikon_firmware_patch:v0.5.1:25fefa1e17f321ee285bea77b3c54427f9912e4b:video-recording"
+    equivalence_evidence:
+      - "upstreams/manifests/nikon_firmware_patch.yaml (v0.5.1, commit=25fefa1e17f321ee285bea77b3c54427f9912e4b, toolkit sha256=671121880acbd42d21aa1deb967e616b36cfae842d137e9df2b8e4ef51d8b979)"
+      - "docs/analysis/nfp-parity-r32.md (1,323-site parity audit: 1,312 covered, 11 nfp_noop, 0 uncovered gaps)"
+    verification_status: VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-stock
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: null
+    notes: "Standalone NikonFirmwarePatch v0.5.1 video-recording capability group (H.265, ProRes, OpenGate N-RAW, anamorphic, framing fixes)."
+
+  - capability_id: nfp.log_colour
+    provider_id: nikon_firmware_patch
+    source_type: UPSTREAM_DERIVED
+    provider_version: v0.5.1
+    upstream_id: nikon_firmware_patch
+    upstream_revision: 25fefa1e17f321ee285bea77b3c54427f9912e4b
+    required_capabilities: []
+    embedded_capabilities: []
+    independently_toggleable: true
+    alternative_implementations:
+      - "fenestra_z8:nfp.log_colour"
+    implementation_identity: "nikon_firmware_patch:v0.5.1:25fefa1e17f321ee285bea77b3c54427f9912e4b:log-colour"
+    equivalence_evidence:
+      - "upstreams/manifests/nikon_firmware_patch.yaml (v0.5.1, commit=25fefa1e17f321ee285bea77b3c54427f9912e4b, toolkit sha256=671121880acbd42d21aa1deb967e616b36cfae842d137e9df2b8e4ef51d8b979)"
+      - "docs/analysis/nfp-parity-r32.md (1,323-site parity audit: 1,312 covered, 11 nfp_noop, 0 uncovered gaps)"
+    verification_status: VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-stock
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: null
+    notes: "Standalone NikonFirmwarePatch v0.5.1 log-colour capability group (extended Log / F-Log2 / view assist)."
+
+  - capability_id: nfp.still_photo_tools
+    provider_id: nikon_firmware_patch
+    source_type: UPSTREAM_DERIVED
+    provider_version: v0.5.1
+    upstream_id: nikon_firmware_patch
+    upstream_revision: 25fefa1e17f321ee285bea77b3c54427f9912e4b
+    required_capabilities: []
+    embedded_capabilities: []
+    independently_toggleable: true
+    alternative_implementations:
+      - "fenestra_z8:nfp.still_photo_tools"
+    implementation_identity: "nikon_firmware_patch:v0.5.1:25fefa1e17f321ee285bea77b3c54427f9912e4b:still-photo-tools"
+    equivalence_evidence:
+      - "upstreams/manifests/nikon_firmware_patch.yaml (v0.5.1, commit=25fefa1e17f321ee285bea77b3c54427f9912e4b, toolkit sha256=671121880acbd42d21aa1deb967e616b36cfae842d137e9df2b8e4ef51d8b979)"
+      - "docs/analysis/nfp-parity-r32.md (1,323-site parity audit: 1,312 covered, 11 nfp_noop, 0 uncovered gaps)"
+    verification_status: VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-stock
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: null
+    notes: "Standalone NikonFirmwarePatch v0.5.1 still-photo-tools capability group (SDR HEIF, photo crop areas, in-camera pixel-shift merge)."
+
+  - capability_id: nfp.raw_precapture
+    provider_id: nikon_firmware_patch
+    source_type: UPSTREAM_DERIVED
+    provider_version: v0.5.1
+    upstream_id: nikon_firmware_patch
+    upstream_revision: 25fefa1e17f321ee285bea77b3c54427f9912e4b
+    required_capabilities: []
+    embedded_capabilities: []
+    independently_toggleable: true
+    alternative_implementations:
+      - "fenestra_z8:nfp.raw_precapture"
+    implementation_identity: "nikon_firmware_patch:v0.5.1:25fefa1e17f321ee285bea77b3c54427f9912e4b:raw-precapture"
+    equivalence_evidence:
+      - "upstreams/manifests/nikon_firmware_patch.yaml (v0.5.1, commit=25fefa1e17f321ee285bea77b3c54427f9912e4b, toolkit sha256=671121880acbd42d21aa1deb967e616b36cfae842d137e9df2b8e4ef51d8b979)"
+      - "docs/analysis/nfp-parity-r32.md (1,323-site parity audit: 1,312 covered, 11 nfp_noop, 0 uncovered gaps)"
+    verification_status: VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-stock
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: null
+    notes: "Standalone NikonFirmwarePatch v0.5.1 raw-precapture capability group (C15/C30 RAW HE/HE* pre-capture)."

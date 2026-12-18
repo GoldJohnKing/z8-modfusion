@@ -1,0 +1,43 @@
+schema: modfusion-adapter-contract/v1
+adapter:
+  id: nikon_firmware_patch
+  type: hybrid
+  version: "1.0.0"
+  upstream_id: nikon_firmware_patch
+  upstream_revision: 25fefa1e17f321ee285bea77b3c54427f9912e4b
+inputs:
+  - artifact_type: stock_package
+    required_firmware_profile: nikon-z8-c3.11-stock
+    accepted_state: pristine_stock_only
+    required_sha256: d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96
+    required_size: 99051117
+dependencies:
+  source_dependencies:
+    - stock_z8_c311_package
+    - nfp_v051_toolkit
+  required_capabilities: []
+  required_artifacts:
+    - stock_package
+provides:
+  capabilities:
+    - nfp.video_recording
+    - nfp.log_colour
+    - nfp.still_photo_tools
+    - nfp.raw_precapture
+  embedded_capabilities: []
+output:
+  artifact_type: nfp_capabilities_and_audit
+  firmware_profile: nikon-z8-c3.11-stock
+toolchains:
+  - python3
+  - capstone
+validation:
+  preconditions:
+    - "refs/NikonFirmwarePatch pinned at 25fefa1e17f321ee285bea77b3c54427f9912e4b with clean worktree"
+    - "build/inputs/NikonFirmwarePatch-v0.5.1-toolkit.zip sha256 == 671121880acbd42d21aa1deb967e616b36cfae842d137e9df2b8e4ef51d8b979 (882,762 B)"
+    - "all 20 compiled units in resources/compiled.json match expected size and SHA-256"
+  postconditions:
+    - "reference 4-group Z_8_0408.bin sha256 == 73a151f7ce1f033a5eaadb44cfcf5e37c74bc250addc7841061a3a606fc4bab5"
+    - "1,323-site parity audit against fenestra_z8 r32 confirms 1,312 covered, 11 nfp_noop, 0 uncovered, 275 relocated diverging"
+    - "when embedded_in_base=True, zero duplicate byte writes are emitted while preserving v0.5.1 provenance"
+  verification_status: VERIFIED

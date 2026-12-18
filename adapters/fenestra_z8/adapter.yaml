@@ -1,0 +1,51 @@
+schema: modfusion-adapter-contract/v1
+adapter:
+  id: fenestra_z8
+  type: build
+  version: "1.0.0"
+  upstream_id: fenestra_z8
+  upstream_revision: c027a6b64e8c37a64be4e6976674aace52ad90f4
+inputs:
+  - artifact_type: stock_package
+    required_firmware_profile: nikon-z8-c3.11-stock
+    accepted_state: pristine_stock_only
+    required_sha256: d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96
+    required_size: 99051117
+dependencies:
+  source_dependencies:
+    - stock_z8_c311_package
+    - z8_qemu_ycx81
+    - host_font_msyh
+  required_capabilities: []
+  required_artifacts:
+    - stock_package
+provides:
+  capabilities:
+    - fenestra.pure_el1
+    - boot-copy-extended-40c00000
+  embedded_capabilities:
+    - nfp.video_recording
+    - nfp.log_colour
+    - nfp.still_photo_tools
+    - nfp.raw_precapture
+output:
+  artifact_type: intermediate_main
+  firmware_profile: nikon-z8-c3.11-fenestra-r32
+toolchains:
+  - llvm-18.1.8-noble
+  - llvm-21.1.8-ubuntu
+  - msyh.ttc
+  - z8_qemu_ycx81
+validation:
+  preconditions:
+    - "stock_package Z_8_0311.bin sha256 == d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96 (99,051,117 B)"
+    - "stock_main sha256 == 2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853 (81,807,709 B)"
+    - "refs/fenestra-z8 pinned at c027a6b64e8c37a64be4e6976674aace52ad90f4 with clean worktree"
+    - "refs/z8-qemu-ycx81 pinned at d371ead7b3804a90342a6b57bc5bc3d55124ab62 with clean worktree"
+    - "assets/nfp_v050/manifest.json schema == v71r5.nfp_v051_bundle/v1 targeting NFP 25fefa1e17f321ee285bea77b3c54427f9912e4b"
+  postconditions:
+    - "main.main sha256 == 4fea9a02842524afa46df6ae1be3f266b51865a80492e003aa32057c90c95f8d (81,807,709 B)"
+    - "Z_8_0417.bin sha256 == a14cd17b3de9c5a33ead0af4dc4926bca6121871e469299247f5693e162ed67a (99,051,117 B)"
+    - "Build ID at file offset 0x9E060 (VA 0x401FE060) == 0xB5D0BEF5"
+    - "refs/fenestra-z8 and refs/z8-qemu-ycx81 remain unpolluted"
+  verification_status: PARTIALLY_VERIFIED

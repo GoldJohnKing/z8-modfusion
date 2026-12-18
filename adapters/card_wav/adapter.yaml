@@ -1,0 +1,44 @@
+adapter:
+  id: card_wav
+  type: build
+  version: "1.0.0"
+  upstream_id: z8_card_wav
+  upstream_revision: 2e3fdebc84fe3f2fdde0a2dd3d15cb4b41d526a6
+
+inputs:
+  - artifact_type: stock_package
+    required_firmware_profile: nikon-z8-c3.11-stock
+    accepted_state: pristine_stock_only
+    required_sha256: d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96
+    required_size: 99051117
+
+dependencies:
+  source_dependencies:
+    - nikon_firmware_patch
+  required_capabilities:
+    - boot-copy-extended-40c00000
+  required_artifacts:
+    - stock_z8_c311_package
+
+provides:
+  capabilities:
+    - card_wav.custom_shutter_sound
+  embedded_capabilities: []
+
+output:
+  artifact_type: modification_set_and_intermediate_package
+  firmware_profile: nikon-z8-c3.11-stock
+
+toolchains:
+  - llvm-19.1.7
+
+validation:
+  preconditions:
+    - "refs/z8-card-wav checked out at 2e3fdebc84fe3f2fdde0a2dd3d15cb4b41d526a6 with clean worktree"
+    - "Pinned tools/llvm-19.1.7/bin toolchain (clang, ld.lld, llvm-nm, llvm-objcopy, llvm-objdump) present"
+    - "Official Nikon Z8 C 3.11 stock package Z_8_0311.bin provided"
+  postconditions:
+    - "Isolated upstream build produces Z_8_0423.bin matching SHA256SUMS.txt and manifest.json with zero __pycache__ pollution in refs/z8-card-wav"
+    - "Unpacked grown MAIN covers all 10 KNOWN_HOOK_VAS, BSS +8192 at 0x401680E8, appended-tables with 0x4320A3CC class table copy, and appended-unit at VA 0x44F6C000"
+    - "Records IntermediateArtifactRecord for Z_8_0423.bin and attaches CardWavHarvestData in output.metadata['card_wav_harvest']"
+  verification_status: PARTIALLY_VERIFIED

@@ -1,0 +1,21 @@
+schema: modfusion-adapter-capabilities/v1
+capabilities:
+  - capability_id: spaf.single_point_subject_detection
+    provider_id: z8_single_point_subject_detection
+    source_type: UPSTREAM_DERIVED
+    provider_version: v36-lite
+    upstream_id: z8_single_point_subject_detection
+    upstream_revision: f1f6ac97fc7eff3b04bfbce72c23597a351f88f0
+    required_capabilities:
+      - boot-copy-extended-40c00000
+    embedded_capabilities: []
+    independently_toggleable: true
+    alternative_implementations: []
+    implementation_identity: "z8_single_point_subject_detection:v36-lite:f1f6ac97fc7eff3b04bfbce72c23597a351f88f0"
+    equivalence_evidence:
+      - "upstreams/manifests/z8_single_point_subject_detection.yaml (v36-lite reference MAIN 84c9b6f66dcd33dacfe89fe98ca61249df79e88c8d6b01cbdab727ac73df493f)"
+    verification_status: PARTIALLY_VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: null
+    notes: "Single-point AF subject detection overlay; requires boot-copy-extended-40c00000 and mandatory extbank_persistence integration."

@@ -1,0 +1,135 @@
+schema: modfusion-capabilities/v1
+capabilities:
+  - capability_id: fenestra.pure_el1
+    provider_id: fenestra_z8
+    source_type: UPSTREAM_DERIVED
+    provider_version: v71.7-r32
+    upstream_id: fenestra_z8
+    upstream_revision: c027a6b64e8c37a64be4e6976674aace52ad90f4
+    required_capabilities: []
+    embedded_capabilities:
+      - nfp.video_recording
+      - nfp.log_colour
+      - nfp.still_photo_tools
+      - nfp.raw_precapture
+    independently_toggleable: true
+    alternative_implementations: []
+    implementation_identity: "fenestra_z8:v71.7-r32:c027a6b64e8c37a64be4e6976674aace52ad90f4:nofenestra-pure-el1"
+    equivalence_evidence:
+      - "BASELINE.md (fenestra_base_main sha256=4fea9a02842524afa46df6ae1be3f266b51865a80492e003aa32057c90c95f8d, build_id=0xB5D0BEF5)"
+      - "refs/fenestra-z8/research/z8-live/from-stock-v71r7/build.py (EXPECTED_NF_MAIN_SHA=4fea9a02..., EXPECTED_NF_PKG_SHA=a14cd17b...)"
+    verification_status: PARTIALLY_VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-stock
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: null
+    notes: "Fenestra V71.7-r32 No-Fenestra Pure EL1 base built from Z_8_0311.bin; embeds relocated NFP v0.5.1 bundle."
+
+  - capability_id: boot-copy-extended-40c00000
+    provider_id: fenestra_z8
+    source_type: UPSTREAM_DERIVED
+    provider_version: v71.7-r32
+    upstream_id: fenestra_z8
+    upstream_revision: c027a6b64e8c37a64be4e6976674aace52ad90f4
+    required_capabilities:
+      - fenestra.pure_el1
+    embedded_capabilities: []
+    independently_toggleable: false
+    alternative_implementations: []
+    implementation_identity: "fenestra_z8:v71.7-r32:loader_copy_end_0x40c00000"
+    equivalence_evidence:
+      - "refs/fenestra-z8/research/z8-live/from-stock-v71r7/assets/nfp_v050/manifest.json (loader_copy_end v71r5_stage3=0x40c00000 at 0x41184d8c)"
+      - "firmware/nikon-z8/regions/main.yaml (main.boot.copy_range 0x40200000..0x40C00000)"
+    verification_status: VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: null
+    notes: "Extends loader boot copy_end at 0x41184D8C from stock 0x408BF8F0 to 0x40C00000, covering zero cave 0x40A32000..0x40A40F00."
+
+  - capability_id: nfp.video_recording
+    provider_id: fenestra_z8
+    source_type: UPSTREAM_DERIVED
+    provider_version: v71.7-r32
+    upstream_id: nikon_firmware_patch
+    upstream_revision: 25fefa1e17f321ee285bea77b3c54427f9912e4b
+    required_capabilities:
+      - fenestra.pure_el1
+    embedded_capabilities: []
+    independently_toggleable: false
+    alternative_implementations:
+      - "nikon_firmware_patch:nfp.video_recording"
+    implementation_identity: "nikon_firmware_patch:v0.5.1:25fefa1e17f321ee285bea77b3c54427f9912e4b:video-recording"
+    equivalence_evidence:
+      - "refs/fenestra-z8/research/z8-live/from-stock-v71r7/assets/nfp_v050/manifest.json (target_tag=v0.5.1, target_commit=25fefa1e17f321ee285bea77b3c54427f9912e4b, feature=video-recording)"
+      - "docs/analysis/nfp-parity-r32.md (1,323-site parity audit: 1,312 covered, 11 NFP no-op, 0 uncovered gaps, 275 relocated divergences)"
+    verification_status: VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: fenestra_base_main
+    notes: "Relocated NFP v0.5.1 video-recording group embedded in fenestra_base_main (not independently toggleable)."
+
+  - capability_id: nfp.log_colour
+    provider_id: fenestra_z8
+    source_type: UPSTREAM_DERIVED
+    provider_version: v71.7-r32
+    upstream_id: nikon_firmware_patch
+    upstream_revision: 25fefa1e17f321ee285bea77b3c54427f9912e4b
+    required_capabilities:
+      - fenestra.pure_el1
+    embedded_capabilities: []
+    independently_toggleable: false
+    alternative_implementations:
+      - "nikon_firmware_patch:nfp.log_colour"
+    implementation_identity: "nikon_firmware_patch:v0.5.1:25fefa1e17f321ee285bea77b3c54427f9912e4b:log-colour"
+    equivalence_evidence:
+      - "refs/fenestra-z8/research/z8-live/from-stock-v71r7/assets/nfp_v050/manifest.json (target_tag=v0.5.1, target_commit=25fefa1e17f321ee285bea77b3c54427f9912e4b, feature=log-colour)"
+      - "docs/analysis/nfp-parity-r32.md (1,323-site parity audit: 1,312 covered, 11 NFP no-op, 0 uncovered gaps, 275 relocated divergences)"
+    verification_status: VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: fenestra_base_main
+    notes: "Relocated NFP v0.5.1 log-colour group embedded in fenestra_base_main (not independently toggleable)."
+
+  - capability_id: nfp.still_photo_tools
+    provider_id: fenestra_z8
+    source_type: UPSTREAM_DERIVED
+    provider_version: v71.7-r32
+    upstream_id: nikon_firmware_patch
+    upstream_revision: 25fefa1e17f321ee285bea77b3c54427f9912e4b
+    required_capabilities:
+      - fenestra.pure_el1
+    embedded_capabilities: []
+    independently_toggleable: false
+    alternative_implementations:
+      - "nikon_firmware_patch:nfp.still_photo_tools"
+    implementation_identity: "nikon_firmware_patch:v0.5.1:25fefa1e17f321ee285bea77b3c54427f9912e4b:still-photo-tools"
+    equivalence_evidence:
+      - "refs/fenestra-z8/research/z8-live/from-stock-v71r7/assets/nfp_v050/manifest.json (target_tag=v0.5.1, target_commit=25fefa1e17f321ee285bea77b3c54427f9912e4b, feature=still-photo-tools)"
+      - "docs/analysis/nfp-parity-r32.md (1,323-site parity audit: 1,312 covered, 11 NFP no-op, 0 uncovered gaps, 275 relocated divergences)"
+    verification_status: VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: fenestra_base_main
+    notes: "Relocated NFP v0.5.1 still-photo-tools group embedded in fenestra_base_main (not independently toggleable)."
+
+  - capability_id: nfp.raw_precapture
+    provider_id: fenestra_z8
+    source_type: UPSTREAM_DERIVED
+    provider_version: v71.7-r32
+    upstream_id: nikon_firmware_patch
+    upstream_revision: 25fefa1e17f321ee285bea77b3c54427f9912e4b
+    required_capabilities:
+      - fenestra.pure_el1
+    embedded_capabilities: []
+    independently_toggleable: false
+    alternative_implementations:
+      - "nikon_firmware_patch:nfp.raw_precapture"
+    implementation_identity: "nikon_firmware_patch:v0.5.1:25fefa1e17f321ee285bea77b3c54427f9912e4b:raw-precapture"
+    equivalence_evidence:
+      - "refs/fenestra-z8/research/z8-live/from-stock-v71r7/assets/nfp_v050/manifest.json (target_tag=v0.5.1, target_commit=25fefa1e17f321ee285bea77b3c54427f9912e4b, feature=raw-precapture)"
+      - "docs/analysis/nfp-parity-r32.md (1,323-site parity audit: 1,312 covered, 11 NFP no-op, 0 uncovered gaps, 275 relocated divergences)"
+    verification_status: VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: fenestra_base_main
+    notes: "Relocated NFP v0.5.1 raw-precapture group embedded in fenestra_base_main (not independently toggleable)."
