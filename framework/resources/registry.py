@@ -1,13 +1,17 @@
-"""Unified ResourceRegistry and global OccupancyMap (Spec 8.3 & 8.4)."""
+"""Unified ResourceRegistry and global OccupancyMap (Master Prompt §3.15)."""
 
 from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
+from ..core.artifacts import AddressSpace
 from ..core.ids import deterministic_id, sha256_bytes
+
+if TYPE_CHECKING:
+    from .code_allocator import AllocationPolicy
 
 
 class ResourceConflictError(RuntimeError):
@@ -29,7 +33,7 @@ class ResourceKind(StrEnum):
 
 @dataclass(frozen=True)
 class Allocation:
-    """Immutable record of a single allocated resource slice."""
+    """Immutable record of a single allocated resource slice with VA & file offset accessors."""
 
     allocation_id: str
     resource_id: str
@@ -46,6 +50,29 @@ class Allocation:
     @property
     def size(self) -> int:
         return self.end - self.start
+
+    @property
+    def va(self) -> int | None:
+        if AddressSpace.normalize(self.address_space) == AddressSpace.MAIN_VA.value:
+            return self.start
+        raw = self.metadata.get("va")
+        if raw is None:
+            return None
+        return int(raw, 0) if isinstance(raw, str) else int(raw)
+
+    @property
+    def file_offset(self) -> int | None:
+        if AddressSpace.normalize(self.address_space) == AddressSpace.FILE_OFFSET.value:
+            return self.start
+        raw = self.metadata.get("file_offset")
+        if raw is None:
+            return None
+        return int(raw, 0) if isinstance(raw, str) else int(raw)
+
+    @property
+    def file_end(self) -> int | None:
+        off = self.file_offset
+        return (off + self.size) if off is not None else None
 
     def overlaps(self, other: Allocation) -> bool:
         return (
@@ -143,18 +170,23 @@ class OccupancyMap:
 
 
 class ResourceRegistry:
-    """Facade uniting OccupancyMap, CodeAllocator, HookRegistry, and IdAllocator."""
+    """Facade uniting OccupancyMap, FKB-driven CodeAllocator, HookRegistry, and IdAllocator."""
 
-    def __init__(self, knowledge: Any) -> None:
+    def __init__(
+        self,
+        knowledge: Any,
+        *,
+        allocation_policy: AllocationPolicy | None = None,
+    ) -> None:
         from .code_allocator import CodeAllocator
         from .hook_registry import HookRegistry
         from .id_allocator import IdAllocator
 
         self.knowledge = knowledge
         self.occupancy = OccupancyMap()
-        self.code = CodeAllocator(knowledge, self.occupancy)
+        self.code = CodeAllocator(knowledge, self.occupancy, policy=allocation_policy)
         self.hooks = HookRegistry()
-        self.ids = IdAllocator()
+        self.ids = IdAllocator.from_knowledge(knowledge)
 
     def make_allocation_id(
         self,

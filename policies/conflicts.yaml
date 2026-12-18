@@ -1,79 +1,89 @@
-schema: modfusion-conflicts/v1
-note: "Structured conflict policy records migrated from rules/reconciliation.json (R1-R7) plus semantic conflict policies."
+schema: modfusion-conflicts/v2
+version: "2.0.0"
+note: "Complete v2 conflict policy covering all 24 rules/reconciliation.json sites plus semantic persistence and toggle-stub policies."
 
 conflicts:
-  - conflict_id: conflict.settings.persistence.001
-    type: SEMANTIC_CONFLICT
-    participants:
-      - feature: spaf
-      - feature: extbank
-    target:
-      symbol_id: settings.storage.entry_table
-    decision:
-      strategy: TRANSFORM
-      action: remove-carrier-redirection
-      legacy_rule: R7
-      executor_implemented: true
-      winner_feature: extbank
-      drop_features:
-        - spaf
-    reason:
-      - settings-storage-location-changed
-      - persistence-invariant-violated
-    evidence:
-      - docs/analysis/extbank-persistence.md
-    review:
-      status: approved
-
+  # ---------------------------------------------------------------------------
+  # 1. Three-party UI text resolver chain (reconciliation #1, R2)
+  # ---------------------------------------------------------------------------
   - conflict_id: conflict.text.resolver.chain.001
-    type: FUNCTION_CONFLICT
+    check_kind: HOOK_SITE_CONFLICT
+    classification: COMPOSABLE
     participants:
+      - feature: fenestra.pure_el1
       - feature: fenestra
+      - feature: card_wav.custom_shutter_sound
       - feature: card-wav
+      - feature: cardwav
+      - feature: spaf.single_point_subject_detection
       - feature: spaf
+      - feature: integration.text_resolver_chain
       - feature: z8aio/chain
     target:
       symbol_id: nikon.text.resolver
       site: "va:0x4032E130"
     decision:
       strategy: CHAIN
-      action: three-party-text-chain-cardwav-spaf-fenestra
+      action: three-party-text-chain-cardwav-spaf-shim-fenestra-0x401EC618
+      composer_id: integration.text_resolver_chain
       legacy_rule: R2
       executor_implemented: true
+      user_selectable: false
     reason:
       - shared-string-resolver-entry
+      - cardwav-miss-to-spaf-core-spaf-miss-to-unstacking-shim-to-fenestra
     evidence:
       - docs/analysis/chain-0x4032e130.md
+      - docs/analysis/conflicts-r32.md
       - rules/reconciliation.json
     review:
       status: approved
 
+  # ---------------------------------------------------------------------------
+  # 2. Boot BSS size field +8192 (reconciliation #2, R3 — fail-closed unimplemented)
+  # ---------------------------------------------------------------------------
   - conflict_id: conflict.boot.bss.size.001
-    type: BYTE_OVERLAP
+    check_kind: STRUCTURE_FIELD_INCOMPATIBILITY
+    classification: COMPOSABLE
     participants:
+      - feature: card_wav.custom_shutter_sound
       - feature: card-wav
+      - feature: cardwav
+      - feature: fenestra.pure_el1
       - feature: fenestra
     target:
       symbol_id: boot.bss_size_field
       site: "range:0x401680E8-0x401680F0"
     decision:
       strategy: COMPOSE
-      action: additive-bss-size-delta-8192
+      action: additive-bss-size-delta-8192-unimplemented
+      composer_id: null
       legacy_rule: R3
       executor_implemented: false
+      user_selectable: false
     reason:
-      - bss-field-additive-semantics-unimplemented
+      - bss-field-additive-semantics-not-implemented
+      - must-fail-closed-if-base-also-mutates-bss-field
     evidence:
       - rules/reconciliation.json
     review:
       status: approved
 
+  # ---------------------------------------------------------------------------
+  # 3. Identity public version trio (reconciliation #3, R4)
+  # ---------------------------------------------------------------------------
   - conflict_id: conflict.identity.pub_ver.001
-    type: BYTE_OVERLAP
+    check_kind: EXACT_ADDRESS_DUPLICATE
+    classification: COMPOSABLE
     participants:
+      - feature: fenestra.pure_el1
       - feature: fenestra
+      - feature: spaf.single_point_subject_detection
       - feature: spaf
+      - feature: card_wav.custom_shutter_sound
       - feature: card-wav
+      - feature: cardwav
+      - feature: native.identity
       - feature: identity
       - feature: z8aio/identity
     target:
@@ -81,24 +91,43 @@ conflicts:
       site: "range:0x410129FC-0x41012A08"
     decision:
       strategy: OVERRIDE
-      action: sole-writer-identity-module
+      action: sole-writer-native-identity-public-version
+      composer_id: native.identity
       legacy_rule: R4
       executor_implemented: true
-      winner_feature: identity
+      winner_feature: native.identity
+      drop_features:
+        - fenestra.pure_el1
+        - fenestra
+        - spaf.single_point_subject_detection
+        - spaf
+        - card_wav.custom_shutter_sound
+        - card-wav
+        - cardwav
+      user_selectable: false
     reason:
       - unified-firmware-identity-governance
     evidence:
-      - src/z8aio/identity.py
+      - BASELINE.md
       - rules/reconciliation.json
     review:
       status: approved
 
+  # ---------------------------------------------------------------------------
+  # 4. Identity runtime string (reconciliation #4, R4)
+  # ---------------------------------------------------------------------------
   - conflict_id: conflict.identity.runtime.001
-    type: BYTE_OVERLAP
+    check_kind: EXACT_ADDRESS_DUPLICATE
+    classification: COMPOSABLE
     participants:
+      - feature: fenestra.pure_el1
       - feature: fenestra
+      - feature: spaf.single_point_subject_detection
       - feature: spaf
+      - feature: card_wav.custom_shutter_sound
       - feature: card-wav
+      - feature: cardwav
+      - feature: native.identity
       - feature: identity
       - feature: z8aio/identity
     target:
@@ -106,23 +135,43 @@ conflicts:
       site: "range:0x4164AA90-0x4164AA99"
     decision:
       strategy: OVERRIDE
-      action: sole-writer-identity-module
+      action: sole-writer-native-identity-runtime
+      composer_id: native.identity
       legacy_rule: R4
       executor_implemented: true
-      winner_feature: identity
+      winner_feature: native.identity
+      drop_features:
+        - fenestra.pure_el1
+        - fenestra
+        - spaf.single_point_subject_detection
+        - spaf
+        - card_wav.custom_shutter_sound
+        - card-wav
+        - cardwav
+      user_selectable: false
     reason:
       - unified-firmware-identity-governance
     evidence:
-      - src/z8aio/identity.py
+      - BASELINE.md
+      - rules/reconciliation.json
     review:
       status: approved
 
+  # ---------------------------------------------------------------------------
+  # 5. Identity trailer string (reconciliation #5, R4)
+  # ---------------------------------------------------------------------------
   - conflict_id: conflict.identity.trailer.001
-    type: BYTE_OVERLAP
+    check_kind: EXACT_ADDRESS_DUPLICATE
+    classification: COMPOSABLE
     participants:
+      - feature: fenestra.pure_el1
       - feature: fenestra
+      - feature: spaf.single_point_subject_detection
       - feature: spaf
+      - feature: card_wav.custom_shutter_sound
       - feature: card-wav
+      - feature: cardwav
+      - feature: native.identity
       - feature: identity
       - feature: z8aio/identity
     target:
@@ -130,21 +179,288 @@ conflicts:
       site: "range:0x44F64954-0x44F6495D"
     decision:
       strategy: OVERRIDE
-      action: sole-writer-identity-module
+      action: sole-writer-native-identity-trailer
+      composer_id: native.identity
       legacy_rule: R4
       executor_implemented: true
-      winner_feature: identity
+      winner_feature: native.identity
+      drop_features:
+        - fenestra.pure_el1
+        - fenestra
+        - spaf.single_point_subject_detection
+        - spaf
+        - card_wav.custom_shutter_sound
+        - card-wav
+        - cardwav
+      user_selectable: false
     reason:
       - unified-firmware-identity-governance
     evidence:
-      - src/z8aio/identity.py
+      - BASELINE.md
+      - rules/reconciliation.json
     review:
       status: approved
 
-  - conflict_id: conflict.identity.build_id.001
-    type: BYTE_OVERLAP
+  # ---------------------------------------------------------------------------
+  # 6. CRC16 neighborhood guard (reconciliation #6, R4)
+  # ---------------------------------------------------------------------------
+  - conflict_id: conflict.identity.crc16_neighborhood.001
+    check_kind: INSTRUCTION_CONFLICT
+    classification: COMPOSABLE
     participants:
+      - feature: fenestra.pure_el1
       - feature: fenestra
+      - feature: spaf.single_point_subject_detection
+      - feature: spaf
+      - feature: card_wav.custom_shutter_sound
+      - feature: card-wav
+      - feature: cardwav
+      - feature: native.identity
+      - feature: identity
+      - feature: z8aio/identity
+    target:
+      symbol_id: identity.crc16_neighborhood
+      site: "va:0x410129D0"
+    decision:
+      strategy: OVERRIDE
+      action: guard-crc16-neighborhood-owned-by-native-identity-and-repacker
+      composer_id: native.identity
+      legacy_rule: R4
+      executor_implemented: true
+      winner_feature: native.identity
+      drop_features:
+        - fenestra.pure_el1
+        - fenestra
+        - spaf.single_point_subject_detection
+        - spaf
+        - card_wav.custom_shutter_sound
+        - card-wav
+        - cardwav
+      user_selectable: false
+    reason:
+      - crc16-neighborhood-must-match-expected-preimage
+    evidence:
+      - BASELINE.md
+      - rules/reconciliation.json
+    review:
+      status: approved
+
+  # ---------------------------------------------------------------------------
+  # 7. String ID 3137 (0xC41) collision -> 0xFAD & card-wav [0xFAE, 0xFC3) (reconciliation #7, R6)
+  # ---------------------------------------------------------------------------
+  - conflict_id: conflict.string_id.spaf_3137.001
+    check_kind: RESOURCE_ID_OVERLAP
+    classification: COMPOSABLE
+    participants:
+      - feature: spaf.single_point_subject_detection
+      - feature: spaf
+      - feature: nfp.video_recording
+      - feature: nfp.still_photo_tools
+      - feature: nfp
+      - feature: fenestra.pure_el1
+      - feature: fenestra
+      - feature: card_wav.custom_shutter_sound
+      - feature: card-wav
+      - feature: cardwav
+      - feature: integration.text_resolver_chain
+    target:
+      symbol_id: "id:3137"
+      site: "id:3137"
+    decision:
+      strategy: RELOCATE
+      action: migrate-spaf-title-id-0xC41-to-0xFAD-and-cardwav-labels-to-0xFAE-0xFC2
+      composer_id: integration.text_resolver_chain
+      legacy_rule: R6
+      executor_implemented: true
+      user_selectable: false
+    reason:
+      - spaf-id-0xC41-collides-with-embedded-nfp-first-string-id
+      - reallocated-via-fkb-string-id-policy
+    evidence:
+      - docs/analysis/3137-touchpoints.md
+      - rules/reconciliation.json
+    review:
+      status: approved
+
+  # ---------------------------------------------------------------------------
+  # 8. SPAF old core/arena window vs Fenestra r32 display lib (reconciliation #8, R6)
+  # ---------------------------------------------------------------------------
+  - conflict_id: conflict.spaf.window_relocation.001
+    check_kind: BASE_OVERLAY_INCOMPATIBILITY
+    classification: COMPOSABLE
+    participants:
+      - feature: spaf.single_point_subject_detection
+      - feature: spaf
+      - feature: fenestra.pure_el1
+      - feature: fenestra
+      - feature: integration.spaf_relocation
+    target:
+      symbol_id: reserved.fenestra.core_display
+      site: "range:0x401A0000-0x401E6000"
+    decision:
+      strategy: RELOCATE
+      action: relocate-spaf-core-and-arena-via-code-allocator-and-reencode-refs
+      composer_id: integration.spaf_relocation
+      legacy_rule: R6
+      executor_implemented: true
+      user_selectable: false
+    reason:
+      - spaf-stock-window-0x401A0000-0x401E6000-occupied-by-fenestra-r32-display-lib
+    evidence:
+      - docs/analysis/conflicts-r32.md
+      - rules/reconciliation.json
+    review:
+      status: approved
+
+  # ---------------------------------------------------------------------------
+  # 9. Shared executable zero code cave [0x40A32000, 0x40A40F00) (reconciliation #9, R6)
+  # ---------------------------------------------------------------------------
+  - conflict_id: conflict.code_cave.zero_region_01.001
+    check_kind: CODE_CAVE_OVERLAP
+    classification: COMPOSABLE
+    participants:
+      - feature: spaf.single_point_subject_detection
+      - feature: spaf
+      - feature: integration.spaf_relocation
+      - feature: integration.text_resolver_chain
+      - feature: z8aio/chain
+      - feature: integration.nraw_equivalent_hook
+      - feature: z8aio/nraw
+      - feature: integration.liveguard
+      - feature: z8aio/liveguard
+      - feature: native.spaf_defaults
+      - feature: z8aio/spaf_defaults
+      - feature: integration.cwburst
+      - feature: z8aio/cwburst
+    target:
+      symbol_id: main.zero.region.01
+      site: "range:0x40A32000-0x40A40F00"
+    decision:
+      strategy: RELOCATE
+      action: deterministic-allocation-within-main-zero-region-01-covered-by-boot-copy-end-0x40C00000
+      composer_id: framework.resources.code_allocator
+      legacy_rule: R6
+      executor_implemented: true
+      user_selectable: false
+    reason:
+      - shared-executable-zero-cave-allocated-by-resource-policy
+    evidence:
+      - policies/resource-allocation.yaml
+      - rules/reconciliation.json
+    review:
+      status: approved
+
+  # ---------------------------------------------------------------------------
+  # 10. Menu row tables (reconciliation #10, R5)
+  # ---------------------------------------------------------------------------
+  - conflict_id: conflict.menu.rows.001
+    check_kind: STRUCTURE_FIELD_INCOMPATIBILITY
+    classification: COMPOSABLE
+    participants:
+      - feature: fenestra.pure_el1
+      - feature: fenestra
+      - feature: spaf.single_point_subject_detection
+      - feature: spaf
+      - feature: card_wav.custom_shutter_sound
+      - feature: card-wav
+      - feature: cardwav
+      - feature: integration.spaf_menu_filter
+    target:
+      symbol_id: "id:menu-rows"
+      site: "id:menu-rows"
+    decision:
+      strategy: REBUILD
+      action: verify-zero-overlap-menu-row-tables-and-strip-spaf-fenestra-lite-pass-through-stubs
+      composer_id: integration.spaf_menu_filter
+      legacy_rule: R5
+      executor_implemented: true
+      user_selectable: false
+    reason:
+      - spaf-menu-tables-zero-overlap-with-fenestra-r32-and-cardwav-shutter-rows
+    evidence:
+      - docs/analysis/conflicts-r32.md
+      - rules/reconciliation.json
+    review:
+      status: approved
+
+  # ---------------------------------------------------------------------------
+  # 11. Language35 directory pointer (reconciliation #11, R4)
+  # ---------------------------------------------------------------------------
+  - conflict_id: conflict.spaf.lang35.001
+    check_kind: BASE_OVERLAY_INCOMPATIBILITY
+    classification: COMPOSABLE
+    participants:
+      - feature: spaf.single_point_subject_detection
+      - feature: spaf
+      - feature: fenestra.pure_el1
+      - feature: fenestra
+      - feature: integration.spaf_menu_filter
+    target:
+      symbol_id: nikon.text.language35_dir
+      site: "range:0x4327C6B8-0x4327C6C0"
+    decision:
+      strategy: OVERRIDE
+      action: preserve-fenestra-r32-language35-directory-entry-and-drop-spaf-pointer
+      composer_id: integration.spaf_menu_filter
+      legacy_rule: R4
+      executor_implemented: true
+      winner_feature: fenestra.pure_el1
+      drop_features:
+        - spaf.single_point_subject_detection
+        - spaf
+      user_selectable: false
+    reason:
+      - spaf-strings-served-via-three-party-hook-chain
+    evidence:
+      - docs/analysis/conflicts-r32.md
+      - rules/reconciliation.json
+    review:
+      status: approved
+
+  # ---------------------------------------------------------------------------
+  # 12. N-RAW Q3 derived_update inside SPAF AF blob (reconciliation #12, R7)
+  # ---------------------------------------------------------------------------
+  - conflict_id: conflict.nraw.derived_update.001
+    check_kind: BASE_OVERLAY_INCOMPATIBILITY
+    classification: COMPOSABLE
+    participants:
+      - feature: spaf.single_point_subject_detection
+      - feature: spaf
+      - feature: fenestra.pure_el1
+      - feature: fenestra
+      - feature: nfp.video_recording
+      - feature: nfp
+      - feature: integration.nraw_equivalent_hook
+    target:
+      symbol_id: hook.nraw.derived_update_orig
+      site: "va:0x40F3E78C"
+    decision:
+      strategy: TRANSFORM
+      action: spaf-af-blob-wins-at-0x40F3E78C-with-equivalent-store-trampoline-at-0x40F3D814
+      composer_id: integration.nraw_equivalent_hook
+      legacy_rule: R7
+      executor_implemented: true
+      winner_feature: spaf.single_point_subject_detection
+      user_selectable: false
+    reason:
+      - nfp-nraw-hook-inside-spaf-41680b-af-blob
+      - restored-at-equivalent-store-site-0x40F3D814
+    evidence:
+      - docs/analysis/conflicts-r32.md
+      - rules/reconciliation.json
+    review:
+      status: approved
+
+  # ---------------------------------------------------------------------------
+  # 13. Build ID word (reconciliation #13, R4)
+  # ---------------------------------------------------------------------------
+  - conflict_id: conflict.identity.build_id.001
+    check_kind: BASE_OVERLAY_INCOMPATIBILITY
+    classification: COMPOSABLE
+    participants:
+      - feature: fenestra.pure_el1
+      - feature: fenestra
+      - feature: native.identity
       - feature: identity
       - feature: z8aio/identity
     target:
@@ -152,140 +468,416 @@ conflicts:
       site: "range:0x401FE060-0x401FE064"
     decision:
       strategy: OVERRIDE
-      action: compute-build-id-last
+      action: compute-and-write-build-id-last-after-all-writes
+      composer_id: native.identity
       legacy_rule: R4
       executor_implemented: true
-      winner_feature: identity
+      winner_feature: native.identity
+      drop_features:
+        - fenestra.pure_el1
+        - fenestra
+      user_selectable: false
     reason:
-      - build-id-must-hash-final-image
+      - build-id-must-hash-final-assembled-image
     evidence:
-      - src/z8aio/identity.py
-    review:
-      status: approved
-
-  - conflict_id: conflict.nraw.derived_update.001
-    type: SEMANTIC_CONFLICT
-    participants:
-      - feature: spaf
-      - feature: fenestra
-      - feature: nfp
-    target:
-      symbol_id: hook.nraw.snapshot_store
-      site: "va:0x40F3E78C"
-    decision:
-      strategy: TRANSFORM
-      action: spaf-blob-wins-with-equivalent-store-trampoline-at-0x40F3D814
-      legacy_rule: R7
-      executor_implemented: true
-      winner_feature: spaf
-    reason:
-      - nfp-nraw-hook-inside-spaf-af-blob
-    evidence:
-      - src/z8aio/nraw.py
+      - BASELINE.md
       - rules/reconciliation.json
     review:
       status: approved
 
-  - conflict_id: conflict.spaf.lang35.001
-    type: BYTE_OVERLAP
+  # ---------------------------------------------------------------------------
+  # 14. Variable-length module tail banner (reconciliation #14, R4)
+  # ---------------------------------------------------------------------------
+  - conflict_id: conflict.identity.tail_banner.001
+    check_kind: EXACT_ADDRESS_DUPLICATE
+    classification: COMPOSABLE
     participants:
-      - feature: spaf
-      - feature: fenestra
+      - feature: card_wav.custom_shutter_sound
+      - feature: card-wav
+      - feature: cardwav
+      - feature: native.identity
+      - feature: identity
+      - feature: z8aio/identity
     target:
-      site: "range:0x4327C6B8-0x4327C6C0"
+      symbol_id: identity.tail_banner
+      site: "range:0x44F70708-0x44F70715"
     decision:
       strategy: OVERRIDE
-      action: preserve-fenestra-lang35-directory-entry
+      action: sole-writer-native-identity-tail-banner
+      composer_id: native.identity
       legacy_rule: R4
       executor_implemented: true
-      winner_feature: fenestra
+      winner_feature: native.identity
+      drop_features:
+        - card_wav.custom_shutter_sound
+        - card-wav
+        - cardwav
+      user_selectable: false
     reason:
-      - spaf-strings-served-via-hook-chain
+      - unified-tail-banner-version-before-module-crc16
     evidence:
+      - BASELINE.md
       - rules/reconciliation.json
     review:
       status: approved
 
-  - conflict_id: conflict.cardwav.liveguard.001
-    type: FUNCTION_CONFLICT
-    participants:
-      - feature: card-wav
-      - feature: fenestra
-      - feature: z8aio/liveguard
-    target:
-      symbol_id: hook.cardwav.liveguard
-      site: "va:0x44F6C330"
-    decision:
-      strategy: CHAIN
-      action: yield-cardwav-to-fenestra-during-live-photo-recording
-      legacy_rule: R2
-      executor_implemented: true
-    reason:
-      - live-photo-audio-channel-exclusivity
-    evidence:
-      - src/z8aio/liveguard.py
-    review:
-      status: approved
-
+  # ---------------------------------------------------------------------------
+  # 15. N-RAW equivalent store point inside SPAF AF blob (reconciliation #15, R2)
+  # ---------------------------------------------------------------------------
   - conflict_id: conflict.nraw.hook.001
-    type: INSTRUCTION_CONFLICT
+    check_kind: INSTRUCTION_CONFLICT
+    classification: COMPOSABLE
     participants:
+      - feature: spaf.single_point_subject_detection
       - feature: spaf
+      - feature: nfp.video_recording
       - feature: nfp
+      - feature: integration.nraw_equivalent_hook
       - feature: z8aio/nraw
     target:
       symbol_id: hook.nraw.snapshot_store
       site: "va:0x40F3D814"
     decision:
       strategy: CHAIN
-      action: hook-spaf-af-blob-equivalent-store-for-nraw-normalization
+      action: hook-spaf-af-blob-equivalent-store-to-nraw-normalization-trampoline
+      composer_id: integration.nraw_equivalent_hook
       legacy_rule: R2
       executor_implemented: true
+      user_selectable: false
     reason:
-      - nraw-trampoline-installed-over-spaf-af-blob-store
+      - nraw-trampoline-installed-post-placement-over-spaf-af-blob-store
     evidence:
-      - src/z8aio/nraw.py
+      - docs/analysis/conflicts-r32.md
       - rules/reconciliation.json
     review:
       status: approved
 
-  - conflict_id: conflict.extbank.toggle_stub.001
-    type: INSTRUCTION_CONFLICT
+  # ---------------------------------------------------------------------------
+  # 16. Live Photo shutter audio guard hook on m2_api (reconciliation #16, R2)
+  # ---------------------------------------------------------------------------
+  - conflict_id: conflict.cardwav.liveguard.001
+    check_kind: HOOK_SITE_CONFLICT
+    classification: COMPOSABLE
     participants:
-      - feature: spaf
-      - feature: extbank
+      - feature: card_wav.custom_shutter_sound
+      - feature: card-wav
+      - feature: cardwav
+      - feature: fenestra.pure_el1
+      - feature: fenestra
+      - feature: integration.liveguard
+      - feature: z8aio/liveguard
     target:
-      site: "range:0x40A33000-0x40A35000"
+      symbol_id: hook.cardwav.liveguard
+      site: "va:0x44F6C330"
     decision:
-      strategy: TRANSFORM
-      action: neutralize-spaf-arena-toggle-stub-acquire-to-mov-x0-xzr
-      legacy_rule: R7
+      strategy: CHAIN
+      action: yield-cardwav-m2-api-to-fenestra-during-live-photo-recording
+      composer_id: integration.liveguard
+      legacy_rule: R2
       executor_implemented: true
+      user_selectable: false
     reason:
-      - prevent-borrowed-ds-id-transaction-corrupting-extbank-storage
+      - live-photo-audio-channel-exclusivity
     evidence:
-      - docs/analysis/extbank-persistence.md
-      - src/z8aio/extbank.py
+      - docs/analysis/conflicts-r32.md
+      - rules/reconciliation.json
     review:
       status: approved
 
-  - conflict_id: conflict.cardwav.burst.001
-    type: INSTRUCTION_CONFLICT
+  # ---------------------------------------------------------------------------
+  # 17. Card-WAV burst fix 1a: cxx_pending kind gate (reconciliation #17, R2)
+  # ---------------------------------------------------------------------------
+  - conflict_id: conflict.cardwav.burst_gate1.001
+    check_kind: HOOK_SITE_CONFLICT
+    classification: COMPOSABLE
     participants:
+      - feature: card_wav.custom_shutter_sound
       - feature: card-wav
+      - feature: cardwav
+      - feature: integration.cwburst
+      - feature: z8aio/cwburst
+    target:
+      symbol_id: hook.cardwav.burst_gate1
+      site: "va:0x44F6C3D8"
+    decision:
+      strategy: CHAIN
+      action: expand-m2-api-cxx-pending-kind-gate-to-stock-mask-0x2222040
+      composer_id: integration.cwburst
+      legacy_rule: R2
+      executor_implemented: true
+      user_selectable: false
+    reason:
+      - upstream-v011-only-accepted-kind-6-dropping-cyclic-burst-kinds
+    evidence:
+      - docs/analysis/cardwav-burst.md
+      - rules/reconciliation.json
+    review:
+      status: approved
+
+  # ---------------------------------------------------------------------------
+  # 18. Card-WAV burst fix 1b: bootstrap kind gate (reconciliation #18, R2)
+  # ---------------------------------------------------------------------------
+  - conflict_id: conflict.cardwav.burst_gate2.001
+    check_kind: HOOK_SITE_CONFLICT
+    classification: COMPOSABLE
+    participants:
+      - feature: card_wav.custom_shutter_sound
+      - feature: card-wav
+      - feature: cardwav
+      - feature: integration.cwburst
+      - feature: z8aio/cwburst
+    target:
+      symbol_id: hook.cardwav.burst_gate2
+      site: "va:0x44F6C44C"
+    decision:
+      strategy: CHAIN
+      action: expand-m2-api-bootstrap-kind-gate-to-stock-mask-0x2222040
+      composer_id: integration.cwburst
+      legacy_rule: R2
+      executor_implemented: true
+      user_selectable: false
+    reason:
+      - upstream-v011-bootstrap-kind-gate-must-accept-all-cyclic-burst-kinds
+    evidence:
+      - docs/analysis/cardwav-burst.md
+      - rules/reconciliation.json
+    review:
+      status: approved
+
+  # ---------------------------------------------------------------------------
+  # 19. Card-WAV burst fix 1c: kind constant propagation fix (reconciliation #19, R2)
+  # ---------------------------------------------------------------------------
+  - conflict_id: conflict.cardwav.burst_kind_const.001
+    check_kind: INSTRUCTION_CONFLICT
+    classification: COMPOSABLE
+    participants:
+      - feature: card_wav.custom_shutter_sound
+      - feature: card-wav
+      - feature: cardwav
+      - feature: integration.cwburst
+      - feature: z8aio/cwburst
+    target:
+      symbol_id: hook.cardwav.burst_kind_const
+      site: "va:0x44F6C454"
+    decision:
+      strategy: CHAIN
+      action: replace-const-propagated-mov-w11-6-with-ldr-w11-x0
+      composer_id: integration.cwburst
+      legacy_rule: R2
+      executor_implemented: true
+      user_selectable: false
+    reason:
+      - restore-runtime-kind-for-m2-notice-slot-matching
+    evidence:
+      - docs/analysis/cardwav-burst.md
+      - rules/reconciliation.json
+    review:
+      status: approved
+
+  # ---------------------------------------------------------------------------
+  # 20. Card-WAV burst fix 2a: revert mid-burst frame_stop hook (reconciliation #20, R2)
+  # ---------------------------------------------------------------------------
+  - conflict_id: conflict.cardwav.burst_frame_stop.001
+    check_kind: INSTRUCTION_CONFLICT
+    classification: COMPOSABLE
+    participants:
+      - feature: card_wav.custom_shutter_sound
+      - feature: card-wav
+      - feature: cardwav
+      - feature: integration.cwburst
       - feature: z8aio/cwburst
     target:
       symbol_id: nikon.capture.frame_stop
       site: "va:0x40F9D00C"
     decision:
       strategy: CHAIN
-      action: revert-frame-stop-and-relocate-burst-release-to-sequence-end-0x40F9D06C
+      action: revert-frame-stop-hook-to-stock-movz-x9-0x7009
+      composer_id: integration.cwburst
       legacy_rule: R2
       executor_implemented: true
+      user_selectable: false
     reason:
-      - frame-stop-triggers-mid-burst
+      - frame-stop-triggers-mid-burst-not-sequence-end
     evidence:
       - docs/analysis/cardwav-burst.md
-      - src/z8aio/cwburst.py
+      - rules/reconciliation.json
+    review:
+      status: approved
+
+  # ---------------------------------------------------------------------------
+  # 21. Card-WAV burst fix 2b: sequence_end release hook (reconciliation #21, R7)
+  # ---------------------------------------------------------------------------
+  - conflict_id: conflict.cardwav.burst_sequence_end.001
+    check_kind: INSTRUCTION_CONFLICT
+    classification: COMPOSABLE
+    participants:
+      - feature: card_wav.custom_shutter_sound
+      - feature: card-wav
+      - feature: cardwav
+      - feature: integration.cwburst
+      - feature: z8aio/cwburst
+    target:
+      symbol_id: nikon.capture.sequence_end
+      site: "va:0x40F9D06C"
+    decision:
+      strategy: TRANSFORM
+      action: install-burst-tail-release-trampoline-at-capture-sequence-end
+      composer_id: integration.cwburst
+      legacy_rule: R7
+      executor_implemented: true
+      user_selectable: false
+    reason:
+      - sole-clearer-of-0xA03BC7014-marks-true-burst-termination
+    evidence:
+      - docs/analysis/cardwav-burst.md
+      - rules/reconciliation.json
+    review:
+      status: approved
+
+  # ---------------------------------------------------------------------------
+  # 22. SPAF defaults AF gate hook (reconciliation #22, R2)
+  # ---------------------------------------------------------------------------
+  - conflict_id: conflict.spaf_defaults.af_gate.001
+    check_kind: HOOK_SITE_CONFLICT
+    classification: COMPOSABLE
+    participants:
+      - feature: spaf.single_point_subject_detection
+      - feature: spaf
+      - feature: native.spaf_defaults
+      - feature: z8aio/spaf_defaults
+    target:
+      symbol_id: hook.spaf.defaults_gate
+      site: "va:0x40F411E8"
+    decision:
+      strategy: CHAIN
+      action: install-lazy-zaf2-default-all-on-trampoline-on-spaf-af-gate
+      composer_id: native.spaf_defaults
+      legacy_rule: R2
+      executor_implemented: true
+      user_selectable: false
+    reason:
+      - post-placement-hook-initializing-photo-0x5FF-and-video-0x6F1-defaults
+    evidence:
+      - BASELINE.md
+      - rules/reconciliation.json
+    review:
+      status: approved
+
+  # ---------------------------------------------------------------------------
+  # 23. SPAF defaults menu populate hook (reconciliation #23, R2)
+  # ---------------------------------------------------------------------------
+  - conflict_id: conflict.spaf_defaults.menu_populate.001
+    check_kind: HOOK_SITE_CONFLICT
+    classification: COMPOSABLE
+    participants:
+      - feature: spaf.single_point_subject_detection
+      - feature: spaf
+      - feature: native.spaf_defaults
+      - feature: z8aio/spaf_defaults
+    target:
+      symbol_id: hook.spaf.defaults_menu_populate
+      site: "va:0x40F413B0"
+    decision:
+      strategy: CHAIN
+      action: install-lazy-zaf2-default-all-on-trampoline-on-spaf-menu-populate
+      composer_id: native.spaf_defaults
+      legacy_rule: R2
+      executor_implemented: true
+      user_selectable: false
+    reason:
+      - post-placement-hook-initializing-defaults-before-menu-draw
+    evidence:
+      - BASELINE.md
+      - rules/reconciliation.json
+    review:
+      status: approved
+
+  # ---------------------------------------------------------------------------
+  # 24. SPAF defaults menu toggle hook (reconciliation #24, R2)
+  # ---------------------------------------------------------------------------
+  - conflict_id: conflict.spaf_defaults.menu_toggle.001
+    check_kind: HOOK_SITE_CONFLICT
+    classification: COMPOSABLE
+    participants:
+      - feature: spaf.single_point_subject_detection
+      - feature: spaf
+      - feature: native.spaf_defaults
+      - feature: z8aio/spaf_defaults
+    target:
+      symbol_id: hook.spaf.defaults_menu_toggle
+      site: "va:0x40F41468"
+    decision:
+      strategy: CHAIN
+      action: install-lazy-zaf2-default-all-on-trampoline-on-spaf-menu-toggle
+      composer_id: native.spaf_defaults
+      legacy_rule: R2
+      executor_implemented: true
+      user_selectable: false
+    reason:
+      - post-placement-hook-initializing-defaults-before-menu-toggle
+    evidence:
+      - BASELINE.md
+      - rules/reconciliation.json
+    review:
+      status: approved
+
+  # ---------------------------------------------------------------------------
+  # 25. Semantic persistence conflict: DS 0x0200054B / 0x02001D76 carrier redirection
+  # ---------------------------------------------------------------------------
+  - conflict_id: conflict.settings.persistence.001
+    check_kind: BEHAVIOR_SEMANTIC_CONFLICT
+    classification: COMPOSABLE
+    participants:
+      - feature: spaf.single_point_subject_detection
+      - feature: spaf
+      - feature: integration.extbank_persistence
+      - feature: extbank
+    target:
+      symbol_id: settings.storage.entry_table
+    decision:
+      strategy: TRANSFORM
+      action: strip-four-spaf-carrier-redirections-preserving-stock-ds-persistence
+      composer_id: integration.extbank_persistence
+      legacy_rule: R7
+      executor_implemented: true
+      winner_feature: integration.extbank_persistence
+      drop_features:
+        - spaf.single_point_subject_detection
+        - spaf
+      user_selectable: false
+    reason:
+      - settings-storage-location-changed
+      - extbank-persistence-invariant-violated
+    evidence:
+      - docs/analysis/extbank-persistence.md
+    review:
+      status: approved
+
+  # ---------------------------------------------------------------------------
+  # 26. Extbank toggle-stub neutralization at relocated arena+0x424
+  # ---------------------------------------------------------------------------
+  - conflict_id: conflict.extbank.toggle_stub.001
+    check_kind: INSTRUCTION_CONFLICT
+    classification: COMPOSABLE
+    participants:
+      - feature: spaf.single_point_subject_detection
+      - feature: spaf
+      - feature: integration.spaf_relocation
+      - feature: integration.extbank_persistence
+      - feature: extbank
+    target:
+      symbol_id: nikon.settings.acquire
+      site: "range:0x40A33000-0x40A35000"
+    decision:
+      strategy: TRANSFORM
+      action: neutralize-spaf-arena-toggle-stub-acquire-call-to-mov-x0-xzr
+      composer_id: integration.extbank_persistence
+      legacy_rule: R7
+      executor_implemented: true
+      user_selectable: false
+    reason:
+      - prevent-borrowed-ds-id-transaction-corrupting-extbank-storage
+    evidence:
+      - docs/analysis/extbank-persistence.md
     review:
       status: approved

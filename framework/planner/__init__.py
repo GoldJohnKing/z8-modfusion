@@ -1,8 +1,16 @@
-"""Global Modification Planner: Dependency DAG, Conflict Detection/Resolution, and BuildPlan."""
+"""Global Modification Planner: Dependency DAG, BuildPlan, and conflict shims."""
 
-from .build_plan import BuildPlan, GlobalPlanner, PlannedStep, PlanningError
+from .build_plan import (
+    BuildPlan,
+    GlobalPlanner,
+    PlannedStep,
+    PlanningError,
+    StepDisposition,
+)
 from .conflicts import (
     LEGACY_RULE_TO_STRATEGY,
+    BaseWriteInterval,
+    ConflictCheckKind,
     ConflictDetector,
     ConflictRecord,
     ConflictResolutionRecord,
@@ -23,7 +31,9 @@ from .resolver import (
 
 __all__ = [
     "LEGACY_RULE_TO_STRATEGY",
+    "BaseWriteInterval",
     "BuildPlan",
+    "ConflictCheckKind",
     "ConflictDetector",
     "ConflictPolicyStore",
     "ConflictRecord",
@@ -39,4 +49,5 @@ __all__ = [
     "PlannedStep",
     "PlanningError",
     "ResolvedConflictOutcome",
+    "StepDisposition",
 ]

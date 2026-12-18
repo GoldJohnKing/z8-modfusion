@@ -1,9 +1,14 @@
-"""Unified Resource Registry, Code Allocator, Hook Registry, and ID Allocator (Spec Section 8)."""
+"""Unified Resource Registry, FKB-driven CodeAllocator, HookRegistry, and IdAllocator."""
 
-from .code_allocator import CodeAllocator
+from .code_allocator import (
+    ARM64_BRANCH_RANGE,
+    AllocationPolicy,
+    CodeAllocator,
+    CodeRegionPolicy,
+    CodeSlotPolicy,
+    StringIdSlotPolicy,
+)
 from .hook_registry import (
-    ChainBuilder,
-    HookChainPlan,
     HookConflictError,
     HookContract,
     HookEntry,
@@ -21,10 +26,12 @@ from .registry import (
 )
 
 __all__ = [
+    "ARM64_BRANCH_RANGE",
     "Allocation",
-    "ChainBuilder",
+    "AllocationPolicy",
     "CodeAllocator",
-    "HookChainPlan",
+    "CodeRegionPolicy",
+    "CodeSlotPolicy",
     "HookConflictError",
     "HookContract",
     "HookEntry",
@@ -37,4 +44,5 @@ __all__ = [
     "ResourceConflictError",
     "ResourceKind",
     "ResourceRegistry",
+    "StringIdSlotPolicy",
 ]

@@ -1,4 +1,4 @@
-"""Unified HookRegistry and ChainBuilder (Spec 8.1 & 8.2)."""
+"""Unified HookRegistry enforcing hook contracts, exclusivity, and deterministic ordering."""
 
 from __future__ import annotations
 
@@ -22,6 +22,8 @@ class HookMode(StrEnum):
 
 @dataclass(frozen=True)
 class HookContract:
+    """Calling-convention and control-flow preservation contract for a hook participant."""
+
     preserve_original: bool = True
     preserve_registers: bool = True
     preserve_stack: bool = True
@@ -45,6 +47,8 @@ class HookContract:
 
 @dataclass(frozen=True)
 class HookParticipant:
+    """Single feature/modification participating in a registered hook point."""
+
     feature_id: str
     modification_id: str
     handler: str
@@ -104,13 +108,14 @@ class HookEntry:
     def ordered_participants(self) -> list[HookParticipant]:
         """Deterministic order respecting explicit `after_features` and `(priority, feature_id)`."""
         by_feature = {p.feature_id: p for p in self.participants}
-        # Cycle check on after_features
         visiting: set[str] = set()
         visited: set[str] = set()
 
         def _dfs(fid: str) -> None:
             if fid in visiting:
-                raise HookConflictError(f"cycle detected in hook chain {self.hook_id!r} at {fid!r}")
+                raise HookConflictError(
+                    f"cycle detected in hook entry {self.hook_id!r} at {fid!r}"
+                )
             if fid in visited:
                 return
             visiting.add(fid)
@@ -125,7 +130,6 @@ class HookEntry:
         for p in self.participants:
             _dfs(p.feature_id)
 
-        # Kahn's topological sort with deterministic priority tie-breaking
         in_deg: dict[str, int] = {p.modification_id: 0 for p in self.participants}
         edges: dict[str, list[str]] = {p.modification_id: [] for p in self.participants}
         by_mod = {p.modification_id: p for p in self.participants}
@@ -150,62 +154,25 @@ class HookEntry:
                     ready.append(nxt)
                     ready.sort(key=lambda mid: (by_mod[mid].priority, by_mod[mid].feature_id, mid))
         if len(out) != len(self.participants):
-            raise HookConflictError(f"unresolvable dependency cycle in hook chain {self.hook_id!r}")
+            raise HookConflictError(f"unresolvable dependency cycle in hook entry {self.hook_id!r}")
         return out
 
-
-@dataclass(frozen=True)
-class HookChainPlan:
-    """Complete, auditable hook chain plan synthesized by ChainBuilder (Spec 8.2)."""
-
-    hook_id: str
-    target_symbol: str
-    target_va: int | None
-    head_handler: str
-    tail_action: str  # "restore_original" | "terminate"
-    ordered_participants: tuple[HookParticipant, ...]
-    preserve_original: bool
-    calling_convention: str
-
     def to_dict(self) -> dict[str, Any]:
+        ordered = self.ordered_participants()
         return {
             "hook_id": self.hook_id,
             "target_symbol": self.target_symbol,
             "target_va": hex(self.target_va) if self.target_va is not None else None,
-            "head_handler": self.head_handler,
-            "tail_action": self.tail_action,
-            "preserve_original": self.preserve_original,
-            "calling_convention": self.calling_convention,
-            "participants": [p.to_dict() for p in self.ordered_participants],
+            "participant_count": len(ordered),
+            "participants": [p.to_dict() for p in ordered],
         }
 
 
-class ChainBuilder:
-    """Synthesizes deterministic HookChainPlans from multi-participant HookEntries."""
-
-    def build_chain(self, entry: HookEntry) -> HookChainPlan:
-        if not entry.participants:
-            raise HookConflictError(f"cannot build hook chain for empty HookEntry {entry.hook_id!r}")
-        ordered = entry.ordered_participants()
-        preserve_orig = all(p.contract.preserve_original for p in ordered)
-        return HookChainPlan(
-            hook_id=entry.hook_id,
-            target_symbol=entry.target_symbol,
-            target_va=entry.target_va,
-            head_handler=ordered[0].handler,
-            tail_action="restore_original" if preserve_orig else "terminate",
-            ordered_participants=tuple(ordered),
-            preserve_original=preserve_orig,
-            calling_convention=ordered[0].contract.calling_convention,
-        )
-
-
 class HookRegistry:
-    """Global registry for all hooks across all features (Spec 8.1)."""
+    """Global registry for all hooks across all features."""
 
     def __init__(self) -> None:
         self._entries: dict[str, HookEntry] = {}
-        self._chain_builder = ChainBuilder()
 
     def register(
         self,
@@ -232,15 +199,12 @@ class HookRegistry:
     def get(self, hook_id: str) -> HookEntry:
         return self._entries[hook_id]
 
-    def build_all_chains(self) -> list[HookChainPlan]:
-        return [
-            self._chain_builder.build_chain(self._entries[k])
-            for k in sorted(self._entries)
-        ]
+    def all_entries(self) -> list[HookEntry]:
+        return [self._entries[k] for k in sorted(self._entries)]
 
     def to_dict(self) -> dict[str, Any]:
-        chains = self.build_all_chains()
+        entries = self.all_entries()
         return {
-            "hook_count": len(chains),
-            "chains": [c.to_dict() for c in chains],
+            "hook_count": len(entries),
+            "hooks": [e.to_dict() for e in entries],
         }
