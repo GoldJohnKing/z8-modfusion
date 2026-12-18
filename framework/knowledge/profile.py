@@ -75,6 +75,7 @@ class FirmwareProfile:
     device: str
     architecture: str
     version: str = "1.0.0"
+    parent_profile: str | None = None
     package_sha256: str | None = None
     package_size: int | None = None
     main_sha256: str | None = None
@@ -89,8 +90,11 @@ class FirmwareProfile:
     symbols_files: tuple[str, ...] = ()
     structures_files: tuple[str, ...] = ()
     regions_files: tuple[str, ...] = ()
-    diffs_files: tuple[str, ...] = ()
+    evidence_files: tuple[str, ...] = ()
+    identity_layout: dict[str, Any] = field(default_factory=dict)
+    string_id_policy: dict[str, Any] = field(default_factory=dict)
     capabilities: frozenset[str] = frozenset()
+    embedded_capabilities: tuple[str, ...] = ()
     toolchains: dict[str, Any] = field(default_factory=dict)
     limitations: tuple[str, ...] = ()
     source_path: Path | None = None
@@ -235,6 +239,7 @@ class FirmwareProfile:
         # Firmware root is parent of `profiles/` directory
         fw_root = p.parent.parent if p.parent.name == "profiles" else p.parent
 
+        parent_raw = raw.get("parent_profile")
         return cls(
             schema=schema,
             profile_id=str(raw["profile_id"]),
@@ -242,6 +247,7 @@ class FirmwareProfile:
             device=str(raw["device"]),
             architecture=str(raw["architecture"]),
             version=str(raw.get("version", "1.0.0")),
+            parent_profile=str(parent_raw) if parent_raw is not None else None,
             package_sha256=inp.get("package_sha256"),
             package_size=int(inp["package_size"]) if inp.get("package_size") is not None else None,
             main_sha256=base.get("main_sha256"),
@@ -256,8 +262,11 @@ class FirmwareProfile:
             symbols_files=_extract_db_list(raw.get("symbols")),
             structures_files=_extract_db_list(raw.get("structures")),
             regions_files=_extract_db_list(raw.get("regions")),
-            diffs_files=_extract_db_list(raw.get("diffs")),
+            evidence_files=_extract_db_list(raw.get("evidence")),
+            identity_layout=dict(raw.get("identity_layout") or {}),
+            string_id_policy=dict(raw.get("string_id_policy") or {}),
             capabilities=frozenset(str(c) for c in (raw.get("capabilities") or [])),
+            embedded_capabilities=tuple(str(c) for c in (raw.get("embedded_capabilities") or ())),
             toolchains=dict(raw.get("toolchains") or {}),
             limitations=tuple(str(x) for x in (raw.get("limitations") or [])),
             source_path=p,
@@ -272,6 +281,7 @@ class FirmwareProfile:
             "vendor": self.vendor,
             "device": self.device,
             "architecture": self.architecture,
+            "parent_profile": self.parent_profile,
             "input": {
                 "package_sha256": self.package_sha256,
                 "package_size": self.package_size,
@@ -299,7 +309,10 @@ class FirmwareProfile:
                 }
                 for s in self.address_spaces.values()
             ],
+            "identity_layout": dict(self.identity_layout),
+            "string_id_policy": dict(self.string_id_policy),
             "capabilities": sorted(self.capabilities),
+            "embedded_capabilities": list(self.embedded_capabilities),
             "limitations": list(self.limitations),
         }
 
@@ -361,16 +374,20 @@ class ProfileRegistry:
                 f"artifact {artifact.filename!r} (sha256={artifact.sha256}) does not match "
                 f"requested profile {preferred_profile_id!r}"
             )
-        # Prefer exact base_main match over shared stock package match
+        # Prefer exact base_main match over shared stock package/stock_main match
         base_matches = [p for p, role in matches if role == "base_main"]
         if len(base_matches) == 1:
             return base_matches[0]
         if len(matches) == 1:
             return matches[0][0]
-        # Multiple profiles share the same official stock package (e.g., stock, r31, r32):
-        # fail-closed unless caller specifies preferred_profile_id or exactly one stock profile matches.
+        # Multiple profiles share the same official stock package or stock MAIN (e.g., stock and r32):
+        # resolve uniquely to the root stock profile when exactly one root stock profile matches.
         stock_exact = [
-            p for p, role in matches if role == "stock_main" or (role == "package" and p.source_project is None)
+            p
+            for p, role in matches
+            if role in ("package", "stock_main")
+            and p.source_project is None
+            and p.parent_profile is None
         ]
         if len(stock_exact) == 1 and all(r in ("package", "stock_main") for _, r in matches):
             return stock_exact[0]

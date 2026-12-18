@@ -31,17 +31,22 @@ def deterministic_id(prefix: str, payload: Any, length: int = 12) -> str:
 
 
 def compute_build_id(
-    main: bytes | bytearray,
-    build_id_offset: int = 0x9E060,
+    image: bytes | bytearray,
+    *,
+    build_id_offset: int,
     flag: int = 0x01000000,
 ) -> int:
-    """Compute Nikon Z8 / Fenestra Build ID without mutating input image."""
-    if len(main) < build_id_offset + 4:
+    """Compute firmware Build ID without mutating the input image.
+
+    `build_id_offset` MUST be passed explicitly from the active Firmware Knowledge Base;
+    no device-specific offset is hardcoded in `framework/core/`.
+    """
+    if build_id_offset < 0 or len(image) < build_id_offset + 4:
         raise ValueError(
-            f"image too short ({len(main):#x}) for build_id at {build_id_offset:#x}"
+            f"image too short ({len(image):#x}) or invalid build_id_offset ({build_id_offset:#x})"
         )
     h = hashlib.sha256()
-    mv = memoryview(main)
+    mv = memoryview(image)
     h.update(mv[:build_id_offset])
     h.update(b"\x00\x00\x00\x00")
     h.update(mv[build_id_offset + 4 :])

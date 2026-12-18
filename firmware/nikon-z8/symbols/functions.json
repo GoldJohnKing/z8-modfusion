@@ -6,9 +6,8 @@
       "kind": "FUNCTION",
       "description": "Stock UI text string resolver entry point (shared three-party hook chain site)",
       "addresses": [
-        {"profile": "nikon-z8-c3.11-stock", "va": "0x4032E130", "size": 8, "expected_bytes_hex": "098995d288ab99d2", "evidence_level": "STATIC_VERIFIED"},
-        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x4032E130", "size": 4, "evidence_level": "EMULATOR_VERIFIED"},
-        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x4032E130", "size": 4, "expected_bytes_hex": "3af9fa17", "evidence_level": "DEVICE_VERIFIED"}
+        {"profile": "nikon-z8-c3.11-stock", "va": "0x4032E130", "size": 8, "expected_bytes_hex": "098995d288ab99d2", "evidence_status": "VERIFIED", "verification_scope": "STATIC_ANALYSIS"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x4032E130", "size": 4, "expected_bytes_hex": "3af9fa17", "evidence_status": "VERIFIED", "verification_scope": "HISTORICAL_DEVICE"}
       ],
       "semantics": {
         "reads": ["ui.string_id"],
@@ -16,8 +15,9 @@
         "calling_convention": "aapcs64"
       },
       "evidence": {
-        "level": "DEVICE_VERIFIED",
-        "references": ["docs/analysis/chain-0x4032e130.md", "rules/reconciliation.json"]
+        "status": "VERIFIED",
+        "scope": "HISTORICAL_DEVICE",
+        "references": ["docs/analysis/chain-0x4032e130.md", "docs/analysis/conflicts-r32.md"]
       }
     },
     {
@@ -25,13 +25,13 @@
       "kind": "INSTRUCTION",
       "description": "Stock continuation instruction at 0x4032E134 (movz x8, #0xcd5c / 0xd299ab88)",
       "addresses": [
-        {"profile": "nikon-z8-c3.11-stock", "va": "0x4032E134", "size": 4, "expected_bytes_hex": "88ab99d2", "evidence_level": "STATIC_VERIFIED"},
-        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x4032E134", "size": 4, "expected_bytes_hex": "88ab99d2", "evidence_level": "EMULATOR_VERIFIED"},
-        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x4032E134", "size": 4, "expected_bytes_hex": "88ab99d2", "evidence_level": "DEVICE_VERIFIED"}
+        {"profile": "nikon-z8-c3.11-stock", "va": "0x4032E134", "size": 4, "expected_bytes_hex": "88ab99d2", "evidence_status": "VERIFIED", "verification_scope": "STATIC_ANALYSIS"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x4032E134", "size": 4, "expected_bytes_hex": "88ab99d2", "evidence_status": "VERIFIED", "verification_scope": "HISTORICAL_DEVICE"}
       ],
       "evidence": {
-        "level": "DEVICE_VERIFIED",
-        "references": ["src/z8aio/chain.py"]
+        "status": "VERIFIED",
+        "scope": "HISTORICAL_DEVICE",
+        "references": ["docs/analysis/chain-0x4032e130.md"]
       }
     },
     {
@@ -39,15 +39,15 @@
       "kind": "FUNCTION",
       "description": "Fenestra Pure EL1 text handler for LUT/Ext/S&Q string ID ranges",
       "addresses": [
-        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x401EC470", "size": 4, "evidence_level": "EMULATOR_VERIFIED"},
-        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x401EC618", "size": 4, "evidence_level": "DEVICE_VERIFIED"}
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x401EC618", "size": 4, "evidence_status": "VERIFIED", "verification_scope": "QEMU"}
       ],
       "semantics": {
         "reads": ["ui.string_id"],
         "calls": ["fenestra.text.miss_trampoline"]
       },
       "evidence": {
-        "level": "DEVICE_VERIFIED",
+        "status": "VERIFIED",
+        "scope": "QEMU",
         "references": ["BASELINE.md", "docs/analysis/conflicts-r32.md"]
       }
     },
@@ -56,12 +56,12 @@
       "kind": "FUNCTION",
       "description": "Fenestra text handler miss tail-jump target replaying stock 0x4032E130",
       "addresses": [
-        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x401FDE38", "size": 4, "evidence_level": "EMULATOR_VERIFIED"},
-        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x401FDD80", "size": 4, "evidence_level": "DEVICE_VERIFIED"}
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x401FDD80", "size": 4, "evidence_status": "VERIFIED", "verification_scope": "QEMU"}
       ],
       "evidence": {
-        "level": "DEVICE_VERIFIED",
-        "references": ["BASELINE.md"]
+        "status": "VERIFIED",
+        "scope": "QEMU",
+        "references": ["BASELINE.md", "docs/analysis/conflicts-r32.md"]
       }
     },
     {
@@ -69,12 +69,12 @@
       "kind": "FUNCTION",
       "description": "Fenestra live UI engine singleton accessor",
       "addresses": [
-        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x401EC150", "size": 4, "evidence_level": "EMULATOR_VERIFIED"},
-        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x401EC2F8", "size": 4, "evidence_level": "DEVICE_VERIFIED"}
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x401EC2F8", "size": 4, "evidence_status": "VERIFIED", "verification_scope": "STATIC_ANALYSIS"}
       ],
       "evidence": {
-        "level": "DEVICE_VERIFIED",
-        "references": ["BASELINE.md"]
+        "status": "VERIFIED",
+        "scope": "STATIC_ANALYSIS",
+        "references": ["BASELINE.md", "docs/analysis/conflicts-r32.md"]
       }
     },
     {
@@ -82,16 +82,16 @@
       "kind": "FUNCTION",
       "description": "Fenestra live_shutter_z8 runtime() state accessor",
       "addresses": [
-        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x4019F020", "size": 68, "evidence_level": "EMULATOR_VERIFIED"},
-        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x4019F020", "size": 68, "evidence_level": "DEVICE_VERIFIED"}
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x4019F020", "size": 68, "evidence_status": "VERIFIED", "verification_scope": "HISTORICAL_DEVICE"}
       ],
       "semantics": {
         "calls": ["nikon.live.ui_engine_get"],
         "calling_convention": "aapcs64"
       },
       "evidence": {
-        "level": "DEVICE_VERIFIED",
-        "references": ["src/z8aio/liveguard.py"]
+        "status": "VERIFIED",
+        "scope": "HISTORICAL_DEVICE",
+        "references": ["docs/analysis/conflicts-r32.md"]
       }
     },
     {
@@ -99,16 +99,16 @@
       "kind": "FUNCTION",
       "description": "Fenestra live_shutter_z8 wanted() predicate checking active Live Photo shutter takeover",
       "addresses": [
-        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x4019FB10", "size": 4, "evidence_level": "EMULATOR_VERIFIED"},
-        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x4019FB10", "size": 4, "evidence_level": "DEVICE_VERIFIED"}
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x4019FB10", "size": 4, "evidence_status": "VERIFIED", "verification_scope": "HISTORICAL_DEVICE"}
       ],
       "semantics": {
         "reads": ["capture.photo_mode_flag"],
         "calling_convention": "aapcs64"
       },
       "evidence": {
-        "level": "DEVICE_VERIFIED",
-        "references": ["src/z8aio/liveguard.py"]
+        "status": "VERIFIED",
+        "scope": "HISTORICAL_DEVICE",
+        "references": ["docs/analysis/conflicts-r32.md"]
       }
     },
     {
@@ -116,13 +116,13 @@
       "kind": "FUNCTION",
       "description": "Per-frame shutter stop handler (v0.1.1 card-wav prematurely hooked this for burst release)",
       "addresses": [
-        {"profile": "nikon-z8-c3.11-stock", "va": "0x40F9D00C", "size": 4, "expected_bytes_hex": "29018ed2", "evidence_level": "STATIC_VERIFIED"},
-        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x40F9D00C", "size": 4, "expected_bytes_hex": "29018ed2", "evidence_level": "EMULATOR_VERIFIED"},
-        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x40F9D00C", "size": 4, "expected_bytes_hex": "29018ed2", "evidence_level": "DEVICE_VERIFIED"}
+        {"profile": "nikon-z8-c3.11-stock", "va": "0x40F9D00C", "size": 4, "expected_bytes_hex": "29018ed2", "evidence_status": "VERIFIED", "verification_scope": "STATIC_ANALYSIS"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x40F9D00C", "size": 4, "expected_bytes_hex": "29018ed2", "evidence_status": "VERIFIED", "verification_scope": "HISTORICAL_DEVICE"}
       ],
       "evidence": {
-        "level": "DEVICE_VERIFIED",
-        "references": ["docs/analysis/cardwav-burst.md", "src/z8aio/cwburst.py"]
+        "status": "VERIFIED",
+        "scope": "HISTORICAL_DEVICE",
+        "references": ["docs/analysis/cardwav-burst.md"]
       }
     },
     {
@@ -130,9 +130,8 @@
       "kind": "FUNCTION",
       "description": "Capture sequence termination handler (sole clearer of 0xA03BC7014)",
       "addresses": [
-        {"profile": "nikon-z8-c3.11-stock", "va": "0x40F9D06C", "size": 4, "expected_bytes_hex": "88028ed2", "evidence_level": "STATIC_VERIFIED"},
-        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x40F9D06C", "size": 4, "expected_bytes_hex": "88028ed2", "evidence_level": "EMULATOR_VERIFIED"},
-        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x40F9D06C", "size": 4, "expected_bytes_hex": "88028ed2", "evidence_level": "DEVICE_VERIFIED"}
+        {"profile": "nikon-z8-c3.11-stock", "va": "0x40F9D06C", "size": 4, "expected_bytes_hex": "88028ed2", "evidence_status": "VERIFIED", "verification_scope": "STATIC_ANALYSIS"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x40F9D06C", "size": 4, "expected_bytes_hex": "88028ed2", "evidence_status": "VERIFIED", "verification_scope": "HISTORICAL_DEVICE"}
       ],
       "semantics": {
         "reads": ["capture.sequence_state"],
@@ -140,8 +139,9 @@
         "calls": ["nikon.capture.stop_cleanup"]
       },
       "evidence": {
-        "level": "DEVICE_VERIFIED",
-        "references": ["docs/analysis/cardwav-burst.md", "src/z8aio/cwburst.py"]
+        "status": "VERIFIED",
+        "scope": "HISTORICAL_DEVICE",
+        "references": ["docs/analysis/cardwav-burst.md"]
       }
     },
     {
@@ -149,16 +149,16 @@
       "kind": "FUNCTION",
       "description": "Native DS settings transaction acquire entry point",
       "addresses": [
-        {"profile": "nikon-z8-c3.11-stock", "va": "0x41014524", "size": 4, "evidence_level": "STATIC_VERIFIED"},
-        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x41014524", "size": 4, "evidence_level": "STATIC_VERIFIED"},
-        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x41014524", "size": 4, "evidence_level": "DEVICE_VERIFIED"}
+        {"profile": "nikon-z8-c3.11-stock", "va": "0x41014524", "size": 4, "evidence_status": "VERIFIED", "verification_scope": "STATIC_ANALYSIS"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x41014524", "size": 4, "evidence_status": "VERIFIED", "verification_scope": "HISTORICAL_DEVICE"}
       ],
       "semantics": {
         "writes": ["settings.transaction_state"]
       },
       "evidence": {
-        "level": "DEVICE_VERIFIED",
-        "references": ["docs/analysis/extbank-persistence.md", "src/z8aio/extbank.py"]
+        "status": "VERIFIED",
+        "scope": "HISTORICAL_DEVICE",
+        "references": ["docs/analysis/extbank-persistence.md"]
       }
     },
     {
@@ -166,58 +166,58 @@
       "kind": "BOOT_COPY_RANGE",
       "description": "Boot ROM-to-RAM copy end address instruction sequence (movz/movk x8)",
       "addresses": [
-        {"profile": "nikon-z8-c3.11-stock", "va": "0x41184D8C", "size": 32, "evidence_level": "STATIC_VERIFIED"},
-        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x41184D8C", "size": 32, "evidence_level": "EMULATOR_VERIFIED"},
-        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x41184D8C", "size": 32, "evidence_level": "DEVICE_VERIFIED"}
+        {"profile": "nikon-z8-c3.11-stock", "va": "0x41184D8C", "size": 32, "evidence_status": "VERIFIED", "verification_scope": "STATIC_ANALYSIS"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x41184D8C", "size": 32, "evidence_status": "VERIFIED", "verification_scope": "QEMU"}
       ],
       "semantics": {
         "writes": ["boot.ram_copy_limit"],
         "preserves": ["boot.ram_copy_coverage"]
       },
       "evidence": {
-        "level": "DEVICE_VERIFIED",
-        "references": ["src/z8aio/compose.py"]
+        "status": "VERIFIED",
+        "scope": "QEMU",
+        "references": ["docs/analysis/conflicts-r32.md"]
       }
     },
     {
       "symbol_id": "nfp.nraw.derived_update_handler",
       "kind": "FUNCTION",
-      "description": "NFP opengate-nraw Q3 derived_update normalization handler in Fenestra base",
+      "description": "NFP opengate-nraw Q3 derived_update normalization handler in Fenestra r32 base",
       "addresses": [
-        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x40951510", "size": 40, "evidence_level": "EMULATOR_VERIFIED"},
-        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x40951510", "size": 40, "evidence_level": "DEVICE_VERIFIED"}
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x40951510", "size": 40, "evidence_status": "VERIFIED", "verification_scope": "HISTORICAL_DEVICE"}
       ],
       "evidence": {
-        "level": "DEVICE_VERIFIED",
-        "references": ["src/z8aio/nraw.py"]
+        "status": "VERIFIED",
+        "scope": "HISTORICAL_DEVICE",
+        "references": ["docs/analysis/conflicts-r32.md"]
       }
     },
     {
       "symbol_id": "nikon.menu.page_dispatch",
       "kind": "FUNCTION",
-      "description": "Stock menu page dispatcher (pure stock in r31/r32 Pure EL1 bases)",
+      "description": "Stock menu page dispatcher (pure stock in r32 Pure EL1 base)",
       "addresses": [
-        {"profile": "nikon-z8-c3.11-stock", "va": "0x403DB694", "size": 64, "evidence_level": "STATIC_VERIFIED"},
-        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x403DB694", "size": 64, "evidence_level": "EMULATOR_VERIFIED"},
-        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x403DB694", "size": 64, "evidence_level": "DEVICE_VERIFIED"}
+        {"profile": "nikon-z8-c3.11-stock", "va": "0x403DB694", "size": 64, "evidence_status": "VERIFIED", "verification_scope": "STATIC_ANALYSIS"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x403DB694", "size": 64, "evidence_status": "VERIFIED", "verification_scope": "QEMU"}
       ],
       "evidence": {
-        "level": "DEVICE_VERIFIED",
-        "references": ["src/z8aio/menus.py"]
+        "status": "VERIFIED",
+        "scope": "QEMU",
+        "references": ["docs/analysis/conflicts-r32.md"]
       }
     },
     {
       "symbol_id": "nikon.menu.navigate",
       "kind": "FUNCTION",
-      "description": "Stock menu navigation handler (pure stock in r31/r32 Pure EL1 bases)",
+      "description": "Stock menu navigation handler (pure stock in r32 Pure EL1 base)",
       "addresses": [
-        {"profile": "nikon-z8-c3.11-stock", "va": "0x403AF53C", "size": 8192, "evidence_level": "STATIC_VERIFIED"},
-        {"profile": "nikon-z8-c3.11-fenestra-r31", "va": "0x403AF53C", "size": 8192, "evidence_level": "EMULATOR_VERIFIED"},
-        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x403AF53C", "size": 8192, "evidence_level": "DEVICE_VERIFIED"}
+        {"profile": "nikon-z8-c3.11-stock", "va": "0x403AF53C", "size": 8192, "evidence_status": "VERIFIED", "verification_scope": "STATIC_ANALYSIS"},
+        {"profile": "nikon-z8-c3.11-fenestra-r32", "va": "0x403AF53C", "size": 8192, "evidence_status": "VERIFIED", "verification_scope": "QEMU"}
       ],
       "evidence": {
-        "level": "DEVICE_VERIFIED",
-        "references": ["src/z8aio/menus.py"]
+        "status": "VERIFIED",
+        "scope": "QEMU",
+        "references": ["docs/analysis/conflicts-r32.md"]
       }
     }
   ]

@@ -1,15 +1,13 @@
-"""Firmware structures, memory/file regions, version diffs, and unified KnowledgeBase."""
+"""Firmware structures, memory/file regions, evidence records, and unified KnowledgeBase."""
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
 import yaml
 
-from ..core.artifacts import Address, AddressSpace
+from ..core.artifacts import Address, AddressSpace, EvidenceRecord
 from .profile import FirmwareProfile
 from .symbols import SymbolRegistry
 
@@ -54,6 +52,9 @@ class StructureDef:
         if field_name not in self.fields:
             raise KeyError(f"structure {self.structure_id!r} has no field {field_name!r}")
         return self.fields[field_name]
+
+    def applies_to(self, profile_id: str) -> bool:
+        return not self.profiles or profile_id in self.profiles
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> StructureDef:
@@ -141,35 +142,15 @@ class RegionDef:
         )
 
 
-@dataclass(frozen=True)
-class FirmwareDiff:
-    """Structured cross-version symbol & layout delta between two profiles."""
-
-    from_profile: str
-    to_profile: str
-    symbol_shifts: dict[str, dict[str, Any]] = field(default_factory=dict)
-    notes: tuple[str, ...] = ()
-
-    @classmethod
-    def from_file(cls, path: Path) -> FirmwareDiff:
-        raw = json.loads(Path(path).read_text(encoding="utf-8"))
-        return cls(
-            from_profile=str(raw["from_profile"]),
-            to_profile=str(raw["to_profile"]),
-            symbol_shifts=dict(raw.get("symbol_shifts") or {}),
-            notes=tuple(str(n) for n in (raw.get("notes") or ())),
-        )
-
-
 class KnowledgeBase:
-    """Unified Firmware Knowledge Base loaded for a FirmwareProfile (Spec Section 6)."""
+    """Unified Firmware Knowledge Base loaded for a FirmwareProfile."""
 
     def __init__(self, profile: FirmwareProfile) -> None:
         self.profile = profile
         self.symbols = SymbolRegistry()
         self.structures: dict[str, StructureDef] = {}
         self.regions: dict[str, RegionDef] = {}
-        self.diffs: list[FirmwareDiff] = []
+        self.evidence: dict[str, EvidenceRecord] = {}
 
     @classmethod
     def load_for_profile(cls, profile: FirmwareProfile) -> KnowledgeBase:
@@ -189,7 +170,8 @@ class KnowledgeBase:
                 raw = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
                 for item in raw.get("structures") or []:
                     sd = StructureDef.from_dict(item)
-                    kb.structures[sd.structure_id] = sd
+                    if sd.applies_to(profile.profile_id):
+                        kb.structures[sd.structure_id] = sd
 
         for rel in profile.regions_files:
             p = root / rel
@@ -200,33 +182,74 @@ class KnowledgeBase:
                     if rd.applies_to(profile.profile_id):
                         kb.regions[rd.region_id] = rd
 
-        for rel in profile.diffs_files:
+        for rel in profile.evidence_files:
             p = root / rel
             if p.is_file():
-                kb.diffs.append(FirmwareDiff.from_file(p))
+                raw = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+                for item in raw.get("records") or []:
+                    rec = EvidenceRecord.from_dict(item)
+                    kb.evidence[rec.evidence_id] = rec
 
         return kb
 
+    def boot_copy_range_va(self) -> tuple[int, int] | None:
+        """Return (start_va, end_va) of the profile's boot ROM-to-RAM copy range, or None."""
+        region_id = str(
+            self.profile.identity_layout.get("boot_copy_range_region", "main.boot.copy_range")
+        )
+        region = self.regions.get(region_id)
+        if region is None:
+            return None
+        if region.address_space == AddressSpace.MAIN_VA.value:
+            return (region.start, region.end)
+        start_va = self.profile.to_main_va(Address(region.address_space, region.start))
+        end_va = self.profile.to_main_va(Address(region.address_space, region.end))
+        return (start_va, end_va)
+
+    def boot_copy_end_va(self) -> int | None:
+        """Return end VA of the profile's boot ROM-to-RAM copy range, or None."""
+        rng = self.boot_copy_range_va()
+        return rng[1] if rng is not None else None
+
+    def identity_layout(self) -> dict[str, Any]:
+        """Return profile-bound firmware identity layout specification."""
+        return dict(self.profile.identity_layout)
+
+    def string_id_policy(self) -> dict[str, Any]:
+        """Return profile-bound string ID allocation & reservation policy."""
+        return dict(self.profile.string_id_policy)
+
     def available_code_regions(self) -> list[RegionDef]:
-        return [
-            r
-            for r in self.regions.values()
-            if r.state == "AVAILABLE" and not r.reserved and r.permissions.execute
-        ]
+        return sorted(
+            (
+                r
+                for r in self.regions.values()
+                if r.state == "AVAILABLE" and not r.reserved and r.permissions.execute
+            ),
+            key=lambda r: r.region_id,
+        )
 
     def alias_windows(self) -> list[RegionDef]:
-        return [r for r in self.regions.values() if r.state == "ALIAS_WINDOW"]
+        return sorted(
+            (r for r in self.regions.values() if r.state == "ALIAS_WINDOW"),
+            key=lambda r: r.region_id,
+        )
 
     def reserved_regions(self) -> list[RegionDef]:
-        return [r for r in self.regions.values() if r.state in ("RESERVED", "PROTECTED")]
+        return sorted(
+            (r for r in self.regions.values() if r.state in ("RESERVED", "PROTECTED")),
+            key=lambda r: r.region_id,
+        )
 
     def summary(self) -> dict[str, Any]:
+        bcr = self.boot_copy_range_va()
         return {
             "profile_id": self.profile.profile_id,
             "symbol_count": len(self.symbols),
             "profile_bound_symbols": len(self.symbols.find_for_profile(self.profile.profile_id)),
             "structure_count": len(self.structures),
             "region_count": len(self.regions),
+            "evidence_count": len(self.evidence),
             "available_code_regions": [r.region_id for r in self.available_code_regions()],
-            "diff_count": len(self.diffs),
+            "boot_copy_range_va": [hex(bcr[0]), hex(bcr[1])] if bcr else None,
         }

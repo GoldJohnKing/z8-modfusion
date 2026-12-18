@@ -1,0 +1,60 @@
+schema: modfusion-resource-allocation/v1
+version: "1.0.0"
+
+code_regions:
+  main.zero.region.01:
+    strategy: deterministic_first_fit
+    require_zero_bytes: true
+    enforce_boot_copy_range: true
+    enforce_ram_alias_exclusion: true
+    enforce_arm64_branch_reach: true
+    slots:
+      - resource_id: spaf.core
+        owner: integration.spaf_relocation
+        alignment: 0x1000
+        kind: CODE_CAVE
+        description: "Relocated SPAF core_lite executable unit"
+      - resource_id: spaf.arena
+        owner: integration.spaf_relocation
+        alignment: 0x1000
+        kind: CODE_CAVE
+        description: "Relocated SPAF arena_v35 executable unit"
+      - resource_id: integration.text_chain
+        owner: integration.text_resolver_chain
+        alignment: 0x1000
+        kind: TRAMPOLINE
+        description: "Three-party UI text resolver chain unstacking trampoline"
+      - resource_id: integration.nraw
+        owner: integration.nraw_equivalent_hook
+        alignment: 0x1000
+        kind: TRAMPOLINE
+        description: "N-RAW Q3 derived_update equivalent normalization trampoline"
+      - resource_id: integration.liveguard
+        owner: integration.liveguard
+        alignment: 0x1000
+        kind: TRAMPOLINE
+        description: "Live Photo shutter audio guard trampoline"
+      - resource_id: native.spaf_defaults
+        owner: native.spaf_defaults
+        alignment: 0x1000
+        kind: TRAMPOLINE
+        description: "Lazy default-all-on subject detection trampolines"
+      - resource_id: integration.cwburst
+        owner: integration.cwburst
+        alignment: 0x200
+        kind: TRAMPOLINE
+        description: "Card-WAV burst kind-gate and sequence-end release trampolines"
+
+string_ids:
+  policy_source: firmware_profile.string_id_policy
+  deterministic_order:
+    - resource_id: spaf.title_string_id
+      owner: integration.text_resolver_chain
+      strategy: highest_unused_module_slot
+      slot_policy: spaf_slot
+      count: 1
+    - resource_id: cardwav.label_string_ids
+      owner: integration.text_resolver_chain
+      strategy: contiguous_module_page
+      min_module_page_policy: cardwav_min_module_page
+      count: 21

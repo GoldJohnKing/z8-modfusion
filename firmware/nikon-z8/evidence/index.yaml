@@ -1,0 +1,81 @@
+schema: modfusion-evidence/v1
+
+records:
+  - evidence_id: ev.stock.c311.identity
+    profile_id: nikon-z8-c3.11-stock
+    status: VERIFIED
+    scope: STATIC_ANALYSIS
+    image_sha256: "2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853"
+    source: "BASELINE.md"
+    conclusion: "Official Nikon Z8 C 3.11 package (99,051,117 B, sha256 d67413c2...) unpacks to stock MAIN (81,807,709 B); boot copy range ends at 0x408BF8F0."
+    references:
+      - BASELINE.md
+
+  - evidence_id: ev.r32.base.reproduction
+    profile_id: nikon-z8-c3.11-fenestra-r32
+    status: VERIFIED
+    scope: OFFLINE_BUILD
+    image_sha256: "4fea9a02842524afa46df6ae1be3f266b51865a80492e003aa32057c90c95f8d"
+    source: "BASELINE.md"
+    conclusion: "fenestra-z8 V71.7-r32 (c027a6b6) No-Fenestra Pure EL1 base reproduces bit-identically (81,807,709 B, Build ID 0xB5D0BEF5, boot copy range extended to 0x40C00000)."
+    references:
+      - BASELINE.md
+      - docs/analysis/conflicts-r32.md
+
+  - evidence_id: ev.r32.nfp_v051.parity
+    profile_id: nikon-z8-c3.11-fenestra-r32
+    status: VERIFIED
+    scope: BINARY_DIFF
+    image_sha256: "4fea9a02842524afa46df6ae1be3f266b51865a80492e003aa32057c90c95f8d"
+    source: "docs/analysis/nfp-parity-r32.md"
+    conclusion: "Fenestra r32 base embeds NikonFirmwarePatch v0.5.1 (25fefa1e) with 0 missing sites across 1,323 audited sites (1,312 covered, 11 NFP no-op, 275 relocated divergences)."
+    references:
+      - docs/analysis/nfp-parity-r32.md
+      - docs/analysis/conflicts-r32.md
+
+  - evidence_id: ev.r32.symbols.static
+    profile_id: nikon-z8-c3.11-fenestra-r32
+    status: VERIFIED
+    scope: STATIC_ANALYSIS
+    image_sha256: "4fea9a02842524afa46df6ae1be3f266b51865a80492e003aa32057c90c95f8d"
+    source: "docs/analysis/conflicts-r32.md"
+    conclusion: "All 38 Nikon Z8 C 3.11 / Fenestra r32 semantic symbols, hooks, DS entries, identity sites, and PCNNP/QData model regions verified statically against stock and r32 MAIN."
+    references:
+      - docs/analysis/conflicts-r32.md
+      - docs/analysis/chain-0x4032e130.md
+      - docs/analysis/extbank-persistence.md
+      - docs/analysis/cardwav-burst.md
+      - docs/analysis/pcnnp-r17.md
+
+  - evidence_id: ev.r32.qemu.smoke
+    profile_id: nikon-z8-c3.11-fenestra-r32
+    status: VERIFIED
+    scope: QEMU
+    image_sha256: "8bfb5523b3f423464c968f3cb710bbcf39b0b6748215b950928a085ab72cc7e6"
+    source: "BASELINE.md"
+    conclusion: "Automated z8-qemu smoke probes (V1 no-card boot 208 checks, V2 text-chain hit at 0x401EC618, V3 active FENESTRA, V3b SAFE.FLAG bypass, V3c legacy card compatibility) passed with zero panic on Build ID 0xF9CAEA98."
+    references:
+      - BASELINE.md
+      - docs/manual-verification.md
+
+  - evidence_id: ev.r32.device.historical_0xF9CAEA98
+    profile_id: nikon-z8-c3.11-fenestra-r32
+    status: PARTIALLY_VERIFIED
+    scope: HISTORICAL_DEVICE
+    image_sha256: "8bfb5523b3f423464c968f3cb710bbcf39b0b6748215b950928a085ab72cc7e6"
+    source: "docs/manual-verification.md"
+    conclusion: "Historical real-hardware sign-off by user on 2026-12-15 for Build ID 0xF9CAEA98 (legacy pipeline). Not exhaustive; D8 scenario 4 did not pass and known limitations apply."
+    references:
+      - BASELINE.md
+      - docs/manual-verification.md
+      - docs/plan-device-stages.md
+
+  - evidence_id: ev.next.device.not_tested
+    profile_id: nikon-z8-c3.11-fenestra-r32
+    status: NOT_TESTED
+    scope: DEVICE_NOT_TESTED
+    image_sha256: ""
+    source: "docs/superpowers/specs/2026-12-18-modfusion-next-design.md"
+    conclusion: "ModFusion Next pipeline outputs are never flashed to physical Nikon Z8 hardware during automated validation; V5 remains NOT_TESTED."
+    references:
+      - docs/superpowers/specs/2026-12-18-modfusion-next-design.md

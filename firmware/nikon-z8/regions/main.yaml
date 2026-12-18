@@ -15,10 +15,25 @@ regions:
       copied_to_ram: true
       ram_alias_checked: true
       reserved: false
-    description: "Verified zero code cave in stock ROM tail copied to RAM via Fenestra boot copy_end 0x40C00000"
+    description: "Verified zero code cave in stock ROM tail copied to RAM via Fenestra r32 boot copy_end 0x40C00000"
     profiles:
-      - nikon-z8-c3.11-fenestra-r31
       - nikon-z8-c3.11-fenestra-r32
+
+  - region_id: main.boot.copy_range
+    address_space: MAIN_VA
+    start: 0x40200000
+    end: 0x408BF8F0
+    state: PROTECTED
+    permissions:
+      read: true
+      write: false
+      execute: true
+    constraints:
+      copied_to_ram: true
+      reserved: true
+    description: "Stock C 3.11 ROM-to-RAM boot copy range (does not cover main.zero.region.01)"
+    profiles:
+      - nikon-z8-c3.11-stock
 
   - region_id: main.boot.copy_range
     address_space: MAIN_VA
@@ -32,7 +47,6 @@ regions:
     constraints:
       copied_to_ram: true
       reserved: true
-    description: "ROM-to-RAM boot copy range configured by Fenestra r31/r32 base"
+    description: "ROM-to-RAM boot copy range configured by Fenestra r32 base"
     profiles:
-      - nikon-z8-c3.11-fenestra-r31
       - nikon-z8-c3.11-fenestra-r32

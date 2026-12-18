@@ -12,9 +12,8 @@ regions:
       execute: true
     constraints:
       reserved: true
-    description: "Fenestra r31/r32 Pure EL1 display library and extended menus (old SPAF core/arena window)"
+    description: "Fenestra r32 Pure EL1 display library and extended menus (old SPAF core/arena window)"
     profiles:
-      - nikon-z8-c3.11-fenestra-r31
       - nikon-z8-c3.11-fenestra-r32
 
   - region_id: protected.identity.pub_ver
@@ -28,7 +27,7 @@ regions:
       execute: true
     constraints:
       reserved: true
-    description: "Public firmware version instruction trio (sole writer: z8aio/identity)"
+    description: "Public firmware version instruction trio (sole writer: native.identity)"
 
   - region_id: protected.identity.crc16_hood
     address_space: MAIN_VA
@@ -54,7 +53,7 @@ regions:
       execute: false
     constraints:
       reserved: true
-    description: "Runtime internal firmware identity string (sole writer: z8aio/identity)"
+    description: "Runtime internal firmware identity string (sole writer: native.identity)"
 
   - region_id: protected.identity.trailer
     address_space: MAIN_VA
@@ -67,7 +66,7 @@ regions:
       execute: false
     constraints:
       reserved: true
-    description: "Trailer internal firmware identity string (sole writer: z8aio/identity)"
+    description: "Trailer internal firmware identity string (sole writer: native.identity)"
 
   - region_id: protected.identity.build_id
     address_space: MAIN_VA
@@ -80,4 +79,4 @@ regions:
       execute: false
     constraints:
       reserved: true
-    description: "Firmware Build ID word (computed and written last by identity module)"
+    description: "Firmware Build ID word (computed and written last by native.identity)"

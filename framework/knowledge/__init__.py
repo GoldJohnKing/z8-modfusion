@@ -11,7 +11,6 @@ from .profile import (
     load_firmware_profile,
 )
 from .structures import (
-    FirmwareDiff,
     KnowledgeBase,
     RegionDef,
     RegionPermissions,
@@ -30,7 +29,6 @@ from .symbols import (
 __all__ = [
     "AddressSpaceSpec",
     "ComponentSpec",
-    "FirmwareDiff",
     "FirmwareProfile",
     "KnowledgeBase",
     "LocatorError",

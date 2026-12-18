@@ -1,0 +1,109 @@
+schema: modfusion-structures/v1
+
+structures:
+  - structure_id: nikon.identity.crc16_neighborhood
+    size: 0x04
+    base_symbol: identity.crc16_neighborhood
+    description: "CRC16 neighborhood word guarded by repacker and identity module (must remain 0xd2ffff17)"
+    fields:
+      - name: guard_word
+        offset: 0x00
+        size: 4
+        type: uint32
+        semantic_role: repacker_crc16_guard
+        invariants:
+          - identity.crc16_neighborhood_immutable
+
+  - structure_id: nikon.identity.public_version_trio
+    size: 0x0C
+    base_symbol: identity.public_version
+    description: "Public firmware version ARM64 instruction trio encoding 5-char VV.VV (movz w8 / movk w8 / movz w9)"
+    fields:
+      - name: word0_movz_c0_c1
+        offset: 0x00
+        size: 4
+        type: uint32
+        description: "movz w8, #LE16(c0, c1)"
+        semantic_role: public_version_chars_0_1
+      - name: word1_movk_c2_c3
+        offset: 0x04
+        size: 4
+        type: uint32
+        description: "movk w8, #LE16(c2, c3), lsl #16"
+        semantic_role: public_version_chars_2_3
+      - name: word2_movz_c4
+        offset: 0x08
+        size: 4
+        type: uint32
+        description: "movz w9, #c4"
+        semantic_role: public_version_char_4
+
+  - structure_id: nikon.identity.runtime_string
+    size: 0x09
+    base_symbol: identity.runtime
+    description: "Runtime internal firmware identity string (8-char ASCII VV.VV.pN + NUL)"
+    fields:
+      - name: version_ascii
+        offset: 0x00
+        size: 8
+        type: ascii
+        semantic_role: runtime_internal_version
+      - name: nul_terminator
+        offset: 0x08
+        size: 1
+        type: uint8
+        invariants:
+          - identity.nul_terminated
+
+  - structure_id: nikon.identity.trailer_string
+    size: 0x09
+    base_symbol: identity.trailer
+    description: "Trailer internal firmware identity string (8-char ASCII VV.VV.pN + NUL)"
+    fields:
+      - name: version_ascii
+        offset: 0x00
+        size: 8
+        type: ascii
+        semantic_role: trailer_internal_version
+      - name: nul_terminator
+        offset: 0x08
+        size: 1
+        type: uint8
+        invariants:
+          - identity.nul_terminated
+
+  - structure_id: nikon.identity.tail_banner
+    size: 0x0D
+    description: "Variable-length MAIN tail banner at len(main) - 13 ('Ver.' + 8-char version + NUL)"
+    fields:
+      - name: prefix
+        offset: 0x00
+        size: 4
+        type: ascii
+        description: "Fixed ASCII prefix 'Ver.'"
+        semantic_role: tail_banner_prefix
+      - name: version_ascii
+        offset: 0x04
+        size: 8
+        type: ascii
+        semantic_role: tail_banner_version
+      - name: nul_terminator
+        offset: 0x0C
+        size: 1
+        type: uint8
+        invariants:
+          - identity.nul_terminated
+
+  - structure_id: nikon.identity.build_id_word
+    size: 0x04
+    base_symbol: identity.build_id
+    description: "32-bit Firmware Build ID (LE32(SHA256(main with zeroed field)[:4]) | 0x01000000); stamped last"
+    fields:
+      - name: build_id
+        offset: 0x00
+        size: 4
+        type: uint32
+        semantic_role: firmware_build_id
+        invariants:
+          - identity.build_id_high_flag_0x01000000
+          - identity.build_id_written_last

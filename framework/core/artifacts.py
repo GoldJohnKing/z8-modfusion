@@ -1,4 +1,4 @@
-"""Core data types: FirmwareArtifact, typed Address, Evidence, and License status."""
+"""Core data types: canonical vocabularies, FirmwareArtifact, typed Address, and Evidence."""
 
 from __future__ import annotations
 
@@ -8,6 +8,8 @@ from pathlib import Path
 from typing import Any
 
 from .ids import deterministic_id, sha256_bytes, sha256_file
+
+_HEX_CHARS = frozenset("0123456789abcdefABCDEF")
 
 
 class AddressSpace(StrEnum):
@@ -54,7 +56,7 @@ class Address:
     def __post_init__(self) -> None:
         if not self.space or not isinstance(self.space, str):
             raise ValueError(f"Address space must be a non-empty string, got {self.space!r}")
-        if not isinstance(self.value, int) or self.value < 0:
+        if not isinstance(self.value, int) or isinstance(self.value, bool) or self.value < 0:
             raise ValueError(f"Address value must be a non-negative int, got {self.value!r}")
         object.__setattr__(self, "space", AddressSpace.normalize(self.space))
 
@@ -77,13 +79,58 @@ class Address:
         return f"{self.space}:{self.value:#x}"
 
 
-class EvidenceLevel(StrEnum):
-    """Evidence maturity levels (never auto-inherited across Firmware Profiles)."""
+class EvidenceStatus(StrEnum):
+    """Canonical 8-state evidence status vocabulary (Master Prompt §1.6 & §3.9)."""
 
-    HYPOTHESIS = "HYPOTHESIS"
-    STATIC_VERIFIED = "STATIC_VERIFIED"
-    EMULATOR_VERIFIED = "EMULATOR_VERIFIED"
-    DEVICE_VERIFIED = "DEVICE_VERIFIED"
+    VERIFIED = "VERIFIED"
+    PARTIALLY_VERIFIED = "PARTIALLY_VERIFIED"
+    INFERRED = "INFERRED"
+    UNKNOWN = "UNKNOWN"
+    UNSUPPORTED = "UNSUPPORTED"
+    BLOCKED = "BLOCKED"
+    NOT_TESTED = "NOT_TESTED"
+    INVALID = "INVALID"
+
+
+class VerificationScope(StrEnum):
+    """Canonical verification scope vocabulary (Master Prompt §1.6)."""
+
+    STATIC_ANALYSIS = "STATIC_ANALYSIS"
+    BINARY_DIFF = "BINARY_DIFF"
+    OFFLINE_BUILD = "OFFLINE_BUILD"
+    EMULATOR = "EMULATOR"
+    QEMU = "QEMU"
+    HISTORICAL_DEVICE = "HISTORICAL_DEVICE"
+    DEVICE_NOT_TESTED = "DEVICE_NOT_TESTED"
+
+
+class CompatibilityStatus(StrEnum):
+    """Canonical 6-state compatibility matrix vocabulary (Master Prompt §3.10)."""
+
+    VERIFIED = "VERIFIED"
+    PARTIALLY_VERIFIED = "PARTIALLY_VERIFIED"
+    INCOMPATIBLE = "INCOMPATIBLE"
+    UNSUPPORTED = "UNSUPPORTED"
+    BLOCKED = "BLOCKED"
+    NOT_TESTED = "NOT_TESTED"
+
+
+class ConflictClassification(StrEnum):
+    """Canonical 5-state conflict classification vocabulary (Master Prompt §3.14)."""
+
+    IDENTICAL = "IDENTICAL"
+    COMPOSABLE = "COMPOSABLE"
+    MUTUALLY_EXCLUSIVE = "MUTUALLY_EXCLUSIVE"
+    INCOMPATIBLE = "INCOMPATIBLE"
+    UNRESOLVED = "UNRESOLVED"
+
+
+class ModificationSourceType(StrEnum):
+    """Canonical 3-state modification origin vocabulary (Master Prompt §3.12)."""
+
+    UPSTREAM_DERIVED = "UPSTREAM_DERIVED"
+    MODFUSION_NATIVE = "MODFUSION_NATIVE"
+    INTEGRATION_DERIVED = "INTEGRATION_DERIVED"
 
 
 class LicenseStatus(StrEnum):
@@ -101,9 +148,10 @@ class EvidenceRecord:
     """Audit-grade evidence record bound to a specific Firmware Profile & image hash."""
 
     evidence_id: str
-    level: EvidenceLevel
     profile_id: str
-    conclusion: str
+    conclusion: str = ""
+    status: EvidenceStatus = EvidenceStatus.UNKNOWN
+    scope: VerificationScope = VerificationScope.STATIC_ANALYSIS
     image_sha256: str = ""
     tool_version: str = "0.1.0"
     timestamp: str = ""
@@ -113,7 +161,8 @@ class EvidenceRecord:
     def to_dict(self) -> dict[str, Any]:
         return {
             "evidence_id": self.evidence_id,
-            "level": self.level.value,
+            "status": self.status.value,
+            "scope": self.scope.value,
             "profile_id": self.profile_id,
             "tool_version": self.tool_version,
             "timestamp": self.timestamp,
@@ -125,27 +174,30 @@ class EvidenceRecord:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> EvidenceRecord:
+        status_raw = data.get("status", EvidenceStatus.UNKNOWN.value)
+        scope_raw = data.get("scope", VerificationScope.STATIC_ANALYSIS.value)
         return cls(
             evidence_id=str(data["evidence_id"]),
-            level=EvidenceLevel(str(data["level"])),
             profile_id=str(data["profile_id"]),
             conclusion=str(data.get("conclusion", "")),
+            status=EvidenceStatus(str(status_raw)),
+            scope=VerificationScope(str(scope_raw)),
             image_sha256=str(data.get("image_sha256", "")),
             tool_version=str(data.get("tool_version", "0.1.0")),
             timestamp=str(data.get("timestamp", "")),
             source=str(data.get("source", "")),
-            references=tuple(data.get("references", ())),
+            references=tuple(str(r) for r in (data.get("references") or ())),
         )
 
 
 @dataclass(frozen=True)
 class FirmwareArtifact:
-    """Immutable descriptor for an input or intermediate firmware binary.
+    """Immutable descriptor for an input, intermediate, or output firmware binary.
 
-    Rules (Spec 4.1):
-    - SHA-256 MUST always be computed from actual bytes.
+    Rules:
+    - SHA-256 MUST always be computed from actual bytes (no placeholder zeros on real artifacts).
     - Firmware identity MUST NOT be inferred from filename alone.
-    - Every unpack/decrypt/repack creates a new FirmwareArtifact.
+    - Every unpack/decrypt/transform/repack produces a new FirmwareArtifact linked by parent_artifact_ids.
     """
 
     artifact_id: str
@@ -156,12 +208,28 @@ class FirmwareArtifact:
     firmware_identity: str | None = None
     extracted_components: dict[str, str] = field(default_factory=dict)
     path: Path | None = None
+    role: str = "raw"
+    profile_id: str | None = None
+    parent_artifact_ids: tuple[str, ...] = ()
+    upstream_revisions: dict[str, str] = field(default_factory=dict)
+    embedded_capabilities: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        if len(self.sha256) != 64:
-            raise ValueError(f"sha256 must be 64 hex chars, got {self.sha256!r}")
         if self.size < 0:
             raise ValueError(f"size must be non-negative, got {self.size}")
+        is_valid_hex_64 = len(self.sha256) == 64 and all(c in _HEX_CHARS for c in self.sha256)
+        if self.container_format != "planned":
+            if not is_valid_hex_64 or self.sha256 == "0" * 64:
+                raise ValueError(
+                    f"sha256 must be a valid non-zero 64-char hex digest for "
+                    f"container_format={self.container_format!r}, got {self.sha256!r}"
+                )
+        elif self.sha256 and not is_valid_hex_64:
+            raise ValueError(
+                f"planned artifact sha256 must be empty or 64 hex chars, got {self.sha256!r}"
+            )
+        object.__setattr__(self, "parent_artifact_ids", tuple(self.parent_artifact_ids))
+        object.__setattr__(self, "embedded_capabilities", tuple(self.embedded_capabilities))
 
     @classmethod
     def from_file(
@@ -170,13 +238,21 @@ class FirmwareArtifact:
         container_format: str = "raw",
         firmware_identity: str | None = None,
         extracted_components: dict[str, str] | None = None,
+        *,
+        role: str = "raw",
+        profile_id: str | None = None,
+        parent_artifact_ids: tuple[str, ...] = (),
+        upstream_revisions: dict[str, str] | None = None,
+        embedded_capabilities: tuple[str, ...] = (),
     ) -> FirmwareArtifact:
         p = Path(path)
         if not p.is_file():
             raise FileNotFoundError(f"firmware artifact not found: {p}")
         digest = sha256_file(p)
         size = p.stat().st_size
-        aid = deterministic_id("artifact", {"sha256": digest, "size": size, "format": container_format})
+        aid = deterministic_id(
+            "artifact", {"sha256": digest, "size": size, "format": container_format}
+        )
         return cls(
             artifact_id=aid,
             filename=p.name,
@@ -186,6 +262,11 @@ class FirmwareArtifact:
             firmware_identity=firmware_identity,
             extracted_components=dict(extracted_components or {}),
             path=p.resolve(),
+            role=role,
+            profile_id=profile_id,
+            parent_artifact_ids=tuple(parent_artifact_ids),
+            upstream_revisions=dict(upstream_revisions or {}),
+            embedded_capabilities=tuple(embedded_capabilities),
         )
 
     @classmethod
@@ -196,10 +277,18 @@ class FirmwareArtifact:
         container_format: str = "raw",
         firmware_identity: str | None = None,
         extracted_components: dict[str, str] | None = None,
+        *,
+        role: str = "raw",
+        profile_id: str | None = None,
+        parent_artifact_ids: tuple[str, ...] = (),
+        upstream_revisions: dict[str, str] | None = None,
+        embedded_capabilities: tuple[str, ...] = (),
     ) -> FirmwareArtifact:
         digest = sha256_bytes(data)
         size = len(data)
-        aid = deterministic_id("artifact", {"sha256": digest, "size": size, "format": container_format})
+        aid = deterministic_id(
+            "artifact", {"sha256": digest, "size": size, "format": container_format}
+        )
         return cls(
             artifact_id=aid,
             filename=filename,
@@ -209,6 +298,11 @@ class FirmwareArtifact:
             firmware_identity=firmware_identity,
             extracted_components=dict(extracted_components or {}),
             path=None,
+            role=role,
+            profile_id=profile_id,
+            parent_artifact_ids=tuple(parent_artifact_ids),
+            upstream_revisions=dict(upstream_revisions or {}),
+            embedded_capabilities=tuple(embedded_capabilities),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -218,6 +312,11 @@ class FirmwareArtifact:
             "sha256": self.sha256,
             "size": self.size,
             "container_format": self.container_format,
+            "role": self.role,
+            "profile_id": self.profile_id,
             "firmware_identity": self.firmware_identity,
+            "parent_artifact_ids": list(self.parent_artifact_ids),
+            "upstream_revisions": dict(self.upstream_revisions),
+            "embedded_capabilities": list(self.embedded_capabilities),
             "extracted_components": dict(self.extracted_components),
         }

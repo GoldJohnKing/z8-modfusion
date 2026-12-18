@@ -1,4 +1,4 @@
-"""SemanticSymbol models and SymbolRegistry (Spec 4.3, 6.4, 6.5)."""
+"""SemanticSymbol models and SymbolRegistry with fail-closed evidence enforcement."""
 
 from __future__ import annotations
 
@@ -10,7 +10,15 @@ from typing import Any
 
 import yaml
 
-from ..core.artifacts import Address, AddressSpace, EvidenceLevel
+from ..core.artifacts import Address, AddressSpace, EvidenceStatus, VerificationScope
+
+_HARD_BLOCKED_SYMBOL_STATUSES = frozenset(
+    {
+        EvidenceStatus.INVALID,
+        EvidenceStatus.BLOCKED,
+        EvidenceStatus.UNSUPPORTED,
+    }
+)
 
 
 class SymbolKind(StrEnum):
@@ -30,15 +38,26 @@ class SymbolKind(StrEnum):
 
 @dataclass(frozen=True)
 class SymbolAddress:
-    """Profile-scoped address binding for a SemanticSymbol."""
+    """Profile-scoped address binding for a SemanticSymbol.
+
+    Defaults to `EvidenceStatus.UNKNOWN` so unverified bindings can NEVER be silently
+    treated as verified for execution.
+    """
 
     profile_id: str
     address: Address
     size: int = 4
     expected_bytes_hex: str | None = None
     expected_sha256: str | None = None
-    evidence_level: EvidenceLevel = EvidenceLevel.STATIC_VERIFIED
+    evidence_status: EvidenceStatus = EvidenceStatus.UNKNOWN
+    verification_scope: VerificationScope = VerificationScope.STATIC_ANALYSIS
     evidence_refs: tuple[str, ...] = ()
+
+    def is_executable_evidence(self, *, allow_partial: bool = False) -> bool:
+        """Return True only for VERIFIED (or PARTIALLY_VERIFIED if explicitly allowed)."""
+        if self.evidence_status == EvidenceStatus.VERIFIED:
+            return True
+        return bool(allow_partial and self.evidence_status == EvidenceStatus.PARTIALLY_VERIFIED)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> SymbolAddress:
@@ -63,15 +82,25 @@ class SymbolAddress:
 
         raw_size = data.get("size", 4)
         size = int(raw_size, 0) if isinstance(raw_size, str) else int(raw_size)
-        level_raw = data.get("evidence_level") or EvidenceLevel.STATIC_VERIFIED.value
+        status_raw = data.get("evidence_status")
+        status = (
+            EvidenceStatus(str(status_raw)) if status_raw is not None else EvidenceStatus.UNKNOWN
+        )
+        scope_raw = data.get("verification_scope")
+        scope = (
+            VerificationScope(str(scope_raw))
+            if scope_raw is not None
+            else VerificationScope.STATIC_ANALYSIS
+        )
         return cls(
             profile_id=profile_id,
             address=addr,
             size=size,
             expected_bytes_hex=data.get("expected_bytes_hex"),
             expected_sha256=data.get("expected_sha256"),
-            evidence_level=EvidenceLevel(str(level_raw)),
-            evidence_refs=tuple(data.get("evidence_refs") or ()),
+            evidence_status=status,
+            verification_scope=scope,
+            evidence_refs=tuple(str(r) for r in (data.get("evidence_refs") or ())),
         )
 
 
@@ -131,13 +160,49 @@ class SemanticSymbol:
     addresses: dict[str, SymbolAddress] = field(default_factory=dict)
     signatures: tuple[SymbolSignature, ...] = ()
     semantics: SymbolSemantics = field(default_factory=SymbolSemantics)
-    evidence_level: EvidenceLevel = EvidenceLevel.STATIC_VERIFIED
+    evidence_status: EvidenceStatus = EvidenceStatus.UNKNOWN
+    verification_scope: VerificationScope = VerificationScope.STATIC_ANALYSIS
     evidence_references: tuple[str, ...] = ()
     tags: frozenset[str] = frozenset()
 
     def address_for(self, profile_id: str) -> SymbolAddress | None:
         """Return address strictly bound to `profile_id` (no silent cross-profile inheritance)."""
         return self.addresses.get(profile_id)
+
+    def is_executable_evidence(self, *, allow_partial: bool = False) -> bool:
+        """Return True only for VERIFIED (or PARTIALLY_VERIFIED if explicitly allowed)."""
+        if self.evidence_status == EvidenceStatus.VERIFIED:
+            return True
+        return bool(allow_partial and self.evidence_status == EvidenceStatus.PARTIALLY_VERIFIED)
+
+    def require_verified_address(
+        self,
+        profile_id: str,
+        *,
+        allow_partial: bool = False,
+    ) -> SymbolAddress:
+        """Return profile-bound SymbolAddress only when evidence permits execution.
+
+        Raises ValueError if no binding exists for `profile_id`, if the symbol is
+        marked INVALID/BLOCKED/UNSUPPORTED, or if the binding's evidence_status is not
+        executable (e.g. UNKNOWN, INFERRED, INVALID, UNSUPPORTED, BLOCKED, NOT_TESTED).
+        """
+        if self.evidence_status in _HARD_BLOCKED_SYMBOL_STATUSES:
+            raise ValueError(
+                f"semantic symbol {self.symbol_id!r} has non-executable symbol-level "
+                f"evidence_status={self.evidence_status.value!r}"
+            )
+        binding = self.address_for(profile_id)
+        if binding is None:
+            raise ValueError(
+                f"semantic symbol {self.symbol_id!r} has no address binding for profile {profile_id!r}"
+            )
+        if not binding.is_executable_evidence(allow_partial=allow_partial):
+            raise ValueError(
+                f"semantic symbol {self.symbol_id!r} for profile {profile_id!r} has non-executable "
+                f"evidence_status={binding.evidence_status.value!r}"
+            )
+        return binding
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> SemanticSymbol:
@@ -147,9 +212,23 @@ class SemanticSymbol:
         for item in data.get("addresses") or data.get("versions") or []:
             sa = SymbolAddress.from_dict(item)
             addrs[sa.profile_id] = sa
-        sigs = tuple(SymbolSignature.from_dict(s) for s in (data.get("signature") or data.get("signatures") or []))
+        sigs = tuple(
+            SymbolSignature.from_dict(s)
+            for s in (data.get("signature") or data.get("signatures") or [])
+        )
         ev = data.get("evidence") or {}
-        ev_level = EvidenceLevel(str(ev.get("level", EvidenceLevel.STATIC_VERIFIED.value)))
+        ev_status_raw = ev.get("status")
+        ev_status = (
+            EvidenceStatus(str(ev_status_raw))
+            if ev_status_raw is not None
+            else EvidenceStatus.UNKNOWN
+        )
+        ev_scope_raw = ev.get("scope")
+        ev_scope = (
+            VerificationScope(str(ev_scope_raw))
+            if ev_scope_raw is not None
+            else VerificationScope.STATIC_ANALYSIS
+        )
         ev_refs = tuple(str(r) for r in (ev.get("references") or ()))
         return cls(
             symbol_id=str(data["symbol_id"]),
@@ -158,7 +237,8 @@ class SemanticSymbol:
             addresses=addrs,
             signatures=sigs,
             semantics=SymbolSemantics.from_dict(data.get("semantics")),
-            evidence_level=ev_level,
+            evidence_status=ev_status,
+            verification_scope=ev_scope,
             evidence_references=ev_refs,
             tags=frozenset(str(t) for t in (data.get("tags") or ())),
         )
@@ -173,7 +253,8 @@ class SemanticSymbol:
                     "profile": sa.profile_id,
                     "address": sa.address.to_dict(),
                     "size": sa.size,
-                    "evidence_level": sa.evidence_level.value,
+                    "evidence_status": sa.evidence_status.value,
+                    "verification_scope": sa.verification_scope.value,
                 }
                 for sa in self.addresses.values()
             ],
@@ -184,7 +265,8 @@ class SemanticSymbol:
                 "preserves": list(self.semantics.preserves),
             },
             "evidence": {
-                "level": self.evidence_level.value,
+                "status": self.evidence_status.value,
+                "scope": self.verification_scope.value,
                 "references": list(self.evidence_references),
             },
         }

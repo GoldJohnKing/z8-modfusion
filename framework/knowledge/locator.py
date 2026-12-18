@@ -1,9 +1,9 @@
-"""Semantic & binary TargetLocator (Spec 4.4) with fail-closed uniqueness and preimage checks."""
+"""Semantic & binary TargetLocator with fail-closed uniqueness, evidence, and preimage checks."""
 
 from __future__ import annotations
 
 import struct
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
@@ -27,7 +27,7 @@ class LocatorMethod(StrEnum):
 
 @dataclass(frozen=True)
 class ResolvedTarget:
-    """Verified, profile-bound target resolution result (Spec 4.4)."""
+    """Verified, profile-bound target resolution result."""
 
     symbol_id: str | None
     address_space: str
@@ -74,6 +74,18 @@ class ResolvedTarget:
             profile_id=str(data.get("profile_id", "")),
             locator_version=str(data.get("locator_version", "1.0.0")),
         )
+
+
+def _normalize_expected_bytes(
+    expected_bytes: bytes | None,
+    expected_preimage_hex: str | None,
+) -> bytes | None:
+    if expected_preimage_hex is not None:
+        from_hex = bytes.fromhex(expected_preimage_hex.replace(" ", ""))
+        if expected_bytes is not None and expected_bytes != from_hex:
+            raise LocatorError("conflicting expected_bytes and expected_preimage_hex provided")
+        return from_hex
+    return expected_bytes
 
 
 def _find_all_byte_matches(image: bytes, pattern: bytes, mask: bytes | None = None) -> list[int]:
@@ -127,19 +139,19 @@ def _decode_arm64_branch_target(word: int, pc: int) -> int | None:
 
 @dataclass
 class TargetLocator:
-    """Resolves TargetSpec descriptions into verified ResolvedTargets (Spec 4.4).
+    """Resolves target specifications into verified ResolvedTargets.
 
-    Enforces fail-closed rules:
+    Enforces fail-closed rules across all 6 locator methods:
     1. Never silently picks the first of multiple matches.
     2. Fails when match count == 0.
     3. Fails when match count > 1 (ambiguous).
-    4. Verifies preimage bytes / SHA-256 when provided.
-    5. Stamps profile_id and locator_version on every result.
+    4. Verifies preimage bytes / hex / SHA-256 whenever `image` is provided.
+    5. Rejects unverified symbols when `require_verified=True`.
+    6. Stamps profile_id and locator_version on every result.
     """
 
     knowledge: KnowledgeBase
     locator_version: str = "1.0.0"
-    _cache: dict[tuple[Any, ...], ResolvedTarget] = field(default_factory=dict, repr=False)
 
     def _check_preimage(
         self,
@@ -147,14 +159,30 @@ class TargetLocator:
         file_offset: int,
         size: int,
         expected_bytes: bytes | None = None,
+        expected_preimage_hex: str | None = None,
         expected_sha256: str | None = None,
         allow_append: bool = False,
     ) -> str:
+        if size < 0:
+            raise LocatorError(f"resolved target size must be non-negative, got {size}")
+        exp_b = _normalize_expected_bytes(expected_bytes, expected_preimage_hex)
         if image is None:
-            if expected_bytes is not None:
-                return sha256_bytes(expected_bytes)
+            if exp_b is not None:
+                if len(exp_b) != size:
+                    raise LocatorError(
+                        f"expected preimage length {len(exp_b)} does not match size {size}"
+                    )
+                return sha256_bytes(exp_b)
             return expected_sha256 or ""
         if allow_append and file_offset >= len(image):
+            if exp_b is not None and exp_b != b"":
+                raise LocatorError(
+                    f"append target at {file_offset:#x} cannot satisfy non-empty expected preimage"
+                )
+            if expected_sha256 is not None and expected_sha256.lower() != sha256_bytes(b""):
+                raise LocatorError(
+                    f"append target at {file_offset:#x} preimage sha256 mismatch"
+                )
             return sha256_bytes(b"")
         if file_offset < 0 or file_offset + size > len(image):
             raise LocatorError(
@@ -163,10 +191,10 @@ class TargetLocator:
             )
         actual = image[file_offset : file_offset + size]
         actual_sha = sha256_bytes(actual)
-        if expected_bytes is not None and actual != expected_bytes:
+        if exp_b is not None and actual != exp_b:
             raise LocatorError(
                 f"preimage mismatch at file offset {file_offset:#x}: "
-                f"expected {expected_bytes.hex()[:32]} got {actual.hex()[:32]}"
+                f"expected {exp_b.hex()[:32]} got {actual.hex()[:32]}"
             )
         if expected_sha256 is not None and actual_sha.lower() != expected_sha256.lower():
             raise LocatorError(
@@ -183,6 +211,7 @@ class TargetLocator:
         *,
         expected_profile: str | None = None,
         expected_bytes: bytes | None = None,
+        expected_preimage_hex: str | None = None,
         expected_sha256: str | None = None,
         symbol_id: str | None = None,
         evidence_ids: tuple[str, ...] = (),
@@ -199,6 +228,7 @@ class TargetLocator:
             file_off,
             size,
             expected_bytes=expected_bytes,
+            expected_preimage_hex=expected_preimage_hex,
             expected_sha256=expected_sha256,
             allow_append=allow_append,
         )
@@ -223,7 +253,10 @@ class TargetLocator:
         offset_delta: int = 0,
         size_override: int | None = None,
         expected_bytes: bytes | None = None,
+        expected_preimage_hex: str | None = None,
         expected_sha256: str | None = None,
+        require_verified: bool = True,
+        allow_partial: bool = False,
     ) -> ResolvedTarget:
         prof = self.knowledge.profile
         try:
@@ -231,11 +264,19 @@ class TargetLocator:
         except KeyError as exc:
             raise LocatorError(f"semantic symbol not found in FKB: {symbol_id!r}") from exc
 
+        caller_exp_b = _normalize_expected_bytes(expected_bytes, expected_preimage_hex)
         binding = sym.address_for(prof.profile_id)
         if binding is not None:
+            if require_verified:
+                try:
+                    binding = sym.require_verified_address(
+                        prof.profile_id, allow_partial=allow_partial
+                    )
+                except ValueError as exc:
+                    raise LocatorError(str(exc)) from exc
             file_off = prof.to_file_offset(binding.address) + offset_delta
             size = size_override if size_override is not None else binding.size
-            exp_b = expected_bytes
+            exp_b = caller_exp_b
             if exp_b is None and offset_delta == 0 and binding.expected_bytes_hex:
                 exp_b = bytes.fromhex(binding.expected_bytes_hex)
             exp_sha = expected_sha256 or (binding.expected_sha256 if offset_delta == 0 else None)
@@ -256,13 +297,18 @@ class TargetLocator:
                 locator_version=self.locator_version,
             )
 
-        # Fallback to symbol signature if image is available and profile has no explicit binding
+        # Fallback to symbol signature only if image is available and evidence policy allows it
         if image is not None and sym.signatures:
+            if require_verified and not sym.is_executable_evidence(allow_partial=allow_partial):
+                raise LocatorError(
+                    f"semantic symbol {symbol_id!r} has non-executable "
+                    f"evidence_status={sym.evidence_status.value!r} for signature fallback"
+                )
             for sig in sym.signatures:
                 if sig.method == LocatorMethod.BYTE_SIGNATURE.value:
                     pattern = bytes.fromhex(sig.pattern.replace(" ", ""))
                     mask = bytes.fromhex(sig.mask.replace(" ", "")) if sig.mask else None
-                    rt = self.resolve_byte_signature(
+                    return self.resolve_byte_signature(
                         pattern,
                         image,
                         mask=mask,
@@ -270,8 +316,9 @@ class TargetLocator:
                         symbol_id=symbol_id,
                         confidence=sig.confidence,
                         offset_delta=offset_delta,
+                        expected_bytes=caller_exp_b,
+                        expected_sha256=expected_sha256,
                     )
-                    return rt
 
         raise LocatorError(
             f"semantic symbol {symbol_id!r} has no verified address for profile {prof.profile_id!r}"
@@ -288,9 +335,19 @@ class TargetLocator:
         confidence: float = 0.98,
         offset_delta: int = 0,
         search_range: tuple[int, int] | None = None,
+        expected_bytes: bytes | None = None,
+        expected_preimage_hex: str | None = None,
+        expected_sha256: str | None = None,
     ) -> ResolvedTarget:
-        view = image[search_range[0] : search_range[1]] if search_range else image
-        base_off = search_range[0] if search_range else 0
+        if search_range is not None:
+            lo, hi = search_range
+            if lo < 0 or hi > len(image) or lo >= hi:
+                raise LocatorError(f"invalid byte signature search range [{lo:#x}, {hi:#x})")
+            view = image[lo:hi]
+            base_off = lo
+        else:
+            view = image
+            base_off = 0
         hits = [base_off + h for h in _find_all_byte_matches(view, pattern, mask=mask)]
         if len(hits) == 0:
             raise LocatorError(
@@ -303,7 +360,14 @@ class TargetLocator:
             )
         off = hits[0] + offset_delta
         sz = size if size is not None else len(pattern)
-        pre_sha = self._check_preimage(image, off, sz)
+        pre_sha = self._check_preimage(
+            image,
+            off,
+            sz,
+            expected_bytes=expected_bytes,
+            expected_preimage_hex=expected_preimage_hex,
+            expected_sha256=expected_sha256,
+        )
         return ResolvedTarget(
             symbol_id=symbol_id,
             address_space=AddressSpace.FILE_OFFSET.value,
@@ -324,6 +388,11 @@ class TargetLocator:
         search_range: tuple[int, int],
         symbol_id: str | None = None,
         confidence: float = 0.95,
+        offset_delta: int = 0,
+        size: int | None = None,
+        expected_bytes: bytes | None = None,
+        expected_preimage_hex: str | None = None,
+        expected_sha256: str | None = None,
     ) -> ResolvedTarget:
         """Locate a unique ARM64 instruction sequence inside `search_range`."""
         import capstone
@@ -364,9 +433,16 @@ class TargetLocator:
             raise LocatorError(
                 f"INSTRUCTION_PATTERN ambiguous: {len(hits)} hits ({[hex(h) for h in hits[:5]]})"
             )
-        off = hits[0]
-        sz = plen * 4
-        pre_sha = self._check_preimage(image, off, sz)
+        off = hits[0] + offset_delta
+        sz = size if size is not None else plen * 4
+        pre_sha = self._check_preimage(
+            image,
+            off,
+            sz,
+            expected_bytes=expected_bytes,
+            expected_preimage_hex=expected_preimage_hex,
+            expected_sha256=expected_sha256,
+        )
         return ResolvedTarget(
             symbol_id=symbol_id,
             address_space=AddressSpace.FILE_OFFSET.value,
@@ -386,13 +462,22 @@ class TargetLocator:
         *,
         expected_target_symbol_id: str | None = None,
         scan_bytes: int = 0x100,
+        size: int = 4,
+        expected_bytes: bytes | None = None,
+        expected_preimage_hex: str | None = None,
+        expected_sha256: str | None = None,
+        require_verified: bool = True,
     ) -> ResolvedTarget:
         """Follow a unique b/bl branch from `caller_symbol_id` within `scan_bytes`."""
-        caller = self.resolve_symbol(caller_symbol_id, image=image)
+        caller = self.resolve_symbol(
+            caller_symbol_id, image=image, require_verified=require_verified
+        )
         va_base = self.knowledge.profile.main_va_base()
         expected_va: int | None = None
         if expected_target_symbol_id is not None:
-            tgt_rt = self.resolve_symbol(expected_target_symbol_id, image=image)
+            tgt_rt = self.resolve_symbol(
+                expected_target_symbol_id, image=image, require_verified=require_verified
+            )
             expected_va = va_base + tgt_rt.offset
 
         hits: list[tuple[int, int]] = []
@@ -415,12 +500,19 @@ class TargetLocator:
             )
         branch_off, target_va = hits[0]
         target_off = target_va - va_base
-        pre_sha = self._check_preimage(image, target_off, 4)
+        pre_sha = self._check_preimage(
+            image,
+            target_off,
+            size,
+            expected_bytes=expected_bytes,
+            expected_preimage_hex=expected_preimage_hex,
+            expected_sha256=expected_sha256,
+        )
         return ResolvedTarget(
             symbol_id=expected_target_symbol_id,
             address_space=AddressSpace.FILE_OFFSET.value,
             offset=target_off,
-            size=4,
+            size=size,
             locator_method=LocatorMethod.CONTROL_FLOW.value,
             confidence=0.95,
             evidence_ids=(f"branch_from:{caller_symbol_id}@{branch_off:#x}",),
@@ -438,8 +530,13 @@ class TargetLocator:
         entry_index: int = 0,
         base_symbol_id: str | None = None,
         expected_bytes: bytes | None = None,
+        expected_preimage_hex: str | None = None,
+        expected_sha256: str | None = None,
+        require_verified: bool = True,
     ) -> ResolvedTarget:
         """Resolve a specific field of a StructureDef (optionally indexed in a table)."""
+        if entry_index < 0:
+            raise LocatorError(f"structure entry_index must be non-negative, got {entry_index}")
         if structure_id not in self.knowledge.structures:
             raise LocatorError(f"unknown structure in FKB: {structure_id!r}")
         sdef = self.knowledge.structures[structure_id]
@@ -452,9 +549,16 @@ class TargetLocator:
             raise LocatorError(
                 f"structure {structure_id!r} has no base_symbol and none was provided"
             )
-        base_rt = self.resolve_symbol(base_sym, image=image)
+        base_rt = self.resolve_symbol(base_sym, image=image, require_verified=require_verified)
         off = base_rt.offset + entry_index * sdef.size + fdef.offset
-        pre_sha = self._check_preimage(image, off, fdef.size, expected_bytes=expected_bytes)
+        pre_sha = self._check_preimage(
+            image,
+            off,
+            fdef.size,
+            expected_bytes=expected_bytes,
+            expected_preimage_hex=expected_preimage_hex,
+            expected_sha256=expected_sha256,
+        )
         return ResolvedTarget(
             symbol_id=f"{structure_id}.{field_name}",
             address_space=AddressSpace.FILE_OFFSET.value,

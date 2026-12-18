@@ -2,6 +2,7 @@ schema: modfusion-firmware/v1
 version: "1.0.0"
 
 profile_id: nikon-z8-c3.11-fenestra-r32
+parent_profile: nikon-z8-c3.11-stock
 vendor: Nikon
 device: Z8
 architecture: aarch64
@@ -53,6 +54,7 @@ structures:
     - structures/capture.yaml
     - structures/settings.yaml
     - structures/audio.yaml
+    - structures/identity.yaml
 
 regions:
   databases:
@@ -60,9 +62,56 @@ regions:
     - regions/ram.yaml
     - regions/reserved.yaml
 
-diffs:
+evidence:
   databases:
-    - diffs/r31-to-r32.json
+    - evidence/index.yaml
+
+identity_layout:
+  structure_file: structures/identity.yaml
+  symbols:
+    crc16_neighborhood: identity.crc16_neighborhood
+    public_version: identity.public_version
+    runtime: identity.runtime
+    trailer: identity.trailer
+    build_id: identity.build_id
+  build_id_flag: 0x01000000
+  tail_banner_len: 13
+  tail_banner_prefix: "Ver."
+  package_prefix: "Z_8_AIO_"
+  module_name_template: "eg2070_{compact_version}.bi"
+  stock_main_size: 81807709
+  boot_copy_range_region: "main.boot.copy_range"
+
+string_id_policy:
+  max_id: 0xFFF
+  module_text_base: 0xCB6
+  module_stride: 76
+  spaf_slot: 75
+  cardwav_min_module_page: 10
+  class_table_va: 0x4320A3CC
+  class_table_len: 0xC40
+  class_table_zero_zone: [0x1F40, 0x1F70]
+  reserved_ranges:
+    - name: stock
+      start: 0x000
+      end: 0xC41
+      reason: "Stock firmware string IDs and 0xC40 sentinel [0x000, 0xC41)"
+    - name: nfp-v0.5.1
+      start: 0xC41
+      end: 0xCB2
+      reason: "NikonFirmwarePatch v0.5.1 string IDs [0xC41, 0xCB2)"
+    - name: fenestra-fixed
+      start: 0xC52
+      end: 0xCB6
+      reason: "Fenestra fixed strings and management page [0xC52, 0xCB6)"
+    - name: r32-reserved-1
+      start: 0x1F40
+      end: 0x1F4B
+      reason: "Fenestra r32 LUT menu string IDs [0x1F40, 0x1F4B)"
+    - name: r32-reserved-2
+      start: 0x1F50
+      end: 0x1F70
+      reason: "Fenestra r32 Ext and S&Q menu string IDs [0x1F50, 0x1F70)"
 
 capabilities:
   - aarch64
@@ -72,6 +121,12 @@ capabilities:
   - runtime-code-injection
   - pure-el1-fenestra
   - boot-copy-extended-40c00000
+
+embedded_capabilities:
+  - nfp.video_recording
+  - nfp.log_colour
+  - nfp.still_photo_tools
+  - nfp.raw_precapture
 
 toolchains:
   core_clang: "llvm-18.1.8-noble"
