@@ -1,0 +1,42 @@
+schema: modfusion-upstream-manifest/v1
+id: nikon_slot_manager
+name: nikon-slot-manager
+path: refs/nikon-slot-manager
+url: https://github.com/YCX81/nikon-slot-manager.git
+commit: c4753afaa3c910a74b9c1ddbe9a1d9caeb69ff3b
+ref: main
+tag: null
+category: companion_tool
+role: gui_offline_slot_manager_webapp
+license: "MIT"
+redistribution_status: REDISTRIBUTABLE
+integration_mechanism: adapters/providers/companion_tools.py
+
+entry_points:
+  html_payload: Nikon-Slot-Manager.html
+  license_file: LICENSE
+
+source_dependencies: []
+provided_capabilities:
+  - gui.companion_slot_manager
+embedded_capabilities: []
+
+required_toolchains:
+  - "Offline browser runtime (embedded in Windows GUI data directory)"
+
+input_artifacts:
+  - name: Nikon-Slot-Manager.html
+    size: 507419
+    sha256: 5101b1be78f524ca42c6d77fbddd0f7e41d8f3afcf6c7b09fa4817915cb3bf07
+  - name: LICENSE
+
+output_artifacts:
+  - name: "tools/Nikon-Slot-Manager.html and tools/nikon-slot-manager-LICENSE in Windows GUI data directory"
+
+verification_status: PARTIALLY_VERIFIED
+verification_notes:
+  - "Size (507419 B) and SHA-256 (5101b1be...) verified in GUI companion registry checks; interactive browser execution is manual."
+
+modfusion_constraints:
+  - "Upstream submodule directory refs/nikon-slot-manager must remain immutable."
+  - "Must preserve MIT LICENSE text alongside Nikon-Slot-Manager.html in GUI distribution."

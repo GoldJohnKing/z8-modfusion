@@ -1,0 +1,55 @@
+schema: modfusion-upstream-manifest/v1
+id: z8_qemu
+name: z8-qemu (GoldJohnKing fork, grown-main)
+path: z8-qemu
+url: https://github.com/GoldJohnKing/z8-qemu.git
+commit: ac94090043fa64b06a1c5104ecad94be8a14d5c2
+ref: feature/experimental-grown-main
+tag: null
+category: simulator
+role: expeed7_full_system_emulator
+license: "GPL-2.0-or-later (qemu/nikon-he-public/ under LGPL-2.1/CDDL)"
+redistribution_status: INTERNAL_ONLY
+integration_mechanism: framework/validation/qemu_runner.py
+
+entry_points:
+  emulator_binary: z8-qemu/.local/build/qemu-system-aarch64
+  native_runner: z8-qemu/tools/run_native.py
+
+source_dependencies:
+  - target: stock_z8_c311_package
+    type: RUNTIME_DEPENDENCY
+    reason: "V3 automated smoke tests boot patched MAIN and repacked packages on emulated EXPEED 7 hardware"
+
+provided_capabilities:
+  - validation.v3_qemu_smoke
+
+embedded_capabilities: []
+
+companion_assets:
+  - id: z8_qemu_binary
+    name: qemu-system-aarch64
+    role: qemu_system_emulator_binary
+    path: z8-qemu/.local/build/qemu-system-aarch64
+    size: 126141800
+    sha256: 0d388fde88cd6a8684ad6c5ad353f8ff3e5c6091529456161d1936f9c92f0c22
+
+required_toolchains:
+  - "qemu-system-aarch64 (126141800 B, sha256=0d388fde88cd6a8684ad6c5ad353f8ff3e5c6091529456161d1936f9c92f0c22)"
+  - "python3 (>=3.10)"
+
+input_artifacts:
+  - name: "final_main (81856277 B) and repacked Z_8_AIO_0501p1.bin (99099685 B)"
+  - name: "Sparse temporary copies of virtual card images (never mutating build/cards/ templates)"
+
+output_artifacts:
+  - name: "V3 automated non-UI smoke results (QEMU-S1, QEMU-S2, QEMU-S3, QEMU-S3b, QEMU-S3c)"
+
+verification_status: VERIFIED
+verification_notes:
+  - "Local qemu-system-aarch64 supports grown MAIN images (81856277 B) and runs V3 automated probes cleanly."
+  - "Pinned commit ac94090043fa64b06a1c5104ecad94be8a14d5c2 resides on local branch feature/experimental-grown-main (unpushed to remote)."
+
+modfusion_constraints:
+  - "Upstream submodule directory z8-qemu must remain immutable."
+  - "Automated runs must execute only non-UI smoke probes (V3); interactive UI steps (V4) require explicit user approval."

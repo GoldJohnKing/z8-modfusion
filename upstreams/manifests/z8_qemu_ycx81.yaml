@@ -1,0 +1,47 @@
+schema: modfusion-upstream-manifest/v1
+id: z8_qemu_ycx81
+name: YCX81/z8-qemu (companion builder repo)
+path: refs/z8-qemu-ycx81
+url: https://github.com/YCX81/z8-qemu.git
+commit: d371ead7b3804a90342a6b57bc5bc3d55124ab62
+ref: main
+tag: null
+category: build_tool
+role: fenestra_build_helper_provider
+license: "GPL-2.0-or-later"
+redistribution_status: INTERNAL_ONLY
+integration_mechanism: adapters/providers/companion_tools.py
+
+entry_points:
+  helper_scripts:
+    - experiments/20261111/v36/from-stock/z8_slots_image.py
+    - experiments/20261111/v36/from-stock/z8_slots_layout.py
+    - experiments/20261111/v36/from-stock/z8_orientation_unlock.py
+    - experiments/20261114/portrait-full/video_layout_v2.py
+
+source_dependencies:
+  - target: z8_qemu
+    type: SOURCE_DEPENDENCY
+    reason: "Shares WonderLantern/z8-qemu EXPEED 7 research lineage"
+
+provided_capabilities:
+  - fenestra.build_helpers
+
+embedded_capabilities: []
+
+required_toolchains:
+  - "python3 (>=3.11)"
+
+input_artifacts:
+  - name: "4 helper Python scripts referenced by fenestra-z8 build.py --qemu-root"
+
+output_artifacts:
+  - name: "Slots, layout, orientation, and portrait video layout tables consumed during fenestra_z8 build"
+
+verification_status: VERIFIED
+verification_notes:
+  - "All 4 helper paths pass fenestra-z8 build.py --check-paths and reproduce byte-exact r32 base MAIN 4fea9a02..."
+
+modfusion_constraints:
+  - "Upstream submodule directory refs/z8-qemu-ycx81 must remain immutable."
+  - "Used strictly as a build-time dependency for fenestra_z8; never redistributed in user release packages."

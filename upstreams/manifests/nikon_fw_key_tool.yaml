@@ -1,0 +1,60 @@
+schema: modfusion-upstream-manifest/v1
+id: nikon_fw_key_tool
+name: nikon-fw-key-tool
+path: nikon-fw-key-tool
+url: https://github.com/mkx173/nikon-fw-key-tool.git
+commit: 33426e892afd329a3b366b73776bcf53b9ac4ee8
+ref: main
+tag: null
+category: build_tool
+role: stock_firmware_decryptor_and_key_recovery
+license: "GPL-3.0"
+redistribution_status: INTERNAL_ONLY
+integration_mechanism: adapters/providers/nikon_fw_key_tool.py
+
+entry_points:
+  extract_key: extract_key.py
+  decrypt_firmware: decrypt_firmware.py
+  repack_firmware: repack_firmware.py
+  solve_signature: solve_signature_e7.py
+
+source_dependencies:
+  - target: stock_z8_c311_package
+    type: ARTIFACT_DEPENDENCY
+    reason: "Decrypts Z_8_0311.bin using XOR key tables recovered from Z_8_0311.bin, Z_6_0380.bin, Z7_2_0170.bin, and Z_50_0260.bin"
+
+provided_capabilities:
+  - firmware.xor_key_recovery
+  - firmware.stock_decrypt
+
+embedded_capabilities: []
+
+required_toolchains:
+  - "python3 (>=3.10) with numpy"
+
+input_artifacts:
+  - id: stock_z8_c311_package
+    name: Z_8_0311.bin
+    size: 99051117
+    sha256: d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96
+  - name: "Auxiliary key-recovery stock updates: Z_6_0380.bin, Z7_2_0170.bin, Z_50_0260.bin (in z8-qemu/.local/firmware/)"
+
+output_artifacts:
+  - name: key.json
+    path: build/inputs/key.json
+  - name: Z_8_0311.dec
+    path: build/inputs/Z_8_0311.dec
+    size: 99051117
+  - id: stock_z8_c311_main
+    name: stock_main.bi
+    path: build/inputs/stock_main.bi
+    size: 81807709
+    sha256: 2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853
+
+verification_status: VERIFIED
+verification_notes:
+  - "Deterministically decrypts Z_8_0311.bin and extracts verified stock_main.bi (2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853)."
+
+modfusion_constraints:
+  - "Upstream submodule directory nikon-fw-key-tool must remain immutable."
+  - "Recovered keys, Z_8_0311.dec, stock_main.bi, and auxiliary stock images must never be redistributed."

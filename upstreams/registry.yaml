@@ -1,0 +1,221 @@
+schema: modfusion-upstreams-registry/v1
+upstreams:
+  - id: fenestra_z8
+    name: fenestra-z8 (V71.7-r32 No-Fenestra Pure EL1)
+    category: firmware_modifying_upstream
+    integration_mechanism: adapters/fenestra_z8/
+    source_dependencies:
+      - target: stock_z8_c311_package
+        type: ARTIFACT_DEPENDENCY
+        reason: "from-stock-v71r7/build.py requires official Z_8_0311.bin (SHA-256 d67413c2...)"
+      - target: nikon_firmware_patch
+        type: EMBEDDED_CAPABILITY_DEPENDENCY
+        reason: "Stage 0 embeds relocated NFP v0.5.1 bundle (v050_bundle.bin) covering video-recording, log-colour, still-photo-tools, and raw-precapture"
+      - target: nikon_firmware_patch
+        type: VERSION_CONSTRAINT
+        reason: "Requires exact NFP v0.5.1 commit 25fefa1e17f321ee285bea77b3c54427f9912e4b per assets/nfp_v050/manifest.json"
+      - target: z8_qemu_ycx81
+        type: BUILD_TOOL_DEPENDENCY
+        reason: "build.py --qemu-root consumes slots, layout, orientation, and video_layout_v2 scripts from YCX81/z8-qemu"
+      - target: host_font_msyh
+        type: RESOURCE_DEPENDENCY
+        reason: "Stage 3 FontCJK-ZhUI consumes /mnt/c/Windows/Fonts/msyh.ttc for byte-exact base reproduction"
+    embedded_capabilities:
+      - nfp.video_recording
+      - nfp.log_colour
+      - nfp.still_photo_tools
+      - nfp.raw_precapture
+    required_toolchains:
+      - "python3 (>=3.11) with fonttools, capstone"
+      - "llvm-21.1.8-ubuntu (clang-21, ld.lld, llvm-nm, llvm-objcopy, llvm-objdump, llvm-readelf)"
+      - "llvm-18.1.8-noble (clang-18 for movie_hook.c byte-exact build)"
+      - "msyh.ttc (/mnt/c/Windows/Fonts/msyh.ttc, 19704352 B)"
+    input_artifacts:
+      - "Z_8_0311.bin (99051117 B, sha256=d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96)"
+      - "z8-qemu-ycx81 helper scripts (4 Python modules under experiments/20261111 and 20261114)"
+      - "msyh.ttc (19704352 B, sha256=d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e4cb07a3f)"
+    output_artifacts:
+      - "fenestra_base_main / main.main (81807709 B, sha256=4fea9a02842524afa46df6ae1be3f266b51865a80492e003aa32057c90c95f8d, build_id=0xB5D0BEF5)"
+      - "Z_8_0417.bin (99051117 B, sha256=a14cd17b3de9c5a33ead0af4dc4926bca6121871e469299247f5693e162ed67a)"
+    verification_status: PARTIALLY_VERIFIED
+
+  - id: nikon_firmware_patch
+    name: NikonFirmwarePatch (v0.5.1)
+    category: firmware_modifying_upstream
+    integration_mechanism: adapters/nikon_firmware_patch/
+    source_dependencies:
+      - target: stock_z8_c311_package
+        type: ARTIFACT_DEPENDENCY
+        reason: "patch.py and verify.py require official Z_8_0311.bin"
+      - target: nfp_v051_toolkit
+        type: ARTIFACT_DEPENDENCY
+        reason: "Git tag v0.5.1 excludes *.bin precompiled units; 20 compiled patch units come from NikonFirmwarePatch-v0.5.1-toolkit.zip"
+    embedded_capabilities: []
+    required_toolchains:
+      - "python3 (>=3.10) with capstone"
+      - "NikonFirmwarePatch-v0.5.1-toolkit.zip (882762 B, sha256=671121880acbd42d21aa1deb967e616b36cfae842d137e9df2b8e4ef51d8b979)"
+    input_artifacts:
+      - "Z_8_0311.bin (99051117 B, sha256=d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96)"
+      - "NikonFirmwarePatch-v0.5.1-toolkit.zip (882762 B, sha256=671121880acbd42d21aa1deb967e616b36cfae842d137e9df2b8e4ef51d8b979)"
+      - "NikonFirmwarePatch-v0.5.1-F-LUT.zip (1586899 B, sha256=a88ecb13365f6c16b777d755e80a4ce7e1dcd8ee0de2351329a5afdb005eed92)"
+    output_artifacts:
+      - "nfp_ref_package (73a151f7ce1f033a5eaadb44cfcf5e37c74bc250addc7841061a3a606fc4bab5, parity reference)"
+      - "1323-site parity audit report and capability provenance metadata"
+      - "NikonFirmwarePatch-v0.5.1-F-LUT.zip (GUI companion post-production LUT pack)"
+    verification_status: VERIFIED
+
+  - id: z8_single_point_subject_detection
+    name: z8-single-point-subject-detection (v36-lite)
+    category: firmware_modifying_upstream
+    integration_mechanism: adapters/spaf/
+    source_dependencies:
+      - target: stock_z8_c311_main
+        type: ARTIFACT_DEPENDENCY
+        reason: "v36-lite spans, hooks, and patches apply against stock Z8 C 3.11 MAIN preimages"
+      - target: fenestra_z8
+        type: CAPABILITY_DEPENDENCY
+        reason: "ModFusion integration requires boot-copy-extended-40c00000 and relocation away from Fenestra 0x401A0000/0x401E4000 windows"
+      - target: fenestra_z8
+        type: RESOURCE_DEPENDENCY
+        reason: "Relocated core_lite/arena_v35 and string ID 0xFAD require CodeAllocator and IdAllocator coordination with fenestra_z8 and z8_card_wav"
+    embedded_capabilities: []
+    required_toolchains:
+      - "python3 (>=3.10) standard library (for reading data/*.json and data/*.bin)"
+    input_artifacts:
+      - "stock_main.bi (81807709 B, sha256=2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853)"
+      - "data/{core_lite.bin,arena_v35.bin,af0447-spans-lite.json,core-lite-hooks.json,patches-lite.json}"
+    output_artifacts:
+      - "SPAF v36-lite Modification set (core_lite 1552 B, arena_v35 7600 B, spans, hooks, patches)"
+    verification_status: PARTIALLY_VERIFIED
+
+  - id: z8_card_wav
+    name: z8-card-wav (v0.1.1)
+    category: firmware_modifying_upstream
+    integration_mechanism: adapters/card_wav/ + adapters/providers/envelope.py
+    source_dependencies:
+      - target: stock_z8_c311_package
+        type: ARTIFACT_DEPENDENCY
+        reason: "python -m z8cardwav build requires official Z_8_0311.bin"
+      - target: fenestra_z8
+        type: CAPABILITY_DEPENDENCY
+        reason: "ModFusion integration requires boot-copy-extended-40c00000 and text-chain/liveguard/cwburst integration composers"
+      - target: nikon_firmware_patch
+        type: SOURCE_DEPENDENCY
+        reason: "Extracted from NFP v0.3.0-r1 04.23 card-wav implementation (upstream z9-firmware-patch)"
+    embedded_capabilities: []
+    required_toolchains:
+      - "python3 (>=3.10) standard library"
+      - "llvm-19.1.7 (clang, ld.lld, llvm-nm, llvm-objcopy, llvm-objdump)"
+    input_artifacts:
+      - "Z_8_0311.bin (99051117 B, sha256=d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96)"
+    output_artifacts:
+      - "card-wav in_main writes, BSS site, class table copy, and appended m2_api unit (0x44F6C000)"
+      - "z8cardwav.envelope container unpack/repack provider"
+    verification_status: PARTIALLY_VERIFIED
+
+  - id: expeed7_models
+    name: expeed7-models
+    category: model_provider
+    integration_mechanism: adapters/providers/expeed7_models.py
+    source_dependencies:
+      - target: stock_z8_c311_main
+        type: ARTIFACT_DEPENDENCY
+        reason: "Fixed-length model body/payload replacement requires exact stock MAIN offsets and lengths"
+      - target: stock_z8_c311_main
+        type: VERSION_CONSTRAINT
+        reason: "Model body offsets and 64-byte Z8M1 header hashes are bound to Nikon Z8 C 3.11"
+    embedded_capabilities: []
+    required_toolchains:
+      - "python3 (>=3.10) standard library (SHA-256 verification and raw binary slicing)"
+    input_artifacts:
+      - "stock_main.bi (81807709 B, sha256=2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853)"
+      - "optimized_models/ipu/*.BIN (9 PCNNP files) and optimized_models/neupro_s/QDATA_*.BIN (6 QData files)"
+      - "MANIFEST.json"
+    output_artifacts:
+      - "Fixed-length DataReplacement Modification entries for 5 IPU subject-detection classes and 2 NeuPro-S QData auto-classification classes"
+    verification_status: PARTIALLY_VERIFIED
+
+  - id: z8_qemu_ycx81
+    name: YCX81/z8-qemu (companion builder repo)
+    category: build_tool
+    integration_mechanism: adapters/providers/companion_tools.py
+    source_dependencies:
+      - target: z8_qemu
+        type: SOURCE_DEPENDENCY
+        reason: "Shares WonderLantern/z8-qemu EXPEED 7 emulation lineage"
+    embedded_capabilities: []
+    required_toolchains:
+      - "python3 (>=3.11)"
+    input_artifacts:
+      - "experiments/20261111/v36/from-stock/{z8_slots_image.py,z8_slots_layout.py,z8_orientation_unlock.py}"
+      - "experiments/20261114/portrait-full/video_layout_v2.py"
+    output_artifacts:
+      - "Helper modules consumed by fenestra_z8 build.py via --qemu-root"
+    verification_status: VERIFIED
+
+  - id: nikon_fw_key_tool
+    name: nikon-fw-key-tool
+    category: build_tool
+    integration_mechanism: adapters/providers/nikon_fw_key_tool.py
+    source_dependencies:
+      - target: stock_z8_c311_package
+        type: ARTIFACT_DEPENDENCY
+        reason: "Decrypts Z_8_0311.bin using recovered XOR key tables from Z_8_0311.bin, Z_6_0380.bin, Z7_2_0170.bin, and Z_50_0260.bin"
+    embedded_capabilities: []
+    required_toolchains:
+      - "python3 (>=3.10) with numpy"
+    input_artifacts:
+      - "Z_8_0311.bin, Z_6_0380.bin, Z7_2_0170.bin, Z_50_0260.bin (under z8-qemu/.local/firmware/)"
+    output_artifacts:
+      - "build/inputs/key.json"
+      - "build/inputs/Z_8_0311.dec (99051117 B)"
+      - "build/inputs/stock_main.bi (81807709 B, sha256=2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853)"
+    verification_status: VERIFIED
+
+  - id: z8_qemu
+    name: z8-qemu (GoldJohnKing fork, grown-main)
+    category: simulator
+    integration_mechanism: framework/validation/qemu_runner.py
+    source_dependencies:
+      - target: stock_z8_c311_package
+        type: RUNTIME_DEPENDENCY
+        reason: "V3 automated smoke boots patched MAIN and repacked firmware packages in EXPEED 7 system emulation"
+    embedded_capabilities: []
+    required_toolchains:
+      - "z8-qemu/.local/build/qemu-system-aarch64 (126141800 B, sha256=0d388fde88cd6a8684ad6c5ad353f8ff3e5c6091529456161d1936f9c92f0c22)"
+      - "python3 (>=3.10)"
+    input_artifacts:
+      - "final_main (81856277 B) and Z_8_AIO_0501p1.bin (99099685 B)"
+      - "Sparse temporary copies of virtual SD/CFexpress card images"
+    output_artifacts:
+      - "V3 automated non-UI smoke probe results (QEMU-S1, QEMU-S2, QEMU-S3, QEMU-S3b, QEMU-S3c)"
+    verification_status: VERIFIED
+
+  - id: nikon_slot_manager
+    name: nikon-slot-manager
+    category: companion_tool
+    integration_mechanism: adapters/providers/companion_tools.py
+    source_dependencies: []
+    embedded_capabilities: []
+    required_toolchains:
+      - "Offline browser runtime (embedded in Windows GUI data directory)"
+    input_artifacts:
+      - "refs/nikon-slot-manager/Nikon-Slot-Manager.html (507419 B, sha256=5101b1be78f524ca42c6d77fbddd0f7e41d8f3afcf6c7b09fa4817915cb3bf07)"
+      - "refs/nikon-slot-manager/LICENSE"
+    output_artifacts:
+      - "Staged GUI companion web app tools/Nikon-Slot-Manager.html and tools/nikon-slot-manager-LICENSE"
+    verification_status: PARTIALLY_VERIFIED
+
+  - id: lut_to_np3
+    name: lut-to-np3
+    category: companion_tool
+    integration_mechanism: adapters/providers/companion_tools.py
+    source_dependencies: []
+    embedded_capabilities: []
+    required_toolchains:
+      - "Offline browser runtime (embedded in Windows GUI data directory)"
+    input_artifacts:
+      - "refs/lut-to-np3/LUT-to-NP3.html (11938038 B, sha256=09366200cd875f633b4f447ce10196eb3838c644c093adef179a53723c74822b)"
+    output_artifacts:
+      - "Staged GUI companion web app tools/LUT-to-NP3.html"
+    verification_status: PARTIALLY_VERIFIED

@@ -1,0 +1,84 @@
+schema: modfusion-upstream-manifest/v1
+id: nikon_firmware_patch
+name: NikonFirmwarePatch (v0.5.1)
+path: refs/NikonFirmwarePatch
+url: https://github.com/XinmiaoZhao/NikonFirmwarePatch.git
+commit: 25fefa1e17f321ee285bea77b3c54427f9912e4b
+ref: refs/tags/v0.5.1
+tag: v0.5.1
+category: firmware_modifying_upstream
+role: capability_source_and_parity_audit
+license: "GPL-3.0-only (docs spectral locus figures CC-BY-SA-4.0)"
+redistribution_status: REDISTRIBUTABLE_WITH_CONDITIONS
+integration_mechanism: adapters/nikon_firmware_patch/
+
+entry_points:
+  patch_script: patch.py
+  verify_script: verify.py
+  features_module: features.py
+  compiled_manifest: resources/compiled.json
+  combinations_manifest: resources/combinations.json
+
+source_dependencies:
+  - target: stock_z8_c311_package
+    type: ARTIFACT_DEPENDENCY
+    reason: "patch.py consumes official Z_8_0311.bin (99051117 B, sha256=d67413c2...)"
+  - target: nfp_v051_toolkit
+    type: ARTIFACT_DEPENDENCY
+    reason: "Git tag v0.5.1 excludes *.bin precompiled units; 20 compiled patch units are provided by NikonFirmwarePatch-v0.5.1-toolkit.zip"
+
+provided_capabilities:
+  - nfp.video_recording
+  - nfp.log_colour
+  - nfp.still_photo_tools
+  - nfp.raw_precapture
+
+embedded_capabilities: []
+
+companion_assets:
+  - id: nfp_v051_toolkit
+    name: NikonFirmwarePatch-v0.5.1-toolkit.zip
+    role: firmware_patch_toolkit
+    path: build/inputs/NikonFirmwarePatch-v0.5.1-toolkit.zip
+    size: 882762
+    sha256: 671121880acbd42d21aa1deb967e616b36cfae842d137e9df2b8e4ef51d8b979
+  - id: nfp_v051_f_lut
+    name: NikonFirmwarePatch-v0.5.1-F-LUT.zip
+    role: gui_companion_asset
+    path: build/inputs/lut/NikonFirmwarePatch-v0.5.1-F-LUT.zip
+    size: 1586899
+    sha256: a88ecb13365f6c16b777d755e80a4ce7e1dcd8ee0de2351329a5afdb005eed92
+
+required_toolchains:
+  - "python3 (>=3.10) with capstone"
+
+input_artifacts:
+  - id: stock_z8_c311_package
+    name: Z_8_0311.bin
+    size: 99051117
+    sha256: d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96
+  - id: nfp_v051_toolkit
+    name: NikonFirmwarePatch-v0.5.1-toolkit.zip
+    size: 882762
+    sha256: 671121880acbd42d21aa1deb967e616b36cfae842d137e9df2b8e4ef51d8b979
+
+output_artifacts:
+  - name: nfp_v051_reference_package
+    sha256: 73a151f7ce1f033a5eaadb44cfcf5e37c74bc250addc7841061a3a606fc4bab5
+    note: "Reference four-group build used for 1323-site parity audit against fenestra_z8 r32 base"
+  - name: parity_audit_summary
+    total_sites: 1323
+    covered_sites: 1312
+    nfp_noop_sites: 11
+    uncovered_gaps: 0
+    relocated_diverging_sites: 275
+
+verification_status: VERIFIED
+verification_notes:
+  - "Release asset NikonFirmwarePatch-v0.5.1-toolkit.zip matches SHA256SUMS.txt and resources/compiled.json."
+  - "1323-site parity audit against fenestra-z8 r32 base confirms 1312 covered sites, 11 NFP no-op sites, 0 uncovered gaps, and 275 relocated diverging sites."
+  - "When fenestra_z8 r32 is active, Capability Registry marks standalone NFP binary writes as SKIPPED_EMBEDDED while preserving NFP v0.5.1 provenance."
+
+modfusion_constraints:
+  - "Upstream submodule directory refs/NikonFirmwarePatch must remain immutable."
+  - "Only v0.5.1 (25fefa1e17f321ee285bea77b3c54427f9912e4b) is supported; non-v0.5.1 revisions are rejected as INCOMPATIBLE."

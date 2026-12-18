@@ -1,0 +1,40 @@
+schema: modfusion-upstream-manifest/v1
+id: lut_to_np3
+name: lut-to-np3
+path: refs/lut-to-np3
+url: https://github.com/YCX81/lut-to-np3.git
+commit: 1c9efdca1eb596d38611e7e1428cc2de9b9905ba
+ref: main
+tag: null
+category: companion_tool
+role: gui_offline_lut_to_np3_webapp
+license: "NONE (no repository license granted; embeds third-party MIT notices and presets)"
+redistribution_status: PERMISSION_REQUIRED
+integration_mechanism: adapters/providers/companion_tools.py
+
+entry_points:
+  html_payload: LUT-to-NP3.html
+
+source_dependencies: []
+provided_capabilities:
+  - gui.companion_lut_to_np3
+embedded_capabilities: []
+
+required_toolchains:
+  - "Offline browser runtime (embedded in Windows GUI data directory)"
+
+input_artifacts:
+  - name: LUT-to-NP3.html
+    size: 11938038
+    sha256: 09366200cd875f633b4f447ce10196eb3838c644c093adef179a53723c74822b
+
+output_artifacts:
+  - name: "tools/LUT-to-NP3.html in Windows GUI data directory"
+
+verification_status: PARTIALLY_VERIFIED
+verification_notes:
+  - "Size (11938038 B) and SHA-256 (09366200...) verified in GUI companion registry checks; interactive browser execution is manual."
+
+modfusion_constraints:
+  - "Upstream submodule directory refs/lut-to-np3 must remain immutable."
+  - "No repository LICENSE exists; public redistribution requires explicit rights-holder permission or explicit maintainer risk acceptance."

@@ -26,7 +26,7 @@ testpaths = ["tests"]
 pythonpath = [".", "src"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["adapters", "features", "framework", "z8aio"]
+known-first-party = ["adapters", "features", "framework", "integration", "z8aio"]
 
 [build-system]
 requires = ["uv_build>=0.13.13,<0.14.0"]

@@ -1,0 +1,68 @@
+schema: modfusion-upstream-manifest/v1
+id: z8_card_wav
+name: z8-card-wav (v0.1.1)
+path: refs/z8-card-wav
+url: https://github.com/PIPA12344/z8-card-wav.git
+commit: 2e3fdebc84fe3f2fdde0a2dd3d15cb4b41d526a6
+ref: refs/tags/v0.1.1
+tag: v0.1.1
+category: firmware_modifying_upstream
+role: custom_shutter_sound_overlay_and_envelope_provider
+license: "GPL-3.0-only (inherited z9-firmware-patch files retain GPL-3.0-or-later)"
+redistribution_status: REDISTRIBUTABLE_WITH_CONDITIONS
+integration_mechanism: adapters/card_wav/ + adapters/providers/envelope.py
+
+entry_points:
+  cli_module: z8cardwav.cli
+  builder_module: z8cardwav.builder
+  envelope_module: z8cardwav.envelope
+  source_manifest: source-manifest.json
+  source_provenance: z8cardwav/source-provenance.json
+
+source_dependencies:
+  - target: stock_z8_c311_package
+    type: ARTIFACT_DEPENDENCY
+    reason: "python -m z8cardwav build requires official Z_8_0311.bin (99051117 B, sha256=d67413c2...)"
+  - target: fenestra_z8
+    type: CAPABILITY_DEPENDENCY
+    reason: "ModFusion grown-MAIN integration requires boot-copy-extended-40c00000"
+  - target: nikon_firmware_patch
+    type: SOURCE_DEPENDENCY
+    reason: "Extracted from NikonFirmwarePatch v0.3.0-r1 04.23 card-wav implementation (upstream z9-firmware-patch)"
+  - target: z8_single_point_subject_detection
+    type: RESOURCE_DEPENDENCY
+    reason: "Coordinates text chain at 0x4032E130 and string IDs 0xFAE..0xFC2 after spaf ID 0xFAD"
+
+provided_capabilities:
+  - card_wav.custom_shutter_sound
+  - envelope.nikon_package_repack
+
+embedded_capabilities: []
+
+required_toolchains:
+  - "python3 (>=3.10) standard library"
+  - "llvm-19.1.7 (clang, ld.lld, llvm-nm, llvm-objcopy, llvm-objdump)"
+
+input_artifacts:
+  - id: stock_z8_c311_package
+    name: Z_8_0311.bin
+    size: 99051117
+    sha256: d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96
+
+output_artifacts:
+  - name: card_wav_modifications
+    in_main_and_appended_unit: "m2_api at 0x44F6C000, class_table copy, BSS site, and in-MAIN hooks"
+  - name: z8cardwav_envelope_repack
+    output_package_name: Z_8_0423.bin
+    note: "z8cardwav.envelope also serves as the ModFusion package unpack/repack provider"
+
+verification_status: PARTIALLY_VERIFIED
+verification_notes:
+  - "z8cardwav v0.1.1 standalone build and package round-trip verified locally with llvm-19.1.7."
+  - "Upstream docs/VALIDATION.md marks standalone QEMU and physical camera coverage as incomplete."
+  - "ModFusion integration applies liveguard (0x44F6C330) and cwburst (0x44F6C3D8/0x44F6C44C/0x44F6C454/0x40F9D06C) composers without modifying upstream source."
+
+modfusion_constraints:
+  - "Upstream submodule directory refs/z8-card-wav must remain immutable."
+  - "Build adapter executes python -m z8cardwav inside an isolated build/work/ working directory with -B and PYTHONDONTWRITEBYTECODE=1."
+  - "Vendored release kit subset must preserve LICENSE, NOTICE, source-manifest.json, and source-provenance.json verbatim."

@@ -1,0 +1,169 @@
+schema: modfusion-upstreams-lock/v1
+baseline:
+  name: nikon-z8-c3.11-aio-r32
+  stock_firmware_profile: nikon-z8-c3.11-stock
+  base_firmware_profile: nikon-z8-c3.11-fenestra-r32
+  target_firmware_version: "05.01.p1"
+  scope_policy: pinned-r32-and-nfp-v0.5.1-only
+
+upstreams:
+  - id: fenestra_z8
+    path: refs/fenestra-z8
+    url: https://github.com/YCX81/fenestra-z8.git
+    commit: c027a6b64e8c37a64be4e6976674aace52ad90f4
+    ref: refs/tags/v71.7-r32
+    tag: v71.7-r32
+    category: firmware_modifying_upstream
+    license: "CC-BY-NC-SA-4.0 (with EXCEPTIONS.md commercial photography permission; bundles GPL-3.0-only NikonFirmwarePatch v0.5.1 relocated bundle)"
+    redistribution_status: REDISTRIBUTABLE_WITH_CONDITIONS
+
+  - id: nikon_firmware_patch
+    path: refs/NikonFirmwarePatch
+    url: https://github.com/XinmiaoZhao/NikonFirmwarePatch.git
+    commit: 25fefa1e17f321ee285bea77b3c54427f9912e4b
+    ref: refs/tags/v0.5.1
+    tag: v0.5.1
+    category: firmware_modifying_upstream
+    license: "GPL-3.0-only (docs spectral locus figures CC-BY-SA-4.0)"
+    redistribution_status: REDISTRIBUTABLE_WITH_CONDITIONS
+
+  - id: z8_single_point_subject_detection
+    path: refs/z8-single-point-subject-detection
+    url: https://github.com/South-Bridge/z8-single-point-subject-detection.git
+    commit: f1f6ac97fc7eff3b04bfbce72c23597a351f88f0
+    ref: refs/tags/v36-lite
+    tag: v36-lite
+    category: firmware_modifying_upstream
+    license: "GPL-3.0 (NOTICE documents Nikon-derived fragments under data/; data/ excluded from ModFusion public release)"
+    redistribution_status: REDISTRIBUTABLE_WITH_CONDITIONS
+
+  - id: z8_card_wav
+    path: refs/z8-card-wav
+    url: https://github.com/PIPA12344/z8-card-wav.git
+    commit: 2e3fdebc84fe3f2fdde0a2dd3d15cb4b41d526a6
+    ref: refs/tags/v0.1.1
+    tag: v0.1.1
+    category: firmware_modifying_upstream
+    license: "GPL-3.0-only (inherited z9-firmware-patch files retain GPL-3.0-or-later)"
+    redistribution_status: REDISTRIBUTABLE_WITH_CONDITIONS
+
+  - id: expeed7_models
+    path: refs/expeed7-models
+    url: https://github.com/YCX81/expeed7-models.git
+    commit: ba7270a658793eb3cb0d1136e5aa2241d54ccb0c
+    ref: main
+    tag: null
+    category: model_provider
+    license: "NONE (no repository license granted; weights derived from Nikon firmware data; CAL files contributed by RdWing)"
+    redistribution_status: PERMISSION_REQUIRED
+
+  - id: z8_qemu_ycx81
+    path: refs/z8-qemu-ycx81
+    url: https://github.com/YCX81/z8-qemu.git
+    commit: d371ead7b3804a90342a6b57bc5bc3d55124ab62
+    ref: main
+    tag: null
+    category: build_tool
+    license: "GPL-2.0-or-later"
+    redistribution_status: INTERNAL_ONLY
+
+  - id: nikon_fw_key_tool
+    path: nikon-fw-key-tool
+    url: https://github.com/mkx173/nikon-fw-key-tool.git
+    commit: 33426e892afd329a3b366b73776bcf53b9ac4ee8
+    ref: main
+    tag: null
+    category: build_tool
+    license: "GPL-3.0"
+    redistribution_status: INTERNAL_ONLY
+
+  - id: z8_qemu
+    path: z8-qemu
+    url: https://github.com/GoldJohnKing/z8-qemu.git
+    commit: ac94090043fa64b06a1c5104ecad94be8a14d5c2
+    ref: feature/experimental-grown-main
+    tag: null
+    category: simulator
+    license: "GPL-2.0-or-later (qemu/nikon-he-public/ under LGPL-2.1/CDDL)"
+    redistribution_status: INTERNAL_ONLY
+
+  - id: nikon_slot_manager
+    path: refs/nikon-slot-manager
+    url: https://github.com/YCX81/nikon-slot-manager.git
+    commit: c4753afaa3c910a74b9c1ddbe9a1d9caeb69ff3b
+    ref: main
+    tag: null
+    category: companion_tool
+    license: "MIT"
+    redistribution_status: REDISTRIBUTABLE
+
+  - id: lut_to_np3
+    path: refs/lut-to-np3
+    url: https://github.com/YCX81/lut-to-np3.git
+    commit: 1c9efdca1eb596d38611e7e1428cc2de9b9905ba
+    ref: main
+    tag: null
+    category: companion_tool
+    license: "NONE (no repository license granted; embeds third-party MIT notices and presets)"
+    redistribution_status: PERMISSION_REQUIRED
+
+assets:
+  - id: nfp_v051_toolkit
+    name: NikonFirmwarePatch-v0.5.1-toolkit.zip
+    role: firmware_patch_toolkit
+    upstream_id: nikon_firmware_patch
+    path: build/inputs/NikonFirmwarePatch-v0.5.1-toolkit.zip
+    size: 882762
+    sha256: 671121880acbd42d21aa1deb967e616b36cfae842d137e9df2b8e4ef51d8b979
+    license: "GPL-3.0-only"
+    redistribution_status: REDISTRIBUTABLE_WITH_CONDITIONS
+
+  - id: nfp_v051_f_lut
+    name: NikonFirmwarePatch-v0.5.1-F-LUT.zip
+    role: gui_companion_asset
+    upstream_id: nikon_firmware_patch
+    path: build/inputs/lut/NikonFirmwarePatch-v0.5.1-F-LUT.zip
+    size: 1586899
+    sha256: a88ecb13365f6c16b777d755e80a4ce7e1dcd8ee0de2351329a5afdb005eed92
+    license: "GPL-3.0-only"
+    redistribution_status: REDISTRIBUTABLE_WITH_CONDITIONS
+
+  - id: host_font_msyh
+    name: msyh.ttc
+    role: fenestra_stage3_font
+    upstream_id: fenestra_z8
+    path: /mnt/c/Windows/Fonts/msyh.ttc
+    size: 19704352
+    sha256: d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e4cb07a3f
+    license: "Microsoft Proprietary (Windows host build input only)"
+    redistribution_status: INTERNAL_ONLY
+
+  - id: stock_z8_c311_package
+    name: Z_8_0311.bin
+    role: stock_firmware_package
+    upstream_id: null
+    path: z8-qemu/.local/firmware/Z_8_0311.bin
+    size: 99051117
+    sha256: d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96
+    license: "Nikon Proprietary (user-supplied official update)"
+    redistribution_status: INTERNAL_ONLY
+
+  - id: stock_z8_c311_main
+    name: stock_main.bi
+    role: stock_main_image
+    upstream_id: nikon_fw_key_tool
+    path: build/inputs/stock_main.bi
+    size: 81807709
+    sha256: 2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853
+    license: "Nikon Proprietary (unpacked from Z_8_0311.bin)"
+    redistribution_status: INTERNAL_ONLY
+
+  - id: z8_qemu_binary
+    name: qemu-system-aarch64
+    role: qemu_system_emulator_binary
+    upstream_id: z8_qemu
+    path: z8-qemu/.local/build/qemu-system-aarch64
+    size: 126141800
+    sha256: 0d388fde88cd6a8684ad6c5ad353f8ff3e5c6091529456161d1936f9c92f0c22
+    license: "GPL-2.0-or-later"
+    redistribution_status: INTERNAL_ONLY

@@ -1,0 +1,62 @@
+schema: modfusion-upstream-manifest/v1
+id: expeed7_models
+name: expeed7-models
+path: refs/expeed7-models
+url: https://github.com/YCX81/expeed7-models.git
+commit: ba7270a658793eb3cb0d1136e5aa2241d54ccb0c
+ref: main
+tag: null
+category: model_provider
+role: subject_detection_and_qdata_model_weights
+license: "NONE (no repository license granted; weights derived from Nikon firmware data; CAL files contributed by RdWing)"
+redistribution_status: PERMISSION_REQUIRED
+integration_mechanism: adapters/providers/expeed7_models.py
+
+entry_points:
+  manifest_file: MANIFEST.json
+  ipu_models_dir: optimized_models/ipu/
+  neupro_s_models_dir: optimized_models/neupro_s/
+
+source_dependencies:
+  - target: stock_z8_c311_main
+    type: ARTIFACT_DEPENDENCY
+    reason: "Model body and raw payload replacements require exact stock Z8 C 3.11 MAIN offsets and lengths"
+  - target: stock_z8_c311_main
+    type: VERSION_CONSTRAINT
+    reason: "64-byte Z8M1 header hashes and offsets are bound to Nikon Z8 C 3.11"
+
+provided_capabilities:
+  - models.subject_detection
+
+embedded_capabilities: []
+
+required_toolchains:
+  - "python3 (>=3.10) standard library"
+
+input_artifacts:
+  - id: stock_z8_c311_main
+    name: stock_main.bi
+    size: 81807709
+    sha256: 2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853
+  - name: "15 optimized model binaries (9 IPU PCNNP + 6 NeuPro-S QData) verified against MANIFEST.json"
+
+output_artifacts:
+  - name: model_data_replacement_modifications
+    classes:
+      - "PCNNP 700 People (body 1300972 B)"
+      - "PCNNP 740 Animal (body 1165636 B)"
+      - "PCNNP 744 Bird (body 1543726 B; V2/V3/V3_CAL/V4)"
+      - "PCNNP 750 Vehicle (body 1130110 B; OPT/CAL)"
+      - "PCNNP 754 Airplane (body 1540550 B)"
+      - "QData Animal (offset 0x1CAF7E0, raw payload 1083248 B; OPT/CAL/V2)"
+      - "QData Vehicle (offset 0x1BB0E30, raw payload 1042864 B; OPT/CAL/V2)"
+
+verification_status: PARTIALLY_VERIFIED
+verification_notes:
+  - "All 15 model files match MANIFEST.json byte lengths and SHA-256 digests and produce verified 1920-combination MAIN/package hashes."
+  - "Default combination (700:opt, 740:opt, 744:v4, 750:cal, 754:opt, qdata_ani:v2, qdata_veh:v2) was checked by user on Z8 in build 0xF9CAEA98."
+  - "BIRDNP, FACENP, LAND5MDL, and FACEMDL_A1A in the repository are not used by ModFusion."
+
+modfusion_constraints:
+  - "Upstream submodule directory refs/expeed7-models must remain immutable."
+  - "Because redistribution_status is PERMISSION_REQUIRED, release gate blocks release profile builds that include expeed7_models unless explicitly permitted; dev profile sets redistribution_status to INTERNAL_ONLY or BLOCKED."

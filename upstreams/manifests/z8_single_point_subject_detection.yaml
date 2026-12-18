@@ -1,0 +1,70 @@
+schema: modfusion-upstream-manifest/v1
+id: z8_single_point_subject_detection
+name: z8-single-point-subject-detection (v36-lite)
+path: refs/z8-single-point-subject-detection
+url: https://github.com/South-Bridge/z8-single-point-subject-detection.git
+commit: f1f6ac97fc7eff3b04bfbce72c23597a351f88f0
+ref: refs/tags/v36-lite
+tag: v36-lite
+category: firmware_modifying_upstream
+role: single_point_subject_detection_overlay
+license: "GPL-3.0 (NOTICE documents Nikon-derived fragments under data/; data/ excluded from ModFusion public release)"
+redistribution_status: REDISTRIBUTABLE_WITH_CONDITIONS
+integration_mechanism: adapters/spaf/
+
+entry_points:
+  reference_builder: tools/build_v36lite.py
+  data_files:
+    - data/core_lite.bin
+    - data/arena_v35.bin
+    - data/af0447-spans-lite.json
+    - data/core-lite-hooks.json
+    - data/patches-lite.json
+
+source_dependencies:
+  - target: stock_z8_c311_main
+    type: ARTIFACT_DEPENDENCY
+    reason: "Spans, hooks, and patches verify preimages against stock Z8 C 3.11 MAIN"
+  - target: fenestra_z8
+    type: CAPABILITY_DEPENDENCY
+    reason: "Requires boot-copy-extended-40c00000 and integration relocation out of 0x401A0000/0x401E4000"
+  - target: fenestra_z8
+    type: RESOURCE_DEPENDENCY
+    reason: "Shares code cave window [0x40A32000, 0x40A40F00), text hook 0x4032E130, and string ID allocation"
+  - target: z8_card_wav
+    type: RESOURCE_DEPENDENCY
+    reason: "String ID 0xFAD and text chain ordering must coordinate with z8_card_wav IDs 0xFAE..0xFC2"
+
+provided_capabilities:
+  - spaf.single_point_subject_detection
+
+embedded_capabilities: []
+
+required_toolchains:
+  - "python3 (>=3.10) standard library"
+
+input_artifacts:
+  - id: stock_z8_c311_main
+    name: stock_main.bi
+    size: 81807709
+    sha256: 2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853
+  - name: v36-lite data payload set (5 files under data/)
+
+output_artifacts:
+  - name: standalone_v36lite_main (reference)
+    size: 81807709
+    sha256: 84c9b6f66dcd33dacfe89fe98ca61249df79e88c8d6b01cbdab727ac73df493f
+  - name: modfusion_spaf_modifications
+    core_lite_bytes: 1552
+    arena_v35_bytes: 7600
+    notes: "Relocated by integration/composers/spaf_relocation.py; menu filtered, extbank carrier entries stripped, and string ID 0xFAD assigned"
+
+verification_status: PARTIALLY_VERIFIED
+verification_notes:
+  - "v36-lite data files deterministically reproduce upstream reference MAIN 84c9b6f66dcd33dacfe89fe98ca61249df79e88c8d6b01cbdab727ac73df493f."
+  - "Upstream README documents that HUD subject-type icon next to AF-area-mode icon remains unsolved."
+
+modfusion_constraints:
+  - "Upstream submodule directory refs/z8-single-point-subject-detection must remain immutable."
+  - "Do not redistribute refs/z8-single-point-subject-detection/data/ verbatim in public ModFusion release bundles."
+  - "Must run spaf_relocation, spaf_menu_filter, extbank_persistence, and text_resolver_chain integration composers on fenestra_z8 r32 base."
