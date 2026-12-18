@@ -1,66 +1,832 @@
-schema: modfusion-compatibility/v1
-note: "Evidence-bound Feature x Profile x Combination compatibility matrix (Spec 10.4)."
+schema: modfusion-compatibility/v2
+note: >-
+  Declarative Nikon Z8 C 3.11 ModFusion Next compatibility matrix, capability catalog,
+  and fail-closed policy rules (Master Prompt §3.6, §3.10; Design Spec §1, §3.2 #5-#6).
+  Locked scope covers ONLY nikon-z8-c3.11-stock + fenestra-z8 V71.7-r32 (c027a6b6)
+  + embedded NikonFirmwarePatch v0.5.1 (25fefa1e) + spaf v36-lite (f1f6ac97)
+  + z8-card-wav v0.1.1 (2e3fdebc) + expeed7-models (ba7270a6).
 
-entries:
-  - feature: fenestra
-    profile: nikon-z8-c3.11-fenestra-r32
-    combination: ["fenestra"]
-    status: PARTIAL
-    evidence_level: DEVICE_VERIFIED
+profiles:
+  nikon-z8-c3.11-stock:
+    role: stock_input
+    boot_copy_end: "0x408BF8F0"
+    capabilities:
+      - aarch64
+      - arm64
+      - qemu-boot
+      - runtime-code-injection
+    notes: >-
+      Official Nikon Z8 C 3.11 update package (Z_8_0311.bin, sha256 d67413c2...);
+      stock boot copy_end 0x408BF8F0 does not cover extended zero cave 0x40A32000..0x40A40F00.
+  nikon-z8-c3.11-fenestra-r32:
+    role: derived_base
+    parent_profile: nikon-z8-c3.11-stock
+    produced_by_feature: fenestra.pure_el1
+    boot_copy_end: "0x40C00000"
+    capabilities:
+      - aarch64
+      - arm64
+      - qemu-boot
+      - extended-main
+      - runtime-code-injection
+      - pure-el1-fenestra
+      - boot-copy-extended-40c00000
+    embedded_capabilities:
+      - nfp.video_recording
+      - nfp.log_colour
+      - nfp.still_photo_tools
+      - nfp.raw_precapture
+    notes: >-
+      Intermediate base MAIN produced by fenestra_z8 V71.7-r32 (Build ID 0xB5D0BEF5,
+      sha256 4fea9a02...) from nikon-z8-c3.11-stock.
+
+pinned_upstreams:
+  fenestra_z8:
+    revision: c027a6b64e8c37a64be4e6976674aace52ad90f4
+    release: v71.7-r32
+    base_profile: nikon-z8-c3.11-fenestra-r32
+  nikon_firmware_patch:
+    revision: 25fefa1e17f321ee285bea77b3c54427f9912e4b
+    release: v0.5.1
+  z8_single_point_subject_detection:
+    revision: f1f6ac97fc7eff3b04bfbce72c23597a351f88f0
+    release: v36-lite
+  z8_card_wav:
+    revision: 2e3fdebc84fe3f2fdde0a2dd3d15cb4b41d526a6
+    release: v0.1.1
+  expeed7_models:
+    revision: ba7270a658793eb3cb0d1136e5aa2241d54ccb0c
+    release: main
+
+option_domains:
+  models.subject_detection:
+    "700": [stock, opt]
+    "740": [stock, opt]
+    "744": [stock, v2, v3, v3_cal, v4]
+    "750": [stock, opt, cal]
+    "754": [stock, opt]
+    qdata_ani: [stock, v1, cal, v2]
+    qdata_veh: [stock, v1, cal, v2]
+
+option_defaults:
+  models.subject_detection:
+    "700": opt
+    "740": opt
+    "744": v4
+    "750": cal
+    "754": opt
+    qdata_ani: v2
+    qdata_veh: v2
+
+combinations:
+  - combination_id: z8_c311_r32_aio_default
+    input_profile: nikon-z8-c3.11-stock
+    base_profile: nikon-z8-c3.11-fenestra-r32
+    status: PARTIALLY_VERIFIED
+    match_mode: exact
     build_id: "0xF9CAEA98"
-    notes: "Device signed off 2026-12-15; HIF grain/HDF and continuous JPEG HDF consistency remain open."
+    upstreams:
+      fenestra_z8: c027a6b64e8c37a64be4e6976674aace52ad90f4
+      nikon_firmware_patch: 25fefa1e17f321ee285bea77b3c54427f9912e4b
+      z8_single_point_subject_detection: f1f6ac97fc7eff3b04bfbce72c23597a351f88f0
+      z8_card_wav: 2e3fdebc84fe3f2fdde0a2dd3d15cb4b41d526a6
+      expeed7_models: ba7270a658793eb3cb0d1136e5aa2241d54ccb0c
+    features:
+      - fenestra.pure_el1
+      - nfp.video_recording
+      - nfp.log_colour
+      - nfp.still_photo_tools
+      - nfp.raw_precapture
+      - spaf.single_point_subject_detection
+      - card_wav.custom_shutter_sound
+      - models.subject_detection
+      - native.spaf_defaults
+      - native.identity
+    embedded_capabilities:
+      - nfp.video_recording
+      - nfp.log_colour
+      - nfp.still_photo_tools
+      - nfp.raw_precapture
+    required_integrations:
+      - extbank_persistence
+      - spaf_relocation
+      - spaf_menu_filter
+      - text_resolver_chain
+      - nraw_equivalent_hook
+      - liveguard
+      - cwburst
+    evidence:
+      - ev.stock.c311.identity
+      - ev.r32.base.reproduction
+      - ev.r32.nfp_v051.parity
+      - ev.r32.symbols.static
+      - ev.r32.qemu.smoke
+      - ev.r32.device.historical_0xF9CAEA98
+      - ev.next.device.not_tested
+    warnings:
+      - "Historical device sign-off on Build ID 0xF9CAEA98 was non-exhaustive; HIF film grain/HDF and continuous JPEG burst HDF consistency remain open caveats (D8 scenario 4 failed)."
+      - "V4 interactive emulator UI and V5 physical Nikon Z8 flashing are NOT_TESTED in automated ModFusion Next runs."
+      - "expeed7_models has redistribution_status PERMISSION_REQUIRED / INTERNAL_ONLY; public release profile gates exclude subject models."
+    notes: >-
+      Default full AIO composition on nikon-z8-c3.11-stock via fenestra-z8 V71.7-r32
+      (embedded NFP v0.5.1), SPAF v36-lite, z8-card-wav v0.1.1, expeed7-models,
+      native spaf_defaults and identity, and all 7 mandatory integrations including
+      extbank_persistence. Offline/static/QEMU V3 verified with historical partial device
+      sign-off 0xF9CAEA98; V4/V5 NOT_TESTED in ModFusion Next.
 
-  - feature: fenestra
-    profile: nikon-z8-c3.11-fenestra-r31
-    combination: ["fenestra"]
-    status: SUPPORTED
-    evidence_level: DEVICE_VERIFIED
-    build_id: "0x35236C7C"
-    notes: "Historical r31 base verified D1-D7."
+  - combination_id: z8_c311_r32_aio_base_nomodels
+    input_profile: nikon-z8-c3.11-stock
+    base_profile: nikon-z8-c3.11-fenestra-r32
+    status: PARTIALLY_VERIFIED
+    match_mode: exact
+    build_id: "0x97D1176C"
+    upstreams:
+      fenestra_z8: c027a6b64e8c37a64be4e6976674aace52ad90f4
+      nikon_firmware_patch: 25fefa1e17f321ee285bea77b3c54427f9912e4b
+      z8_single_point_subject_detection: f1f6ac97fc7eff3b04bfbce72c23597a351f88f0
+      z8_card_wav: 2e3fdebc84fe3f2fdde0a2dd3d15cb4b41d526a6
+    features:
+      - fenestra.pure_el1
+      - nfp.video_recording
+      - nfp.log_colour
+      - nfp.still_photo_tools
+      - nfp.raw_precapture
+      - spaf.single_point_subject_detection
+      - card_wav.custom_shutter_sound
+      - native.spaf_defaults
+      - native.identity
+    embedded_capabilities:
+      - nfp.video_recording
+      - nfp.log_colour
+      - nfp.still_photo_tools
+      - nfp.raw_precapture
+    required_integrations:
+      - extbank_persistence
+      - spaf_relocation
+      - spaf_menu_filter
+      - text_resolver_chain
+      - nraw_equivalent_hook
+      - liveguard
+      - cwburst
+    evidence:
+      - ev.stock.c311.identity
+      - ev.r32.base.reproduction
+      - ev.r32.nfp_v051.parity
+      - ev.r32.symbols.static
+      - ev.r32.qemu.smoke
+      - ev.next.device.not_tested
+    warnings:
+      - "V4 interactive emulator UI and V5 physical Nikon Z8 flashing are NOT_TESTED in automated ModFusion Next runs."
+      - "HIF film grain/HDF and continuous JPEG burst HDF caveats from fenestra-z8 V71.7-r32 apply."
+    notes: >-
+      Model-free redistributable base patch target (Build ID 0x97D1176C, MAIN sha256
+      6a49ac51...) without expeed7_models; offline/static/QEMU verified, V4/V5 NOT_TESTED.
 
-  - feature: spaf
-    profile: nikon-z8-c3.11-fenestra-r32
-    combination: ["fenestra", "spaf", "extbank"]
-    status: SUPPORTED
-    evidence_level: DEVICE_VERIFIED
-    build_id: "0xF9CAEA98"
-    notes: "Default-all-on photo (10) & video (7) verified on Z8; A/B bank switch caveat documented."
+  - combination_id: z8_c311_r32_base_only
+    input_profile: nikon-z8-c3.11-stock
+    base_profile: nikon-z8-c3.11-fenestra-r32
+    status: PARTIALLY_VERIFIED
+    match_mode: exact
+    allow_implicit_embedded: true
+    build_id: "0xB5D0BEF5"
+    upstreams:
+      fenestra_z8: c027a6b64e8c37a64be4e6976674aace52ad90f4
+      nikon_firmware_patch: 25fefa1e17f321ee285bea77b3c54427f9912e4b
+    features:
+      - fenestra.pure_el1
+      - nfp.video_recording
+      - nfp.log_colour
+      - nfp.still_photo_tools
+      - nfp.raw_precapture
+    embedded_capabilities:
+      - nfp.video_recording
+      - nfp.log_colour
+      - nfp.still_photo_tools
+      - nfp.raw_precapture
+    required_integrations: []
+    evidence:
+      - ev.stock.c311.identity
+      - ev.r32.base.reproduction
+      - ev.r32.nfp_v051.parity
+      - ev.next.device.not_tested
+    warnings:
+      - "Upstream fenestra-z8 PUBLICATION.json marks standalone Z_8_0417.bin physical_camera_verified=false; V4/V5 NOT_TESTED."
+    notes: >-
+      Pure EL1 fenestra-z8 V71.7-r32 base with embedded relocated NikonFirmwarePatch v0.5.1
+      (Build ID 0xB5D0BEF5, MAIN sha256 4fea9a02...); offline bit-exact reproduction and
+      1,323-site NFP v0.5.1 parity audit verified.
 
-  - feature: card-wav
-    profile: nikon-z8-c3.11-fenestra-r32
-    combination: ["fenestra", "spaf", "card-wav"]
-    status: SUPPORTED
-    evidence_level: DEVICE_VERIFIED
-    build_id: "0xF9CAEA98"
-    notes: "Custom WAV shutter sound + burst fix + liveguard verified on Z8."
+  - combination_id: z8_c311_stock_without_fenestra_overlays
+    input_profile: nikon-z8-c3.11-stock
+    base_profile: null
+    status: INCOMPATIBLE
+    match_mode: rule
+    upstreams: {}
+    features:
+      - spaf.single_point_subject_detection
+      - card_wav.custom_shutter_sound
+      - native.spaf_defaults
+      - integration.cwburst
+    embedded_capabilities: []
+    required_integrations: []
+    evidence:
+      - ev.stock.c311.identity
+    notes: >-
+      Incompatible: stock nikon-z8-c3.11-stock boot copy_end is 0x408BF8F0 and does not
+      cover executable zero cave 0x40A32000..0x40A40F00 (missing capability
+      boot-copy-extended-40c00000 provided by fenestra.pure_el1).
 
-  - feature: extbank
-    profile: nikon-z8-c3.11-fenestra-r32
-    combination: ["fenestra", "spaf", "extbank"]
-    status: SUPPORTED
-    evidence_level: DEVICE_VERIFIED
-    build_id: "0xF9CAEA98"
-    notes: "Removes SPAF DS carrier repoints and neutralizes toggle stub acquire."
+  - combination_id: z8_c311_r32_spaf_without_extbank
+    input_profile: nikon-z8-c3.11-stock
+    base_profile: nikon-z8-c3.11-fenestra-r32
+    status: INCOMPATIBLE
+    match_mode: rule
+    upstreams:
+      fenestra_z8: c027a6b64e8c37a64be4e6976674aace52ad90f4
+      z8_single_point_subject_detection: f1f6ac97fc7eff3b04bfbce72c23597a351f88f0
+    features:
+      - fenestra.pure_el1
+      - spaf.single_point_subject_detection
+    embedded_capabilities:
+      - nfp.video_recording
+      - nfp.log_colour
+      - nfp.still_photo_tools
+      - nfp.raw_precapture
+    required_integrations:
+      - extbank_persistence
+    evidence:
+      - ev.r32.symbols.static
+    notes: >-
+      Incompatible: SPAF v36-lite carrier repoints corrupt DS 0x0200054B (extended shooting
+      menu banks) and DS 0x02001D76 persistence across power cycles; disabling
+      extbank_persistence produces unverified broken firmware.
 
-  - feature: nfp
-    profile: nikon-z8-c3.11-fenestra-r32
-    combination: ["fenestra", "spaf", "nfp"]
-    status: SUPPORTED
-    evidence_level: EMULATOR_VERIFIED
-    build_id: "0xF9CAEA98"
-    notes: "NFP v0.5.1 parity & N-RAW derived_update trampoline verified in z8-qemu."
+capability_catalog:
+  # --- fenestra_z8 (V71.7-r32 Pure EL1 base + embedded NFP v0.5.1) ---
+  - capability_id: fenestra.pure_el1
+    provider_id: fenestra_z8
+    source_type: UPSTREAM_DERIVED
+    provider_version: v71.7-r32
+    upstream_id: fenestra_z8
+    upstream_revision: c027a6b64e8c37a64be4e6976674aace52ad90f4
+    required_capabilities: []
+    embedded_capabilities:
+      - nfp.video_recording
+      - nfp.log_colour
+      - nfp.still_photo_tools
+      - nfp.raw_precapture
+    independently_toggleable: true
+    alternative_implementations: []
+    implementation_identity: "fenestra_z8:v71.7-r32:c027a6b64e8c37a64be4e6976674aace52ad90f4:nofenestra-pure-el1"
+    equivalence_evidence:
+      - "BASELINE.md (fenestra_base_main sha256=4fea9a02842524afa46df6ae1be3f266b51865a80492e003aa32057c90c95f8d, build_id=0xB5D0BEF5)"
+    verification_status: PARTIALLY_VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-stock
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: null
+    notes: "Fenestra V71.7-r32 No-Fenestra Pure EL1 base built from Z_8_0311.bin; embeds relocated NFP v0.5.1 bundle."
 
-  - feature: models
-    profile: nikon-z8-c3.11-fenestra-r32
-    combination: ["fenestra", "spaf", "card-wav", "extbank", "nfp", "models"]
-    status: SUPPORTED
-    evidence_level: DEVICE_VERIFIED
-    build_id: "0xF9CAEA98"
-    notes: "5 PCNNP + 2 QData Auto-mode models verified on Z8 (redistribution gated by license policy)."
+  - capability_id: boot-copy-extended-40c00000
+    provider_id: fenestra_z8
+    source_type: UPSTREAM_DERIVED
+    provider_version: v71.7-r32
+    upstream_id: fenestra_z8
+    upstream_revision: c027a6b64e8c37a64be4e6976674aace52ad90f4
+    required_capabilities:
+      - fenestra.pure_el1
+    embedded_capabilities: []
+    independently_toggleable: false
+    alternative_implementations: []
+    implementation_identity: "fenestra_z8:v71.7-r32:loader_copy_end_0x40c00000"
+    equivalence_evidence:
+      - "refs/fenestra-z8/research/z8-live/from-stock-v71r7/assets/nfp_v050/manifest.json (loader_copy_end v71r5_stage3=0x40c00000 at 0x41184d8c)"
+      - "firmware/nikon-z8/regions/main.yaml (main.boot.copy_range 0x40200000..0x40C00000)"
+    verification_status: VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: null
+    notes: "Extends loader boot copy_end at 0x41184D8C from stock 0x408BF8F0 to 0x40C00000, covering zero cave 0x40A32000..0x40A40F00."
 
-  - feature: card-wav
-    profile: nikon-z8-c3.11-stock
-    combination: ["card-wav"]
-    status: NEEDS_ADAPTATION
-    evidence_level: HYPOTHESIS
-    notes: "Stock profile lacks extended boot copy_end 0x40C00000 for zero-cave shims."
+  - capability_id: nfp.video_recording
+    provider_id: fenestra_z8
+    source_type: UPSTREAM_DERIVED
+    provider_version: v71.7-r32
+    upstream_id: nikon_firmware_patch
+    upstream_revision: 25fefa1e17f321ee285bea77b3c54427f9912e4b
+    required_capabilities:
+      - fenestra.pure_el1
+    embedded_capabilities: []
+    independently_toggleable: false
+    alternative_implementations:
+      - "nikon_firmware_patch:nfp.video_recording"
+    implementation_identity: "nikon_firmware_patch:v0.5.1:25fefa1e17f321ee285bea77b3c54427f9912e4b:video-recording"
+    equivalence_evidence:
+      - "refs/fenestra-z8/research/z8-live/from-stock-v71r7/assets/nfp_v050/manifest.json (target_tag=v0.5.1, target_commit=25fefa1e17f321ee285bea77b3c54427f9912e4b, feature=video-recording)"
+      - "docs/analysis/nfp-parity-r32.md (1,323-site parity audit: 1,312 covered, 11 NFP no-op, 0 uncovered gaps, 275 relocated divergences)"
+    verification_status: VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: fenestra_base_main
+    notes: "Relocated NFP v0.5.1 video-recording group embedded in fenestra_base_main (not independently toggleable)."
+
+  - capability_id: nfp.log_colour
+    provider_id: fenestra_z8
+    source_type: UPSTREAM_DERIVED
+    provider_version: v71.7-r32
+    upstream_id: nikon_firmware_patch
+    upstream_revision: 25fefa1e17f321ee285bea77b3c54427f9912e4b
+    required_capabilities:
+      - fenestra.pure_el1
+    embedded_capabilities: []
+    independently_toggleable: false
+    alternative_implementations:
+      - "nikon_firmware_patch:nfp.log_colour"
+    implementation_identity: "nikon_firmware_patch:v0.5.1:25fefa1e17f321ee285bea77b3c54427f9912e4b:log-colour"
+    equivalence_evidence:
+      - "refs/fenestra-z8/research/z8-live/from-stock-v71r7/assets/nfp_v050/manifest.json (target_tag=v0.5.1, target_commit=25fefa1e17f321ee285bea77b3c54427f9912e4b, feature=log-colour)"
+      - "docs/analysis/nfp-parity-r32.md (1,323-site parity audit: 1,312 covered, 11 NFP no-op, 0 uncovered gaps, 275 relocated divergences)"
+    verification_status: VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: fenestra_base_main
+    notes: "Relocated NFP v0.5.1 log-colour group embedded in fenestra_base_main (not independently toggleable)."
+
+  - capability_id: nfp.still_photo_tools
+    provider_id: fenestra_z8
+    source_type: UPSTREAM_DERIVED
+    provider_version: v71.7-r32
+    upstream_id: nikon_firmware_patch
+    upstream_revision: 25fefa1e17f321ee285bea77b3c54427f9912e4b
+    required_capabilities:
+      - fenestra.pure_el1
+    embedded_capabilities: []
+    independently_toggleable: false
+    alternative_implementations:
+      - "nikon_firmware_patch:nfp.still_photo_tools"
+    implementation_identity: "nikon_firmware_patch:v0.5.1:25fefa1e17f321ee285bea77b3c54427f9912e4b:still-photo-tools"
+    equivalence_evidence:
+      - "refs/fenestra-z8/research/z8-live/from-stock-v71r7/assets/nfp_v050/manifest.json (target_tag=v0.5.1, target_commit=25fefa1e17f321ee285bea77b3c54427f9912e4b, feature=still-photo-tools)"
+      - "docs/analysis/nfp-parity-r32.md (1,323-site parity audit: 1,312 covered, 11 NFP no-op, 0 uncovered gaps, 275 relocated divergences)"
+    verification_status: VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: fenestra_base_main
+    notes: "Relocated NFP v0.5.1 still-photo-tools group embedded in fenestra_base_main (not independently toggleable)."
+
+  - capability_id: nfp.raw_precapture
+    provider_id: fenestra_z8
+    source_type: UPSTREAM_DERIVED
+    provider_version: v71.7-r32
+    upstream_id: nikon_firmware_patch
+    upstream_revision: 25fefa1e17f321ee285bea77b3c54427f9912e4b
+    required_capabilities:
+      - fenestra.pure_el1
+    embedded_capabilities: []
+    independently_toggleable: false
+    alternative_implementations:
+      - "nikon_firmware_patch:nfp.raw_precapture"
+    implementation_identity: "nikon_firmware_patch:v0.5.1:25fefa1e17f321ee285bea77b3c54427f9912e4b:raw-precapture"
+    equivalence_evidence:
+      - "refs/fenestra-z8/research/z8-live/from-stock-v71r7/assets/nfp_v050/manifest.json (target_tag=v0.5.1, target_commit=25fefa1e17f321ee285bea77b3c54427f9912e4b, feature=raw-precapture)"
+      - "docs/analysis/nfp-parity-r32.md (1,323-site parity audit: 1,312 covered, 11 NFP no-op, 0 uncovered gaps, 275 relocated divergences)"
+    verification_status: VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: fenestra_base_main
+    notes: "Relocated NFP v0.5.1 raw-precapture group embedded in fenestra_base_main (not independently toggleable)."
+
+  # --- nikon_firmware_patch standalone (v0.5.1) ---
+  - capability_id: nfp.video_recording
+    provider_id: nikon_firmware_patch
+    source_type: UPSTREAM_DERIVED
+    provider_version: v0.5.1
+    upstream_id: nikon_firmware_patch
+    upstream_revision: 25fefa1e17f321ee285bea77b3c54427f9912e4b
+    required_capabilities: []
+    embedded_capabilities: []
+    independently_toggleable: true
+    alternative_implementations:
+      - "fenestra_z8:nfp.video_recording"
+    implementation_identity: "nikon_firmware_patch:v0.5.1:25fefa1e17f321ee285bea77b3c54427f9912e4b:video-recording"
+    equivalence_evidence:
+      - "upstreams/manifests/nikon_firmware_patch.yaml (v0.5.1, toolkit sha256=671121880acbd42d21aa1deb967e616b36cfae842d137e9df2b8e4ef51d8b979)"
+      - "docs/analysis/nfp-parity-r32.md (1,323-site parity audit: 0 uncovered gaps)"
+    verification_status: VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-stock
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: null
+    notes: "Standalone NikonFirmwarePatch v0.5.1 video-recording capability."
+
+  - capability_id: nfp.log_colour
+    provider_id: nikon_firmware_patch
+    source_type: UPSTREAM_DERIVED
+    provider_version: v0.5.1
+    upstream_id: nikon_firmware_patch
+    upstream_revision: 25fefa1e17f321ee285bea77b3c54427f9912e4b
+    required_capabilities: []
+    embedded_capabilities: []
+    independently_toggleable: true
+    alternative_implementations:
+      - "fenestra_z8:nfp.log_colour"
+    implementation_identity: "nikon_firmware_patch:v0.5.1:25fefa1e17f321ee285bea77b3c54427f9912e4b:log-colour"
+    equivalence_evidence:
+      - "upstreams/manifests/nikon_firmware_patch.yaml (v0.5.1, toolkit sha256=671121880acbd42d21aa1deb967e616b36cfae842d137e9df2b8e4ef51d8b979)"
+      - "docs/analysis/nfp-parity-r32.md (1,323-site parity audit: 0 uncovered gaps)"
+    verification_status: VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-stock
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: null
+    notes: "Standalone NikonFirmwarePatch v0.5.1 log-colour capability."
+
+  - capability_id: nfp.still_photo_tools
+    provider_id: nikon_firmware_patch
+    source_type: UPSTREAM_DERIVED
+    provider_version: v0.5.1
+    upstream_id: nikon_firmware_patch
+    upstream_revision: 25fefa1e17f321ee285bea77b3c54427f9912e4b
+    required_capabilities: []
+    embedded_capabilities: []
+    independently_toggleable: true
+    alternative_implementations:
+      - "fenestra_z8:nfp.still_photo_tools"
+    implementation_identity: "nikon_firmware_patch:v0.5.1:25fefa1e17f321ee285bea77b3c54427f9912e4b:still-photo-tools"
+    equivalence_evidence:
+      - "upstreams/manifests/nikon_firmware_patch.yaml (v0.5.1, toolkit sha256=671121880acbd42d21aa1deb967e616b36cfae842d137e9df2b8e4ef51d8b979)"
+      - "docs/analysis/nfp-parity-r32.md (1,323-site parity audit: 0 uncovered gaps)"
+    verification_status: VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-stock
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: null
+    notes: "Standalone NikonFirmwarePatch v0.5.1 still-photo-tools capability."
+
+  - capability_id: nfp.raw_precapture
+    provider_id: nikon_firmware_patch
+    source_type: UPSTREAM_DERIVED
+    provider_version: v0.5.1
+    upstream_id: nikon_firmware_patch
+    upstream_revision: 25fefa1e17f321ee285bea77b3c54427f9912e4b
+    required_capabilities: []
+    embedded_capabilities: []
+    independently_toggleable: true
+    alternative_implementations:
+      - "fenestra_z8:nfp.raw_precapture"
+    implementation_identity: "nikon_firmware_patch:v0.5.1:25fefa1e17f321ee285bea77b3c54427f9912e4b:raw-precapture"
+    equivalence_evidence:
+      - "upstreams/manifests/nikon_firmware_patch.yaml (v0.5.1, toolkit sha256=671121880acbd42d21aa1deb967e616b36cfae842d137e9df2b8e4ef51d8b979)"
+      - "docs/analysis/nfp-parity-r32.md (1,323-site parity audit: 0 uncovered gaps)"
+    verification_status: VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-stock
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: null
+    notes: "Standalone NikonFirmwarePatch v0.5.1 raw-precapture capability."
+
+  # --- z8_single_point_subject_detection (v36-lite) ---
+  - capability_id: spaf.single_point_subject_detection
+    provider_id: z8_single_point_subject_detection
+    source_type: UPSTREAM_DERIVED
+    provider_version: v36-lite
+    upstream_id: z8_single_point_subject_detection
+    upstream_revision: f1f6ac97fc7eff3b04bfbce72c23597a351f88f0
+    required_capabilities:
+      - boot-copy-extended-40c00000
+    embedded_capabilities: []
+    independently_toggleable: true
+    alternative_implementations: []
+    implementation_identity: "z8_single_point_subject_detection:v36-lite:f1f6ac97fc7eff3b04bfbce72c23597a351f88f0"
+    equivalence_evidence:
+      - "upstreams/manifests/z8_single_point_subject_detection.yaml (v36-lite reference MAIN 84c9b6f6...)"
+    verification_status: PARTIALLY_VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: null
+    notes: "Single-point AF subject detection overlay; requires boot-copy-extended-40c00000 and mandatory extbank_persistence integration."
+
+  # --- z8_card_wav (v0.1.1) ---
+  - capability_id: card_wav.custom_shutter_sound
+    provider_id: z8_card_wav
+    source_type: UPSTREAM_DERIVED
+    provider_version: v0.1.1
+    upstream_id: z8_card_wav
+    upstream_revision: 2e3fdebc84fe3f2fdde0a2dd3d15cb4b41d526a6
+    required_capabilities:
+      - boot-copy-extended-40c00000
+    embedded_capabilities: []
+    independently_toggleable: true
+    alternative_implementations: []
+    implementation_identity: "z8_card_wav:v0.1.1:2e3fdebc84fe3f2fdde0a2dd3d15cb4b41d526a6:custom-shutter-sound"
+    equivalence_evidence:
+      - "upstreams/manifests/z8_card_wav.yaml (v0.1.1 llvm-19.1.7 build + grown MAIN m2_api 0x44F6C000)"
+    verification_status: PARTIALLY_VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: null
+    notes: "Custom WAV shutter sound from memory card; ModFusion overlay shims require boot-copy-extended-40c00000."
+
+  - capability_id: envelope.nikon_package_repack
+    provider_id: z8_card_wav
+    source_type: UPSTREAM_DERIVED
+    provider_version: v0.1.1
+    upstream_id: z8_card_wav
+    upstream_revision: 2e3fdebc84fe3f2fdde0a2dd3d15cb4b41d526a6
+    required_capabilities: []
+    embedded_capabilities: []
+    independently_toggleable: true
+    alternative_implementations: []
+    implementation_identity: "z8_card_wav:v0.1.1:2e3fdebc84fe3f2fdde0a2dd3d15cb4b41d526a6:envelope"
+    equivalence_evidence:
+      - "upstreams/manifests/z8_card_wav.yaml (z8cardwav.envelope round-trip CRC verification)"
+    verification_status: VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-stock
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: null
+    notes: "Nikon Z8 firmware package unpack/repack provider (supports grown MAIN)."
+
+  # --- expeed7_models ---
+  - capability_id: models.subject_detection
+    provider_id: expeed7_models
+    source_type: UPSTREAM_DERIVED
+    provider_version: ba7270a6
+    upstream_id: expeed7_models
+    upstream_revision: ba7270a658793eb3cb0d1136e5aa2241d54ccb0c
+    required_capabilities: []
+    embedded_capabilities: []
+    independently_toggleable: true
+    alternative_implementations: []
+    implementation_identity: "expeed7_models:ba7270a658793eb3cb0d1136e5aa2241d54ccb0c:pcnnp5+qdata2"
+    equivalence_evidence:
+      - "upstreams/manifests/expeed7_models.yaml (15 model binaries verified against MANIFEST.json; 1,920-combination hash table)"
+    verification_status: PARTIALLY_VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-stock
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: null
+    notes: "Fixed-length PCNNP (5 classes) + NeuPro-S QData Auto-mode (2 classes) model replacements; gated by PERMISSION_REQUIRED license policy."
+
+  # --- ModFusion Native features ---
+  - capability_id: native.spaf_defaults
+    provider_id: modfusion.native.spaf_defaults
+    source_type: MODFUSION_NATIVE
+    provider_version: auto
+    upstream_id: null
+    upstream_revision: null
+    required_capabilities:
+      - spaf.single_point_subject_detection
+      - boot-copy-extended-40c00000
+    embedded_capabilities: []
+    independently_toggleable: true
+    alternative_implementations: []
+    implementation_identity: "modfusion.native:spaf_defaults:zaf2-photo10-video7"
+    equivalence_evidence:
+      - "docs/analysis/conflicts-r32.md (3x64B lazy-init trampolines at 0x40F411E8/0x40F413B0/0x40F41468)"
+    verification_status: PARTIALLY_VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: null
+    notes: "ModFusion native lazy initialization enabling photo (10) and video (7) SPAF checkboxes by default."
+
+  - capability_id: native.identity
+    provider_id: modfusion.native.identity
+    source_type: MODFUSION_NATIVE
+    provider_version: auto
+    upstream_id: null
+    upstream_revision: null
+    required_capabilities: []
+    embedded_capabilities: []
+    independently_toggleable: true
+    alternative_implementations: []
+    implementation_identity: "modfusion.native:identity:5-site-finalizer"
+    equivalence_evidence:
+      - "firmware/nikon-z8/structures/identity.yaml (5 identity sites + CRC16 conservation + Build ID finalizer)"
+    verification_status: VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-stock
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: null
+    notes: "ModFusion native 5-site firmware identity and final Build ID writer."
+
+  # --- Integration Layer capabilities (7 composers) ---
+  - capability_id: integration.spaf_relocation
+    provider_id: modfusion.integration.spaf_relocation
+    source_type: INTEGRATION_DERIVED
+    provider_version: auto
+    upstream_id: null
+    upstream_revision: null
+    required_capabilities:
+      - fenestra.pure_el1
+      - boot-copy-extended-40c00000
+      - spaf.single_point_subject_detection
+    embedded_capabilities: []
+    independently_toggleable: false
+    alternative_implementations: []
+    implementation_identity: "modfusion.integration:spaf_relocation"
+    equivalence_evidence:
+      - "docs/analysis/conflicts-r32.md (relocates core_lite and arena_v35 out of Fenestra 0x401A0000/0x401E4000 windows)"
+    verification_status: VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: null
+    notes: "Relocates SPAF core_lite and arena_v35 into allocated zero cave and re-encodes internal/external branches and pointers."
+
+  - capability_id: integration.spaf_menu_filter
+    provider_id: modfusion.integration.spaf_menu_filter
+    source_type: INTEGRATION_DERIVED
+    provider_version: auto
+    upstream_id: null
+    upstream_revision: null
+    required_capabilities:
+      - fenestra.pure_el1
+      - spaf.single_point_subject_detection
+    embedded_capabilities: []
+    independently_toggleable: false
+    alternative_implementations: []
+    implementation_identity: "modfusion.integration:spaf_menu_filter"
+    equivalence_evidence:
+      - "docs/analysis/conflicts-r32.md (strips 32 SPAF Fenestra-lite stubs and preserves Language35 pointer at 0x4327C6B8)"
+    verification_status: VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: null
+    notes: "Filters SPAF pass-through stubs and preserves Fenestra Language35 directory pointer."
+
+  - capability_id: integration.extbank_persistence
+    provider_id: modfusion.integration.extbank_persistence
+    source_type: INTEGRATION_DERIVED
+    provider_version: auto
+    upstream_id: null
+    upstream_revision: null
+    required_capabilities:
+      - spaf.single_point_subject_detection
+      - integration.spaf_relocation
+    embedded_capabilities: []
+    independently_toggleable: false
+    alternative_implementations: []
+    implementation_identity: "modfusion.integration:extbank_persistence"
+    equivalence_evidence:
+      - "docs/analysis/extbank-persistence.md (restores DS 0x0200054B/0x02001D76 stock bytes and neutralizes arena+0x424 acquire)"
+    verification_status: VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: null
+    notes: "Mandatory SPAF integration preserving DS 0x0200054B extended shooting menu bank persistence."
+
+  - capability_id: integration.text_resolver_chain
+    provider_id: modfusion.integration.text_resolver_chain
+    source_type: INTEGRATION_DERIVED
+    provider_version: auto
+    upstream_id: null
+    upstream_revision: null
+    required_capabilities:
+      - fenestra.pure_el1
+      - boot-copy-extended-40c00000
+      - spaf.single_point_subject_detection
+      - card_wav.custom_shutter_sound
+    embedded_capabilities: []
+    independently_toggleable: false
+    alternative_implementations: []
+    implementation_identity: "modfusion.integration:text_resolver_chain"
+    equivalence_evidence:
+      - "docs/analysis/chain-0x4032e130.md (3-way chain card-wav -> spaf -> shim -> Fenestra 0x401EC618; IDs 0xFAD, 0xFAE..0xFC2)"
+    verification_status: VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: null
+    notes: "Chains three-way text lookup at 0x4032E130 and relocates SPAF/card-wav string IDs via IdAllocator."
+
+  - capability_id: integration.nraw_equivalent_hook
+    provider_id: modfusion.integration.nraw_equivalent_hook
+    source_type: INTEGRATION_DERIVED
+    provider_version: auto
+    upstream_id: null
+    upstream_revision: null
+    required_capabilities:
+      - fenestra.pure_el1
+      - boot-copy-extended-40c00000
+      - spaf.single_point_subject_detection
+    embedded_capabilities: []
+    independently_toggleable: false
+    alternative_implementations: []
+    implementation_identity: "modfusion.integration:nraw_equivalent_hook"
+    equivalence_evidence:
+      - "docs/analysis/conflicts-r32.md (restores NFP N-RAW hook at equivalent storage point 0x40F3D814 with 40B handler copy)"
+    verification_status: VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: null
+    notes: "Restores N-RAW handler displaced by SPAF 41,680 B AF blob via allocated trampoline at 0x40F3D814."
+
+  - capability_id: integration.liveguard
+    provider_id: modfusion.integration.liveguard
+    source_type: INTEGRATION_DERIVED
+    provider_version: auto
+    upstream_id: null
+    upstream_revision: null
+    required_capabilities:
+      - fenestra.pure_el1
+      - boot-copy-extended-40c00000
+      - card_wav.custom_shutter_sound
+    embedded_capabilities: []
+    independently_toggleable: false
+    alternative_implementations: []
+    implementation_identity: "modfusion.integration:liveguard"
+    equivalence_evidence:
+      - "docs/analysis/conflicts-r32.md (36B guard trampoline at card-wav m2_api 0x44F6C330 consulting Fenestra runtime/wanted)"
+    verification_status: VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: null
+    notes: "Protects Live Photo audio channel against custom WAV shutter sound contention."
+
+  - capability_id: integration.cwburst
+    provider_id: modfusion.integration.cwburst
+    source_type: INTEGRATION_DERIVED
+    provider_version: auto
+    upstream_id: null
+    upstream_revision: null
+    required_capabilities:
+      - fenestra.pure_el1
+      - boot-copy-extended-40c00000
+      - card_wav.custom_shutter_sound
+    embedded_capabilities: []
+    independently_toggleable: false
+    alternative_implementations: []
+    implementation_identity: "modfusion.integration:cwburst"
+    equivalence_evidence:
+      - "docs/analysis/cardwav-burst.md (3-trampoline continuous burst bitmask 0x2222040 fix and tail release at 0x40F9D06C)"
+    verification_status: VERIFIED
+    compatible_profiles:
+      - nikon-z8-c3.11-fenestra-r32
+    embedded_in_artifact: null
+    notes: "Fixes z8-card-wav v0.1.1 continuous burst shutter sound and tail release without modifying upstream source."
+
+rules:
+  - rule_id: rule.boot_copy_extended_required
+    kind: required_capability
+    on_violation: INCOMPATIBLE
+    combination_id: z8_c311_stock_without_fenestra_overlays
+    required_capability: boot-copy-extended-40c00000
+    provided_by_features:
+      - fenestra.pure_el1
+    required_by_features:
+      - spaf.single_point_subject_detection
+      - card_wav.custom_shutter_sound
+      - native.spaf_defaults
+      - integration.spaf_relocation
+      - integration.text_resolver_chain
+      - integration.nraw_equivalent_hook
+      - integration.liveguard
+      - integration.cwburst
+    message: >-
+      Stock nikon-z8-c3.11-stock boot copy_end is 0x408BF8F0 and does not provide
+      boot-copy-extended-40c00000 needed to map zero cave 0x40A32000..0x40A40F00;
+      enable fenestra.pure_el1 or remove dependent overlays.
+
+  - rule_id: rule.spaf_requires_extbank_persistence
+    kind: mandatory_integration
+    on_violation: INCOMPATIBLE
+    combination_id: z8_c311_r32_spaf_without_extbank
+    when_feature_enabled: spaf.single_point_subject_detection
+    required_integration: extbank_persistence
+    message: >-
+      SPAF v36-lite carrier repoints corrupt DS 0x0200054B and DS 0x02001D76 persistence;
+      mandatory integration 'extbank_persistence' cannot be disabled while
+      spaf.single_point_subject_detection is enabled.
+
+  - rule_id: rule.embedded_nfp_revision_match
+    kind: embedded_upstream_match
+    on_violation: INCOMPATIBLE
+    embedding_feature: fenestra.pure_el1
+    embedding_upstream: fenestra_z8
+    embedding_revision: c027a6b64e8c37a64be4e6976674aace52ad90f4
+    embedded_upstream: nikon_firmware_patch
+    embedded_revision: 25fefa1e17f321ee285bea77b3c54427f9912e4b
+    embedded_capabilities:
+      - nfp.video_recording
+      - nfp.log_colour
+      - nfp.still_photo_tools
+      - nfp.raw_precapture
+    independently_toggleable: false
+    message: >-
+      fenestra_z8 V71.7-r32 embeds relocated NikonFirmwarePatch v0.5.1
+      (25fefa1e17f321ee285bea77b3c54427f9912e4b) which is not independently toggleable;
+      requesting a different nikon_firmware_patch revision is INCOMPATIBLE.
+
+  - rule_id: rule.pinned_upstream_revisions
+    kind: upstream_revision_pin
+    on_violation: UNSUPPORTED
+    message: >-
+      Selected upstream revision is not pinned/verified in policies/compatibility.yaml;
+      ModFusion never auto-inherits verification across upstream revisions.
+
+  - rule_id: rule.unverified_combination_fail_closed
+    kind: unverified_combination_default
+    on_violation: NOT_TESTED
+    message: >-
+      Requested feature combination has no verified entry in policies/compatibility.yaml;
+      ModFusion fails closed with NOT_TESTED and never auto-inherits verification from
+      another combination.
