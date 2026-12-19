@@ -1,14 +1,17 @@
-"""Global Audit Engine verifying binary outputs against the approved BuildPlan (Spec 3.2 & 18.4)."""
+"""Global Audit Engine verifying binary outputs against the approved BuildPlan."""
 
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..core.artifacts import Address, AddressSpace
+from ..core.artifacts import Address, AddressSpace, ConflictClassification
 from ..core.ids import sha256_bytes
 from ..engine.transaction import BuildTransaction
+from ..engine.writeset import Write
+from ..modification.operations import FirmwareIdentityModification
 from ..planner.build_plan import BuildPlan
 
 
@@ -57,14 +60,96 @@ class AuditReport:
         return json.dumps(self.to_dict(), indent=2, sort_keys=True, ensure_ascii=False)
 
 
+@dataclass(frozen=True)
+class _SanctionedOverlapRule:
+    lo: int
+    hi: int
+    participants: frozenset[str]
+    modification_ids: frozenset[str]
+    resolution_id: str
+
+
+def _identity_managed_ranges(
+    transaction: BuildTransaction,
+    final_len: int,
+) -> list[tuple[int, int]]:
+    """Collect file-offset ranges managed by FKB `knowledge.identity_layout()` (zero hardcoding)."""
+    kb = transaction.context.knowledge
+    profile = transaction.context.profile
+    layout = kb.identity_layout()
+    if not isinstance(layout, dict) or not layout:
+        return []
+
+    ranges: list[tuple[int, int]] = []
+    symbols_map = layout.get("symbols")
+    if isinstance(symbols_map, dict):
+        for role in ("public_version", "runtime", "trailer", "build_id"):
+            sym_id = symbols_map.get(role)
+            if sym_id and str(sym_id) in kb.symbols:
+                sa = kb.symbols.get(str(sym_id)).address_for(profile.profile_id)
+                if sa is not None:
+                    lo = profile.to_file_offset(sa.address)
+                    ranges.append((lo, lo + sa.size))
+
+    raw_tail_len = layout.get("tail_banner_len")
+    if (
+        isinstance(raw_tail_len, int)
+        and not isinstance(raw_tail_len, bool)
+        and raw_tail_len > 0
+        and final_len >= raw_tail_len
+    ):
+        ranges.append((final_len - raw_tail_len, final_len))
+
+    return ranges
+
+
+def _approved_composable_rules(
+    plan: BuildPlan,
+    va_base: int,
+) -> list[_SanctionedOverlapRule]:
+    """Extract ONLY approved, executor-implemented COMPOSABLE resolutions from `plan`."""
+    rules: list[_SanctionedOverlapRule] = []
+    for res in plan.resolutions:
+        if res.classification != ConflictClassification.COMPOSABLE:
+            continue
+        rec = res.record
+        if rec.review_status != "approved" or not rec.executor_implemented:
+            continue
+        c = res.conflict
+        lo: int | None = c.offset_start
+        hi: int | None = c.offset_end
+        if (
+            (lo is None or hi is None)
+            and rec.site_va_start is not None
+            and rec.site_va_end is not None
+        ):
+            lo = rec.site_va_start - va_base
+            hi = rec.site_va_end - va_base
+        if lo is None or hi is None or hi <= lo:
+            continue
+        parts = frozenset(rec.participants) | frozenset(c.features)
+        mids = frozenset(c.modification_ids)
+        rules.append(
+            _SanctionedOverlapRule(
+                lo=lo,
+                hi=hi,
+                participants=parts,
+                modification_ids=mids,
+                resolution_id=rec.conflict_id,
+            )
+        )
+    return rules
+
+
 class AuditEngine:
-    """Runs mandatory post-execution binary & provenance audits (ADR-004, Spec 18.4)."""
+    """Runs mandatory post-execution binary, provenance, single-writer, and domain audits."""
 
     def verify(
         self,
         transaction: BuildTransaction,
         plan: BuildPlan,
         *,
+        extra_findings: Sequence[AuditFinding] = (),
         fail_on_error: bool = True,
     ) -> AuditReport:
         findings: list[AuditFinding] = []
@@ -133,7 +218,6 @@ class AuditEngine:
         undeclared = np.nonzero(diff_mask & (cov_arr == 0))[0]
         undeclared_list = [hex(int(x)) for x in undeclared[:10]]
 
-        # Also check appended tail beyond base_len
         if len(final) > base_len:
             tail = np.frombuffer(final, dtype=np.uint8, offset=base_len)
             tail_cov = np.frombuffer(covered, dtype=np.uint8, offset=base_len)
@@ -147,7 +231,7 @@ class AuditEngine:
                 AuditFinding(
                     "undeclared-writes",
                     "ERROR",
-                    f"Found undeclared modified bytes outside BuildPlan WriteSet: {undeclared_list[:5]}",
+                    f"Found undeclared modified bytes outside BuildPlan writes: {undeclared_list[:5]}",
                     {"sample_offsets": undeclared_list[:10]},
                 )
             )
@@ -160,54 +244,87 @@ class AuditEngine:
                 )
             )
 
-        # 4. Single-writer audit (multi-writer only permitted when covered by plan resolutions or identity)
-        sanctioned_ranges: list[tuple[int, int]] = []
-        for res in plan.resolutions:
-            c = res.conflict
-            if c.offset_start is not None and c.offset_end is not None:
-                sanctioned_ranges.append((c.offset_start, c.offset_end))
-        for sym_id in (
-            "identity.public_version",
-            "identity.runtime",
-            "identity.trailer",
-            "identity.build_id",
-        ):
-            if sym_id in kb.symbols:
-                sa = kb.symbols.get(sym_id).address_for(profile.profile_id)
-                if sa is not None:
-                    lo = profile.to_file_offset(sa.address)
-                    sanctioned_ranges.append((lo, lo + sa.size))
-        if len(final) >= 13:
-            sanctioned_ranges.append((len(final) - 13, len(final)))
+        # 4. Strict single-writer audit (catches BOTH cross-feature and intra-feature overwrites).
+        # Only allows multi-writer bytes covered by an approved, executor_implemented COMPOSABLE
+        # resolution OR FKB identity-managed sites written by a FirmwareIdentityModification.
+        identity_ranges = _identity_managed_ranges(transaction, len(final))
+        va_base = profile.main_va_base()
+        composable_rules = _approved_composable_rules(plan, va_base)
+        identity_mod_ids = {
+            s.modification.modification_id
+            for s in plan.steps
+            if isinstance(s.modification.operation, FirmwareIdentityModification)
+        }
 
-        # Fast numpy-based owner board for single-writer check
-        owner_names = sorted({w.owner for w in transaction.applied_writes})
-        oid_map = {o: i for i, o in enumerate(owner_names)}
-        board = np.full(len(final), -1, dtype=np.int16)
-        multi_bad: list[tuple[str, list[str]]] = []
-        for w in transaction.applied_writes:
-            oid = oid_map[w.owner]
+        def _is_identity_write(w: Write) -> bool:
+            if w.provenance is None:
+                return False
+            if w.provenance.modification_id in identity_mod_ids:
+                return True
+            return FirmwareIdentityModification.__name__ in w.provenance.operation_id
+
+        def _is_sanctioned_overlap(off: int, prev_w: Write, cur_w: Write) -> bool:
+            if (_is_identity_write(prev_w) or _is_identity_write(cur_w)) and any(
+                lo <= off < hi for lo, hi in identity_ranges
+            ):
+                return True
+            prev_mid = prev_w.provenance.modification_id if prev_w.provenance else None
+            cur_mid = cur_w.provenance.modification_id if cur_w.provenance else None
+            for rule in composable_rules:
+                if not (rule.lo <= off < rule.hi):
+                    continue
+                if prev_w.owner == cur_w.owner:
+                    # Intra-feature overwrite requires explicit approval naming both modification IDs
+                    if (
+                        prev_mid is not None
+                        and cur_mid is not None
+                        and prev_mid != cur_mid
+                        and prev_mid in rule.modification_ids
+                        and cur_mid in rule.modification_ids
+                    ):
+                        return True
+                elif prev_w.owner in rule.participants and cur_w.owner in rule.participants:
+                    return True
+            return False
+
+        writes = transaction.applied_writes
+        board_dtype = np.int16 if len(writes) < 32767 else np.int32
+        board = np.full(len(final), -1, dtype=board_dtype)
+        multi_bad: list[dict[str, Any]] = []
+        for w_idx, w in enumerate(writes):
             end = min(w.offset + len(w.new), len(final))
             if w.offset >= end:
                 continue
             seg = board[w.offset:end]
-            conflict_idx = np.nonzero((seg >= 0) & (seg != oid))[0]
-            for idx in conflict_idx[:20]:
-                off = w.offset + int(idx)
-                if any(lo <= off < hi for lo, hi in sanctioned_ranges):
-                    continue
-                other = owner_names[int(seg[idx])]
-                multi_bad.append((hex(off), sorted([w.owner, other])))
-                if len(multi_bad) >= 10:
-                    break
-            board[w.offset:end] = oid
+            overlap_idx = np.nonzero(seg >= 0)[0]
+            if overlap_idx.size > 0 and len(multi_bad) < 20:
+                for idx in overlap_idx[:32]:
+                    off = w.offset + int(idx)
+                    prev_w = writes[int(seg[idx])]
+                    if _is_sanctioned_overlap(off, prev_w, w):
+                        continue
+                    multi_bad.append(
+                        {
+                            "offset": hex(off),
+                            "owners": [prev_w.owner, w.owner],
+                            "modifications": [
+                                prev_w.provenance.modification_id if prev_w.provenance else None,
+                                w.provenance.modification_id if w.provenance else None,
+                            ],
+                            "same_feature": prev_w.owner == w.owner,
+                        }
+                    )
+                    if len(multi_bad) >= 20:
+                        break
+            board[w.offset:end] = w_idx
 
         if multi_bad:
+            sample = [f"{e['offset']}({e['owners'][0]}->{e['owners'][1]})" for e in multi_bad[:5]]
             findings.append(
                 AuditFinding(
                     "single-writer",
                     "ERROR",
-                    f"Unsanctioned multi-writer bytes detected: {multi_bad[:5]}",
+                    f"Unsanctioned multi-writer bytes detected: {sample}",
                     {"conflicts": multi_bad},
                 )
             )
@@ -243,6 +360,10 @@ class AuditEngine:
                     f"All {len(plan.allocations)} resource allocations respect RAM alias bounds",
                 )
             )
+
+        # 6. Merge optional domain-specific build-time findings from checks.py
+        if extra_findings:
+            findings.extend(extra_findings)
 
         passed = all(f.severity != "ERROR" for f in findings)
         report = AuditReport(

@@ -1,21 +1,20 @@
-"""Six-level Validation Architecture (V0-V5) and Compatibility Matrix (Spec Section 10)."""
+"""Six-level Validation Architecture (V0-V5) with honest EvidenceStatus reporting."""
 
 from .engine import ValidationEngine, ValidationError
 from .models import (
-    CompatibilityEntry,
-    CompatibilityMatrix,
     CompatibilityStatus,
+    EvidenceStatus,
     TestSpec,
     ValidationLevel,
     ValidationReport,
     ValidationResult,
     ValidationStatus,
+    VerificationScope,
 )
 
 __all__ = [
-    "CompatibilityEntry",
-    "CompatibilityMatrix",
     "CompatibilityStatus",
+    "EvidenceStatus",
     "TestSpec",
     "ValidationEngine",
     "ValidationError",
@@ -23,4 +22,5 @@ __all__ = [
     "ValidationReport",
     "ValidationResult",
     "ValidationStatus",
+    "VerificationScope",
 ]

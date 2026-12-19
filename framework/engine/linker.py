@@ -1,8 +1,12 @@
-"""ARM64 branch encoding, decoding, instruction verification, and identity helpers."""
+"""ARM64 branch encoding, re-encoding, decoding, instruction verification, and identity helpers."""
 
 from __future__ import annotations
 
 import struct
+
+_B_OPCODE = 0x14000000
+_BL_OPCODE = 0x94000000
+_BRANCH_OP_MASK = 0xFC000000
 
 
 def encode_arm64_branch(pc: int, target: int, *, link: bool = False) -> int:
@@ -12,8 +16,27 @@ def encode_arm64_branch(pc: int, target: int, *, link: bool = False) -> int:
         raise ValueError(f"branch delta not 4-byte aligned: {pc:#x} -> {target:#x}")
     if not (-(1 << 27) <= delta < (1 << 27)):
         raise ValueError(f"branch out of +/-128 MiB range: {pc:#x} -> {target:#x}")
-    opcode = 0x94000000 if link else 0x14000000
+    opcode = _BL_OPCODE if link else _B_OPCODE
     return opcode | ((delta >> 2) & 0x03FFFFFF)
+
+
+def reencode_arm64_branch(orig_word: int, pc_va: int, target_va: int) -> int:
+    """Re-encode an AArch64 unconditional `b` (0x14000000) or `bl` (0x94000000) word.
+
+    Preserves the original `b` vs `bl` opcode while enforcing 4-byte alignment and the
+    strict AArch64 +/-128 MiB PC-relative branch range.
+    """
+    op = orig_word & _BRANCH_OP_MASK
+    if op not in (_B_OPCODE, _BL_OPCODE):
+        raise ValueError(
+            f"unsupported ARM64 branch word for re-encoding: {orig_word:#010x} "
+            "(expected unconditional b 0x14000000 or bl 0x94000000)"
+        )
+    if pc_va % 4 != 0 or target_va % 4 != 0:
+        raise ValueError(
+            f"branch pc_va/target_va must be 4-byte aligned: {pc_va:#x} -> {target_va:#x}"
+        )
+    return encode_arm64_branch(pc_va, target_va, link=(op == _BL_OPCODE))
 
 
 def decode_arm64_branch_target(word: int, pc: int) -> int | None:

@@ -1,42 +1,51 @@
-"""Validation levels (V0-V5), TestSpec, ValidationResult, and CompatibilityMatrix (Spec 10)."""
+"""Validation levels (V0-V5), TestSpec, ValidationResult, and ValidationReport."""
 
 from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
 from enum import StrEnum
-from pathlib import Path
 from typing import Any
 
-import yaml
+from ..core.artifacts import CompatibilityStatus, EvidenceStatus, VerificationScope
 
 
 class ValidationLevel(StrEnum):
-    V0 = "V0"  # Input & preconditions (hash, profile, preimage)
-    V1 = "V1"  # Binary integrity (length, CRC, repack, identity)
-    V2 = "V2"  # Static semantics (disassembly, branch targets, structure layout, hooks)
-    V3 = "V3"  # System emulation (QEMU boot, runtime state, probes)
-    V4 = "V4"  # Feature integration (multi-feature combinations, persistence, edge cases)
-    V5 = "V5"  # Real device verification
+    V0 = "V0"  # Input & preconditions (hash, profile, upstreams, preimage)
+    V1 = "V1"  # Binary integrity (length, boot copy end, Build ID, container CRC)
+    V2 = "V2"  # Static semantics & unit emulation (Capstone, Unicorn, NFP parity)
+    V3 = "V3"  # Automated non-UI system emulation (z8-qemu S1..S3c)
+    V4 = "V4"  # Interactive UI verification in z8-qemu (manual/user-confirmed; NOT_TESTED)
+    V5 = "V5"  # Physical device flashing (prohibited by Master Prompt §1.6; NOT_TESTED)
 
 
 class ValidationStatus(StrEnum):
-    PASS = "PASS"
-    FAIL = "FAIL"
-    PARTIAL = "PARTIAL"
-    NOT_TESTED = "NOT_TESTED"
+    """Compatibility alias projecting legacy PASS/FAIL/PARTIAL onto canonical EvidenceStatus."""
+
+    PASS = EvidenceStatus.VERIFIED.value
+    FAIL = EvidenceStatus.INVALID.value
+    PARTIAL = EvidenceStatus.PARTIALLY_VERIFIED.value
+    NOT_TESTED = EvidenceStatus.NOT_TESTED.value
+    BLOCKED = EvidenceStatus.BLOCKED.value
     SKIPPED = "SKIPPED"
 
 
-class CompatibilityStatus(StrEnum):
-    """Exact 6 compatibility statuses (Spec 10.4). Never auto-promoted from 'no conflicts'."""
+_LEGACY_STATUS_COERCION: dict[str, EvidenceStatus] = {
+    "PASS": EvidenceStatus.VERIFIED,
+    "FAIL": EvidenceStatus.INVALID,
+    "PARTIAL": EvidenceStatus.PARTIALLY_VERIFIED,
+    "SKIPPED": EvidenceStatus.NOT_TESTED,
+}
 
-    SUPPORTED = "SUPPORTED"
-    PARTIAL = "PARTIAL"
-    NEEDS_ADAPTATION = "NEEDS_ADAPTATION"
-    INCOMPATIBLE = "INCOMPATIBLE"
-    NOT_TESTED = "NOT_TESTED"
-    BLOCKED = "BLOCKED"
+
+def coerce_evidence_status(raw: EvidenceStatus | ValidationStatus | str) -> EvidenceStatus:
+    """Coerce canonical EvidenceStatus or legacy ValidationStatus string to EvidenceStatus."""
+    if isinstance(raw, EvidenceStatus):
+        return raw
+    text = str(raw)
+    if text in _LEGACY_STATUS_COERCION:
+        return _LEGACY_STATUS_COERCION[text]
+    return EvidenceStatus(text)
 
 
 @dataclass(frozen=True)
@@ -47,7 +56,7 @@ class TestSpec:
     level: ValidationLevel
     applies_to_profiles: tuple[str, ...] = ()
     fixture_type: str = "static"  # static | emulator | device
-    scope_tags: tuple[str, ...] = ()  # e.g. ("model-payload", "hook", "persistence", "boot-chain")
+    scope_tags: tuple[str, ...] = ()
     assertions: tuple[str, ...] = ()
     required_evidence: tuple[str, ...] = ()
     version: str = "1.0.0"
@@ -68,20 +77,48 @@ class TestSpec:
 
 @dataclass(frozen=True)
 class ValidationResult:
+    """Single validation check outcome strictly using canonical `EvidenceStatus`.
+
+    `passed` is derived automatically and is True ONLY for `EvidenceStatus.VERIFIED`.
+    `NOT_TESTED`, `INVALID`, `BLOCKED`, `UNSUPPORTED`, `UNKNOWN`, `INFERRED`, and
+    `PARTIALLY_VERIFIED` all have `passed == False`.
+    """
+
     test_id: str
     level: ValidationLevel
-    status: ValidationStatus
+    status: EvidenceStatus
     message: str
     feature_id: str | None = None
     profile_id: str = ""
     build_id: str | None = None
+    scope: VerificationScope = VerificationScope.STATIC_ANALYSIS
     evidence: dict[str, Any] = field(default_factory=dict)
+    passed: bool = field(init=False)
+
+    def __post_init__(self) -> None:
+        st = coerce_evidence_status(self.status)
+        sc = (
+            self.scope
+            if isinstance(self.scope, VerificationScope)
+            else VerificationScope(str(self.scope))
+        )
+        lvl = (
+            self.level
+            if isinstance(self.level, ValidationLevel)
+            else ValidationLevel(str(self.level))
+        )
+        object.__setattr__(self, "level", lvl)
+        object.__setattr__(self, "status", st)
+        object.__setattr__(self, "scope", sc)
+        object.__setattr__(self, "passed", st == EvidenceStatus.VERIFIED)
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "test_id": self.test_id,
             "level": self.level.value,
             "status": self.status.value,
+            "passed": self.passed,
+            "scope": self.scope.value,
             "message": self.message,
             "feature_id": self.feature_id,
             "profile_id": self.profile_id,
@@ -92,6 +129,8 @@ class ValidationResult:
 
 @dataclass(frozen=True)
 class ValidationReport:
+    """Aggregated V0-V5 validation report exposing honest `overall_status`."""
+
     schema: str
     profile_id: str
     build_id: str | None
@@ -99,6 +138,16 @@ class ValidationReport:
     level_summary: dict[str, str]
     results: tuple[ValidationResult, ...]
     passed: bool
+    overall_status: EvidenceStatus = EvidenceStatus.NOT_TESTED
+
+    def __post_init__(self) -> None:
+        st = coerce_evidence_status(self.overall_status)
+        # Never permit overall_status == VERIFIED when any level is NOT_TESTED
+        if st == EvidenceStatus.VERIFIED and any(
+            v == EvidenceStatus.NOT_TESTED.value for v in self.level_summary.values()
+        ):
+            st = EvidenceStatus.PARTIALLY_VERIFIED
+        object.__setattr__(self, "overall_status", st)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -107,6 +156,7 @@ class ValidationReport:
             "build_id": self.build_id,
             "feature_combination": list(self.feature_combination),
             "passed": self.passed,
+            "overall_status": self.overall_status.value,
             "levels": dict(self.level_summary),
             "results": [r.to_dict() for r in self.results],
         }
@@ -115,69 +165,14 @@ class ValidationReport:
         return json.dumps(self.to_dict(), indent=2, sort_keys=True, ensure_ascii=False)
 
 
-@dataclass(frozen=True)
-class CompatibilityEntry:
-    feature_id: str
-    profile_id: str
-    combination: tuple[str, ...]
-    status: CompatibilityStatus
-    evidence_level: str = "HYPOTHESIS"
-    build_id: str | None = None
-    notes: str = ""
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "feature": self.feature_id,
-            "profile": self.profile_id,
-            "combination": list(self.combination),
-            "status": self.status.value,
-            "evidence_level": self.evidence_level,
-            "build_id": self.build_id,
-            "notes": self.notes,
-        }
-
-
-class CompatibilityMatrix:
-    """Evidence-backed Feature x Firmware Profile x Combination matrix (Spec 10.4)."""
-
-    def __init__(self, entries: list[CompatibilityEntry] | None = None) -> None:
-        self._entries: list[CompatibilityEntry] = list(entries or [])
-
-    @classmethod
-    def from_yaml_file(cls, path: Path) -> CompatibilityMatrix:
-        raw = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
-        entries: list[CompatibilityEntry] = []
-        for item in raw.get("entries") or []:
-            entries.append(
-                CompatibilityEntry(
-                    feature_id=str(item["feature"]),
-                    profile_id=str(item["profile"]),
-                    combination=tuple(sorted(str(x) for x in (item.get("combination") or ()))),
-                    status=CompatibilityStatus(str(item["status"])),
-                    evidence_level=str(item.get("evidence_level", "HYPOTHESIS")),
-                    build_id=str(item["build_id"]) if item.get("build_id") is not None else None,
-                    notes=str(item.get("notes", "")),
-                )
-            )
-        return cls(entries)
-
-    def query_feature(self, feature_id: str) -> list[CompatibilityEntry]:
-        return [e for e in self._entries if e.feature_id == feature_id]
-
-    def status_for(
-        self,
-        feature_id: str,
-        profile_id: str,
-        combination: list[str] | tuple[str, ...] | None = None,
-    ) -> CompatibilityStatus:
-        """Fail-closed lookup: returns NOT_TESTED when no explicit evidence exists."""
-        comb_set = set(combination) if combination is not None else None
-        for e in self._entries:
-            if e.feature_id != feature_id or e.profile_id != profile_id:
-                continue
-            if comb_set is None or set(e.combination) == comb_set or comb_set <= set(e.combination):
-                return e.status
-        return CompatibilityStatus.NOT_TESTED
-
-    def all_entries(self) -> list[CompatibilityEntry]:
-        return list(self._entries)
+__all__ = [
+    "CompatibilityStatus",
+    "EvidenceStatus",
+    "TestSpec",
+    "ValidationLevel",
+    "ValidationReport",
+    "ValidationResult",
+    "ValidationStatus",
+    "VerificationScope",
+    "coerce_evidence_status",
+]
