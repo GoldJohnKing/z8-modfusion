@@ -1,0 +1,310 @@
+schema: modfusion-integrations/v1
+version: "1.0.0"
+
+integrations:
+  - integration_id: spaf_relocation
+    capability_id: integration.spaf_relocation
+    execution_order: 10
+    problem_solved: >-
+      SPAF v36-lite stock code windows 0x401A0000 (core_lite, 1,552 B) and 0x401E4000
+      (arena_v35, 7,600 B) overlap Fenestra V71.7-r32 core/display code; relocate both
+      units into CodeAllocator-allocated executable zero cave slots and re-encode all
+      internal and external b/bl branches, movz/movk address loads, and word32 pointers.
+    involved_upstreams:
+      - fenestra_z8
+      - z8_single_point_subject_detection
+    required_capabilities:
+      - fenestra.pure_el1
+      - boot-copy-extended-40c00000
+      - spaf.single_point_subject_detection
+    strategy: RELOCATE
+    replaces_upstream_mods: true
+    alters_upstream_behavior: false
+    behavior_change_notes: >-
+      Address-only relocation preserving SPAF runtime semantics; original stock-window
+      core_lite, arena_v35, and caller/hook branch modifications are superseded by
+      relocated INTEGRATION_DERIVED modifications targeting CodeAllocator VAs.
+    resource_requirements:
+      - kind: CODE_CAVE
+        policy_slot: spaf.core
+        size: 1552
+        alignment: 0x1000
+        executable: true
+      - kind: CODE_CAVE
+        policy_slot: spaf.arena
+        size: 7600
+        alignment: 0x1000
+        executable: true
+    mandatory_when_features:
+      - fenestra.pure_el1
+      - spaf.single_point_subject_detection
+    depends_on_integrations: []
+    composer_module: integration.composers.spaf_relocation
+    validation_requirements:
+      - spaf-relocation-capstone-valid
+      - spaf-relocation-zero-stale-window-refs
+      - spaf-relocation-within-boot-copy-range
+      - spaf-relocation-unicorn-equivalence
+    evidence_refs:
+      - docs/analysis/conflicts-r32.md
+      - policies/conflicts.yaml#conflict.spaf.window_relocation.001
+
+  - integration_id: spaf_menu_filter
+    capability_id: integration.spaf_menu_filter
+    execution_order: 20
+    problem_solved: >-
+      SPAF v36-lite includes 32 Fenestra-lite pass-through stub hooks and a Language35
+      directory pointer at 0x4327C6B8 that conflict with full Fenestra V71.7-r32; verify
+      zero overlap across menu dispatchers and 8 asset segments, strip the 32 stub hooks,
+      and preserve Fenestra r32's Language35 directory pointer.
+    involved_upstreams:
+      - fenestra_z8
+      - z8_single_point_subject_detection
+    required_capabilities:
+      - fenestra.pure_el1
+      - spaf.single_point_subject_detection
+    strategy: REBUILD
+    replaces_upstream_mods: true
+    alters_upstream_behavior: false
+    behavior_change_notes: >-
+      Drops SPAF's redundant Fenestra-lite pass-through stubs and Language35 directory
+      entry so full Fenestra V71.7-r32 owns menu rendering and Language35 lookup while
+      SPAF strings resolve through text_resolver_chain.
+    resource_requirements: []
+    mandatory_when_features:
+      - fenestra.pure_el1
+      - spaf.single_point_subject_detection
+    depends_on_integrations:
+      - spaf_relocation
+    composer_module: integration.composers.spaf_menu_filter
+    validation_requirements:
+      - spaf-menu-filter-zero-overlap-menu-rows
+      - spaf-menu-filter-language35-preserved
+      - spaf-menu-filter-32-stubs-stripped
+    evidence_refs:
+      - docs/analysis/conflicts-r32.md
+      - policies/conflicts.yaml#conflict.menu.rows.001
+      - policies/conflicts.yaml#conflict.spaf.lang35.001
+
+  - integration_id: extbank_persistence
+    capability_id: integration.extbank_persistence
+    execution_order: 30
+    problem_solved: >-
+      SPAF v36-lite repoints DS 0x0200054B (Extended Shooting Menu Banks) and DS 0x02001D76
+      via 4 carrier_* patches and acquires native DS transaction state at arena+0x424,
+      causing Extended Shooting Menu Banks to reset to OFF after power cycles; drop the
+      4 carrier_* repoints so both DS descriptors keep stock bytes and patch relocated
+      arena+0x424 from bl 0x41014524 to mov x0, xzr.
+    involved_upstreams:
+      - z8_single_point_subject_detection
+    required_capabilities:
+      - spaf.single_point_subject_detection
+    strategy: TRANSFORM
+    replaces_upstream_mods: true
+    alters_upstream_behavior: true
+    behavior_change_notes: >-
+      Intentionally overrides upstream SPAF v36-lite carrier repointing and neutralizes
+      relocated arena+0x424 acquire call (mov x0, xzr) to preserve Nikon DS 0x0200054B
+      and DS 0x02001D76 persistence across camera reboots. Mandatory whenever SPAF is enabled.
+    resource_requirements: []
+    mandatory_when_features:
+      - spaf.single_point_subject_detection
+    depends_on_integrations:
+      - spaf_relocation
+    composer_module: integration.composers.extbank_persistence
+    validation_requirements:
+      - extbank-ds-0200054b-stock-bytes
+      - extbank-ds-02001d76-stock-bytes
+      - extbank-arena-0x424-mov-x0-xzr
+    evidence_refs:
+      - docs/analysis/extbank-persistence.md
+      - policies/compatibility.yaml#rule.spaf_requires_extbank_persistence
+
+  - integration_id: text_resolver_chain
+    capability_id: integration.text_resolver_chain
+    execution_order: 40
+    problem_solved: >-
+      Fenestra V71.7-r32 (with embedded NFP v0.5.1), SPAF v36-lite, and z8-card-wav v0.1.1
+      all hook UI text resolver 0x4032E130 and collide on string ID 3137 (0xC41); allocate
+      collision-free string IDs via IdAllocator (SPAF title on slot 75 -> 0xFAD, 18
+      touchpoints; card-wav 21 labels on page >= 10 -> 0xFAE..0xFC2, 5 insns + 1 table),
+      allocate a 32 B unstacking trampoline via CodeAllocator, and chain
+      card-wav -> relocated SPAF -> unstacking shim -> Fenestra (0x401EC618).
+    involved_upstreams:
+      - fenestra_z8
+      - nikon_firmware_patch
+      - z8_single_point_subject_detection
+      - z8_card_wav
+    required_capabilities:
+      - fenestra.pure_el1
+      - boot-copy-extended-40c00000
+      - spaf.single_point_subject_detection
+      - card_wav.custom_shutter_sound
+    strategy: CHAIN
+    replaces_upstream_mods: true
+    alters_upstream_behavior: false
+    behavior_change_notes: >-
+      Re-encodes SPAF and card-wav string IDs to FKB-allocated non-colliding IDs and
+      synthesizes a stack-balanced three-party miss chain preserving all three upstreams'
+      UI strings without altering displayed labels.
+    resource_requirements:
+      - kind: HOOK_TRAMPOLINE
+        policy_slot: integration.text_chain
+        size: 32
+        alignment: 0x1000
+        executable: true
+      - kind: STRING_ID
+        resource_id: spaf.title_string_id
+        strategy: highest_unused_module_slot
+        count: 1
+      - kind: STRING_ID
+        resource_id: cardwav.label_string_ids
+        strategy: contiguous_module_page
+        count: 21
+    mandatory_when_features:
+      - fenestra.pure_el1
+      - spaf.single_point_subject_detection
+      - card_wav.custom_shutter_sound
+    depends_on_integrations:
+      - spaf_relocation
+    composer_module: integration.composers.text_chain
+    validation_requirements:
+      - text-chain-capstone-valid
+      - text-chain-unicorn-hit-and-miss-stack-balanced
+      - text-chain-zero-residual-id-3137
+      - text-chain-class-table-zero-zone-intact
+    evidence_refs:
+      - docs/analysis/chain-0x4032e130.md
+      - docs/analysis/3137-touchpoints.md
+      - policies/conflicts.yaml#conflict.text.resolver.chain.001
+
+  - integration_id: nraw_equivalent_hook
+    capability_id: integration.nraw_equivalent_hook
+    execution_order: 50
+    problem_solved: >-
+      SPAF v36-lite's 41,680 B AF blob overwrites Fenestra/embedded-NFP's N-RAW Q3
+      derived_update hook at 0x40F3E78C; copy the 40 B normalization handler from
+      0x40951510 into a CodeAllocator-allocated trampoline with its tail branch
+      re-encoded to 0x40F4101C and hook the equivalent store point 0x40F3D814 inside
+      the post-placement AF blob.
+    involved_upstreams:
+      - fenestra_z8
+      - nikon_firmware_patch
+      - z8_single_point_subject_detection
+    required_capabilities:
+      - fenestra.pure_el1
+      - boot-copy-extended-40c00000
+      - spaf.single_point_subject_detection
+    strategy: TRANSFORM
+    replaces_upstream_mods: false
+    alters_upstream_behavior: false
+    behavior_change_notes: >-
+      Restores embedded NFP v0.5.1 N-RAW Q3 normalization semantics at equivalent
+      post-SPAF store point 0x40F3D814 without altering SPAF AF behavior.
+    resource_requirements:
+      - kind: HOOK_TRAMPOLINE
+        policy_slot: integration.nraw
+        size: 40
+        alignment: 0x1000
+        executable: true
+    mandatory_when_features:
+      - fenestra.pure_el1
+      - spaf.single_point_subject_detection
+    depends_on_integrations: []
+    composer_module: integration.composers.nraw_hook
+    validation_requirements:
+      - nraw-hook-capstone-valid
+      - nraw-hook-unicorn-equivalence
+      - nraw-hook-post-placement-preimage-verified
+    evidence_refs:
+      - docs/analysis/conflicts-r32.md
+      - policies/conflicts.yaml#conflict.nraw.derived_update.001
+      - policies/conflicts.yaml#conflict.nraw.hook.001
+
+  - integration_id: liveguard
+    capability_id: integration.liveguard
+    execution_order: 60
+    problem_solved: >-
+      Fenestra V71.7-r32 Live Photo audio recording and z8-card-wav v0.1.1 custom WAV
+      shutter playback contend for the audio channel; synthesize a 36 B guard trampoline
+      via CodeAllocator hooked at card-wav m2_api entry 0x44F6C330 that queries Fenestra
+      runtime() and wanted() and yields to 0x44F6C654 while Live Photo capture is active.
+    involved_upstreams:
+      - fenestra_z8
+      - z8_card_wav
+    required_capabilities:
+      - fenestra.pure_el1
+      - boot-copy-extended-40c00000
+      - card_wav.custom_shutter_sound
+    strategy: CHAIN
+    replaces_upstream_mods: false
+    alters_upstream_behavior: true
+    behavior_change_notes: >-
+      Temporarily yields custom WAV shutter sound playback back to stock/Fenestra path
+      when Fenestra Live Photo recording is active (wanted() != 0), preventing audio
+      channel collision while keeping custom shutter sounds intact in normal stills.
+    resource_requirements:
+      - kind: HOOK_TRAMPOLINE
+        policy_slot: integration.liveguard
+        size: 36
+        alignment: 0x1000
+        executable: true
+    mandatory_when_features:
+      - fenestra.pure_el1
+      - card_wav.custom_shutter_sound
+    depends_on_integrations: []
+    composer_module: integration.composers.liveguard
+    validation_requirements:
+      - liveguard-capstone-valid
+      - liveguard-unicorn-wanted-and-unwanted-paths
+      - liveguard-post-placement-preimage-verified
+    evidence_refs:
+      - docs/analysis/conflicts-r32.md
+      - policies/conflicts.yaml#conflict.cardwav.liveguard.001
+
+  - integration_id: cwburst
+    capability_id: integration.cwburst
+    execution_order: 70
+    problem_solved: >-
+      z8-card-wav v0.1.1 only accepts sound kind 6 (dropping cyclic continuous-burst
+      kinds) and hooks mid-burst frame_stop 0x40F9D00C instead of sequence_end
+      0x40F9D06C; without modifying upstream source, allocate 192 B (3 trampolines) via
+      CodeAllocator to widen 0x44F6C3D8 and 0x44F6C44C to stock bitmask 0x2222040, fix
+      const-propagated kind at 0x44F6C454, revert 0x40F9D00C to stock, and move burst
+      tail release to 0x40F9D06C.
+    involved_upstreams:
+      - fenestra_z8
+      - z8_card_wav
+    required_capabilities:
+      - fenestra.pure_el1
+      - boot-copy-extended-40c00000
+      - card_wav.custom_shutter_sound
+    strategy: TRANSFORM
+    replaces_upstream_mods: false
+    alters_upstream_behavior: true
+    behavior_change_notes: >-
+      Fixes upstream z8-card-wav v0.1.1 continuous-burst shutter sound loss and premature
+      mid-burst release by widening kind gates to 0x2222040 and relocating tail release
+      from 0x40F9D00C to sequence_end 0x40F9D06C.
+    resource_requirements:
+      - kind: HOOK_TRAMPOLINE
+        policy_slot: integration.cwburst
+        size: 192
+        alignment: 0x200
+        executable: true
+    mandatory_when_features:
+      - fenestra.pure_el1
+      - card_wav.custom_shutter_sound
+    depends_on_integrations: []
+    composer_module: integration.composers.cwburst
+    validation_requirements:
+      - cwburst-capstone-valid
+      - cwburst-frame-stop-0x40f9d00c-restored-stock
+      - cwburst-unicorn-5-kind-bitmask-and-tail-release
+    evidence_refs:
+      - docs/analysis/cardwav-burst.md
+      - policies/conflicts.yaml#conflict.cardwav.burst_gate1.001
+      - policies/conflicts.yaml#conflict.cardwav.burst_gate2.001
+      - policies/conflicts.yaml#conflict.cardwav.burst_kind_const.001
+      - policies/conflicts.yaml#conflict.cardwav.burst_frame_stop.001
+      - policies/conflicts.yaml#conflict.cardwav.burst_sequence_end.001

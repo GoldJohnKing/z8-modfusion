@@ -1,0 +1,60 @@
+schema: modfusion-feature/v1
+source_type: MODFUSION_NATIVE
+
+feature:
+  id: native.spaf_defaults
+  name: SPAF Default Subject Detection (All-On Lazy Init)
+  version: "1.0.0"
+  category: native-feature
+  source_type: MODFUSION_NATIVE
+  description: >-
+    ModFusion native 3x64 B (192 B) ARM64 lazy-initialization trampolines enabling all
+    10 photo (0x5FF) and 7 video (0x6F1) single-point subject detection checkboxes on
+    first boot or factory reset while preserving user-configured masks via 'ZAF2' magic.
+
+source:
+  repository: https://github.com/GoldJohnKing/z8-modfusion
+  revision: auto
+  license: AGPL-3.0-only
+  redistribution_status: REDISTRIBUTABLE
+
+compatibility:
+  profiles:
+    - nikon-z8-c3.11-fenestra-r32
+
+dependencies:
+  requires:
+    - spaf.single_point_subject_detection
+  optional: []
+  conflicts: []
+  after:
+    - spaf.single_point_subject_detection
+
+capabilities:
+  requires:
+    - aarch64
+    - boot-copy-extended-40c00000
+    - spaf.single_point_subject_detection
+
+resource_request:
+  size: 192
+  alignment: 0x1000
+  policy_slot: native.spaf_defaults
+
+resources:
+  code:
+    - id: native.spaf_defaults
+      size: 192
+      alignment: 0x1000
+      executable: true
+      policy_slot: native.spaf_defaults
+
+generator:
+  module: generator.py
+  entrypoint: generate
+
+validation:
+  required:
+    - spaf-defaults-disassembly-valid
+    - spaf-defaults-zero-ram-literals
+    - spaf-defaults-unicorn-6-scenarios

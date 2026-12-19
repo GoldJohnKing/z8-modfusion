@@ -1,0 +1,45 @@
+schema: modfusion-feature/v1
+source_type: MODFUSION_NATIVE
+after_all_writes: true
+
+feature:
+  id: native.identity
+  name: Unified Firmware Identity & Build ID Stamp
+  version: "1.0.0"
+  category: native-feature
+  source_type: MODFUSION_NATIVE
+  after_all_writes: true
+  description: >-
+    ModFusion native terminal 5-site firmware identity writer (public version trio,
+    runtime/trailer identity strings, variable-length tail banner, and final SHA-256
+    Build ID) plus CRC16 neighborhood conservation guard, governed exclusively by FKB.
+
+source:
+  repository: https://github.com/GoldJohnKing/z8-modfusion
+  revision: auto
+  license: AGPL-3.0-only
+  redistribution_status: REDISTRIBUTABLE
+
+compatibility:
+  profiles:
+    - nikon-z8-c3.11-stock
+    - nikon-z8-c3.11-fenestra-r32
+
+dependencies:
+  requires: []
+  optional: []
+  conflicts: []
+
+capabilities:
+  requires:
+    - aarch64
+
+generator:
+  module: generator.py
+  entrypoint: generate
+
+validation:
+  required:
+    - build-id-self-consistent
+    - crc16-neighborhood-preserved
+    - identity-sites-match-target-version
