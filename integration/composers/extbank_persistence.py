@@ -318,6 +318,7 @@ class ExtbankPersistenceComposer:
                 code_hex=new_arena.data.hex(),
                 relocated_refs_count=1,
                 alignment=UNIT_ALIGNMENT,
+                has_embedded_data=True,
             ),
             source_type=ModificationSourceType.INTEGRATION_DERIVED,
             capability_ids=cap_ids,

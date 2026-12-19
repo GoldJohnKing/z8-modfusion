@@ -7,7 +7,7 @@ import shutil
 import struct
 import subprocess
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -341,11 +341,11 @@ class CardWavAdapter:
         return appended_tables.offset + rel
 
     @staticmethod
-    def _classify_identity(offset: int, end: int) -> tuple[str | None, str | None]:
+    def _classify_identity(offset: int, end: int) -> tuple[str | None, str | None, int]:
         for lo, hi, sym_id, tag in _IDENTITY_RANGES:
             if offset < hi and end > lo:
-                return sym_id, tag
-        return None, None
+                return sym_id, tag, offset - lo
+        return None, None, 0
 
     def _build_modifications(
         self,
@@ -532,15 +532,18 @@ class CardWavAdapter:
                 continue
 
             # All other in_main diffs -> ByteWrite (with identity symbol tags where applicable).
-            sym_id, ident_tag = self._classify_identity(span.offset, span_end)
+            sym_id, ident_tag, sym_delta = self._classify_identity(span.offset, span_end)
             pre_sha = sha256_bytes(span.old)
-            target = TargetSpec.from_file_offset(
-                span.offset,
-                len(span.new),
-                expected_preimage_hex=span.old.hex(),
-                expected_preimage_sha256=pre_sha,
-                symbol_id=sym_id,
-                expected_profile=STOCK_PROFILE_ID,
+            target = replace(
+                TargetSpec.from_file_offset(
+                    span.offset,
+                    len(span.new),
+                    expected_preimage_hex=span.old.hex(),
+                    expected_preimage_sha256=pre_sha,
+                    symbol_id=sym_id,
+                    expected_profile=STOCK_PROFILE_ID,
+                ),
+                offset_delta=sym_delta,
             )
             resolved = ResolvedTarget(
                 symbol_id=sym_id,

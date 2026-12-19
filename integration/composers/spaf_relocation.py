@@ -714,6 +714,7 @@ class SpafRelocationComposer:
                         code_hex=rel_u.data.hex(),
                         relocated_refs_count=ref_cnt,
                         alignment=UNIT_ALIGNMENT,
+                        has_embedded_data=True,
                     ),
                     source_type=ModificationSourceType.INTEGRATION_DERIVED,
                     capability_ids=cap_ids,

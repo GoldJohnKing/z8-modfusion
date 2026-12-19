@@ -718,6 +718,7 @@ class CodeRelocation(OperationSpec):
     code_hex: str = ""
     relocated_refs_count: int = 0
     alignment: int = 16
+    has_embedded_data: bool = False
     kind: OperationKind = field(default=OperationKind.CODE_RELOCATION, init=False)
 
     def __post_init__(self) -> None:
@@ -739,6 +740,7 @@ class CodeRelocation(OperationSpec):
             "code_hex": self.code_hex,
             "relocated_refs_count": self.relocated_refs_count,
             "alignment": self.alignment,
+            "has_embedded_data": self.has_embedded_data,
         }
 
 

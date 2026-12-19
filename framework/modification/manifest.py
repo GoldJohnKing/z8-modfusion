@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
@@ -297,11 +298,12 @@ class FeatureManager:
             raise FileNotFoundError(
                 f"generator module {mod_path} missing for feature {feature_id!r}"
             )
-        mod_name = f"modfusion_feature_{feature_id.replace('-', '_')}"
+        mod_name = f"modfusion_feature_{feature_id.replace('-', '_').replace('.', '_')}"
         spec = importlib.util.spec_from_file_location(mod_name, mod_path)
         if spec is None or spec.loader is None:
             raise RuntimeError(f"cannot load generator module {mod_path}")
         mod = importlib.util.module_from_spec(spec)
+        sys.modules[mod_name] = mod
         spec.loader.exec_module(mod)
         entry = getattr(mod, manifest.generator_entrypoint)
         if isinstance(entry, type):
@@ -313,17 +315,26 @@ class FeatureManager:
         self._generators[feature_id] = gen
         return gen
 
-    def check_capabilities(self, feature_id: str, context: BuildContext) -> None:
+    def check_capabilities(
+        self,
+        feature_id: str,
+        context: BuildContext,
+        *,
+        available_capabilities: set[str] | frozenset[str] | None = None,
+    ) -> None:
         manifest = self.get_manifest(feature_id)
         if not manifest.supports_profile(context.profile.profile_id):
             raise RuntimeError(
                 f"feature {feature_id!r} is not compatible with profile {context.profile.profile_id!r}"
             )
+        extra_caps = set(available_capabilities or ()) | set(context.config.enabled_feature_ids())
         missing = [
-            cap for cap in manifest.capabilities_required if not context.profile.has_capability(cap)
+            cap
+            for cap in manifest.capabilities_required
+            if not context.profile.has_capability(cap) and cap not in extra_caps
         ]
         if missing:
             raise RuntimeError(
-                f"feature {feature_id!r} requires missing profile capabilities {missing} "
+                f"feature {feature_id!r} requires missing capabilities {missing} "
                 f"on {context.profile.profile_id!r}"
             )

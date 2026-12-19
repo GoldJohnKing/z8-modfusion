@@ -10,7 +10,7 @@ from __future__ import annotations
 import heapq
 import importlib
 import inspect
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -375,6 +375,9 @@ class IntegrationEngine:
         *,
         upstream_modifications: Sequence[Modification] = (),
         native_modifications: Sequence[Modification] = (),
+        before_composer: Callable[[IntegrationSpec, IntegrationContext], None] | None = None,
+        after_composer: Callable[[IntegrationSpec, IntegrationOutcome, IntegrationContext], None]
+        | None = None,
     ) -> IntegrationReport:
         """Execute Master Prompt §3.12's 12-step Integration Layer pipeline."""
         registry = ctx.registry
@@ -606,6 +609,8 @@ class IntegrationEngine:
         per_integration_audit: dict[str, dict[str, Any]] = {}
 
         for spec, composer in applicable_pairs:
+            if before_composer is not None:
+                before_composer(spec, ctx)
             outcome: IntegrationOutcome = composer.compose(ctx)
             if outcome.integration_id != spec.integration_id:
                 raise IntegrationError(
@@ -661,6 +666,8 @@ class IntegrationEngine:
                 ),
                 "outcome_audit": dict(outcome.audit_metadata),
             }
+            if after_composer is not None:
+                after_composer(spec, outcome, ctx)
 
         pipeline_steps.append(
             {

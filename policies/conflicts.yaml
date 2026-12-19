@@ -431,6 +431,7 @@ conflicts:
       - feature: nfp.video_recording
       - feature: nfp
       - feature: integration.nraw_equivalent_hook
+      - feature: integration.text_resolver_chain
     target:
       symbol_id: hook.nraw.derived_update_orig
       site: "va:0x40F3E78C"
@@ -441,6 +442,11 @@ conflicts:
       legacy_rule: R7
       executor_implemented: true
       winner_feature: spaf.single_point_subject_detection
+      drop_features:
+        - fenestra.pure_el1
+        - fenestra
+        - nfp.video_recording
+        - nfp
       user_selectable: false
     reason:
       - nfp-nraw-hook-inside-spaf-41680b-af-blob
@@ -533,6 +539,7 @@ conflicts:
       - feature: nfp.video_recording
       - feature: nfp
       - feature: integration.nraw_equivalent_hook
+      - feature: integration.text_resolver_chain
       - feature: z8aio/nraw
     target:
       symbol_id: hook.nraw.snapshot_store
@@ -565,6 +572,7 @@ conflicts:
       - feature: fenestra.pure_el1
       - feature: fenestra
       - feature: integration.liveguard
+      - feature: integration.text_resolver_chain
       - feature: z8aio/liveguard
     target:
       symbol_id: hook.cardwav.liveguard
@@ -595,6 +603,7 @@ conflicts:
       - feature: card-wav
       - feature: cardwav
       - feature: integration.cwburst
+      - feature: integration.text_resolver_chain
       - feature: z8aio/cwburst
     target:
       symbol_id: hook.cardwav.burst_gate1
@@ -625,6 +634,7 @@ conflicts:
       - feature: card-wav
       - feature: cardwav
       - feature: integration.cwburst
+      - feature: integration.text_resolver_chain
       - feature: z8aio/cwburst
     target:
       symbol_id: hook.cardwav.burst_gate2
@@ -655,6 +665,7 @@ conflicts:
       - feature: card-wav
       - feature: cardwav
       - feature: integration.cwburst
+      - feature: integration.text_resolver_chain
       - feature: z8aio/cwburst
     target:
       symbol_id: hook.cardwav.burst_kind_const
@@ -743,6 +754,7 @@ conflicts:
     participants:
       - feature: spaf.single_point_subject_detection
       - feature: spaf
+      - feature: integration.text_resolver_chain
       - feature: native.spaf_defaults
       - feature: z8aio/spaf_defaults
     target:
@@ -772,6 +784,7 @@ conflicts:
     participants:
       - feature: spaf.single_point_subject_detection
       - feature: spaf
+      - feature: integration.text_resolver_chain
       - feature: native.spaf_defaults
       - feature: z8aio/spaf_defaults
     target:
@@ -801,6 +814,7 @@ conflicts:
     participants:
       - feature: spaf.single_point_subject_detection
       - feature: spaf
+      - feature: integration.text_resolver_chain
       - feature: native.spaf_defaults
       - feature: z8aio/spaf_defaults
     target:

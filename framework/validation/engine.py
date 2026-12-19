@@ -838,9 +838,10 @@ class ValidationEngine:
                 if va is not None and op.code_hex:
                     _check_code_blob(mid, op.code_bytes, va)
             elif isinstance(op, CodeRelocation):
-                va = alloc_va if alloc_va is not None else op.new_base_va
-                if va is not None and op.code_hex:
-                    _check_code_blob(mid, op.code_bytes, va)
+                if not op.has_embedded_data:
+                    va = alloc_va if alloc_va is not None else op.new_base_va
+                    if va is not None and op.code_hex:
+                        _check_code_blob(mid, op.code_bytes, va)
             elif isinstance(op, Hook):
                 if op.trampoline_code_hex:
                     va = alloc_va if alloc_va is not None else op.trampoline_va

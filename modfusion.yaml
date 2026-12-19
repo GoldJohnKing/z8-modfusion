@@ -1,47 +1,62 @@
-schema: modfusion-config/v1
+schema: modfusion-config/v2
 
 firmware:
+  profile: nikon-z8-c3.11-stock
   input: ./z8-qemu/.local/firmware/Z_8_0311.bin
-  profile: nikon-z8-c3.11-fenestra-r32
+
+upstreams:
+  fenestra_z8:
+    revision: c027a6b64e8c37a64be4e6976674aace52ad90f4
+    release: v71.7-r32
+  nikon_firmware_patch:
+    revision: 25fefa1e17f321ee285bea77b3c54427f9912e4b
+    release: v0.5.1
+  z8_single_point_subject_detection:
+    revision: f1f6ac97fc7eff3b04bfbce72c23597a351f88f0
+    release: v36-lite
+  z8_card_wav:
+    revision: 2e3fdebc84fe3f2fdde0a2dd3d15cb4b41d526a6
+    release: v0.1.1
+  expeed7_models:
+    revision: ba7270a658793eb3cb0d1136e5aa2241d54ccb0c
+    release: main
 
 features:
-  fenestra:
-    enabled: true
-
-  spaf:
-    enabled: true
-
-  extbank:
-    enabled: true
-
-  nfp:
-    enabled: true
-
-  card-wav:
-    enabled: true
-
-  models:
-    enabled: true
-    options:
-      700: opt
-      740: opt
-      744: v4
-      750: cal
-      754: opt
+  enabled:
+    - fenestra.pure_el1
+    - nfp.video_recording
+    - nfp.log_colour
+    - nfp.still_photo_tools
+    - nfp.raw_precapture
+    - spaf.single_point_subject_detection
+    - card_wav.custom_shutter_sound
+    - models.subject_detection
+    - native.spaf_defaults
+    - native.identity
+  options:
+    models.subject_detection:
+      "700": opt
+      "740": opt
+      "744": v4
+      "750": cal
+      "754": opt
       qdata_ani: v2
       qdata_veh: v2
-
-  identity:
-    enabled: true
-    options:
+    native.identity:
       firmware_version: "05.01.p1"
 
-validation:
-  profile: release
-  emulator: false
-  device: false
+integration:
+  mode: auto
 
-release:
-  output: ./build/next
+conflicts:
+  overrides: {}
+
+validation:
+  level: strict
+  profile: dev
+  run_qemu_smoke: false
+
+output:
+  directory: ./build/next
   include_report: true
-  firmware_version: "05.01.p1"
+  allow_unverified_release: false
