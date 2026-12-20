@@ -14,7 +14,6 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
 from z8aio.release import sha256_file
-from z8aio_gui import help_window as gui_help
 from z8aio_gui.companion_tools import (
     COMPANION_TOOLS,
     EMBEDDED_TOOL_FILES,
@@ -139,6 +138,8 @@ def test_companion_tools_native_shutter_clipper_spec_is_built_in():
 
 
 def test_companion_tool_titles_use_the_video_post_name():
+    pytest.importorskip("PySide6.QtCore", reason="需要 PySide6（构建环境依赖）")
+    from z8aio_gui import help_window as gui_help
     titles = [spec.title for spec in COMPANION_TOOLS]
     assert "视频后期 F LUT 包（NikonFirmwarePatch）" in titles
     assert not any("后期 F LUT" in title and "视频后期 F LUT" not in title for title in titles)
