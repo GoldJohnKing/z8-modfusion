@@ -607,7 +607,7 @@ git commit -m "feat(z8ext): build and pin the relocated NFP v0.5.2 bundle"
   - `RUNTIME_VA = 0x4019F020`, `WANTED_VA = 0x4019FB0C`, `CHAIN_HEAD_VA = 0x4032E130`, `CHAIN_HANDLER_VA = 0x401EE070`, `CHAIN_MISS_EXIT_VA = 0x401FDD84`, `CHAIN_CONT_VA = 0x4032E134`, `NRAW_SITE_VA = 0x40F3E78C`, `NRAW_HANDLER_VA = 0x40951510`, `COPY_END_SITE_VA = 0x41184D8C`, `COPY_END_EXPECTED = 0x40C00000`
   - `QDATA_CRC_WORDS: dict[int, int] = {0x401923BC: 0x52929B88, 0x401923C4: 0x72A04D48, 0x401923D8: 0x52823BC8, 0x401923DC: 0x72A0D528}`. The two pairs build `0x026A94DC` and `0x06A911DE`, the complements of the stock QData CRC32 values `0xFD956B23` (vehicle) and `0xF956EE21` (animal) that `/tmp/opencode/recon-qdata-check.py` confirms. This is the fifth shape assertion of the spec, section 4.3 ("4 条指令等于原厂常量的编码"): the four instructions are the constants of the stock QData check, in the form the stock comparison uses.
   - `@dataclass class Z8ExtBaseResult` with `out_dir: Path`, `main: Path`, `package: Path`, `manifest: Path`, `payload_elf: Path`, `main_sha256: str`, `package_sha256: str`, `build_id: int`
-  - `branch_target(main, va: int) -> int`: decodes a `b` or `bl` at `va`, raises `ValueError` otherwise
+  - `branch_target(word: bytes, va: int) -> int`: decodes the 4-byte instruction word at `va` when it is a `b` or `bl`, raises `ValueError` otherwise
   - `assert_base_shape(main) -> None`: the six shape assertions below. Each `AssertionError` names the VA.
   - `payload_symbols(elf: Path) -> dict[str, int]`: parses `llvm-nm -an` and keeps the lines with a 16-digit address and the type `t` or `T`. File symbols (type `a`) and undefined symbols (`U`) are dropped.
   - `assert_live_symbols(symbols: dict[str, int]) -> None`
@@ -621,6 +621,7 @@ git commit -m "feat(z8ext): build and pin the relocated NFP v0.5.2 bundle"
 ```python
 import hashlib
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -671,6 +672,35 @@ def test_branch_target_decodes_b_and_bl_and_rejects_other():
     assert zb.branch_target(_bl(0x1000, 0x0FFC), 0x1000) == 0x0FFC
     with pytest.raises(ValueError):
         zb.branch_target((0xD503201F).to_bytes(4, "little"), 0x1000)
+
+
+def test_build_command_is_the_fixed_command_line_of_the_spec(tmp_path):
+    out = tmp_path / "base-out"
+    assert zb.build_command(out) == [
+        sys.executable,
+        "-B",
+        str(zb.z8ext_nfp.Z8EXT_REPO / "build.py"),
+        "--stock",
+        str(zb.fixtures.STOCK_PACKAGE),
+        "--output-dir",
+        str(out),
+        "--profile",
+        "full",
+        "--with-nfp-bundle",
+        str(zb.z8ext_nfp.BUNDLE_DIR),
+        "--version",
+        "04.71",
+        "--tag",
+        "p2",
+        "--live-clang",
+        str(zb.LIVE_CLANG),
+        "--movie-clang",
+        str(zb.MOVIE_CLANG),
+        "--llvm-bin",
+        str(zb.LLVM_BIN),
+        "--font",
+        str(zb.FONT),
+    ]
 
 
 def test_assert_base_shape_accepts_the_layout_and_names_the_violation():
@@ -803,6 +833,8 @@ def test_base_reproduces_twice_and_matches_pins(tmp_path):
     result = zb.reproduce_z8ext_base(tmp_path / "a")
     assert result.main_sha256 == zb.BASE_MAIN_SHA256
     assert result.build_id == zb.BASE_BUILD_ID
+    zb.assert_base_shape((tmp_path / "a" / "main.main").read_bytes())
+    zb.assert_live_symbols(zb.payload_symbols(tmp_path / "a" / "stage1" / "payload.elf"))
 ```
 
 - [ ] **Step 2: Run the tests to verify they fail**
@@ -821,14 +853,14 @@ If the slow test fails only on the pinned hashes, this machine produced differen
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `uv run pytest -q tests/test_z8ext_base.py -m "not slow"` then `uv run pytest -q -m slow tests/test_z8ext_base.py`
-Expected: 7 passed, then 1 passed (about 2 minutes).
+Expected: 8 passed, then 1 passed (about 2 minutes).
 
 - [ ] **Step 5: Build the default base and record it**
 
 Run: `uv run python -c "from z8aio import z8ext_base as b; r = b.reproduce_z8ext_base(); print(r.main, hex(r.build_id))"`
 Expected: `…/build/base-z8ext-c471/main.main` and `0x99ad0473`.
 
-Add a section `## z8-extended C 4.71 底座（build/base-z8ext-c471，2026-12-20）` to `BASELINE.md`, after the `r32 底座` section, with a table of these rows. Write full hashes. 底座 MAIN (81,807,709 B, `6e842be40127a05a5b51b7dce873226a3a0c2e4343d97c82dc5583e07e467067`), 底座升级包 `Z_8_0471.bin` (99,051,117 B, `78764f24af9a6360d3defecc9bec1c37510dcf7080d5589f9e4a5d83d40575c7`), Build ID `0x99ad0473`, 三个阶段文件 (the three stage hashes from the constants), NFP bundle (`v050_bundle.bin` 455,771 B `792436d1b83aade12d89abcc772a91dc45c50f67625b649923885392c4ea5d26`, `manifest.json` `0048cd7cb0233654911747c6ff6271094b102f32fcc5788ca39a62c720159a3e`, `reloc_on_stock_main_sha256` `5db537822f43dafabb5802619548934ee390cdf61877f6295833c429bba0fca5`), 字体 (`NotoSansSC[wght].ttf` 17,772,300 B `a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da`, OFL 1.1), 工具链 (Ubuntu clang 21.1.8 (6ubuntu1), Ubuntu clang 18.1.8 (20ubuntu8)), and one sentence: 上游没有发布参照哈希，这些值是本机两次构建一致的记录。
+Add a section `## z8-extended C 4.71 底座（build/base-z8ext-c471，2026-12-21）` to `BASELINE.md` (the date is the day of the double build), after the `r32 底座` section, with a table of these rows. Write full hashes. 底座 MAIN (81,807,709 B, `6e842be40127a05a5b51b7dce873226a3a0c2e4343d97c82dc5583e07e467067`), 底座升级包 `Z_8_0471.bin` (99,051,117 B, `78764f24af9a6360d3defecc9bec1c37510dcf7080d5589f9e4a5d83d40575c7`), Build ID `0x99ad0473`, 三个阶段文件 (the three stage hashes from the constants), NFP bundle (`v050_bundle.bin` 455,771 B `792436d1b83aade12d89abcc772a91dc45c50f67625b649923885392c4ea5d26`, `manifest.json` `0048cd7cb0233654911747c6ff6271094b102f32fcc5788ca39a62c720159a3e`, `reloc_on_stock_main_sha256` `5db537822f43dafabb5802619548934ee390cdf61877f6295833c429bba0fca5`), 字体 (`NotoSansSC[wght].ttf` 17,772,300 B `a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da`, OFL 1.1), 工具链 (Ubuntu clang 21.1.8 (6ubuntu1), Ubuntu clang 18.1.8 (20ubuntu8)), and one sentence: 上游没有发布参照哈希，这些值是本机两次构建一致的记录。
 
 - [ ] **Step 6: Commit**
 
