@@ -1138,7 +1138,7 @@ git commit -m "feat(z8ext): pin the base facts, generate the base inventory and 
   - `stamp_fallback_main(base_main: bytes | bytearray, version: str = DEFAULT_VERSION) -> tuple[bytearray, int]`
   - `pack_stock_length(stamped: bytes, stock_package: bytes, version: str) -> bytes`
   - `validate_independently(packet: bytes, stock_dec: bytes, key_json: Path, version: str) -> list[tuple[str, int, int]]`
-  - `build_fallback_package(base_main: Path, out_dir: Path = DEFAULT_OUT, version: str = DEFAULT_VERSION, allow_unpinned_base: bool = False) -> FallbackResult`: writes `main.main`, `Z_8_<version without dots>.bin` and `report.json`. An existing `out_dir` is replaced.
+  - `build_fallback_package(base_main: Path, out_dir: Path = DEFAULT_OUT, version: str = DEFAULT_VERSION, allow_unpinned_base: bool = False) -> FallbackResult`: writes `main.main`, `Z_8_<version without dots>.bin` and `report.json`. An existing `out_dir` is replaced only when it is empty or holds nothing but `main.main`, `report.json` and files named `Z_8_<letters and digits>.bin`. A directory with any other entry, file or subdirectory, is refused with `RuntimeError` that names the foreign entries, and nothing in it is touched. The check is `check_out_dir_replaceable(out_dir) -> None`.
   - Script: `--base-main` (default `build/base-z8ext-c471/main.main`), `--out-dir`, `--version`, `--allow-unpinned-base`. Prints a Markdown table of the results.
 
 - [ ] **Step 1: Write the failing tests**
@@ -1171,6 +1171,22 @@ def test_stamp_fallback_main_writes_the_identity_and_build_id():
     assert build_id == identity.compute_build_id(out)
 
 
+def test_build_refuses_an_out_dir_with_foreign_entries(tmp_path):
+    out = tmp_path / "fb"
+    out.mkdir()
+    (out / "keep.txt").write_text("keep")
+    with pytest.raises(RuntimeError, match="keep.txt"):
+        fallback.check_out_dir_replaceable(out)
+    assert (out / "keep.txt").read_text() == "keep"
+    (out / "keep.txt").unlink()
+    for name in ("main.main", "Z_8_0501p0.bin", "report.json"):
+        (out / name).write_bytes(b"x")
+    fallback.check_out_dir_replaceable(out)
+    (out / "stage0").mkdir()
+    with pytest.raises(RuntimeError, match="stage0"):
+        fallback.check_out_dir_replaceable(out)
+
+
 @pytest.mark.slow
 def test_build_fallback_package_end_to_end(tmp_path):
     result = fallback.build_fallback_package(z8ext_base.DEFAULT_OUT / "main.main", tmp_path / "fb")
@@ -1193,7 +1209,7 @@ Expected: FAIL with `ModuleNotFoundError: No module named 'z8aio.fallback'`.
 
 - [ ] **Step 3: Implement `src/z8aio/fallback.py` and `scripts/build_fallback_package.py`**
 
-`stamp_fallback_main` raises `ValueError` when the length is not `STOCK_MAIN_LEN`, then calls `identity.stamp_identity` and returns the image and the Build ID.
+`stamp_fallback_main` raises `ValueError` when the length is not `STOCK_MAIN_LEN`, then calls `identity.stamp_identity` and returns the image and the Build ID. `build_fallback_package` calls `check_out_dir_replaceable(out_dir)` before it removes anything.
 
 `pack_stock_length` inserts `refs/z8-card-wav` into `sys.path` for the duration of the call, as `envelope.repack` does. It builds `eg = stamped + crc_hqx(stamped)` (2 bytes, big-endian), asserts that the CRC of `eg` is zero, and returns `z8stack.pack(z8env.Package(stock_package), eg, name)` with `name = identity.module_name(version).rstrip(b"\x00").decode("ascii")`.
 
@@ -1204,7 +1220,7 @@ Expected: FAIL with `ModuleNotFoundError: No module named 'z8aio.fallback'`.
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `uv run pytest -q tests/test_fallback.py -m "not slow"` then `uv run pytest -q -m slow tests/test_fallback.py`
-Expected: 2 passed, then 1 passed.
+Expected: 3 passed, then 1 passed.
 
 - [ ] **Step 5: Build the default package and record it**
 
@@ -1213,7 +1229,7 @@ Expected: a Markdown table with `Z_8_0501p0.bin` at 99,051,117 bytes and `main.m
 
 In `docs/plan-device-stages.md`, step 0 item 3, bring the rollback table into the order of spec 5.4 and fix the stale text. Write full hashes.
 
-- 第一回退包 row: 本 worktree 的 `build/fallback-0501p0/Z_8_0501p0.bin`, the size, the SHA-256 and the Build ID from the table, and the description `05.01.p0（Build ID …，z8-extended C 4.71 底座加身份，不含叠加层，原厂长度，2026-12-20 新建）`. Write `validate_firmware` as passed on 2026-12-21 (the build ran it) and the emulator smoke as 待验证. Task 8 records the smoke result in this row.
+- 第一回退包 row: 本 worktree 的 `build/fallback-0501p0/Z_8_0501p0.bin`, the size, the SHA-256 and the Build ID from the table, and the description `05.01.p0（Build ID …，z8-extended C 4.71 底座加身份，不含叠加层，原厂长度，2026-12-20 新建）`. The status cell reads: `validate_firmware` 2026-12-21 通过，`boot_smoke` 待验证，结果由后续记录补上. Task 8 records the smoke result in this cell.
 - 第二回退包 row: r32 底座的 05.01.p1, `build/archive-0xF9CAEA98/Z_8_AIO_0501p1.bin` (this worktree, not in git, copied in Task 1 step 3), 99,099,685 字节, SHA-256 `1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e`, Build ID `0xF9CAEA98`, 2026-12-16 在真机上验证并签收.
 - 第三回退包 and 第四回退包 rows stay as they are. The r31 05.01.p1 (`0x3F36A3C0`) and the r32 05.01.p0 (`0xC584B79F`) leave the table. Name them in one sentence after the table as history: the r32 05.01.p0 is in the main checkout `build/archive-0x81EF5A99/fallback-0501p0/`, and the r31 05.01.p0 (`0xA764D2CD`) is in the main checkout `build/fallback-0501p0/`. Neither is a rollback file of this version.
 - Rewrite the paragraph that starts `第一回退包 `Z_8_0501p0.bin` 只含 V71.7-r32 底座` for the new base. Content: 它只含 z8-extended C 4.71 底座（NFP v0.5.2 在内），不含叠加层，长度与原厂包相同。身份 05.01.p0 与 r32 时期的同名包相同，靠 Build ID 区分，那一份不能复用。Keep the sentence on the packing rule (`z8cardwav.stack.pack`, then `validate_firmware` and `boot_smoke`) and the warning against `nikon-fw-key-tool/repack_firmware.py` and `z8cardwav.envelope.Package.replace_eg`. Replace the 2026-12-15 build record with this one: 取 `build/base-z8ext-c471/main.main`（`6e842be4…`）的副本，盖 `05.01.p0` 身份，附 2 字节大端 `crc_hqx`，再用原厂包的解码表调用 `z8cardwav.stack.pack` 封包。盖完身份的 MAIN 是 `build/fallback-0501p0/main.main`，SHA-256 取自 `report.json`，与底座只在身份字节上不同（差异字节数按实测写，尾身份、两处运行时身份和 Build ID 分开列）。`validate_firmware` 通过：模块 2 的名称是 `eg2070_0501p0.bi`，5 个模块的 CRC 与包 CRC 全部通过，其余 4 个模块与原厂包逐字节相同。
