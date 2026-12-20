@@ -8,7 +8,9 @@
    MAIN，先核对 SHA-256 等于 z8ext_base.BASE_MAIN_SHA256（allow_unpinned_base 为真时跳过这一项），
    再对它跑 z8ext_base.assert_base_shape。任何一项不成立都在盖章之前报错，out_dir 不动。然后盖章、
    封包、用 nikon-fw-key-tool 独立验包，最后写三个文件：main.main、Z_8_<版本去掉点>.bin 和
-   report.json。out_dir 已存在时整个目录删除后重建，所以不要把它指向存有其他文件的目录。
+   report.json。out_dir 已存在时，只有它为空，或者只含 main.main、report.json 和名字形如
+   Z_8_<字母和数字>.bin 的文件时，才删除后重建。里面有本模块不写的文件或子目录就拒绝
+   （check_out_dir_replaceable，RuntimeError 列出每一个外来条目），目录里的内容一个字节不动。
 2. stamp_fallback_main(base_main, version) 要求长度等于原厂 MAIN 的 81,807,709 字节，然后调用
    identity.stamp_identity。它返回盖章后的镜像和 Build ID，输入不动。
 3. pack_stock_length(stamped, stock_package, version) 给 MAIN 附 2 字节大端 CRC16，调用
@@ -25,6 +27,7 @@ import binascii
 import hashlib
 import importlib.util
 import json
+import re
 import shutil
 import sys
 import types
@@ -48,6 +51,9 @@ REPORT_FILE = "report.json"
 # validate_firmware 按模块目录的顺序列出模块。MAIN（eg2070_*.bi）是第 3 个，下标 2。
 MODULE_COUNT = 5
 MAIN_MODULE = 2
+
+# 输出目录里允许已有的升级包文件名：Z_8_ 加字母和数字，再加 .bin。
+_PACKAGE_FILE = re.compile(r"Z_8_[A-Za-z0-9]+\.bin")
 
 
 @dataclass
@@ -184,6 +190,47 @@ def validate_independently(
     return modules
 
 
+def check_out_dir_replaceable(out_dir: Path) -> None:
+    """核对接下来的构建能否删除并重建 out_dir。能就返回 None，不能就抛 RuntimeError。
+
+    三种情况可以：out_dir 不存在；out_dir 是空目录；目录里只有 main.main、report.json 和名字
+    形如 Z_8_<字母和数字>.bin 的普通文件，也就是本模块早先写出的文件。
+    任何其他文件、任何子目录，或者 out_dir 存在但不是目录，都不可以。RuntimeError 的消息里
+    按名字顺序列出每一个外来条目。本函数只读目录，不改里面的任何东西。
+    """
+    out_dir = Path(out_dir)
+    if not out_dir.exists():
+        return
+    if not out_dir.is_dir():
+        raise RuntimeError(
+            f"{out_dir} exists and is not a directory, so it is left untouched; "
+            "pass another out_dir"
+        )
+    try:
+        entries = sorted(out_dir.iterdir())
+    except OSError as err:
+        raise RuntimeError(f"{out_dir}: cannot list its entries: {err}") from err
+    foreign = [
+        entry.name
+        for entry in entries
+        if not (
+            entry.is_file()
+            and (
+                entry.name in (MAIN_FILE, REPORT_FILE)
+                or _PACKAGE_FILE.fullmatch(entry.name)
+            )
+        )
+    ]
+    if foreign:
+        raise RuntimeError(
+            f"{out_dir} holds entries that this build does not write, so the directory is "
+            f"left untouched: {', '.join(foreign)}. An existing output directory is replaced "
+            f"only when it is empty or holds nothing but {MAIN_FILE}, {REPORT_FILE} and files "
+            "named Z_8_<letters and digits>.bin. Move those entries away or pass another "
+            "out_dir."
+        )
+
+
 def build_fallback_package(
     base_main: Path,
     out_dir: Path = DEFAULT_OUT,
@@ -193,17 +240,20 @@ def build_fallback_package(
     """从底座 MAIN 构建第一回退包，返回结果。out_dir 是解析过符号链接的绝对路径。
 
     步骤：
-    1. 读底座 MAIN，算 SHA-256。它与 z8ext_base.BASE_MAIN_SHA256 不同时抛 ValueError，消息里带
+    1. check_out_dir_replaceable(out_dir)。out_dir 已存在且含本模块不写的条目时抛 RuntimeError，
+       消息里列出每一个外来条目。
+    2. 读底座 MAIN，算 SHA-256。它与 z8ext_base.BASE_MAIN_SHA256 不同时抛 ValueError，消息里带
        两个哈希；allow_unpinned_base 为真时跳过这一项。
-    2. 对底座跑 z8ext_base.assert_base_shape，不成立时抛 AssertionError。
-    3. 盖章（stamp_fallback_main），封包（pack_stock_length），验包（validate_independently）。
-    4. 写 out_dir：main.main、Z_8_<版本去掉点>.bin 和 report.json。out_dir 已存在时先删除整个
-       目录。前三步有任何一步报错，out_dir 一个字节不动。
+    3. 对底座跑 z8ext_base.assert_base_shape，不成立时抛 AssertionError。
+    4. 盖章（stamp_fallback_main），封包（pack_stock_length），验包（validate_independently）。
+    5. 写 out_dir：main.main、Z_8_<版本去掉点>.bin 和 report.json。out_dir 已存在时先删除整个
+       目录，删除之前把第 1 步的核对再做一遍。前面任何一步报错，out_dir 一个字节不动。
 
     report.json 有五个键：version、build_id（形如 "0x0134D646"）、main_sha256、package_sha256、
     modules（[[名称, 起点, 长度], ...]）。它不含时间戳和路径，同样的输入得到同样的文件。
     """
     out_dir = Path(out_dir).resolve()
+    check_out_dir_replaceable(out_dir)
     base = _read_bytes(Path(base_main), "the base MAIN")
     found = _sha256(base)
     if not allow_unpinned_base and found != z8ext_base.BASE_MAIN_SHA256:
@@ -229,6 +279,7 @@ def build_fallback_package(
     }
     main_path = out_dir / MAIN_FILE
     package_path = out_dir / package_name(version)
+    check_out_dir_replaceable(out_dir)
     if out_dir.exists():
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True)

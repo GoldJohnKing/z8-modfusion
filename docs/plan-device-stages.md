@@ -23,7 +23,7 @@
    | 角色 | 文件与路径 | 大小 | SHA-256 | 说明 |
    |---|---|---:|---|---|
    | 整合包（2026-12-15 前称「待刷整合包」） | `Z_8_AIO_0501p1.bin`，由提交 `bb910332` 的 `scripts/release_firmware.py build` 或图形界面程序按默认推荐组合生成 | 99,099,685 字节 | `1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e` | 05.01.p1（Build ID `0xF9CAEA98`，r32 底座加自动模式对象分类模型，变长容器）。2026-12-15 已由用户在真机上刷入，并按阶段验证，不是严谨的全覆盖测试 |
-   | 第一回退包 | 本 worktree 的 `build/fallback-0501p0/Z_8_0501p0.bin` | 99,051,117 字节 | `df49620cc4e49cf8fb0ba91afffd399e6dd86d53ac97672688ffce6a1486e337` | 05.01.p0（Build ID `0x0134D646`，z8-extended C 4.71 底座加身份，不含叠加层，原厂长度，2026-12-21 新建）。`validate_firmware` 与 `boot_smoke` 待验证（构建时已用 `validate_firmware` 核对，见下文），`boot_smoke` 的结果由后续记录补上 |
+   | 第一回退包 | 本 worktree 的 `build/fallback-0501p0/Z_8_0501p0.bin` | 99,051,117 字节 | `df49620cc4e49cf8fb0ba91afffd399e6dd86d53ac97672688ffce6a1486e337` | 05.01.p0（Build ID `0x0134D646`，z8-extended C 4.71 底座加身份，不含叠加层，原厂长度，2026-12-21 新建）。`validate_firmware` 2026-12-21 通过，`boot_smoke` 待验证，结果由后续记录补上 |
    | 第二回退包 | r32 底座的 05.01.p1：`build/archive-0xF9CAEA98/Z_8_AIO_0501p1.bin`（本 worktree 的路径，不在 git 里，Task 1 第 3 步复制进本 worktree，见下文） | 99,099,685 字节 | `1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e` | Build ID `0xF9CAEA98`，2026-12-16 在真机上验证并签收 |
    | 第三回退包 | `Z_8_AIO_0500p1.bin`（本机位于主检出的 `build/gui/out/Z_8_AIO_0500p1.bin`） | 99,099,685 字节 | `12290f9faf699984e282fa3903cdcd58bc9bb435b1fbb3ff04c9882f8d2e5079` | 05.00.p1（r17 底座，内容与 04.06.p1 相同，也可由 `build/z8-modfusion-kit-v1.0.0/` 配合原厂包重建） |
    | 第四回退包 | `Z_8_0311.bin`（本机位于 `z8-qemu/.local/firmware/Z_8_0311.bin`） | 99,051,117 字节 | `d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96` | Nikon 官方 C 3.11 升级包 |

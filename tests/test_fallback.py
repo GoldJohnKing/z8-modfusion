@@ -25,6 +25,22 @@ def test_stamp_fallback_main_writes_the_identity_and_build_id():
     assert build_id == identity.compute_build_id(out)
 
 
+def test_build_refuses_an_out_dir_with_foreign_entries(tmp_path):
+    out = tmp_path / "fb"
+    out.mkdir()
+    (out / "keep.txt").write_text("keep")
+    with pytest.raises(RuntimeError, match="keep.txt"):
+        fallback.check_out_dir_replaceable(out)
+    assert (out / "keep.txt").read_text() == "keep"
+    (out / "keep.txt").unlink()
+    for name in ("main.main", "Z_8_0501p0.bin", "report.json"):
+        (out / name).write_bytes(b"x")
+    fallback.check_out_dir_replaceable(out)
+    (out / "stage0").mkdir()
+    with pytest.raises(RuntimeError, match="stage0"):
+        fallback.check_out_dir_replaceable(out)
+
+
 @pytest.mark.slow
 def test_build_fallback_package_end_to_end(tmp_path):
     result = fallback.build_fallback_package(z8ext_base.DEFAULT_OUT / "main.main", tmp_path / "fb")

@@ -10,8 +10,9 @@
    （--allow-unpinned-base 跳过这一项），核对底座形态；
 2. 盖身份，附 2 字节大端 CRC16，用 z8cardwav.stack.pack 封包；
 3. 用 nikon-fw-key-tool 验包；
-4. 把 main.main、Z_8_<版本去掉点>.bin 和 report.json 写进输出目录（默认 build/fallback-0501p0，
-   已存在时整个目录删除后重建），并打印一张 Markdown 表。
+4. 把 main.main、Z_8_<版本去掉点>.bin 和 report.json 写进输出目录（默认 build/fallback-0501p0），
+   并打印一张 Markdown 表。输出目录已存在时，只有它为空，或者只含早先一次运行写出的这三个
+   文件时，才删除后重建。里面有别的文件或子目录就拒绝，并列出这些条目，目录里的内容不动。
 
 全部逻辑在 z8aio.fallback.build_fallback_package，本脚本只解析参数和打印结果。
 """
@@ -64,8 +65,9 @@ def main(argv: list[str] | None = None) -> int:
         "--out-dir",
         type=Path,
         default=fallback.DEFAULT_OUT,
-        help="output directory; an existing directory is replaced "
-        "(default: build/fallback-0501p0)",
+        help="output directory (default: build/fallback-0501p0); an existing directory "
+        "is replaced only when it is empty or holds nothing but the files of an "
+        "earlier run, anything else is refused",
     )
     parser.add_argument(
         "--version",
