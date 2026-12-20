@@ -892,7 +892,7 @@ git commit -m "feat(z8ext): build and pin the z8-extended C 4.71 base with NFP v
   - `spaf_dropped_hooks_status(stock, base, banks=None) -> list[dict]`: the spaf hooks that `compose()` drops (every hook of `core-lite-hooks.json` except the one at `0x4032E130`), through `dropped_hook_status`.
   - `text_handler_ranges(main) -> list[tuple[int, int]]`: the two ID ranges that `live_ui_menu_text` serves, decoded from four fixed words
   - `ext_menu_id_literals(base) -> dict`: keys `single` and `ranges`. `single` is the sorted list of unique ids that a `movz wN, #imm` loads in the bank `0x401B0000..0x401E1000`, with imm in `0x1F00..0x1FFF`. `ranges` is the list of `(va, base, length)` of each `movn w8, #imm` in that bank whose base `imm + 1` is in `0x1F00..0x1FFF`, when the next two words are `add w8, wN, w8` and `cmp w8, #len`.
-  - `nfp_string_range(z8ext_repo: Path = z8ext_nfp.Z8EXT_REPO) -> tuple[int, int]`: reads `compat/nfp/apply_nfp.py`, finds the line that defines `STRING_ENTRIES`, and returns the last `a..b` pair of numbers in the comment of that line. Raises `ValueError` with `STRING_ENTRIES` in the message when the line or the pair is missing.
+  - `nfp_string_range(z8ext_repo: Path = z8ext_nfp.Z8EXT_REPO) -> tuple[int, int]`: reads `z8ext_repo / "compat/nfp/apply_nfp.py"` and no other location, finds the line that defines `STRING_ENTRIES`, and returns the last `a..b` pair of numbers in the comment of that line. Raises `ValueError` with `STRING_ENTRIES` in the message when the line or the pair is missing.
   - `receipt_hooks(base_dir, stock) -> list[dict]`: the hooks in the receipts of the base build. `stage0/cardslot/manifest.json` has 7 entries under `hooks` (the site is `entry`), `stage2/stage2-portrait.json` has 8 entries under `hooks` (the site is `address`). Keys `stage`, `name`, `va`, `status` (`"STOCK"` or `"CHANGED"` against stock).
   - `changed_bytes(stock, base) -> int`
   - `bank_diff(stock, base, banks) -> list[dict]`: one row per bank with `owner`, `name`, `lo`, `hi`, `bytes`, `zero` (every byte of the bank is zero in the base) and `changed` (the number of bytes that differ from stock)
@@ -977,7 +977,7 @@ def test_ext_menu_id_literals_collects_single_ids_and_ranges():
     off = 0x401B0000 - VA
     img[off : off + 4] = (0x52800008 | (0x1F55 << 5)).to_bytes(4, "little")  # mov w8, #0x1f55
     img[off + 4 : off + 8] = (0x12800008 | (0x1F5F << 5)).to_bytes(4, "little")  # movn w8, #-0x1f60
-    img[off + 8 : off + 12] = (0x0B000108).to_bytes(4, "little")  # add w8, w1, w8
+    img[off + 8 : off + 12] = (0x0B080028).to_bytes(4, "little")  # add w8, w1, w8
     img[off + 12 : off + 16] = (0x7100011F | (0xB << 10)).to_bytes(4, "little")  # cmp w8, #0xb
     img[off + 16 : off + 20] = (0x52800009 | (0x0A << 5)).to_bytes(4, "little")  # mov w9, #0xa
     assert zf.ext_menu_id_literals(img) == {"single": [0x1F55], "ranges": [(0x401B0004, 0x1F60, 0xB)]}
@@ -1000,7 +1000,8 @@ def test_bank_diff_and_changed_bytes():
 
 
 def test_nfp_string_range_reads_the_upstream_constant(tmp_path):
-    f = tmp_path / "apply_nfp.py"
+    f = tmp_path / "compat" / "nfp" / "apply_nfp.py"
+    f.parent.mkdir(parents=True)
     f.write_text("X = 1\nSTRING_ENTRIES = 3264  # native 0..3135 + spacer 3136 + NFP v0.5.2 (no About) 3137..3262 + end sentinel\n")
     assert zf.nfp_string_range(tmp_path) == (3137, 3262)
     f.write_text("STRING_ENTRIES = 3264\n")
@@ -1037,7 +1038,7 @@ def test_pinned_facts_hold_on_the_real_base():
     hooks = zf.spaf_dropped_hooks_status(stock, base, banks)
     assert len(hooks) == 32
     changed = {h["va"]: h["owner"] for h in hooks if h["status"] == "CHANGED"}
-    assert sorted(changed) == [0x403DB694, 0x40D60EC8, 0x40618B84, 0x40618BE0]
+    assert sorted(changed) == [0x403DB694, 0x40618B84, 0x40618BE0, 0x40D60EC8]
     assert all(owner.startswith("z8ext") for owner in changed.values())
     windows = zf.nfp_windows(z8ext_nfp.BUNDLE_DIR)
     assert sum(w["group"] == "apply" for w in windows) == 1576
@@ -1071,7 +1072,7 @@ The decoder rules, with imm16 at bits 20:5 and imm12 at bits 21:10:
 
 - `movn w8, #imm` matches `(word & 0xFFE0001F) == 0x12800008`. The value is `-(imm + 1)`, so a range base is `imm + 1`.
 - `movz wN, #imm` matches `(word & 0xFFE00000) == 0x52800000`.
-- `add w8, wN, w8` matches `(word & 0xFFC003FF) == 0x0B000108 and (word & 0x003F0000) == 0`.
+- `add w8, wN, w8` matches `(word & 0xFFFFFC1F) == 0x0B080008`: `Rm` is `w8`, the shift amount is zero, and only `Rn` (bits 9:5) is free. The form `add w8, w8, wN` does not match. The real word at `0x401B7800` is `0x0B0802C8` (`add w8, w22, w8`).
 - `cmp w8, #imm12` matches `(word & 0xFFC003FF) == 0x7100011F`. The form with `lsl #12` does not match.
 
 `text_handler_ranges` reads the four words at `0x401EE08C` (base 1), `0x401EE098` (end 1), `0x401EE0B0` (base 2) and `0x401EE0B8` (end 2). The two words between a `movn` and its `cmp` differ in the two sites, so the function reads the fixed addresses and does not require the `add` form. A range is `(base, base + imm12)` inclusive on both ends. A word of another form raises `ValueError` with `hex()` of the address.
@@ -1080,14 +1081,14 @@ The decoder rules, with imm16 at bits 20:5 and imm12 at bits 21:10:
 
 `inventory` returns a dict with these keys: `base` (`main_sha256` from `base_manifest`), `build_id`, `banks` (from `bank_diff`), `changed_bytes`, `sites` (from `assert_pinned_facts`), `regions`, `zero_runs` (page-aligned usable parts of the runs in `0x408BF8F0..0x40C00000` with at least 4096 usable bytes, each with the banks that contain its start), `nfp_windows` (counts per group and the list), `spaf_dropped_hooks`, `receipt_hooks`, `text_handler_ranges`, `ext_menu_id_literals`, `nfp_string_range`.
 
-`render_markdown` writes one table per key, in this order: 底座, bank 与零区, 位点, 区域, NFP 窗口, spaf 被剔除的钩子, 底座回执里的钩子, 文本处理器区间, 扩展菜单 bank 里的 id 字面量, NFP 字符串 id 区间. Under 底座回执里的钩子 it states one fact in a sentence: the main hook table of z8-extended (70 entries) and its 20 pb hooks are in the source of `core/pipeline/builder.py`, not in the receipts, and the survey report `agent-a` section 6 lists them. It uses no timestamp and no path, so two runs produce the same file.
+`render_markdown` writes one table per key, in this order: 底座, bank 与零区, 位点, 区域, NFP 窗口, spaf 被剔除的钩子, 底座回执里的钩子, 文本处理器区间, 扩展菜单 bank 里的 id 字面量, NFP 字符串 id 区间. Under bank 与零区 it states one sentence: 拷贝终点以下没有一段零区可以给 ModFusion 自有单元使用（设计 2.2、C5），没有 bank 归属的零区段同样不能用。 Under 底座回执里的钩子 it states one fact in a sentence: the main hook table of z8-extended (70 entries) and its 20 pb hooks are in the source of `core/pipeline/builder.py`, not in the receipts, and the survey report `agent-a` section 6 lists them. It uses no timestamp and no path, so two runs produce the same file.
 
 The script loads stock, base and `build/base-z8ext-c471/manifest.json`, calls `inventory`, and writes `base-z8ext-c471-inventory.md` and `base-z8ext-c471-inventory.json` (`json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True)`).
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `uv run pytest -q tests/test_z8ext_facts.py`
-Expected: 8 passed.
+Expected: 9 passed.
 
 - [ ] **Step 5: Write the draft of the reconciliation table**
 
@@ -1096,7 +1097,7 @@ Create `docs/analysis/reconciliation-z8ext-c471-draft.md` with this content, aft
 ```markdown
 # 对账表草案：z8-extended C 4.71 底座
 
-日期：2026-12-20。状态：草案，对应设计 4.7，供关卡三使用。计划乙把它改写成 `rules/reconciliation.json`，没有代码读取本文。底座现状一列取自 `base-z8ext-c471-inventory.json`。
+日期：2026-12-21。状态：草案，对应设计 4.7，供关卡三使用。计划乙把它改写成 `rules/reconciliation.json`，没有代码读取本文。底座现状一列取自 `base-z8ext-c471-inventory.json`。
 
 | 位点或区间 | 各方 | 处置 | 底座现状 |
 |---|---|---|---|
