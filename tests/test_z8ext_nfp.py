@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from z8aio import z8ext_nfp as nfp
+from z8aio import z8ext_c_units, z8ext_nfp as nfp
 
 
 def _synthetic_bundle(tmp_path: Path):
@@ -114,7 +114,7 @@ def test_tampered_manifest_is_refused(tmp_path, monkeypatch):
     d, zsha, msha = _synthetic_bundle(tmp_path)
     _pin(monkeypatch, zsha, msha)
     manifest = json.loads((d / "manifest.json").read_text())
-    manifest["reloc_on_stock_main_sha256"] = "zzz"
+    manifest["chained_hooks"] = {"k": "tampered"}
     (d / "manifest.json").write_text(json.dumps(manifest))
     with pytest.raises(RuntimeError, match="hash"):
         nfp.verify_bundle(d)
@@ -130,19 +130,22 @@ def test_other_reloc_pin_is_refused(tmp_path, monkeypatch):
 
 def test_toolkit_extracts_from_a_good_zip_and_refuses_a_damaged_c_unit(tmp_path, monkeypatch):
     payload = b"UPSTREAM-BYTES"
-    unit = {
-        "bytes": len(payload),
-        "sha256": hashlib.sha256(payload).hexdigest(),
-        "symbols": {},
-        "source_sha256": {},
-        "compiler": "c",
-        "flags": [],
-        "resource": "resources/precapture.bin",
-    }
+    units = {}
+    for name in sorted(z8ext_c_units.C_UNITS):
+        units[name] = {
+            "bytes": len(payload),
+            "sha256": hashlib.sha256(payload).hexdigest(),
+            "symbols": {},
+            "source_sha256": {},
+            "compiler": "c",
+            "flags": [],
+            "resource": f"resources/{name}.bin",
+        }
     src = tmp_path / "unpacked" / "NikonFirmwarePatch-v0.5.2"
     (src / "resources").mkdir(parents=True)
-    (src / "resources" / "compiled.json").write_text(json.dumps({"units": {"precapture": unit}}))
-    (src / "resources" / "precapture.bin").write_bytes(payload)
+    (src / "resources" / "compiled.json").write_text(json.dumps({"units": units}))
+    for name in units:
+        (src / "resources" / f"{name}.bin").write_bytes(payload)
     z = tmp_path / "toolkit.zip"
     with zipfile.ZipFile(z, "w") as archive:
         for f in sorted(src.rglob("*")):

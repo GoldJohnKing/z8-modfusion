@@ -9,9 +9,9 @@ z8-extended C 4.71 冲突的地址，最后写出 manifest.json 和 v050_bundle.
 1. check_repos() 核对两个上游仓库的位置：refs/z8-extended 的 HEAD，
    refs/NikonFirmwarePatch 的 HEAD，以及标签 v0.5.2 和 v0.4.0 各自指向的提交。
 2. ensure_toolkit() 先核对 NFP v0.5.2 Release 工具包 zip 的 SHA-256，目录不存在时才解压。
-   然后逐个核对 C 单元的字节，三个来源必须一致：zip 里的条目、目录里的文件、
-   resources/compiled.json 里的 bytes 和 sha256。上游工具包里 3 个 C 单元都有条目，
-   所以 3 个都核对。其他 .bin 文件不读。
+   然后核对 3 个 C 单元的字节，三个来源必须一致：zip 里的条目、目录里的文件、
+   resources/compiled.json 里的 bytes 和 sha256。compiled.json 里没有某个 C 单元的条目时
+   报错，消息里带单元名。其他 .bin 文件不读。
 3. build_nfp_bundle(out_dir) 起一个子进程运行本模块的 main()。子进程先装 C 单元导入钩子
    （z8ext_c_units），再加载并运行重定位脚本。子进程的 stdout 和 stderr 写进
    out_dir/receipt.txt。
@@ -132,8 +132,14 @@ def _extract_toolkit() -> None:
         archive.extractall(TOOLKIT_DIR.parent)
 
 
-def _check_c_unit(archive: zipfile.ZipFile, name: str, profile: dict) -> None:
+def _check_c_unit(archive: zipfile.ZipFile, name: str, units: dict) -> None:
     """核对一个 C 单元在三个来源上的字节：zip 条目、目录里的文件、compiled.json 的条目。"""
+    profile = units.get(name)
+    if profile is None:
+        raise RuntimeError(
+            f"{TOOLKIT_DIR / 'resources' / 'compiled.json'}: no entry for {name}, "
+            "cannot check its hash"
+        )
     resource = profile["resource"]
     expected = (profile["bytes"], profile["sha256"])
     entry = f"{TOOLKIT_DIR.name}/{resource}"
@@ -168,10 +174,9 @@ def ensure_toolkit() -> Path:
     if not TOOLKIT_DIR.exists():
         _extract_toolkit()
     compiled = json.loads(_read(TOOLKIT_DIR / "resources" / "compiled.json"))["units"]
-    # 只核对 compiled.json 里有条目的 C 单元。上游工具包里三个单元都有条目。
     with zipfile.ZipFile(TOOLKIT_ZIP) as archive:
-        for name in sorted(z8ext_c_units.C_UNITS & compiled.keys()):
-            _check_c_unit(archive, name, compiled[name])
+        for name in sorted(z8ext_c_units.C_UNITS):
+            _check_c_unit(archive, name, compiled)
     return TOOLKIT_DIR
 
 
