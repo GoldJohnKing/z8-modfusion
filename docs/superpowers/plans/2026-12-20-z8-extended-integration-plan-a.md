@@ -451,10 +451,12 @@ def test_other_reloc_pin_is_refused(tmp_path, monkeypatch):
         nfp.verify_bundle(d)
 
 
-def test_toolkit_extracts_from_a_good_zip_and_refuses_a_damaged_c_unit(tmp_path, monkeypatch):
+def _synthetic_toolkit(tmp_path: Path, names) -> tuple[Path, Path]:
     payload = b"UPSTREAM-BYTES"
+    src = tmp_path / "unpacked" / "NikonFirmwarePatch-v0.5.2"
+    (src / "resources").mkdir(parents=True)
     units = {}
-    for name in sorted(z8ext_c_units.C_UNITS):
+    for name in names:
         units[name] = {
             "bytes": len(payload),
             "sha256": hashlib.sha256(payload).hexdigest(),
@@ -464,24 +466,57 @@ def test_toolkit_extracts_from_a_good_zip_and_refuses_a_damaged_c_unit(tmp_path,
             "flags": [],
             "resource": f"resources/{name}.bin",
         }
-    src = tmp_path / "unpacked" / "NikonFirmwarePatch-v0.5.2"
-    (src / "resources").mkdir(parents=True)
-    (src / "resources" / "compiled.json").write_text(json.dumps({"units": units}))
-    for name in units:
         (src / "resources" / f"{name}.bin").write_bytes(payload)
+    (src / "resources" / "compiled.json").write_text(json.dumps({"units": units}))
     z = tmp_path / "toolkit.zip"
     with zipfile.ZipFile(z, "w") as archive:
         for f in sorted(src.rglob("*")):
             archive.write(f, f.relative_to(src.parent))
-    out = tmp_path / "nfp-v0.5.2" / "NikonFirmwarePatch-v0.5.2"
+    return z, tmp_path / "nfp-v0.5.2" / "NikonFirmwarePatch-v0.5.2"
+
+
+def _pin_toolkit(monkeypatch, z: Path, out: Path) -> None:
     monkeypatch.setattr(nfp, "TOOLKIT_ZIP", z)
     monkeypatch.setattr(nfp, "TOOLKIT_ZIP_SHA256", hashlib.sha256(z.read_bytes()).hexdigest())
     monkeypatch.setattr(nfp, "TOOLKIT_DIR", out)
+
+
+def test_toolkit_extracts_from_a_good_zip_and_refuses_a_damaged_c_unit(tmp_path, monkeypatch):
+    z, out = _synthetic_toolkit(tmp_path, sorted(z8ext_c_units.C_UNITS))
+    _pin_toolkit(monkeypatch, z, out)
     assert nfp.ensure_toolkit() == out
-    assert (out / "resources" / "precapture.bin").read_bytes() == payload
-    (out / "resources" / "precapture.bin").write_bytes(b"X" * len(payload))
+    assert (out / "resources" / "precapture.bin").read_bytes() == b"UPSTREAM-BYTES"
+    (out / "resources" / "precapture.bin").write_bytes(b"X" * 14)
     with pytest.raises(RuntimeError, match="precapture"):
         nfp.ensure_toolkit()
+
+
+def test_toolkit_refuses_a_c_unit_without_a_compiled_entry(tmp_path, monkeypatch):
+    names = sorted(z8ext_c_units.C_UNITS)
+    z, out = _synthetic_toolkit(tmp_path, names[:-1])
+    _pin_toolkit(monkeypatch, z, out)
+    with pytest.raises(RuntimeError, match=names[-1]):
+        nfp.ensure_toolkit()
+
+
+def test_build_passes_an_absolute_output_directory_outside_refs_to_the_child(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(nfp, "check_repos", lambda: None)
+    monkeypatch.setattr(nfp, "ensure_toolkit", lambda: tmp_path)
+    monkeypatch.setattr(nfp, "verify_bundle", lambda bundle_dir=None: {})
+    calls = []
+
+    def fake_run(cmd, cwd=None, check=True):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, stdout="receipt", stderr="")
+
+    monkeypatch.setattr(nfp.env, "run_tool", fake_run)
+    out = nfp.build_nfp_bundle(Path("rel-out"))
+    expected = (tmp_path / "rel-out").resolve()
+    assert out == expected
+    assert calls[0][-1] == str(expected)
+    assert not out.is_relative_to(nfp.Z8EXT_REPO)
+    assert "receipt" in (out / "receipt.txt").read_text()
 
 
 def test_check_repos_rejects_wrong_commit_and_missing_or_moved_tag(tmp_path, monkeypatch):
@@ -535,7 +570,7 @@ Expected: FAIL with `ModuleNotFoundError: No module named 'z8aio.z8ext_nfp'`.
 
 - [ ] **Step 3: Implement `src/z8aio/z8ext_nfp.py`**
 
-`build_nfp_bundle` does in order: `check_repos()`, `ensure_toolkit()`. If `out_dir` exists, it calls `verify_bundle(out_dir)`: on success it returns `out_dir`, on failure it raises `RuntimeError` and leaves the directory untouched. Otherwise it creates `out_dir` and runs the child process with `env.run_tool([sys.executable, "-B", "-m", "z8aio.z8ext_nfp", "--build", "--output", str(out_dir)], cwd=Z8EXT_REPO)`. It writes the child's stdout and stderr to `out_dir/receipt.txt` and calls `verify_bundle(out_dir)`.
+`build_nfp_bundle` resolves `out_dir` to an absolute path before it creates it, because the child runs with `refs/z8-extended` as its working directory and a relative path would put the bundle under `refs/`. Then it does in order: `check_repos()`, `ensure_toolkit()`. If `out_dir` exists, it calls `verify_bundle(out_dir)`: on success it returns `out_dir`, on failure it raises `RuntimeError` and leaves the directory untouched. Otherwise it creates `out_dir` and runs the child process with `env.run_tool([sys.executable, "-B", "-m", "z8aio.z8ext_nfp", "--build", "--output", str(out_dir)], cwd=Z8EXT_REPO)`. It writes the child's stdout and stderr to `out_dir/receipt.txt` and calls `verify_bundle(out_dir)`.
 
 The child (`main`) puts `LLVM21_BIN` at the front of `PATH` before it loads the relocator, because the NFP assembly units must compile with LLVM 21.1.8 and the manifest records the compiler string. Then it calls `ensure_toolkit()`, `z8ext_c_units.install(TOOLKIT_DIR)`, loads `Z8EXT_REPO / "compat/nfp/relocate_nfp.py"` with `importlib.util.spec_from_file_location("z8ext_relocate_nfp", …)`, and calls `mod.build_relocated_bundle(NFP_REPO, fixtures.ensure_stock_main(), out_dir)`. The relocation prints its receipts to stdout, so the child must not swallow them.
 
@@ -544,7 +579,7 @@ If the slow test fails only on the three pinned constants, this toolchain produc
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `uv run pytest -q tests/test_z8ext_nfp.py -m "not slow"` then `uv run pytest -q -m slow tests/test_z8ext_nfp.py`
-Expected: 9 passed, then 1 passed (about 20 seconds).
+Expected: 11 passed, then 1 passed (about 20 seconds).
 
 - [ ] **Step 5: Build the default bundle and commit**
 
