@@ -237,23 +237,37 @@ def test_install_wraps_a_real_import_and_uninstall_restores(tmp_path):
     (pkg / "compiled.py").write_text(
         "from pathlib import Path\n"
         "ROOT = Path(__file__).resolve().parents[2]\n"
-        "def sha(b): return ''\n"
-        "def source_files(name): return {}\n"
+        "def sha(b): return 's' if b == b'UPSTREAM-BYTES' else 'other'\n"
+        "def source_files(name): return {'a.c': 's'}\n"
         "def compile_unit(name, compiler='clang'): return (b'LOCAL', {})\n"
     )
     payload = b"UPSTREAM-BYTES"
-    tk = _fake_toolkit(tmp_path, {"precapture": {"bytes": len(payload), "sha256": "s", "symbols": {}, "source_sha256": {}, "compiler": "c", "flags": [], "resource": "resources/precapture.bin"}}, payload)
+    unit = {
+        "bytes": len(payload),
+        "sha256": "s",
+        "symbols": {},
+        "source_sha256": {"a.c": "s"},
+        "compiler": "c",
+        "flags": [],
+        "resource": "resources/precapture.bin",
+    }
+    (tmp_path / "resources").mkdir()
+    (tmp_path / "resources" / "compiled.json").write_text(json.dumps({"units": {"precapture": unit}}))
+    tk = _fake_toolkit(tmp_path, {"precapture": unit}, payload)
     sys.path.insert(0, str(tmp_path))
     try:
         cu.install(tk)
         cu.install(tk)  # idempotent
         mod = importlib.import_module(cu.TARGET_MODULE)
         assert mod.compile_unit("about") == (b"LOCAL", {})
+        code, meta = mod.compile_unit("precapture", "clang")
+        assert code == payload
+        assert meta["sha256"] == "s"
         cu.uninstall()
         cu.uninstall()  # idempotent
         sys.modules.pop(cu.TARGET_MODULE, None)
         mod2 = importlib.import_module(cu.TARGET_MODULE)
-        assert mod2.compile_unit is not mod.compile_unit
+        assert mod2.compile_unit("precapture", "clang") == (b"LOCAL", {})
     finally:
         sys.path.remove(str(tmp_path))
         for name in list(sys.modules):
@@ -268,7 +282,7 @@ Expected: FAIL with `ModuleNotFoundError: No module named 'z8aio.z8ext_c_units'`
 
 - [ ] **Step 3: Implement `src/z8aio/z8ext_c_units.py`**
 
-`wrap_compile_unit` reads the unit profile from `module.ROOT / "resources" / "compiled.json"` and from `toolkit_dir / "resources" / "compiled.json"`. For a name in `C_UNITS` it asserts three things, each with a message that names the unit: the two profiles are equal, `module.source_files(name)` equals `profile["source_sha256"]`, and the toolkit file `(toolkit_dir / profile["resource"]).read_bytes()` has the profile's `bytes` and `module.sha`. It then returns `(code, meta)` where `meta` has the keys `bytes`, `sha256`, `symbols`, `source_sha256`, `compiler`, `flags`, `resource` taken from the profile. Other names go to the original function. The finder is a `importlib.abc.MetaPathFinder` that matches only `TARGET_MODULE`, delegates to `importlib.machinery.PathFinder.find_spec`, and wraps the loader's `exec_module`. `wrap_compile_unit` itself reads no file. The reads of both `compiled.json` files, the call to `module.source_files(name)` and the three asserts run inside the replacement `compile_unit`, at call time, and only when the name is in `C_UNITS`. This is why the install test imports a module whose `ROOT` has no `resources/compiled.json`.
+`wrap_compile_unit` reads the unit profile from `module.ROOT / "resources" / "compiled.json"` and from `toolkit_dir / "resources" / "compiled.json"`. For a name in `C_UNITS` it asserts three things, each with a message that names the unit: the two profiles are equal, `module.source_files(name)` equals `profile["source_sha256"]`, and the toolkit file `(toolkit_dir / profile["resource"]).read_bytes()` has the profile's `bytes` and `module.sha`. It then returns `(code, meta)` where `meta` has the keys `bytes`, `sha256`, `symbols`, `source_sha256`, `compiler`, `flags`, `resource` taken from the profile. Other names go to the original function. The finder is a `importlib.abc.MetaPathFinder` that matches only `TARGET_MODULE`, delegates to `importlib.machinery.PathFinder.find_spec`, and wraps the loader's `exec_module`. `wrap_compile_unit` itself reads no file. The reads of both `compiled.json` files, the call to `module.source_files(name)` and the three asserts run inside the replacement `compile_unit`, at call time, and only when the name is in `C_UNITS`. The install test puts a `resources/compiled.json` under the fake `ROOT`, so it proves the hook on a C unit call: with the hook installed the call returns the upstream bytes, and after `uninstall` a fresh import returns the local bytes.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
