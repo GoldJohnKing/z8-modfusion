@@ -34,6 +34,7 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -55,6 +56,9 @@ NF_MOD_ALL = 0x3F
 NF_BYPASS_NONE = 0
 NF_BYPASS_NO_CARD = 1
 NF_BYPASS_SAFE_FLAG = 2
+# z8-extended C 4.71 底座激活时控制块的 enabled_mask（r32 是 0x3F）。
+# 控制块的地址与魔数不变。
+NF_MOD_ALL_Z8EXT = 0x1FF
 
 # 用户已确认的 V5 12 步扩展菜单巡检序列
 V5_MENU_SEQUENCE: tuple[str, ...] = (
@@ -814,6 +818,15 @@ CHAIN_GATES = {
     "chain-shim",
     "chain-base-handler",
 }
+# z8-extended C 4.71 底座（第一回退包 05.01.p0）的断点表与门禁。底座不含叠加层，
+# 本模块在新底座上只探两处：文本链链头 0x4032E130 和它跳转到的处理器 0x401EE070，
+# 两处都是门禁。
+CHAIN_BASE_HANDLER_Z8EXT = 0x401EE070
+Z8EXT_BASE_PROBE_SITES: dict[int, str] = {
+    0x4032E130: "chain-head",
+    CHAIN_BASE_HANDLER_Z8EXT: "chain-base-handler",
+}
+Z8EXT_BASE_GATES: frozenset[str] = frozenset({"chain-head", "chain-base-handler"})
 
 
 def execution_probe(
@@ -824,6 +837,9 @@ def execution_probe(
     expect_active: bool | None = None,
     expect_bypass_reason: int | None = None,
     expect_boot_cfg_mask: int | None = None,
+    probe_sites: dict[int, str] | None = None,
+    gates: AbstractSet[str] | None = None,
+    expect_enabled_mask: int = NF_MOD_ALL,
 ) -> dict:
     """以断点计数证明合成新增代码在整机引导/菜单流中被执行，并在带卡时读取控制态。
 
@@ -832,11 +848,34 @@ def execution_probe(
     read_nf_ctrl(g) 轮询等待 boot_phase in (2, 3) 终态（单次 stream_run
     时长 35 秒墙钟，避免 10 秒切片反复重置 phase=0），校验 magic ==
     0x31464E5A 后将 nf_ctrl 原样写入返回字典。
+
+    probe_sites 是断点表（地址到名称），gates 是其中必须全部命中的名称集合。
+    两者为 None 时取 r32 的 PROBE_SITES 与 CHAIN_GATES，行为与从前相同。
+    z8-extended 底座传 Z8EXT_BASE_PROBE_SITES 与 Z8EXT_BASE_GATES。
+    expect_enabled_mask 是 expect_active 为 True 时 enabled_mask 的期望值。
+    它的默认值是 NF_MOD_ALL（0x3F），z8-extended 底座传 NF_MOD_ALL_Z8EXT（0x1FF）。
+    返回字典多一个键 probe_sites，值是本次用的断点表（{十六进制地址: 名称}）。
     """
     import re
     import sys
     import time as _time
 
+    sites = probe_sites if probe_sites is not None else PROBE_SITES
+    required = set(gates) if gates is not None else CHAIN_GATES
+    unknown = sorted(required - set(sites.values()))
+    if unknown:
+        raise ValueError(
+            f"gates must name sites of probe_sites (unknown: {unknown}); "
+            f"allowed: {sorted(set(sites.values()))}"
+        )
+    if (
+        isinstance(expect_enabled_mask, bool)
+        or not isinstance(expect_enabled_mask, int)
+        or expect_enabled_mask <= 0
+    ):
+        raise ValueError(
+            f"expect_enabled_mask must be a positive int (got {expect_enabled_mask!r})"
+        )
     if card is None and expect_active is not None:
         raise ValueError("expect_active requires card to be provided (got card=None)")
     if card is None and expect_bypass_reason is not None:
@@ -905,7 +944,7 @@ def execution_probe(
             virtual_card.attach(g, card_path, playback=False, native_mcu=False)
         rom_inputs.attach(g)
 
-        gate_vas = {va for va, name in PROBE_SITES.items() if name in CHAIN_GATES}
+        gate_vas = {va for va, name in sites.items() if name in required}
         hits: dict[int, int] = {}
         nf_ctrl: dict | None = None
 
@@ -913,7 +952,7 @@ def execution_probe(
             boot(g)
             g.qmp.command("stop")  # 停止态装断点（gdb 包要求）
             installed: set[int] = set()
-            for va in PROBE_SITES:
+            for va in sites:
                 g.rsp(f"Z1,{va:x},4")
                 installed.add(va)
 
@@ -952,13 +991,13 @@ def execution_probe(
 
             g.qmp.command("stop")
             # 先记下仍未命中的位点，再摘断点（摘除会清空 installed）
-            names_unhit = {PROBE_SITES[va] for va in installed}
+            names_unhit = {sites[va] for va in installed}
             for va in list(installed):
                 g.rsp(f"z1,{va:x},4")
                 installed.discard(va)
 
-            names_hit = {PROBE_SITES[va]: n for va, n in hits.items()}
-            missing = CHAIN_GATES - set(names_hit)
+            names_hit = {sites[va]: n for va, n in hits.items()}
+            missing = required - set(names_hit)
             if missing:
                 raise RuntimeError(
                     f"chain execution sites not hit in firmware flow: {sorted(missing)}"
@@ -1000,6 +1039,7 @@ def execution_probe(
             "names_hit": names_hit,
             "names_unhit": sorted(names_unhit),
             "probe_seconds": seconds,
+            "probe_sites": {hex(va): name for va, name in sites.items()},
         }
         if card_path is not None:
             if nf_ctrl is None or nf_ctrl["boot_phase"] not in (2, 3):
@@ -1016,7 +1056,7 @@ def execution_probe(
                 nf_ctrl["boot_phase"] == 2
                 and nf_ctrl["safe_bypass"] == 0
                 and nf_ctrl["bypass_reason"] == NF_BYPASS_NONE
-                and nf_ctrl["enabled_mask"] == NF_MOD_ALL
+                and nf_ctrl["enabled_mask"] == expect_enabled_mask
                 and nf_ctrl["active_drive"] in (1, 2)
             ):
                 raise RuntimeError(
