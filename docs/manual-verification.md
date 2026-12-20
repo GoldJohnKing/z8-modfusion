@@ -400,3 +400,19 @@ V4 不在 pytest 套件里，按 r31 先例单独执行。做法：把 `build/ca
   - `independent.alternate_decoder` 独立解封复核。
   - 从本版回退的四条路径的真机测试。
   - HDF 在连拍中只有部分照片生效的原因分析。
+
+## 十、z8-extended 底座的自动化结果（关卡四）
+
+2026-12-21 运行，被测对象是第一回退包 `05.01.p0`（Build ID `0x0134D646`）的盖完身份 MAIN，81,807,709 字节，SHA-256 `23ef99a9fa1ab459197d5de58b15254fac75c4a607a65744e29fbb2e500772b0`。它是 z8-extended C 4.71 底座加身份，不含叠加层。下表五项都是 `tests/test_smoke_z8ext_base.py` 里的慢速测试，由代理用脚本完成，没有人工看图或按键，当天全部通过。带卡的三项挂的都是模板卡的稀疏副本，没有直接挂载 `build/cards/` 下的基准卡。
+
+| 项 | 测试名 | 结果 | 备注 |
+|---|---|---|---|
+| V1 | `test_base_boot_smoke_without_card` | 通过 | 无卡引导冒烟 208 项检查全过，干净退出，到达拍摄就绪，零 panic，零 `Z8_UNKNOWN` |
+| 链首与处理器探针 | `test_base_probe_hits_chain_head_and_handler_without_card` | 通过 | 无卡。`chain-head`（`0x4032E130`）与 `chain-base-handler`（`0x401EE070`）各命中一次，没有未命中的位点。run 层 454 项检查全过 |
+| V3 | `test_base_probe_with_empty_fenestra_card_is_active` | 通过 | 空 `FENESTRA` 卡 `fen-empty-r31.raw`。两处各命中一次。`boot_phase = 2`、`safe_bypass = 0`、`bypass_reason = 0`、`enabled_mask = 0x1FF`。run 层 444 项检查全过 |
+| V3b | `test_base_probe_with_safe_flag_card_enters_bypass` | 通过 | `SAFE.FLAG` 卡 `fen-safe-r31.raw`。两处各命中一次。`boot_phase = 3`、`safe_bypass = 1`、`bypass_reason = 2`（`NF_BYPASS_SAFE_FLAG`）、`enabled_mask = 0`。run 层 444 项检查全过 |
+| V3c | `test_base_probe_with_legacy_r17_card_is_active` | 通过 | 老卡 `fen-legacy-r17.raw`。两处各命中一次。`boot_phase = 2`、`safe_bypass = 0`、`bypass_reason = 0`、`enabled_mask = 0x1FF`、`boot_cfg_loaded = 0x07`。run 层 444 项检查全过 |
+
+每个运行的 `result.json` 里 `error` 为空，`owned_qemu_stopped` 为真，日志里 `panic` 与 `Z8_UNKNOWN` 的计数都是 0。与第六节 r32 底座的结果相比，控制块只有 `enabled_mask` 不同：r32 是 `0x3F`，z8-extended 底座是 `0x1FF`。
+
+V2（六级链上探针）与 V4（读卡证据）属于计划乙，本节没有做。交互核验与真机分阶段验证由用户执行，代理不做。

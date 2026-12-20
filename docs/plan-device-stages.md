@@ -23,16 +23,18 @@
    | 角色 | 文件与路径 | 大小 | SHA-256 | 说明 |
    |---|---|---:|---|---|
    | 整合包（2026-12-15 前称「待刷整合包」） | `Z_8_AIO_0501p1.bin`，由提交 `bb910332` 的 `scripts/release_firmware.py build` 或图形界面程序按默认推荐组合生成 | 99,099,685 字节 | `1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e` | 05.01.p1（Build ID `0xF9CAEA98`，r32 底座加自动模式对象分类模型，变长容器）。2026-12-15 已由用户在真机上刷入，并按阶段验证，不是严谨的全覆盖测试 |
-   | 第一回退包 | 本 worktree 的 `build/fallback-0501p0/Z_8_0501p0.bin` | 99,051,117 字节 | `df49620cc4e49cf8fb0ba91afffd399e6dd86d53ac97672688ffce6a1486e337` | 05.01.p0（Build ID `0x0134D646`，z8-extended C 4.71 底座加身份，不含叠加层，原厂长度，2026-12-21 新建）。`validate_firmware` 2026-12-21 通过，`boot_smoke` 待验证，结果由后续记录补上 |
+   | 第一回退包 | 本 worktree 的 `build/fallback-0501p0/Z_8_0501p0.bin` | 99,051,117 字节 | `df49620cc4e49cf8fb0ba91afffd399e6dd86d53ac97672688ffce6a1486e337` | 05.01.p0（Build ID `0x0134D646`，z8-extended C 4.71 底座加身份，不含叠加层，原厂长度，2026-12-21 新建）。`validate_firmware` 2026-12-21 通过，`boot_smoke` 2026-12-21 通过（无卡引导 208 项检查全过，零 panic），链首与处理器探针和带卡探针 V3、V3b、V3c 同日通过，结果见 `docs/manual-verification.md` 第十节 |
    | 第二回退包 | r32 底座的 05.01.p1：`build/archive-0xF9CAEA98/Z_8_AIO_0501p1.bin`（本 worktree 的路径，不在 git 里，Task 1 第 3 步复制进本 worktree，见下文） | 99,099,685 字节 | `1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e` | Build ID `0xF9CAEA98`，2026-12-16 在真机上验证并签收 |
    | 第三回退包 | `Z_8_AIO_0500p1.bin`（本机位于主检出的 `build/gui/out/Z_8_AIO_0500p1.bin`） | 99,099,685 字节 | `12290f9faf699984e282fa3903cdcd58bc9bb435b1fbb3ff04c9882f8d2e5079` | 05.00.p1（r17 底座，内容与 04.06.p1 相同，也可由 `build/z8-modfusion-kit-v1.0.0/` 配合原厂包重建） |
    | 第四回退包 | `Z_8_0311.bin`（本机位于 `z8-qemu/.local/firmware/Z_8_0311.bin`） | 99,051,117 字节 | `d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96` | Nikon 官方 C 3.11 升级包 |
+
+   排查 r32 底座的 05.01.p1（Build ID `0xF9CAEA98`）时，用同一底座的 05.01.p0（Build ID `0xC584B79F`，主检出 `build/archive-0x81EF5A99/fallback-0501p0/`）区分底座和叠加层。
 
    上表以外的三个包只是历史文件，都不是本版本的回退文件：r32 底座的 05.01.p0（Build ID `0xC584B79F`，在主检出的 `build/archive-0x81EF5A99/fallback-0501p0/` 下），r31 底座的 05.01.p1（Build ID `0x3F36A3C0`），r31 底座的 05.01.p0（Build ID `0xA764D2CD`，在主检出的 `build/fallback-0501p0/` 下）。
 
    第一回退包 `Z_8_0501p0.bin` 只含 z8-extended C 4.71 底座（NFP v0.5.2 在内），不含叠加层，长度与原厂包相同。它的身份 05.01.p0 与 r32 时期的同名包相同，两份包靠 Build ID 区分，r32 时期的那一份不能复用。它必须经由 `z8cardwav.stack.pack` 生成，再通过 `nikon-fw-key-tool/decrypt_firmware.py::validate_firmware` 与 `z8aio.smoke.boot_smoke` 双重校验。严禁使用 `nikon-fw-key-tool/repack_firmware.py` 或 `z8cardwav.envelope.Package.replace_eg` 打包该文件。
 
-   2026-12-21 新建的这一份由 `scripts/build_fallback_package.py` 生成。做法：取 `build/base-z8ext-c471/main.main`（`6e842be4…`）的副本，盖 `05.01.p0` 身份，附 2 字节大端 `crc_hqx`，再用原厂包的解码表调用 `z8cardwav.stack.pack` 封包。盖完身份的 MAIN 是 `build/fallback-0501p0/main.main`，SHA-256 为 `23ef99a9fa1ab459197d5de58b15254fac75c4a607a65744e29fbb2e500772b0`，与底座只在 12 个身份字节上不同（公共版本指令 2 字节，运行时身份 3 字节，尾身份 3 字节，Build ID 4 字节）。构建时调用 `validate_firmware` 通过：模块 2 的名称是 `eg2070_0501p0.bi`，5 个模块的 CRC 与包 CRC 全部通过，其余 4 个模块与原厂包逐字节相同。`boot_smoke` 还没有跑，待验证，结果由后续记录补上。
+   2026-12-21 新建的这一份由 `scripts/build_fallback_package.py` 生成。做法：取 `build/base-z8ext-c471/main.main`（`6e842be4…`）的副本，盖 `05.01.p0` 身份，附 2 字节大端 `crc_hqx`，再用原厂包的解码表调用 `z8cardwav.stack.pack` 封包。盖完身份的 MAIN 是 `build/fallback-0501p0/main.main`，SHA-256 为 `23ef99a9fa1ab459197d5de58b15254fac75c4a607a65744e29fbb2e500772b0`，与底座只在 12 个身份字节上不同（公共版本指令 2 字节，运行时身份 3 字节，尾身份 3 字节，Build ID 4 字节）。构建时调用 `validate_firmware` 通过：模块 2 的名称是 `eg2070_0501p0.bi`，5 个模块的 CRC 与包 CRC 全部通过，其余 4 个模块与原厂包逐字节相同。`boot_smoke` 2026-12-21 通过，结果见 `docs/manual-verification.md` 第十节。
 
    第二回退包放在归档目录，因为 `build/aio/` 在每次运行 `compose()` 时都会被删除并重建，放在那里的文件不能当作回退文件保留。r32 底座的 05.01.p1（Build ID `0xF9CAEA98`）在本 worktree 的 `build/archive-0xF9CAEA98/`。Task 1 第 3 步把它从审计 worktree `audit-bb910332` 复制过来，并核对了 SHA-256。它不在 git 里，删除本 worktree 时会一起消失。删除本 worktree 之前，把 `build/archive-0xF9CAEA98/` 整个目录复制到主检出（或另一个持久位置），并复核 SHA-256。开始 D1 之前，把表里的待刷整合包与四档回退文件再核对一次 SHA-256。
 

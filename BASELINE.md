@@ -12,17 +12,20 @@
 
 2026-12-15 用户在 z8-qemu 与 Nikon Z8 真机上核验 Build ID `0xF9CAEA98`（默认推荐组合，r32 底座加自动模式对象分类模型），按阶段确认后签收，2026-12-16 把 `release-manifest.json` 的 `device_verified` 改为 `true`。这次真机验证不是严谨的全覆盖测试，没有逐项结论，D8 场景 4 未通过，发现的问题记在 `docs/manual-verification.md` 第九节与 `README.md` 的「已知限制」。
 
-## 十个子模块
+2026-12-21 把 NikonFirmwarePatch 子模块升到 v0.5.2，新增 z8-extended 子模块，并换用它的 C 4.71 底座。r32 流水线在本计划里保持可用，新的合成镜像在计划乙产出。
+
+## 十一个子模块
 
 | 仓库 | URL | 引用 | 固定提交 | 备注 |
 |---|---|---|---|---|
-| NikonFirmwarePatch | https://github.com/XinmiaoZhao/NikonFirmwarePatch.git | tag v0.5.1 | `25fefa1e17f321ee285bea77b3c54427f9912e4b` | 注释 tag 对象为 `23cdedb8`，指向上述提交。git tag 不含预编译单元（.gitignore 排除 *.bin），单元取自 Release 资产 toolkit.zip |
-| fenestra-z8 | https://github.com/YCX81/fenestra-z8.git | tag v71.7-r32 | `c027a6b64e8c37a64be4e6976674aace52ad90f4` | V71.7-r32（No-Fenestra Pure EL1，相机显示 C 4.17，内部身份 04.17.p0）。2026-12-15 由 r31 的 `ee81d1801940205261907556d4a2089361e65a97` 升级。r31 到 r32 共 4 个提交，都是缺陷修复、构建脚本与版本文档更新，r31 是 r32 的祖先。注释 tag 对象为 `fd464fb`。上游只给 r7、r17 和 r32 打过 tag。2026-12-13 的上一次升级是从 r17 的 `fe56c7e55abd7ed984de2c0b06b97d91ec2465e4`（tag v71.7-r17）到 r31 |
+| NikonFirmwarePatch | https://github.com/XinmiaoZhao/NikonFirmwarePatch.git | tag v0.5.2 | `b01d1a6ab7c4db0db5419e74cc57f4c0366f84cf` | 注释 tag 对象为 `0ada3f09dea09a464941713bab7c891cb58747ab`，指向上述提交。单元取自 Release 资产 `NikonFirmwarePatch-v0.5.2-toolkit.zip`（1,108,747 字节，SHA-256 `07c3a2b55c22ca03f80ad6d9a8ec183efc35d75c7a7b1207c96cb4bd8b6a89d5`）。2026-12-20 由 v0.5.1 的 `25fefa1e17f321ee285bea77b3c54427f9912e4b` 升级。tag `v0.4.0` 在 `67807d51231fef3e24e6b9cf4846e3cb8dd5f402`（注释 tag 对象 `1f0099319f0a90c1048306c5682b408c069fa59d`），NFP bundle 的回退窗口需要它 |
+| fenestra-z8 | https://github.com/YCX81/fenestra-z8.git | tag v71.7-r32 | `c027a6b64e8c37a64be4e6976674aace52ad90f4` | V71.7-r32（No-Fenestra Pure EL1，相机显示 C 4.17，内部身份 04.17.p0）。2026-12-15 由 r31 的 `ee81d1801940205261907556d4a2089361e65a97` 升级。r31 到 r32 共 4 个提交，都是缺陷修复、构建脚本与版本文档更新，r31 是 r32 的祖先。注释 tag 对象为 `fd464fb`。上游只给 r7、r17 和 r32 打过 tag。2026-12-13 的上一次升级是从 r17 的 `fe56c7e55abd7ed984de2c0b06b97d91ec2465e4`（tag v71.7-r17）到 r31。计划甲里 r32 流水线仍从它构建；计划乙切换底座后不再用于构建，随最后一个引用它的代码一起移除（计划丙） |
+| z8-extended | https://github.com/YCX81/z8-extended.git | 无 tag、无 Release | `98047ab59787527a43d4fdf0adfa7e3c8e32aec8` | z8-extended C 4.71 底座的来源，自 2026-12-20 起取代 fenestra-z8（GPL-3.0-only，带署名条款） |
 | z8-single-point-subject-detection | https://github.com/South-Bridge/z8-single-point-subject-detection.git | tag v36-lite | `f1f6ac97fc7eff3b04bfbce72c23597a351f88f0` | 轻量 tag，即提交本身 |
 | z8-card-wav | https://github.com/PIPA12344/z8-card-wav.git | tag v0.1.1 | `2e3fdebc84fe3f2fdde0a2dd3d15cb4b41d526a6` | 轻量 tag，即提交本身 |
-| z8-qemu-ycx81 | https://github.com/YCX81/z8-qemu.git | main | `d371ead7b3804a90342a6b57bc5bc3d55124ab62` | fenestra from-stock 构建器伴生仓（--qemu-root）。固定到 2026-12-08 的 main 头；其与 r32 构建器的兼容性由底座固定哈希复现作门禁（2026-12-13 对 r31、2026-12-15 对 r32 复现通过），复现失败则回到本文件换提交 |
+| z8-qemu-ycx81 | https://github.com/YCX81/z8-qemu.git | main | `d371ead7b3804a90342a6b57bc5bc3d55124ab62` | 保留。计划甲的 r32 流水线仍用它（`--qemu-root`），计划乙切换底座后退出构建路径。迁移到它是另行安排（设计 D12） |
 | expeed7-models | https://github.com/YCX81/expeed7-models.git | main（固定到 2026-12-11 上午抓取的头） | `ba7270a658793eb3cb0d1136e5aa2241d54ccb0c` | 主体识别模型权重来源（无 tag 无 Release，按提交固定）。权重无许可授予、派生自厂方固件数据；权重字节随预编译补丁携带；2026-12-11 决定对外发布统一延后，分发须满足 docs/release-assets.md 的前置项；定位与证据见 docs/analysis/pcnnp-r17.md |
-| z8-qemu | https://github.com/GoldJohnKing/z8-qemu.git | 本地分支 feature/experimental-grown-main | `ac94090043fa64b06a1c5104ecad94be8a14d5c2` | 该提交未推送（本地分支尖端，含变长 MAIN 加载支持，是变长包冒烟的硬前提）。`.local/build/qemu-system-aarch64`（SHA256 `0d388fde…`）即由此树构建。从 GitHub 重新克隆本子模块需要先推送该分支 |
+| z8-qemu | https://github.com/GoldJohnKing/z8-qemu.git | 本地分支 feature/experimental-grown-main | `ac94090043fa64b06a1c5104ecad94be8a14d5c2` | 分支 `feature/experimental-grown-main` 已推送到 origin |
 | nikon-fw-key-tool | https://github.com/mkx173/nikon-fw-key-tool.git | main | `33426e892afd329a3b366b73776bcf53b9ac4ee8` | MAIN 解密工具。密钥恢复需要 Z6/Z7II/Z50 三机型原厂包，见下 |
 | nikon-slot-manager | https://github.com/YCX81/nikon-slot-manager.git | main（v1.3.0 之后 3 个提交） | `c4753afaa3c910a74b9c1ddbe9a1d9caeb69ff3b` | 路径 `refs/nikon-slot-manager`。存储卡 FENESTRA 滤镜槽管理工具，采用 MIT 许可证。图形界面程序离线内嵌 `Nikon-Slot-Manager.html` 与 `LICENSE`，分发说明见 `docs/release-assets.md` |
 | lut-to-np3 | https://github.com/YCX81/lut-to-np3.git | main（v1.5.5 之后 2 个提交） | `1c9efdca1eb596d38611e7e1428cc2de9b9905ba` | 路径 `refs/lut-to-np3`。离线 `.cube` LUT 转 `.NP3` 工具，上游仓库无许可授予。图形界面程序离线内嵌 `LUT-to-NP3.html`，分发约束见 `docs/release-assets.md` |
@@ -37,7 +40,9 @@
 
 ## NFP Release 资产
 
-`NikonFirmwarePatch-v0.5.1-toolkit.zip`：来自 GitHub Release v0.5.1（2026-11-22），以 Release 的 SHA256SUMS.txt 与 tag 内 resources/compiled.json 双重校验后使用（Task 7 下载入 build/inputs/）。
+`NikonFirmwarePatch-v0.5.2-toolkit.zip`：来自 GitHub Release v0.5.2，以 Release 的 SHA256SUMS.txt 校验后使用（1,108,747 字节，SHA-256 `07c3a2b55c22ca03f80ad6d9a8ec183efc35d75c7a7b1207c96cb4bd8b6a89d5`）。解压在 `build/inputs/nfp-v0.5.2/`，只有 3 个 C 单元的预编译文件被 `z8aio.z8ext_nfp.ensure_toolkit()` 读取。
+
+2026-12-20 起子模块升到 v0.5.2，下面这条是历史记录。`NikonFirmwarePatch-v0.5.1-toolkit.zip`：来自 GitHub Release v0.5.1（2026-11-22），以 Release 的 SHA256SUMS.txt 与 tag 内 resources/compiled.json 双重校验后使用（Task 7 下载入 build/inputs/）。
 
 ## r32 底座（build/base-r32，2026-12-15）
 
@@ -76,6 +81,18 @@ r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0
 模块在构建前后各核对一次，任何一项不符就停止，输出目录里已有的内容不改。构建前核对两个上游仓库的提交、字体文件的 SHA-256、两个 clang 和 `ld.lld` 是否存在、重定位包的哈希。构建后核对上表五个文件的 SHA-256、六项底座形态和 `stage1/payload.elf` 里两个符号的地址：`runtime` 在 `0x4019F020`，`wanted` 在 `0x4019FB0C`。六项形态是 `0x4032E130`、`0x401FDD84`、`0x40F3E78C` 三处分支的目标，`0x40951510` 起的 10 条指令，原厂 QData CRC 比较用的四个常量字，以及 `0x41184D8C` 处装进 x8 的启动拷贝终点 `0x40C00000`（原厂是 `0x408BF8F0`）。输出目录已存在时只核对五个文件的哈希，相符就复用。`build/base-r17`、`build/base-r31` 与 `build/base-r32` 保持原样，没有覆盖。这一阶段只新增这个底座，r32 流水线（`z8aio.base`、`compose()`）不变，现有合成产物仍然使用 r32 底座。设计与实施计划见 `docs/superpowers/specs/2026-12-20-z8-extended-c471-nfp-v0.5.2-integration-design.md` 与 `docs/superpowers/plans/2026-12-20-z8-extended-integration-plan-a.md`。
 
 工具链文件与 r31、r32 底座用的是同一套。上游没有发布参照哈希，这些值是本机两次构建一致的记录。
+
+### 第一回退包（05.01.p0）
+
+2026-12-21 由 `scripts/build_fallback_package.py` 生成（逻辑在 `z8aio.fallback.build_fallback_package`），目录 `build/fallback-0501p0/`。做法是取上表底座 MAIN 的副本，盖 `05.01.p0` 身份，附 2 字节大端 `crc_hqx`，再用原厂包的解码表调用 `z8cardwav.stack.pack` 封包。升级包与原厂包等长，5 个模块里只有 `eg2070_0501p0.bi` 换成盖完身份的 MAIN，其余 4 个模块与原厂包逐字节相同。
+
+| 产物 | 大小 | SHA-256 |
+|---|---|---|
+| 盖完身份的 MAIN `main.main` | 81,807,709 B | `23ef99a9fa1ab459197d5de58b15254fac75c4a607a65744e29fbb2e500772b0` |
+| 回退升级包 `Z_8_0501p0.bin` | 99,051,117 B | `df49620cc4e49cf8fb0ba91afffd399e6dd86d53ac97672688ffce6a1486e337` |
+| Build ID | 无 | `0x0134D646` |
+
+盖完身份的 MAIN 与底座只在 12 个身份字节上不同（公共版本指令 2 字节，运行时身份 3 字节，尾身份 3 字节，Build ID 4 字节）。构建时 `nikon-fw-key-tool/decrypt_firmware.py::validate_firmware` 通过，5 个模块的 CRC 与包 CRC 全部通过。这个包只含 z8-extended C 4.71 底座（NFP v0.5.2 在内），不含叠加层，用来区分问题来自底座还是叠加层。身份 05.01.p0 与 r32 时期的同名包相同，两份包靠 Build ID 区分。z8-qemu 自动化冒烟（V1、链首与处理器探针、V3、V3b、V3c）2026-12-21 在这个包的 MAIN 上通过，结果见 `docs/manual-verification.md` 第十节。
 
 ## r31 底座（build/base-r31，2026-12-13）
 
