@@ -88,23 +88,37 @@ def test_install_wraps_a_real_import_and_uninstall_restores(tmp_path):
     (pkg / "compiled.py").write_text(
         "from pathlib import Path\n"
         "ROOT = Path(__file__).resolve().parents[2]\n"
-        "def sha(b): return ''\n"
-        "def source_files(name): return {}\n"
+        "def sha(b): return 's' if b == b'UPSTREAM-BYTES' else 'other'\n"
+        "def source_files(name): return {'a.c': 's'}\n"
         "def compile_unit(name, compiler='clang'): return (b'LOCAL', {})\n"
     )
     payload = b"UPSTREAM-BYTES"
-    tk = _fake_toolkit(tmp_path, {"precapture": {"bytes": len(payload), "sha256": "s", "symbols": {}, "source_sha256": {}, "compiler": "c", "flags": [], "resource": "resources/precapture.bin"}}, payload)
+    unit = {
+        "bytes": len(payload),
+        "sha256": "s",
+        "symbols": {},
+        "source_sha256": {"a.c": "s"},
+        "compiler": "c",
+        "flags": [],
+        "resource": "resources/precapture.bin",
+    }
+    (tmp_path / "resources").mkdir()
+    (tmp_path / "resources" / "compiled.json").write_text(json.dumps({"units": {"precapture": unit}}))
+    tk = _fake_toolkit(tmp_path, {"precapture": unit}, payload)
     sys.path.insert(0, str(tmp_path))
     try:
         cu.install(tk)
         cu.install(tk)  # idempotent
         mod = importlib.import_module(cu.TARGET_MODULE)
         assert mod.compile_unit("about") == (b"LOCAL", {})
+        code, meta = mod.compile_unit("precapture", "clang")
+        assert code == payload
+        assert meta["sha256"] == "s"
         cu.uninstall()
         cu.uninstall()  # idempotent
         sys.modules.pop(cu.TARGET_MODULE, None)
         mod2 = importlib.import_module(cu.TARGET_MODULE)
-        assert mod2.compile_unit is not mod.compile_unit
+        assert mod2.compile_unit("precapture", "clang") == (b"LOCAL", {})
     finally:
         sys.path.remove(str(tmp_path))
         for name in list(sys.modules):
