@@ -1,6 +1,6 @@
 # 对账表草案：z8-extended C 4.71 底座
 
-日期：2026-12-20。状态：草案，对应设计 4.7，供关卡三使用。计划乙把它改写成 `rules/reconciliation.json`，没有代码读取本文。底座现状一列取自 `base-z8ext-c471-inventory.json`。
+日期：2026-12-21。状态：草案，对应设计 4.7，供关卡三使用。计划乙把它改写成 `rules/reconciliation.json`，没有代码读取本文。底座现状一列取自 `base-z8ext-c471-inventory.json`。
 
 | 位点或区间 | 各方 | 处置 | 底座现状 |
 |---|---|---|---|

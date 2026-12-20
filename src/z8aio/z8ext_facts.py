@@ -111,24 +111,20 @@ PAGE = 4096
 # AArch64 指令字的匹配规则，都是 32 位（w 寄存器）的形式：
 #   movn w8, #imm：imm16 在位 20:5，Rd 在位 4:0。值是 -(imm + 1)，所以区间起点是 imm + 1。
 #   movz wN, #imm：同上，Rd 任意。
-#   add w8, wN, w8：Rm 在位 20:16，imm6 在位 15:10，Rn 在位 9:5。固定 Rd = 8、不移位、imm6 = 0，
-#     两个源寄存器里有一个是 w8。加法可以交换两个源寄存器，所以 add w8, w8, wN 也算。
-#     底座上这四处都是 add w8, w22, w8（0x0B0802C8）。
+#   add w8, wN, w8：Rm 在位 20:16，imm6 在位 15:10，Rn 在位 9:5。固定 Rm = 8、Rd = 8、不移位
+#     （imm6 = 0），只有 Rn 任意。add w8, w8, wN 不匹配。底座上这四处都是 add w8, w22, w8（0x0B0802C8）。
 #   cmp w8, #imm12：imm12 在位 21:10，Rn 在位 9:5。带 lsl #12 的形式不匹配。
 _MOVN_W8_MASK = 0xFFE0001F
 _MOVN_W8_VALUE = 0x12800008
 _MOVZ_W_MASK = 0xFFE00000
 _MOVZ_W_VALUE = 0x52800000
-_ADD_W8_FIXED_MASK = 0xFFE0FC1F
-_ADD_W8_FIXED_VALUE = 0x0B000008
+_ADD_W8_MASK = 0xFFFFFC1F
+_ADD_W8_VALUE = 0x0B080008
 _CMP_W8_MASK = 0xFFC003FF
 _CMP_W8_VALUE = 0x7100011F
-_W8 = 8
 
 _STRING_ENTRIES_LINE = re.compile(r"^STRING_ENTRIES\s*=")
 _NUMBER_PAIR = re.compile(r"(\d+)\.\.(\d+)")
-# 定义 STRING_ENTRIES 的文件相对 z8ext_repo 的两种位置：仓库根目录下，或者直接给出 compat/nfp 目录。
-_STRING_ENTRIES_FILES = (Path("compat") / "nfp" / "apply_nfp.py", Path("apply_nfp.py"))
 
 # 两份回执相对底座目录的路径，以及每个钩子里位点地址的键名。
 _RECEIPTS = (
@@ -381,10 +377,8 @@ def text_handler_ranges(main: bytes | bytearray) -> list[tuple[int, int]]:
 
 
 def _is_range_add(word: int) -> bool:
-    """word 是 add w8, wN, w8 或 add w8, w8, wN：不移位，imm6 是 0，两个源寄存器里有一个是 w8。"""
-    if word & _ADD_W8_FIXED_MASK != _ADD_W8_FIXED_VALUE:
-        return False
-    return _W8 in ((word >> 5) & 0x1F, (word >> 16) & 0x1F)
+    """word 是 add w8, wN, w8：Rm 和 Rd 都是 8，不移位（imm6 是 0），只有 Rn 任意。"""
+    return word & _ADD_W8_MASK == _ADD_W8_VALUE
 
 
 def ext_menu_id_literals(base: bytes | bytearray) -> dict:
@@ -427,14 +421,11 @@ def ext_menu_id_literals(base: bytes | bytearray) -> dict:
 def nfp_string_range(z8ext_repo: Path = z8ext_nfp.Z8EXT_REPO) -> tuple[int, int]:
     """NFP v0.5.2 去掉 About 后使用的字符串 id 区间 (起 id, 止 id)。
 
-    读定义 STRING_ENTRIES 的那一行，取注释里最后一对 a..b。文件先按仓库根目录找
-    compat/nfp/apply_nfp.py（默认参数是 refs/z8-extended 的根目录），那里没有时找 z8ext_repo 下的
-    apply_nfp.py（直接给出 compat/nfp 目录）。文件读不了、找不到这一行或注释里没有 a..b 时抛
-    ValueError，消息里有 STRING_ENTRIES。
+    只读 z8ext_repo 下的 compat/nfp/apply_nfp.py（默认参数是 refs/z8-extended 的根目录），不找别的
+    位置。读定义 STRING_ENTRIES 的那一行，取注释里最后一对 a..b。文件读不了、找不到这一行或注释里
+    没有 a..b 时抛 ValueError，消息里有 STRING_ENTRIES。
     """
-    root = Path(z8ext_repo)
-    paths = [root / relative for relative in _STRING_ENTRIES_FILES]
-    path = next((candidate for candidate in paths if candidate.is_file()), paths[0])
+    path = Path(z8ext_repo) / "compat" / "nfp" / "apply_nfp.py"
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except OSError as err:
@@ -644,6 +635,8 @@ def render_markdown(report: dict) -> str:
         ),
         "",
         f"零区表只看 `0x{zero_lo:X}..0x{zero_hi:X}`。每个零字节连续区去掉头尾不足一页的部分，剩下至少 4,096 字节的才列入，共 {len(runs)} 处、{sum(row['bytes'] for row in runs):,} 字节。「起点所在的 bank」是「无」时，bank 表里没有 bank 覆盖这个起点，本文不说明它的归属。",
+        "",
+        "拷贝终点以下没有一段零区可以给 ModFusion 自有单元使用（设计 2.2、C5），没有 bank 归属的零区段同样不能用。",
         "",
         _table(
             ["起 VA", "止 VA（不含）", "字节数", "起点所在的 bank"],

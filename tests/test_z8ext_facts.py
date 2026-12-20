@@ -68,7 +68,7 @@ def test_ext_menu_id_literals_collects_single_ids_and_ranges():
     off = 0x401B0000 - VA
     img[off : off + 4] = (0x52800008 | (0x1F55 << 5)).to_bytes(4, "little")  # mov w8, #0x1f55
     img[off + 4 : off + 8] = (0x12800008 | (0x1F5F << 5)).to_bytes(4, "little")  # movn w8, #-0x1f60
-    img[off + 8 : off + 12] = (0x0B000108).to_bytes(4, "little")  # add w8, w1, w8
+    img[off + 8 : off + 12] = (0x0B080028).to_bytes(4, "little")  # add w8, w1, w8
     img[off + 12 : off + 16] = (0x7100011F | (0xB << 10)).to_bytes(4, "little")  # cmp w8, #0xb
     img[off + 16 : off + 20] = (0x52800009 | (0x0A << 5)).to_bytes(4, "little")  # mov w9, #0xa
     assert zf.ext_menu_id_literals(img) == {"single": [0x1F55], "ranges": [(0x401B0004, 0x1F60, 0xB)]}
@@ -91,7 +91,8 @@ def test_bank_diff_and_changed_bytes():
 
 
 def test_nfp_string_range_reads_the_upstream_constant(tmp_path):
-    f = tmp_path / "apply_nfp.py"
+    f = tmp_path / "compat" / "nfp" / "apply_nfp.py"
+    f.parent.mkdir(parents=True)
     f.write_text("X = 1\nSTRING_ENTRIES = 3264  # native 0..3135 + spacer 3136 + NFP v0.5.2 (no About) 3137..3262 + end sentinel\n")
     assert zf.nfp_string_range(tmp_path) == (3137, 3262)
     f.write_text("STRING_ENTRIES = 3264\n")
