@@ -1,5 +1,6 @@
 import hashlib
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -50,6 +51,35 @@ def test_branch_target_decodes_b_and_bl_and_rejects_other():
     assert zb.branch_target(_bl(0x1000, 0x0FFC), 0x1000) == 0x0FFC
     with pytest.raises(ValueError):
         zb.branch_target((0xD503201F).to_bytes(4, "little"), 0x1000)
+
+
+def test_build_command_is_the_fixed_command_line_of_the_spec(tmp_path):
+    out = tmp_path / "base-out"
+    assert zb.build_command(out) == [
+        sys.executable,
+        "-B",
+        str(zb.z8ext_nfp.Z8EXT_REPO / "build.py"),
+        "--stock",
+        str(zb.fixtures.STOCK_PACKAGE),
+        "--output-dir",
+        str(out),
+        "--profile",
+        "full",
+        "--with-nfp-bundle",
+        str(zb.z8ext_nfp.BUNDLE_DIR),
+        "--version",
+        "04.71",
+        "--tag",
+        "p2",
+        "--live-clang",
+        str(zb.LIVE_CLANG),
+        "--movie-clang",
+        str(zb.MOVIE_CLANG),
+        "--llvm-bin",
+        str(zb.LLVM_BIN),
+        "--font",
+        str(zb.FONT),
+    ]
 
 
 def test_assert_base_shape_accepts_the_layout_and_names_the_violation():
@@ -182,3 +212,5 @@ def test_base_reproduces_twice_and_matches_pins(tmp_path):
     result = zb.reproduce_z8ext_base(tmp_path / "a")
     assert result.main_sha256 == zb.BASE_MAIN_SHA256
     assert result.build_id == zb.BASE_BUILD_ID
+    zb.assert_base_shape((tmp_path / "a" / "main.main").read_bytes())
+    zb.assert_live_symbols(zb.payload_symbols(tmp_path / "a" / "stage1" / "payload.elf"))

@@ -55,7 +55,7 @@
 
 r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0x401EC618`，未命中时的尾跳目标从 `0x401FDE38` 平移到 `0x401FDD80`，`live_ui_engine_get` 从 `0x401EC150` 平移到 `0x401EC2F8`，运行时身份从 04.16.p0 改为 04.17.p0，诊断页字样从 C 4.16 改为 C 4.17。钩子从 82 处增到 95 处，新增的 13 个钩子与叠加层写入区间零交叠，另有 3 处落在本仓依赖区间内、已处理（`0x4032E130`、`0x40D60EC8`、`0x40E30E3C`）。逐项差异见 `docs/superpowers/specs/2026-12-15-fenestra-z8-V71.7-r32-integration-design.md` 第 3 章与 `docs/analysis/conflicts-r32.md`。
 
-## z8-extended C 4.71 底座（build/base-z8ext-c471，2026-12-20）
+## z8-extended C 4.71 底座（build/base-z8ext-c471，2026-12-21）
 
 底座由 `z8aio.z8ext_base.reproduce_z8ext_base()` 生成。它调用 `refs/z8-extended`（提交 `98047ab`，上游没有打 tag）里的 `build.py`，从原厂 `Z_8_0311.bin` 在本机构建，内部身份 `04.71.p2`，profile `full`，usb-diag 关闭。命令行是设计文档 4.3 固定的那一行：`--profile full --with-nfp-bundle build/inputs/nfp-bundles/z8ext-98047ab-nfp-v0.5.2 --version 04.71 --tag p2`，加上 `--live-clang`、`--movie-clang`、`--llvm-bin` 和 `--font`。NFP v0.5.2 的内容来自 `z8aio.z8ext_nfp` 预先生成并固定哈希的重定位包（目录 `build/inputs/nfp-bundles/z8ext-98047ab-nfp-v0.5.2`，下表记为 NFP bundle），底座构建时不再编译 NFP。字体是 `build/inputs/fonts/` 下的 `NotoSansSC[wght].ttf`，不用微软雅黑。
 
