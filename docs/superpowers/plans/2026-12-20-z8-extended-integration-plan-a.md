@@ -324,6 +324,7 @@ git commit -m "feat(z8ext): add the import hook that feeds upstream prebuilt C u
 import hashlib
 import json
 import subprocess
+import zipfile
 import zlib
 from pathlib import Path
 
@@ -432,6 +433,54 @@ def test_wrong_toolkit_zip_hash_is_refused_before_extraction(tmp_path, monkeypat
     assert not out.exists()
 
 
+def test_tampered_manifest_is_refused(tmp_path, monkeypatch):
+    d, zsha, msha = _synthetic_bundle(tmp_path)
+    _pin(monkeypatch, zsha, msha)
+    manifest = json.loads((d / "manifest.json").read_text())
+    manifest["reloc_on_stock_main_sha256"] = "zzz"
+    (d / "manifest.json").write_text(json.dumps(manifest))
+    with pytest.raises(RuntimeError, match="hash"):
+        nfp.verify_bundle(d)
+
+
+def test_other_reloc_pin_is_refused(tmp_path, monkeypatch):
+    d, zsha, msha = _synthetic_bundle(tmp_path)
+    _pin(monkeypatch, zsha, msha)
+    monkeypatch.setattr(nfp, "RELOC_ON_STOCK_MAIN_SHA256", "other")
+    with pytest.raises(RuntimeError, match="hash"):
+        nfp.verify_bundle(d)
+
+
+def test_toolkit_extracts_from_a_good_zip_and_refuses_a_damaged_c_unit(tmp_path, monkeypatch):
+    payload = b"UPSTREAM-BYTES"
+    unit = {
+        "bytes": len(payload),
+        "sha256": hashlib.sha256(payload).hexdigest(),
+        "symbols": {},
+        "source_sha256": {},
+        "compiler": "c",
+        "flags": [],
+        "resource": "resources/precapture.bin",
+    }
+    src = tmp_path / "unpacked" / "NikonFirmwarePatch-v0.5.2"
+    (src / "resources").mkdir(parents=True)
+    (src / "resources" / "compiled.json").write_text(json.dumps({"units": {"precapture": unit}}))
+    (src / "resources" / "precapture.bin").write_bytes(payload)
+    z = tmp_path / "toolkit.zip"
+    with zipfile.ZipFile(z, "w") as archive:
+        for f in sorted(src.rglob("*")):
+            archive.write(f, f.relative_to(src.parent))
+    out = tmp_path / "nfp-v0.5.2" / "NikonFirmwarePatch-v0.5.2"
+    monkeypatch.setattr(nfp, "TOOLKIT_ZIP", z)
+    monkeypatch.setattr(nfp, "TOOLKIT_ZIP_SHA256", hashlib.sha256(z.read_bytes()).hexdigest())
+    monkeypatch.setattr(nfp, "TOOLKIT_DIR", out)
+    assert nfp.ensure_toolkit() == out
+    assert (out / "resources" / "precapture.bin").read_bytes() == payload
+    (out / "resources" / "precapture.bin").write_bytes(b"X" * len(payload))
+    with pytest.raises(RuntimeError, match="precapture"):
+        nfp.ensure_toolkit()
+
+
 def test_check_repos_rejects_wrong_commit_and_missing_or_moved_tag(tmp_path, monkeypatch):
     nfp_repo = tmp_path / "nfp"
     head = _git_repo(nfp_repo, "nfp")
@@ -492,7 +541,7 @@ If the slow test fails only on the three pinned constants, this toolchain produc
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `uv run pytest -q tests/test_z8ext_nfp.py -m "not slow"` then `uv run pytest -q -m slow tests/test_z8ext_nfp.py`
-Expected: 6 passed, then 1 passed (about 1 minute).
+Expected: 9 passed, then 1 passed (about 20 seconds).
 
 - [ ] **Step 5: Build the default bundle and commit**
 
