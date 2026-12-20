@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.12 in the project `uv` environment (capstone, fonttools, keystone-engine, numpy, unicorn, pytest). LLVM 21.1.8 and 18.1.8 from the main checkout's `tools/`. z8-qemu (GoldJohnKing fork) for the smoke runs.
 
-**Spec:** `docs/superpowers/specs/2026-12-20-z8-extended-c471-nfp-v0.5.2-integration-design.md` (v8). This plan implements sections 4.1 in part, 4.2, 4.3 in part, the facts part of 4.7 with the draft of the reconciliation table, 4.9 in part (the three record documents), 5.1 (S1, S2), 5.2 (V1, V3, V3b, V3c) and 5.4. It closes gates 1, 2 and 3. It closes gate 4 in part: the first rollback package and V1, V3, V3b and V3c. S3 to S6, S9, V2 and V4 close gate 4 in Plan B.
+**Spec:** `docs/superpowers/specs/2026-12-20-z8-extended-c471-nfp-v0.5.2-integration-design.md` (v9). This plan implements sections 4.1 in part, 4.2, 4.3 in part, the facts part of 4.7 with the draft of the reconciliation table, 4.9 in part (the three record documents), 5.1 (S1, S2), 5.2 (V1, V3, V3b, V3c) and 5.4. It closes gates 1, 2 and 3. It closes gate 4 in part: the first rollback package and V1, V3, V3b and V3c. S3 to S6, S9, V2 and V4 close gate 4 in Plan B.
 
 Partial on purpose: section 4.1 keeps `refs/fenestra-z8` and the pin of `refs/z8-qemu-ycx81` (`d371ead7b3804a90342a6b57bc5bc3d55124ab62`), because the r32 pipeline still builds in Plan A. Plan C removes `refs/fenestra-z8`, and the migration of the emulator is a separate plan (D12). Section 4.3 lives in the new module `z8ext_base.py`. The rewrite of `base.py` with the name `reproduce_base()` is Plan B.
 
