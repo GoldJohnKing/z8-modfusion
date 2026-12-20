@@ -862,11 +862,17 @@ def execution_probe(
 
     sites = probe_sites if probe_sites is not None else PROBE_SITES
     required = set(gates) if gates is not None else CHAIN_GATES
+    if gates is not None and not required:
+        raise ValueError("gates must not be empty")
+    if probe_sites is not None and gates is None:
+        raise ValueError(
+            f"probe_sites was given without gates. "
+            f"The default gates are {sorted(CHAIN_GATES)}."
+        )
     unknown = sorted(required - set(sites.values()))
     if unknown:
         raise ValueError(
-            f"gates must name sites of probe_sites (unknown: {unknown}); "
-            f"allowed: {sorted(set(sites.values()))}"
+            f"gates: unknown {unknown}, allowed {sorted(set(sites.values()))}"
         )
     if (
         isinstance(expect_enabled_mask, bool)
