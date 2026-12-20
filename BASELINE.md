@@ -55,6 +55,28 @@
 
 r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0x401EC618`，未命中时的尾跳目标从 `0x401FDE38` 平移到 `0x401FDD80`，`live_ui_engine_get` 从 `0x401EC150` 平移到 `0x401EC2F8`，运行时身份从 04.16.p0 改为 04.17.p0，诊断页字样从 C 4.16 改为 C 4.17。钩子从 82 处增到 95 处，新增的 13 个钩子与叠加层写入区间零交叠，另有 3 处落在本仓依赖区间内、已处理（`0x4032E130`、`0x40D60EC8`、`0x40E30E3C`）。逐项差异见 `docs/superpowers/specs/2026-12-15-fenestra-z8-V71.7-r32-integration-design.md` 第 3 章与 `docs/analysis/conflicts-r32.md`。
 
+## z8-extended C 4.71 底座（build/base-z8ext-c471，2026-12-20）
+
+底座由 `z8aio.z8ext_base.reproduce_z8ext_base()` 生成。它调用 `refs/z8-extended`（提交 `98047ab`，上游没有打 tag）里的 `build.py`，从原厂 `Z_8_0311.bin` 在本机构建，内部身份 `04.71.p2`，profile `full`，usb-diag 关闭。命令行是设计文档 4.3 固定的那一行：`--profile full --with-nfp-bundle build/inputs/nfp-bundles/z8ext-98047ab-nfp-v0.5.2 --version 04.71 --tag p2`，加上 `--live-clang`、`--movie-clang`、`--llvm-bin` 和 `--font`。NFP v0.5.2 的内容来自 `z8aio.z8ext_nfp` 预先生成并固定哈希的重定位包（目录 `build/inputs/nfp-bundles/z8ext-98047ab-nfp-v0.5.2`，下表记为 NFP bundle），底座构建时不再编译 NFP。字体是 `build/inputs/fonts/` 下的 `NotoSansSC[wght].ttf`，不用微软雅黑。
+
+| 产物 | 大小 | SHA-256 |
+|---|---|---|
+| 底座 MAIN `main.main` | 81,807,709 B | `6e842be40127a05a5b51b7dce873226a3a0c2e4343d97c82dc5583e07e467067` |
+| 底座升级包 `Z_8_0471.bin` | 99,051,117 B | `78764f24af9a6360d3defecc9bec1c37510dcf7080d5589f9e4a5d83d40575c7` |
+| 阶段文件 `stage0/stage0.main` | 81,807,709 B | `6559c5ecaeeeb8463798120224b915248acc78afd9c411df667b11453b6b5f42` |
+| 阶段文件 `stage1/stage1.main` | 81,807,709 B | `e9fcfc3f9fc670699487419db73ca460a1c4034aaf19e2b9c8aa7e2e79618667` |
+| 阶段文件 `stage2/stage2.main` | 81,807,709 B | `0337014f7e93991c4e0f6e13fe6231af03e308cbc2f8b28031a08a7fd7a143a0` |
+| Build ID | 无 | `0x99ad0473` |
+| NFP bundle `v050_bundle.bin` | 455,771 B | `792436d1b83aade12d89abcc772a91dc45c50f67625b649923885392c4ea5d26` |
+| NFP bundle `manifest.json` | 903,126 B | `0048cd7cb0233654911747c6ff6271094b102f32fcc5788ca39a62c720159a3e` |
+| NFP bundle `manifest.json` 里的 `reloc_on_stock_main_sha256`（字段，不是文件） | 无 | `5db537822f43dafabb5802619548934ee390cdf61877f6295833c429bba0fca5` |
+| 字体 `NotoSansSC[wght].ttf`（SIL OFL 1.1，许可是同目录的 `OFL.txt`） | 17,772,300 B | `a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da` |
+| 工具链（`tools/llvm-21.1.8-ubuntu` 的 clang-21、`ld.lld`、`llvm-nm` 等，`tools/llvm-18.1.8-noble` 的 clang-18） | 无 | Ubuntu clang version 21.1.8 (6ubuntu1)，Ubuntu clang version 18.1.8 (20ubuntu8) |
+
+模块在构建前后各核对一次，任何一项不符就停止，输出目录里已有的内容不改。构建前核对两个上游仓库的提交、字体文件的 SHA-256、两个 clang 和 `ld.lld` 是否存在、重定位包的哈希。构建后核对上表五个文件的 SHA-256、六项底座形态和 `stage1/payload.elf` 里两个符号的地址：`runtime` 在 `0x4019F020`，`wanted` 在 `0x4019FB0C`。六项形态是 `0x4032E130`、`0x401FDD84`、`0x40F3E78C` 三处分支的目标，`0x40951510` 起的 10 条指令，原厂 QData CRC 比较用的四个常量字，以及 `0x41184D8C` 处装进 x8 的启动拷贝终点 `0x40C00000`（原厂是 `0x408BF8F0`）。输出目录已存在时只核对五个文件的哈希，相符就复用。`build/base-r17`、`build/base-r31` 与 `build/base-r32` 保持原样，没有覆盖。这一阶段只新增这个底座，r32 流水线（`z8aio.base`、`compose()`）不变，现有合成产物仍然使用 r32 底座。设计与实施计划见 `docs/superpowers/specs/2026-12-20-z8-extended-c471-nfp-v0.5.2-integration-design.md` 与 `docs/superpowers/plans/2026-12-20-z8-extended-integration-plan-a.md`。
+
+工具链文件与 r31、r32 底座用的是同一套。上游没有发布参照哈希，这些值是本机两次构建一致的记录。
+
 ## r31 底座（build/base-r31，2026-12-13）
 
 底座由 `z8aio.base.reproduce_base()` 生成。它以 `--variant nofenestra` 参数调用 `refs/fenestra-z8` 里的 `research/z8-live/from-stock-v71r7/build.py`，从原厂 `Z_8_0311.bin` 在本机构建。产物的大小和 SHA-256 与上游声明的值一致。`build/base-r17` 保持原样，没有覆盖。r31 底座对应的子模块提交是 `ee81d1801940205261907556d4a2089361e65a97`。上游没有给 r31 打 tag。`ee81d180` 只换了截图，代码与 `a2bd99b4fb63e370a127e4b5fc690d20d4239420` 逐字节相同。2026-12-15 起本项目的底座换成 r32，本节保留作历史记录，也是 05.01.p1 各冻结（从 `0x1F84ADA1` 到 `0x3F36A3C0`）的底座。
