@@ -1,6 +1,6 @@
 # z8-extended C 4.71 × NFP v0.5.2 整合设计方案
 
-日期：2026-12-20。状态：第七版，已批准。用户于 2026-12-20 定案全部待决事项（D1 到 D18），并在批准时把鸟类默认版本改为 TRUNK1、定下两个新增模型的说明文字和署名。
+日期：2026-12-20。状态：第八版，已批准。用户于 2026-12-20 定案全部待决事项（D1 到 D19），第八版补入作者的两份使用手册（D19）。
 
 事实依据是三份只读调查报告和一轮试构建，路径见附录 A。本文引用 z8-extended 的文件与行号以提交 `98047ab` 为准，NikonFirmwarePatch（下称 NFP）以 `b01d1a6`（tag `v0.5.2`）为准，ModFusion 以 `7b2b76d` 为准。
 
@@ -58,6 +58,7 @@
 | D16 | 鸟类 744 类的默认版本改为 `PCNNP744_TRUNK1.BIN` |
 | D17 | 图形界面的模型说明：TRUNK1 写「来自贴吧用户 残念ながら. 的鸟类对焦模型，据测试是目前效果最好的模型」，FIELD1 写「来自贴吧用户 残念ながら. 的另一款鸟类对焦模型」 |
 | D18 | 两个新增模型的来源是百度贴吧尼康吧吧友「残念ながら.」，项目名「E7.5-preview」，地址 https://tieba.baidu.com/p/11307392932。图形界面和文档发布时署名 |
+| D19 | z8-extended 作者的两份使用手册复制到 worktree 的 `manuals/` 下，与卡上资源一样不入 Git、编译 exe 时打包。图形界面「配套工具」页加「使用手册」区，两个条目各有一个「打开」按钮，用系统默认程序打开 PDF |
 
 ### 1.5 设计者的主张（用户可以改）
 
@@ -338,6 +339,7 @@ Route B 在每次 Core 2 重新初始化前都会被调用，只有正在录像�
 - `pcnnp.py`、`qdata.py`、`models.py` 里向 MAIN 写模型体的逻辑退役，`CATEGORIES` 目录保留给图形界面。`release.py` 的用户侧流程简化为应用补丁和重封，不再逐组合写模型。`model-combinations.json` 和 1920 组合表不再生成。原来的 QData CRC 修正取消。
 - z8-extended 自己的配套模型（`BIRD_C2.BIN`、`M1U480.BIN`、`FACE_C2.BIN`、`FACEMDL_A1A.BIN`、`BODYNP.BIN`、`PCNNP74R.BIN`、手册推荐的 `FACENP_V3_PCS16.BIN` 等）不在公开的 expeed7-models 仓库里，本项目不分发。公开仓库里有旧版的 `FACENP.BIN`、`FACENP_V2.BIN` 和 `BIRDNP.BIN`。用户指南说明这些是可选项，由用户自备。
 - 编译 exe 时，`card-assets/` 的 18 个文件照现在的做法打包进图形界面可执行文件（`build_gui_data.py` 核对哈希后复制，Nuitka `--include-data-files` 打包）。可执行文件因此增大约 24 MB，其中约 19 MB 现在就已经内嵌。
+- 使用手册（D19）。`manuals/` 下两份 PDF：`Z8-Beginner-Guide.pdf`（4,214,057 字节，SHA-256 `76ead8275089f133a7580dd66807313757d48e49f6be1134d7dbb137ddf67d11`，面向初级用户）和 `YCXz8固件功能及使用说明.pdf`（4,900,649 字节，SHA-256 `2b67bd3260a509f6804daef07522968ddb2b03fa12b5df18f79ab59de695aa9e`，详细功能说明）。数据构建时核对哈希，并改用 ASCII 文件名 `Z8-Beginner-Guide.pdf` 和 `YCXz8-firmware-manual.pdf` 放进数据目录。`companion_tools.py` 的清单加两项，显示标题分别是「入门指南（初级用户）」和「固件功能及使用说明（详细）」，说明文字写明作者是 YCX81。打开方式沿用 F LUT 包的做法：释放到工具缓存目录后交给系统默认程序。`manuals/` 已加入 `.gitignore`。
 
 核对（S7）：图形界面产出的 `FWEXT` 目录里，8 个固定文件名中出现的每个文件与 `rules/card-assets.json` 记录的源文件逐字节相同，选了「原厂」的类别或取消勾选的 `ZF_GRAIN.BIN` 不存在。`card-assets/` 里的每个文件与清单一致，`git status` 里不出现这个目录。不是本程序管理的文件不核对，只列进报告。改名只能在同一类别内进行，IPU 文件的 64 字节清单头里的 `slot_id` 必须与文件名对应的槽一致。
 
@@ -387,7 +389,7 @@ Route B 在每次 Core 2 重新初始化前都会被调用，只有正在录像�
 | `BASELINE.md` | 子模块表、字体与工具链记录、新底座的哈希、新冻结。r17、r31、r32 的记录保留为历史 |
 | `README.md` | 项目简介、功能概览、已知限制、许可、致谢按新底座重写。「已知限制」里关于 `ZF_GRAIN.BIN` 需要用户自备、本项目不分发的说法要改。致谢加上「残念ながら.」的 E7.5-preview |
 | `docs/feature-catalog.md` | 按新底座重写功能清单 |
-| `docs/release-assets.md`、`docs/release-user-guide.md` | 发布文件、许可、刷写和回退步骤更新。加 `FENESTRA` 改名为 `FWEXT` 的升级说明，加卡上模型文件和「策略开关」的说明。`ZF_GRAIN.BIN` 由不分发改为随程序分发，发布清单相应改写并写明来源 |
+| `docs/release-assets.md`、`docs/release-user-guide.md` | 发布文件、许可、刷写和回退步骤更新。加 `FENESTRA` 改名为 `FWEXT` 的升级说明，加卡上模型文件和「策略开关」的说明。`ZF_GRAIN.BIN` 由不分发改为随程序分发，发布清单相应改写并写明来源。两份手册记入发布清单 |
 | `docs/manual-verification.md`、`docs/plan-device-stages.md` | 按 5.2 和 5.3 重写 |
 | `docs/analysis/` | 新增底座盘点（钩子、区、字符串 id）和冲突报告 |
 
@@ -403,7 +405,7 @@ Route B 在每次 Core 2 重新初始化前都会被调用，只有正在录像�
 | S4 | 底座完整性、NFP 窗口完整性、自有单元只读 | 全部通过 |
 | S5 | 单写者与对账 | 每字节恰一个终写者，每处交点恰有一条处置 |
 | S6 | 字符串 id、RAM 别名、指针审计 | 全部通过 |
-| S7 | 卡上资源文件 | `card-assets/` 的 18 个文件与 `rules/card-assets.json` 一致，目录不入 Git。图形界面产出的 `FWEXT` 里只含清单内的文件且逐字节相同 |
+| S7 | 卡上资源文件与手册 | `card-assets/` 的 18 个文件与 `rules/card-assets.json` 一致，`manuals/` 的两份 PDF 与 `companion_tools.py` 记录的大小和 SHA-256 一致，两个目录都不入 Git。图形界面产出的 `FWEXT` 里只含清单内的文件且逐字节相同 |
 | S8 | 单元测试 | 快速套件全过。慢速套件全过 |
 | S9 | 双跑一致性 | 两次合成的 MAIN 逐字节相同 |
 | S10 | 用户侧流程 | 用补丁加原厂包重建，哈希等于清单值。只有一份固件 |
@@ -470,6 +472,7 @@ Route B 在每次 Core 2 重新初始化前都会被调用，只有正在录像�
 | RA17 | TRUNK1 与 FIELD1 来自个人发布的项目，只做过结构核对。发布条件是署名（D18），许可条款没有明文 | 中 | 图形界面和文档署名并附项目链接。`rules/card-assets.json` 记录来源 |
 | RA18 | 图形界面可执行文件因内嵌卡上资源而增大约 24 MB | 低 | 沿用现有的核对机制。体积上限按新体积调整 |
 | RA19 | 鸟类的默认版本 TRUNK1 没有本项目的真机验证记录 | 中到高 | D4 把 TRUNK1 与 V4 的对比列为必做项。TRUNK1 不过关时默认改回 V4，图形界面重新构建 |
+| RA20 | 两份手册的版权归 z8-extended 作者 | 低 | 帮助窗口「组件与许可」和 `docs/release-assets.md` 列出来源，不改动 PDF 内容 |
 | RA9 | 许可变化 | 低 | 按 z8-extended 的署名条款更新文档和许可清单 |
 | RA10 | 上游没有 tag，按提交固定 | 低 | BASELINE 记录提交。升级底座时重新走关卡二和三 |
 | RA11 | 语义扫描引擎没有移植 | 中 | 本次靠现有的单写者、对账和新增的三项审计。引擎移植后补做一次全量扫描 |
