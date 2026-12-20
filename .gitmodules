@@ -28,3 +28,6 @@
 [submodule "refs/lut-to-np3"]
 	path = refs/lut-to-np3
 	url = https://github.com/YCX81/lut-to-np3.git
+[submodule "refs/z8-extended"]
+	path = refs/z8-extended
+	url = https://github.com/YCX81/z8-extended.git
