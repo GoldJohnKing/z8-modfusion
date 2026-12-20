@@ -245,7 +245,7 @@ def _build_command(out_dir: Path) -> list[str]:
 
 def build_nfp_bundle(out_dir: Path = BUNDLE_DIR) -> Path:
     """构建重定位包并返回 out_dir。out_dir 已存在时只核对，永不覆盖。"""
-    out_dir = Path(out_dir)
+    out_dir = Path(out_dir).resolve()
     check_repos()
     ensure_toolkit()
     if out_dir.exists():
