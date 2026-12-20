@@ -313,7 +313,7 @@ git commit -m "feat(z8ext): add the import hook that feeds upstream prebuilt C u
   - `BUNDLE_DIR: Path` (`build/inputs/nfp-bundles/z8ext-98047ab-nfp-v0.5.2`)
   - `BUNDLE_ZLIB_SHA256: str`, `BUNDLE_MANIFEST_SHA256: str`, `RELOC_ON_STOCK_MAIN_SHA256: str`, seeded with `792436d1b83aade12d89abcc772a91dc45c50f67625b649923885392c4ea5d26`, `0048cd7cb0233654911747c6ff6271094b102f32fcc5788ca39a62c720159a3e`, `5db537822f43dafabb5802619548934ee390cdf61877f6295833c429bba0fca5`
   - `check_repos() -> None`: raises `RuntimeError` that names the repository, the expected value and the value found when the HEAD of `Z8EXT_REPO` is not `Z8EXT_COMMIT`, the HEAD of `NFP_REPO` is not `NFP_COMMIT`, `v0.5.2^{commit}` is not `NFP_COMMIT`, `v0.4.0^{commit}` is not `REVERTED_COMMIT`, or a tag is missing. It runs git with `subprocess`, not with `env.run_tool`.
-  - `ensure_toolkit() -> Path`: raises `RuntimeError` when `TOOLKIT_ZIP` is missing or its SHA-256 is not `TOOLKIT_ZIP_SHA256`. The message contains `hash`, the expected value and the value found, and nothing is extracted in that case. When `TOOLKIT_DIR` does not exist, it extracts the zip there. Then it compares the three C unit files of `z8ext_c_units.C_UNITS` on three sources: the entry in the zip (read with `zipfile`, no extraction), the file in `TOOLKIT_DIR/resources/`, and the profile in `TOOLKIT_DIR/resources/compiled.json` (`bytes` and `sha256`). It reads no other `.bin` file. It returns `TOOLKIT_DIR`.
+  - `ensure_toolkit() -> Path`: raises `RuntimeError` when `TOOLKIT_ZIP` is missing or its SHA-256 is not `TOOLKIT_ZIP_SHA256`. The message contains `hash`, the expected value and the value found, and nothing is extracted in that case. When `TOOLKIT_DIR` does not exist, it extracts the zip there. Then it compares the three C unit files of `z8ext_c_units.C_UNITS` on three sources: the entry in the zip (read with `zipfile`, no extraction), the file in `TOOLKIT_DIR/resources/`, and the profile in `TOOLKIT_DIR/resources/compiled.json` (`bytes` and `sha256`). It reads no other `.bin` file. A C unit without an entry in `compiled.json` raises `RuntimeError` that names the unit. It returns `TOOLKIT_DIR`.
   - `verify_bundle(bundle_dir: Path = BUNDLE_DIR) -> dict`: keys `zlib_sha256`, `manifest_sha256`, `raw_sha256`, `reloc_on_stock_main_sha256`, `apply_windows`, `revert_windows`, `chained_hooks`. Raises `RuntimeError` on a mismatch with the pinned constants and when `v050_bundle.bin` or `manifest.json` is missing or unreadable. Every message contains the word `hash`.
   - `build_nfp_bundle(out_dir: Path = BUNDLE_DIR) -> Path`. There is no `force` parameter: this function never replaces a directory.
   - `main(argv: list[str] | None = None) -> int`: `--build --output DIR`. This is the child process entry.
@@ -330,7 +330,7 @@ from pathlib import Path
 
 import pytest
 
-from z8aio import z8ext_nfp as nfp
+from z8aio import z8ext_c_units, z8ext_nfp as nfp
 
 
 def _synthetic_bundle(tmp_path: Path):
@@ -437,7 +437,7 @@ def test_tampered_manifest_is_refused(tmp_path, monkeypatch):
     d, zsha, msha = _synthetic_bundle(tmp_path)
     _pin(monkeypatch, zsha, msha)
     manifest = json.loads((d / "manifest.json").read_text())
-    manifest["reloc_on_stock_main_sha256"] = "zzz"
+    manifest["chained_hooks"] = {"k": "tampered"}
     (d / "manifest.json").write_text(json.dumps(manifest))
     with pytest.raises(RuntimeError, match="hash"):
         nfp.verify_bundle(d)
@@ -453,19 +453,22 @@ def test_other_reloc_pin_is_refused(tmp_path, monkeypatch):
 
 def test_toolkit_extracts_from_a_good_zip_and_refuses_a_damaged_c_unit(tmp_path, monkeypatch):
     payload = b"UPSTREAM-BYTES"
-    unit = {
-        "bytes": len(payload),
-        "sha256": hashlib.sha256(payload).hexdigest(),
-        "symbols": {},
-        "source_sha256": {},
-        "compiler": "c",
-        "flags": [],
-        "resource": "resources/precapture.bin",
-    }
+    units = {}
+    for name in sorted(z8ext_c_units.C_UNITS):
+        units[name] = {
+            "bytes": len(payload),
+            "sha256": hashlib.sha256(payload).hexdigest(),
+            "symbols": {},
+            "source_sha256": {},
+            "compiler": "c",
+            "flags": [],
+            "resource": f"resources/{name}.bin",
+        }
     src = tmp_path / "unpacked" / "NikonFirmwarePatch-v0.5.2"
     (src / "resources").mkdir(parents=True)
-    (src / "resources" / "compiled.json").write_text(json.dumps({"units": {"precapture": unit}}))
-    (src / "resources" / "precapture.bin").write_bytes(payload)
+    (src / "resources" / "compiled.json").write_text(json.dumps({"units": units}))
+    for name in units:
+        (src / "resources" / f"{name}.bin").write_bytes(payload)
     z = tmp_path / "toolkit.zip"
     with zipfile.ZipFile(z, "w") as archive:
         for f in sorted(src.rglob("*")):
