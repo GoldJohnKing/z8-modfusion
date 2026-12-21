@@ -14,7 +14,7 @@
   0x40F3D814 `str w0,[x19,#0x378]`，续行 `b 0x40F4101C`（blob 函数
   收尾）。终版处置：等价点接管——0x40F3D814 改写为跳板入口，
   跳板为底座 0x40951510..+0x24 的 10 条指令原样拷贝（末条分支重编码
-  到 blob 续行 0x40F4101C），置于 spaf 窗空闲区 0x40A36000。
+  到 blob 续行 0x40F4101C），置于尾部页 A 的 N-RAW 跳板单元（z8aio/tail，0x44F71840）。
 - 对账表：原 va:0x40F3E78C 条目的 R7 处置更新为「spaf blob 直落 +
   等价点跳板恢复重映射」；新增 va:0x40F3D814 条目（R2：spaf 与
   z8aio/nraw 共用挂载点）。
@@ -25,16 +25,17 @@ from __future__ import annotations
 import struct
 from dataclasses import dataclass
 
+from . import tail
 from .relocate import reencode_branch
 
 VA_BASE = 0x40160000
 
 NRAW_HANDLER = 0x40951510  # fenestra 值重映射处理器（底座实测）
-NRAW_HANDLER_LEN = 0x28  # 10 条指令
+NRAW_HANDLER_LEN = 0x28  # 10 条指令；跳板是处理器的原样拷贝，长度须等于 tail.UNITS["nraw-shim"][1]
 NRAW_HANDLER_TAIL_B = 0x40F3E790  # 处理器末条分支的原目标（stock 续行）
 NRAW_HOOK_VA = 0x40F3D814  # blob 内等价存储点（接管位）
 BLOB_CONT_VA = 0x40F4101C  # blob 函数收尾（跳板出口）
-NRAW_SHIM_VA = 0x40A36000  # spaf 窗空闲区（链跳板 0x40A35000 之后）
+NRAW_SHIM_VA = tail.UNITS["nraw-shim"][0]  # 尾部页 A +0x840（z8aio/tail）
 
 # 处理器形态锚点（底座 0x40951510..+0x28，逐指令）
 _HANDLER_SHAPE = [
@@ -132,6 +133,11 @@ def derive_nraw(base_main: bytes, image: bytes) -> NrawSpec:
     shim_tail_va = NRAW_SHIM_VA + NRAW_HANDLER_LEN - 4
     new_tail = reencode_branch(_word_at_va(base_main, tail_va), shim_tail_va, BLOB_CONT_VA)
     struct.pack_into("<I", shim, NRAW_HANDLER_LEN - 4, new_tail)
+    unit_len = tail.UNITS["nraw-shim"][1]
+    if len(shim) != unit_len:
+        raise RuntimeError(
+            f"nraw shim length {len(shim)} != tail unit nraw-shim length {unit_len}"
+        )
     # 6) 钩字：b → 跳板
     hook_word = reencode_branch(0x14000000, NRAW_HOOK_VA, NRAW_SHIM_VA)
     return NrawSpec(

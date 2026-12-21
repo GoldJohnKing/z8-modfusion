@@ -13,11 +13,11 @@ import dataclasses
 
 import pytest
 
-from z8aio import cwburst
+from z8aio import cwburst, tail
 from z8aio.relocate import reencode_branch
 
 VA_BASE = cwburst.VA_BASE
-IMG_LEN = 0x4E10000  # 覆盖单元区 0x44F6C000 与原厂区
+IMG_LEN = tail.IMAGE_LEN  # 覆盖单元区 0x44F6C000、原厂区与尾部四页（跳板在页 D）
 
 
 def _synth_image() -> bytearray:
@@ -64,9 +64,21 @@ def test_kind_gate_semantics():
 def test_shim_disasm_roundtrip():
     """derive 内嵌的 capstone 校验：正常通过；篡改一条指令即失败。"""
     good = cwburst._kind_gate_shim(cwburst.SHIM_A_VA, cwburst.GATE1_NEXT_VA)
-    assert len(good) == 11 * 4
+    assert len(good) == 11 * 4 == 44
     good_c = cwburst._seq_end_shim(cwburst.SHIM_C_VA)
-    assert len(good_c) == 14 * 4
+    assert len(good_c) == 14 * 4 == 56
+    # 两段跳板体都放得进各自 64 字节的尾部单元
+    assert len(good) <= tail.UNITS["cwburst-shim-a"][1] == 64
+    assert len(good_c) <= tail.UNITS["cwburst-shim-c"][1] == 64
+
+
+def test_shim_addresses_come_from_the_tail_layout():
+    """三段跳板在尾部页 D 的 +0x200、+0x240、+0x280，各占 64 字节，止于 +0x2C0。"""
+    assert cwburst.SHIM_BASE == cwburst.SHIM_A_VA == 0x44F74200 == tail.UNITS["cwburst-shim-a"][0]
+    assert cwburst.SHIM_B_VA == 0x44F74240 == tail.UNITS["cwburst-shim-b"][0]
+    assert cwburst.SHIM_C_VA == 0x44F74280 == tail.UNITS["cwburst-shim-c"][0]
+    assert cwburst.SHIM_END == 0x44F742C0
+    assert cwburst.SHIM_END - cwburst.SHIM_BASE == tail.UNITS["cwburst-shim-a"][1] * 3 == 0xC0
 
 
 def test_derive_apply_assert_roundtrip():
@@ -78,9 +90,44 @@ def test_derive_apply_assert_roundtrip():
     assert report["gate1"] == hex(spec.gate1_word)
     assert report["kind_const"] == hex(cwburst.LDR_W11_ARGS0)
     assert report["frame_stop"] == hex(cwburst.FRAME_STOP_STOCK)
+    # 三个钩字与三段跳板的回跳字由跳板地址（页 D）算出，下面按固定值逐项核对
+    assert (spec.gate1_word, spec.gate2_word, spec.seq_end_word) == (
+        0x14001F8A,  # b 0x44F6C3D8 → 0x44F74200
+        0x14001F7D,  # b 0x44F6C44C → 0x44F74240
+        0x14FF5C85,  # b 0x40F9D06C → 0x44F74280
+    )
+    assert (
+        struct.unpack("<I", spec.shim_a[-4:])[0],
+        struct.unpack("<I", spec.shim_b[-4:])[0],
+        struct.unpack("<I", spec.shim_c[-4:])[0],
+    ) == (
+        0x17FFE06D,  # b 0x44F74228 → 0x44F6C3DC
+        0x17FFE07A,  # b 0x44F74268 → 0x44F6C450
+        0x1700A36F,  # b 0x44F742B4 → 0x40F9D070
+    )
+    # 三段跳板各落在页 D 自己的单元里，单元内跳板体之后的字节保持为零
+    for name, va, shim in (
+        ("cwburst-shim-a", cwburst.SHIM_A_VA, spec.shim_a),
+        ("cwburst-shim-b", cwburst.SHIM_B_VA, spec.shim_b),
+        ("cwburst-shim-c", cwburst.SHIM_C_VA, spec.shim_c),
+    ):
+        unit_va, unit_len = tail.UNITS[name]
+        assert va == unit_va and len(shim) <= unit_len
+        off = va - VA_BASE
+        assert img[off : off + len(shim)] == shim
+        assert not any(img[off + len(shim) : off + unit_len])
     # 幂等性：对已打补丁的镜像再 derive 会因前像漂移失败（不是幂等层）
     with pytest.raises(RuntimeError, match="kind gates drifted|kind load"):
         cwburst.derive_cwburst(bytes(img), stock)
+
+
+def test_derive_rejects_a_tail_unit_length_that_does_not_fit_the_shims(monkeypatch):
+    """写入范围 [SHIM_BASE, SHIM_END) 不等于三个尾部单元的长度：构建失败。"""
+    units = dict(tail.UNITS)
+    units["cwburst-shim-a"] = (units["cwburst-shim-a"][0], 63)
+    monkeypatch.setattr(tail, "UNITS", units)
+    with pytest.raises(AssertionError, match="three equal tail units"):
+        cwburst.derive_cwburst(bytes(_synth_image()), _stock_stub())
 
 
 def test_derive_rejects_drifted_preimages():

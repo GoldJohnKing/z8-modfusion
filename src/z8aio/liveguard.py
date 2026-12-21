@@ -10,7 +10,8 @@ audio/live_shutter_z8.c）：
   走私有通道，不跑原厂 prepare/route 脚本。
 - card-wav 的 m2_api（0x44F6C2E0）在选中自定义 WAV 时把 args[3]（回调）换成自己的
   回调槽。fenestra 因此认不出请求，原厂 START 脚本在录音期间完整执行。
-- wanted()（0x4019FB10，r31 起较 r17 后移 8 字节，r32 沿用）在全部 7 项条件同时成立时为真：
+- wanted()（z8-extended 底座 0x4019FB0C；函数体与 r32 的 0x4019FB10 相同，前移 4 字节）在
+  全部 7 项条件同时成立时为真：
   r != NULL、!shutdown、requested、!crumb_pad、照片模式（0xA03BD062C == 0）、
   audio.active、!audio.cancelled（live_shutter_dispatch 另受 allowed(r) 约束），
   正是 fenestra 要接管的全部窗口。
@@ -31,6 +32,7 @@ from __future__ import annotations
 import struct
 from dataclasses import dataclass
 
+from . import tail, z8ext_base
 from .relocate import reencode_branch
 
 VA_BASE = 0x40160000
@@ -40,9 +42,9 @@ PATCH_VA = 0x44F6C330  # m2_api+0x50：selected 判非零之后的第一条指�
 PATCH_ORIG = 0xB85F4268  # ldur w8,[x19,#-0xc]（x19 = 状态结构 +0x68）
 RETURN0_VA = 0x44F6C654  # mov w0,wzr + m2_api 收尾
 FEN_RUNTIME_VA = 0x4019F020  # .live_shutter 段首 = live_shutter_z8.c 的 runtime()
-FEN_WANTED_VA = 0x4019FB10  # live_shutter_z8.c 的 wanted()
-SHIM_VA = 0x40A37000  # spaf 窗内的零区（链跳板 0x40A35000、N-RAW 跳板 0x40A36000 之后）
-SHIM_LEN = 0x24
+FEN_WANTED_VA = z8ext_base.WANTED_VA  # live_shutter_z8.c 的 wanted()：z8-extended 底座 0x4019FB0C
+SHIM_VA = tail.UNITS["liveguard-shim"][0]  # 尾部页 A +0x880（z8aio/tail）
+SHIM_LEN = 0x24  # 9 条指令 36 字节，须等于 tail.UNITS["liveguard-shim"][1]
 
 # 预期指令字与地址（逐条）。任何一条不符即构建失败：说明底座或 card-wav 单元变了。
 _PHOTO_MODE_VA = 0xA03BD062C  # 照片/短片模式全局标志地址（0 为照片模式）
@@ -238,8 +240,12 @@ def derive_liveguard(base_main: bytes, image: bytes | bytearray, stock: bytes) -
         reencode_branch(0x14000000, SHIM_VA + 0x20, PATCH_VA + 4),
     ]
     shim = b"".join(struct.pack("<I", w) for w in shim_words)
-    if len(shim) != SHIM_LEN:
-        raise RuntimeError(f"liveguard shim length {len(shim)} != {SHIM_LEN}")
+    unit_len = tail.UNITS["liveguard-shim"][1]
+    if len(shim) != SHIM_LEN or SHIM_LEN != unit_len:
+        raise RuntimeError(
+            f"liveguard shim length {len(shim)} (SHIM_LEN {SHIM_LEN}) != tail unit "
+            f"liveguard-shim length {unit_len}"
+        )
     hook_word = reencode_branch(0x14000000, PATCH_VA, SHIM_VA)
     return LiveguardSpec(shim=shim, shim_va=SHIM_VA, hook_word=hook_word, hook_va=PATCH_VA)
 

@@ -4,6 +4,7 @@ import struct
 
 import pytest
 
+from z8aio import tail
 from z8aio.harvest.spaf import SpafLayer, UnitPlacement, harvest_spaf
 from z8aio.relocate import (
     RelocationPlan,
@@ -18,6 +19,15 @@ VA_BASE = 0x40160000
 OLD_CORE_VA = 0x401A0000
 OLD_ARENA_VA = 0x401E4000
 NEW_BASE = 0x40A40000  # 低 16 位与旧基一致（0x0000），简化 movz/movk 断言
+
+
+def _tail_window() -> list[tuple[int, int]]:
+    """尾部窗口（文件偏移），显式传给 plan_relocation：页 A 起始到页 D 末尾。
+
+    plan_relocation 要求窗长不小于 core + 0x1000 + arena（真实 spaf 层为 0x33C0），比 spaf
+    窗口的三页（0x3000）大，所以右端点取 TAIL_END；core 仍落在页 A 起始，arena 落在页 B。
+    """
+    return [(tail.PAGE_A - VA_BASE, tail.TAIL_END - VA_BASE)]
 
 
 def _b(target: int, pc: int) -> int:
@@ -100,6 +110,13 @@ def test_synthetic_relocation_rewrites_exactly_expected():
     assert struct.unpack("<I", new_hook.new)[0] == _b(NEW_BASE + 0x28, 0x4032E130)
 
 
+def test_tail_window_places_core_in_page_a_and_arena_in_page_b():
+    """显式传入尾部窗口：core 在页 A 起始，arena 在页 B，与 tail.UNITS 的地址一致。"""
+    plan = plan_relocation(_synthetic_layer(), _tail_window())
+    assert plan.core[1] == tail.PAGE_A == tail.UNITS["spaf-core"][0]
+    assert plan.arena[1] == tail.PAGE_BC == tail.UNITS["spaf-arena"][0]
+
+
 def test_scan_absolute_refs_classifies_all():
     refs = scan_absolute_refs(_synthetic_unit(), OLD_CORE_VA)
     assert refs, "no refs found"
@@ -115,23 +132,12 @@ def test_scan_absolute_refs_classifies_all():
 @pytest.mark.slow
 def test_real_relocation_static_completeness():
     from z8aio import fixtures
-    from z8aio.audit.intersect import occupancy_map
-    from z8aio.audit.windows import free_windows
     from z8aio.base import reproduce_base
-    from z8aio.writeset import diff_images
 
     stock = fixtures.ensure_stock_main().read_bytes()
     base = reproduce_base().main.read_bytes()
-    fen = diff_images(stock, base, "fenestra")
     spaf = harvest_spaf()
-    img = bytearray(stock)
-    spaf.apply_to(img)
-    spaf_ws = diff_images(stock, bytes(img), "spaf")
-    occ = occupancy_map({"fenestra": fen, "spaf": spaf_ws})
-    hooks = [h.offset for h in spaf.hooks]
-    need = len(spaf.units["core"].data) + len(spaf.units["arena"].data) + 0x100
-    wins = free_windows(occ, need=need, hook_sites=hooks, base=base)
-    plan = plan_relocation(spaf, wins, stock=stock, base=base)
+    plan = plan_relocation(spaf, _tail_window(), stock=stock, base=base)
     out = relocate(spaf, plan)
 
     # 新单元：零未分类、旧地址引用零残留
@@ -163,29 +169,19 @@ def test_real_relocation_static_completeness():
 @pytest.mark.slow
 def test_execution_equivalence():
     from z8aio import fixtures
+    from z8aio.base import reproduce_base
 
     stock = fixtures.ensure_stock_main().read_bytes()
     spaf = harvest_spaf()
-    from z8aio.audit.intersect import occupancy_map
-    from z8aio.audit.windows import free_windows
-    from z8aio.base import reproduce_base
-    from z8aio.writeset import diff_images
-
     base = reproduce_base().main.read_bytes()
-    fen = diff_images(stock, base, "fenestra")
-    img = bytearray(stock)
-    spaf.apply_to(img)
-    spaf_ws = diff_images(stock, bytes(img), "spaf")
-    occ = occupancy_map({"fenestra": fen, "spaf": spaf_ws})
-    hooks = [h.offset for h in spaf.hooks]
-    need = len(spaf.units["core"].data) + len(spaf.units["arena"].data) + 0x100
-    wins = free_windows(occ, need=need, hook_sites=hooks, base=base)
-    plan = plan_relocation(spaf, wins, stock=stock, base=base)
+    plan = plan_relocation(spaf, _tail_window(), stock=stock, base=base)
     relocated = relocate(spaf, plan)
 
     old_img = bytearray(stock)
     spaf.apply_to(old_img)
+    # 新单元在尾部四页里：镜像先补零到尾部末尾，再落位
     new_img = bytearray(stock)
+    new_img.extend(bytes(tail.IMAGE_LEN - len(new_img)))
     relocated.apply_to(new_img)
 
     entries = [("S1", OLD_ARENA_VA), ("S2", 0x401E5D50)]
@@ -253,24 +249,13 @@ def test_real_relocation_structural_word_equivalence():
     import capstone
 
     from z8aio import fixtures
-    from z8aio.audit.intersect import occupancy_map
-    from z8aio.audit.windows import free_windows
     from z8aio.base import reproduce_base
-    from z8aio.writeset import diff_images
 
     MD = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_LITTLE_ENDIAN)
     stock = fixtures.ensure_stock_main().read_bytes()
     base = reproduce_base().main.read_bytes()
-    fen = diff_images(stock, base, "fenestra")
     spaf = harvest_spaf()
-    img = bytearray(stock)
-    spaf.apply_to(img)
-    spaf_ws = diff_images(stock, bytes(img), "spaf")
-    occ = occupancy_map({"fenestra": fen, "spaf": spaf_ws})
-    hooks = [h.offset for h in spaf.hooks]
-    need = len(spaf.units["core"].data) + len(spaf.units["arena"].data) + 0x100
-    wins = free_windows(occ, need=need, hook_sites=hooks, base=base)
-    plan = plan_relocation(spaf, wins, stock=stock, base=base)
+    plan = plan_relocation(spaf, _tail_window(), stock=stock, base=base)
     out = relocate(spaf, plan)
 
     def _bt(word, pc):

@@ -16,7 +16,7 @@
     菜单绘制  0x40F413B0  cmp w8, #0x1ab      （x9  来自 0x40F413AC；临时 w10/w11/w12）
     菜单切换  0x40F41468  cmp w8, #0x1ab      （x21 来自 0x40F41464；临时 w9/w10/w11）
 
-做法：三处各换成一条 b，跳到 0x40A38000 起的 64 字节入口。入口先读 +0 的标记字：
+做法：三处各换成一条 b，跳到尾部页 D 0x44F74000 起的三个 64 字节入口。入口先读 +0 的标记字：
   - 标记已是 ZAF2：直接重放原指令并返回；
   - 否则读 +4/+8，两者都为 0 就写入默认全开值；随后写入 ZAF2，重放原指令并返回。
 旧版固件已经存下的非 0 掩码原样保留（只补标记），用户手动全关的状态因为标记还在
@@ -29,11 +29,12 @@ from __future__ import annotations
 import struct
 from dataclasses import dataclass
 
+from . import tail
 from .relocate import reencode_branch
 
 VA_BASE = 0x40160000
-SHIM_VA = 0x40A38000  # spaf 窗内零区（liveguard 跳板 0x40A37000 之后）
-SHIM_LEN = 0xC0  # 三个入口各 64 字节
+SHIM_VA = tail.UNITS["spaf-defaults-shim"][0]  # 尾部页 D +0x000（z8aio/tail）
+SHIM_LEN = 0xC0  # 三个入口各 64 字节，须等于 tail.UNITS["spaf-defaults-shim"][1]
 ENTRY_LEN = 0x40
 MASK_BASE_VA = 0x0A03D49D04  # DS 组 0x0A 条目 0 银行 1 存储首字
 INIT_MAGIC = 0x3246415A  # 'ZAF2'
@@ -281,8 +282,12 @@ def derive_spaf_defaults(base_main: bytes, image: bytes | bytearray, stock: byte
         )
 
     shim = b"".join(_entry(site) for site in HOOK_SITES)
-    if len(shim) != SHIM_LEN:
-        raise RuntimeError(f"spaf_defaults: shim length {len(shim)} != {SHIM_LEN}")
+    unit_len = tail.UNITS["spaf-defaults-shim"][1]
+    if len(shim) != SHIM_LEN or SHIM_LEN != unit_len:
+        raise RuntimeError(
+            f"spaf_defaults: shim length {len(shim)} (SHIM_LEN {SHIM_LEN}) != tail unit "
+            f"spaf-defaults-shim length {unit_len}"
+        )
     hooks = tuple(
         (site.hook_va, site.orig_word, _b(site.hook_va, site.entry_va), site.tag)
         for site in HOOK_SITES

@@ -10,6 +10,7 @@ import pytest
 import unicorn
 from unicorn import arm64_const
 
+from z8aio import tail
 from z8aio.compose import compose
 from z8aio.spaf_defaults import (
     DEFAULT_PHOTO_MASK,
@@ -52,7 +53,11 @@ _LIT_B_VA = 0x40F414F8
 _PHOTO_BITS = (0x1, 0x2, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80, 0x100, 0x400)
 _VIDEO_BITS = (0x1, 0x10, 0x20, 0x40, 0x80, 0x200, 0x400)
 
-_SYNTH_LEN = (VIDEO_BITS_VA - VA_BASE) + VIDEO_BITS_COUNT * 4 + 0x100
+_SYNTH_LEN = max(
+    (VIDEO_BITS_VA - VA_BASE) + VIDEO_BITS_COUNT * 4 + 0x100,  # 前像所在位置与位表
+    tail.IMAGE_LEN,  # 尾部四页（跳板在页 D）
+)
+_SHIM_PAGE = SHIM_VA & ~0xFFF  # 跳板所在的页：页 D 0x44F74000
 
 
 def _make_synthetic_images() -> tuple[bytearray, bytearray, bytearray]:
@@ -196,6 +201,42 @@ def test_shim_disassembly_and_zero_ram_literals():
     assert struct.pack("<Q", MASK_BASE_VA) not in spec.shim
 
 
+def test_shim_address_and_branch_words_follow_the_tail_layout():
+    """跳板在尾部页 D 的起始 0x44F74000，三个入口各 64 字节；挂钩与回跳的 b 由地址算出。
+
+    下面按固定值逐项核对。
+    """
+    assert SHIM_VA == 0x44F74000 == tail.UNITS["spaf-defaults-shim"][0]
+    assert SHIM_LEN == 0xC0 == tail.UNITS["spaf-defaults-shim"][1]
+    stock, base, image = _make_synthetic_images()
+    spec = derive_spaf_defaults(bytes(base), bytes(image), bytes(stock))
+    apply_spaf_defaults(image, spec)
+    assert [hook_word for _hook_va, _orig, hook_word, _tag in spec.hooks] == [
+        0x1500CB86,  # b 0x40F411E8 → 0x44F74000
+        0x1500CB24,  # b 0x40F413B0 → 0x44F74040
+        0x1500CB06,  # b 0x40F41468 → 0x44F74080
+    ]
+    assert [struct.unpack_from("<I", spec.shim, idx * 0x40 + 0x3C)[0] for idx in range(3)] == [
+        0x16FF346C,  # b 0x44F7403C → 0x40F411EC
+        0x16FF34CE,  # b 0x44F7407C → 0x40F413B4
+        0x16FF34EC,  # b 0x44F740BC → 0x40F4146C
+    ]
+    # 跳板体落在页 D 的 [0x44F74000, 0x44F740C0)，页 D 其余字节不写
+    off = SHIM_VA - VA_BASE
+    assert image[off : off + SHIM_LEN] == spec.shim
+    assert not any(image[off + SHIM_LEN : _SHIM_PAGE - VA_BASE + 0x1000])
+
+
+def test_derive_rejects_a_shim_length_that_differs_from_the_tail_unit(monkeypatch):
+    """跳板长度与 tail.UNITS 里 spaf-defaults-shim 的长度不符：构建失败。"""
+    units = dict(tail.UNITS)
+    units["spaf-defaults-shim"] = (units["spaf-defaults-shim"][0], SHIM_LEN - 1)
+    monkeypatch.setattr(tail, "UNITS", units)
+    stock, base, image = _make_synthetic_images()
+    with pytest.raises(RuntimeError, match="tail unit spaf-defaults-shim length"):
+        derive_spaf_defaults(bytes(base), bytes(image), bytes(stock))
+
+
 def _run_entry(
     image: bytes,
     entry_index: int,
@@ -208,13 +249,13 @@ def _run_entry(
 ) -> dict:
     """用 Unicorn 执行指定入口并返回内存三字、输出寄存器与非临时寄存器快照。"""
     uc = unicorn.Uc(unicorn.UC_ARCH_ARM64, unicorn.UC_MODE_ARM)
-    # 映射跳板页 0x40A38000 和挂钩页 0x40F41000
-    uc.mem_map(0x40A38000, 0x2000)
+    # 映射跳板所在的页 D 和挂钩页 0x40F41000
+    uc.mem_map(_SHIM_PAGE, 0x1000)
     uc.mem_map(0x40F41000, 0x2000)
     uc.mem_map(0x0A03D49000, 0x2000)
     uc.mem_map(0x0A04000000, 0x2000)  # 栈
 
-    uc.mem_write(0x40A38000, bytes(image[0x40A38000 - VA_BASE : 0x40A38000 - VA_BASE + 0x1000]))
+    uc.mem_write(_SHIM_PAGE, bytes(image[_SHIM_PAGE - VA_BASE : _SHIM_PAGE - VA_BASE + 0x1000]))
     uc.mem_write(0x40F41000, bytes(image[0x40F41000 - VA_BASE : 0x40F41000 - VA_BASE + 0x1000]))
     uc.mem_write(MASK_BASE_VA, struct.pack("<3I", *initial_words))
 
@@ -390,7 +431,7 @@ def _emulate_composed_gate(main: bytes, *, mode: int, is_video: int, w10: int, w
     uc.mem_map(0x40000000, 0x10000000)
     uc.mem_map(0x0A03D49000, 0x2000)
     uc.mem_map(0x0A04000000, 0x2000)
-    uc.mem_write(0x40160000, main[:81_807_709])
+    uc.mem_write(0x40160000, main)  # 跳板在尾部四页（81,807,709 字节之后），写整镜像
     uc.mem_write(MASK_BASE_VA, struct.pack("<3I", *words))
     uc.reg_write(arm64_const.UC_ARM64_REG_SP, 0x0A04001000)
     uc.reg_write(arm64_const.UC_ARM64_REG_X24, is_video)
@@ -409,7 +450,7 @@ def _emulate_composed_menu_populate(main: bytes, *, page_id: int, words: tuple[i
     uc.mem_map(0x40000000, 0x10000000)
     uc.mem_map(0x0A03D49000, 0x2000)
     uc.mem_map(0x0A04000000, 0x2000)
-    uc.mem_write(0x40160000, main[:81_807_709])
+    uc.mem_write(0x40160000, main)  # 跳板在尾部四页（81,807,709 字节之后），写整镜像
     uc.mem_write(MASK_BASE_VA, struct.pack("<3I", *words))
     uc.reg_write(arm64_const.UC_ARM64_REG_SP, 0x0A04001000)
     uc.reg_write(arm64_const.UC_ARM64_REG_W8, page_id)
@@ -425,7 +466,7 @@ def _emulate_composed_menu_toggle(main: bytes, *, page_id: int, row_idx: int, wo
     uc.mem_map(0x40000000, 0x10000000)
     uc.mem_map(0x0A03D49000, 0x2000)
     uc.mem_map(0x0A04000000, 0x2000)
-    uc.mem_write(0x40160000, main[:81_807_709])
+    uc.mem_write(0x40160000, main)  # 跳板在尾部四页（81,807,709 字节之后），写整镜像
     uc.mem_write(MASK_BASE_VA, struct.pack("<3I", *words))
     uc.reg_write(arm64_const.UC_ARM64_REG_SP, 0x0A04001000)
     uc.reg_write(arm64_const.UC_ARM64_REG_W8, page_id)
@@ -442,7 +483,7 @@ def test_spaf_defaults_composed_integration(composed):
     main = composed["main"]
     r = composed["result"]
 
-    # 1) 三处挂钩：b → 0x40A38000 / 0x40A38040 / 0x40A38080
+    # 1) 三处挂钩：b → 0x44F74000 / 0x44F74040 / 0x44F74080
     expected_hooks = (
         (0x40F411E8, "spaf-defaults-gate"),
         (0x40F413B0, "spaf-defaults-menu-populate"),
@@ -470,16 +511,16 @@ def test_spaf_defaults_composed_integration(composed):
 
     # 3) report.json 字段
     sd = composed["report"]["spaf_defaults"]
-    assert sd["shim_va"] == "0x40a38000"
+    assert sd["shim_va"] == "0x44f74000"
     assert sd["shim_len"] == 0xC0
     assert sd["init_magic"] == "0x3246415a"
     assert sd["mask_base"] == "0xa03d49d04"
     assert sd["default_photo_mask"] == 0x5FF
     assert sd["default_video_mask"] == 0x6F1
     assert sd["hooks"] == [
-        {"va": "0x40f411e8", "target": "0x40a38000", "tag": "spaf-defaults-gate"},
-        {"va": "0x40f413b0", "target": "0x40a38040", "tag": "spaf-defaults-menu-populate"},
-        {"va": "0x40f41468", "target": "0x40a38080", "tag": "spaf-defaults-menu-toggle"},
+        {"va": "0x40f411e8", "target": "0x44f74000", "tag": "spaf-defaults-gate"},
+        {"va": "0x40f413b0", "target": "0x44f74040", "tag": "spaf-defaults-menu-populate"},
+        {"va": "0x40f41468", "target": "0x44f74080", "tag": "spaf-defaults-menu-toggle"},
     ]
 
     # 4) Unicorn：合成镜像真实执行 AF 门控全路径（0x40F41100 → 0x40F41200）

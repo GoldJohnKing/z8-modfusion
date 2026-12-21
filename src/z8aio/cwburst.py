@@ -48,6 +48,7 @@ from __future__ import annotations
 import struct
 from dataclasses import dataclass
 
+from . import tail
 from .relocate import reencode_branch
 
 VA_BASE = 0x40160000
@@ -86,12 +87,12 @@ CXX_ENABLED_OFF = -0x18  # cxx_enabled @ 0x57C
 CXX_RELEASE_OFF = 0x3C  # cxx_release @ 0x5D0
 CXX_STOPS_OFF = 0  # cxx_stops @ 0x594
 
-# ---- 跳板（spaf 窗内零区：spaf_defaults 0x40A38000+0xC0 之后） ----
-SHIM_BASE = 0x40A38200
-SHIM_A_VA = 0x40A38200  # kind 集合测试（cxx_pending 触发位）
-SHIM_B_VA = 0x40A38240  # kind 集合测试（bootstrap 判定位）
-SHIM_C_VA = 0x40A38280  # 尾段释放 + 重放原指令
-SHIM_END = 0x40A382C0
+# ---- 跳板：尾部页 D 的三个连拍修复单元（z8aio/tail），各 64 字节，前后相接 ----
+SHIM_BASE = tail.UNITS["cwburst-shim-a"][0]  # 页 D +0x200
+SHIM_A_VA = SHIM_BASE  # kind 集合测试（cxx_pending 触发位）
+SHIM_B_VA = tail.UNITS["cwburst-shim-b"][0]  # 页 D +0x240：kind 集合测试（bootstrap 判定位）
+SHIM_C_VA = tail.UNITS["cwburst-shim-c"][0]  # 页 D +0x280：尾段释放 + 重放原指令
+SHIM_END = SHIM_C_VA + tail.UNITS["cwburst-shim-c"][1]  # 页 D +0x2C0
 
 # 指令编码（模板取自原厂/编译产物，逐条核对见模块测试）
 _CMP_X8_31 = 0xF1007D1F  # cmp x8,#31
@@ -311,7 +312,7 @@ def derive_cwburst(image: bytes, stock: bytes) -> CwburstSpec:
             f"seq-end site {hex(SEQ_END_VA)} is not movz x8,#0x7014: "
             f"{seq_end_pre:#010x}"
         )
-    # 跳板目标区必须全零（spaf 窗内零区）
+    # 跳板目标区必须全零（尾部页 D 的三个单元）
     region = image[SHIM_BASE - VA_BASE : SHIM_END - VA_BASE]
     if any(region):
         raise RuntimeError(f"shim region {hex(SHIM_BASE)}..{hex(SHIM_END)} not zero")
@@ -326,6 +327,16 @@ def derive_cwburst(image: bytes, stock: bytes) -> CwburstSpec:
     shim_a = _kind_gate_shim(SHIM_A_VA, GATE1_NEXT_VA)
     shim_b = _kind_gate_shim(SHIM_B_VA, GATE2_NEXT_VA)
     shim_c = _seq_end_shim(SHIM_C_VA)
+    # 写入范围 [SHIM_BASE, SHIM_END) 是三个等长、前后相接的尾部单元；每段跳板体放得进一个单元
+    unit_len = tail.UNITS["cwburst-shim-a"][1]
+    assert SHIM_END - SHIM_BASE == unit_len * 3, "cwburst shims must fill three equal tail units"
+    assert (
+        tail.UNITS["cwburst-shim-b"][0] == SHIM_A_VA + unit_len
+        and tail.UNITS["cwburst-shim-c"][0] == SHIM_B_VA + unit_len
+    ), "cwburst tail units must follow each other without a gap"
+    assert len(shim_a) <= unit_len and len(shim_b) <= unit_len and len(shim_c) <= unit_len, (
+        "cwburst shim body longer than its tail unit"
+    )
     return CwburstSpec(
         gate1_word=_b(GATE1_VA, SHIM_A_VA),
         gate2_word=_b(GATE2_VA, SHIM_B_VA),

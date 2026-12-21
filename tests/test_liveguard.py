@@ -1,7 +1,7 @@
 """Live 录音保护（H2）：结构断言 + unicorn 执行级验证。
 
-被测对象：card-wav 单元 m2_api 内 0x44F6C330 的一条指令被换成跳到 0x40A37000 的
-跳板；跳板调用 fenestra 的 runtime（0x4019F020）与 wanted（0x4019FB10），
+被测对象：card-wav 单元 m2_api 内 0x44F6C330 的一条指令被换成跳到 0x44F71880 的
+跳板（尾部页 A）；跳板调用 fenestra 的 runtime（0x4019F020）与 wanted（0x4019FB0C），
 wanted 成立就从 m2_api 的「返回 0」出口（0x44F6C654）出去，参数与状态都不动。
 """
 
@@ -9,7 +9,7 @@ import struct
 
 import pytest
 
-from z8aio import liveguard
+from z8aio import liveguard, tail
 from z8aio.compose import compose
 from z8aio.liveguard import (
     CARDWAV_API_VA,
@@ -28,6 +28,9 @@ STATE_VA = 0xA04B89000  # card-wav 状态结构（adapter.c：P = 0xa04b89000）
 STOCK_CALLBACK = 0x40F9D194
 CALLER_STILL = 0x40E31308  # 单拍快门请求的返回地址（m2_api 读 args[8]）
 ARGS = (1, 1, 0, STOCK_CALLBACK) + (0,) * 4 + (CALLER_STILL,) + (0,) * 7
+# z8-extended 底座里 fenestra 的 live_ui_engine_get 与控制页读取函数（r32 底座：0x401EC2F8、0x401EC394）
+ENGINE_GET_VA = 0x401EDD50
+ENGINE_PAGE_READER_VA = 0x401EDDF0
 
 
 @pytest.fixture(scope="module")
@@ -39,14 +42,15 @@ def composed(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def liveguard_inputs():
-    from z8aio import fixtures
-    from z8aio.base import reproduce_base
+    """z8-extended 底座 + card-wav 追加区，再补零到尾部四页的末尾（跳板在页 A）。"""
+    from z8aio import fixtures, z8ext_base
     from z8aio.harvest.cardwav import harvest_cardwav
 
-    base = reproduce_base().main.read_bytes()
+    base = z8ext_base.reproduce_z8ext_base().main.read_bytes()
     stock = fixtures.ensure_stock_main().read_bytes()
     cw = harvest_cardwav()
     image = bytearray(base) + bytearray(cw.grown_main[len(base) :])
+    image.extend(bytes(tail.IMAGE_LEN - len(image)))
     return {"base": base, "stock": stock, "image": bytes(image)}
 
 
@@ -65,7 +69,7 @@ def _decode_engine_get_va(base_main: bytes | bytearray) -> int:
     word = struct.unpack_from("<I", base_main, bl_pc - VA_BASE)[0]
     assert (word >> 26) == 0x25, f"expected bl at {hex(bl_pc)}, got {word:#010x}"
     target = _bt(word, bl_pc)
-    assert target == 0x401EC2F8, f"expected live_ui_engine_get at 0x401EC2F8, got {hex(target)}"
+    assert target == ENGINE_GET_VA, f"expected live_ui_engine_get at {hex(ENGINE_GET_VA)}, got {hex(target)}"
     return target
 
 
@@ -208,7 +212,7 @@ LIVE = {"_6C0": 1, "_46A8": 1}  # wanted 的六个条件全部成立
 def test_liveguard_execution_real_wanted(composed):
     """保留 fenestra 真实的 runtime 与 wanted，用合成运行时状态驱动。
 
-    wanted（0x4019FB10 反汇编）成立的条件：[r+0x6CC]==0、[r+0x6C0]!=0、
+    wanted（0x4019FB0C 反汇编）成立的条件：[r+0x6CC]==0、[r+0x6C0]!=0、
     [r+0x4E6C]==0、word(0xA03BD062C)==0、[r+0x46A8]!=0、[r+0x46B4]==0；
     runtime（0x4019F020）校验 [r]==0x4C415231、[r+4]==0x5D60，否则返回 0。
     """
@@ -463,6 +467,52 @@ def test_liveguard_first_request_import_empty(composed):
     assert res["selected"] == 0 and res["active"] == 0 and res["route"] == 0
 
 
+def test_derive_liveguard_shim_bytes_at_the_tail(liveguard_inputs):
+    """跳板在尾部页 A 的 0x44F71880，9 条指令 36 字节；地址与派生字节都按固定值逐项核对。
+
+    五条分支（两条 bl、两条 b、钩字）由跳板地址算出，其余四条指令字与地址无关。
+    """
+    assert liveguard.SHIM_VA == 0x44F71880 == tail.UNITS["liveguard-shim"][0]
+    assert liveguard.SHIM_LEN == 0x24 == tail.UNITS["liveguard-shim"][1]
+    assert liveguard.FEN_WANTED_VA == 0x4019FB0C
+    image = bytearray(liveguard_inputs["image"])
+    spec = liveguard.derive_liveguard(liveguard_inputs["base"], image, liveguard_inputs["stock"])
+    liveguard.apply_liveguard(image, spec)
+    assert spec.shim_va == liveguard.SHIM_VA and spec.hook_va == liveguard.PATCH_VA
+    assert spec.shim == struct.pack(
+        "<9I",
+        0xF81F0FE0,  # str x0, [sp, #-0x10]!
+        0x96C8B5E7,  # bl 0x44F71884 → 0x4019F020（runtime）
+        0x96C8B8A1,  # bl 0x44F71888 → 0x4019FB0C（wanted）
+        0x34000060,  # cbz w0, +0x18
+        0xF84107E0,  # ldr x0, [sp], #0x10
+        0x17FFEB70,  # b 0x44F71894 → 0x44F6C654（m2_api 的返回 0 出口）
+        0xF84107E0,  # ldr x0, [sp], #0x10
+        liveguard.PATCH_ORIG,  # ldur w8, [x19, #-0xc]（重放被换指令）
+        0x17FFEAA5,  # b 0x44F718A0 → 0x44F6C334
+    )
+    assert spec.hook_word == 0x14001554  # b 0x44F6C330 → 0x44F71880
+    assert struct.unpack_from("<I", image, liveguard.PATCH_VA - VA_BASE)[0] == 0x14001554
+    off = liveguard.SHIM_VA - VA_BASE
+    assert image[off : off + liveguard.SHIM_LEN] == spec.shim
+    # 页 A 里跳板两侧的字节不动
+    assert not any(image[off - 0x80 : off])
+    assert not any(image[off + liveguard.SHIM_LEN : off + 0x80])
+
+
+def test_derive_liveguard_rejects_a_shim_length_that_differs_from_the_tail_unit(
+    liveguard_inputs, monkeypatch
+):
+    """跳板长度与 tail.UNITS 里 liveguard-shim 的长度不符：构建失败。"""
+    units = dict(tail.UNITS)
+    units["liveguard-shim"] = (units["liveguard-shim"][0], liveguard.SHIM_LEN - 1)
+    monkeypatch.setattr(tail, "UNITS", units)
+    with pytest.raises(RuntimeError, match="tail unit liveguard-shim length"):
+        liveguard.derive_liveguard(
+            liveguard_inputs["base"], liveguard_inputs["image"], liveguard_inputs["stock"]
+        )
+
+
 def test_derive_liveguard_rejects_missing_photo_mode_load(liveguard_inputs, monkeypatch):
     # 1) 破坏 wanted() 内加载 0xA03BD062C（照片模式标志）的指令区间（保留首条 cbz 与尾部 ret）
     base_bytes = bytearray(liveguard_inputs["base"])
@@ -585,11 +635,11 @@ def test_has_const_load_rejects_split_across_unconditional_terminator(terminator
     assert liveguard._has_const_load(conditional, start_va, start_va + 16, target) is True
 
 
-def test_liveguard_execution_unpatched_r32_preinit(liveguard_inputs):
-    """在最小 r32 镜像上直接运行未打桩的真实 runtime -> 0x401EC2F8 -> wanted 路径。
+def test_liveguard_execution_unpatched_z8ext_preinit(liveguard_inputs):
+    """在最小 z8-extended 镜像上直接运行未打桩的真实 runtime -> 0x401EDD50 -> wanted 路径。
 
     映射 0xA1171B000（4 KiB，清零）模拟启动前 [0xA1171B080] == 0 状态，断言：
-    - 动态解码得到的 live_ui_engine_get == 0x401EC2F8 且真实执行到 0x401EC394；
+    - 动态解码得到的 live_ui_engine_get == 0x401EDD50 且真实执行到 0x401EDDF0；
     - runtime() 返回 0，wanted(0) 返回 0；
     - 自定义快门音路径继续执行，且不破坏任何被调者保存寄存器（x19..x29、SP、x30）。
     """
@@ -597,7 +647,7 @@ def test_liveguard_execution_unpatched_r32_preinit(liveguard_inputs):
     from unicorn import arm64_const as R
 
     engine_get_va = _decode_engine_get_va(liveguard_inputs["base"])
-    assert engine_get_va == 0x401EC2F8
+    assert engine_get_va == ENGINE_GET_VA
 
     image = bytearray(liveguard_inputs["image"])
     spec = liveguard.derive_liveguard(liveguard_inputs["base"], image, liveguard_inputs["stock"])
@@ -606,7 +656,7 @@ def test_liveguard_execution_unpatched_r32_preinit(liveguard_inputs):
     uc = unicorn.Uc(unicorn.UC_ARCH_ARM64, unicorn.UC_MODE_ARM)
     uc.mem_map(0x40000000, 0x10000000)
     uc.mem_map(0xA03BD0000, 0x1000)  # 照片/短片模式字 0xA03BD062C
-    uc.mem_map(0xA1171B000, 0x1000)  # r32 控制页（清零，供 0x401EC394 读 [0xA1171B080]）
+    uc.mem_map(0xA1171B000, 0x1000)  # fenestra 控制页（清零，供 0x401EDDF0 读 [0xA1171B080]）
     uc.mem_map(STATE_VA, 0x1000)  # card-wav 状态结构
     uc.mem_map(0xA0FF0000, 0x10000)  # 参数数组与栈
     uc.mem_map(0x50000000, 0x1000)  # LR 魔法页
@@ -646,7 +696,7 @@ def test_liveguard_execution_unpatched_r32_preinit(liveguard_inputs):
     def _hook_code(_uc, address, _size, _user_data):
         if address == engine_get_va:
             obs["visited_engine_get"] = True
-        elif address == 0x401EC394:
+        elif address == ENGINE_PAGE_READER_VA:
             obs["visited_engine_read"] = True
         elif address == SHIM_VA + 0x04:
             obs["shim_before"] = _read_callee_and_sp()
@@ -659,8 +709,10 @@ def test_liveguard_execution_unpatched_r32_preinit(liveguard_inputs):
     uc.hook_add(unicorn.UC_HOOK_CODE, _hook_code)
     uc.emu_start(CARDWAV_API_VA, lr0, count=8000)
 
-    assert obs["visited_engine_get"] is True, "real r32 0x401EC2F8 was not executed"
-    assert obs["visited_engine_read"] is True, "real r32 0x401EC394 ([0xA1171B080] reader) was not executed"
+    assert obs["visited_engine_get"] is True, "real z8-extended 0x401EDD50 was not executed"
+    assert obs["visited_engine_read"] is True, (
+        "real z8-extended 0x401EDDF0 ([0xA1171B080] reader) was not executed"
+    )
     assert obs["runtime_ret"] == 0, f"expected runtime() == 0 pre-init, got {obs['runtime_ret']:#x}"
     assert obs["wanted_ret"] == 0, f"expected wanted(0) == 0, got {obs['wanted_ret']:#x}"
     assert obs["shim_before"] is not None

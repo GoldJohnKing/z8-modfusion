@@ -4,9 +4,8 @@ import struct
 
 import pytest
 
-from z8aio.audit.intersect import occupancy_map
+from z8aio import tail
 from z8aio.audit.stringids import enumerate_id_touchpoints, migrate_id
-from z8aio.audit.windows import free_windows
 from z8aio.base import reproduce_base
 from z8aio.chain import (
     CARDWAV_ID_DELTA,
@@ -21,7 +20,7 @@ from z8aio.compose import SPAF_NEW_ID
 from z8aio.harvest.cardwav import harvest_cardwav
 from z8aio.harvest.spaf import harvest_spaf
 from z8aio.relocate import plan_relocation, reencode_branch, relocate
-from z8aio.writeset import Write, diff_images
+from z8aio.writeset import Write
 
 VA_BASE = 0x40160000
 CHAIN_VA = 0x4032E130
@@ -29,38 +28,32 @@ CHAIN_OFF = CHAIN_VA - VA_BASE
 
 
 def _build_pipeline():
-    """完整前处理：harvest → id 迁移 → 换窗 → 链推导 → 应用。"""
+    """完整前处理：harvest → id 迁移 → 换窗（尾部窗口）→ 链推导 → 应用。"""
     from z8aio import fixtures
 
     stock = fixtures.ensure_stock_main().read_bytes()
     base = reproduce_base().main.read_bytes()
-    fen_ws = diff_images(stock, base, "fenestra")
 
     spaf = harvest_spaf()
     tps = enumerate_id_touchpoints(spaf, 3137)
     spaf = migrate_id(spaf, 3137, SPAF_NEW_ID, tps)
 
-    img = bytearray(stock)
-    spaf.apply_to(img)
-    spaf_ws = diff_images(stock, bytes(img), "spaf")
-    occ = occupancy_map({"fenestra": fen_ws, "spaf": spaf_ws})
-    hooks = [h.offset for h in spaf.hooks]
-    need = len(spaf.units["core"].data) + len(spaf.units["arena"].data) + 0x100
-    wins = free_windows(occ, need=need, hook_sites=hooks, base=base)
-    plan = plan_relocation(spaf, wins, stock=stock, base=base)
+    # 换窗窗口显式传入（文件偏移）：页 A 起始到页 D 末尾。plan_relocation 要求窗长不小于
+    # core + 0x1000 + arena（0x33C0），比 spaf 窗口的三页（0x3000）大，所以右端点取
+    # TAIL_END；core 仍落在页 A 起始，arena 落在页 B。
+    plan = plan_relocation(
+        spaf, [(tail.PAGE_A - VA_BASE, tail.TAIL_END - VA_BASE)], stock=stock, base=base
+    )
     spaf = relocate(spaf, plan)
 
     cardwav = harvest_cardwav()
-    shim_va = plan.arena[1] + 0x2000
+    shim_va = tail.UNITS["chain-shim"][0]  # 链跳板：页 A +0x800
     spec = derive_chain(base, spaf, cardwav, shim_va)
 
+    # 镜像先补零到尾部四页的末尾（card-wav 追加区、spaf 单元与链跳板都在其后），再落位
     image = bytearray(base)
+    image.extend(bytes(tail.IMAGE_LEN - len(image)))
     apply_chain(image, spaf, cardwav, spec)
-    # 镜像先补零到增长长度（card-wav 追加区），再落位单元
-    grown_len = max(w.offset + len(w.new) for w in cardwav.appended)
-    grown_len = max(grown_len, *(u.file_offset + len(u.data) for u in spaf.units.values()))
-    if len(image) < grown_len:
-        image.extend(b"\x00" * (grown_len - len(image)))
     for name in ("core", "arena"):
         u = spaf.units[name]
         image[u.file_offset : u.file_offset + len(u.data)] = u.data
@@ -80,6 +73,16 @@ def _build_pipeline():
 @pytest.fixture(scope="module")
 def pipeline():
     return _build_pipeline()
+
+
+def test_pipeline_places_spaf_and_chain_shim_by_the_tail_layout(pipeline):
+    """spaf core 在页 A 起始、arena 在页 B、链跳板在页 A +0x800，与 tail.UNITS 一致。"""
+    plan, spec = pipeline["plan"], pipeline["spec"]
+    assert plan.core[1] == tail.PAGE_A == tail.UNITS["spaf-core"][0]
+    assert plan.arena[1] == tail.PAGE_BC == tail.UNITS["spaf-arena"][0]
+    assert spec.shim_va == 0x44F71800 == tail.UNITS["chain-shim"][0]
+    assert len(spec.shim) == 8 * 4 == tail.UNITS["chain-shim"][1]
+    assert plan.core[1] + len(pipeline["spaf"].units["core"].data) <= spec.shim_va
 
 
 def test_derive_chain_rejects_nonstock_base_word_at_chain_cont(pipeline):
