@@ -42,7 +42,7 @@
   - `UNITS: dict[str, tuple[int, int]]` = name to (VA, length): `spaf-core (0x44F71000, 1552)`, `chain-shim (0x44F71800, 32)`, `nraw-shim (0x44F71840, 40)`, `liveguard-shim (0x44F71880, 36)`, `spaf-arena (0x44F72000, 7600)`, `spaf-defaults-shim (0x44F74000, 192)`, `cwburst-shim-a (0x44F74200, 64)`, `cwburst-shim-b (0x44F74240, 64)`, `cwburst-shim-c (0x44F74280, 64)`, `banner (0x44F74FF3, 13)`
   - `CARDWAV_APPEND_END = 0x44F70708` (the appended area without its last 13 bytes)
   - `EXEC_MAP_VA = 0x44F16050` (32 bytes); `EXEC_MAP_PREIMAGE` and `EXEC_MAP_POSTIMAGE` as 32-byte `bytes` (`struct.pack("<IIQQQ", ...)` of `{2, 15, 0x44F6C000, 0x44F71000, 0x44F6C000}` and `{2, 15, 0x44F6C000, 0x44F75000, 0x44F6C000}`)
-  - `spaf_window() -> tuple[int, int]` = `(PAGE_A, PAGE_BC + 8192)`
+  - `spaf_window() -> tuple[int, int]` = `(PAGE_A, TAIL_END)`, the four pages (the relocation planner `relocate.plan_relocation` requires a window of at least 0x33C0 bytes, which the three pages of core and arena do not meet; the planner still places core at `PAGE_A` and arena at `PAGE_BC`, and page D stays for the shims)
   - `assert_layout() -> None`: every unit inside the tail, no two units overlapping, every unit after `CARDWAV_APPEND_END`, the banner at `IMAGE_LEN - 13` from `0x40160000`, raises `AssertionError` naming the unit.
   - `assert_branch_range(src: int, dst: int) -> None`: raises `ValueError` when `abs(dst - src) >= 0x8000000`.
   - `padding(image_len_before_units: int) -> bytes`: zeros from `image_len_before_units` up to `PAGE_A`.
