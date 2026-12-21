@@ -39,9 +39,9 @@ REPO_ROOT = z8ext_nfp.REPO_ROOT
 
 Z8EXT_COMMIT = z8ext_nfp.Z8EXT_COMMIT
 
-BASE_IDENTITY = "04.71.p2"
+BASE_IDENTITY = "04.71.p3"
 BASE_PACKAGE_NAME = "Z_8_0471.bin"
-DEFAULT_OUT = REPO_ROOT / "build" / "base-z8ext-c471"
+DEFAULT_OUT = REPO_ROOT / "build" / "base-z8ext-c471-80f3a63"
 
 FONT = REPO_ROOT / "build" / "inputs" / "fonts" / "NotoSansSC[wght].ttf"
 FONT_SHA256 = "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"

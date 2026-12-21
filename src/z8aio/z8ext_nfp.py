@@ -43,7 +43,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 NFP_REPO = REPO_ROOT / "refs" / "NikonFirmwarePatch"
 Z8EXT_REPO = REPO_ROOT / "refs" / "z8-extended"
 
-Z8EXT_COMMIT = "98047ab59787527a43d4fdf0adfa7e3c8e32aec8"
+Z8EXT_COMMIT = "80f3a63bf7f56cbee4738c138c46f388f0c49529"
 NFP_COMMIT = "b01d1a6ab7c4db0db5419e74cc57f4c0366f84cf"
 REVERTED_COMMIT = "67807d51231fef3e24e6b9cf4846e3cb8dd5f402"
 
@@ -57,7 +57,7 @@ TOOLKIT_DIR = (
     REPO_ROOT / "build" / "inputs" / "nfp-v0.5.2" / "NikonFirmwarePatch-v0.5.2"
 )
 
-BUNDLE_DIR = REPO_ROOT / "build" / "inputs" / "nfp-bundles" / "z8ext-98047ab-nfp-v0.5.2"
+BUNDLE_DIR = REPO_ROOT / "build" / "inputs" / "nfp-bundles" / "z8ext-80f3a63-nfp-v0.5.2"
 BUNDLE_ZLIB_SHA256 = "792436d1b83aade12d89abcc772a91dc45c50f67625b649923885392c4ea5d26"
 BUNDLE_MANIFEST_SHA256 = (
     "0048cd7cb0233654911747c6ff6271094b102f32fcc5788ca39a62c720159a3e"

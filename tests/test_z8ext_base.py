@@ -71,7 +71,7 @@ def test_build_command_is_the_fixed_command_line_of_the_spec(tmp_path):
         "--version",
         "04.71",
         "--tag",
-        "p2",
+        "p3",
         "--live-clang",
         str(zb.LIVE_CLANG),
         "--movie-clang",
