@@ -11,12 +11,14 @@ from z8aio.audit.intersect import occupancy_map, pairwise_conflicts
 from z8aio.audit.nfp_windows import assert_nfp_windows
 from z8aio.audit.pointers import ds_audit, pointer_census
 from z8aio.audit.units_readonly import (
-    SPAF_CORE_DROPPED_STUB_OFFSETS,
+    PINNED_SELF_REFERENCES,
     STORE_WINDOW,
     assert_units_readonly,
+    dropped_stub_offsets,
 )
 from z8aio.audit.windows import free_windows
 from z8aio.harvest.spaf import UnitPlacement
+from z8aio.menus import PASSTHROUGH_STUB_SIGNATURES
 from z8aio.rules import Entry, load_rules
 from z8aio.writeset import Write, WriteSet
 
@@ -498,6 +500,97 @@ def test_units_readonly_allowance_applies_where_the_caller_says():
         assert_units_readonly(units, {"core": frozenset({0xD0})})
 
 
+# ---- 裁定 R50：放行从直通桩签名表推出，可达代码里的一条逐字节钉定 ----
+
+PINNED_WORD = bytes.fromhex("49 07 00 10")  # core+0x4EC：adr x9, #0x44f715d4
+STUB_ALLOWANCE = {"core": dropped_stub_offsets(PASSTHROUGH_STUB_SIGNATURES)}
+
+
+def _core_with_pinned_adr(extra=b"", word=PINNED_WORD):
+    """真实 core 的形状：长 0x610 字节，钉定的那条 adr 在 core+0x4EC，extra 紧跟在它后面。"""
+    data = bytearray(0x610)
+    data[0x4EC : 0x4F0] = word
+    data[0x4F0 : 0x4F0 + len(extra)] = extra
+    return UnitPlacement("core", CORE_VA - VA_BASE, CORE_VA, bytes(data))
+
+
+def test_dropped_stub_offsets_come_from_the_stub_signatures():
+    # 每一组直通桩从它的相对偏移起，占签名里那么多条指令
+    word = 0xD65F03C0
+    assert dropped_stub_offsets({0x10: (word,), 0x20: (word, word, word)}) == frozenset(
+        {0x10, 0x20, 0x24, 0x28}
+    )
+    # 真实签名表：8 组 24 条指令。兼容性审计列出的三条和它漏掉的两条都在里面
+    real = STUB_ALLOWANCE["core"]
+    assert len(real) == 24
+    assert {0xD0, 0xDC, 0xEC, 0x104, 0x11C} <= real
+    assert not {0x4EC, 0x40, 0x120} & real
+    # 真实 core+0x104 的字（adr x1, #0x44f71578，fx_z8_font_leave 桩的第二条指令）：推出来的放行让它通过
+    adr = bytes.fromhex("a1 23 00 10") + bytes(0x480)
+    passed = assert_units_readonly({"core": _unit("core", CORE_VA, 0x104, adr)}, STUB_ALLOWANCE)
+    assert [(ref["offset"], ref["allowed_by"]) for ref in passed["self_referential"]] == [
+        ("0x104", "dropped stub")
+    ]
+    # 简报里手写的三条不够：同一个指令在只有 {0xD0, 0xDC, 0xEC} 时被拒绝
+    brief = {"core": frozenset({0xD0, 0xDC, 0xEC})}
+    with pytest.raises(
+        RuntimeError, match=r"adr x1, #0x44f71578 at 0x44f71104 \(core\+0x104, bytes a1 23 00 10\)"
+    ):
+        assert_units_readonly({"core": _unit("core", CORE_VA, 0x104, adr)}, brief)
+
+
+def test_units_readonly_pins_the_reviewed_self_reference():
+    # 常量钉的是单元名、偏移和四个字节
+    assert [(pin.unit, hex(pin.offset), pin.word.hex(" ")) for pin in PINNED_SELF_REFERENCES] == [
+        ("core", "0x4ec", "49 07 00 10")
+    ]
+    # 钉定的字节在 core+0x4EC：通过，记为钉定的自指指令
+    passed = assert_units_readonly({"core": _core_with_pinned_adr()}, STUB_ALLOWANCE, PINNED_SELF_REFERENCES)
+    assert [(ref["offset"], ref["instruction"], ref["allowed_by"]) for ref in passed["self_referential"]] == [
+        ("0x4ec", "adr x9, #0x44f715d4", "pin reviewed 2026-12-21")
+    ]
+    # 不给钉定：同一条指令按规则 4 拒绝，消息带单元、偏移和字节
+    with pytest.raises(
+        RuntimeError, match=r"adr x9, #0x44f715d4 at 0x44f714ec \(core\+0x4ec, bytes 49 07 00 10\) targets"
+    ):
+        assert_units_readonly({"core": _core_with_pinned_adr()}, STUB_ALLOWANCE)
+    # 同一偏移换成别的字节：钉定不认，失败，消息带单元、偏移和两边的字节
+    other = _core_with_pinned_adr(word=bytes.fromhex("4d 07 00 10"))
+    with pytest.raises(RuntimeError) as changed:
+        assert_units_readonly({"core": other}, STUB_ALLOWANCE, PINNED_SELF_REFERENCES)
+    text = str(changed.value)
+    assert "core+0x4ec" in text and "49 07 00 10" in text and "4d 07 00 10" in text
+    # 单元里没有这个偏移，或者没有这个单元：钉定对不上，失败
+    with pytest.raises(RuntimeError, match=r"core\+0x4ec expects bytes 49 07 00 10, found nothing"):
+        assert_units_readonly({"core": _unit("core", CORE_VA, 0, b"")}, {}, PINNED_SELF_REFERENCES)
+    with pytest.raises(RuntimeError, match="there is no unit core"):
+        assert_units_readonly({"arena": _unit("arena", CORE_VA, 0, b"")}, {}, PINNED_SELF_REFERENCES)
+    # 钉定只放行这一条取地址的指令，不放行经它写单元：规则 1 照常
+    storing = _core_with_pinned_adr(extra=_asm(("str x0, [x9]", CORE_VA + 0x4F0)))
+    with pytest.raises(RuntimeError) as bad:
+        assert_units_readonly({"core": storing}, STUB_ALLOWANCE, PINNED_SELF_REFERENCES)
+    assert (
+        "str x0, [x9] at 0x44f714f0 (core+0x4f0, bytes 20 01 00 f9) stores through x9, which holds "
+        "the unit address 0x44f715d4 from adr x9, #0x44f715d4 at 0x44f714ec" in str(bad.value)
+    )
+
+
+def test_units_readonly_rejects_a_self_adr_in_reachable_code():
+    # 可达代码里另一条指向单元内部的 adr（core+0x500）：直通桩组之外，也没有钉定，拒绝
+    other = _adr(9, CORE_VA + 0x500, CORE_VA + 0x5D4)
+    data = bytearray(_core_with_pinned_adr().data)
+    data[0x500:0x504] = other
+    units = {"core": UnitPlacement("core", CORE_VA - VA_BASE, CORE_VA, bytes(data))}
+    with pytest.raises(RuntimeError) as bad:
+        assert_units_readonly(units, STUB_ALLOWANCE, PINNED_SELF_REFERENCES)
+    text = str(bad.value)
+    assert "1 violation(s)" in text
+    assert (
+        f"adr x9, #0x44f715d4 at {CORE_VA + 0x500:#x} (core+0x500, bytes {other.hex(' ')}) "
+        "targets the unit outside the dropped stubs" in text
+    )
+
+
 @pytest.fixture(scope="module")
 def composite(tmp_path_factory):
     from z8aio.compose import compose
@@ -507,9 +600,9 @@ def composite(tmp_path_factory):
 
 
 @pytest.mark.slow
-def test_compose_reports_base_integrity_and_nfp_windows(composite):
-    """真实合成：两项审计的计数写进 report.json，测试按镜像独立复算出同样的结果。"""
-    from z8aio import z8ext_base
+def test_compose_reports_the_three_audits(composite):
+    """真实合成：三项审计的计数写进 report.json，测试按镜像独立复算出同样的结果。"""
+    from z8aio import tail, z8ext_base
     from z8aio.compose import REPO_ROOT
 
     result, image = composite
@@ -555,6 +648,30 @@ def test_compose_reports_base_integrity_and_nfp_windows(composite):
         }
         for group in ("apply", "revert")
     ]
+    # 自有单元只读（裁定 R50）：合成镜像里 spaf core 指向单元内部的 adrp、adr 共六条，五条在被剔除的
+    # 直通桩组里（放行从签名表推出），core+0x4EC 在可达代码里（逐字节钉定）。arena 一条也没有。
+    units = {}
+    for name, key in (("core", "spaf-core"), ("arena", "spaf-arena")):
+        va, length = tail.UNITS[key]
+        units[name] = UnitPlacement(name, va - VA_BASE, va, image[va - VA_BASE : va - VA_BASE + length])
+    units_report = report["units_readonly"]
+    assert units_report == assert_units_readonly(units, STUB_ALLOWANCE, PINNED_SELF_REFERENCES)
+    assert units_report["units"] == 2
+    assert units_report["instructions_scanned"] == 2_270
+    assert units_report["stores_scanned"] == 193
+    assert units_report["adrp_adr_outside"] == 0
+    assert units_report["self_referential_count"] == 6
+    assert [
+        (ref["unit"], ref["offset"], ref["instruction"], ref["target"], ref["allowed_by"])
+        for ref in units_report["self_referential"]
+    ] == [
+        ("core", "0xd0", "adrp x8, #0x44f71000", "0x44f71000", "dropped stub"),
+        ("core", "0xdc", "adrp x8, #0x44f71000", "0x44f71000", "dropped stub"),
+        ("core", "0xec", "adr x1, #0x44f71578", "0x44f71578", "dropped stub"),
+        ("core", "0x104", "adr x1, #0x44f71578", "0x44f71578", "dropped stub"),
+        ("core", "0x11c", "adr x1, #0x44f71578", "0x44f71578", "dropped stub"),
+        ("core", "0x4ec", "adr x9, #0x44f715d4", "0x44f715d4", "pin reviewed 2026-12-21"),
+    ]
 
 
 @pytest.mark.slow
@@ -578,25 +695,33 @@ def test_compose_rejects_a_stray_byte_outside_every_write(tmp_path, monkeypatch)
 
 
 @pytest.mark.slow
-def test_real_spaf_core_adr_outside_the_briefs_dropped_stubs(composite):
-    """合成镜像里 spaf core 指向单元内部的 PC 相对指令（adrp、adr）共六条。
+def test_compose_rejects_a_self_adr_in_reachable_spaf_code(tmp_path, monkeypatch):
+    """换窗之后 core+0x500 多出一条指向单元内部的 adr：自有单元只读审计让合成失败。
 
-    放行集合按任务 6 简报取 {0xD0, 0xDC, 0xEC}。core+0x104 和 +0x11C 同在被剔除的直通桩里
-    （menus.PASSTHROUGH_STUB_SIGNATURES 的 0x100、0x110 两组），core+0x4EC 从入口经 bl 可达。
-    这个测试固定审计对真实 core 的结论，等裁定（见 task-6-report.md）。
+    core+0x500 不在被剔除的直通桩组里，也没有钉定。消息带单元、偏移和字节。
     """
-    from z8aio import tail
+    import dataclasses
 
-    _result, image = composite
-    va, length = tail.UNITS["spaf-core"]
-    core = UnitPlacement("core", va - VA_BASE, va, image[va - VA_BASE : va - VA_BASE + length])
+    import z8aio.compose as compose_module
+
+    real_neutralize = compose_module.neutralize_toggle_stub
+    stray = _adr(9, CORE_VA + 0x500, CORE_VA + 0x5D4)
+
+    def neutralize_and_inject(spaf):
+        spaf, neutralized = real_neutralize(spaf)
+        core = spaf.units["core"]
+        data = bytearray(core.data)
+        data[0x500:0x504] = stray
+        units = {**spaf.units, "core": dataclasses.replace(core, data=bytes(data))}
+        return dataclasses.replace(spaf, units=units), neutralized
+
+    monkeypatch.setattr(compose_module, "neutralize_toggle_stub", neutralize_and_inject)
+    out = tmp_path / "aio"
     with pytest.raises(RuntimeError) as rejected:
-        assert_units_readonly({"core": core}, {"core": SPAF_CORE_DROPPED_STUB_OFFSETS})
-    text = str(rejected.value)
-    assert text.count(" bytes ") == 3
-    for fragment in (
-        "adr x1, #0x44f71578 at 0x44f71104 (core+0x104, bytes a1 23 00 10)",
-        "adr x1, #0x44f71578 at 0x44f7111c (core+0x11c, bytes e1 22 00 10)",
-        "adr x9, #0x44f715d4 at 0x44f714ec (core+0x4ec, bytes 49 07 00 10)",
-    ):
-        assert fragment in text
+        compose_module.compose(out_dir=out)
+    assert (
+        f"adr x9, #0x44f715d4 at {CORE_VA + 0x500:#x} (core+0x500, bytes {stray.hex(' ')}) "
+        "targets the unit outside the dropped stubs" in str(rejected.value)
+    )
+    assert not out.exists()
+

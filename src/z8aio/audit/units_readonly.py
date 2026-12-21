@@ -10,17 +10,21 @@
    转移指令清掉全部跟踪；bl、blr 只清 x0 到 x17。
 2. 存储指令自带一个落在单元内的绝对地址。AArch64 没有这样的编码，按操作数判定。
 3. 单元内没有指向单元内部的 64 位字面量（4 字节对齐的 8 字节小端值）。
-4. 目标落在单元内的 adrp、adr 只允许出现在被剔除的直通桩偏移上（dropped_stub_offsets）。这些桩在
-   合成第 1 步随 32 个钩子一起剔除，之后不可达。允许偏移上的自指指令不进入规则 1 的跟踪。
+4. 目标落在单元内的 adrp、adr 只允许出现在被剔除的直通桩组里（dropped_stub_offsets），或者出现在
+   逐字节钉定的位置（pinned，裁定 R50）。直通桩在合成第 1 步随 32 个钩子一起剔除，之后不可达，桩里的
+   自指指令不进入规则 1 的跟踪。钉定的指令在可达代码里，它的寄存器照常进入规则 1 的跟踪。
 
-dropped_stub_offsets 可以是一个偏移集合，对每个单元生效；也可以是单元名到偏移集合的映射，只对点名的
-单元生效。全部通过时返回计数，以及每条被允许的自指指令（单元名、偏移、指令、目标）。
+dropped_stub_offsets(stub_signatures) 从 menus.PASSTHROUGH_STUB_SIGNATURES 推出直通桩组覆盖的全部指令
+偏移。assert_units_readonly 的第二个参数可以是一个偏移集合，对每个单元生效；也可以是单元名到偏移
+集合的映射，只对点名的单元生效。第三个参数 pinned 是 PinnedSelfReference 的序列（单元名、偏移、四个
+字节），默认为空。合成镜像在钉定位置上的字节与钉定不同，或者没有那个单元，审计失败。
+全部通过时返回计数，以及每条被允许的自指指令（单元名、偏移、指令、目标、放行依据）。
 """
 
 from __future__ import annotations
 
 import struct
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -30,12 +34,40 @@ from capstone import arm64
 if TYPE_CHECKING:
     from ..harvest.spaf import UnitPlacement
 
-# spaf core 里被剔除的直通桩上的三条 PC 相对指令（设计 D26；menus.PASSTHROUGH_STUB_SIGNATURES 的
-# 0x0D0、0x0DC、0x0E8 三组）：adrp 在 +0xD0、+0xDC，adr 在 +0xEC。
-SPAF_CORE_DROPPED_STUB_OFFSETS = frozenset({0xD0, 0xDC, 0xEC})
-
 # 一个寄存器拿到单元地址之后，多少条指令以内的存储指令算以它为地址。
 STORE_WINDOW = 8
+
+
+@dataclass(frozen=True)
+class PinnedSelfReference:
+    """一条逐字节钉定的自指指令：单元名、单元内偏移、四个字节。"""
+
+    unit: str
+    offset: int
+    word: bytes
+
+
+# 逐字节钉定的自指指令（裁定 R50，2026-12-21 评审）：可达代码里唯一一条指向单元内部的 adrp、adr。
+# core+0x4EC 是 adr x9, #0x44f715d4（49 07 00 10）。入口 core+0x40（保留钩子 0x4032E130 的目标）在
+# core+0x60 用 bl 调 core+0x4CC；这个函数对 id 0xC40 把单元内一张表（core+0x5D4，内容是原厂函数地址
+# 和长度）的地址经 [x2] 交给调用方，不向单元内写。同一偏移换成任何别的字节，审计都失败。
+PINNED_SELF_REFERENCES: tuple[PinnedSelfReference, ...] = (
+    PinnedSelfReference("core", 0x4EC, bytes.fromhex("49 07 00 10")),
+)
+
+
+def dropped_stub_offsets(stub_signatures: Mapping[int, Sequence[int]]) -> frozenset[int]:
+    """被剔除的直通桩组覆盖的全部指令偏移（裁定 R50）。
+
+    stub_signatures 是 menus.PASSTHROUGH_STUB_SIGNATURES：core_lite.bin 里 8 组直通桩的相对偏移到
+    首指令字签名。每组从它的相对偏移起，占签名里那么多条指令。drop_passthrough_hooks 剔除指向这些桩的
+    全部钩子，derive_menu_dispositions 每次构建按签名核对它们。
+    """
+    return frozenset(
+        offset + 4 * index
+        for offset, signature in stub_signatures.items()
+        for index in range(len(signature))
+    )
 
 # 执行离开当前直线代码的指令：寄存器里的地址不再沿着直线往后传。
 _LEAVES = frozenset(
@@ -107,7 +139,8 @@ def _instructions(data: bytes, va: int):
             break
 
 
-def _scan(name: str, unit: UnitPlacement, allowed: frozenset[int]):
+def _scan(name: str, unit: UnitPlacement, allowed: frozenset[int], pinned: frozenset[int]):
+    """allowed 是被剔除的直通桩组的指令偏移，pinned 是钉定的偏移（字节已核对）。"""
     lo = unit.va
     data = bytes(unit.data)
     hi = lo + len(data)
@@ -150,8 +183,15 @@ def _scan(name: str, unit: UnitPlacement, allowed: frozenset[int]):
             target = ops[1].imm
             forget(immediate)
             if lo <= target < hi:
-                # 规则 4：目标在单元内。
+                # 规则 4：目标在单元内。放行的两种位置是被剔除的直通桩组和逐字节钉定的位置。
+                allowed_by = None
                 if offset in allowed:
+                    allowed_by = "dropped stub"
+                elif offset in pinned:
+                    allowed_by = "pin reviewed 2026-12-21"
+                else:
+                    fail(offset, ins, "targets the unit outside the dropped stubs")
+                if allowed_by is not None:
                     refs.append(
                         {
                             "unit": name,
@@ -160,11 +200,11 @@ def _scan(name: str, unit: UnitPlacement, allowed: frozenset[int]):
                             "kind": mnemonic,
                             "instruction": _text(ins),
                             "target": hex(target),
-                            "allowed_by": "dropped stub",
+                            "allowed_by": allowed_by,
                         }
                     )
-                    continue
-                fail(offset, ins, "targets the unit outside the dropped stubs")
+                    if offset in allowed:
+                        continue  # 桩不可达，不进入规则 1 的跟踪。钉定的指令在可达代码里，照常跟踪。
             elif not (mnemonic == "adrp" and target < hi and target + 0x1000 > lo):
                 counts["outside"] += 1
                 continue
@@ -259,13 +299,30 @@ def _scan(name: str, unit: UnitPlacement, allowed: frozenset[int]):
     return refs, violations, counts
 
 
-def assert_units_readonly(units, dropped_stub_offsets) -> dict:
+def assert_units_readonly(units, dropped_stub_offsets, pinned: Sequence[PinnedSelfReference] = ()) -> dict:
     """每个单元满足模块说明的四条规则，否则抛 RuntimeError，消息列出每一条违规。
 
-    units 是单元名到 UnitPlacement 的映射（换窗之后的 core 与 arena）。dropped_stub_offsets 见模块
-    说明。通过时返回：units、instructions_scanned、stores_scanned、self_referential_count、
-    self_referential（被允许的自指指令）、adrp_adr_outside（目标在单元之外的 adrp、adr 条数）。
+    units 是单元名到 UnitPlacement 的映射（换窗之后的 core 与 arena）。dropped_stub_offsets 和 pinned
+    见模块说明。每个钉定先核对字节：单元不存在、单元在钉定偏移上不是钉定的四个字节，都抛 RuntimeError，
+    消息带单元、偏移和两边的字节。通过时返回：units、instructions_scanned、stores_scanned、
+    self_referential_count、self_referential（被允许的自指指令）、adrp_adr_outside（目标在单元之外的
+    adrp、adr 条数）。
     """
+    pins: dict[str, dict[int, PinnedSelfReference]] = {}
+    for pin in pinned:
+        if pin.unit not in units:
+            raise RuntimeError(
+                f"pinned self reference {pin.unit}+{pin.offset:#x}: there is no unit {pin.unit}"
+            )
+        found = bytes(units[pin.unit].data[pin.offset : pin.offset + 4])
+        if found != pin.word:
+            shown = found.hex(" ") if found else "nothing"
+            raise RuntimeError(
+                f"pinned self reference {pin.unit}+{pin.offset:#x} expects bytes "
+                f"{pin.word.hex(' ')}, found {shown}: the instruction changed, review it again "
+                "or remove the pin"
+            )
+        pins.setdefault(pin.unit, {})[pin.offset] = pin
     per_unit = dropped_stub_offsets if isinstance(dropped_stub_offsets, Mapping) else None
     allowed_for_all = frozenset(dropped_stub_offsets) if per_unit is None else None
     refs: list[dict] = []
@@ -273,7 +330,7 @@ def assert_units_readonly(units, dropped_stub_offsets) -> dict:
     counts = {"instructions": 0, "stores": 0, "outside": 0}
     for name, unit in units.items():
         allowed = frozenset(per_unit.get(name, ())) if per_unit is not None else allowed_for_all
-        unit_refs, unit_violations, unit_counts = _scan(name, unit, allowed)
+        unit_refs, unit_violations, unit_counts = _scan(name, unit, allowed, frozenset(pins.get(name, ())))
         refs.extend(unit_refs)
         violations.extend(unit_violations)
         for key in counts:

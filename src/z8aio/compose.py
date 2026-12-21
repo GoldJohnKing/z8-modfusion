@@ -35,8 +35,10 @@
    合成不写模型：模型由卡上文件提供（设计 4.6，Plan C）。
 6. 身份（Task 14）：stamp_identity 终写（Build ID 最后盖；横幅在镜像末尾 13 字节）。
 6b. 构建期对账：分支距离、启动拷贝终点等于底座值、单写者与对账覆盖（L3）；底座完整性
-   （合成镜像里与底座不同的字节都在登记写入或对账区间内，audit/base_integrity）与 NFP 窗口完整性
-   （NFP 的应用窗口和回退窗口里等于底座，对账位点除外，audit/nfp_windows）。
+   （合成镜像里与底座不同的字节都在登记写入或对账区间内，audit/base_integrity）、NFP 窗口完整性
+   （NFP 的应用窗口和回退窗口里等于底座，对账位点除外，audit/nfp_windows）与自有单元只读
+   （单元不写自己、不持有指向自己的 64 位字面量，指向自己的 adrp、adr 只在被剔除的直通桩组和
+   逐字节钉定的位置，audit/units_readonly，裁定 R50）。
 6c. RAM 别名普查（M5）：自有代码与跳板不落入初始化数据段别名窗口，记录交叉引用；
    落在对账条目区间内的写入单列为放行（裁定 R40）。
 7. 重封与落盘：envelope.repack（变长模块、模块名 eg2070_0501p1.bi），全部校验通过
@@ -70,6 +72,11 @@ from .audit.stringids import (
     enumerate_id_touchpoints,
     migrate_id,
 )
+from .audit.units_readonly import (
+    PINNED_SELF_REFERENCES,
+    assert_units_readonly,
+    dropped_stub_offsets,
+)
 from .chain import CARDWAV_ID_FIRST, CARDWAV_ID_LAST_EXCL, apply_chain, derive_chain
 from .cwburst import (
     FRAME_STOP_HOOK_VA as CWBURST_FRAME_STOP_VA,
@@ -97,7 +104,11 @@ from .harvest.cardwav import class_table_copy_offset, harvest_cardwav
 from .harvest.spaf import SpafLayer, harvest_spaf
 from .identity import DEFAULT_VERSION, stamp_identity
 from .liveguard import PATCH_ORIG, PATCH_VA, apply_liveguard, derive_liveguard
-from .menus import derive_menu_dispositions, drop_passthrough_hooks
+from .menus import (
+    PASSTHROUGH_STUB_SIGNATURES,
+    derive_menu_dispositions,
+    drop_passthrough_hooks,
+)
 from .nraw import apply_nraw, derive_nraw
 from .relocate import RelocationPlan, relocate
 from .rules import (
@@ -845,6 +856,13 @@ def compose(
     registered = [w for writes in applied.values() for w in writes]
     base_integrity = assert_base_integrity(image, base, registered, reconciled)
     nfp_report = assert_nfp_windows(image, base, reconciled)
+    # 自有单元只读（设计 4.7，D26，裁定 R50）：换窗之后的 spaf core 与 arena。指向单元内部的 adrp、adr
+    # 只在被剔除的直通桩组里放行（偏移从 menus.PASSTHROUGH_STUB_SIGNATURES 推出），另有逐字节钉定的一条。
+    units_report = assert_units_readonly(
+        spaf.units,
+        {"core": dropped_stub_offsets(PASSTHROUGH_STUB_SIGNATURES)},
+        PINNED_SELF_REFERENCES,
+    )
     # extbank 终检：两个条目表字段与原厂逐字节一致、保存桩 acquire 位已作废
     assert_extbank_integrity(bytes(image), stock, spaf)
     # cwburst 终检：五处补丁字与三段跳板就位、帘级 stop 位点已还原原厂
@@ -952,6 +970,7 @@ def compose(
         "cwburst": cwburst_report,
         "base_integrity": base_integrity,
         "nfp_windows": nfp_report,
+        "units_readonly": units_report,
         "ram_alias": {
             "window": [hex(INIT_DATA_OFF), hex(INIT_DATA_END), hex(INIT_DATA_VA)],
             "window_bytes": alias.window_bytes,
