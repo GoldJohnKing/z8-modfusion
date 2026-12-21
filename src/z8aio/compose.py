@@ -38,9 +38,10 @@
    （合成镜像里与底座不同的字节都在登记写入或对账区间内，audit/base_integrity）、NFP 窗口完整性
    （NFP 的应用窗口和回退窗口里等于底座，对账位点除外，audit/nfp_windows）与自有单元只读
    （单元不写自己、不持有指向自己的 64 位字面量，指向自己的 adrp、adr 只在被剔除的直通桩组和
-   逐字节钉定的位置，audit/units_readonly，裁定 R50）。
+   逐字节钉定的位置，audit/units_readonly，裁定 R50）、没有分支进入被剔除的直通桩组
+   （assert_no_branch_into_stubs，裁定 R54）。
 6c. RAM 别名普查（M5）：自有代码与跳板不落入初始化数据段别名窗口，记录交叉引用；
-   落在对账条目区间内的写入单列为放行（裁定 R40）。
+   落在对账条目区间内、且写入一方是该条目当事方的写入单列为放行（裁定 R40）。
 7. 重封与落盘：envelope.repack（变长模块、模块名 eg2070_0501p1.bi），全部校验通过
    后再清理并写出 out_dir。
 """
@@ -74,8 +75,10 @@ from .audit.stringids import (
 )
 from .audit.units_readonly import (
     PINNED_SELF_REFERENCES,
+    assert_no_branch_into_stubs,
     assert_units_readonly,
     dropped_stub_offsets,
+    dropped_stub_ranges,
 )
 from .chain import CARDWAV_ID_FIRST, CARDWAV_ID_LAST_EXCL, apply_chain, derive_chain
 from .cwburst import (
@@ -147,7 +150,10 @@ VA_BASE = 0x40160000
 # choose_free_id 与 assert_new_ids 复核（见 compose 的「新 id 审计」）。
 SPAF_NEW_ID = 0xFAD
 MAIN_STOCK_LEN = 81_807_709
-DEFAULT_OUT = REPO_ROOT / "build" / "aio"
+# 默认输出目录（裁定 R54）：build/aio-z8ext，与 BASELINE.md 和 docs/manual-verification.md 记的目录相同。
+# 不再用 build/aio：那里是 r32 底座时期的合成，tests/test_release_tool.py 与 tests/test_gui_controller.py
+# 读它的补丁文件，而 compose() 每次构建先删掉输出目录。
+DEFAULT_OUT = REPO_ROOT / "build" / "aio-z8ext"
 
 # 启动拷贝终点位点（原厂 0x41184D8C）：mov x8,<终点>，之后把 ROM 的 0x40200000 起拷进 RAM 并改指。
 # 原厂值 0x408BF8F0（零区起点），z8-extended 底座值 0x40C00000。整合项目的单元与跳板都在拷贝终点
@@ -251,12 +257,13 @@ def assert_copy_end(copy_end: int) -> None:
         )
 
 
-def compose_whitelist(main_len: int) -> list[tuple[int, int]]:
-    """单写者断言的白名单：身份位、有依据的多写者字节、模块末尾横幅。"""
+def compose_whitelist() -> list[tuple[int, int]]:
+    """单写者断言的白名单：身份位与有依据的多写者字节。
+
+    镜像末尾 13 字节的横幅不在名单里（裁定 R54）：只有 identity 写它，它不是多写者区间，
+    别的层写进去由单写者断言拒绝。"""
     wl = identity_whitelist()
     wl.extend((va - VA_BASE, va - VA_BASE + n) for va, n, _ in SANCTIONED_MULTI_WRITERS)
-    # 模块末尾横幅（设计 4.4 起在尾部页 D 的末尾 13 字节）：只有 identity 写；区间保守保留
-    wl.append((main_len - 13, main_len))
     return wl
 
 
@@ -273,7 +280,7 @@ def audit_applied(
     import numpy as np
 
     if whitelist is None:
-        whitelist = compose_whitelist(main_len)
+        whitelist = compose_whitelist()
     # 逐字节终写者。z8ext 的差异用掩码表示（不逐字节建 set）；叠加层写入用
     # owner-id 面板（int16，-1 表示未写）记账，只把出现第二个写者的字节展开成
     # owners 字典——语义与逐字节 set 记账等价（单写者字节入不入字典都不触发
@@ -862,6 +869,11 @@ def compose(
         spaf.units,
         {"core": dropped_stub_offsets(PASSTHROUGH_STUB_SIGNATURES)},
         PINNED_SELF_REFERENCES,
+    )
+    # 分支不进桩（裁定 R54）：直通桩随钩子剔除后不可达，合成镜像里不得还有分支以它们为目标。
+    # 桩组的地址是 core 的合成地址（页 A 起）加各组的偏移。
+    assert_no_branch_into_stubs(
+        image, dropped_stub_ranges(PASSTHROUGH_STUB_SIGNATURES, spaf.units["core"].va)
     )
     # extbank 终检：两个条目表字段与原厂逐字节一致、保存桩 acquire 位已作废
     assert_extbank_integrity(bytes(image), stock, spaf)

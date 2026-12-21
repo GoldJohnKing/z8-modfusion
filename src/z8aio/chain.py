@@ -1,14 +1,17 @@
 """0x4032E130 三方链合成（实测派生，禁止照抄旧链字）。
 
-实测链形态（r32 底座，全部由 derive_chain 从镜像字节推导）：
+实测链形态（z8-extended 底座，全部由 derive_chain 从镜像字节推导；地址常量在 z8ext_base）：
 - 0x4032E130 是 stock 无序言小函数 F（文本解析器）的入口；
-  原厂字 d2958909（movz x9）。r32 底座在此挂 b 0x401EC618（纯 EL1 处理器）。
+  原厂字 d2958909（movz x9）。z8-extended 底座在此挂 b 0x401EE070（底座字 17faffd0），
+  这是 z8-extended 的文本处理器，地址常量是 z8ext_base.CHAIN_HANDLER_VA。
 - 链：head（b card-wav 桩入口）→ card-wav 桩（imm12 区间比较 + 重放被换指令，
   落空分支重编码指向 spaf 新入口）→ spaf 入口（分类器命中则吸收+ret；
   落空路径首指令改写为跳解栈跳板）→ 跳板（恢复 spaf 栈帧与原参数，
-  跳 r32 处理器 0x401EC618）→ r32 处理器（命中 0x1F40..0x1F4A 或
-  0x1F50..0x1F6F 则处理返回，未命中则解帧后尾跳 0x401FDD80 重放首指令回到
-  原厂 0x4032E134）→ ret 回 F 的调用者。
+  跳 z8-extended 处理器 0x401EE070）→ 处理器（命中 0x1F40..0x1F4A 或
+  0x1F50..0x1F6F 则处理返回；未命中时在 0x401FDD80 重放原厂首指令 mov x9,#0xac48，
+  经落空出口 0x401FDD84 跳回原厂续行 0x4032E134，该字保持原厂。落空出口的地址常量是
+  z8ext_base.CHAIN_MISS_EXIT_VA，z8ext_base.assert_base_shape 核对它是一条指向
+  0x4032E134 的 b）→ ret 回 F 的调用者。
 - card-wav 的 id 区间 [0xC54,0xC69) 在 r31 起直接与 NFP 区间 [0xC41,0xCB2) 冲突，
   同时保守兼容 r17 时期 fenestra 固定串声明 [0xC52,0xC6C) 与模块页规则，迁移到
   [0xFAE,0xFC3)（δ=0x35A）。新区间按保守兼容规则落在原模块页第 10 页的序号 0 到 20，

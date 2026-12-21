@@ -156,9 +156,9 @@ def test_compose_audit_single_writer_and_coverage(composed):
         for w in writes:
             for i in range(w.offset, min(w.offset + len(w.new), len(main))):
                 owners.setdefault(i, set()).add(owner)
-    # 白名单：身份（含 Build ID）+ 链位 + R7 交点 + 尾部横幅（identity 单写者，
-    # 保守保留）+ N-RAW 接管位（spaf blob 与 z8aio/nraw 钩的合法双写者）
-    # + 可执行映射记录的终点字段（cardwav 与 z8aio/tail 的合法双写者，R41）
+    # 白名单：身份（含 Build ID）+ 链位 + R7 交点 + N-RAW 接管位（spaf blob 与 z8aio/nraw 钩的
+    # 合法双写者）+ 可执行映射记录的终点字段（cardwav 与 z8aio/tail 的合法双写者，R41）。
+    # 尾部横幅不在名单里（裁定 R54）：只有 identity 写它。
     entries = load_rules(Path("rules/reconciliation.json"))
     wl = identity_whitelist()
     wl.append((CHAIN_VA - VA_BASE, CHAIN_VA - VA_BASE + 4))
@@ -173,12 +173,15 @@ def test_compose_audit_single_writer_and_coverage(composed):
     wl.append((0x44F6C454 - VA_BASE, 0x44F6C454 - VA_BASE + 4))  # cwburst 槽 kind 常量（card-wav 单元指令）
     wl.append((0x40F9D00C - VA_BASE, 0x40F9D00C - VA_BASE + 4))  # cwburst 帘级 stop 钩位还原（card-wav 钩字）
     wl.append((0x44F16060 - VA_BASE, 0x44F16060 - VA_BASE + 4))  # 可执行映射记录的终点字段（cardwav、z8aio/tail）
-    wl.append((len(composed["main"]) - 13, len(composed["main"])))
     assert_single_writer(owners, whitelist=wl)
-    # 上面手写的白名单与 compose() 自己的白名单逐区间相同（身份位、有依据的多写者字节、横幅）
+    # 尾部横幅 13 字节只有 identity 一个写者：不在白名单里，单写者断言照常通过
+    assert {tuple(sorted(owners[off])) for off in range(len(main) - 13, len(main))} == {
+        ("z8aio/identity",)
+    }
+    # 上面手写的白名单与 compose() 自己的白名单逐区间相同（身份位、有依据的多写者字节）
     from z8aio.compose import compose_whitelist
 
-    assert sorted(wl) == sorted(set(compose_whitelist(len(main))))
+    assert sorted(wl) == sorted(set(compose_whitelist()))
 
     # 交点全覆盖：落地写入集的两两交点（各 owner 的写入都在 applied 里，没有模型层）
     sets = {"z8ext": z8ext_ws}
@@ -510,12 +513,45 @@ def test_audit_applied_rejects_unsanctioned_multi_writer_and_uncovered_conflict(
     with pytest.raises(UncoveredConflict, match="parties"):
         audit_applied(main_len, [], exec_map, partial, whitelist=wl)
     # 受制裁的只有终点字段的 4 字节
-    default_wl = compose_whitelist(main_len)
+    default_wl = compose_whitelist()
     two = {"cardwav", "z8aio/tail"}
     assert_single_writer({off: two for off in range(end_off, end_off + 4)}, whitelist=default_wl)
     for off in (end_off - 1, end_off + 4, rec_off, end_off + 8):
         with pytest.raises(SingleWriterError):
             assert_single_writer({off: two}, whitelist=default_wl)
+
+
+def test_default_out_dir_is_aio_z8ext():
+    """默认输出目录按名字固定为 build/aio-z8ext（裁定 R54）。
+
+    build/aio 是 r32 底座时期的合成，tests/test_release_tool.py 与 tests/test_gui_controller.py 读
+    那里的补丁文件 Z_8_AIO_0501p1.patch。compose() 每次构建先删掉输出目录，默认值指向 build/aio
+    时一次默认调用就把它们清掉。"""
+    import z8aio.compose as compose_module
+
+    assert compose_module.DEFAULT_OUT.name == "aio-z8ext"
+    assert compose_module.DEFAULT_OUT == compose_module.REPO_ROOT / "build" / "aio-z8ext"
+    assert compose_module.DEFAULT_OUT != compose_module.REPO_ROOT / "build" / "aio"
+
+
+def test_compose_whitelist_leaves_the_banner_to_identity():
+    """compose_whitelist 不放行横幅区间（裁定 R54）：只有 identity 写横幅，第二个写者被拒绝。
+
+    可执行映射记录的终点字段（VA 0x44F16060 起 4 字节）仍在名单里：card-wav 与 z8aio/tail 都写它。"""
+    from z8aio.compose import compose_whitelist
+    from z8aio.rules import SingleWriterError, assert_single_writer
+
+    wl = compose_whitelist()
+    banner = range(tail.BANNER_VA - VA_BASE, tail.IMAGE_LEN)
+    assert len(banner) == tail.BANNER_LEN and tail.BANNER_VA - VA_BASE + len(banner) == tail.IMAGE_LEN
+    assert not any(lo <= off < hi for off in banner for lo, hi in wl)
+    two = {"z8aio/identity", "cardwav"}
+    with pytest.raises(SingleWriterError):
+        assert_single_writer({off: two for off in banner}, whitelist=wl)
+    assert_single_writer({off: {"z8aio/identity"} for off in banner}, whitelist=wl)
+    end = 0x44F16060 - VA_BASE
+    assert (end, end + 4) in wl
+    assert_single_writer({off: {"cardwav", "z8aio/tail"} for off in range(end, end + 4)}, whitelist=wl)
 
 
 @pytest.mark.slow

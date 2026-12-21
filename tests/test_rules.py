@@ -1,6 +1,7 @@
 """对账表与规则引擎测试。"""
 
 import json
+import struct
 from pathlib import Path
 
 import pytest
@@ -100,6 +101,44 @@ def test_load_real_rules_table():
     # JSON 可序列化回写（round-trip）
     data = json.loads(path.read_text())
     assert data["schema"].startswith("z8aio-reconciliation/")
+
+
+def test_dropped_passthrough_hooks_row_and_banner_parties():
+    """裁定 R54（设计 4.7）：对账表登记 spaf 被剔除的 32 个直通桩钩子；横幅条的当事方里没有 card-wav。"""
+    from z8aio.menus import EXPECTED_PASSTHROUGH_COUNT, PASSTHROUGH_BASE_HOOKS
+
+    entries = load_rules(Path("rules/reconciliation.json"))
+    entry = next(e for e in entries if e.site == "id:spaf-dropped-hooks")
+    assert set(entry.parties) == {"spaf", "z8ext"}
+    assert entry.rule == "R4"
+    expected = entry.expected
+    assert expected["dropped_count"] == EXPECTED_PASSTHROUGH_COUNT == 32
+    assert (expected["stock_count"], expected["base_hook_count"]) == (28, 4)
+    assert len(expected["base_hooks"]) == expected["base_hook_count"]
+    hooks = {int(hook["va"], 16): hook for hook in expected["base_hooks"]}
+    # 4 处由底座自己的钩子占用：位点是 menus.PASSTHROUGH_BASE_HOOKS，字是「原厂字 | 底座字」
+    assert set(hooks) == PASSTHROUGH_BASE_HOOKS
+    for hook in hooks.values():
+        # *_word 是指令字的数值，*_bytes 是同一字在内存里的小端字节序
+        assert struct.pack("<I", int(hook["z8ext_word"], 16)) == bytes.fromhex(hook["z8ext_bytes"])
+    # 与盘点表（docs/analysis/base-z8ext-c471-inventory.json）逐项相同：32 行，28 行 STOCK，4 行 CHANGED
+    inventory = json.loads(
+        Path("docs/analysis/base-z8ext-c471-inventory.json").read_text(encoding="utf-8")
+    )
+    rows = inventory["spaf_dropped_hooks"]
+    assert len(rows) == expected["dropped_count"]
+    assert sum(row["status"] == "STOCK" for row in rows) == expected["stock_count"]
+    changed = [row for row in rows if row["status"] == "CHANGED"]
+    assert len(changed) == expected["base_hook_count"]
+    for row in changed:
+        assert row["owner"] == "z8ext"
+        hook = hooks[row["va"]]
+        assert hook["z8ext_bytes"] == row["base_hex"]
+        assert struct.pack("<I", int(hook["stock_word"], 16)) == bytes.fromhex(row["stock_hex"])
+    # 横幅条：card-wav 不写横幅（合成去掉它追加区末尾的上游横幅），当事方只有身份层
+    banner = next(e for e in entries if e.site == "range:0x44F74FF3-0x44F75000")
+    assert "cardwav" not in banner.parties
+    assert banner.parties == ["z8aio/identity"]
 
 
 @pytest.mark.parametrize(

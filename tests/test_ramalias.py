@@ -90,11 +90,12 @@ def test_census_takes_write_set_objects_and_rejects_bad_image():
 
 
 def test_census_sanctions_writes_inside_a_reconciliation_entry():
-    """裁定 R40：整条写入落在一条对账条目（va: 或 range:）的区间内时，普查把它列为放行写入。
+    """裁定 R40：整条写入落在一条对账条目（va: 或 range:）的区间内、且写入的一方是该条目的当事方时，
+    普查把它列为放行写入。
 
     放行的写入不计入窗口字节，也不算改写单元初值的写者，所以别的层引用这个单元时不报
-    交叉引用。只有一部分落在条目里的写入不放行；id: 条目没有字节区间，也不放行。
-    不给条目时普查与以前相同。"""
+    交叉引用。只有一部分落在条目里的写入不放行；id: 条目没有字节区间，也不放行；
+    写入的一方不在条目的当事方里时不放行。不给条目时普查与以前相同。"""
     from z8aio.rules import Entry
 
     img = _image()
@@ -130,6 +131,20 @@ def test_census_sanctions_writes_inside_a_reconciliation_entry():
     # 条目区间比写入大也放行；写入自己的一方不变
     wide = Entry(site="range:0x44C70000-0x44C90000", parties=["a"], rule="R3", action="t")
     assert ram_alias_census(img, {"a": a, "b": b}, [wide]).sanctioned == {"a": [(0x4B20000, 0x4B20008)]}
+
+    # 写入的一方不是条目的当事方（裁定 R40 收紧）：不放行，照常计入窗口字节并报出交叉引用
+    other_party = Entry(site="range:0x44C80000-0x44C80010", parties=["z8aio/tail"], rule="R3", action="t")
+    outsider = ram_alias_census(img, {"a": a, "b": b}, [other_party])
+    assert outsider.window_bytes == {"a": 8, "b": 0}
+    assert outsider.sanctioned == {}
+    assert [(x.owner, x.writers) for x in outsider.cross_refs] == [("b", ("a",))]
+    # 当事方里有 a：放行（同一条写入，只差当事方名单）
+    party = Entry(site="range:0x44C80000-0x44C80010", parties=["z8aio/tail", "a"], rule="R3", action="t")
+    assert ram_alias_census(img, {"a": a, "b": b}, [party]).sanctioned == {"a": [(0x4B20000, 0x4B20008)]}
+    # 两条条目都能罩住写入：认 a 的那一条放行它
+    wide_party = Entry(site="range:0x44C70000-0x44C90000", parties=["a"], rule="R3", action="t")
+    both = ram_alias_census(img, {"a": a, "b": b}, [other_party, wide_party])
+    assert both.sanctioned == {"a": [(0x4B20000, 0x4B20008)]} and both.cross_refs == []
 
 
 def test_placement_guard():

@@ -12,8 +12,10 @@ from z8aio.audit.nfp_windows import assert_nfp_windows
 from z8aio.audit.pointers import ds_audit, pointer_census
 from z8aio.audit.units_readonly import (
     PINNED_SELF_REFERENCES,
+    assert_no_branch_into_stubs,
     assert_units_readonly,
     dropped_stub_offsets,
+    dropped_stub_ranges,
 )
 from z8aio.audit.windows import free_windows
 from z8aio.harvest.spaf import UnitPlacement
@@ -160,10 +162,15 @@ def test_real_conflict_report(tmp_path):
     assert "0x401ee070" in text
     assert "z8-extended" in text
     assert "fenestra" not in text
-    assert "free window" in text.lower() or "空闲窗口" in text
     # DS 审计一节：掩码字是 DS 条目的银行存储，报告里不叫「间隙」
     assert "掩码单元" in text and "掩码字" in text
     assert "间隙" not in text
+    # 第三节只说自有单元在尾部四页（tail.py），不再列候选窗口（裁定 R37）：
+    # 设计 3.2 排除的保留区 0x40A06000..0x40A10000 不得再出现在报告里
+    assert "tail.spaf_window()" in text and "src/z8aio/tail.py" in text
+    assert "0x44f71000" in text.lower() and "0x44f75000" in text.lower()
+    for gone in ("free window", "空闲窗口", "0x40a06000", "0x40adc000", "0x409ed000"):
+        assert gone not in text.lower(), gone
 
 
 # ---- Task 6（设计 4.7）：底座完整性、NFP 窗口完整性、自有单元只读 ----
@@ -840,6 +847,91 @@ def test_units_readonly_rejects_a_self_adr_in_reachable_code():
     )
 
 
+# ---- 裁定 R54：合成镜像里没有分支进入被剔除的直通桩组 ----
+
+CORE_STUBS = dropped_stub_ranges(PASSTHROUGH_STUB_SIGNATURES, CORE_VA)
+STUB_VA = 0x40161000  # 测试用的桩区间起点：镜像偏移 0x1000
+BRANCH_FORMS = (
+    ("b", "b #{target}"),
+    ("bl", "bl #{target}"),
+    ("b.cond", "b.eq #{target}"),
+    ("cbz/cbnz", "cbnz x0, #{target}"),
+    ("tbz/tbnz", "tbnz w0, #31, #{target}"),
+)
+
+
+def test_dropped_stub_ranges_merge_adjacent_groups():
+    # 真实签名表：8 组 24 条指令。首尾相接的组并成一个区间，所以是 3 个区间，共 96 字节
+    assert [(hex(stub.start), hex(stub.stop)) for stub in CORE_STUBS] == [
+        ("0x44f71000", "0x44f71010"),
+        ("0x44f710c8", "0x44f710f8"),
+        ("0x44f71100", "0x44f71120"),
+    ]
+    assert sum(len(stub) for stub in CORE_STUBS) == 4 * len(dropped_stub_offsets(PASSTHROUGH_STUB_SIGNATURES))
+    # 一般情形：隔开的组各成一个区间，首尾相接的组并成一个；区间的地址是 va 加组内偏移
+    word = 0xD65F03C0
+    signatures = {0x10: (word,), 0x14: (word, word), 0x40: (word, word), 0x100: (word,)}
+    assert dropped_stub_ranges(signatures, 0x1000) == [
+        range(0x1010, 0x101C),
+        range(0x1040, 0x1048),
+        range(0x1100, 0x1104),
+    ]
+    assert dropped_stub_ranges({}, 0x1000) == []
+
+
+@pytest.mark.parametrize("name,template", BRANCH_FORMS, ids=[name for name, _ in BRANCH_FORMS])
+def test_no_branch_into_stubs_reports_each_branch_form(name, template):
+    stubs = [range(STUB_VA, STUB_VA + 0x10)]
+    # 目标在桩区间里（起点、最后一条指令）：报出，消息带形式、源地址、指令字、目标地址和桩区间
+    for target in (STUB_VA, STUB_VA + 0xC):
+        image = bytearray(0x3000)
+        image[0:4] = _asm((template.format(target=hex(target)), VA_BASE))
+        word = struct.unpack_from("<I", image)[0]
+        with pytest.raises(RuntimeError) as bad:
+            assert_no_branch_into_stubs(image, stubs)
+        text = str(bad.value)
+        assert text.startswith("1 branch(es) in the image enter a dropped stub range: ")
+        assert (
+            f"{name} at 0x40160000 (word {word:08x}) targets {hex(target)} "
+            "inside the dropped stub range [0x40161000, 0x40161010)" in text
+        )
+    # 目标是桩区间前一个字、后一条指令：不进入桩组
+    for target in (STUB_VA - 4, STUB_VA + 0x10):
+        image = bytearray(0x3000)
+        image[0:4] = _asm((template.format(target=hex(target)), VA_BASE))
+        assert assert_no_branch_into_stubs(image, stubs) is None
+
+
+def test_no_branch_into_stubs_decodes_backward_targets_and_skips_stub_sources():
+    stubs = [range(STUB_VA, STUB_VA + 0x10), range(STUB_VA + 0x100, STUB_VA + 0x104)]
+    image = bytearray(0x3003)  # 末尾多 3 个字节：不解码
+    # 向后的 b.cond：源在 0x40162000，目标 0x40161008；向后的 tbz：源在 0x40161800，目标 0x40161100
+    image[0x2000:0x2004] = _asm((f"b.ne #{hex(STUB_VA + 8)}", VA_BASE + 0x2000))
+    image[0x1800:0x1804] = _asm((f"tbz w0, #5, #{hex(STUB_VA + 0x100)}", VA_BASE + 0x1800))
+    # 源字自己在第一个桩区间里，目标是第二个桩区间：不报，桩组内部的代码同样不可达
+    image[0x1004:0x1008] = _asm((f"b #{hex(STUB_VA + 0x100)}", STUB_VA + 4))
+    cond = struct.unpack_from("<I", image, 0x2000)[0]
+    tbz = struct.unpack_from("<I", image, 0x1800)[0]
+    assert tbz & 0x7E000000 == 0x36000000 and cond & 0xFF000010 == 0x54000000
+    with pytest.raises(RuntimeError) as bad:
+        assert_no_branch_into_stubs(bytes(image), stubs)
+    text = str(bad.value)
+    assert text.startswith("2 branch(es) in the image enter a dropped stub range: ")
+    assert (
+        f"b.cond at 0x40162000 (word {cond:08x}) targets 0x40161008 "
+        "inside the dropped stub range [0x40161000, 0x40161010)" in text
+    )
+    assert (
+        f"tbz/tbnz at 0x40161800 (word {tbz:08x}) targets 0x40161100 "
+        "inside the dropped stub range [0x40161100, 0x40161104)" in text
+    )
+    # 只有桩组内部的那一条：通过。不给桩区间：通过
+    only_inside = bytearray(0x3000)
+    only_inside[0x1004:0x1008] = image[0x1004:0x1008]
+    assert assert_no_branch_into_stubs(only_inside, stubs) is None
+    assert assert_no_branch_into_stubs(image, []) is None
+
+
 @pytest.fixture(scope="module")
 def composite(tmp_path_factory):
     from z8aio.compose import compose
@@ -1040,5 +1132,39 @@ def test_compose_rejects_a_self_adr_in_reachable_spaf_code(tmp_path, monkeypatch
         f"adr x9, #0x44f715d4 at {CORE_VA + 0x500:#x} (core+0x500, bytes {stray.hex(' ')}) "
         "targets the unit outside the dropped stubs" in str(rejected.value)
     )
+    assert not out.exists()
+
+
+@pytest.mark.slow
+def test_compose_rejects_a_branch_into_a_dropped_stub(tmp_path, monkeypatch):
+    """可达代码 core+0x500 多出一条进入直通桩组 core+0xD0 的 b：分支不进桩的检查让合成失败（裁定 R54）。
+
+    自有单元只读审计排在前面，它放行这条分支：目标指令在被剔除的直通桩组里，分支不写单元。
+    消息带形式、源地址、指令字、目标地址和桩区间。"""
+    import dataclasses
+
+    import z8aio.compose as compose_module
+
+    real_neutralize = compose_module.neutralize_toggle_stub
+    branch = _asm((f"b #{hex(CORE_VA + 0xD0)}", CORE_VA + 0x500))
+
+    def neutralize_and_inject(spaf):
+        spaf, neutralized = real_neutralize(spaf)
+        core = spaf.units["core"]
+        data = bytearray(core.data)
+        data[0x500:0x504] = branch
+        units = {**spaf.units, "core": dataclasses.replace(core, data=bytes(data))}
+        return dataclasses.replace(spaf, units=units), neutralized
+
+    monkeypatch.setattr(compose_module, "neutralize_toggle_stub", neutralize_and_inject)
+    out = tmp_path / "aio"
+    with pytest.raises(RuntimeError) as rejected:
+        compose_module.compose(out_dir=out)
+    word = struct.unpack("<I", branch)[0]
+    assert (
+        "1 branch(es) in the image enter a dropped stub range: "
+        f"b at {CORE_VA + 0x500:#x} (word {word:08x}) targets {CORE_VA + 0xD0:#x} "
+        f"inside the dropped stub range [{CORE_VA + 0xC8:#x}, {CORE_VA + 0xF8:#x})"
+    ) in str(rejected.value)
     assert not out.exists()
 

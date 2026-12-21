@@ -9,9 +9,8 @@ from .. import fixtures, tail, z8ext_base
 from ..harvest.cardwav import harvest_cardwav
 from ..harvest.spaf import harvest_spaf
 from ..writeset import diff_images
-from .intersect import occupancy_map, pairwise_conflicts
+from .intersect import pairwise_conflicts
 from .pointers import ds_audit, ds_mask_unit, pointer_census
-from .windows import free_windows
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 CONFLICT_DOC = REPO_ROOT / "docs" / "analysis" / "conflicts-z8ext-c471.md"
@@ -58,9 +57,7 @@ def write_conflict_report(doc_path: Path = CONFLICT_DOC) -> Path:
         "cardwav": cardwav_writes,
     }
     conflicts = pairwise_conflicts(layers)
-    applied_occ = occupancy_map(
-        {"z8ext": z8ext_ws, "spaf": spaf_ws, "cardwav": cardwav_writes}
-    )
+    window = tail.spaf_window()
 
     # 链位点的实际字
     chain_lines = []
@@ -72,13 +69,6 @@ def write_conflict_report(doc_path: Path = CONFLICT_DOC) -> Path:
         chain_lines.append(
             f"| {name} | 原厂 `{stock_word:08x}` | z8-extended 底座 `{base_word:08x}`（{dec_str}） |"
         )
-
-    # 占用图之外的候选窗口（钩子位取 spaf 全部钩子偏移；零区约束防砸活代码）。
-    # compose() 不用它们选窗：spaf 单元的窗口是尾部四页，由 tail.spaf_window() 给出（设计 4.4）。
-    spaf_hooks = [h.offset for h in spaf_layer.hooks]
-    need = len(spaf_layer.units["core"].data) + len(spaf_layer.units["arena"].data) + 0x100
-    wins = free_windows(applied_occ, need=need, hook_sites=spaf_hooks, base=base_main)
-    window = tail.spaf_window()
 
     ptr_spaf = pointer_census(spaf_ws, {"z8ext": z8ext_ws})
     ptr_cw = pointer_census(cardwav_writes, {"z8ext": z8ext_ws, "spaf": spaf_ws})
@@ -140,6 +130,9 @@ def write_conflict_report(doc_path: Path = CONFLICT_DOC) -> Path:
             " mark2_discovery_label 钩均指向本位点，三方链设计见 r32 整合设计 5.2 节。"
         ),
         "",
+        # 第三节只说自有单元在尾部四页（tail.py，设计 4.4）。候选窗口不列（裁定 R37）：新底座里没有
+        # 无主的零区，占用图之外看似空闲的区都有主人（设计 3.2），例如 z8-extended 的保留区
+        # 0x40A06000..0x40A10000。compose() 从不用候选窗口选窗。
         "## 三、spaf 单元的窗口",
         "",
         (
@@ -148,18 +141,11 @@ def write_conflict_report(doc_path: Path = CONFLICT_DOC) -> Path:
         ),
         "",
         (
-            f"下表是占用图之外、底座全零的候选窗口（free windows），仅供参考：需求 ≥ {hex(need)}"
-            f"（core 1,552 B + arena 7,600 B + 余量），对齐 0x1000，"
-            f"全部 {len(spaf_hooks)} 个 spaf 钩子位在 b/bl ±128 MB 量程内。"
+            "自有单元只放在尾部四页，各单元与跳板的地址和长度取自 `src/z8aio/tail.py`。"
+            "本报告不列候选窗口（裁定 R37）：新底座里没有无主的零区，占用图之外看似空闲的区都有主人"
+            "（设计 3.2）。"
         ),
-        "",
-        "| 起点 | 终点 | 长度 |",
-        "|---|---|---|",
     ]
-    for s, e in wins:
-        lines.append(f"| `{hex(VA_BASE + s)}` | `{hex(VA_BASE + e)}` | {hex(e - s)} |")
-    if not wins:
-        lines.append("| （无） | | |")
 
     lines += [
         "",

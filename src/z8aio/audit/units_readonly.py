@@ -25,6 +25,11 @@ dropped_stub_offsets(stub_signatures) 从 menus.PASSTHROUGH_STUB_SIGNATURES 推�
 集合的映射，只对点名的单元生效。第三个参数 pinned 是 PinnedSelfReference 的序列（单元名、偏移、四个
 字节），默认为空。合成镜像在钉定位置上的字节与钉定不同，或者没有那个单元，审计失败。
 全部通过时返回计数，以及每条被允许的自指指令（单元名、偏移、指令、目标、放行依据）。
+
+分支不进桩（裁定 R54）：直通桩在合成第 1 步随钩子剔除，之后不可达。合成镜像里不得还有分支
+从桩组之外进入任何一个桩组。dropped_stub_ranges(stub_signatures, va) 给出桩组放在地址 va 时的
+地址区间；assert_no_branch_into_stubs(image, stub_ranges) 用 numpy 解码整个镜像，发现这样的分支
+就抛 RuntimeError。
 """
 
 from __future__ import annotations
@@ -36,6 +41,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import capstone
+import numpy as np
 from capstone import arm64
 
 if TYPE_CHECKING:
@@ -43,6 +49,20 @@ if TYPE_CHECKING:
 
 # 一个已知的单元地址离单元不到这么多字节时，"它加一个未知的数"按可能写进单元报出。
 NEAR = 0x1000
+
+VA_BASE = 0x40160000  # 镜像首字节的地址：文件偏移加它就是 VA
+
+# 分支的五种形式：(名称, 识别掩码, 掩码后的值, 立即数最低位在字里的位置, 立即数位数)。
+#   b、bl        op 位 [31:26] 是 000101 或 100101，imm26
+#   b.cond       位 [31:24] 是 01011000 且位 [4] 是 0，imm19
+#   cbz、cbnz    位 [30:25] 是 011010，imm19
+#   tbz、tbnz    位 [30:25] 是 011011，imm14
+_BRANCH_FORMS = (
+    ("b/bl", 0x7C000000, 0x14000000, 0, 26),
+    ("b.cond", 0xFF000010, 0x54000000, 5, 19),
+    ("cbz/cbnz", 0x7E000000, 0x34000000, 5, 19),
+    ("tbz/tbnz", 0x7E000000, 0x36000000, 5, 14),
+)
 
 # 写内存的指令的助记符前缀：全部 st*（str、stur、stp、strb、stxr、st1 等），CAS 交换，SWP 交换，
 # LSE 的原子读改写（ldadd、ldclr、ldeor、ldset、ldsmax、ldsmin、ldumax、ldumin 及带 a、l 后缀的变体）
@@ -118,6 +138,73 @@ def dropped_stub_offsets(stub_signatures: Mapping[int, Sequence[int]]) -> frozen
         for offset, signature in stub_signatures.items()
         for index in range(len(signature))
     )
+
+
+def dropped_stub_ranges(stub_signatures: Mapping[int, Sequence[int]], va: int) -> list[range]:
+    """被剔除的直通桩组放在地址 va 时覆盖的地址区间，每个区间是一个 range [起点, 终点)。
+
+    stub_signatures 的含义同 dropped_stub_offsets。相邻的组（前一组的终点是后一组的起点）并成
+    一个区间。compose 用它给出 assert_no_branch_into_stubs 的第二个参数。
+    """
+    ranges: list[range] = []
+    for offset in sorted(dropped_stub_offsets(stub_signatures)):
+        start, end = va + offset, va + offset + 4
+        if ranges and ranges[-1].stop == start:
+            ranges[-1] = range(ranges[-1].start, end)
+        else:
+            ranges.append(range(start, end))
+    return ranges
+
+
+def assert_no_branch_into_stubs(image: bytes | bytearray, stub_ranges: list[range]) -> None:
+    """合成镜像里没有分支从桩组之外进入被剔除的直通桩组（裁定 R54）。否则抛 RuntimeError。
+
+    直通桩随钩子剔除之后不可达。镜像里若还有分支以它们为目标，那段代码执行的是没有对应钩子的
+    残留逻辑。本函数把整个镜像按 4 字节对齐的小端字解码，每个字的地址是 VA_BASE 加它的文件偏移，
+    认 _BRANCH_FORMS 里的五种形式：b 与 bl、b.cond、cbz 与 cbnz、tbz 与 tbnz。立即数按符号扩展，
+    目标是指令的地址加立即数的 4 倍。目标落在 stub_ranges 的任何一个区间里就是一条违规。
+    源字自己就在某个桩区间里的不报：桩组内部的代码同样不可达。
+
+    stub_ranges 是地址区间（VA），由 dropped_stub_ranges 给出。镜像末尾不足 4 字节的部分不解码。
+    通过时返回 None；失败时消息列出每条违规的形式（b 与 bl 分开写）、源地址、指令字、目标地址
+    和桩区间。
+    """
+    count = len(image) // 4
+    words = np.frombuffer(image, dtype="<u4", count=count)
+    violations: list[str] = []
+    for name, mask, value, shift, bits in _BRANCH_FORMS:
+        selected = (words & np.uint32(mask)) == np.uint32(value)
+        index = np.flatnonzero(selected)
+        source_words = words[index]
+        source = VA_BASE + 4 * index
+        inside_source = np.zeros(len(index), dtype=bool)
+        for stub in stub_ranges:
+            inside_source |= (source >= stub.start) & (source < stub.stop)
+        immediate = (source_words.astype(np.int64) >> shift) & ((1 << bits) - 1)
+        immediate = np.where(immediate & (1 << (bits - 1)), immediate - (1 << bits), immediate)
+        target = source + immediate * 4
+        # b 与 bl 共用一个识别掩码，报出时按位 31 分开写
+        labels = (
+            np.where(source_words >= np.uint32(0x80000000), "bl", "b")
+            if name == "b/bl"
+            else np.full(len(index), name)
+        )
+        outside = ~inside_source
+        for stub in stub_ranges:
+            hit = outside & (target >= stub.start) & (target < stub.stop)
+            for label, address, word, destination in zip(
+                labels[hit], source[hit], source_words[hit], target[hit]
+            ):
+                violations.append(
+                    f"{label} at {int(address):#x} (word {int(word):08x}) targets "
+                    f"{int(destination):#x} inside the dropped stub range "
+                    f"[{stub.start:#x}, {stub.stop:#x})"
+                )
+    if violations:
+        raise RuntimeError(
+            f"{len(violations)} branch(es) in the image enter a dropped stub range: "
+            + "; ".join(violations)
+        )
 
 
 def _xname(register: int) -> str | None:

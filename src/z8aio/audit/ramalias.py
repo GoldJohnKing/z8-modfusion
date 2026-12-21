@@ -12,9 +12,10 @@ fenestra 伴生仓 z8_c10_image.py）。本仓库收取的写入集一律是文�
    落进去就只是「启动时被拷进 RAM 的数据」，不会留在代码映射里；
 3. 终版镜像里指向窗口内单元的引用（8 字节字面量与 movz/movk 组出的常数），按引用方
    归属；报出「一方引用、另一方改写了该单元初值」的交叉项，供人工判断；
-4. 放行写入（裁定 R40）：整条写入落在一条对账条目（va: 或 range:）的区间内时，它是
-   对账表登记过的设计内写入（例如可执行映射记录）。普查把它单列在 sanctioned 里，不计入
-   窗口字节，也不把它当作改写单元初值的写者，所以不产生交叉项。
+4. 放行写入（裁定 R40）：整条写入落在一条对账条目（va: 或 range:）的区间内，而且写入的一方
+   是该条目的当事方时，它是对账表登记过的设计内写入（例如可执行映射记录）。普查把它单列在
+   sanctioned 里，不计入窗口字节，也不把它当作改写单元初值的写者，所以不产生交叉项。写入的一方
+   不在条目的当事方里时不放行，照常计入窗口字节。
 """
 
 from __future__ import annotations
@@ -82,19 +83,21 @@ class AliasCrossRef:
     writers: tuple[str, ...]  # 改写了该单元初值的其他层
 
 
-def entry_ranges(entries: Sequence[Entry] | None) -> list[tuple[int, int]]:
-    """对账表里有字节区间的条目（va:、range:）转成文件偏移区间；id: 条目没有区间。"""
-    out: list[tuple[int, int]] = []
+def entry_ranges(entries: Sequence[Entry] | None) -> list[tuple[int, int, list[str]]]:
+    """对账表里有字节区间的条目（va:、range:）转成 (文件偏移下界, 上界, 当事方)；id: 条目没有区间。"""
+    out: list[tuple[int, int, list[str]]] = []
     for e in entries or ():
         parsed = parse_site(e.site)
         if isinstance(parsed, tuple):
-            out.append(parsed)
+            out.append((parsed[0], parsed[1], list(e.parties)))
     return out
 
 
-def _sanctioned(w: Write, ranges: list[tuple[int, int]]) -> bool:
-    """整条写入 [w.start, w.end) 落在某一个区间的内部（含边界）时为真。"""
-    return any(lo <= w.start and w.end <= hi for lo, hi in ranges)
+def _sanctioned(w: Write, owner: str, ranges: list[tuple[int, int, list[str]]]) -> bool:
+    """整条写入 [w.start, w.end) 落在某一个区间的内部（含边界），且 owner 是该条目的当事方时为真。"""
+    return any(
+        lo <= w.start and w.end <= hi and owner in parties for lo, hi, parties in ranges
+    )
 
 
 @dataclass
@@ -116,9 +119,9 @@ def ram_alias_census(
 ) -> AliasCensus:
     """对终版镜像做别名普查。layers 是各层实际落地的写入（owner → 写入集）。
 
-    entries 是对账表的条目。整条写入落在一条条目区间内的写入是放行写入（裁定 R40）：
-    它与窗口相交的部分记进 census.sanctioned，不记进 window_writes，也不算改写单元初值的
-    写者。不给 entries 时没有写入被放行。"""
+    entries 是对账表的条目。整条写入落在一条条目区间内、且 owner 是该条目当事方的写入是放行
+    写入（裁定 R40）：它与窗口相交的部分记进 census.sanctioned，不记进 window_writes，也不算
+    改写单元初值的写者。不给 entries 时没有写入被放行。"""
     if len(image) < INIT_DATA_END:
         raise RuntimeError(
             f"image is shorter ({len(image):#x}) than the init-data alias window end {INIT_DATA_END:#x}"
@@ -128,8 +131,10 @@ def ram_alias_census(
     census = AliasCensus()
     cell_writers: dict[int, set[str]] = {}
     for owner, ws in writes_of.items():
-        allowed = [w for w in ws if _sanctioned(w, ranges)]
-        plain = [w for w in ws if not _sanctioned(w, ranges)]
+        allowed: list[Write] = []
+        plain: list[Write] = []
+        for w in ws:
+            (allowed if _sanctioned(w, owner, ranges) else plain).append(w)
         census.window_writes[owner] = _window_ranges(plain)
         in_window = _window_ranges(allowed)
         if in_window:

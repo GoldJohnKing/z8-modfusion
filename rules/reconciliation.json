@@ -267,6 +267,51 @@
    }
   },
   {
+   "site": "id:spaf-dropped-hooks",
+   "parties": [
+    "spaf",
+    "z8ext"
+   ],
+   "rule": "R4",
+   "action": "spaf 的 32 个直通桩钩子（Fenestra-lite 残留：19 个字体、10 个 UI 主循环、1 个系统派发、2 个菜单，指向 core_lite.bin 的 8 组直通桩）：合成第 1 步在换窗之后全部剔除，只留 0x4032E130（见 va:0x4032E130 条目），32 条钩字记入 skipped，spaf 不写这些位点。位点在 z8-extended 底座上的现状（docs/analysis/base-z8ext-c471-inventory.json 的 spaf_dropped_hooks，来源 core-lite-hooks.json）：28 处等于原厂，保持原厂；4 处由 z8-extended 底座自己的钩子占用（0x403DB694 页面查找钩子、0x40D60EC8 系统派发钩子、0x40618B84 与 0x40618BE0 两条 bl），底座的钩子保留，spaf 不写。按 R4 登记：每一处只有一个写者（z8ext，或者无人写），spaf 的写入跳过。合成镜像里没有分支进入这 8 组直通桩（audit/units_readonly.assert_no_branch_into_stubs，裁定 R54）。derive_menu_dispositions 每次构建按 menus.PASSTHROUGH_BASE_HOOKS 与 PASSTHROUGH_STUB_SIGNATURES 复核。依据设计 4.7 的对账表。",
+   "expected": {
+    "dropped_count": 32,
+    "stock_count": 28,
+    "base_hook_count": 4,
+    "stub_groups": 8,
+    "base_hooks": [
+     {
+      "va": "0x403DB694",
+      "hook": "b ext_menu_page_lookup 0x401B7C2C",
+      "stock_word": "7100181f",
+      "z8ext_word": "17f77166",
+      "z8ext_bytes": "6671f717"
+     },
+     {
+      "va": "0x40D60EC8",
+      "hook": "b live_ui_system_dispatch",
+      "stock_word": "a9bc63f9",
+      "z8ext_word": "17d23488",
+      "z8ext_bytes": "8834d217"
+     },
+     {
+      "va": "0x40618B84",
+      "hook": "bl pb_ui_wait_wrap",
+      "stock_word": "97f6f9f3",
+      "z8ext_word": "97edfa01",
+      "z8ext_bytes": "01faed97"
+     },
+     {
+      "va": "0x40618BE0",
+      "hook": "bl pb_ui_poll_wrap",
+      "stock_word": "97f6f97d",
+      "z8ext_word": "97edf7ef",
+      "z8ext_bytes": "eff7ed97"
+     }
+    ]
+   }
+  },
+  {
    "site": "range:0x4327C6B8-0x4327C6C0",
    "parties": [
     "spaf",
@@ -323,11 +368,10 @@
   {
    "site": "range:0x44F74FF3-0x44F75000",
    "parties": [
-    "cardwav",
     "z8aio/identity"
    ],
    "rule": "R4",
-   "action": "变长模块尾部横幅（13 字节，'Ver.'+身份+NUL，CRC 之前）：位于尾部页 D 的末尾 13 字节 0x44F74FF3，也就是合成 MAIN（81,874,944 字节）的末 13 字节，文件偏移 0x4E14FF3。card-wav 追加区不再携带上游横幅 Ver.04.23.w0：设计 4.4 去掉它末尾的 13 字节（追加区末尾 0x44F70708），补零到页边界。identity.py 终写 Ver.05.01.p1。底座自己的横幅 Ver.04.71.p3 在它镜像的末尾（0x44F64950 起 13 字节），叠加后不在末尾。",
+   "action": "变长模块尾部横幅（13 字节，'Ver.'+身份+NUL，CRC 之前）：位于尾部页 D 的末尾 13 字节 0x44F74FF3，也就是合成 MAIN（81,874,944 字节）的末 13 字节，文件偏移 0x4E14FF3。card-wav 不写横幅，不是本条的当事方（裁定 R54）：合成去掉 card-wav 追加区末尾的上游横幅 Ver.04.23.w0（设计 4.4，追加区末尾 0x44F70708），补零到页边界，card-wav 的登记写入里没有这 13 字节。identity.py 是唯一的写者，终写 Ver.05.01.p1。底座自己的横幅 Ver.04.71.p3 在它镜像的末尾（0x44F64950 起 13 字节），叠加后不在末尾。",
    "expected": {
     "final": "Ver.05.01.p1\\x00",
     "len": 13,

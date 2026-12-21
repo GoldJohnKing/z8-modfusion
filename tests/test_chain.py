@@ -230,6 +230,22 @@ def test_migrate_unit_ids_rejects_unexpected_encoding(word, expect):
         migrate_unit_ids(blob, 0x44F6C000, 0x35A)
 
 
+def test_module_docstring_names_the_z8_extended_handler():
+    """模块说明写的是 z8-extended 底座的处理器与落空出口（裁定 R54），地址取自 z8ext_base。
+
+    r32 时期写的处理器 0x401EC618 不得再出现。"""
+    import z8aio.chain as chain_module
+    from z8aio import z8ext_base
+
+    doc = chain_module.__doc__
+    handler = "0x" + f"{z8ext_base.CHAIN_HANDLER_VA:X}"
+    miss_exit = "0x" + f"{z8ext_base.CHAIN_MISS_EXIT_VA:X}"
+    assert (handler, miss_exit) == ("0x401EE070", "0x401FDD84")
+    assert handler in doc and miss_exit in doc
+    assert "z8ext_base.CHAIN_HANDLER_VA" in doc and "z8ext_base.CHAIN_MISS_EXIT_VA" in doc
+    assert "0x401EC618" not in doc
+
+
 def test_migrate_unit_ids_rejects_word32_literal_in_range():
     """单元里 4 字节对齐的整字落在旧区间（数据形态的 id）同样让构建失败。"""
     blob = struct.pack("<III", 0xD65F03C0, 0xD65F03C0, 0xC55)
