@@ -2243,7 +2243,7 @@ bank 表来自构建 manifest 的 `plan.banks`，共 63 个。「底座上全零
 
 ## 底座回执里的钩子
 
-回执里的钩子来自 `stage0/cardslot/manifest.json`（位点是 `entry`）和 `stage2/stage2-portrait.json`（位点是 `address`）。z8-extended 的主钩子表（70 项）和它的 20 个 pb 钩子写在 `core/pipeline/builder.py` 的源码里而不在回执里，调查报告 `agent-a` 第 6 节列出了它们。
+回执里的钩子来自 `stage0/cardslot/manifest.json`（位点是 `entry`）和 `stage2/stage2-portrait.json`（位点是 `address`）。z8-extended 的主钩子表（70 项）和它的 20 个 pb 钩子写在 `core/pipeline/builder.py` 的源码里而不在回执里，调查报告 `agent-a` 第 6 节列出了它们。这份调查报告只在本机的 `/tmp/opencode/agent-a/report.md`（设计文档附录 A），不在任何仓库里。
 
 | 阶段 | 名称 | VA | 底座现状 |
 |---|---|---|---|

@@ -14,7 +14,8 @@ Plan A 之后的每一层都以这份底座为准。本模块把底座上必须�
 5. text_handler_ranges 和 ext_menu_id_literals 从指令的立即数解码出 z8-extended 用的字符串 id。
    nfp_string_range 读上游源码里定义 STRING_ENTRIES 的那一行。
 6. receipt_hooks 读底座构建的两份回执里的钩子。changed_bytes 和 bank_diff 统计底座与原厂的差异。
-7. inventory() 汇总以上各项，render_markdown() 把结果写成中文表格。两者都不写时间戳和路径，
+7. inventory() 汇总以上各项，render_markdown() 把结果写成中文表格。两者都不写时间戳和随机器
+   变化的路径（调查报告 agent-a 的 /tmp/opencode/agent-a/report.md 是固定的本机路径，照写），
    同样的输入得到同样的输出。
 """
 
@@ -577,7 +578,7 @@ _NONE_TEXT = "无"
 
 
 def render_markdown(report: dict) -> str:
-    """把 inventory() 的结果写成中文表格的 Markdown 文本。不含时间戳和路径。"""
+    """把 inventory() 的结果写成中文表格的 Markdown 文本。不含时间戳，也不含随机器变化的路径。"""
     banks = report["banks"]
     runs = report["zero_runs"]
     nfp = report["nfp_windows"]
@@ -712,7 +713,7 @@ def render_markdown(report: dict) -> str:
         "",
         "## 底座回执里的钩子",
         "",
-        "回执里的钩子来自 `stage0/cardslot/manifest.json`（位点是 `entry`）和 `stage2/stage2-portrait.json`（位点是 `address`）。z8-extended 的主钩子表（70 项）和它的 20 个 pb 钩子写在 `core/pipeline/builder.py` 的源码里而不在回执里，调查报告 `agent-a` 第 6 节列出了它们。",
+        "回执里的钩子来自 `stage0/cardslot/manifest.json`（位点是 `entry`）和 `stage2/stage2-portrait.json`（位点是 `address`）。z8-extended 的主钩子表（70 项）和它的 20 个 pb 钩子写在 `core/pipeline/builder.py` 的源码里而不在回执里，调查报告 `agent-a` 第 6 节列出了它们。这份调查报告只在本机的 `/tmp/opencode/agent-a/report.md`（设计文档附录 A），不在任何仓库里。",
         "",
         _table(
             ["阶段", "名称", "VA", "底座现状"],

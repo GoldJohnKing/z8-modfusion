@@ -407,14 +407,14 @@ V4 不在 pytest 套件里，按 r31 先例单独执行。做法：把 `build/ca
 
 | 项 | 测试名 | 结果 | 备注 |
 |---|---|---|---|
-| V1 | `test_base_boot_smoke_without_card` | 通过 | 无卡引导冒烟 208 项检查全过，干净退出，到达拍摄就绪，零 panic，零 `Z8_UNKNOWN` |
-| 链首与处理器探针 | `test_base_probe_hits_chain_head_and_handler_without_card` | 通过 | 无卡。`chain-head`（`0x4032E130`）与 `chain-base-handler`（`0x401EE070`）各命中一次，没有未命中的位点。run 层 454 项检查全过 |
-| V3 | `test_base_probe_with_empty_fenestra_card_is_active` | 通过 | 空 `FENESTRA` 卡 `fen-empty-r31.raw`。两处各命中一次。`boot_phase = 2`、`safe_bypass = 0`、`bypass_reason = 0`、`enabled_mask = 0x1FF`。run 层 444 项检查全过 |
-| V3b | `test_base_probe_with_safe_flag_card_enters_bypass` | 通过 | `SAFE.FLAG` 卡 `fen-safe-r31.raw`。两处各命中一次。`boot_phase = 3`、`safe_bypass = 1`、`bypass_reason = 2`（`NF_BYPASS_SAFE_FLAG`）、`enabled_mask = 0`。run 层 444 项检查全过 |
-| V3c | `test_base_probe_with_legacy_r17_card_is_active` | 通过 | 老卡 `fen-legacy-r17.raw`。两处各命中一次。`boot_phase = 2`、`safe_bypass = 0`、`bypass_reason = 0`、`enabled_mask = 0x1FF`、`boot_cfg_loaded = 0x07`。run 层 444 项检查全过 |
+| V1 | `test_base_boot_smoke_without_card` | 通过 | 无卡引导冒烟本次运行 208 项检查全过，干净退出，零 panic，零 `Z8_UNKNOWN` |
+| 链首与处理器探针 | `test_base_probe_hits_chain_head_and_handler_without_card` | 通过 | 无卡。`chain-head`（`0x4032E130`）与 `chain-base-handler`（`0x401EE070`）各命中一次，没有未命中的位点。run 层本次运行 454 项检查全过 |
+| V3 | `test_base_probe_with_empty_fenestra_card_is_active` | 通过 | 空 `FENESTRA` 卡 `fen-empty-r31.raw`。两处各命中一次。`boot_phase = 2`、`safe_bypass = 0`、`bypass_reason = 0`、`enabled_mask = 0x1FF`。run 层本次运行 444 项检查全过 |
+| V3b | `test_base_probe_with_safe_flag_card_enters_bypass` | 通过 | `SAFE.FLAG` 卡 `fen-safe-r31.raw`，它的 `SAFE.FLAG` 放在老的 `FENESTRA/` 目录里。放在卡根目录和 `FWEXT/` 里的两种情况没有测，它们属于下一个计划。两处各命中一次。`boot_phase = 3`、`safe_bypass = 1`、`bypass_reason = 2`（`NF_BYPASS_SAFE_FLAG`）、`enabled_mask = 0`。run 层本次运行 444 项检查全过 |
+| V3c | `test_base_probe_with_legacy_r17_card_is_active` | 通过 | 老卡 `fen-legacy-r17.raw`。两处各命中一次。`boot_phase = 2`、`safe_bypass = 0`、`bypass_reason = 0`、`enabled_mask = 0x1FF`、`boot_cfg_loaded = 0x07`。run 层本次运行 444 项检查全过 |
 
 每个运行的 `result.json` 里 `error` 为空，`owned_qemu_stopped` 为真，日志里 `panic` 与 `Z8_UNKNOWN` 的计数都是 0。与第六节 r32 底座的结果相比，控制块只有 `enabled_mask` 不同：r32 是 `0x3F`，z8-extended 底座是 `0x1FF`。
 
-2026-12-21 在收束本计划的提交上（代码同 `c53dabc`，其后只有文档改动）把整个测试套件连同慢速测试完整跑了一次：551 通过，4 跳过（同样 4 项图形界面与 Windows 专用测试），0 失败，用时 21 分 2 秒，71 项慢速测试全部通过。
+2026-12-21 在收束本计划的提交上（代码同 `c53dabc`，其后只有文档改动）把整个测试套件连同慢速测试完整跑了一次：551 通过，4 跳过（3 项需要 PySide6，1 项只在 Windows 执行），0 失败，用时 21 分 2 秒，71 项慢速测试全部通过。
 
 V2（六级链上探针）与 V4（读卡证据）属于计划乙，本节没有做。交互核验与真机分阶段验证由用户执行，代理不做。
