@@ -1,18 +1,19 @@
-"""r32 底座双菜单位点校验与 spaf 32 个直通桩钩子剔除。
+"""z8-extended 底座的菜单位点校验与 spaf 32 个直通桩钩子剔除。
 
-在 fenestra-z8 V71.7-r32（No-Fenestra Pure EL1）底座上：
-- 0x403DB694（menu_page）起 16 条指令（64 B）与 0x403AF53C（menu_navigate）
-  起 0x2000 B 均保持原厂字节，不再挂钩菜单派发器；
+在 z8-extended C 4.71（含 NFP v0.5.2）底座上：
+- 0x403AF53C（menu_navigate）起 0x2000 B 与原厂逐字节一致，底座不挂钩菜单导航；
+- 0x403DB694（原厂 menu_page 的首指令）是底座自己的钩子：一个指向 ext_menu_page_lookup
+  （0x401B7C2C）的 b，其后 60 B 与原厂逐字节一致。该函数只在表号 2、项号 0x6F01 时走自己的
+  分支，其余情况执行原厂的页面查找（表 0xA032B50C8，每项 0x60 B）；
 - spaf 的 8 处菜单资产区间（ASSET_RANGES）与底座零交叠，全部直落；
-- spaf 的 33 个钩子里仅 0x4032E130（文本解析链位）承担功能，其余 32 个均为
-  Fenestra-lite 残留直通桩（19 个字体、10 个 UI 主循环、1 个系统派发、
-  2 个菜单），在合成第 1 步（换窗重定位之后）统一剔除并记入 skipped；
-  32 处被剔除位点中有 29 处保持原厂字节、3 处（0x40D60EC8、0x40618B84、
-  0x40618BE0）由 r32 底座挂钩自身处理函数。
+- spaf 的 33 个钩子里仅 0x4032E130（文本解析链位）承担功能，其余 32 个均为 Fenestra-lite 残留
+  直通桩（19 个字体、10 个 UI 主循环、1 个系统派发、2 个菜单），在合成第 1 步（换窗重定位之后）
+  统一剔除并记入 skipped；
+- 32 个被剔除的位点在底座上 28 处等于原厂，4 处由底座自己的钩子占用（PASSTHROUGH_BASE_HOOKS）。
+  spaf 不写这 4 处，底座的钩子保留。
 
-本模块是上述三条结构不变式的机械防线：derive_menu_dispositions 逐项校验，
-任何一条偏离即构建失败；drop_passthrough_hooks 精确剔除 32 钩并仅留
-0x4032E130。
+本模块是上述规则的机械防线：derive_menu_dispositions 逐项校验，任何一条偏离即构建失败；
+drop_passthrough_hooks 精确剔除 32 钩并仅留 0x4032E130。
 """
 
 from __future__ import annotations
@@ -26,10 +27,26 @@ from .writeset import Write, diff_images
 
 VA_BASE = 0x40160000
 
-MENU_PAGE_SITE = 0x403DB694
+MENU_PAGE_SITE = 0x403DB694  # 原厂 menu_page 的入口（首指令 cmp w0, #6，原厂字 7100181f）
 MENU_PAGE_WINDOW = 64  # 16 条原厂指令
 MENU_NAV_SITE = 0x403AF53C
 STOCK_BODY_WINDOW = 0x2000  # 已验证的原厂 menu_navigate 纯净窗口
+
+# z8-extended 底座挂在 menu_page 入口的页面查找钩子：0x403DB694 处是一条指向 LOOKUP_HANDLER_VA 的 b
+# （底座字 17f77166），窗口其余 60 B 等于原厂。处理器是 z8-extended 的 ext_menu_page_lookup
+# （挂钩表在 refs/z8-extended/core/pipeline/builder.py:2235）。
+LOOKUP_HOOK_VA = 0x403DB694
+LOOKUP_HANDLER_VA = 0x401B7C2C
+
+# 32 个被剔除的 spaf 钩位里由 z8-extended 底座自己的钩子占用的 4 处（原厂字 | 底座字）：
+#   0x403DB694  7100181f | 17f77166  b   ext_menu_page_lookup，即 LOOKUP_HOOK_VA
+#   0x40D60EC8  a9bc63f9 | 17d23488  b   live_ui_system_dispatch（盘点表位点 z8ext-dispatch）
+#   0x40618B84  97f6f9f3 | 97edfa01  bl  pb_ui_wait_wrap
+#   0x40618BE0  97f6f97d | 97edf7ef  bl  pb_ui_poll_wrap
+# 这 4 处的规则是「底座的钩子保留，spaf 不写」；其余 28 处必须等于原厂。
+PASSTHROUGH_BASE_HOOKS: frozenset[int] = frozenset(
+    {0x403DB694, 0x40D60EC8, 0x40618B84, 0x40618BE0}
+)
 
 KEEP_HOOK_SITE = 0x4032E130
 EXPECTED_PASSTHROUGH_COUNT = 32
@@ -61,7 +78,7 @@ ASSET_RANGES = [
 
 @dataclass
 class MenuDispositions:
-    """菜单纯净性与 32 钩直通桩剔除的推导证据。"""
+    """菜单位点规则与 32 钩直通桩剔除的推导证据。"""
 
     keep_site: int = KEEP_HOOK_SITE
     dropped_sites: tuple[int, ...] = ()
@@ -79,22 +96,22 @@ def _bt(word: int, pc: int) -> int | None:
 
 
 def derive_menu_dispositions(
-    base_main: bytes, stock_main: bytes, spaf: SpafLayer
+    base_main: bytes,
+    stock_main: bytes,
+    spaf: SpafLayer,
+    banks: list[dict] | None = None,
 ) -> MenuDispositions:
-    """校验 r32 底座双菜单位点纯净、8 处菜单资产零交叠及 spaf 32 钩直通桩签名。
+    """校验 z8-extended 底座的菜单位点规则、8 处菜单资产零交叠及 spaf 32 钩直通桩签名。
 
+    banks 是底座 manifest 的 plan.banks，只用来给被底座改动的钩位标注归属；不给时归属记作 z8ext。
     全部证据写入 evidence 供测试与审计比对；本函数不修改任何层。
     """
+    # z8ext_facts 导入本模块（它用 drop_passthrough_hooks 取 32 个钩子），所以在这里导入它
+    from . import z8ext_facts
+
     disp = MenuDispositions()
 
-    # 1) 底座 0x403DB694 起 64 B（16 条指令）与 0x403AF53C 起 0x2000 B 与原厂逐字节一致
-    page_lo = MENU_PAGE_SITE - VA_BASE
-    if base_main[page_lo : page_lo + MENU_PAGE_WINDOW] != stock_main[
-        page_lo : page_lo + MENU_PAGE_WINDOW
-    ]:
-        raise RuntimeError(
-            f"base {hex(MENU_PAGE_SITE)}+{MENU_PAGE_WINDOW}B diverges from stock"
-        )
+    # 1) 底座 0x403AF53C 起 0x2000 B 与原厂逐字节一致
     nav_lo = MENU_NAV_SITE - VA_BASE
     if base_main[nav_lo : nav_lo + STOCK_BODY_WINDOW] != stock_main[
         nav_lo : nav_lo + STOCK_BODY_WINDOW
@@ -102,10 +119,35 @@ def derive_menu_dispositions(
         raise RuntimeError(
             f"base {hex(MENU_NAV_SITE)}+{hex(STOCK_BODY_WINDOW)} diverges from stock"
         )
+    # 1) 底座 0x403DB694 起 64 B：钩子之后的 60 B 与原厂逐字节一致
+    page_lo = LOOKUP_HOOK_VA - VA_BASE
+    page_rest = MENU_PAGE_WINDOW - 4
+    if base_main[page_lo + 4 : page_lo + MENU_PAGE_WINDOW] != stock_main[
+        page_lo + 4 : page_lo + MENU_PAGE_WINDOW
+    ]:
+        raise RuntimeError(
+            f"base {hex(LOOKUP_HOOK_VA)}+4+{page_rest}B diverges from stock"
+        )
+    # 1) 0x403DB694 的字是指向 LOOKUP_HANDLER_VA 的 b（不是 bl）
+    (page_word,) = struct.unpack_from("<I", base_main, page_lo)
+    page_target = _bt(page_word, LOOKUP_HOOK_VA)
+    if page_word >> 26 != 0x05 or page_target != LOOKUP_HANDLER_VA:
+        found = (
+            f"a branch to {hex(page_target)}"
+            if page_target is not None
+            else f"word {page_word:08x}"
+        )
+        raise RuntimeError(
+            f"base {hex(LOOKUP_HOOK_VA)} is not a b to the page lookup handler "
+            f"{hex(LOOKUP_HANDLER_VA)}: found {found}"
+        )
     disp.evidence["menu_sites"] = {
         "menu_page_len": MENU_PAGE_WINDOW,
         "menu_nav_len": STOCK_BODY_WINDOW,
-        "match_stock": True,
+        "lookup_hook_va": LOOKUP_HOOK_VA,
+        "lookup_handler_va": LOOKUP_HANDLER_VA,
+        "page_rest_match_stock": True,
+        "nav_match_stock": True,
     }
 
     # 2) ASSET_RANGES 8 处区间与底座零交叠
@@ -178,10 +220,35 @@ def derive_menu_dispositions(
         )
 
     disp.dropped_sites = tuple(VA_BASE + h.offset for h in passthrough_hooks)
+
+    # 3) 32 个被剔除位点在底座上的现状（z8ext_facts.spaf_dropped_hooks_status 的盘点行）：
+    #    每一处要么等于原厂，要么 VA 在 PASSTHROUGH_BASE_HOOKS 里（底座的钩子保留，spaf 不写）。
+    rows = z8ext_facts.spaf_dropped_hooks_status(stock_main, base_main, banks)
+    only_layer = sorted(set(disp.dropped_sites) - {row["va"] for row in rows})
+    only_file = sorted({row["va"] for row in rows} - set(disp.dropped_sites))
+    if only_layer or only_file:
+        raise RuntimeError(
+            "dropped passthrough hook sites do not match core-lite-hooks.json: "
+            f"only in the spaf layer {[hex(v) for v in only_layer]}, "
+            f"only in the hook file {[hex(v) for v in only_file]}"
+        )
+    base_hook_sites: list[int] = []
+    for row in rows:
+        if row["status"] == "STOCK":
+            continue
+        if row["va"] not in PASSTHROUGH_BASE_HOOKS:
+            raise RuntimeError(
+                f"dropped passthrough hook at {hex(row['va'])} is changed in the base "
+                f"and is not a base hook site: owner {row['owner']}, "
+                f"base {row['base_hex']}, stock {row['stock_hex']}"
+            )
+        base_hook_sites.append(row["va"])
+    disp.evidence["dropped_hooks"] = rows
     disp.evidence["passthrough_hooks"] = {
         "keep_site": KEEP_HOOK_SITE,
         "dropped_count": len(passthrough_hooks),
         "by_core_off": by_core_off,
+        "base_hook_sites": sorted(base_hook_sites),
     }
     return disp
 

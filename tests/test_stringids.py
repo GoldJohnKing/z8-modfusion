@@ -4,6 +4,7 @@ import struct
 
 import pytest
 
+import z8aio.audit.stringids as sids
 from z8aio.audit.stringids import (
     FENESTRA_FIXED_ID_CLAIMS,
     FENESTRA_MODULE_TEXT_BASE,
@@ -17,7 +18,6 @@ from z8aio.audit.stringids import (
     migrate_id,
     module_slot_id,
 )
-from z8aio.base import reproduce_base
 from z8aio.chain import CARDWAV_ID_DELTA, CARDWAV_ID_LAST_EXCL
 from z8aio.compose import SPAF_NEW_ID
 from z8aio.harvest.nfp import harvest_nfp
@@ -88,14 +88,14 @@ def test_module_slot_layout():
 
 
 @pytest.mark.slow
-def test_choose_free_id_is_unrequested_module_slot():
-    """spaf 标题 id：模块页序号 75 里不超过 0xFFF、值出现位置与原厂全等的最高 id。"""
-    from z8aio import fixtures
+def test_choose_free_id_is_unrequested_module_slot_on_the_z8ext_base():
+    """spaf 标题 id：模块页序号 75 里不超过 0xFFF、值出现位置与原厂全等的最高 id（z8-extended 底座）。"""
+    from z8aio import fixtures, z8ext_base
     from z8aio.audit.stringids import _word32_positions
     from z8aio.harvest.cardwav import harvest_cardwav
 
     stock = fixtures.ensure_stock_main().read_bytes()
-    base = reproduce_base().main.read_bytes()
+    base = z8ext_base.reproduce_z8ext_base().main.read_bytes()
     nfp = harvest_nfp().nfp_main
     cw = harvest_cardwav().grown_main[: len(stock)]
     others = {"stock": stock, "nfp": nfp, "cardwav": cw}
@@ -134,7 +134,7 @@ def test_assert_new_ids_accepts_the_chosen_ids():
 @pytest.mark.parametrize(
     "spaf_id,cw_ids,nonzero,reason",
     [
-        (0xCB7, range(0xFAE, 0xFC3), (), "slot"),  # 第 0 页序号 1：界面会请求
+        (0xD03, range(0xFAE, 0xFC3), (), "slot"),  # 第 1 页序号 1：界面会请求（第 0 页的 id 现在都在 NFP 区间里）
         (0x1000, range(0xFAE, 0xFC3), (), "12-bit"),  # 超过 12 位立即数
         (0xFAD, range(0xF57, 0xF6C), (), "page"),  # 21 个 id 跨第 8、9 页
         (0xFAD, range(0xFA0, 0xFB5), (), "spaf id"),  # 区间把 spaf 的 id 也包了进去
@@ -184,9 +184,114 @@ def test_migrate_id_invariants(spaf_layer):
 
 
 def test_nfp_and_r31_id_claims_constants():
-    """NFP_ID_CLAIMS 覆盖全部 113 个 id（0xC41..0xCB1）；R31_ID_CLAIMS 声明 r31 保留区间。"""
-    assert NFP_ID_CLAIMS == [(0xC41, 0xCB2)]
+    """NFP_ID_CLAIMS 覆盖 NFP v0.5.2 去掉 About 后的 3137..3262 加结束项 3263，即半开区间 (0xC41, 0xCC0)；
+    Z8EXT_ID_CLAIMS 与 R31_ID_CLAIMS 声明同两个半开区间。"""
+    assert NFP_ID_CLAIMS == [(0xC41, 0xCC0)]
     assert R31_ID_CLAIMS == [(0x1F40, 0x1F4B), (0x1F50, 0x1F70)]
+    assert sids.Z8EXT_ID_CLAIMS == ((0x1F40, 0x1F4B), (0x1F50, 0x1F70))
+
+
+def _in(claims, value):
+    return any(lo <= value < hi for lo, hi in claims)
+
+
+def test_assert_new_ids_rejects_the_nfp_and_z8ext_ranges():
+    """NFP v0.5.2 与 z8-extended 的区间都拒绝（含两端）；spaf 的 0xFAD 与 card-wav 的 0xFAE..0xFC2 照常通过。"""
+    class_off = 0x4E04B40
+    img = _FakeImage(class_off + 0x2000)
+    cardwav = range(0xFAE, 0xFC3)
+
+    # NFP：第一个 id 3137（0xC41）到最后一个 id 3262（0xCBE）都按 NFP 区间拒绝，放在 card-wav 区间里也一样。
+    # 0xCB7 是模块页第 0 页的序号 1，v0.5.1 时由模块页规则拒绝，现在先按 NFP 区间拒绝。
+    for nfp_id in (0xC41, 0xCB7, 0xCBE):
+        assert _in(NFP_ID_CLAIMS, nfp_id)
+        with pytest.raises(RuntimeError, match="NFP") as ei:
+            assert_new_ids(img.data, nfp_id, cardwav, class_off)
+        assert "12-bit" not in str(ei.value)
+        with pytest.raises(RuntimeError, match="NFP"):
+            assert_new_ids(img.data, 0xFAD, range(nfp_id, nfp_id + 1), class_off)
+    # 0xCC0 是 NFP 半开区间的终点，不在 NFP 区间里：拒绝它的是模块页规则（第 0 页序号 10）
+    assert not _in(NFP_ID_CLAIMS, 0xCC0)
+    with pytest.raises(RuntimeError, match="module page") as ei:
+        assert_new_ids(img.data, 0xCC0, cardwav, class_off)
+    assert "NFP" not in str(ei.value)
+
+    # z8-extended：两个半开区间的四个端点都拒绝，并且先于 12 位立即数报错
+    for z8ext_id in (0x1F40, 0x1F4A, 0x1F50, 0x1F6F):
+        assert _in(sids.Z8EXT_ID_CLAIMS, z8ext_id)
+        with pytest.raises(RuntimeError, match="reserved") as ei:
+            assert_new_ids(img.data, z8ext_id, cardwav, class_off)
+        assert "12-bit" not in str(ei.value)
+        with pytest.raises(RuntimeError, match="reserved"):
+            assert_new_ids(img.data, 0xFAD, range(z8ext_id, z8ext_id + 1), class_off)
+
+    # D24：模块页规则和 spaf 的 0xFAD 作为保守约束保留；0xFAD 与 card-wav 的 0xFAE..0xFC2 不在任何一个区间里
+    for value in (0xFAD, *cardwav):
+        assert not _in(NFP_ID_CLAIMS, value)
+        assert not _in(FENESTRA_FIXED_ID_CLAIMS, value)
+        assert not _in(sids.Z8EXT_ID_CLAIMS, value)
+        assert not _in(R31_ID_CLAIMS, value)
+    assert_new_ids(img.data, 0xFAD, cardwav, class_off)
+
+
+def test_assert_new_ids_rejects_the_z8ext_range_without_the_r31_claims(monkeypatch):
+    """把 R31_ID_CLAIMS 清空后，z8-extended 的区间单独仍拒绝四个端点；区间外的值走到 12 位立即数报错。"""
+    monkeypatch.setattr(sids, "R31_ID_CLAIMS", [])
+    class_off = 0x4E04B40
+    img = _FakeImage(class_off + 0x2000)
+    for z8ext_id in (0x1F40, 0x1F4A, 0x1F50, 0x1F6F):
+        with pytest.raises(RuntimeError, match="z8-extended"):
+            assert_new_ids(img.data, z8ext_id, range(0xFAE, 0xFC3), class_off)
+    for outside in (0x1F4B, 0x1F4F, 0x1F70):
+        assert not _in(sids.Z8EXT_ID_CLAIMS, outside)
+        with pytest.raises(RuntimeError, match="12-bit") as ei:
+            assert_new_ids(img.data, outside, range(0xFAE, 0xFC3), class_off)
+        assert "z8-extended" not in str(ei.value)
+
+
+@pytest.mark.slow
+def test_claims_follow_the_z8ext_base():
+    """z8-extended 底座上的三个区间来源与常量一致。
+
+    NFP：上游 compat/nfp/apply_nfp.py 的 STRING_ENTRIES 一行给出 3137..3262，3263 是结束项。
+    z8-extended：文本处理器 live_ui_menu_text 的两个区间从四个指令字解码，与 Z8EXT_ID_CLAIMS 相同；
+    扩展菜单 bank 里的 id 字面量都落在这两个区间里。
+    """
+    from z8aio import z8ext_base, z8ext_facts
+
+    base = z8ext_base.reproduce_z8ext_base().main.read_bytes()
+    first, last = z8ext_facts.nfp_string_range()
+    assert (first, last) == (3137, 3262) == (0xC41, 0xCBE)
+    # 最后一个 NFP id 是 3262，3263 是结束项，半开区间的终点是 3264 = 0xCC0
+    assert NFP_ID_CLAIMS == [(first, last + 2)] == [(0xC41, 0xCC0)]
+    assert sids.FIXED_ID_CLAIMS == NFP_ID_CLAIMS + FENESTRA_FIXED_ID_CLAIMS
+
+    ranges = z8ext_facts.text_handler_ranges(base)
+    assert ranges == [(0x1F40, 0x1F4A), (0x1F50, 0x1F6F)]
+    assert sids.Z8EXT_ID_CLAIMS == tuple((lo, hi + 1) for lo, hi in ranges)
+    assert [tuple(claims) for claims in R31_ID_CLAIMS] == list(sids.Z8EXT_ID_CLAIMS)
+
+    literals = z8ext_facts.ext_menu_id_literals(base)
+    assert literals["single"] and literals["ranges"]
+    assert all(_in(sids.Z8EXT_ID_CLAIMS, value) for value in literals["single"])
+    for _, start, length in literals["ranges"]:
+        assert all(_in(sids.Z8EXT_ID_CLAIMS, start + i) for i in range(length))
+
+    # NFP 与 z8-extended 的区间不相交；spaf 的 0xFAD 与 card-wav 的 0xFAE..0xFC2 不落在 NFP、
+    # z8-extended、fenestra 固定串和管理页的任何一个区间里（NFP 与 fenestra 两个区间本身有重叠）
+    nfp_ids = set(range(*NFP_ID_CLAIMS[0]))
+    z8ext_ids = {lo + i for lo, hi in sids.Z8EXT_ID_CLAIMS for i in range(hi - lo)}
+    fen_ids = {lo + i for lo, hi in FENESTRA_FIXED_ID_CLAIMS for i in range(hi - lo)}
+    assert nfp_ids & fen_ids  # 历史上的 3137 撞车：fenestra 固定串在 NFP 的区间里
+    assert not (nfp_ids & z8ext_ids)
+    assert not (z8ext_ids & fen_ids)
+    own_ids = {0xFAD, *range(0xFAE, 0xFC3)}
+    assert not (own_ids & (nfp_ids | z8ext_ids | fen_ids))
+    # D24：模块页规则保留。spaf 的 0xFAD 在第 9 页的序号 75，card-wav 的 21 个 id 都在第 10 页
+    assert (0xFAD - FENESTRA_MODULE_TEXT_BASE) % FENESTRA_MODULE_TEXT_STRIDE == MODULE_SLOT_NEVER_REQUESTED
+    assert {
+        (value - FENESTRA_MODULE_TEXT_BASE) // FENESTRA_MODULE_TEXT_STRIDE for value in range(0xFAE, 0xFC3)
+    } == {10}
 
 
 @pytest.mark.parametrize("nfp_id", [0xC52, 0xC80, 0xCB1])

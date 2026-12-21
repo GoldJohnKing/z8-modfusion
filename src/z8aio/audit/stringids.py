@@ -19,26 +19,31 @@ from ..writeset import Write
 
 VA_BASE = 0x40160000
 
-# id 区间声明（语义级，非值出现）。
-# 历史来源与保守兼容约束（r17 底座时期 core-overlay menu.c L946/L950，当时编译地址为
-# 0x401CD49C/0x401CD4DC 的 sub+cmp；r31 起底座已移除全部 EL0 .wlm 模块页，r32 相同，此处保守保留）：
+# id 区间声明（语义级，非值出现）。每个区间都是半开的 [起, 止)。
+# 历史来源与保守约束（r17 底座时期 core-overlay menu.c L946/L950，当时编译地址为
+# 0x401CD49C/0x401CD4DC 的 sub+cmp；r31 起底座已移除全部 EL0 .wlm 模块页，z8-extended 底座相同）：
 # 固定串 [0xC52,0xC6C)（26 个 id，源码 TEXT 到 TEXT+25），管理页 [0xC6C,0xCB6)。
 #   r17 0x401CD414：subs w23,w21,#0xcb6 → 其上是模块页，每页 76 个 id，页号 = 模块槽位
 #                    （r17 0x401CD43C 起的 umull 除以 76；0x401CD474 的 msub 求页内序号）。
 #   r17 0x401CD578：序号 > 0x49(73) 的分支里只有 0x4a(74) 取模块名，序号 75 直接走
 #                    空串出口。界面侧会请求的最大序号是 74（Apps 条目），无表达式请求 75。
-# r32 现行约束：r32（No-Fenestra Pure EL1）在 0x4032E130 改挂 0x401EC618（纯 EL1 文本处理器），
-# 处理照片 LUT 菜单 [0x1F40, 0x1F4B)、扩展菜单 [0x1F50, 0x1F60) 与 S&Q 菜单
-# [0x1F60, 0x1F70)（未命中则解帧尾跳 0x401FDD80 重放首指令回到原厂 0x4032E134）。
-# SPAF core_lite.bin 重定位后在 0x40A324E0 仍保留对 0xC40 的空串拦截（原厂与
-# NFP 中 0xC40 均为占位哨兵，建档记录用于防止后续误用）。
-# NFP v0.5.1 的字符串 id 申报自 0xC41（3137）起至 3249（0xCB1，共 113 个 id，
-# z8patch/shared.py 的 STRING_IDS）。NFP_ID_CLAIMS 完整覆盖 [0xC41, 0xCB2)，
-# R31_ID_CLAIMS 声明 r31 起保留、r32 沿用的区间 [(0x1F40, 0x1F4B), (0x1F50, 0x1F70)]。
+# 决策 D24（设计 v11）：字符串 id 保留模块页规则和 spaf 的 0xFAD。规则的来历是 r17 时期卡上模块的
+# 结构，在 z8-extended 底座上只作保守约束。
+# z8-extended 底座在 0x4032E130 改挂它自己的文本处理器 live_ui_menu_text（0x401EE070），处理
+# 0x1F40..0x1F4A 与 0x1F50..0x1F6F 两个区间。区间从 0x401EE08C、0x401EE098、0x401EE0B0、
+# 0x401EE0B8 四个指令字的立即数解码（z8ext_facts.text_handler_ranges）；未命中时跳 0x401FDD80
+# 重放首指令，回到原厂 0x4032E134。Z8EXT_ID_CLAIMS 声明这两个区间，与 r31 起、r32 沿用的
+# R31_ID_CLAIMS 相同。两个常量分开：底座升级后 z8-extended 的区间变了，r31 的保守约束仍然有效。
+# SPAF core_lite.bin 重定位后在 0x44F714E0（尾部页 A 起始 + 0x4E0）仍保留对 0xC40 的空串拦截
+# （原厂与 NFP 中 0xC40 均为占位哨兵，建档记录用于防止后续误用）。
+# NFP v0.5.2 去掉 About 之后，字符串 id 是 3137..3262（0xC41..0xCBE），3263（0xCBF）是结束项
+# （refs/z8-extended/compat/nfp/apply_nfp.py 里定义 STRING_ENTRIES 的一行，见
+# z8ext_facts.nfp_string_range）。NFP_ID_CLAIMS 是 [0xC41, 0xCC0)，结束项也算在内。
 FENESTRA_FIXED_ID_CLAIMS = [(0xC52, 0xC6C), (0xC6C, 0xCB6)]
 FENESTRA_MODULE_TEXT_BASE = 0xCB6
 FENESTRA_MODULE_TEXT_STRIDE = 76
-NFP_ID_CLAIMS = [(0xC41, 0xCB2)]
+NFP_ID_CLAIMS = [(0xC41, 0xCC0)]
+Z8EXT_ID_CLAIMS = ((0x1F40, 0x1F4B), (0x1F50, 0x1F70))
 R31_ID_CLAIMS = [(0x1F40, 0x1F4B), (0x1F50, 0x1F70)]
 FIXED_ID_CLAIMS = NFP_ID_CLAIMS + FENESTRA_FIXED_ID_CLAIMS  # 任何新 id 都不得落入
 ID_MAX = 0xFFF  # spaf 分类器与 card-wav 桩的比较指令只用 12 位立即数
@@ -223,8 +228,8 @@ def assert_new_ids(
 ) -> None:
     """合成镜像上的新 id 审计（构建期强制；任何一条不符即构建失败）。
 
-    - 每个 id 非负、不落在 r31 保留区间（R31_ID_CLAIMS）、不超过 0xFFF，且不落在 NFP 与
-      fenestra 固定串、管理页区间内；
+    - 每个 id 非负、不落在 z8-extended 与 r31 的保留区间（Z8EXT_ID_CLAIMS、R31_ID_CLAIMS）、
+      不超过 0xFFF，且不落在 NFP 与 fenestra 固定串、管理页区间内；
     - 合成镜像在分类表副本（card-wav 追加区，class_table_off 起）加 id 处的字节是 0；
     - 分类表零区边界：class_table_off 非负且 class_table_off + 0x1F70 不越入 CardWAV
       代码单元（0x4E0C000），且 [class_table_off + 0x1F40 : class_table_off + 0x1F70] 全零；
@@ -250,9 +255,13 @@ def assert_new_ids(
     for v in [spaf_id, *ids]:
         if v < 0:
             raise RuntimeError(f"id {v:#x} must be non-negative")
-        # 必须在 v > ID_MAX（0xFFF）之前检查 R31_ID_CLAIMS，避免不可达分支
+        # 必须在 v > ID_MAX（0xFFF）之前检查两个保留区间，避免不可达分支
         if any(clo <= v < chi for clo, chi in R31_ID_CLAIMS):
             raise RuntimeError(f"id {v:#x} falls inside an r31 reserved string ID range")
+        if any(clo <= v < chi for clo, chi in Z8EXT_ID_CLAIMS):
+            raise RuntimeError(
+                f"id {v:#x} falls inside a z8-extended reserved string ID range"
+            )
         if v > ID_MAX:
             raise RuntimeError(f"id {v:#x} exceeds the 12-bit immediate limit (12-bit compare)")
         in_nfp = any(clo <= v < chi for clo, chi in NFP_ID_CLAIMS)
