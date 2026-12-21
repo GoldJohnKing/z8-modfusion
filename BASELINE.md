@@ -114,7 +114,7 @@ r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0
 | 字体 `NotoSansSC[wght].ttf`（SIL OFL 1.1，许可是同目录的 `OFL.txt`） | 17,772,300 B | `a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da` |
 | 工具链（`tools/llvm-21.1.8-ubuntu` 的 clang-21、`ld.lld`、`llvm-nm` 等，`tools/llvm-18.1.8-noble` 的 clang-18） | 无 | Ubuntu clang version 21.1.8 (6ubuntu1)，Ubuntu clang version 18.1.8 (20ubuntu8) |
 
-模块在构建前后的核对项目与上一节相同，固定值换成上表和下面变化对照表里的新值。输出目录已存在时只核对五个文件的哈希、`manifest.json` 的 `build_id` 等于 `0xABB06030`、`stage1/payload.elf` 是文件。底座一共构建了七次，`verify_reproducible` 调用了三次，每次构建两次，默认目录另构建一次。每一次调用里的两次构建，五个文件的哈希都相同。后两次调用的四次构建和默认目录那一次，五个文件逐字节比较过，都相同；第一次调用的两次构建只有 MAIN 的哈希留了下来，与另外五次相同。NFP bundle 的 `v050_bundle.bin` 和 `manifest.json` 与 `98047ab` 的 bundle 逐字节相同（`cmp` 无输出），`receipt.txt` 只有输出路径一行不同，因为重定位器 `compat/nfp/relocate_nfp.py` 和 `compat/nfp/apply_nfp.py` 在两个提交之间没有改。
+模块在构建前后的核对项目与上一节相同，固定值换成上表和下面变化对照表里的新值。输出目录已存在时只核对五个文件的哈希、`manifest.json` 的 `build_id` 等于 `0xABB06030`、`stage1/payload.elf` 是文件。底座升级计划的 Task 2 一共构建了七次底座，`verify_reproducible` 调用了三次，每次构建两次，默认目录另构建一次。之后完整测试套件的慢速测试又构建了两次，哈希相同（见 `docs/manual-verification.md` 第十节）。每一次调用里的两次构建，五个文件的哈希都相同。后两次调用的四次构建和默认目录那一次，五个文件逐字节比较过，都相同；第一次调用的两次构建只有 MAIN 的哈希留了下来，与另外五次相同。NFP bundle 的 `v050_bundle.bin` 和 `manifest.json` 与 `98047ab` 的 bundle 逐字节相同（`cmp` 无输出），`receipt.txt` 只有输出路径一行不同，因为重定位器 `compat/nfp/relocate_nfp.py` 和 `compat/nfp/apply_nfp.py` 在两个提交之间没有改。
 
 工具链文件与 r31、r32 底座用的是同一套。上游没有发布参照哈希，这些值是本机多次构建一致的记录。`build/base-r17`、`build/base-r31`、`build/base-r32` 与 `build/base-z8ext-c471` 保持原样，没有覆盖。升级计划见 `docs/superpowers/plans/2026-12-21-z8-extended-base-upgrade-80f3a63.md`。
 
