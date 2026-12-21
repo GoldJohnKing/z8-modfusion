@@ -22,6 +22,25 @@ def test_assert_layout_rejects_overlap_and_out_of_page(monkeypatch):
         tail.assert_layout()
 
 
+def test_assert_layout_rejects_a_unit_below_the_card_wav_end(monkeypatch):
+    """card-wav 追加区的末尾晚于 spaf core 的起点：报 spaf-core，不报单元之间的重叠。"""
+    monkeypatch.setattr(tail, "CARDWAV_APPEND_END", 0x44F71800)
+    with pytest.raises(AssertionError, match="spaf-core"):
+        tail.assert_layout()
+
+
+def test_assert_layout_rejects_an_image_length_that_moves_the_banner(monkeypatch):
+    """镜像比尾部末尾长一页：横幅不再占镜像的末尾 13 字节，报 banner。"""
+    monkeypatch.setattr(tail, "IMAGE_LEN", 81_874_944 + 4096)
+    with pytest.raises(AssertionError, match="banner"):
+        tail.assert_layout()
+
+
+def test_spaf_window_is_the_four_tail_pages():
+    """换窗窗口是尾部四页：plan_relocation 要求窗长不小于 0x33C0，三页（0x3000）不够。"""
+    assert tail.spaf_window() == (0x44F71000, 0x44F75000)
+
+
 def test_assert_branch_range():
     tail.assert_branch_range(0x44F71800, 0x4032E130)
     with pytest.raises(ValueError):

@@ -73,8 +73,14 @@ BRANCH_REACH = 0x8000000  # b、bl 的 26 位有符号立即数乘以 4：正负
 
 
 def spaf_window() -> tuple[int, int]:
-    """spaf core 与 arena 的换窗窗口：页 A、B、C，即 [PAGE_A, PAGE_BC + 8192)。"""
-    return PAGE_A, PAGE_BC + PAGES_BC_LEN
+    """spaf core 与 arena 的换窗窗口：尾部四页，即 [PAGE_A, TAIL_END)。
+
+    relocate.plan_relocation 要求窗长不小于 core + 0x1000 + arena（0x33C0），只含 core 与
+    arena 的三页（页 A、B、C，共 0x3000）不够，所以窗口延到尾部末尾。规划器仍把 core 放在
+    PAGE_A、arena 放在 PAGE_BC，页 D 留给各层跳板。返回的是 VA；plan_relocation 取文件
+    偏移，调用方减去 VA_BASE。
+    """
+    return PAGE_A, TAIL_END
 
 
 def assert_layout() -> None:
