@@ -76,7 +76,7 @@ def test_load_real_rules_table():
     assert "range:0x401680E8-0x401680F0" in sites
     chain_entry = next(e for e in entries if e.site == "va:0x4032E130")
     assert "z8aio/chain" in chain_entry.parties
-    assert chain_entry.expected["fenestra_word"] == "3af9fa17"
+    assert chain_entry.expected["z8ext_word"] == "17faffd0"
     assert "id:3137" in sites
     assert any(e.site.startswith("range:0x401A0000") for e in entries)
     # 身份三处（0xEB29FC 12 字节族 / 0x14EAA90 / 0x44F64954，compose 审计放宽为
@@ -86,6 +86,11 @@ def test_load_real_rules_table():
         "range:0x4164AA90-0x4164AA99",
         "range:0x44F64954-0x44F6495D",
         "range:0x401FE060-0x401FE064",
+        # z8-extended 底座（D23）：拷贝终点位点、可执行映射记录、横幅、Language35 目录项
+        "va:0x41184D8C",
+        "range:0x44F16050-0x44F16070",
+        "range:0x44F74FF3-0x44F75000",
+        "range:0x4327C6B8-0x4327C6C0",
     ):
         assert site in sites
     # 每条的 rule 合法

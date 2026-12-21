@@ -157,8 +157,8 @@ COPY_END_SITE = 0x41184D8C
 
 # 有依据的多写者字节（VA，字节数，依据）。单写者断言对它们放行，其余字节恰一个终写者。
 SANCTIONED_MULTI_WRITERS = [
-    (0x4032E130, 4, "链首：fenestra 钩字被链首字替换（与 card-wav 钩字同值）"),
-    (0x40F3E78C, 4, "fenestra 的 N-RAW 钩字落在 spaf AF blob 内（R7），行为经 z8aio/nraw 跳板恢复"),
+    (0x4032E130, 4, "链首：z8ext 的钩字被链首字替换（与 card-wav 钩字同值）"),
+    (0x40F3E78C, 4, "z8ext 的 N-RAW 钩字落在 spaf AF blob 内（R7），行为经 z8aio/nraw 跳板恢复"),
     (0x40F3D814, 4, "spaf blob 的存储指令被 z8aio/nraw 钩替换（R2）"),
     (0x40F411E8, 4, "spaf blob 的 AF 门控读指令被 z8aio/spaf_defaults 钩替换（R2）"),
     (0x40F413B0, 4, "spaf blob 的菜单绘制比较指令被 z8aio/spaf_defaults 钩替换（R2）"),
@@ -168,6 +168,7 @@ SANCTIONED_MULTI_WRITERS = [
     (0x44F6C44C, 4, "card-wav 单元 m2_api 的 bootstrap kind 门被 z8aio/cwburst 换成集合测试跳板入口（R2）"),
     (0x44F6C454, 4, "card-wav 单元 m2_api 的槽 kind 常量传播字被 z8aio/cwburst 恢复为 ldr w11,[x0]（R2）"),
     (0x40F9D00C, 4, "card-wav 的帘级 stop 钩字被 z8aio/cwburst 还原为原厂指令（R2，尾段释放点迁至 0x40F9D06C）"),
+    (0x44F16060, 4, "可执行映射记录的终点字段：card-wav 写入 0x44F71000，z8aio/tail 把它延到 0x44F75000（R3，尾部层延长可执行映射）"),
 ]
 
 
