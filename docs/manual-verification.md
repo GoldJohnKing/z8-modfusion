@@ -530,3 +530,5 @@ z8-qemu/.local/venv/bin/python z8-qemu/tools/inspect_virtual_exfat.py /tmp/openc
 ### 4. 测试套件
 
 2026-12-22 在 `34f3de9` 上（分支 `feat/z8-extended-integration`，运行时工作区只有本文、`BASELINE.md` 和设计文档三份文档的未提交改动，另有一个不属于本计划的未跟踪目录 `video-production/`）把整个测试套件连同慢速测试完整跑了一次，命令是 `uv run pytest -q -rs -p no:cacheprovider`：625 通过，4 跳过，0 失败，用时 22 分 35 秒（00:10 到 00:33），退出码 0，收集时 `-m slow` 选中的 79 项慢速测试全部通过。跳过的 4 项里 3 项需要 PySide6（`tests/test_gui_app.py` 和 `tests/test_gui_shutter_sound.py` 两个模块在导入时整体跳过，各计 1 项。`tests/test_gui_companion_tools.py` 里还有 1 项），另 1 项只在 Windows 执行（`tests/test_gui_shutter_audio.py` 的内嵌 FFmpeg 烟雾测试）。运行前后 `pgrep -fa qemu-system-aarch64` 都没有别的模拟器进程。套件里的慢速冒烟测试（V1、V2、V3、V3b、V3c）在这次运行里又各跑了一遍，都通过。完整日志在 `/tmp/opencode/t8/pytest-full.log`，不在 git 里。运行时文档里本小节这一行还没有写，套件跑完后才补上，没有测试读这份文档。
+
+计划乙最终评审的修复轮之后，2026-12-22 又在 `8a62f7e` 上把整个测试套件连同慢速测试完整跑了一次，命令相同：637 通过，4 跳过，0 失败，用时 22 分 39 秒，退出码 0。合成镜像、升级包和 `report.json` 与上一段记录的逐字节相同（MAIN SHA-256 `bae99685…c02f`，Build ID `0x5503F436`）。完整日志在 `/tmp/opencode/plan-b-final-suite.log`，不在 git 里。
