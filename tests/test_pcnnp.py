@@ -239,40 +239,6 @@ def composed(tmp_path_factory):
 
 
 @pytest.mark.slow
-def test_compose_pcnnp_applied(composed):
-    """五条模型 Write 落地：记录头不变、body 等于模型文件 body。"""
-    from z8aio import fixtures
-
-    main = composed["main"]
-    r = composed["result"]
-    stock = fixtures.ensure_stock_main().read_bytes()
-    writes = r.applied.get("z8aio/pcnnp", [])
-    assert len(writes) == 5
-    assert {w.tag for w in writes} == {
-        "pcnnp:700", "pcnnp:740", "pcnnp:744", "pcnnp:750", "pcnnp:754"
-    }
-    for spec in pcnnp.MODELS.values():
-        assert main[spec.offset : spec.offset + spec.header] == stock[
-            spec.offset : spec.offset + spec.header
-        ]
-        body = main[spec.offset + spec.header : spec.offset + spec.header + spec.body]
-        assert hashlib.sha256(body).hexdigest() == spec.body_sha256
-
-
-@pytest.mark.slow
-def test_compose_pcnnp_report(composed):
-    """report.json 的 pcnnp 段：钉版、五模型 diff_bytes 金样（默认 744=V4，合计 4494063）。"""
-    import json
-
-    report = json.loads(composed["result"].report.read_text())["pcnnp"]
-    assert report["pinned_commit"] == pcnnp.SUBMODULE_PIN
-    assert report["applied"] is True
-    diff = {m["key"]: m["diff_bytes"] for m in report["models"]}
-    assert diff == {"700": 790811, "740": 768759, "744": 1140663, "750": 757023, "754": 1036807}
-    assert sum(diff.values()) == 4494063
-
-
-@pytest.mark.slow
 def test_compose_pcnnp_identity(composed):
     """版本身份：运行时/尾身份/横幅与公共版本指令族均为 05.01.p1 终写值。"""
     from z8aio.identity import pub_ver_words

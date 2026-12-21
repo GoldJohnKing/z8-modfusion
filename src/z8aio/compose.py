@@ -34,7 +34,9 @@
    跳板在尾部页 D +0x200 起（详见 docs/analysis/cardwav-burst.md）。
    合成不写模型：模型由卡上文件提供（设计 4.6，Plan C）。
 6. 身份（Task 14）：stamp_identity 终写（Build ID 最后盖；横幅在镜像末尾 13 字节）。
-6b. 构建期对账：分支距离、启动拷贝终点等于底座值、单写者与对账覆盖（L3）。
+6b. 构建期对账：分支距离、启动拷贝终点等于底座值、单写者与对账覆盖（L3）；底座完整性
+   （合成镜像里与底座不同的字节都在登记写入或对账区间内，audit/base_integrity）与 NFP 窗口完整性
+   （NFP 的应用窗口和回退窗口里等于底座，对账位点除外，audit/nfp_windows）。
 6c. RAM 别名普查（M5）：自有代码与跳板不落入初始化数据段别名窗口，记录交叉引用；
    落在对账条目区间内的写入单列为放行（裁定 R40）。
 7. 重封与落盘：envelope.repack（变长模块、模块名 eg2070_0501p1.bi），全部校验通过
@@ -51,7 +53,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import fixtures, tail, z8ext_base
+from .audit.base_integrity import assert_base_integrity, reconciled_ranges
 from .audit.intersect import pairwise_conflicts
+from .audit.nfp_windows import assert_nfp_windows
 from .audit.ramalias import (
     INIT_DATA_END,
     INIT_DATA_OFF,
@@ -835,6 +839,12 @@ def compose(
     # 启动拷贝终点：叠加层不改底座的值（设计 4.4 起不再要求终点高于自有单元）。
     assert_copy_end(copy_end_unchanged(base, image))
     audit_applied(len(image), z8ext_ws, applied, entries)
+    # 底座完整性与 NFP 窗口完整性（设计 4.7）：对账区间是对账表里合成镜像真正写过的条目区间；
+    # 登记写入与 audit_applied 看到的是同一份（applied）。
+    reconciled = reconciled_ranges(image, base, entries)
+    registered = [w for writes in applied.values() for w in writes]
+    base_integrity = assert_base_integrity(image, base, registered, reconciled)
+    nfp_report = assert_nfp_windows(image, base, reconciled)
     # extbank 终检：两个条目表字段与原厂逐字节一致、保存桩 acquire 位已作废
     assert_extbank_integrity(bytes(image), stock, spaf)
     # cwburst 终检：五处补丁字与三段跳板就位、帘级 stop 位点已还原原厂
@@ -940,6 +950,8 @@ def compose(
             "toggle_stub_neutralized": stub_neutralized,
         },
         "cwburst": cwburst_report,
+        "base_integrity": base_integrity,
+        "nfp_windows": nfp_report,
         "ram_alias": {
             "window": [hex(INIT_DATA_OFF), hex(INIT_DATA_END), hex(INIT_DATA_VA)],
             "window_bytes": alias.window_bytes,

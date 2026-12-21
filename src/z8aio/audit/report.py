@@ -7,7 +7,6 @@ from pathlib import Path
 
 from .. import fixtures, tail, z8ext_base
 from ..harvest.cardwav import harvest_cardwav
-from ..harvest.nfp import harvest_nfp
 from ..harvest.spaf import harvest_spaf
 from ..writeset import diff_images
 from .intersect import occupancy_map, pairwise_conflicts
@@ -52,13 +51,11 @@ def write_conflict_report(doc_path: Path = CONFLICT_DOC) -> Path:
 
     spaf_layer, spaf_ws = _spaf_flattened()
     _cardwav_layer, cardwav_writes = _cardwav_writes()
-    nfp_layer = harvest_nfp()
 
     layers = {
         "z8ext": z8ext_ws.writes,
         "spaf": spaf_ws.writes,
         "cardwav": cardwav_writes,
-        "nfp(参考)": nfp_layer.writes,
     }
     conflicts = pairwise_conflicts(layers)
     applied_occ = occupancy_map(
@@ -93,8 +90,8 @@ def write_conflict_report(doc_path: Path = CONFLICT_DOC) -> Path:
         "# z8-extended 底座 × 三层交叉分析（设计 4.4，实测）",
         "",
         (
-            "写入集：z8ext（z8-extended 底座对原厂的 diff）、spaf（v36-lite 扁平化，重组对拍上游全等）、"
-            "card-wav（in_main + 追加区）、NFP v0.5.1（仅参考，不参与叠加）。"
+            "写入集：z8ext（z8-extended 底座对原厂的 diff，NFP v0.5.2 已编进底座）、spaf（v36-lite "
+            "扁平化，重组对拍上游全等）、card-wav（in_main + 追加区）。"
         ),
         "",
         "## 一、成对比特级交点",
@@ -104,10 +101,7 @@ def write_conflict_report(doc_path: Path = CONFLICT_DOC) -> Path:
     ]
     pair_notes = {
         ("cardwav", "z8ext"): "card-wav 就地编辑与底座冲突（BSS、0x4032E130 标签钩等）",
-        ("cardwav", "nfp(参考)"): "参考对照，不叠加",
-        ("nfp(参考)", "z8ext"): "NFP v0.5.2 已编进底座（设计 4.2）；参考层是 v0.5.1，差异只作对照",
         ("spaf", "z8ext"): "spaf 就地编辑与底座冲突（掩码族、钩子、单元区）",
-        ("nfp(参考)", "spaf"): "参考对照，不叠加",
         ("cardwav", "spaf"): "两叠加层互交（0x4032E130 链等）",
     }
     for (a, b), pairs in sorted(conflicts.items()):

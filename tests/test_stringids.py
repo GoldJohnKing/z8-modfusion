@@ -20,7 +20,6 @@ from z8aio.audit.stringids import (
 )
 from z8aio.chain import CARDWAV_ID_DELTA, CARDWAV_ID_LAST_EXCL
 from z8aio.compose import SPAF_NEW_ID
-from z8aio.harvest.nfp import harvest_nfp
 from z8aio.harvest.spaf import harvest_spaf
 
 VA_BASE = 0x40160000
@@ -96,9 +95,8 @@ def test_choose_free_id_is_unrequested_module_slot_on_the_z8ext_base():
 
     stock = fixtures.ensure_stock_main().read_bytes()
     base = z8ext_base.reproduce_z8ext_base().main.read_bytes()
-    nfp = harvest_nfp().nfp_main
     cw = harvest_cardwav().grown_main[: len(stock)]
-    others = {"stock": stock, "nfp": nfp, "cardwav": cw}
+    others = {"stock": stock, "cardwav": cw}
     chosen = choose_free_id(base, others)
     assert chosen == SPAF_NEW_ID == 0xFAD
     assert chosen <= 0xFFF
@@ -107,8 +105,8 @@ def test_choose_free_id_is_unrequested_module_slot_on_the_z8ext_base():
     higher = module_slot_id(10, 75)
     assert higher == 0xFF9
     ref = set(_word32_positions(stock, higher))
-    assert any(set(_word32_positions(img, higher)) != ref for img in (base, nfp, cw))
-    # 选定值的 4 字节出现位置在四个参照镜像与底座里完全一致
+    assert any(set(_word32_positions(img, higher)) != ref for img in (base, cw))
+    # 选定值的 4 字节出现位置在各参照镜像与底座里完全一致（NFP v0.5.2 已编进底座）
     ref = set(_word32_positions(stock, chosen))
     assert set(_word32_positions(base, chosen)) == ref
     for img in others.values():
