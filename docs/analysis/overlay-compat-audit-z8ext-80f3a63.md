@@ -89,6 +89,8 @@ r32 的假设：窗口 `0x40A32000..0x40A40F00` 全零可用（`reconciliation.j
 
 状态：冲突（r32 窗口被 bank 占用；设计 4.4 已给出解法）。
 
+更正（2026-12-22）：上面说 `core_lite.bin` 里指向单元自身的 adrp、adr 是两处 adrp 加一处 adr，共三条，这个数不对，实际是六条。五条在被剔除的直通桩组里，是 core+0xD0 与 core+0xDC 两条 adrp，以及 core+0xEC、core+0x104、core+0x11C 三条 adr。第六条 core+0x4EC 是 `adr x9`（字节 `49 07 00 10`），在可达代码里。它所在的函数对 id 0xC40 把单元内一张表（core+0x5D4）的地址经 `[x2]` 交给调用方，不向单元里写。adrp 和 adr 按 PC 相对寻址，换窗时指令和目标一起搬到尾部页，重定位之后指向不变，所以「换窗后它们指向错位」这句也不对。这一类指令以计划乙的构建期审计为准（`src/z8aio/audit/units_readonly.py`，裁定 R50）。审计的规则是指向单元内部的 adrp、adr 只允许出现在被剔除的直通桩组里，或者出现在逐字节钉定的位置（core+0x4EC）。第 4 节表格的「单元里的 adrp 与 adr」一行和第 5 节第 5 点沿用了三条这个数，按本段更正。
+
 ### 2.3 32 个直通钩子的剔除
 
 作用与位置。`src/z8aio/menus.py:81` 的 `derive_menu_dispositions` 做三项校验，`:189` 的 `drop_passthrough_hooks` 剔除 32 条钩子，只留 `0x4032E130`。
@@ -532,6 +534,8 @@ DS 号构造位置，原厂对底座：0x0200054B 12:12，0x02001D76 21:21，0x0
 core_lite.bin 里的 adrp：core+0xd0、+0xdc；adr：core+0xec。arena 没有。
 card-wav 单元里 adrp+add 指向 0x44f70000 页的 11 处，add 的偏移 0x538 到 0x6e0，不含横幅的 0x708。
 ```
+
+更正（2026-12-22）：上面 `core_lite.bin` 那一行是扫描脚本当时的输出，只列了三条。实际是 adrp 两条（core+0xD0、+0xDC）和 adr 四条（core+0xEC、+0x104、+0x11C、+0x4EC），见 2.2 的更正。
 
 ### 6.7 引用到的文件与行
 

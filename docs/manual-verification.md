@@ -24,7 +24,7 @@ V71.7-r31 彻底移除了旧版 Fenestra 用户态插件框架，改为纯内核
 
 ## 二、机器侧自动化前置（V1 到 V4）
 
-在发起人工交互核验前，机器侧先完成静态检查、构建期机械校验以及 z8-qemu 自动化冒烟。全部模板卡均由 `tools-src/exfat-inject/build_r31_card.py` 生成，并经 `fsck.exfat -v` 退出码 0 与 `z8-qemu/tools/inspect_virtual_exfat.py` 双重验收。由于 `build/cards/` 属于 git 忽略目录，若本地缺失模板卡，可执行 `uv run python tools-src/exfat-inject/build_r31_card.py --preset all` 重新生成全部基准模板卡。在计划乙的 worktree 里，这条命令和任何一条生成模板卡的命令都要加 `--template`，指向主检出的空白模板卡，原因见第十节第 3 小节。每次运行均先将模板卡稀疏复制到临时路径再挂载，不直接挂载 `build/cards/` 下的只读基准模板卡。
+在发起人工交互核验前，机器侧先完成静态检查、构建期机械校验以及 z8-qemu 自动化冒烟。全部模板卡均由 `tools-src/exfat-inject/build_r31_card.py` 生成，并经 `fsck.exfat -v` 退出码 0 与 `z8-qemu/tools/inspect_virtual_exfat.py` 双重验收。由于 `build/cards/` 属于 git 忽略目录，若本地缺失模板卡，可执行 `uv run python tools-src/exfat-inject/build_r31_card.py --preset all` 重新生成全部基准模板卡。在计划乙的 worktree 里，这条命令和任何一条生成模板卡的命令都要加 `--template`，指向主检出的空白模板卡，原因见第十节第 3 小节。同一个 worktree 里 `build/cards` 是指向主检出 `build/cards/` 的链接，生成模板卡的命令还要加 `--out-dir`，把输出卡写到仓库之外的目录（例如 `/tmp/opencode/cards`），否则会写进主检出。每次运行均先将模板卡稀疏复制到临时路径再挂载，不直接挂载 `build/cards/` 下的只读基准模板卡。
 
 | 编号 | 核验内容 | 虚拟卡输入（挂载临时副本） | 通过标准 |
 |---|---|---|---|
@@ -452,13 +452,13 @@ V2（六级链上探针）与 V4（读卡证据）在 z8-extended 底座上属�
 
 z8-extended C 4.71 底座探测的目录是 `A:\FWEXT` 与 `B:\FWEXT`，`FENESTRA` 是兼容路径。计划乙把合成换到这个底座，V4 要用带 `FWEXT` 目录的卡再做一次。本小节是 2026-12-21 的实测记录。被测 MAIN 是 `compose()` 在计划乙的源码上的合成：81,874,944 字节，SHA-256 `bae9968565c9869bba71d3580f7fc6ddb73dc62755422c2a407f7d112f8dc02f`，Build ID `0x5503F436`，固定值在 `BASELINE.md` 的「05.01.p1 合成」一节。2026-12-21 的两次测量用的是临时目录里的这份合成。2026-12-21 23:58 在提交 `34f3de9` 的源码上又合成了一次，放在本 worktree 的 `build/aio-z8ext/`，`main.main`、升级包和 `report.json` 与测量用的那一份用 `cmp` 比较没有输出。
 
-模板卡是 `build/cards/fwext-empty.raw`，由预设 `fwext-empty` 生成。卡根只有一个空的 `FWEXT` 目录，没有 `FENESTRA`。做法与第六节第 2 小节相同，换卡，被测 MAIN 也换成 z8-extended 底座的合成。在仓库根目录执行下面的命令。第一条命令把合成做到 `build/aio-z8ext/`，本机用时 17 秒，输出很长，哈希由第二条命令核对，它必须等于上面记的 SHA-256，不等就停下。第三条命令生成模板卡。带 `PREAD_LOG` 的那条命令是 120 秒的带卡引导冒烟。
+模板卡是预设 `fwext-empty` 生成的 `fwext-empty.raw`，下面的第三条命令把它写到 `/tmp/opencode/cards/`。卡根只有一个空的 `FWEXT` 目录，没有 `FENESTRA`。做法与第六节第 2 小节相同，换卡，被测 MAIN 也换成 z8-extended 底座的合成。在仓库根目录执行下面的命令。第一条命令把合成做到 `build/aio-z8ext/`，本机用时 17 秒，输出很长，哈希由第二条命令核对，它必须等于上面记的 SHA-256，不等就停下。第三条命令生成模板卡。带 `PREAD_LOG` 的那条命令是 120 秒的带卡引导冒烟。
 
 ```sh
 uv run python -c "from pathlib import Path; from z8aio import compose; r = compose.compose(out_dir=Path('build/aio-z8ext')); print(r)"
 sha256sum build/aio-z8ext/main.main
-uv run python tools-src/exfat-inject/build_r31_card.py --preset fwext-empty --template /home/gjk/git-repos/Nikon_Z8_AIO_Firmware/z8-qemu/.local/blank-card.raw
-cp --sparse=always build/cards/fwext-empty.raw /tmp/opencode/fwext-run.raw
+uv run python tools-src/exfat-inject/build_r31_card.py --preset fwext-empty --out-dir /tmp/opencode/cards --template /home/gjk/git-repos/Nikon_Z8_AIO_Firmware/z8-qemu/.local/blank-card.raw
+cp --sparse=always /tmp/opencode/cards/fwext-empty.raw /tmp/opencode/fwext-run.raw
 rm -f /tmp/opencode/fwext-pread.log
 rm -rf /tmp/opencode/fwext-v4-out
 PREAD_LOG=/tmp/opencode/fwext-pread.log LD_PRELOAD="$(pwd)/tools/preadlog.so" \
@@ -466,7 +466,7 @@ uv run python -c "from pathlib import Path; from z8aio.smoke import boot_smoke; 
 z8-qemu/.local/venv/bin/python z8-qemu/tools/inspect_virtual_exfat.py /tmp/opencode/fwext-run.raw
 ```
 
-`--template` 在计划乙的 worktree 里不能省。卡构建器默认的空白模板是 `z8-qemu/.local/blank-card.raw`，这个 worktree 的 `z8-qemu/.local/` 只链接了主检出的 `build`、`firmware`、`sensor-14bit.raw` 和 `venv` 四项，没有链接空白模板。不带 `--template` 时报 `FileNotFoundError`，`--preset all` 也一样。上面写的是主检出的空白模板，只读它：构建器把它稀疏复制到输出卡旁边的临时文件，注入并验收之后才替换输出卡，模板本身不改。`build/cards` 是指向主检出 `build/cards` 的链接，`fwext-empty.raw` 因此写在主检出的 `build/cards/` 里，2026-12-21 起已经在那里，SHA-256 是 `a893c7c5f97e67e9012f85f520cb7ef9537c50182a5e2ece062bb8588cb73ae2`，相同的话第三条命令可以跳过。
+`--template` 在计划乙的 worktree 里不能省。卡构建器默认的空白模板是 `z8-qemu/.local/blank-card.raw`，这个 worktree 的 `z8-qemu/.local/` 只链接了主检出的 `build`、`firmware`、`sensor-14bit.raw` 和 `venv` 四项，没有链接空白模板。不带 `--template` 时报 `FileNotFoundError`，`--preset all` 也一样。上面写的是主检出的空白模板，只读它：构建器把它稀疏复制到输出卡旁边的临时文件，注入并验收之后才替换输出卡，模板本身不改。`--out-dir /tmp/opencode/cards` 同样不能省：卡构建器默认把输出卡写进 `build/cards/`，而这个 worktree 的 `build/cards` 是指向主检出 `build/cards/` 的链接，不带它就会写进主检出。主检出的 `build/cards/fwext-empty.raw` 是 2026-12-21 这样写进去的那一份，SHA-256 是 `a893c7c5f97e67e9012f85f520cb7ef9537c50182a5e2ece062bb8588cb73ae2`，上面的命令不再碰它，第四条命令改从 `/tmp/opencode/cards/` 取卡。
 
 `build/aio/main.main` 不是这次测量的镜像。计划乙的 worktree 里 `build/aio/` 是 2026-12-15 的 r32 底座合成：`main.main` 81,856,277 字节，Build ID `0xCB2B4F19`，SHA-256 `f2f3e1887779f61d372829dd31a641a2dbc1d4b5f970a18f094ab79c651097ea`，计划乙没有覆盖它。按上面的命令做时，被测 MAIN 是 `build/aio-z8ext/main.main`。
 
