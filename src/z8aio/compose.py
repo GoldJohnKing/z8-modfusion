@@ -850,10 +850,10 @@ def compose(
     # 启动拷贝终点：叠加层不改底座的值（设计 4.4 起不再要求终点高于自有单元）。
     assert_copy_end(copy_end_unchanged(base, image))
     audit_applied(len(image), z8ext_ws, applied, entries)
-    # 底座完整性与 NFP 窗口完整性（设计 4.7）：对账区间是对账表里合成镜像真正写过的条目区间；
-    # 登记写入与 audit_applied 看到的是同一份（applied）。
-    reconciled = reconciled_ranges(image, base, entries)
+    # 底座完整性与 NFP 窗口完整性（设计 4.7）：对账区间放行的条件是区间里与底座不同的字节都在登记
+    # 写入内。登记写入与 audit_applied 看到的是同一份（applied）。
     registered = [w for writes in applied.values() for w in writes]
+    reconciled = reconciled_ranges(image, base, entries, registered)
     base_integrity = assert_base_integrity(image, base, registered, reconciled)
     nfp_report = assert_nfp_windows(image, base, reconciled)
     # 自有单元只读（设计 4.7，D26，裁定 R50）：换窗之后的 spaf core 与 arena。指向单元内部的 adrp、adr

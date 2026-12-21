@@ -12,7 +12,6 @@ from z8aio.audit.nfp_windows import assert_nfp_windows
 from z8aio.audit.pointers import ds_audit, pointer_census
 from z8aio.audit.units_readonly import (
     PINNED_SELF_REFERENCES,
-    STORE_WINDOW,
     assert_units_readonly,
     dropped_stub_offsets,
 )
@@ -220,6 +219,36 @@ def test_nfp_windows_flag_a_stray_byte(tmp_path):
     # 窗口伸出底座末尾，无法比较：失败
     with pytest.raises(RuntimeError, match="0x402ce18c"):
         assert_nfp_windows(image, base[:-8], set(), bundle)
+    # manifest 里一个窗口也没有：没有东西可查，失败
+    (bundle / "manifest.json").write_text(json.dumps({"apply_v050": [], "revert_v040": []}))
+    with pytest.raises(RuntimeError, match="no windows"):
+        assert_nfp_windows(image, base, set(), bundle)
+
+
+def test_base_integrity_rejects_a_wrong_byte_inside_a_write():
+    base = bytearray(0x100)
+    blob = Write(0x40, bytes(0x20), bytes(range(0x20)), "spaf", "af-blob")
+    image = bytearray(base)
+    image[0x40:0x60] = blob.new
+    assert assert_base_integrity(image, base, [blob], set())["stray_bytes"] == 0
+    # 登记写入区间之内的一个字节不等于登记的 new 字节，也没有别的写入盖住它：失败，消息带 VA 和 tag
+    image[0x55] ^= 0xFF
+    with pytest.raises(RuntimeError) as wrong:
+        assert_base_integrity(image, base, [blob], set())
+    text = str(wrong.value)
+    assert "0x40160055" in text and "af-blob" in text
+    assert "spaf" in text
+    # 后一层在同一位置写了自己的字节（多写者位点）：字节等于后一层的 new 字节，通过
+    image = bytearray(base)
+    image[0x40:0x60] = blob.new
+    hook = Write(0x54, bytes(blob.new[0x14:0x18]), b"\x01\x02\x03\x04", "z8aio/nraw", "hook")
+    image[0x54:0x58] = hook.new
+    assert assert_base_integrity(image, base, [blob, hook], set())["stray_bytes"] == 0
+    # 底座完整性的两道检查各管一件事：写入区间里的错误字节不是越界字节，消息不叫越界
+    image[0x55] ^= 0xFF
+    with pytest.raises(RuntimeError) as wrong:
+        assert_base_integrity(image, base, [blob, hook], set())
+    assert "outside every registered write" not in str(wrong.value)
 
 
 def test_base_integrity_flags_a_stray_byte():
@@ -274,27 +303,61 @@ def test_base_integrity_flags_a_stray_byte():
         assert_base_integrity(base[:-1], base, [], set())
 
 
-def test_reconciled_ranges_hold_only_the_entries_the_composite_wrote():
+def test_reconciled_ranges_admit_only_ranges_whose_differing_bytes_are_registered():
     base = bytearray(0x100)
     image = bytearray(base)
     image[0x10] = 1
-    image[0x41] = 1
+    image[0x40] = 1
     entries = [
         Entry("va:0x40160010", ["spaf", "z8ext"], "R4", ""),
         Entry("range:0x40160020-0x40160030", ["spaf"], "R6", ""),  # 合成镜像没有写
-        Entry("range:0x40160040-0x40160050", ["spaf"], "R4", ""),
+        Entry("range:0x40160040-0x40160050", ["spaf", "z8ext"], "R4", ""),
         Entry("id:3137", ["spaf", "nfp", "z8ext"], "R6", ""),
     ]
-    assert reconciled_ranges(image, base, entries) == {range(0x10, 0x14), range(0x40, 0x50)}
-    # 条目伸到底座之外：合成镜像在那里有非零字节才算写过
+    writes = [
+        Write(0x10, bytes([0]), bytes([1]), "z8aio/identity", "identity"),
+        Write(0x40, bytes([0]), bytes([1]), "spaf", "patch"),
+    ]
+    # 两个区间里与底座不同的字节都在登记写入里：区间放行
+    assert reconciled_ranges(image, base, entries, writes) == {range(0x10, 0x14), range(0x40, 0x50)}
+    # 区间里多出一个不在任何登记写入里的不同字节：整个区间不放行，这个字节由底座完整性审计报出
+    image[0x48] = 9
+    assert reconciled_ranges(image, base, entries, writes) == {range(0x10, 0x14)}
+    # 登记写入盖住这个字节：区间又放行
+    writes.append(Write(0x48, bytes([0]), bytes([9]), "spaf", "patch2"))
+    assert reconciled_ranges(image, base, entries, writes) == {range(0x10, 0x14), range(0x40, 0x50)}
+    # 条目伸到底座之外：那里与零填充不同的字节也要都在登记写入里
     past_end = Entry("range:0x401600F0-0x40160100", ["z8aio/identity"], "R4", "")
     written = bytearray(image)
     written[0xF8] = 7
-    assert range(0xF0, 0x100) in reconciled_ranges(written, base, entries + [past_end])
-    assert range(0xF0, 0x100) not in reconciled_ranges(image, base, entries + [past_end])
+    banner = Write(0xF8, b"", bytes([7]), "z8aio/identity", "banner")
+    assert range(0xF0, 0x100) in reconciled_ranges(written, base, entries + [past_end], writes + [banner])
+    assert range(0xF0, 0x100) not in reconciled_ranges(written, base, entries + [past_end], writes)
+    assert range(0xF0, 0x100) not in reconciled_ranges(image, base, entries + [past_end], writes)
     # 条目伸出合成镜像末尾：对账表与镜像不符，失败
     with pytest.raises(RuntimeError, match="0x40160100"):
-        reconciled_ranges(image[:0xF0], base[:0xF0], entries + [past_end])
+        reconciled_ranges(image[:0xF0], base[:0xF0], entries + [past_end], writes)
+
+
+def test_nfp_windows_do_not_sanction_a_stray_byte_in_an_entry_range(tmp_path):
+    # 0x4327C6BA 在对账条目 range:0x4327C6B8-0x4327C6C0 里，也是 NFP 窗口里的字节，不在任何登记写入里
+    va = 0x4327C6B8
+    off = va - VA_BASE
+    bundle = _one_window_bundle(tmp_path, va, 8, "menu row patch")
+    base = bytearray(off + 0x100)
+    image = bytearray(base)
+    image[off + 2] = 5
+    entry = Entry("range:0x4327C6B8-0x4327C6C0", ["spaf", "z8ext"], "R4", "")
+    # 条目区间因为这一个字节才与底座不同，区间不放行，窗口审计报出这个字节
+    reconciled = reconciled_ranges(image, base, [entry], [])
+    assert reconciled == set()
+    with pytest.raises(RuntimeError, match="0x4327c6ba"):
+        assert_nfp_windows(image, base, reconciled, bundle)
+    # 字节在登记写入里：区间放行，窗口按对账处置通过
+    write = Write(off + 2, bytes([0]), bytes([5]), "spaf", "patch")
+    reconciled = reconciled_ranges(image, base, [entry], [write])
+    assert reconciled == {range(off, off + 8)}
+    assert assert_nfp_windows(image, base, reconciled, bundle)["sanctioned_overlap_windows"] == 1
 
 
 def _asm(*statements):
@@ -373,15 +436,13 @@ def test_units_readonly_rejects_self_store_and_adrp():
     assert assert_units_readonly({"core": fine}, frozenset())["self_referential_count"] == 0
 
 
-def _self_address_store(before=0, store="str x0, [x8]", reg="x8"):
-    """movz/movk 拼出单元地址 0x44f71000，中间夹 before 条 nop，然后是一条存储指令。"""
-    statements = [
+def _self_address_store(store="str x0, [x8]", reg="x8"):
+    """movz/movk 拼出单元地址 0x44f71000，然后是一条存储指令。"""
+    return _asm(
         (f"mov {reg}, #0x1000", CORE_VA),
         (f"movk {reg}, #0x44f7, lsl #16", CORE_VA + 4),
-    ]
-    statements += [("nop", CORE_VA + 8 + 4 * i) for i in range(before)]
-    statements.append((store, CORE_VA + 8 + 4 * before))
-    return _asm(*statements)
+        (store, CORE_VA + 8),
+    )
 
 
 def test_units_readonly_follows_a_self_address_to_the_store():
@@ -390,15 +451,11 @@ def test_units_readonly_follows_a_self_address_to_the_store():
         assert_units_readonly({"core": _unit("core", CORE_VA, 0, _self_address_store())}, frozenset())
     text = str(bad.value)
     assert "str x0, [x8] at 0x44f71008 (core+0x8, bytes 00 01 00 f9)" in text
-    assert "which holds the unit address 0x44f71000 from movk x8, #0x44f7, lsl #16 at 0x44f71004" in text
-    # 存储落在 STORE_WINDOW 条指令之外：地址不再算来自单元，通过；恰好差 STORE_WINDOW 条仍然拒绝
-    far = _self_address_store(before=STORE_WINDOW)
-    assert assert_units_readonly({"core": _unit("core", CORE_VA, 0, far)}, frozenset())[
-        "self_referential_count"
-    ] == 0
-    edge = _self_address_store(before=STORE_WINDOW - 1)
-    with pytest.raises(RuntimeError, match="stores through x8"):
-        assert_units_readonly({"core": _unit("core", CORE_VA, 0, edge)}, frozenset())
+    assert (
+        "stores through x8, which holds 0x44f71000 (from movk x8, #0x44f7, lsl #16 at 0x44f71004): "
+        "the store covers [0x44f71000, 0x44f71008) and overlaps unit core [0x44f71000, 0x44f7100c)"
+        in text
+    )
     # 中间寄存器被改写：存储地址不再是单元地址，通过
     overwritten = _asm(
         ("mov x8, #0x1000", CORE_VA),
@@ -454,7 +511,10 @@ def test_units_readonly_follows_a_literal_load_and_an_add():
     text = str(bad.value)
     assert "64-bit literal 0x44f71040 at 0x44f71040 (core+0x40" in text
     assert "str x0, [x8] at 0x44f71004 (core+0x4" in text
-    assert "which holds the unit address 0x44f71040 from ldr x8, #0x44f71040 at 0x44f71000" in text
+    assert (
+        "stores through x8, which holds 0x44f71040 (from ldr x8, #0x44f71040 at 0x44f71000)"
+        in text
+    )
     # 池里是单元之外的地址：通过
     pool_other = UnitPlacement(
         "core", CORE_VA - VA_BASE, CORE_VA, code + bytes(0x38) + struct.pack("<Q", 0x40200000)
@@ -475,7 +535,11 @@ def test_units_readonly_follows_a_literal_load_and_an_add():
         assert_units_readonly({"core": placed(derived + bytes(0x600))}, frozenset())
     text = str(bad.value)
     assert "1 violation(s): str x0, [x8, #0x10] at 0x44f72088 (core+0x8" in text
-    assert "which holds the unit address 0x44f72578 from add x8, x8, #0x578 at 0x44f72084" in text
+    assert (
+        "stores through x8, which holds 0x44f72578 (from add x8, x8, #0x578 at 0x44f72084): "
+        "the store covers [0x44f72588, 0x44f72590) and overlaps unit core [0x44f72080, 0x44f7268c)"
+        in text
+    )
     # add 没有把地址带进单元：通过
     away = _asm(
         ("adrp x8, #0x44f72000", unit_va),
@@ -485,6 +549,191 @@ def test_units_readonly_follows_a_literal_load_and_an_add():
     assert assert_units_readonly({"core": placed(away + bytes(0x10))}, frozenset())[
         "self_referential_count"
     ] == 0
+
+
+ARENA_VA = 0x44F72000  # tail.UNITS["spaf-arena"]
+
+
+def _code(name, va, *items):
+    """从 va 起拼一个单元：字符串按顺序汇编成指令，字节串原样接上。"""
+    body = b""
+    address = va
+    for item in items:
+        if isinstance(item, bytes):
+            body += item
+        else:
+            body += _asm((item, address))
+        address += 4
+    return UnitPlacement(name, va - VA_BASE, va, body)
+
+
+def _near_adr(rd):
+    """adr xD, core-8：目标在单元之外，离单元不到 0x1000 字节，规则 4 不管它，规则 1 要跟踪。"""
+    return _adr(rd, CORE_VA, CORE_VA - 8)
+
+
+def test_units_readonly_keeps_the_address_until_the_register_is_overwritten():
+    covers = "the store covers [0x44f71000, 0x44f71008) and overlaps unit core"
+
+    def rejected(*items):
+        with pytest.raises(RuntimeError) as bad:
+            assert_units_readonly({"core": _code("core", CORE_VA, *items)}, {})
+        return str(bad.value)
+
+    def passes(*items):
+        return assert_units_readonly({"core": _code("core", CORE_VA, *items)}, {})
+
+    # 寄存器传送：地址经 mov 进另一个寄存器，存储照常报出
+    text = rejected(_near_adr(19), "mov x20, x19", "str x0, [x20, #8]")
+    assert "str x0, [x20, #8] at 0x44f71008 (core+0x8," in text
+    assert "stores through x20, which holds 0x44f70ff8 (from adr x19, #0x44f70ff8 at 0x44f71000)" in text
+    assert covers in text
+    # 向前的无条件 b（目标在单元内）：地址跟着分支走
+    text = rejected(_near_adr(19), f"b #{hex(CORE_VA + 16)}", "nop", "nop", "str x0, [x19, #8]")
+    assert "str x0, [x19, #8] at 0x44f71010 (core+0x10," in text
+    assert "stores through x19" in text and covers in text
+    # 向后的无条件 b：地址从分支目标流回前面的指令
+    text = rejected(_near_adr(19), f"b #{hex(CORE_VA + 12)}", "str x0, [x19, #8]", f"b #{hex(CORE_VA + 8)}")
+    assert "str x0, [x19, #8] at 0x44f71008 (core+0x8," in text
+    assert "stores through x19" in text and covers in text
+    # 跟踪没有条数上限：8 条 nop 之后的存储照常报出
+    text = rejected(_near_adr(19), *["nop"] * 8, "str x0, [x19, #8]")
+    assert "str x0, [x19, #8] at 0x44f71024 (core+0x24," in text
+    assert "stores through x19" in text and covers in text
+    # 寄存器加法，加数是已知的 0：地址不变
+    text = rejected(_near_adr(19), "mov x20, #0", "add x19, x19, x20", "str x0, [x19, #8]")
+    assert "stores through x19" in text and covers in text
+    # 加数未知：地址是单元地址加一个未知的数，存储可能写进单元，按违规报出
+    text = rejected(_near_adr(19), "add x19, x19, x20", "str x0, [x19]")
+    assert "str x0, [x19] at 0x44f71008 (core+0x8," in text
+    assert (
+        "stores through x19, whose value is a unit address plus an unknown offset "
+        "(from adr x19, #0x44f70ff8 at 0x44f71000)"
+        in text
+    )
+    # 一条路径改写了寄存器，另一条没有：改写之前的那条路径上存储写进单元，报出
+    text = rejected(_near_adr(19), f"cbz x0, #{hex(CORE_VA + 12)}", "ldr x19, [x20]", "str x0, [x19, #8]")
+    assert "str x0, [x19, #8] at 0x44f7100c (core+0xc," in text
+    assert "stores through x19" in text and covers in text
+    # 每条路径都改写了寄存器：存储地址不再是单元地址，通过
+    assert passes(_near_adr(19), "ldr x19, [x20]", "str x0, [x19, #8]")["self_referential_count"] == 0
+    assert passes(_near_adr(19), "mov x20, x19", "mov x20, #0", "str x0, [x20]")[
+        "self_referential_count"
+    ] == 0
+    # ret 之后的那条指令不是从 adr 走过来的：地址到不了它，通过
+    assert passes(_near_adr(19), "ret", "str x0, [x19, #8]")["self_referential_count"] == 0
+
+
+def test_units_readonly_counts_atomic_instructions_as_stores():
+    # keystone 0.9.2 不汇编 LSE 原子指令，这些字取自 llvm-mc 19.1.7（-mattr=+lse），基址都是 x8
+    atomics = {
+        "cas": "017da0c8",
+        "casal": "01fde088",
+        "casb": "017da008",
+        "swp": "018120f8",
+        "swpb": "01812038",
+        "ldadd": "010120f8",
+        "ldaddb": "01012038",
+        "ldaddh": "01012078",
+        "ldclr": "011120f8",
+        "ldeor": "012120f8",
+        "ldset": "013120f8",
+        "ldsmax": "014120f8",
+        "ldsminl": "015160f8",
+        "ldumaxal": "0161e0f8",
+        "ldumin": "017120f8",
+        "stadd": "1f0120f8",
+        "staddl": "1f0160f8",
+        "stclr": "1f1120f8",
+        "steor": "1f2120f8",
+        "stset": "1f3120f8",
+        "stsmax": "1f4120f8",
+        "stsmin": "1f5120f8",
+        "stumax": "1f6120f8",
+        "stumin": "1f7120f8",
+    }
+    for name, word in atomics.items():
+        atomic = bytes.fromhex(word)
+        # x8 = 单元起点：原子指令写进单元，报出
+        with pytest.raises(RuntimeError) as bad:
+            assert_units_readonly(
+                {"core": _code("core", CORE_VA, _near_adr(8), "add x8, x8, #8", atomic)}, {}
+            )
+        text = str(bad.value)
+        assert f"{name} " in text and "stores through x8" in text, name
+        # 基址远离单元：通过，但这条指令计入存储数
+        far = _code("core", CORE_VA, f"adrp x8, #{hex(CORE_VA - 0x100000)}", atomic)
+        assert assert_units_readonly({"core": far}, {})["stores_scanned"] == 1, name
+
+
+def test_units_readonly_uses_the_effective_address_and_every_unit():
+    arena = UnitPlacement("arena", ARENA_VA - VA_BASE, ARENA_VA, bytes(0x40))
+
+    def rejected(units, *fragments):
+        with pytest.raises(RuntimeError) as bad:
+            assert_units_readonly(units, {})
+        text = str(bad.value)
+        for fragment in fragments:
+            assert fragment in text
+        return text
+
+    def core(*items):
+        return _code("core", CORE_VA, *items)
+
+    # adr 指向单元起点下方 8 字节，位移 8 把存储地址带回单元起点
+    rejected(
+        {"core": core(_near_adr(8), "str x0, [x8, #8]")},
+        "str x0, [x8, #8] at 0x44f71004 (core+0x4,",
+        "stores through x8, which holds 0x44f70ff8 (from adr x8, #0x44f70ff8 at 0x44f71000)",
+        "the store covers [0x44f71000, 0x44f71008) and overlaps unit core [0x44f71000, 0x44f71008)",
+    )
+    # adrp 指向单元下方的页，位移 0x1000 落到单元起点
+    rejected(
+        {"core": core("adrp x8, #0x44f70000", "str x0, [x8, #0x1000]")},
+        "the store covers [0x44f71000, 0x44f71008) and overlaps unit core",
+    )
+    # 同一条 adrp，位移 0x2000 落到 arena 的起点：从 core 的代码写 arena 也报，报的是 arena
+    rejected(
+        {"core": core("adrp x8, #0x44f70000", "str x0, [x8, #0x2000]"), "arena": arena},
+        "the store covers [0x44f72000, 0x44f72008) and overlaps unit arena [0x44f72000, 0x44f72040)",
+    )
+    # core 的代码取 arena 的页来存：报 arena
+    rejected(
+        {"core": core("adrp x8, #0x44f72000", "str x0, [x8]"), "arena": arena},
+        "stores through x8, which holds 0x44f72000",
+        "overlaps unit arena",
+    )
+    # 只声明 core 时，0x44F72000 不在任何单元里：同一条存储通过
+    alone = {"core": core("adrp x8, #0x44f70000", "str x0, [x8, #0x2000]")}
+    assert assert_units_readonly(alone, {})["self_referential_count"] == 0
+    # 存储的字节数决定越不越过单元边界（x8 = 单元起点）
+    base = (_near_adr(8), "add x8, x8, #8")
+    for statement in ("stur x0, [x8, #-8]", "sturb w0, [x8, #-1]"):
+        assert assert_units_readonly({"core": core(*base, statement)}, {})["self_referential_count"] == 0
+    for cite, span in (
+        ("stur x0, [x8, #-4]", "[0x44f70ffc, 0x44f71004)"),
+        ("strb w0, [x8]", "[0x44f71000, 0x44f71001)"),
+        ("sturh w0, [x8, #-1]", "[0x44f70fff, 0x44f71001)"),
+        ("stp x0, x1, [x8, #-8]", "[0x44f70ff8, 0x44f71008)"),
+    ):
+        rejected(
+            {"core": core(*base, cite.replace("stur", "str", 1))},
+            f"{cite} at",
+            f"the store covers {span} and overlaps unit core",
+        )
+
+
+def test_units_readonly_reads_a_literal_load_with_the_destination_width():
+    # ldr w8, =addr 只装入 4 个字节。池里 addr 之后是一个非零的字，按 8 字节读就不是单元地址了
+    code = _asm(("ldr w8, #0x44f71040", CORE_VA), ("str x0, [x8]", CORE_VA + 4))
+    pool = code + bytes(0x38) + struct.pack("<I", CORE_VA + 0x20) + struct.pack("<I", 0x12345678)
+    with pytest.raises(RuntimeError) as bad:
+        assert_units_readonly(
+            {"core": UnitPlacement("core", CORE_VA - VA_BASE, CORE_VA, pool)}, {}
+        )
+    text = str(bad.value)
+    assert "1 violation(s)" in text
+    assert "stores through x8, which holds 0x44f71020 (from ldr w8, #0x44f71040 at 0x44f71000)" in text
 
 
 def test_units_readonly_allowance_applies_where_the_caller_says():
@@ -571,7 +820,7 @@ def test_units_readonly_pins_the_reviewed_self_reference():
         assert_units_readonly({"core": storing}, STUB_ALLOWANCE, PINNED_SELF_REFERENCES)
     assert (
         "str x0, [x9] at 0x44f714f0 (core+0x4f0, bytes 20 01 00 f9) stores through x9, which holds "
-        "the unit address 0x44f715d4 from adr x9, #0x44f715d4 at 0x44f714ec" in str(bad.value)
+        "0x44f715d4 (from adr x9, #0x44f715d4 at 0x44f714ec)" in str(bad.value)
     )
 
 
@@ -611,7 +860,7 @@ def test_compose_reports_the_three_audits(composite):
     entries = load_rules(REPO_ROOT / "rules" / "reconciliation.json")
     registered = [w for writes in result.applied.values() for w in writes]
     assert len(registered) == 102
-    reconciled = reconciled_ranges(image, base, entries)
+    reconciled = reconciled_ranges(image, base, entries, registered)
     assert len(reconciled) == 19
     assert report["base_integrity"] == assert_base_integrity(image, base, registered, reconciled)
     assert report["base_integrity"] == {
@@ -691,6 +940,74 @@ def test_compose_rejects_a_stray_byte_outside_every_write(tmp_path, monkeypatch)
     out = tmp_path / "aio"
     with pytest.raises(RuntimeError, match="0x40161000"):
         compose_module.compose(out_dir=out)
+    assert not out.exists()
+
+
+def _flip_after_identity(monkeypatch, offset):
+    """让身份终写之后再翻一个字节：offset 是文件偏移。返回替换后的 stamp_identity。"""
+    import z8aio.compose as compose_module
+
+    real_stamp = compose_module.stamp_identity
+
+    def stamp_and_flip(image, version):
+        build_id = real_stamp(image, version=version)
+        image[offset] ^= 0xFF
+        return build_id
+
+    monkeypatch.setattr(compose_module, "stamp_identity", stamp_and_flip)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    "va",
+    [0x401A0004, 0x44F71C00, 0x40F3931C],
+    ids=["entry range 0x401A0000", "tail page A gap", "inside the AF blob write"],
+)
+def test_compose_rejects_the_bytes_the_reviewer_flipped(tmp_path, monkeypatch, va):
+    """评审翻的三个字节，合成失败，消息带这个字节的 VA。
+
+    0x401A0004 在对账条目 range:0x401A0000-0x401E6000 里，不在任何登记写入里。0x44F71C00 在尾部页 A 的
+    空隙里，也就是条目 range:0x44F71000-0x44F74FF3 之内，不在任何登记写入里。0x40F3931C 在 spaf AF blob
+    的登记写入区间之内。
+    """
+    import z8aio.compose as compose_module
+
+    _flip_after_identity(monkeypatch, va - VA_BASE)
+    out = tmp_path / "aio"
+    with pytest.raises(RuntimeError, match=hex(va).removeprefix("0x")) as rejected:
+        compose_module.compose(out_dir=out)
+    assert hex(va) in str(rejected.value)
+    assert not out.exists()
+
+
+@pytest.mark.slow
+def test_compose_rejects_a_stray_byte_inside_an_nfp_window(tmp_path, monkeypatch):
+    """0x402CE18C 是 NFP 的应用窗口（log: 402CE18C），不在任何登记写入里。
+
+    合成失败，消息带它的 VA。底座完整性审计排在 NFP 窗口审计前面，先报出它。
+    """
+    import z8aio.compose as compose_module
+
+    _flip_after_identity(monkeypatch, 0x402CE18C - VA_BASE)
+    out = tmp_path / "aio"
+    with pytest.raises(RuntimeError, match="0x402ce18c") as rejected:
+        compose_module.compose(out_dir=out)
+    assert "NFP window" not in str(rejected.value)
+    assert not out.exists()
+
+
+@pytest.mark.slow
+def test_compose_nfp_audit_rejects_the_sanctioned_site_without_its_entry(tmp_path, monkeypatch):
+    """对账表丢了 va:0x40F3E78C 这一条：spaf 的 blob 盖住了底座的 NFP 钩字，NFP 窗口审计报出这个窗口。"""
+    import z8aio.compose as compose_module
+
+    monkeypatch.setattr(compose_module, "reconciled_ranges", lambda image, base, entries, writes: set())
+    out = tmp_path / "aio"
+    with pytest.raises(RuntimeError) as rejected:
+        compose_module.compose(out_dir=out)
+    text = str(rejected.value)
+    assert text.startswith("NFP window 0x40f3e78c+4 (apply: ")
+    assert "differs from the base at 0x40f3e78c" in text
     assert not out.exists()
 
 

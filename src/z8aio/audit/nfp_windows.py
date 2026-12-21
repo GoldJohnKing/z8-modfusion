@@ -3,7 +3,8 @@
 z8-extended 底座编进了 NFP v0.5.2。它的重定位包在 manifest.json 里列出改写的两族窗口：apply_v050
 （1,576 个应用窗口）和 revert_v040（451 个回退窗口），z8ext_facts.nfp_windows 把它们读成
 {va, size, purpose, group}。叠加层不得改动这些窗口：合成镜像在每个窗口里必须等于底座，只有落在
-对账区间里的字节例外。对账区间是对账表里合成镜像真正写过的条目区间（base_integrity.reconciled_ranges）。
+对账区间里的字节例外。对账区间是 base_integrity.reconciled_ranges 放行的条目区间：区间里与底座不同
+的字节都在登记写入里。manifest 里一个窗口也没有时审计失败，因为没有东西可查。
 
 窗口里任何一个与底座不同、又不在对账区间内的字节都让构建失败。消息带窗口的 VA、用途和第一个这样的
 字节的 VA。全部通过时返回计数：核对过的窗口数、比较过的字节数、两族各多少个，以及与对账区间交叠
@@ -32,6 +33,10 @@ def assert_nfp_windows(
     或合成镜像的末尾时无法比较，抛 RuntimeError。
     """
     windows = z8ext_facts.nfp_windows(bundle_dir)
+    if not windows:
+        raise RuntimeError(
+            f"the NFP bundle manifest {Path(bundle_dir) / z8ext_nfp.MANIFEST_FILE} holds no windows"
+        )
     composite = np.frombuffer(bytes(image), dtype=np.uint8)
     reference = np.frombuffer(bytes(base), dtype=np.uint8)
     size = len(composite)

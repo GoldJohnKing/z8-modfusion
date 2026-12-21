@@ -3,15 +3,21 @@
 换窗之后，spaf 的 core 和 arena 在合成镜像的尾部四页里原地执行。本审计用 capstone 逐字反汇编每个单元，
 核对四条规则。任何一条不成立都抛 RuntimeError，消息列出每一条违规指令、它的 VA、单元内偏移和字节：
 
-1. 没有以单元自身地址为存储地址的指令。地址可以来自 adrp、adr，来自单元内字面量池的一次 ldr 装入，
-   或者由 movz/movk 拼出。之后 STORE_WINDOW 条指令内，一条存储指令（str、stur、stp、strb 等以 st
-   开头的指令）用这个寄存器做基址或变址，存储地址（寄存器的值加位移，没有变址寄存器时才算得出）落在
-   单元区间内。adrp 之后紧跟的 add、sub 带立即数时继续跟踪。寄存器被改写就不再跟踪；b、br、ret 等
-   转移指令清掉全部跟踪；bl、blr 只清 x0 到 x17。
+1. 没有以单元自身地址为存储地址的指令。审计在单元内按控制流跟踪每个通用寄存器。寄存器的值可以是
+   一个已知的常数：来自 adrp、adr 的目标，来自单元内字面量池的一次 ldr 装入，由 movz/movk 拼出，或者
+   由这些值经寄存器传送（mov）、add、sub 得到。值也可以是"单元地址加一个未知的数"。
+   寄存器被改写才停止跟踪。跟踪没有条数上限，跨过单元内的无条件 b（向前和向后都跟），在合流处取
+   各条路径的并。
+   写内存的指令都算存储：助记符以 STORE_PREFIXES 里的前缀开头。存储的地址是基址寄存器的值加位移，
+   有变址寄存器且它的值已知时再加上变址。地址区间 [地址, 地址 + 存储字节数) 与任何一个单元的区间
+   相交就是违规，不限于当前单元。地址是"单元地址加一个未知的数"时，只要那个单元地址离单元不到
+   NEAR 字节，就按可能写进单元报出。所以 adr 指向单元起点下方、位移把地址带回单元的写法也查得出来。
+   没有跟的东西：经寄存器从内存装入的值（ldr x8, [x9]），两条路径上两个不同的常数合流后的值。
+   br 的目标寄存器值未知时，保守地认为它跳到单元里的任何一条指令。
 2. 存储指令自带一个落在单元内的绝对地址。AArch64 没有这样的编码，按操作数判定。
 3. 单元内没有指向单元内部的 64 位字面量（4 字节对齐的 8 字节小端值）。
-4. 目标落在单元内的 adrp、adr 只允许出现在被剔除的直通桩组里（dropped_stub_offsets），或者出现在
-   逐字节钉定的位置（pinned，裁定 R50）。直通桩在合成第 1 步随 32 个钩子一起剔除，之后不可达，桩里的
+4. 目标落在单元内的 adrp、adr 只允许出现在被剔除的直通桩组里（allowed_offsets），或者出现在逐字节
+   钉定的位置（pinned，裁定 R50）。直通桩在合成第 1 步随 32 个钩子一起剔除，之后不可达，桩里的
    自指指令不进入规则 1 的跟踪。钉定的指令在可达代码里，它的寄存器照常进入规则 1 的跟踪。
 
 dropped_stub_offsets(stub_signatures) 从 menus.PASSTHROUGH_STUB_SIGNATURES 推出直通桩组覆盖的全部指令
@@ -24,6 +30,7 @@ dropped_stub_offsets(stub_signatures) 从 menus.PASSTHROUGH_STUB_SIGNATURES 推�
 from __future__ import annotations
 
 import struct
+from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -34,8 +41,36 @@ from capstone import arm64
 if TYPE_CHECKING:
     from ..harvest.spaf import UnitPlacement
 
-# 一个寄存器拿到单元地址之后，多少条指令以内的存储指令算以它为地址。
-STORE_WINDOW = 8
+# 一个已知的单元地址离单元不到这么多字节时，"它加一个未知的数"按可能写进单元报出。
+NEAR = 0x1000
+
+# 写内存的指令的助记符前缀：全部 st*（str、stur、stp、strb、stxr、st1 等），CAS 交换，SWP 交换，
+# LSE 的原子读改写（ldadd、ldclr、ldeor、ldset、ldsmax、ldsmin、ldumax、ldumin 及带 a、l 后缀的变体）
+# 和它们不带返回值的别名（stadd、stclr、steor、stset、stsmax、stsmin、stumax、stumin）。
+STORE_PREFIXES = (
+    "st",
+    "cas",
+    "swp",
+    "ldadd",
+    "ldclr",
+    "ldeor",
+    "ldset",
+    "ldsmax",
+    "ldsmin",
+    "ldumax",
+    "ldumin",
+)
+
+# 调用：之后 x0 到 x17 不再是原来的值。_EXITS：执行不再沿着直线往下走。
+_CALLS = frozenset({"bl", "blr", "svc", "hvc", "smc"})
+_EXITS = frozenset({"ret", "retaa", "retab", "eret", "brk", "hlt", "dcps1", "dcps2", "dcps3"})
+_WIDTH = {"w": 4, "x": 8, "q": 16, "d": 8, "s": 4, "h": 2, "b": 1}
+
+_MD = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_LITTLE_ENDIAN)
+_MD.detail = True
+_REG = arm64.ARM64_OP_REG
+_IMM = arm64.ARM64_OP_IMM
+_MEM = arm64.ARM64_OP_MEM
 
 
 @dataclass(frozen=True)
@@ -56,6 +91,21 @@ PINNED_SELF_REFERENCES: tuple[PinnedSelfReference, ...] = (
 )
 
 
+@dataclass(frozen=True)
+class _Fact:
+    """一个寄存器当前的值。
+
+    value 是已知的常数。value 为 None 而 unit 为真时，它是单元地址加一个未知的数。value 为 None 而
+    unit 为假时，它是一个值未知的普通常数（两条路径上两个不同的常数合流）。source 是这个值来自哪条
+    指令，source_va 是那条指令的 VA。
+    """
+
+    value: int | None
+    unit: bool
+    source: str
+    source_va: int
+
+
 def dropped_stub_offsets(stub_signatures: Mapping[int, Sequence[int]]) -> frozenset[int]:
     """被剔除的直通桩组覆盖的全部指令偏移（裁定 R50）。
 
@@ -68,34 +118,6 @@ def dropped_stub_offsets(stub_signatures: Mapping[int, Sequence[int]]) -> frozen
         for offset, signature in stub_signatures.items()
         for index in range(len(signature))
     )
-
-# 执行离开当前直线代码的指令：寄存器里的地址不再沿着直线往后传。
-_LEAVES = frozenset(
-    {"b", "br", "ret", "retaa", "retab", "eret", "brk", "hlt", "dcps1", "dcps2", "dcps3"}
-)
-
-_MD = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_LITTLE_ENDIAN)
-_MD.detail = True
-_REG = arm64.ARM64_OP_REG
-_IMM = arm64.ARM64_OP_IMM
-_MEM = arm64.ARM64_OP_MEM
-
-
-@dataclass(frozen=True)
-class _Tracked:
-    """一个寄存器当前持有的单元内地址，以及它来自哪条指令。"""
-
-    index: int
-    value: int
-    source: str
-    source_va: int
-
-
-@dataclass(frozen=True)
-class _Violation:
-    unit: str
-    offset: int
-    text: str
 
 
 def _xname(register: int) -> str | None:
@@ -122,10 +144,10 @@ def _cite(name: str, offset: int, ins) -> str:
 
 
 def _shift(op_str: str) -> int:
-    """movz/movk 的移位量（op_str 里的 lsl #n），没有写就是 0。"""
+    """操作数里的移位量或扩展量（lsl #n、sxtx #n 这类），没有写就是 0。"""
     for part in op_str.split(","):
         part = part.strip()
-        if part.startswith("lsl"):
+        if part[:2] in ("ls", "ms", "ux", "sx") and "#" in part:
             return int(part.split("#")[1], 0)
     return 0
 
@@ -139,174 +161,393 @@ def _instructions(data: bytes, va: int):
             break
 
 
-def _scan(name: str, unit: UnitPlacement, allowed: frozenset[int], pinned: frozenset[int]):
-    """allowed 是被剔除的直通桩组的指令偏移，pinned 是钉定的偏移（字节已核对）。"""
+def _is_store(mnemonic: str) -> bool:
+    return mnemonic.startswith(STORE_PREFIXES)
+
+
+def _store_size(ins) -> int:
+    """一条存储指令写多少字节。按向量安排、助记符后缀和数据寄存器的宽度判断，判不出时取 8。"""
+    text = ins.op_str
+    if "{" in text:  # 向量结构存储：寄存器个数乘每个寄存器的字节数
+        if ".b]" in text:
+            per = 1
+        elif ".h]" in text:
+            per = 2
+        elif ".s]" in text:
+            per = 4
+        elif ".d]" in text:
+            per = 8
+        else:
+            per = 16 if any(tag in text for tag in (".16b", ".2d", ".4s", ".8h")) else 8
+        inner = text[text.index("{") + 1 : text.index("}")]
+        count = 0
+        for item in inner.split(","):
+            bounds = item.strip().split("-")
+            if len(bounds) == 2:
+                count += int(bounds[1].split(".")[0][1:]) - int(bounds[0].split(".")[0][1:]) + 1
+            else:
+                count += 1
+        return count * per
+    if ins.mnemonic.startswith(("stg", "st2g", "stzg", "stz2g")):  # 内存标记：一个 16 字节粒度
+        return 16
+    if ins.mnemonic.endswith("b"):
+        return 1
+    if ins.mnemonic.endswith("h"):
+        return 2
+    width = 8
+    memory = next((i for i, op in enumerate(ins.operands) if op.type == _MEM), len(ins.operands))
+    for op in reversed(ins.operands[:memory]):
+        if op.type == _REG:
+            width = _WIDTH.get(ins.reg_name(op.reg)[0], 8)
+            break
+    if ins.mnemonic in ("stp", "stnp", "stxp"):
+        width *= 2
+    return width
+
+
+def _written(ins) -> set[str]:
+    """指令改写的通用寄存器。capstone 报不出来时返回 None，调用方按全部改写处理。"""
+    try:
+        return {_xname(register) for register in ins.regs_access()[1]} - {None}
+    except capstone.CsError:
+        return None
+
+
+def _merge(a: _Fact | None, b: _Fact | None) -> _Fact | None:
+    """两条路径合流时一个寄存器的值：相同就保留，否则只要有一条路径上是单元地址就按它算。"""
+    if a is None:
+        return b
+    if b is None:
+        return a
+    if a.value is not None and a.value == b.value:
+        return a
+    if a.unit or b.unit:
+        keep = a if a.unit else b
+        return _Fact(None, True, keep.source, keep.source_va)
+    return _Fact(None, False, a.source, a.source_va)
+
+
+def _merge_states(a: Mapping[str, _Fact], b: Mapping[str, _Fact]) -> dict[str, _Fact]:
+    return {reg: _merge(a.get(reg), b.get(reg)) for reg in set(a) | set(b)}
+
+
+def _branch_target(ins, insns, lo: int) -> list[int]:
+    """b、b.cond、cbz、tbz 这类指令的目标（单元内的指令偏移），目标在单元外时为空。"""
+    target = ins.operands[-1].imm - lo
+    return [target] if target in insns else []
+
+
+def _successors(ins, offset: int, out: Mapping[str, _Fact], insns, lo: int) -> list[int]:
+    """一条指令之后执行到哪里去（指令偏移）。"""
+    mnemonic = ins.mnemonic
+    fallthrough = offset + 4
+    falls = [fallthrough] if fallthrough in insns else []
+    if mnemonic == "b":
+        return _branch_target(ins, insns, lo)
+    if mnemonic.startswith(("b.", "bc.")) or mnemonic in ("cbz", "cbnz", "tbz", "tbnz"):
+        return falls + _branch_target(ins, insns, lo)
+    if mnemonic == "br":
+        fact = out.get(_xname(ins.operands[0].reg) or "")
+        if fact is not None and fact.value is not None:
+            target = fact.value - lo
+            return [target] if target in insns else []
+        return [other for other in insns if other != offset]
+    if mnemonic in _EXITS:
+        return []
+    return falls
+
+
+def _scan(
+    name: str,
+    unit: UnitPlacement,
+    allowed: frozenset[int],
+    pinned: frozenset[int],
+    ranges: list[tuple[str, int, int]],
+):
+    """扫描一个单元。allowed 是被剔除的直通桩组的指令偏移，pinned 是钉定的偏移（字节已核对），
+    ranges 是全部单元的 (名字, 起点 VA, 终点 VA)。"""
     lo = unit.va
     data = bytes(unit.data)
     hi = lo + len(data)
-    refs: list[dict] = []
-    violations: list[_Violation] = []
-    counts = {"instructions": 0, "stores": 0, "outside": 0}
+    refs: dict[int, dict] = {}
+    violations: set[tuple[int, str]] = set()
 
-    def fail(offset: int, ins, reason: str) -> None:
-        violations.append(_Violation(name, offset, f"{_cite(name, offset, ins)} {reason}"))
+    def near(value: int) -> bool:
+        return any(rlo - NEAR <= value < rhi + NEAR for _rname, rlo, rhi in ranges)
+
+    def overlapping(address: int, size: int) -> tuple[str, int, int] | None:
+        for rname, rlo, rhi in ranges:
+            if address < rhi and rlo < address + size:
+                return rname, rlo, rhi
+        return None
+
+    def known(value: int, ins) -> _Fact:
+        return _Fact(value, near(value), _text(ins), ins.address)
 
     # 规则 3：指向单元内部的 64 位字面量。
     for offset in range(0, len(data) - 7, 4):
         value = struct.unpack_from("<Q", data, offset)[0]
         if lo <= value < hi:
             raw = data[offset : offset + 8].hex(" ")
-            violations.append(
-                _Violation(
-                    name,
+            violations.add(
+                (
                     offset,
-                    f"64-bit literal {value:#x} at {lo + offset:#x} ({name}+{offset:#x}, "
-                    f"bytes {raw}) is a 64-bit literal inside the unit that points into the unit",
+                    (f"64-bit literal {value:#x} at {lo + offset:#x} ({name}+{offset:#x}, "
+                    f"bytes {raw}) is a 64-bit literal inside the unit that points into the unit"),
                 )
             )
 
-    tracked: dict[str, _Tracked] = {}
-    consts: dict[str, tuple[int, int, str, int]] = {}  # 寄存器 -> (已拼的值, 指令序号, 来源, 来源 VA)
-    for index, (offset, ins) in enumerate(_instructions(data, lo), start=1):
-        counts["instructions"] += 1
+    insns = dict(_instructions(data, lo))
+    order = sorted(insns)
+
+    def check_store(ins, offset: int, state: Mapping[str, _Fact]) -> None:
+        size = _store_size(ins)
+        for op in ins.operands:
+            hit = None
+            if op.type == _IMM:
+                hit = overlapping(op.imm, 1)
+                if hit:
+                    violations.add(
+                        (
+                            offset,
+                            (f"{_cite(name, offset, ins)} stores to the absolute address {op.imm:#x} "
+                            f"inside unit {hit[0]}"),
+                        )
+                    )
+                continue
+            if op.type != _MEM:
+                continue
+            base = _xname(op.mem.base)
+            index = _xname(op.mem.index)
+            base_fact = state.get(base) if base else None
+            index_fact = state.get(index) if index else None
+            unit_fact = base_fact if base_fact is not None and base_fact.unit else index_fact
+            if base_fact is not None and base_fact.value is None and base_fact.unit:
+                unit_fact, register = base_fact, base
+            elif index_fact is not None and index_fact.value is None and index_fact.unit:
+                unit_fact, register = index_fact, index
+            else:
+                register = None
+            if register is not None:
+                violations.add(
+                    (
+                        offset,
+                        (f"{_cite(name, offset, ins)} stores through {register}, whose value is a unit "
+                        f"address plus an unknown offset (from {unit_fact.source} at "
+                        f"{unit_fact.source_va:#x}): the store may write into a unit"),
+                    )
+                )
+                continue
+            if unit_fact is None:
+                continue
+            base_known = base_fact is not None and base_fact.value is not None
+            index_known = index_fact is not None and index_fact.value is not None
+            if base is not None and not base_known:
+                # 基址的值未知：地址算不出来，按"可能写进单元"报出（变址是单元地址时才会走到这里）。
+                violations.add(
+                    (
+                        offset,
+                        (f"{_cite(name, offset, ins)} stores with a base whose value is unknown and an "
+                        f"index that holds {index_fact.value:#x} (from {index_fact.source} at "
+                        f"{index_fact.source_va:#x}): the store may write into a unit"),
+                    )
+                )
+                continue
+            if index is not None and not index_known:
+                violations.add(
+                    (
+                        offset,
+                        (f"{_cite(name, offset, ins)} stores through {base}, which holds "
+                        f"{base_fact.value:#x} (from {base_fact.source} at {base_fact.source_va:#x}) "
+                        f"plus an unknown index: the store may write into a unit"),
+                    )
+                )
+                continue
+            address = (base_fact.value if base_known else 0) + op.mem.disp
+            if index_known:
+                address += index_fact.value << _shift(ins.op_str)
+            hit = overlapping(address, size)
+            if hit:
+                register, fact = (base, base_fact) if base_fact is unit_fact else (index, index_fact)
+                violations.add(
+                    (
+                        offset,
+                        (f"{_cite(name, offset, ins)} stores through {register}, which holds "
+                        f"{fact.value:#x} (from {fact.source} at {fact.source_va:#x}): the store covers "
+                        f"[{address:#x}, {address + size:#x}) and overlaps unit {hit[0]} "
+                        f"[{hit[1]:#x}, {hit[2]:#x})"),
+                    )
+                )
+
+    def step(ins, offset: int, state: Mapping[str, _Fact]) -> dict[str, _Fact] | None:
+        """一条指令之后的寄存器状态。返回 None 表示按"全部改写"处理。"""
         mnemonic, ops = ins.mnemonic, ins.operands
-        written = {x for register in ins.regs_access()[1] if (x := _xname(register))}
+        written = _written(ins)
+        if written is None:
+            return None
+        out = {reg: fact for reg, fact in state.items() if reg not in written}
+        text = _text(ins)
+        immediate = len(ops) == 2 and ops[0].type == _REG and ops[1].type == _IMM
+        register = _xname(ops[0].reg) if immediate else None
 
-        def forget(register: str) -> None:
-            tracked.pop(register, None)
-            consts.pop(register, None)
-
-        immediate = (
-            len(ops) == 2 and ops[0].type == _REG and ops[1].type == _IMM and _xname(ops[0].reg)
-        )
-        if mnemonic in ("adrp", "adr") and immediate:
+        if mnemonic in ("adrp", "adr") and immediate and register:
             target = ops[1].imm
-            forget(immediate)
             if lo <= target < hi:
                 # 规则 4：目标在单元内。放行的两种位置是被剔除的直通桩组和逐字节钉定的位置。
-                allowed_by = None
                 if offset in allowed:
-                    allowed_by = "dropped stub"
-                elif offset in pinned:
-                    allowed_by = "pin reviewed 2026-12-21"
+                    refs[offset] = _reference(name, offset, ins, target, "dropped stub")
+                    return out  # 桩不可达，不进入规则 1 的跟踪。
+                if offset in pinned:
+                    refs[offset] = _reference(name, offset, ins, target, "pin reviewed 2026-12-21")
                 else:
-                    fail(offset, ins, "targets the unit outside the dropped stubs")
-                if allowed_by is not None:
-                    refs.append(
-                        {
-                            "unit": name,
-                            "offset": hex(offset),
-                            "va": hex(ins.address),
-                            "kind": mnemonic,
-                            "instruction": _text(ins),
-                            "target": hex(target),
-                            "allowed_by": allowed_by,
-                        }
+                    violations.add(
+                        (offset, f"{_cite(name, offset, ins)} targets the unit outside the dropped stubs")
                     )
-                    if offset in allowed:
-                        continue  # 桩不可达，不进入规则 1 的跟踪。钉定的指令在可达代码里，照常跟踪。
-            elif not (mnemonic == "adrp" and target < hi and target + 0x1000 > lo):
-                counts["outside"] += 1
-                continue
-            # 规则 1 的跟踪：adrp 的页与单元相交，或者 adr 的目标在单元内。
-            tracked[immediate] = _Tracked(index, target, _text(ins), ins.address)
-            continue
+            out[register] = known(target, ins)  # 钉定的指令在可达代码里，照常跟踪。
+            return out
 
-        if mnemonic.startswith("st"):
-            counts["stores"] += 1
-            for op in ops:
-                if op.type == _IMM and lo <= op.imm < hi:
-                    fail(offset, ins, f"stores to the absolute address {op.imm:#x} inside the unit")
-                elif op.type == _MEM:
-                    base, index_register = _xname(op.mem.base), _xname(op.mem.index)
-                    if base is None and index_register is None:
-                        if lo <= op.mem.disp < hi:
-                            fail(
-                                offset,
-                                ins,
-                                f"stores to the absolute address {op.mem.disp:#x} inside the unit",
-                            )
-                        continue
-                    for register in (base, index_register):
-                        hit = tracked.get(register) if register else None
-                        if hit is None or index - hit.index > STORE_WINDOW:
-                            continue
-                        address = hit.value + op.mem.disp if register is base and index_register is None else hit.value
-                        if lo <= address < hi:
-                            fail(
-                                offset,
-                                ins,
-                                f"stores through {register}, which holds the unit address "
-                                f"{hit.value:#x} from {hit.source} at {hit.source_va:#x}",
-                            )
-            for register in written:
-                forget(register)
-            continue
+        if _is_store(mnemonic):
+            check_store(ins, offset, state)
+            return out
 
-        if mnemonic in ("ldr", "ldrsw") and immediate:
-            # 文字装入（PC 相对的 8 字节或 4 字节字面量）：池在单元内时装入的值可能是单元地址。
-            register, address = immediate, ops[1].imm
-            forget(register)
-            width = 4 if mnemonic == "ldrsw" else 8
+        if mnemonic in ("ldr", "ldrsw") and immediate and register:
+            # 文字装入：字面量在本单元的数据里时，值读得出来。
+            address = ops[1].imm
+            width = 4 if mnemonic == "ldrsw" or _MD.reg_name(ops[0].reg)[0] == "w" else 8
             if lo <= address and address + width <= hi:
-                value = int.from_bytes(data[address - lo : address - lo + width], "little")
-                if lo <= value < hi:
-                    tracked[register] = _Tracked(index, value, _text(ins), ins.address)
-            continue
-
-        if mnemonic in ("mov", "movz", "movk") and immediate:
-            register, shift = immediate, _shift(ins.op_str)
-            if mnemonic == "movk":
-                before, _first, source, source_va = consts.get(
-                    register, (0, index, _text(ins), ins.address)
+                value = int.from_bytes(
+                    data[address - lo : address - lo + width], "little", signed=mnemonic == "ldrsw"
                 )
-                value = (before & ~(0xFFFF << shift)) | ((ops[1].imm & 0xFFFF) << shift)
-                consts[register] = (value, index, source, source_va)
+                out[register] = known(value, ins)
+            return out
+
+        if mnemonic in ("mov", "movz", "movk") and immediate and register:
+            shift = _shift(ins.op_str)
+            if mnemonic == "movk":
+                before = state.get(register)
+                value = (before.value if before is not None and before.value is not None else 0)
+                value = (value & ~(0xFFFF << shift)) | ((ops[1].imm & 0xFFFF) << shift)
             else:
                 value = ops[1].imm << shift
-                consts[register] = (value, index, _text(ins), ins.address)
-            tracked.pop(register, None)
-            if lo <= value < hi:
-                tracked[register] = _Tracked(index, value, _text(ins), ins.address)
-            continue
+            out[register] = known(value, ins)
+            return out
+
+        if (
+            mnemonic == "mov"
+            and len(ops) == 2
+            and ops[0].type == _REG
+            and ops[1].type == _REG
+            and _MD.reg_name(ops[0].reg)[0] in "wx"
+        ):
+            # 寄存器传送：值跟着走。零寄存器是已知的 0。
+            destination = _xname(ops[0].reg)
+            source_name = _MD.reg_name(ops[1].reg)
+            if source_name in ("xzr", "wzr"):
+                fact = known(0, ins)
+            else:
+                fact = state.get(_xname(ops[1].reg))
+                if fact is not None and _MD.reg_name(ops[0].reg)[0] == "w" and fact.value is not None:
+                    value = fact.value & 0xFFFFFFFF
+                    fact = _Fact(value, near(value), fact.source, fact.source_va)
+            if fact is not None:
+                out[destination] = fact
+            return out
 
         if (
             mnemonic in ("add", "sub")
             and len(ops) == 3
             and ops[0].type == _REG
             and ops[1].type == _REG
-            and ops[2].type == _IMM
+            and ops[2].type in (_REG, _IMM)
             and _xname(ops[0].reg)
         ):
-            destination, source_register = _xname(ops[0].reg), _xname(ops[1].reg)
-            hit = tracked.get(source_register) if source_register else None
-            forget(destination)
-            if hit is not None and index - hit.index <= STORE_WINDOW:
-                value = hit.value + ops[2].imm if mnemonic == "add" else hit.value - ops[2].imm
-                if lo <= value < hi:
-                    tracked[destination] = _Tracked(hit.index, value, _text(ins), ins.address)
-            continue
+            destination = _xname(ops[0].reg)
+            a = state.get(_xname(ops[1].reg))
+            shift = _shift(ins.op_str)
+            if ops[2].type == _REG:
+                b = state.get(_xname(ops[2].reg))
+                if b is not None and b.value is not None:
+                    b = _Fact(b.value << shift, near(b.value << shift), b.source, b.source_va)
+            else:
+                value = ops[2].imm << shift
+                b = _Fact(value, near(value), text, ins.address)
+            unit_side = a if a is not None and a.unit else (b if b is not None and b.unit else None)
+            if a is None or b is None:
+                if unit_side is not None:
+                    out[destination] = _Fact(None, True, unit_side.source, unit_side.source_va)
+            elif a.value is not None and b.value is not None:
+                value = a.value + b.value if mnemonic == "add" else a.value - b.value
+                out[destination] = known(value, ins)
+            elif unit_side is not None:
+                out[destination] = _Fact(None, True, unit_side.source, unit_side.source_va)
+            else:
+                out[destination] = _Fact(None, False, a.source, a.source_va)
+            return out
 
-        for register in written:
-            forget(register)
-        if mnemonic in _LEAVES:
-            tracked.clear()
-            consts.clear()
-        elif mnemonic in ("bl", "blr"):
-            for caller in range(18):
-                forget(f"x{caller}")
+        if mnemonic in _CALLS:
+            return _callers_cleared(out)
+        return out
 
-    return refs, violations, counts
+    entry: dict[int, dict[str, _Fact]] = {offset: {} for offset in order}
+    pending = deque(order)
+    while pending:
+        offset = pending.popleft()
+        out = step(insns[offset], offset, entry[offset])
+        if out is None:
+            continue  # 不知改写了什么：这条路径的状态不往后传。
+        for target in _successors(insns[offset], offset, out, insns, lo):
+            merged = _merge_states(entry[target], out)
+            if merged != entry[target]:
+                entry[target] = merged
+                pending.append(target)
+
+    # 计数与状态无关，按指令表数一遍。
+    counts = {
+        "instructions": len(order),
+        "stores": sum(_is_store(insns[offset].mnemonic) for offset in order),
+        "outside": 0,
+    }
+    for offset in order:
+        ins = insns[offset]
+        if (
+            ins.mnemonic in ("adrp", "adr")
+            and ins.operands[-1].type == _IMM
+            and not lo <= ins.operands[-1].imm < hi
+        ):
+            counts["outside"] += 1
+    found = [refs[offset] for offset in sorted(refs)]
+    broken = [text for offset, text in sorted(violations, key=lambda item: (item[0], item[1]))]
+    return found, broken, counts
 
 
-def assert_units_readonly(units, dropped_stub_offsets, pinned: Sequence[PinnedSelfReference] = ()) -> dict:
+def _callers_cleared(out: dict[str, _Fact]) -> dict[str, _Fact]:
+    return {reg: fact for reg, fact in out.items() if not (reg[1:].isdigit() and int(reg[1:]) < 18)}
+
+
+def _reference(name: str, offset: int, ins, target: int, allowed_by: str) -> dict:
+    return {
+        "unit": name,
+        "offset": hex(offset),
+        "va": hex(ins.address),
+        "kind": ins.mnemonic,
+        "instruction": _text(ins),
+        "target": hex(target),
+        "allowed_by": allowed_by,
+    }
+
+
+def assert_units_readonly(
+    units: Mapping[str, UnitPlacement],
+    allowed_offsets: Mapping[str, frozenset[int]] | frozenset[int],
+    pinned: Sequence[PinnedSelfReference] = (),
+) -> dict:
     """每个单元满足模块说明的四条规则，否则抛 RuntimeError，消息列出每一条违规。
 
-    units 是单元名到 UnitPlacement 的映射（换窗之后的 core 与 arena）。dropped_stub_offsets 和 pinned
-    见模块说明。每个钉定先核对字节：单元不存在、单元在钉定偏移上不是钉定的四个字节，都抛 RuntimeError，
-    消息带单元、偏移和两边的字节。通过时返回：units、instructions_scanned、stores_scanned、
-    self_referential_count、self_referential（被允许的自指指令）、adrp_adr_outside（目标在单元之外的
-    adrp、adr 条数）。
+    units 是单元名到 UnitPlacement 的映射（换窗之后的 core 与 arena）。allowed_offsets 是被剔除的
+    直通桩组的指令偏移，pinned 是钉定的自指指令，两者见模块说明。每个钉定先核对字节：单元不存在、
+    单元在钉定偏移上不是钉定的四个字节，都抛 RuntimeError，消息带单元、偏移和两边的字节。
+    通过时返回：units、instructions_scanned、stores_scanned、self_referential_count、
+    self_referential（被允许的自指指令）、adrp_adr_outside（目标在单元之外的 adrp、adr 条数）。
     """
     pins: dict[str, dict[int, PinnedSelfReference]] = {}
     for pin in pinned:
@@ -323,24 +564,27 @@ def assert_units_readonly(units, dropped_stub_offsets, pinned: Sequence[PinnedSe
                 "or remove the pin"
             )
         pins.setdefault(pin.unit, {})[pin.offset] = pin
-    per_unit = dropped_stub_offsets if isinstance(dropped_stub_offsets, Mapping) else None
-    allowed_for_all = frozenset(dropped_stub_offsets) if per_unit is None else None
+    per_unit = allowed_offsets if isinstance(allowed_offsets, Mapping) else None
+    allowed_for_all = frozenset(allowed_offsets) if per_unit is None else None
+    ranges = [(name, unit.va, unit.va + len(unit.data)) for name, unit in units.items()]
     refs: list[dict] = []
-    violations: list[_Violation] = []
+    violations: list[tuple[str, str]] = []
     counts = {"instructions": 0, "stores": 0, "outside": 0}
     for name, unit in units.items():
         allowed = frozenset(per_unit.get(name, ())) if per_unit is not None else allowed_for_all
-        unit_refs, unit_violations, unit_counts = _scan(name, unit, allowed, frozenset(pins.get(name, ())))
+        unit_refs, unit_violations, unit_counts = _scan(
+            name, unit, allowed, frozenset(pins.get(name, ())), ranges
+        )
         refs.extend(unit_refs)
-        violations.extend(unit_violations)
+        violations.extend((name, text) for text in unit_violations)
         for key in counts:
             counts[key] += unit_counts[key]
     if violations:
-        first = violations[0]
-        unit = units[first.unit]
+        first_unit = violations[0][0]
+        unit = units[first_unit]
         raise RuntimeError(
-            f"unit {first.unit} [{unit.va:#x}, {unit.va + len(unit.data):#x}) is not read-only: "
-            f"{len(violations)} violation(s): " + "; ".join(item.text for item in violations)
+            f"unit {first_unit} [{unit.va:#x}, {unit.va + len(unit.data):#x}) is not read-only: "
+            f"{len(violations)} violation(s): " + "; ".join(text for _name, text in violations)
         )
     return {
         "units": len(units),
