@@ -1,6 +1,6 @@
 # z8-extended C 4.71 × NFP v0.5.2 整合设计方案
 
-日期：2026-12-20，2026-12-21 修订。状态：第九版，已批准。用户于 2026-12-20 定案全部待决事项（D1 到 D19），第八版补入作者的两份使用手册（D19）。第九版按用户 2026-12-21 的变更，把鸟类 744 类的默认版本从 TRUNK1 改为 FIELD1，并在 FIELD1 的说明里写明它在 TRUNK1 的基础上减少了误报（D16、D17）。这项变更只涉及计划丙（卡上模型文件方案与图形界面），计划甲和计划乙不受影响。
+日期：2026-12-20，2026-12-21 修订。状态：第十版，已批准。用户于 2026-12-20 定案全部待决事项（D1 到 D19），第八版补入作者的两份使用手册（D19）。第九版按用户 2026-12-21 的变更，把鸟类 744 类的默认版本从 TRUNK1 改为 FIELD1，并在 FIELD1 的说明里写明它在 TRUNK1 的基础上减少了误报（D16、D17）。这项变更只涉及计划丙（卡上模型文件方案与图形界面），计划甲和计划乙不受影响。
 
 事实依据是三份只读调查报告和一轮试构建，路径见附录 A。本文引用 z8-extended 的文件与行号以提交 `98047ab` 为准，NikonFirmwarePatch（下称 NFP）以 `b01d1a6`（tag `v0.5.2`）为准，ModFusion 以 `7b2b76d` 为准。
 
@@ -59,6 +59,8 @@
 | D17 | 图形界面的模型说明：TRUNK1 写「来自贴吧用户 残念ながら. 的鸟类对焦模型，据测试是目前效果最好的模型」，FIELD1 写「来自贴吧用户 残念ながら. 的另一款鸟类对焦模型，在 TRUNK1 的基础上减少了误报」（后半句是用户 2026-12-21 的变更） |
 | D18 | 两个新增模型的来源是百度贴吧尼康吧吧友「残念ながら.」，项目名「E7.5-preview」，地址 https://tieba.baidu.com/p/11307392932。图形界面和文档发布时署名 |
 | D19 | z8-extended 作者的两份使用手册复制到 worktree 的 `manuals/` 下，与卡上资源一样不入 Git、编译 exe 时打包。图形界面「配套工具」页加「使用手册」区，两个条目各有一个「打开」按钮，用系统默认程序打开 PDF |
+| D20 | 2026-12-21：z8-extended 的 main 有更新，底座升级到 `80f3a63bf7f56cbee4738c138c46f388f0c49529`（main 头，无 tag、无 Release 资产）。底座身份跟随上游默认，改为 `04.71.p3`。评估与调整按第 9 章执行 |
+| D21 | 2026-12-21：取消关卡五与关卡六之间的真机停点。真机验证直接基于完整的 05.01.p1（计划丙的产物） |
 
 ### 1.5 设计者的主张（用户可以改）
 
@@ -196,7 +198,7 @@ NFP v0.5.2 的变化。功能组仍是四个。编译单元从 20 个增到 29 �
 
 | 子模块 | 变化 | 固定到 |
 |---|---|---|
-| `refs/z8-extended` | 新增，`https://github.com/YCX81/z8-extended.git` | `98047ab59787527a43d4fdf0adfa7e3c8e32aec8` |
+| `refs/z8-extended` | 新增，`https://github.com/YCX81/z8-extended.git` | `80f3a63bf7f56cbee4738c138c46f388f0c49529`（2026-12-20 首次固定 `98047ab59787527a43d4fdf0adfa7e3c8e32aec8`，2026-12-21 升级，D20） |
 | `refs/NikonFirmwarePatch` | 从 v0.5.1 升级 | `b01d1a6ab7c4db0db5419e74cc57f4c0366f84cf`（tag `v0.5.2`） |
 | `refs/fenestra-z8` | 移除 | 无 |
 | `refs/z8-qemu-ycx81` | 保留，不再进构建路径。它是后续迁移的目标（D12） | 实施时定，候选是上游 `1c630ca4fbc23a677b835e8f625df7dc9ff43f1a` |
@@ -220,7 +222,7 @@ worktree 的环境按在途分支计划的第 1 任务做：`tools/` 只放 `env
 1. 核对工具包的 SHA-256 与 Release 的 `SHA256SUMS.txt`。
 2. 在子进程里装入 C 单元导入钩子（新模块 `src/z8aio/z8ext_c_units.py`），钩子只拦截 `patches.z8patch.compiled` 的 `compile_unit`。对 3 个 C 单元，钩子返回工具包里的预编译字节，条件是三件事都成立：工具包的 `compiled.json` 与 git 导出的一致，源码哈希与配方一致，字节数和 SHA-256 与 `compiled.json` 一致。汇编单元仍由上游代码编译和核对。上游文件一个不改。
 3. 按 z8-extended 加载 `relocate_nfp.py` 的方式加载它，调用 `build_relocated_bundle(upstream_repo, stock_main, out_dir)`。
-4. 把输出目录保存到 `build/inputs/nfp-bundles/z8ext-98047ab-nfp-v0.5.2/`，连同上游回执（未重定位合成一致的条数、四路审计的结果、契约结果、三个串链钩子）。
+4. 把输出目录保存到 `build/inputs/nfp-bundles/z8ext-80f3a63-nfp-v0.5.2/`，连同上游回执（未重定位合成一致的条数、四路审计的结果、契约结果、三个串链钩子）。
 
 验收：
 
@@ -238,9 +240,9 @@ worktree 的环境按在途分支计划的第 1 任务做：`tools/` 只放 `env
 
 ```text
 <.venv 的 python> -B refs/z8-extended/build.py
-  --stock <原厂 Z_8_0311.bin> --output-dir build/base-z8ext-c471
-  --profile full --with-nfp-bundle build/inputs/nfp-bundles/z8ext-98047ab-nfp-v0.5.2
-  --version 04.71 --tag p2
+  --stock <原厂 Z_8_0311.bin> --output-dir build/base-z8ext-c471-80f3a63
+  --profile full --with-nfp-bundle build/inputs/nfp-bundles/z8ext-80f3a63-nfp-v0.5.2
+  --version 04.71 --tag p3
   --live-clang tools/llvm-21.1.8-ubuntu/usr/lib/llvm-21/bin/clang-21
   --movie-clang tools/llvm-18.1.8-noble/usr/lib/llvm-18/bin/clang-18
   --llvm-bin tools/llvm-21.1.8-ubuntu/usr/lib/llvm-21/bin
@@ -438,7 +440,7 @@ Route B 在每次 Core 2 重新初始化前都会被调用，只有正在录像�
 |---|---|
 | D1 | 加长后的变长升级包刷入、身份核对、`SAFE.FLAG` |
 | D2 | z8-extended 的核心功能：扩展菜单、Live Photo、胶片模拟、3D LUT、C64、竖屏、S&Q |
-| D3 | Live 录音保护与自定义快门音的协调。先用关卡五的产物（底座、card-wav 和跳板，不含 spaf）上机，确认扩展页能执行，再加 spaf |
+| D3 | Live 录音保护与自定义快门音的协调。基于完整包验证扩展页能执行（D21） |
 | D4 | 卡上模型文件方案，分两组对照。第一组是用户看到的整体效果：「策略开关」关闭对比打开（卡上权重加整套对焦策略）。第二组只看权重（C13）：「策略开关」关闭，卡上临时放 `PCNNP_FORCE.REQ` 和 `ROUTEB_FORCE.REQ`，对比原厂。鸟类类做 TRUNK1、FIELD1 与 V4 的三方对比（D13）。FIELD1 是默认版本（2026-12-21 起），它与 V4 的对比是关卡九签收的必做项（D16、RA19）。两组里 QData 都要求开关或 REQ 在开机时已就绪，所以先放好文件和开关状态，再重启一次。另测「开关关闭时卡上文件不加载」，测试前把「飞鸟主路模型」留在「稳健单路」，并确认卡上没有 REQ 文件。记录打开开关后模型表现发生变化的时间。逐类对比时固定其他设置，并记录场景预设、「飞鸟主路模型」和卡上的文件 |
 | D5 | 自定义快门音的听感、换音、连拍 |
 | D6 | S&Q 与主体检测录像共存 |
@@ -463,7 +465,7 @@ Route B 在每次 Core 2 重新初始化前都会被调用，只有正在录像�
 | RA5 | 升级包比现在再长 16 KiB | 低到中 | 同一套变长封包机制。D1 验证 |
 | RA6 | z8-extended 的新功能与自有层的语义交互 | 中 | 快门声音门、Live 录音判定、S&Q 逐项静态分析，D3 到 D6 验证 |
 | RA7 | 卡上模型依赖 z8-extended 的加载器：异步加载，门控是四个条件的「或」，Route B 的时机取决于卡上保存的配置 | 中 | 用户指南写明。D4 实测时机和「不加载」的前提条件 |
-| RA8 | 自有单元改到尾部原地执行，依赖延长后的可执行映射 | 中到高 | 记录的格式与 card-wav 的相同，只延长终点。前像断言。V2 的链上探针。D3 先用不含 spaf 的产物上机 |
+| RA8 | 自有单元改到尾部原地执行，依赖延长后的可执行映射 | 中到高 | 记录的格式与 card-wav 的相同，只延长终点。前像断言。V2 的链上探针。真机验证在完整包的 D3 做（D21） |
 | RA12 | 「策略开关」同时打开 z8-extended 的整套对焦策略，不再是只换权重。场景预设选「自定义 CFG」不能关掉 Hook B1 | 中 | 用户指南和帮助页如实写明，并给出 REQ 文件的只换权重做法。D4 用两组对照分开权重与策略的效果 |
 | RA13 | 滤镜槽管理工具靠字符串替换改到 `FWEXT`，没有浏览器内的自动测试 | 低到中 | 测试断言替换完整且结果确定。用户在关卡九之前人工确认一次 |
 | RA14 | 发布物的文件名与上一冻结相同 | 低 | 靠 Build ID 和 SHA-256 区分。分发前把旧文件移入存档目录。发布说明写明 |
@@ -513,7 +515,45 @@ Route B 在每次 Core 2 重新初始化前都会被调用，只有正在录像�
 | 八 | 发布物、图形界面数据（含滤镜槽管理工具的改写）、文档 | S8、S10、S11。文档齐 |
 | 九 | 模拟器交互核验与真机分阶段 | 用户执行并签收。签收后 `device_verified` 改为 true |
 
-关卡二不过时不要往下做。关卡五的产物没有在真机上确认扩展页能执行之前，不做关卡六。
+关卡二不过时不要往下做。关卡五和关卡六连续进行（D21），真机验证基于完整的 05.01.p1，扩展页能否执行先由 V2 在模拟器里证明。
+
+## 9. 底座升级到 z8-extended main `80f3a63`（2026-12-21，D20、D21）
+
+## 9. 底座升级到 z8-extended main `80f3a63`（2026-12-21，D20、D21）
+
+### 9.1 事实
+
+- `origin/main` 的头是 `80f3a63bf7f56cbee4738c138c46f388f0c49529`（2026-12-21 10:44），比 `98047ab` 多 3 个提交，没有 tag，没有 Release 资产。`98047ab` 是它的祖先。
+- `6a54e6d` Release C 4.71（04.71.p3）：C64 bank 与关机持久化、双徽标 HUD、鸟类与人脸修复、打包器。`e092527` 人脸优先与对焦：LAND5 眼部救援、太阳穴假眼抑制。`80f3a63` 胶片模拟：HDA1 连拍时清零 Lane 6 的临时栈指针。
+- 47 个文件，增加 2324 行，删除 340 行。改动在 `modules/face-priority`、`modules/ai-af`、`modules/filmsim-hdf`、`modules/live-photo`、`modules/c64-slots`、`core/runtime/ext_menu/ext_cfg.c`、`core/runtime/pb-fix37/runtime.c`、`core/include/z8_nf_shared.h`、文档和测试。
+- 没有变的部分：`core/pipeline/builder.py` 没有改。`build.py` 只把 `--tag` 的默认值从 `p2` 改成 `p3`。`compat/nfp/relocate_nfp.py` 与 `compat/nfp/apply_nfp.py` 没有改。NFP 的固定提交不变。
+- 第 2.2 节和附录 B 的哈希、Build ID 与地址是 `98047ab` 的值。`80f3a63` 的值记在 `BASELINE.md` 和 `docs/analysis/base-z8ext-c471-inventory.json`。
+
+### 9.2 评估方法
+
+用计划甲的钉定值做尺子：bundle 的三个哈希，底座的五个文件哈希和 Build ID，六项形态断言，两个符号，37 个位点，11 个区域，字符串 id 区间。每一处不符都是一个适配项，必须有证据：地址变了就给出新的反汇编或 `llvm-nm` 输出，字节变了就解码新的内容并说明归属。位点的状态从原厂变成已改，说明 z8-extended 在 ModFusion 依赖的位点上新打了钩子，这类位点单列成表，交给叠加层兼容性分析和计划乙。区域与原厂不再相同，属于设计层面的发现，停下来报告。
+
+### 9.3 调整内容
+
+- `refs/z8-extended` 固定到 `80f3a63bf7f56cbee4738c138c46f388f0c49529`。
+- 底座身份跟随上游默认，改为 `04.71.p3`（C6 的原则）。
+- bundle 目录 `build/inputs/nfp-bundles/z8ext-80f3a63-nfp-v0.5.2/`，底座目录 `build/base-z8ext-c471-80f3a63/`。`98047ab` 的两个目录原样保留，不覆盖。
+- 重定位器没有改，所以 bundle 的字节应当与 `98047ab` 的相同。不相同就停下来报告。
+- 底座的哈希、Build ID、形态断言的地址、符号地址、位点状态和解码地址按 9.2 的证据更新。
+- 第一回退包的身份仍是 `05.01.p0`（5.4），Build ID 变化。QEMU 的 V1、V3、V3b、V3c 在新回退包上重跑。
+- 记录：`BASELINE.md` 加新底座的一节，`98047ab` 的一节保留为历史；盘点和对账表草案重新生成；刷机文档的回退包行；本文件附录 B 的地址和 U2。
+
+### 9.4 路线
+
+1. 底座升级（9.3），产出新底座、盘点、回退包和 QEMU 结果。
+2. 独立子代理做叠加层兼容性分析，只读。对象是 z8-card-wav 和 z8-single-point-subject-detection 两层现有的冲突处理和集成方式，包括 Live 录音保护、N-RAW 画质菜单重映射、扩展拍摄菜单库持久化修复。内容是这些处理在 `80f3a63` 底座上是否仍然正确，是否与 NFP v0.5.2 和 z8-extended 的新功能产生新的冲突、依赖或耦合，是否需要新补丁，已有的新补丁是否正确。报告提交到 `docs/analysis/`，只给结论，不改代码，由用户决策。
+3. 计划乙按用户的决策编写：`compose()` 切换，对账表，三项新审计，尾部四页布局与可执行映射延长，card-wav 层，spaf 层，V2 和 V4。
+4. 计划丙：卡上模型文件，图形界面（鸟类默认 FIELD1，使用手册），滤镜槽管理工具改写，发布物与文档，移除 `refs/fenestra-z8`。计划丙的产物是完整的 05.01.p1，在它上面做完整的 QEMU 验证。
+5. 关卡九由用户在完整包上执行。
+
+### 9.5 关卡的调整（D21）
+
+关卡五和关卡六连续进行。关卡五的产物不再单独上真机。扩展页能否执行先由 V2 的链上探针在模拟器里证明，真机验证在完整包的 D3 阶段做。5.3 的 D3 行和 RA8 已按此修改。
 
 ## 附录 A：证据与分析产物
 
