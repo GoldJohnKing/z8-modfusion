@@ -12,7 +12,7 @@
 
 2026-12-15 用户在 z8-qemu 与 Nikon Z8 真机上核验 Build ID `0xF9CAEA98`（默认推荐组合，r32 底座加自动模式对象分类模型），按阶段确认后签收，2026-12-16 把 `release-manifest.json` 的 `device_verified` 改为 `true`。这次真机验证不是严谨的全覆盖测试，没有逐项结论，D8 场景 4 未通过，发现的问题记在 `docs/manual-verification.md` 第九节与 `README.md` 的「已知限制」。
 
-2026-12-20 把 NikonFirmwarePatch 子模块升到 v0.5.2，并新增 z8-extended 子模块。2026-12-21 换用 z8-extended 的 C 4.71 底座，同日底座升到 main 的头 `80f3a63`，内部身份 `04.71.p3`。r32 流水线在本计划里保持可用，新的合成镜像在计划乙产出。
+2026-12-20 把 NikonFirmwarePatch 子模块升到 v0.5.2，并新增 z8-extended 子模块。2026-12-21 换用 z8-extended 的 C 4.71 底座，同日底座升到 main 的头 `80f3a63`，内部身份 `04.71.p3`。r32 流水线在本计划里保持可用，新的合成镜像在计划乙产出。计划乙在 2026-12-21 把 `compose()` 换到这个底座，合成产物记在下文「05.01.p1 合成（z8-extended 80f3a63 底座，2026-12-21）」一节。再往下的各节「合成产物冻结」与「前一冻结版本」是 r32 底座时期的历史记录。
 
 ## 十一个子模块
 
@@ -219,6 +219,36 @@ r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0
 | 宿主机文件 | 大小 | SHA-256 |
 |---|---|---|
 | `/mnt/c/Windows/Fonts/msyh.ttc` | 19,704,352 B | `d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e4cb07a3f` |
+
+## 05.01.p1 合成（z8-extended 80f3a63 底座，2026-12-21）
+
+本版把合成从 r32 底座换到 z8-extended C 4.71 底座（提交 `80f3a63`，见上文 `build/base-z8ext-c471-80f3a63` 一节），由 `z8aio.compose.compose()` 生成。三层叠加层都在这个底座上合成：card-wav，spaf，以及连接它们的胶水层（三方文本链、N-RAW 跳板、Live 录音保护、spaf 默认全开、连拍修复）。固件身份仍是 05.01.p1，与 r32 时期的各版相同，几版靠 Build ID 与 SHA-256 区分。合成不再把 7 类对焦优化模型写进 MAIN，模型体和 PCNNP 描述表保持原厂，卡上文件方案在计划丙实现（设计 4.6）。所以本版只有下面这一份合成，不分「基础 MAIN」和「默认推荐组合」。设计与计划见 `docs/superpowers/specs/2026-12-20-z8-extended-c471-nfp-v0.5.2-integration-design.md` 与 `docs/superpowers/plans/2026-12-21-z8-extended-integration-plan-b.md`。
+
+| 产物 | 大小 | SHA-256 |
+|---|---|---|
+| 合成 MAIN `main.main` | 81,874,944 B | `bae9968565c9869bba71d3580f7fc6ddb73dc62755422c2a407f7d112f8dc02f` |
+| 合成升级包 `Z_8_AIO_0501p1.bin` | 99,118,352 B | `89e9f3dcd04106bb2e5d6a42735af56e3f4cb1713f8026c4fd91eec8197142ba` |
+| Build ID | 无 | `0x5503F436` |
+
+合成 MAIN 比底座长 67,235 字节，末 VA 是 `0x44F75000`。升级包比原厂包也长 67,235 字节。自有单元全部在尾部四页 `0x44F71000..0x44F75000` 里（设计 4.4）：spaf core 在 `0x44F71000`，arena 在 `0x44F72000`。其余跳板也在四页里：链跳板 `0x44F71800`，N-RAW 跳板 `0x44F71840`，Live 录音保护跳板 `0x44F71880`，默认全开跳板 `0x44F74000`、`0x44F74040`、`0x44F74080`，连拍修复跳板 `0x44F74200`、`0x44F74240`、`0x44F74280`。r32 时期这些单元在 `0x40A32000..0x40A40F00`，那里现在是 z8-extended 的 bank `af_r113`。文本链是 `0x4032E130` 到 `0x44F6D0F8`（card-wav 桩）到 `0x44F71040`（spaf 入口）到 `0x44F71800`（链跳板）到 `0x401EE070`（底座的文本链处理器）。Build ID 写在 MAIN 的 `0x9E060` 处，等于 `z8aio.identity.compute_build_id` 对合成 MAIN 重算的值。
+
+可执行映射记录（S12，设计 4.4 与 5.1）。记录在 RAM `0xA02AAB050`，文件 VA `0x44F16050`，32 字节。合成在镜像增长之后多出一步：先核对前像逐字节等于 card-wav 写入的记录 `{2, 15, 0x44F6C000, 0x44F71000, 0x44F6C000}`，不等就停止。然后把终点 `0x44F71000` 改成 `0x44F75000`，只有 `0x44F16061` 处一个字节由 `0x10` 变成 `0x50`，格式和属性不变。后像是 `{2, 15, 0x44F6C000, 0x44F75000, 0x44F6C000}`，尾部四页由此进入可执行区间。RAM `0xA02AAB120` 处的只读资源区终点不改。这一步在真机上是否生效排在完整包验证的最前面（设计 5.3 的 D3）。
+
+计划乙新增三项构建期审计（设计 4.7），`compose()` 每次合成都跑，任何一项不过就抛错，不产包。下表的计数取自 `build/aio-z8ext/report.json`。
+
+| 审计 | 计数 | 结论 |
+|---|---|---|
+| 底座完整性（`z8aio.audit.base_integrity`） | 合成 MAIN 的 81,874,944 字节逐字节与底座比较，底座之外的字节与零比较。69,820 字节不同：底座长度以内 45,268 字节，底座之外的 67,235 字节里 24,552 字节。不同的字节全部落在 102 条登记写入里，对账表放行 19 个条目区间 | 区间外 0 字节 |
+| NFP 窗口完整性（`z8aio.audit.nfp_windows`） | NFP v0.5.2 重定位包的 2,027 个窗口逐个与底座比较：应用窗口 1,576 个，回退窗口 451 个，共 2,225,932 字节。与登记写入重叠的 2 个窗口都是 `0x40F3E78C` 处的 4 字节（NFP 的 `opengate-nraw` 钩子位点，应用组和回退组各列一次），对账表里有处置 | 标记 0 个窗口 |
+| 自有单元只读（`z8aio.audit.units_readonly`） | spaf core（`0x44F71000` 起 1,552 字节）和 arena（`0x44F72000` 起 7,600 字节）两个单元，2,270 条指令，193 条存储指令，没有一条以单元地址为目标。指向单元内部的 `adrp`、`adr` 共 6 条，都放行：5 条在被剔除的直通桩里（core 偏移 `0xD0`、`0xDC`、`0xEC`、`0x104`、`0x11C`），1 条在可达代码里（core 偏移 `0x4EC`，`adr x9, #0x44F715D4`，按 2026-12-21 复核过的固定值放行，裁定 R50）。单元里没有指向自身的 64 位字面量 | 违规 0 条 |
+
+原有的审计照常通过：单写者与对账覆盖（S5，每字节恰一个终写者，身份位、有多写者依据的字节和横幅在白名单里），字符串 id 审计（spaf 的 `0xFAD` 与 card-wav 的 `0xFAE` 到 `0xFC2` 保持不变，与 NFP v0.5.2 和 z8-extended 申报的区间不冲突），RAM 别名普查与指针审计（S6，`cross_refs` 为空）。拷贝终点仍是底座的 `0x40C00000`。合成报告的计数是 spaf 应用 49、跳过 45、幂等 6，card-wav 应用 29、跳过 6、幂等 4，chain、nraw、liveguard 各应用 2，spaf_defaults 4，cwburst 8，identity 5，尾部层 1（可执行映射的终点），合计 102 条写入。
+
+双跑一致性（S9）的测试是 `tests/test_compose.py::test_compose_deterministic`，它每次合成两遍，比较 MAIN 与升级包逐字节相同。计划乙 Task 5 记录了三次构建相同。2026-12-21 23:58 在提交 `34f3de9` 的源码上为写这份记录又合成了一次，放在 `build/aio-z8ext`，`main.main`、`Z_8_AIO_0501p1.bin` 和 `report.json` 与 Task 7 测量用的那一份用 `cmp` 比较没有输出，MAIN 与升级包的 SHA-256 等于上表。
+
+复现命令在仓库根目录执行：`uv run python -c "from pathlib import Path; from z8aio import compose; r = compose.compose(out_dir=Path('build/aio-z8ext')); print(r)"`，本机用时 17 秒，产物与合成报告 `report.json` 写进 `build/aio-z8ext/`。产物文件在 gitignored 的 `build/` 下。计划乙的 worktree 里 `build/aio/` 没有动，里面仍是 2026-12-15 的 r32 底座合成（`main.main` 81,856,277 字节，Build ID `0xCB2B4F19`，SHA-256 `f2f3e1887779f61d372829dd31a641a2dbc1d4b5f970a18f094ab79c651097ea`），不是本版的产物。
+
+验证状态：z8-qemu 自动化冒烟（V1、V2、V3、V3b、V3c，V4 的 `FWEXT` 变体与 `FENESTRA` 对照）2026-12-21 在这份合成上通过。完整测试套件 2026-12-22 在提交 `34f3de9` 上通过（625 通过，4 跳过，0 失败）。明细见 `docs/manual-verification.md` 第十一节。这份合成没有上真机，交互核验（V5 到 V10）也没有在它上面做。发布侧没有随这份合成改动：`release-manifest.json` 自 2026-12-16 起没有变，预编译补丁和图形界面数据也没有重新生成。`release-manifest.json` 里 `device_verified` 的 `true` 说的是 r32 底座的 `0xF9CAEA98`。发布侧重建和真机分阶段验证属于计划丙（设计 4.8、第 8 节）。
 
 ## 合成产物冻结（2026-12-15：加入自动模式对象分类模型，Build ID `0xF9CAEA98`，2026-12-15 用户真机验证签收）
 
