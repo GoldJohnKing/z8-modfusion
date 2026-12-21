@@ -12,11 +12,13 @@ Apple clang 21.0.0 编的，本机是 Ubuntu clang 21.1.8。汇编单元逐个�
 2. 查找器把定位工作交给 importlib.machinery.PathFinder，再给找到的 loader 包一层：模块
    执行完，调用 wrap_compile_unit() 把模块里的 compile_unit 换成包装函数。
 3. 包装函数遇到 C_UNITS 里的名字，就读工具包里的字节，先核对三件事。任何一件不成立都抛
-   AssertionError，消息里带单元名：
+   RuntimeError，消息里带单元名：
    - 模块目录和工具包目录的 resources/compiled.json 里，该单元的条目相同；
    - module.source_files(name) 与条目里的 source_sha256 相同，也就是本地源码就是审查过的
      那一份；
    - 工具包文件 toolkit_dir / resource 的字节数和 SHA-256 与条目里的 bytes、sha256 相同。
+   compiled.json 缺失或读不出、里面没有该单元的条目、工具包文件缺失，同样抛带单元名的
+   RuntimeError。
    其他名字交给原来的 compile_unit，汇编单元仍由上游代码编译和核对。
 
 读文件和三项核对都发生在调用 compile_unit 的时候，不在导入的时候。所以目录下没有
@@ -54,11 +56,19 @@ _finder: _CUnitFinder | None = None
 
 
 def _unit_profile(root: Path, name: str) -> dict:
-    """读 root 下 resources/compiled.json 里 name 的条目。"""
-    compiled = json.loads(
-        (root / "resources" / "compiled.json").read_text(encoding="utf-8")
-    )
-    return compiled["units"][name]
+    """读 root 下 resources/compiled.json 里 name 的条目。
+
+    文件缺失、读不出 JSON，或者里面没有 name 的条目时抛 RuntimeError，消息里带单元名。
+    """
+    path = root / "resources" / "compiled.json"
+    try:
+        compiled = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as err:
+        raise RuntimeError(f"{name}: cannot read {path}: {err!r}") from err
+    try:
+        return compiled["units"][name]
+    except (KeyError, TypeError, IndexError) as err:
+        raise RuntimeError(f"{name}: {path} has no entry for this unit") from err
 
 
 def wrap_compile_unit(
@@ -73,16 +83,21 @@ def wrap_compile_unit(
             return original(name, compiler)
         profile = _unit_profile(module.ROOT, name)
         toolkit_profile = _unit_profile(toolkit_dir, name)
-        assert profile == toolkit_profile, (
-            f"{name}: toolkit compiled.json differs from the module compiled.json"
-        )
-        assert module.source_files(name) == profile["source_sha256"], (
-            f"{name}: source files differ from the recipe"
-        )
-        code = (toolkit_dir / profile["resource"]).read_bytes()
-        assert (
+        if profile != toolkit_profile:
+            raise RuntimeError(
+                f"{name}: toolkit compiled.json differs from the module compiled.json"
+            )
+        if module.source_files(name) != profile["source_sha256"]:
+            raise RuntimeError(f"{name}: source files differ from the recipe")
+        resource = toolkit_dir / profile["resource"]
+        try:
+            code = resource.read_bytes()
+        except OSError as err:
+            raise RuntimeError(f"{name}: cannot read {resource}: {err!r}") from err
+        if not (
             len(code) == profile["bytes"] and module.sha(code) == profile["sha256"]
-        ), f"{name}: prebuilt bytes differ from the profile"
+        ):
+            raise RuntimeError(f"{name}: prebuilt bytes differ from the profile")
         return code, {key: profile[key] for key in _META_KEYS}
 
     module.compile_unit = compile_unit

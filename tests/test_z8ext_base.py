@@ -4,9 +4,10 @@ import sys
 from pathlib import Path
 
 import pytest
-from keystone import Ks, KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN
+from keystone import KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN, Ks
 
-from z8aio import env, z8ext_base as zb
+from z8aio import env
+from z8aio import z8ext_base as zb
 
 VA = 0x40160000
 
@@ -133,8 +134,9 @@ def test_build_refuses_existing_dir_and_wrong_font_hash(tmp_path, monkeypatch):
     monkeypatch.setattr(zb.z8ext_nfp, "check_repos", lambda: None)
     existing = tmp_path / "exists"
     existing.mkdir()
-    with pytest.raises(RuntimeError, match="exists"):
+    with pytest.raises(RuntimeError, match=r"exists.*build\.log.*call build_z8ext_base again"):
         zb.build_z8ext_base(existing)
+    assert [entry.name for entry in existing.iterdir()] == []
     font = tmp_path / "font.ttf"
     font.write_bytes(b"not the font")
     monkeypatch.setattr(zb, "FONT", font)
@@ -163,6 +165,7 @@ def _cache_dir(tmp_path: Path) -> Path:
         "stage0/stage0.main": b"s0",
         "stage1/stage1.main": b"s1",
         "stage2/stage2.main": b"s2",
+        "stage1/payload.elf": b"elf",
     }
     for name, data in files.items():
         (out / name).write_bytes(data)
@@ -200,6 +203,125 @@ def test_reproduce_uses_cache_only_when_all_five_hashes_match(tmp_path, monkeypa
     assert result.main == out / "main.main"
     assert result.main_sha256 == zb.BASE_MAIN_SHA256
     assert result.build_id == zb.BASE_BUILD_ID
+
+
+_FAKE_BASE_FILES = {
+    "main.main": b"main-bytes",
+    "Z_8_0471.bin": b"package-bytes",
+    "stage0/stage0.main": b"stage0-bytes",
+    "stage1/stage1.main": b"stage1-bytes",
+    "stage2/stage2.main": b"stage2-bytes",
+}
+_FAKE_BUILD_ID = 0x12345678
+_FAKE_SYMBOLS = {"runtime": zb.RUNTIME_VA, "wanted": zb.WANTED_VA}
+
+
+def _fake_build(monkeypatch, tmp_path: Path, manifest: str) -> tuple[dict, dict]:
+    """让 build_z8ext_base 不构建就走到构建后的核对。
+
+    假的 env.run_tool 按命令行里的 --output-dir 写出五个小文件（_FAKE_BASE_FILES 的副本，测试可以
+    先改副本）和 manifest。固定哈希换成这五个文件的哈希，固定 Build ID 换成 _FAKE_BUILD_ID。字体、
+    两个编译器和 ld.lld 换成临时文件，仓库和重定位包的核对换成空操作，形态和符号核对换成记录器。
+    返回 (文件表, 记录器)。记录器有两个键：shape 是 assert_base_shape 收到的 MAIN，symbols 是
+    assert_live_symbols 收到的符号表。
+    """
+    files = dict(_FAKE_BASE_FILES)
+    recorders = {"shape": [], "symbols": []}
+    font = tmp_path / "font.ttf"
+    font.write_bytes(b"font")
+    for name in ("clang-21", "clang-18", "ld.lld"):
+        (tmp_path / name).write_bytes(b"")
+
+    def fake_run_tool(cmd, cwd=None, check=True):
+        out = Path(cmd[cmd.index("--output-dir") + 1])
+        for stage in ("stage0", "stage1", "stage2"):
+            (out / stage).mkdir(parents=True, exist_ok=True)
+        for name, data in files.items():
+            (out / name).write_bytes(data)
+        (out / "manifest.json").write_text(manifest)
+        return subprocess.CompletedProcess(cmd, 0, stdout="built", stderr="")
+
+    monkeypatch.setattr(zb.env, "run_tool", fake_run_tool)
+    monkeypatch.setattr(zb.z8ext_nfp, "check_repos", lambda: None)
+    monkeypatch.setattr(zb.z8ext_nfp, "verify_bundle", lambda bundle_dir=None: {})
+    monkeypatch.setattr(zb, "FONT", font)
+    monkeypatch.setattr(zb, "FONT_SHA256", hashlib.sha256(b"font").hexdigest())
+    monkeypatch.setattr(zb, "LIVE_CLANG", tmp_path / "clang-21")
+    monkeypatch.setattr(zb, "MOVIE_CLANG", tmp_path / "clang-18")
+    monkeypatch.setattr(zb, "LLVM_BIN", tmp_path)
+    hashes = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
+    monkeypatch.setattr(zb, "BASE_MAIN_SHA256", hashes["main.main"])
+    monkeypatch.setattr(zb, "BASE_PACKAGE_SHA256", hashes["Z_8_0471.bin"])
+    monkeypatch.setattr(
+        zb,
+        "BASE_STAGE_SHA256",
+        {name: value for name, value in hashes.items() if name.startswith("stage")},
+    )
+    monkeypatch.setattr(zb, "BASE_BUILD_ID", _FAKE_BUILD_ID)
+    monkeypatch.setattr(zb, "assert_base_shape", lambda main: recorders["shape"].append(bytes(main)))
+    monkeypatch.setattr(zb, "payload_symbols", lambda elf: dict(_FAKE_SYMBOLS))
+    monkeypatch.setattr(zb, "assert_live_symbols", lambda symbols: recorders["symbols"].append(symbols))
+    return files, recorders
+
+
+def test_build_returns_the_result_after_the_post_build_checks(tmp_path, monkeypatch):
+    out = (tmp_path / "out").resolve()
+    _, seen = _fake_build(monkeypatch, tmp_path, '{"build_id": "0x12345678"}')
+    result = zb.build_z8ext_base(out)
+    assert result.out_dir == out
+    assert result.main == out / "main.main"
+    assert result.package == out / "Z_8_0471.bin"
+    assert result.manifest == out / "manifest.json"
+    assert result.payload_elf == out / "stage1" / "payload.elf"
+    assert result.main_sha256 == zb.BASE_MAIN_SHA256
+    assert result.package_sha256 == zb.BASE_PACKAGE_SHA256
+    assert result.build_id == zb.BASE_BUILD_ID == _FAKE_BUILD_ID
+    assert "exit code 0" in (out / "build.log").read_text()
+    assert seen["shape"] == [_FAKE_BASE_FILES["main.main"]]
+    assert seen["symbols"] == [_FAKE_SYMBOLS]
+
+
+def test_build_stops_at_a_hash_mismatch_before_the_shape_and_symbol_checks(tmp_path, monkeypatch):
+    files, seen = _fake_build(monkeypatch, tmp_path, '{"build_id": "0x12345678"}')
+    files["main.main"] = b"other-main"
+    with pytest.raises(RuntimeError, match="main.main: hash mismatch"):
+        zb.build_z8ext_base(tmp_path / "out")
+    assert seen["shape"] == []
+    assert seen["symbols"] == []
+
+
+def test_build_stops_when_the_manifest_has_no_build_id(tmp_path, monkeypatch):
+    _, seen = _fake_build(monkeypatch, tmp_path, "not json")
+    with pytest.raises(RuntimeError, match=r"manifest\.json: cannot read build_id"):
+        zb.build_z8ext_base(tmp_path / "out")
+    assert seen["shape"] == []
+    assert seen["symbols"] == []
+
+
+def test_build_refuses_an_out_dir_under_the_upstream_repo(tmp_path, monkeypatch):
+    repo = tmp_path / "refs" / "z8-extended"
+    monkeypatch.setattr(zb.z8ext_nfp, "Z8EXT_REPO", repo)
+    monkeypatch.setattr(zb, "_preflight", lambda: None)
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(RuntimeError, match="never writes under refs/"):
+        zb.build_z8ext_base(Path("refs/z8-extended/out"))
+    with pytest.raises(RuntimeError, match="never writes under refs/"):
+        zb.verify_reproducible(Path("refs/z8-extended/tmp"))
+    assert not repo.exists()
+
+
+def test_reproduce_refuses_a_wrong_build_id_and_a_missing_payload_elf(tmp_path, monkeypatch):
+    out = _cache_dir(tmp_path)
+    monkeypatch.setattr(zb, "build_z8ext_base", lambda out_dir: pytest.fail("a bad cache must not rebuild"))
+    _pin_cache(monkeypatch, "none")
+    (out / "manifest.json").write_text('{"build_id": "0x99ad0474"}')
+    with pytest.raises(RuntimeError, match=r"manifest\.json: build_id is 0x99ad0474, expected 0x99ad0473"):
+        zb.reproduce_z8ext_base(out)
+    (out / "manifest.json").write_text('{"build_id": "0x99ad0473"}')
+    (out / "stage1" / "payload.elf").unlink()
+    with pytest.raises(RuntimeError, match=r"payload\.elf: missing"):
+        zb.reproduce_z8ext_base(out)
+    assert (out / "main.main").read_bytes() == b"m"
 
 
 @pytest.mark.slow

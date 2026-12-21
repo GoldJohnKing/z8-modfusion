@@ -48,10 +48,15 @@ def test_c_unit_returns_upstream_bytes_and_meta(tmp_path):
     assert original("precapture") == (b"LOCAL", {"bytes": 5})
     code, meta = mod.compile_unit("precapture", "clang")
     assert code == payload
-    assert meta["bytes"] == len(payload)
-    assert meta["sha256"] == "sha-of-payload"
-    assert meta["resource"] == "resources/precapture.bin"
-    assert meta["source_sha256"] == {"a.c": "s"}
+    assert meta == {
+        "bytes": len(payload),
+        "sha256": "sha-of-payload",
+        "symbols": {},
+        "source_sha256": {"a.c": "s"},
+        "compiler": "c",
+        "flags": [],
+        "resource": "resources/precapture.bin",
+    }
 
 
 def test_non_c_units_delegate_to_the_local_compiler(tmp_path):
@@ -62,8 +67,15 @@ def test_non_c_units_delegate_to_the_local_compiler(tmp_path):
     assert mod.compile_unit("about") == (b"LOCAL", {"bytes": 5})
 
 
-@pytest.mark.parametrize("damage", ["bytes", "compiled", "source"])
-def test_damaged_inputs_are_refused(tmp_path, damage):
+@pytest.mark.parametrize(
+    "damage, message",
+    [
+        ("bytes", "prebuilt bytes differ from the profile$"),
+        ("compiled", "toolkit compiled.json differs from the module compiled.json$"),
+        ("source", "source files differ from the recipe$"),
+    ],
+)
+def test_damaged_inputs_are_refused(tmp_path, damage, message):
     payload = b"UPSTREAM-BYTES"
     mod, profile = _fake_upstream(tmp_path, payload)
     tk = _fake_toolkit(tmp_path, profile, payload)
@@ -76,7 +88,33 @@ def test_damaged_inputs_are_refused(tmp_path, damage):
     else:
         mod.source_files = lambda name: {"a.c": "changed"}
     cu.wrap_compile_unit(mod, tk)
-    with pytest.raises(AssertionError):
+    with pytest.raises(RuntimeError, match="^precapture: " + message):
+        mod.compile_unit("precapture", "clang")
+
+
+@pytest.mark.parametrize(
+    "missing, message",
+    [
+        ("module-compiled", "cannot read .*resources/compiled\\.json"),
+        ("toolkit-compiled", "cannot read .*resources/compiled\\.json"),
+        ("toolkit-entry", ".*compiled\\.json has no entry for this unit"),
+        ("toolkit-resource", "cannot read .*precapture\\.bin"),
+    ],
+)
+def test_missing_inputs_are_refused_with_the_unit_name(tmp_path, missing, message):
+    payload = b"UPSTREAM-BYTES"
+    mod, profile = _fake_upstream(tmp_path, payload)
+    tk = _fake_toolkit(tmp_path, profile, payload)
+    if missing == "module-compiled":
+        (mod.ROOT / "resources" / "compiled.json").unlink()
+    elif missing == "toolkit-compiled":
+        (tk / "resources" / "compiled.json").unlink()
+    elif missing == "toolkit-entry":
+        (tk / "resources" / "compiled.json").write_text(json.dumps({"units": {}}))
+    else:
+        (tk / "resources" / "precapture.bin").unlink()
+    cu.wrap_compile_unit(mod, tk)
+    with pytest.raises(RuntimeError, match="^precapture: " + message):
         mod.compile_unit("precapture", "clang")
 
 
@@ -120,6 +158,7 @@ def test_install_wraps_a_real_import_and_uninstall_restores(tmp_path):
         mod2 = importlib.import_module(cu.TARGET_MODULE)
         assert mod2.compile_unit("precapture", "clang") == (b"LOCAL", {})
     finally:
+        cu.uninstall()
         sys.path.remove(str(tmp_path))
         for name in list(sys.modules):
             if name == "patches" or name.startswith("patches."):

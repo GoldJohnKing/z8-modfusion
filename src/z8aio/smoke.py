@@ -851,6 +851,8 @@ def execution_probe(
 
     probe_sites 是断点表（地址到名称），gates 是其中必须全部命中的名称集合。
     两者为 None 时取 r32 的 PROBE_SITES 与 CHAIN_GATES，行为与从前相同。
+    gates 是空集合时抛 ValueError。给了 probe_sites 而没给 gates 时也抛 ValueError，
+    因为默认的 CHAIN_GATES 未必在传入的断点表里。
     z8-extended 底座传 Z8EXT_BASE_PROBE_SITES 与 Z8EXT_BASE_GATES。
     expect_enabled_mask 是 expect_active 为 True 时 enabled_mask 的期望值。
     它的默认值是 NF_MOD_ALL（0x3F），z8-extended 底座传 NF_MOD_ALL_Z8EXT（0x1FF）。

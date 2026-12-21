@@ -6,13 +6,14 @@
 
 做法：
 1. build_z8ext_base(out_dir) 先核对输入。任何一项不符都在编译开始前报错，out_dir 不创建：
-   out_dir 不存在；两个上游仓库在固定提交上；字体文件的 SHA-256 等于固定值；两个 clang 和
-   ld.lld 存在；重定位包的哈希等于固定值。然后运行上游 build.py，把输出写进 out_dir/build.log。
-   上游失败时带着日志路径报错。上游成功后读取 manifest.json 的 Build ID，核对五个文件的哈希、
-   六项底座形态和 payload.elf 里两个符号的地址。
+   out_dir 不存在，并且解析后不在 refs/z8-extended 之下；两个上游仓库在固定提交上；字体文件的
+   SHA-256 等于固定值；两个 clang 和 ld.lld 存在；重定位包的哈希等于固定值。然后运行上游
+   build.py，把输出写进 out_dir/build.log。上游失败时带着日志路径报错。上游成功后读取
+   manifest.json 的 Build ID，核对五个文件的哈希、六项底座形态和 payload.elf 里两个符号的地址。
 2. reproduce_z8ext_base(out_dir) 是常用入口。out_dir 不存在时它调用 build_z8ext_base。out_dir
-   已存在时它只核对五个文件的哈希：都相符就复用，缺文件或哈希不符就报错，目录里的内容一个字节
-   不动。
+   已存在时它只核对：五个文件的哈希等于固定值，manifest.json 读得出且 build_id 等于
+   BASE_BUILD_ID，stage1/payload.elf 是文件。都相符就复用，任何一项不符就报错，目录里的内容
+   一个字节不动。
 3. verify_reproducible(tmp_root) 是复现门禁。它构建两次，比较两次的五个文件，不与固定值比较。
 4. assert_base_shape(main) 对底座 MAIN 做六项形态断言。每条 AssertionError 都带位点 VA。
 
@@ -317,7 +318,11 @@ def assert_live_symbols(symbols: dict[str, int]) -> None:
 
 
 def build_command(out_dir: Path) -> list[str]:
-    """返回上游 build.py 的固定命令行（设计文档 4.3）。out_dir 是输出目录。"""
+    """返回上游 build.py 的固定命令行（设计文档 4.3）。
+
+    out_dir 是输出目录，必须是绝对路径：上游构建器的工作目录是 refs/z8-extended，相对路径会
+    指到那里。
+    """
     # 身份 04.71.p2 在上游分成 --version 04.71 和 --tag p2 两个参数。
     version, tag = BASE_IDENTITY.rsplit(".", 1)
     return [
@@ -373,17 +378,24 @@ def _preflight() -> None:
 
 
 def _refuses_existing(out_dir: Path) -> None:
-    """out_dir 已存在时抛 RuntimeError，消息里带 exists。"""
+    """out_dir 已存在时抛 RuntimeError，消息里带 exists、build.log 的路径和删目录再调用的做法。"""
     if out_dir.exists():
         raise RuntimeError(
             f"{out_dir} exists; the z8-extended base build never overwrites an existing "
-            "directory. reproduce_z8ext_base reuses it when its five files match the pins."
+            "directory. reproduce_z8ext_base reuses it when its five files match the pins. "
+            f"To build here, read {out_dir / BUILD_LOG_FILE} if it exists, remove the "
+            "directory by hand and call build_z8ext_base again."
         )
 
 
 def _run_build(out_dir: Path) -> None:
-    """运行上游构建器。out_dir 必须不存在。写 build.log，上游失败时带着日志路径报错。"""
+    """运行上游构建器。out_dir 必须不存在，并且解析后不在 refs/z8-extended 之下。写 build.log，上游失败时带着日志路径报错。"""
     out_dir = Path(out_dir).resolve()
+    if out_dir.is_relative_to(z8ext_nfp.Z8EXT_REPO):
+        raise RuntimeError(
+            f"{out_dir} is inside {z8ext_nfp.Z8EXT_REPO}; the z8-extended base build never "
+            "writes under refs/. Pass an output directory outside it."
+        )
     _refuses_existing(out_dir)
     command = build_command(out_dir)
     out_dir.mkdir(parents=True)
@@ -419,13 +431,31 @@ def build_z8ext_base(out_dir: Path) -> Z8ExtBaseResult:
 
 
 def reproduce_z8ext_base(out_dir: Path = DEFAULT_OUT) -> Z8ExtBaseResult:
-    """生成或复用底座并返回结果。out_dir 不存在时构建；已存在时只核对五个文件的哈希。"""
+    """生成或复用底座并返回结果。
+
+    out_dir 不存在时构建。已存在时只核对：五个文件的哈希、manifest.json 的 build_id 等于
+    BASE_BUILD_ID、stage1/payload.elf 是文件。任何一项不符都抛 RuntimeError，目录里的内容一个
+    字节不动。
+    """
     out_dir = Path(out_dir)
     if not out_dir.exists():
         return build_z8ext_base(out_dir)
     hashes = _hash_base_files(out_dir)
     _assert_pinned(hashes)
-    return _result(out_dir, hashes, _read_build_id(out_dir / MANIFEST_FILE))
+    manifest_path = out_dir / MANIFEST_FILE
+    build_id = _read_build_id(manifest_path)
+    if build_id != BASE_BUILD_ID:
+        raise RuntimeError(
+            f"{manifest_path}: build_id is {build_id:#010x}, expected {BASE_BUILD_ID:#010x}; "
+            "the directory is left untouched"
+        )
+    payload_elf = out_dir / PAYLOAD_ELF_FILE
+    if not payload_elf.is_file():
+        raise RuntimeError(
+            f"{payload_elf}: missing, so the cached base cannot be used; "
+            "the directory is left untouched"
+        )
+    return _result(out_dir, hashes, build_id)
 
 
 def verify_reproducible(tmp_root: Path) -> dict[str, str]:

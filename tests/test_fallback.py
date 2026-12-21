@@ -1,5 +1,5 @@
+import hashlib
 import json
-from pathlib import Path
 
 import pytest
 
@@ -36,9 +36,54 @@ def test_build_refuses_an_out_dir_with_foreign_entries(tmp_path):
     for name in ("main.main", "Z_8_0501p0.bin", "report.json"):
         (out / name).write_bytes(b"x")
     fallback.check_out_dir_replaceable(out)
+    # 原厂包和别的版本的包不在允许的三个名字里。
+    for name in ("Z_8_0311.bin", "Z_8_0501p1.bin"):
+        (out / name).write_bytes(b"x")
+        with pytest.raises(RuntimeError, match=name):
+            fallback.check_out_dir_replaceable(out)
+        (out / name).unlink()
+    with pytest.raises(RuntimeError, match=r"Z_8_0501p0\.bin"):
+        fallback.check_out_dir_replaceable(out, version="05.01.p1")
     (out / "stage0").mkdir()
     with pytest.raises(RuntimeError, match="stage0"):
         fallback.check_out_dir_replaceable(out)
+
+
+def test_build_refuses_a_foreign_out_dir_before_it_reads_the_base(tmp_path):
+    out = tmp_path / "fb"
+    out.mkdir()
+    (out / "keep.txt").write_text("keep")
+    # 底座文件不存在：拒绝发生在读底座之前。
+    with pytest.raises(RuntimeError, match="keep.txt"):
+        fallback.build_fallback_package(tmp_path / "missing.main", out)
+    assert [entry.name for entry in out.iterdir()] == ["keep.txt"]
+    assert (out / "keep.txt").read_text() == "keep"
+
+
+def test_build_refuses_the_directory_that_holds_the_base(tmp_path):
+    out = tmp_path / "fb"
+    out.mkdir()
+    base = out / "main.main"
+    base.write_bytes(b"base")
+    fallback.check_out_dir_replaceable(out)  # 只做目录核对的话，这个目录允许重建
+    with pytest.raises(RuntimeError, match="base MAIN"):
+        fallback.build_fallback_package(base, out)
+    assert base.read_bytes() == b"base"
+    assert [entry.name for entry in out.iterdir()] == ["main.main"]
+
+
+def test_build_refuses_an_unpinned_or_shapeless_base_before_it_touches_out_dir(tmp_path):
+    base = tmp_path / "zero.main"
+    with open(base, "wb") as handle:
+        handle.truncate(fallback.STOCK_MAIN_LEN)
+    out = tmp_path / "fb"
+    found = hashlib.sha256(bytes(fallback.STOCK_MAIN_LEN)).hexdigest()
+    assert found != z8ext_base.BASE_MAIN_SHA256
+    with pytest.raises(ValueError, match=f"expected {z8ext_base.BASE_MAIN_SHA256}, found {found}"):
+        fallback.build_fallback_package(base, out)
+    with pytest.raises(AssertionError, match=hex(z8ext_base.CHAIN_HEAD_VA)):
+        fallback.build_fallback_package(base, out, allow_unpinned_base=True)
+    assert not out.exists()
 
 
 @pytest.mark.slow

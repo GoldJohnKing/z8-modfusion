@@ -18,7 +18,8 @@ z8-extended C 4.71 冲突的地址，最后写出 manifest.json 和 v050_bundle.
 4. verify_bundle() 把产物的三个哈希和固定值比对，并返回两个窗口数量。
 
 build_nfp_bundle 永远不覆盖已有目录。out_dir 已存在时它只核对：哈希相符就返回 out_dir，
-不相符就报错，目录里的内容一个字节不动。
+不相符就报错，目录里的内容一个字节不动。报错的两种情况（已有的目录不是固定哈希的包；子进程
+构建失败，它留下 out_dir 和 receipt.txt）都在消息里让用户删掉这个目录再调用一次。
 """
 
 from __future__ import annotations
@@ -244,7 +245,10 @@ def _build_command(out_dir: Path) -> list[str]:
 
 
 def build_nfp_bundle(out_dir: Path = BUNDLE_DIR) -> Path:
-    """构建重定位包并返回 out_dir。out_dir 已存在时只核对，永不覆盖。"""
+    """构建重定位包，返回 out_dir 解析过符号链接的绝对路径。
+
+    相对路径按本进程的当前目录解析，不按子进程的。out_dir 已存在时只核对，永不覆盖。
+    """
     out_dir = Path(out_dir).resolve()
     check_repos()
     ensure_toolkit()
@@ -253,7 +257,9 @@ def build_nfp_bundle(out_dir: Path = BUNDLE_DIR) -> Path:
             verify_bundle(out_dir)
         except RuntimeError as err:
             raise RuntimeError(
-                f"{out_dir} exists and is not the pinned bundle, so it is left untouched: {err}"
+                f"{out_dir} exists and is not the pinned bundle, so it is left untouched: {err} "
+                f"Remove the directory {out_dir} by hand and call build_nfp_bundle again; "
+                f"the receipt of an earlier build is in {out_dir / RECEIPT_FILE}."
             ) from err
         return out_dir
     out_dir.mkdir(parents=True)
@@ -267,7 +273,9 @@ def build_nfp_bundle(out_dir: Path = BUNDLE_DIR) -> Path:
     if proc.returncode != 0:
         raise RuntimeError(
             f"the NFP bundle build failed with exit code {proc.returncode}; "
-            f"the full output is in {receipt_path}:\n{receipt[-4000:]}"
+            f"the full output is in {receipt_path}:\n{receipt[-4000:]}\n"
+            f"Read {receipt_path}, then remove the directory {out_dir} by hand and call "
+            "build_nfp_bundle again."
         )
     verify_bundle(out_dir)
     return out_dir

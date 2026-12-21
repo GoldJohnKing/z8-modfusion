@@ -7,7 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from z8aio import z8ext_c_units, z8ext_nfp as nfp
+from z8aio import z8ext_c_units
+from z8aio import z8ext_nfp as nfp
 
 
 def _synthetic_bundle(tmp_path: Path):
@@ -48,7 +49,7 @@ def _git(args, cwd):
 def _git_repo(path: Path, subject: str) -> str:
     path.mkdir()
     subprocess.run(["git", "init", "-q", str(path)], check=True)
-    _git(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", subject], path)
+    _git(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", subject], path)
     return _git(["rev-parse", "HEAD"], path)
 
 
@@ -92,11 +93,25 @@ def test_existing_bundle_with_other_hash_is_never_overwritten(tmp_path, monkeypa
         raise AssertionError("the builder must not run")
 
     monkeypatch.setattr(nfp.env, "run_tool", fake_run)
-    with pytest.raises(RuntimeError, match="hash"):
+    with pytest.raises(RuntimeError, match="hash.*Remove the directory .*receipt.txt"):
         nfp.build_nfp_bundle(out)
     assert calls == []
     assert sorted(p.name for p in out.iterdir()) == ["junk.txt"]
     assert (out / "junk.txt").read_text() == "keep"
+
+
+def test_failed_child_leaves_the_receipt_and_names_the_next_step(tmp_path, monkeypatch):
+    out = tmp_path / "failed"
+    monkeypatch.setattr(nfp, "check_repos", lambda: None)
+    monkeypatch.setattr(nfp, "ensure_toolkit", lambda: tmp_path)
+
+    def fake_run(cmd, cwd=None, check=True):
+        return subprocess.CompletedProcess(cmd, 1, stdout="boom", stderr="")
+
+    monkeypatch.setattr(nfp.env, "run_tool", fake_run)
+    with pytest.raises(RuntimeError, match=r"(?s)receipt\.txt.*remove the directory .*build_nfp_bundle again"):
+        nfp.build_nfp_bundle(out)
+    assert (out / "receipt.txt").read_text().endswith("boom")
 
 
 def test_wrong_toolkit_zip_hash_is_refused_before_extraction(tmp_path, monkeypatch):
@@ -211,7 +226,7 @@ def test_check_repos_rejects_wrong_commit_and_missing_or_moved_tag(tmp_path, mon
         nfp.check_repos()
     _git(["tag", "v0.4.0", head], nfp_repo)
     nfp.check_repos()
-    _git(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "moved"], nfp_repo)
+    _git(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "moved"], nfp_repo)
     new = _git(["rev-parse", "HEAD"], nfp_repo)
     _git(["tag", "-f", "v0.5.2", new], nfp_repo)
     _git(["tag", "-f", "v0.4.0", new], nfp_repo)

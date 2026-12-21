@@ -1,9 +1,9 @@
 import json
-from pathlib import Path
 
 import pytest
 
-from z8aio import fixtures, z8ext_base, z8ext_facts as zf, z8ext_nfp
+from z8aio import fixtures, z8ext_base, z8ext_nfp
+from z8aio import z8ext_facts as zf
 
 VA = zf.VA_BASE
 
@@ -73,6 +73,9 @@ def test_ext_menu_id_literals_collects_single_ids_and_ranges():
     img[off + 16 : off + 20] = (0x52800009 | (0x0A << 5)).to_bytes(4, "little")  # mov w9, #0xa
     assert zf.ext_menu_id_literals(img) == {"single": [0x1F55], "ranges": [(0x401B0004, 0x1F60, 0xB)]}
     img[off + 8 : off + 12] = (0xD503201F).to_bytes(4, "little")  # nop in place of add
+    with pytest.raises(ValueError, match="0x401b0004"):
+        zf.ext_menu_id_literals(img)
+    img[off + 8 : off + 12] = (0x0B000108).to_bytes(4, "little")  # add w8, w8, w0: Rm is not 8
     with pytest.raises(ValueError, match="0x401b0004"):
         zf.ext_menu_id_literals(img)
 
