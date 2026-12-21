@@ -140,12 +140,12 @@ def test_pinned_facts_hold_on_the_real_base():
     assert zf.text_handler_ranges(base) == [(0x1F40, 0x1F4A), (0x1F50, 0x1F6F)]
     literals = zf.ext_menu_id_literals(base)
     assert literals["single"] == [0x1F50, 0x1F51, 0x1F53, 0x1F54, 0x1F60, 0x1F6C, 0x1F6D]
-    assert literals["ranges"] == [(0x401B77FC, 0x1F5D, 2), (0x401B7818, 0x1F54, 6), (0x401B788C, 0x1F52, 0xE), (0x401B78E8, 0x1F60, 0xB)]
+    assert literals["ranges"] == [(0x401B7B00, 0x1F5D, 2), (0x401B7B1C, 0x1F54, 6), (0x401B7B90, 0x1F52, 0xE), (0x401B7BEC, 0x1F60, 0xB)]
     assert zf.nfp_string_range() == (3137, 3262)
-    assert zf.changed_bytes(stock, base) == 2_822_758
+    assert zf.changed_bytes(stock, base) == 2_834_788
     rows = zf.bank_diff(stock, base, banks)
     assert len(rows) == 63
-    assert sum(r["changed"] for r in rows) <= 2_822_758
+    assert sum(r["changed"] for r in rows) <= 2_834_788
     receipts = zf.receipt_hooks(z8ext_base.DEFAULT_OUT, stock)
     assert len(receipts) == 15
     assert all(VA <= h["va"] < VA + len(base) for h in receipts)

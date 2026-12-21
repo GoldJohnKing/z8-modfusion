@@ -20,7 +20,7 @@
 |---|---|---|---|---|
 | NikonFirmwarePatch | https://github.com/XinmiaoZhao/NikonFirmwarePatch.git | tag v0.5.2 | `b01d1a6ab7c4db0db5419e74cc57f4c0366f84cf` | 注释 tag 对象为 `0ada3f09dea09a464941713bab7c891cb58747ab`，指向上述提交。git tag 不含预编译单元（.gitignore 排除 *.bin），单元取自 Release 资产 `NikonFirmwarePatch-v0.5.2-toolkit.zip`（1,108,747 字节，SHA-256 `07c3a2b55c22ca03f80ad6d9a8ec183efc35d75c7a7b1207c96cb4bd8b6a89d5`）。2026-12-20 由 v0.5.1 的 `25fefa1e17f321ee285bea77b3c54427f9912e4b` 升级。tag `v0.4.0` 在 `67807d51231fef3e24e6b9cf4846e3cb8dd5f402`（注释 tag 对象 `1f0099319f0a90c1048306c5682b408c069fa59d`），NFP bundle 的回退窗口需要它 |
 | fenestra-z8 | https://github.com/YCX81/fenestra-z8.git | tag v71.7-r32 | `c027a6b64e8c37a64be4e6976674aace52ad90f4` | V71.7-r32（No-Fenestra Pure EL1，相机显示 C 4.17，内部身份 04.17.p0）。2026-12-15 由 r31 的 `ee81d1801940205261907556d4a2089361e65a97` 升级。r31 到 r32 共 4 个提交，都是缺陷修复、构建脚本与版本文档更新，r31 是 r32 的祖先。注释 tag 对象为 `fd464fb`。上游只给 r7、r17 和 r32 打过 tag。2026-12-13 的上一次升级是从 r17 的 `fe56c7e55abd7ed984de2c0b06b97d91ec2465e4`（tag v71.7-r17）到 r31。计划甲里 r32 流水线仍从它构建；计划乙切换底座后不再用于构建，随最后一个引用它的代码一起移除（计划丙） |
-| z8-extended | https://github.com/YCX81/z8-extended.git | 无 tag、无 Release | `98047ab59787527a43d4fdf0adfa7e3c8e32aec8` | z8-extended（GPL-3.0-only，带署名条款）是 C 4.71 底座的来源，自 2026-12-20 起取代 fenestra-z8 |
+| z8-extended | https://github.com/YCX81/z8-extended.git | 无 tag、无 Release | `80f3a63bf7f56cbee4738c138c46f388f0c49529` | z8-extended（GPL-3.0-only，带署名条款）是 C 4.71 底座的来源，自 2026-12-20 起取代 fenestra-z8。第一个固定提交是 `98047ab59787527a43d4fdf0adfa7e3c8e32aec8`（2026-12-20），2026-12-21 升级到 main 的头 `80f3a63`，它比 `98047ab` 多 3 个提交，`98047ab` 是它的祖先 |
 | z8-single-point-subject-detection | https://github.com/South-Bridge/z8-single-point-subject-detection.git | tag v36-lite | `f1f6ac97fc7eff3b04bfbce72c23597a351f88f0` | 轻量 tag，即提交本身 |
 | z8-card-wav | https://github.com/PIPA12344/z8-card-wav.git | tag v0.1.1 | `2e3fdebc84fe3f2fdde0a2dd3d15cb4b41d526a6` | 轻量 tag，即提交本身 |
 | z8-qemu-ycx81 | https://github.com/YCX81/z8-qemu.git | main | `d371ead7b3804a90342a6b57bc5bc3d55124ab62` | 保留。fenestra from-stock 构建器伴生仓，固定到 2026-12-08 的 main 头。计划甲的 r32 流水线仍用它（`--qemu-root`），计划乙切换底座后退出构建路径。迁移到它是另行安排（设计 D12）。其与 r32 构建器的兼容性由底座固定哈希复现作门禁（2026-12-13 对 r31、2026-12-15 对 r32 复现通过），复现失败则回到本文件换提交 |
@@ -60,7 +60,7 @@
 
 r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0x401EC618`，未命中时的尾跳目标从 `0x401FDE38` 平移到 `0x401FDD80`，`live_ui_engine_get` 从 `0x401EC150` 平移到 `0x401EC2F8`，运行时身份从 04.16.p0 改为 04.17.p0，诊断页字样从 C 4.16 改为 C 4.17。钩子从 82 处增到 95 处，新增的 13 个钩子与叠加层写入区间零交叠，另有 3 处落在本仓依赖区间内、已处理（`0x4032E130`、`0x40D60EC8`、`0x40E30E3C`）。逐项差异见 `docs/superpowers/specs/2026-12-15-fenestra-z8-V71.7-r32-integration-design.md` 第 3 章与 `docs/analysis/conflicts-r32.md`。
 
-## z8-extended C 4.71 底座（build/base-z8ext-c471，2026-12-21）
+## z8-extended C 4.71 底座（build/base-z8ext-c471，2026-12-21，历史，2026-12-21 被 `80f3a63` 取代）
 
 底座由 `z8aio.z8ext_base.reproduce_z8ext_base()` 生成。它调用 `refs/z8-extended`（提交 `98047ab`，上游没有打 tag）里的 `build.py`，从原厂 `Z_8_0311.bin` 在本机构建，内部身份 `04.71.p2`，profile `full`，usb-diag 关闭。命令行是设计文档 4.3 固定的那一行：`--profile full --with-nfp-bundle build/inputs/nfp-bundles/z8ext-98047ab-nfp-v0.5.2 --version 04.71 --tag p2`，加上 `--live-clang`、`--movie-clang`、`--llvm-bin` 和 `--font`。NFP v0.5.2 的内容来自 `z8aio.z8ext_nfp` 预先生成并固定哈希的重定位包（目录 `build/inputs/nfp-bundles/z8ext-98047ab-nfp-v0.5.2`，下表记为 NFP bundle），底座构建时不再编译 NFP。字体是 `build/inputs/fonts/` 下的 `NotoSansSC[wght].ttf`，不用微软雅黑。
 
@@ -93,6 +93,101 @@ r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0
 | Build ID | 无 | `0x0134D646` |
 
 盖完身份的 MAIN 与底座只在 12 个身份字节上不同（公共版本指令 2 字节，运行时身份 3 字节，尾身份 3 字节，Build ID 4 字节）。构建时 `nikon-fw-key-tool/decrypt_firmware.py::validate_firmware` 通过，5 个模块的 CRC 与包 CRC 全部通过。这个包只含 z8-extended C 4.71 底座（NFP v0.5.2 在内），不含叠加层，用来区分问题来自底座还是叠加层。身份 05.01.p0 与 r32 时期的同名包相同，两份包靠 Build ID 区分。z8-qemu 自动化冒烟（V1、链首与处理器探针、V3、V3b、V3c）2026-12-21 在这个包的 MAIN 上通过，结果见 `docs/manual-verification.md` 第十节。
+
+## z8-extended C 4.71 底座（build/base-z8ext-c471-80f3a63，2026-12-21）
+
+底座由 `z8aio.z8ext_base.reproduce_z8ext_base()` 生成。它调用 `refs/z8-extended`（提交 `80f3a63`，上游 main 在 2026-12-21 的头，没有 tag，比 `98047ab` 多 3 个提交）里的 `build.py`，从原厂 `Z_8_0311.bin` 在本机构建，内部身份 `04.71.p3`，profile `full`，usb-diag 关闭。命令行是设计文档 4.3 固定的那一行：`--profile full --with-nfp-bundle build/inputs/nfp-bundles/z8ext-80f3a63-nfp-v0.5.2 --version 04.71 --tag p3`，加上 `--live-clang`、`--movie-clang`、`--llvm-bin` 和 `--font`。NFP v0.5.2 的内容仍来自 `z8aio.z8ext_nfp` 预先生成并固定哈希的重定位包（目录 `build/inputs/nfp-bundles/z8ext-80f3a63-nfp-v0.5.2`，下表记为 NFP bundle），字体和工具链与上一节相同。
+
+| 产物 | 大小 | SHA-256 |
+|---|---|---|
+| 底座 MAIN `main.main` | 81,807,709 B | `fbed84c95c5cbf86e5bb0ab24a51bcff08186ac69e977026b9bea0c8aac5c422` |
+| 底座升级包 `Z_8_0471.bin` | 99,051,117 B | `7e23b1e1d78b3ef5fda41813c400495d260438d67a283efacded34ea69535f64` |
+| 阶段文件 `stage0/stage0.main` | 81,807,709 B | `f94c0eac327fbc98cd07e306c543f4c7be5b11ed305dd8a7071fded813092426` |
+| 阶段文件 `stage1/stage1.main` | 81,807,709 B | `3857ac5ea7e87cbea33392e4ca9cadcfae5d898c6a9e31a9b4c840a0d92fcb20` |
+| 阶段文件 `stage2/stage2.main` | 81,807,709 B | `cdc8932f6d34251065eeec51eae3584d96a3e3391202aef1e9be34e43601938d` |
+| Build ID | 无 | `0xABB06030` |
+| NFP bundle `v050_bundle.bin` | 455,771 B | `792436d1b83aade12d89abcc772a91dc45c50f67625b649923885392c4ea5d26` |
+| NFP bundle `manifest.json` | 903,126 B | `0048cd7cb0233654911747c6ff6271094b102f32fcc5788ca39a62c720159a3e` |
+| NFP bundle `manifest.json` 里的 `reloc_on_stock_main_sha256`（字段，不是文件） | 无 | `5db537822f43dafabb5802619548934ee390cdf61877f6295833c429bba0fca5` |
+| 字体 `NotoSansSC[wght].ttf`（SIL OFL 1.1，许可是同目录的 `OFL.txt`） | 17,772,300 B | `a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da` |
+| 工具链（`tools/llvm-21.1.8-ubuntu` 的 clang-21、`ld.lld`、`llvm-nm` 等，`tools/llvm-18.1.8-noble` 的 clang-18） | 无 | Ubuntu clang version 21.1.8 (6ubuntu1)，Ubuntu clang version 18.1.8 (20ubuntu8) |
+
+模块在构建前后的核对项目与上一节相同，固定值换成上表和下面变化对照表里的新值。输出目录已存在时只核对五个文件的哈希、`manifest.json` 的 `build_id` 等于 `0xABB06030`、`stage1/payload.elf` 是文件。`verify_reproducible` 调用了三次，每次构建两次，默认目录另构建一次；还在盘上的五次构建，五个文件和 `stage1/payload.elf` 逐字节相同，另两次的 MAIN 哈希相同。NFP bundle 的 `v050_bundle.bin` 和 `manifest.json` 与 `98047ab` 的 bundle 逐字节相同（`cmp` 无输出），`receipt.txt` 只有输出路径一行不同，因为重定位器 `compat/nfp/relocate_nfp.py` 和 `compat/nfp/apply_nfp.py` 在两个提交之间没有改。
+
+工具链文件与 r31、r32 底座用的是同一套。上游没有发布参照哈希，这些值是本机多次构建一致的记录。`build/base-r17`、`build/base-r31`、`build/base-r32` 与 `build/base-z8ext-c471` 保持原样，没有覆盖。升级计划见 `docs/superpowers/plans/2026-12-21-z8-extended-base-upgrade-80f3a63.md`。
+
+### 变化对照表（设计 9.2）
+
+两张底座逐字节比较，有 609,028 字节不同。其中 608,914 字节在 `plan.banks` 的 63 个 bank 里面，是 bank 里代码的搬动和新增。`payload.elf` 里去掉 `$x`、`$d` 映射符号后有 3,586 个函数名两张底座都有，其中 1,665 个换了地址，1,921 个地址不变；新底座多 14 个函数名（`b1_l5_eye_rescue`、`c64_save_choice`、`v71nf_ext_cfg_c64_pre_shutdown_flush` 等），少 1 个（`z8_bhaf_mbox_read`）。bank 之外有 83 段、114 字节：Build ID 一个字，身份两个字节，64 条 `b` 或 `bl` 的目标跟着 bank 里的代码平移，15 个指针表项同样指向平移后的地址，另有 1 处新钩子 `0x410DB2B0`。63 个 bank 的范围和大小都没有变。
+
+下表逐项列出计划甲的每一个固定值，哈希只写前 8 位，完整值见本节上表和上一节。标「不变」的项在新底座上重新解码过，结果与旧值相同。
+
+| 项 | 旧值（98047ab） | 新值（80f3a63） | 证据 |
+|---|---|---|---|
+| `BASE_MAIN_SHA256`（`main.main`） | `6e842be4…` | `fbed84c9…` | `verify_reproducible` 的两次构建和默认目录的构建，`sha256sum` 三处相同；`manifest.json` 的 `main_sha256` 是同一个值 |
+| `BASE_PACKAGE_SHA256`（`Z_8_0471.bin`） | `78764f24…` | `7e23b1e1…` | 同上三处相同；`manifest.json` 的 `package_sha256` 和 `SHA256SUMS.txt` 是同一个值 |
+| `BASE_STAGE_SHA256` 的 `stage0/stage0.main` | `6559c5ec…` | `f94c0eac…` | 同上三处相同；`build.log` 的 `[Stage 0 DONE]` 一行 |
+| `BASE_STAGE_SHA256` 的 `stage1/stage1.main` | `e9fcfc3f…` | `3857ac5e…` | 同上三处相同；`build.log` 的 `[Stage 1 DONE]` 一行 |
+| `BASE_STAGE_SHA256` 的 `stage2/stage2.main` | `0337014f…` | `cdc8932f…` | 同上三处相同；`build.log` 里 stage2 回执的 `final_main_sha256` |
+| `BASE_BUILD_ID` | `0x99AD0473` | `0xABB06030` | `manifest.json` 的 `build_id` 是 `"0xabb06030"`；MAIN `0x401FE060` 处的字由 `99ad0473` 变为 `abb06030` |
+| `RUNTIME_VA` | `0x4019F020` | `0x4019F020`（不变） | 下面符号 `runtime` 的那一行 |
+| `WANTED_VA` | `0x4019FB0C` | `0x4019FB0C`（不变） | 下面符号 `wanted` 的那一行 |
+| `CHAIN_HEAD_VA` | `0x4032E130` | `0x4032E130`（不变） | 字 `d0fffa17`，`b 0x401ee070`，新旧相同；原厂是 `d2958909 mov x9, #0xac48` |
+| `CHAIN_HANDLER_VA` | `0x401EE070` | `0x401EE070`（不变） | 处理器没有搬。capstone：`0x401ee08c: 1283e7e8 mov w8, #-0x1f40`，`0x401ee094: 0b080028 add w8, w1, w8`，`0x401ee098: 7100291f cmp w8, #0xa`；`0x401ee0b0: 1283e9e8 mov w8, #-0x1f50`，`0x401ee0b4: 0b0802a8 add w8, w21, w8`，`0x401ee0b8: 71007d1f cmp w8, #0x1f`。前 0x80 字节里只有三条 `bl` 的目标变了：`0x401ee0a0` 和 `0x401ee0d8` 由 `0x401f0cfc` 到 `0x401f0b64`，`0x401ee0c4` 由 `0x401b777c` 到 `0x401b7a80` |
+| `CHAIN_MISS_EXIT_VA` | `0x401FDD84` | `0x401FDD84`（不变） | `0x401fdd84: ecc00414 b #0x4032e134`；处理器尾 `0x401ee0e4: 14003f27 b #0x401fdd80`，`0x401fdd80` 是原厂那条 `mov x9, #0xac48` |
+| `CHAIN_CONT_VA` | `0x4032E134` | `0x4032E134`（不变） | `0x4032e134: 88ab99d2 mov x8, #0xcd5c`，等于原厂 |
+| `NRAW_SITE_VA` | `0x40F3E78C` | `0x40F3E78C`（不变） | `614be817 b #0x40951510`，新旧相同；原厂是 `607a03b9 str w0, [x19, #0x378]` |
+| `NRAW_HANDLER_VA` | `0x40951510` | `0x40951510`（不变） | 10 条指令与 `nraw._HANDLER_SHAPE` 逐条一致，40 个字节与旧底座相同；尾跳 `0x40951534: 1417b497 b #0x40f3e790` |
+| `COPY_END_SITE_VA` | `0x41184D8C` | `0x41184D8C`（不变） | 全镜像唯一的一对 `d2800008`、`f2a81808`：`mov x8, #0`、`movk x8, #0x40c0, lsl #16`；原厂是 `d29f1e08`、`f2a81168`，装入 `0x408BF8F0` |
+| `COPY_END_EXPECTED` | `0x40C00000` | `0x40C00000`（不变） | 同上两条指令装进 x8 的值 |
+| 符号 `runtime` | `000000004019f020 t runtime` | 相同（不变） | `llvm-nm -an stage1/payload.elf`，新旧两行相同 |
+| 符号 `wanted` | `000000004019fb0c t wanted` | 相同（不变） | 同上 |
+| `QDATA_CRC_WORDS` 第一项 | `0x401923BC: 0x52929B88` | `0x40192D98: 0x52929B88` | `0x52929b88` 在新底座只出现一次：`0x40192d98: 52929b88 mov w8, #0x94dc`。`llvm-nm`：`m1_restore_rom_qdata_copy` 由 `00000000401922a0` 移到 `0000000040192c7c`，平移 0x9DC，bank 是 `module:ai-af/core2_hd` |
+| `QDATA_CRC_WORDS` 第二项 | `0x401923C4: 0x72A04D48` | `0x40192DA0: 0x72A04D48` | `0x40192da0: 72a04d48 movk w8, #0x26a, lsl #16`，在第一项之后 8 字节，中间是 `mvn w9, w0` |
+| `QDATA_CRC_WORDS` 第三项 | `0x401923D8: 0x52823BC8` | `0x40192DB4: 0x52823BC8` | `0x40192db4: 52823bc8 mov w8, #0x11de`。这个字在镜像里出现两次，另一处 `0x41629398` 是原厂代码，后面没有 movk |
+| `QDATA_CRC_WORDS` 第四项 | `0x401923DC: 0x72A0D528` | `0x40192DB8: 0x72A0D528` | `0x40192db8: 72a0d528 movk w8, #0x6a9, lsl #16`，紧跟第三项。`0x40192d98` 起 10 条指令与旧底座 `0x401923bc` 起逐条相同 |
+| `TEXT_RANGE_WORDS[0]` | `0x401EE08C` | `0x401EE08C`（不变） | `1283e7e8 mov w8, #-0x1f40` |
+| `TEXT_RANGE_WORDS[1]` | `0x401EE098` | `0x401EE098`（不变） | `7100291f cmp w8, #0xa` |
+| `TEXT_RANGE_WORDS[2]` | `0x401EE0B0` | `0x401EE0B0`（不变） | `1283e9e8 mov w8, #-0x1f50` |
+| `TEXT_RANGE_WORDS[3]` | `0x401EE0B8` | `0x401EE0B8`（不变） | `71007d1f cmp w8, #0x1f` |
+| 文本处理器解码出的两个区间 | `0x1F40..0x1F4A`、`0x1F50..0x1F6F` | 相同（不变） | `text_handler_ranges(base)` 在两张底座上的结果相同 |
+| `EXT_MENU_BANK` | `0x401B0000..0x401E1000` | `0x401B0000..0x401E1000`（不变） | 新 `manifest.json` 的 `plan.banks` 里 `core/ext_menu` 是 `0x401B0000`、`0x401E1000`、200,704 字节，63 个 bank 与旧 manifest 相同 |
+| `EXT_MENU_ID_RANGE` | `0x1F00..0x1FFF` | `0x1F00..0x1FFF`（不变） | 常量，不随底座变 |
+| `ext_menu_id_literals()["single"]` | `0x1F50, 0x1F51, 0x1F53, 0x1F54, 0x1F60, 0x1F6C, 0x1F6D` | 相同（不变） | 7 个 id 的 `movz` 处数与旧底座相同，VA 都平移 0x304（例如 `0x1F50` 由 `0x401B77AC` 到 `0x401B7AB0`） |
+| `ext_menu_id_literals()["ranges"][0]` | `(0x401B77FC, 0x1F5D, 2)` | `(0x401B7B00, 0x1F5D, 2)` | `0x401b7b00: 1283eb88 movn w8, #-0x1f5d`，`0x401b7b04: 0b0802c8 add w8, w22, w8`，`0x401b7b08: 7100091f cmp w8, #2` |
+| `ext_menu_id_literals()["ranges"][1]` | `(0x401B7818, 0x1F54, 6)` | `(0x401B7B1C, 0x1F54, 6)` | `0x401b7b1c: 1283ea68 movn w8, #-0x1f54`，`0x401b7b20: add w8, w22, w8`，`0x401b7b24: cmp w8, #6` |
+| `ext_menu_id_literals()["ranges"][2]` | `(0x401B788C, 0x1F52, 0xE)` | `(0x401B7B90, 0x1F52, 0xE)` | `0x401b7b90: 1283ea28 movn w8, #-0x1f52`，`0x401b7b94: add w8, w22, w8`，`0x401b7b98: cmp w8, #0xe` |
+| `ext_menu_id_literals()["ranges"][3]` | `(0x401B78E8, 0x1F60, 0xB)` | `(0x401B7BEC, 0x1F60, 0xB)` | `0x401b7bec: 1283ebe8 movn w8, #-0x1f60`，`0x401b7bf0: add w8, w22, w8`，`0x401b7bf4: cmp w8, #0xb` |
+| 零区段 `(0x40A05246, 0x40A10000)` | 44,474 字节 | 相同（不变） | `zero_runs(base, 0x408BF8F0, 0x40C00000, 4096)` 在两张底座上都有这一段 |
+| 零区段 `(0x40ADBBB8, 0x40AE6004)` | 42,060 字节 | 相同（不变） | 同上 |
+| `ZERO_RUN_WINDOW` | `0x408BF8F0..0x40C00000` | `0x408BF8F0..0x40C00000`（不变） | 常量 |
+| 盘点表按页对齐的零区 | 12 处、143,360 字节；`0x40B06000..0x40B08000` 和 `0x40B56000..0x40B58000` 各 8,192 字节 | 12 处、135,168 字节；`0x40B07000..0x40B08000` 和 `0x40B57000..0x40B58000` 各 4,096 字节 | 原始零段两张底座都是 14 段，4 段的起点升高：`0x4097EC33` 到 `0x4097EF43`，`0x40A3FD90` 到 `0x40A3FED0`，`0x40B05486` 到 `0x40B06616`，`0x40B55F64` 到 `0x40B567F0`。后两段在 `module:face-priority/face_reid_p0` 和 `core/reserve_slot_a` 里，这两个 bank 的代码变长了 |
+| `SITES` 的 37 个位点 | 28 处等于原厂，9 处已改 | 相同，没有一个位点改变状态 | `assert_pinned_facts` 通过；盘点表「位点」一节与旧表逐行相同 |
+| 位点 `about-lookup`（`0x403DB694`） | `a570f717`，`b 0x401b7928` | `6671f717`，`b 0x401b7c2c` | 状态仍是已改（原厂 `1f180071 cmp w0, #6`）；目标在 `core/ext_menu`，平移 0x304 |
+| 位点 `imenu-tile`（`0x404CC4C8`） | `d1d6f317`，`b 0x401c200c` | `92d7f317`，`b 0x401c2310` | 状态仍是已改（原厂 `55d94029`）；目标在 `core/ext_menu`，平移 0x304 |
+| 位点 `imenu-banner`（`0x404D3128`） | `e6bbf317`，`b 0x401c20c0` | `a7bcf317`，`b 0x401c23c4` | 状态仍是已改（原厂 `150940b9`）；目标在 `core/ext_menu`，平移 0x304 |
+| 新钩子 `0x410DB2B0`（不在 `SITES` 里） | 等于原厂：`97ff3e44 bl 0x410aabc0` | 已改：`97e9fad4 bl 0x40b59e00` | 新目标在 `module:c64-slots/c64_moved_a`：`0x40b59e00: 5100a008 sub w8, w0, #0x28`，`0x40b59e04: cmp w8, #0x36`，`0x40b59e08: b.hi 0x40b59e28`，`0x40b59e18: bl 0x410df0b4`，`0x40b59e24: b 0x410db2bc`，`0x40b59e28: b 0x410aabc0`。上游 `modules/c64-slots/tools/z8_slots_main_menu.py:422`，`98047ab` 没有这一行 |
+| `REGIONS` 的 `qdata-vehicle`（`0x41D10E30` 起 1,042,864 字节） | 与原厂相同 | 与原厂相同（不变） | `assert_pinned_facts` 的区域核对 |
+| `REGIONS` 的 `qdata-animal`（`0x41E0F7E0` 起 1,083,248 字节） | 与原厂相同 | 与原厂相同（不变） | 同上 |
+| `REGIONS` 的 `pcnnp-700`（`0x42030000` 起 0x140000 字节） | 与原厂相同 | 与原厂相同（不变） | 同上 |
+| `REGIONS` 的 `pcnnp-740`（`0x421F0000` 起 0x120000 字节） | 与原厂相同 | 与原厂相同（不变） | 同上 |
+| `REGIONS` 的 `pcnnp-744`（`0x42310000` 起 0x180000 字节） | 与原厂相同 | 与原厂相同（不变） | 同上 |
+| `REGIONS` 的 `pcnnp-750`（`0x42490000` 起 0x120000 字节） | 与原厂相同 | 与原厂相同（不变） | 同上 |
+| `REGIONS` 的 `pcnnp-754`（`0x425B0000` 起 0x180000 字节） | 与原厂相同 | 与原厂相同（不变） | 同上 |
+| `REGIONS` 的 `pcnnp-descriptor-table`（`0x44C7E258` 起 216 字节） | 与原厂相同 | 与原厂相同（不变） | 同上 |
+| `REGIONS` 的 `label-class-table`（`0x4320A3CC` 起 0xC40 字节） | 与原厂相同 | 与原厂相同（不变） | 同上 |
+| `REGIONS` 的 `menus-window`（`0x403AF53C` 起 0x2000 字节） | 与原厂相同 | 与原厂相同（不变） | 同上 |
+| `REGIONS` 的 `main-tail-without-identity`（`0x44F58BA5` 起 48,559 字节） | 与原厂相同 | 与原厂相同（不变） | 新底座末 48,568 字节去掉末 9 字节 `Ver.04.71.p3\0` 后与原厂相同，长度和位置不变 |
+| NFP 应用窗口数（`apply_v050`） | 1,576 | 1,576（不变） | bundle 与 `98047ab` 的逐字节相同 |
+| NFP 回退窗口数（`revert_v040`） | 451 | 451（不变） | 同上 |
+| 底座身份 | `04.71.p2` | `04.71.p3` | `manifest.json` 的 `identity`；`0x4164AA90` 和 `0x44F64954` 起的 9 字节是 `04.71.p3\0`（`0x4164AA97`、`0x44F6495B` 的字节由 `32` 到 `33`）；MAIN 末 13 字节是 `Ver.04.71.p3\0` |
+| 与原厂不同的字节数 | 2,822,758 | 2,834,788 | `changed_bytes(stock, base)` |
+| 盘点表的 bank 表 | 63 行 | 63 行，范围和大小不变，24 行的「与原厂不同的字节数」变了 | `plan.banks` 新旧相同；盘点表「bank 与零区」一节 |
+| spaf 被剔除的 32 个钩子 | 28 处等于原厂，4 处已改（`0x403DB694`、`0x40618B84`、`0x40618BE0`、`0x40D60EC8`），归属都是 `z8ext` | 相同（不变）；`0x403DB694` 的字节变了，见上面该位点的一行 | `spaf_dropped_hooks_status` |
+| 底座回执里的 15 个钩子 | 15 个，全部已改 | 相同（不变），VA 和状态不变 | `receipt_hooks` |
+| `nfp_string_range` | `3137..3262` | `3137..3262`（不变） | `compat/nfp/apply_nfp.py` 在两个提交之间没有改 |
+
+共 62 行，其中 22 行的值变了，40 行不变。
 
 ## r31 底座（build/base-r31，2026-12-13）
 

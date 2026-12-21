@@ -1,7 +1,7 @@
 """z8-extended C 4.71 + NFP v0.5.2 底座：构建、固定哈希、核对形态、读符号。
 
-上游 z8-extended（refs/z8-extended，提交 98047ab）的 build.py 从原厂 Z_8_0311.bin 构建内部身份为
-04.71.p2 的底座。NFP v0.5.2 不在底座构建时编译。z8ext_nfp 先生成重定位包并固定哈希，底座用上游
+上游 z8-extended（refs/z8-extended，提交 80f3a63）的 build.py 从原厂 Z_8_0311.bin 构建内部身份为
+04.71.p3 的底座。NFP v0.5.2 不在底座构建时编译。z8ext_nfp 先生成重定位包并固定哈希，底座用上游
 参数 --with-nfp-bundle 读这个包。本模块原样调用上游脚本，不改 refs/ 下的任何文件。
 
 做法：
@@ -59,13 +59,13 @@ MOVIE_CLANG = (
     / "clang-18"
 )
 
-BASE_MAIN_SHA256 = "6e842be40127a05a5b51b7dce873226a3a0c2e4343d97c82dc5583e07e467067"
-BASE_PACKAGE_SHA256 = "78764f24af9a6360d3defecc9bec1c37510dcf7080d5589f9e4a5d83d40575c7"
-BASE_BUILD_ID = 0x99AD0473
+BASE_MAIN_SHA256 = "fbed84c95c5cbf86e5bb0ab24a51bcff08186ac69e977026b9bea0c8aac5c422"
+BASE_PACKAGE_SHA256 = "7e23b1e1d78b3ef5fda41813c400495d260438d67a283efacded34ea69535f64"
+BASE_BUILD_ID = 0xABB06030
 BASE_STAGE_SHA256 = {
-    "stage0/stage0.main": "6559c5ecaeeeb8463798120224b915248acc78afd9c411df667b11453b6b5f42",
-    "stage1/stage1.main": "e9fcfc3f9fc670699487419db73ca460a1c4034aaf19e2b9c8aa7e2e79618667",
-    "stage2/stage2.main": "0337014f7e93991c4e0f6e13fe6231af03e308cbc2f8b28031a08a7fd7a143a0",
+    "stage0/stage0.main": "f94c0eac327fbc98cd07e306c543f4c7be5b11ed305dd8a7071fded813092426",
+    "stage1/stage1.main": "3857ac5ea7e87cbea33392e4ca9cadcfae5d898c6a9e31a9b4c840a0d92fcb20",
+    "stage2/stage2.main": "cdc8932f6d34251065eeec51eae3584d96a3e3391202aef1e9be34e43601938d",
 }
 
 RUNTIME_VA = 0x4019F020
@@ -81,10 +81,10 @@ COPY_END_EXPECTED = 0x40C00000
 # 原厂 QData CRC 比较用的四个常量字（movz 和 movk 各两条）。它们装出 0x026A94DC 和 0x06A911DE，
 # 是原厂车辆模型和动物模型 QData 的 CRC32（0xFD956B23 和 0xF956EE21）按位取反的值。
 QDATA_CRC_WORDS = {
-    0x401923BC: 0x52929B88,
-    0x401923C4: 0x72A04D48,
-    0x401923D8: 0x52823BC8,
-    0x401923DC: 0x72A0D528,
+    0x40192D98: 0x52929B88,
+    0x40192DA0: 0x72A04D48,
+    0x40192DB4: 0x52823BC8,
+    0x40192DB8: 0x72A0D528,
 }
 
 # 输出目录里的文件名，相对输出目录。
@@ -159,7 +159,7 @@ def _assert_pinned(hashes: dict[str, str]) -> None:
 
 
 def _read_build_id(manifest_path: Path) -> int:
-    """读 manifest.json 的 build_id（形如 "0x99ad0473"），返回整数。"""
+    """读 manifest.json 的 build_id（形如 "0xabb06030"），返回整数。"""
     try:
         value = json.loads(manifest_path.read_text(encoding="utf-8"))["build_id"]
         return int(value, 16)
@@ -323,7 +323,7 @@ def build_command(out_dir: Path) -> list[str]:
     out_dir 是输出目录，必须是绝对路径：上游构建器的工作目录是 refs/z8-extended，相对路径会
     指到那里。
     """
-    # 身份 04.71.p2 在上游分成 --version 04.71 和 --tag p2 两个参数。
+    # 身份 04.71.p3 在上游分成 --version 04.71 和 --tag p3 两个参数。
     version, tag = BASE_IDENTITY.rsplit(".", 1)
     return [
         sys.executable,

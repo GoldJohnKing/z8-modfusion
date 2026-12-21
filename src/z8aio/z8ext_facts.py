@@ -82,7 +82,7 @@ SITES: dict[str, tuple[int, int, str]] = {
 }
 
 # 名字到 (VA, 长度)。每个区域都必须与原厂逐字节相同。
-# main-tail-without-identity 是底座末尾 48,568 字节里去掉末尾 9 字节身份（"04.71.p2\0"）的部分，
+# main-tail-without-identity 是底座末尾 48,568 字节里去掉末尾 9 字节身份（"04.71.p3\0"）的部分，
 # 所以它止于 0x44F64954。
 REGIONS: dict[str, tuple[int, int]] = {
     "qdata-vehicle": (0x41D10E30, 1_042_864),
@@ -590,7 +590,7 @@ def render_markdown(report: dict) -> str:
     id_lo, id_hi = EXT_MENU_ID_RANGE
     zero_lo, zero_hi = ZERO_RUN_WINDOW
     out: list[str] = [
-        "# 底座盘点：z8-extended C 4.71 底座（`04.71.p2`）",
+        "# 底座盘点：z8-extended C 4.71 底座（`04.71.p3`）",
         "",
         f"本文由 `scripts/z8ext_inventory.py` 生成。输入是底座的 MAIN、构建 manifest 和两份回执，NFP 重定位包的 `manifest.json`，spaf 的 `core-lite-hooks.json`，以及上游的 `compat/nfp/apply_nfp.py`。同样的输入生成同样的本文：本文不写时间戳，也不写随机器变化的路径。同目录的 `{INVENTORY_JSON}` 是同一份内容的 JSON。",
         "",

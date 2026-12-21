@@ -1,4 +1,4 @@
-# 底座盘点：z8-extended C 4.71 底座（`04.71.p2`）
+# 底座盘点：z8-extended C 4.71 底座（`04.71.p3`）
 
 本文由 `scripts/z8ext_inventory.py` 生成。输入是底座的 MAIN、构建 manifest 和两份回执，NFP 重定位包的 `manifest.json`，spaf 的 `core-lite-hooks.json`，以及上游的 `compat/nfp/apply_nfp.py`。同样的输入生成同样的本文：本文不写时间戳，也不写随机器变化的路径。同目录的 `base-z8ext-c471-inventory.json` 是同一份内容的 JSON。
 
@@ -8,9 +8,9 @@
 
 | 项 | 值 |
 |---|---|
-| 底座 MAIN 的 SHA-256 | `6e842be40127a05a5b51b7dce873226a3a0c2e4343d97c82dc5583e07e467067` |
-| Build ID | `0x99ad0473` |
-| 与原厂不同的字节数 | 2,822,758 |
+| 底座 MAIN 的 SHA-256 | `fbed84c95c5cbf86e5bb0ab24a51bcff08186ac69e977026b9bea0c8aac5c422` |
+| Build ID | `0xabb06030` |
+| 与原厂不同的字节数 | 2,834,788 |
 
 ## bank 与零区
 
@@ -18,15 +18,15 @@ bank 表来自构建 manifest 的 `plan.banks`，共 63 个。「底座上全零
 
 | 归属 | 名称 | 起 VA | 止 VA（不含） | 字节数 | 底座上全零 | 与原厂不同的字节数 |
 |---|---|---|---|---|---|---|
-| module:ai-af | core2_hd | `0x4018E000` | `0x40195000` | 28,672 | 否 | 15,969 |
-| core | pb_fix37 | `0x40196000` | `0x4019F020` | 36,896 | 否 | 31,015 |
+| module:ai-af | core2_hd | `0x4018E000` | `0x40195000` | 28,672 | 否 | 18,241 |
+| core | pb_fix37 | `0x40196000` | `0x4019F020` | 36,896 | 否 | 31,092 |
 | module:live-photo | live_shutter | `0x4019F020` | `0x4019FF40` | 3,872 | 否 | 3,488 |
 | module:portrait-video | crop_aspect | `0x4019FF40` | `0x401A0000` | 192 | 否 | 145 |
 | core | z8_disp_lib | `0x401A0000` | `0x401A3000` | 12,288 | 否 | 9,157 |
-| module:face-priority | ai_core | `0x401A3000` | `0x401B0000` | 53,248 | 否 | 47,268 |
-| core | ext_menu | `0x401B0000` | `0x401E1000` | 200,704 | 否 | 158,468 |
+| module:face-priority | ai_core | `0x401A3000` | `0x401B0000` | 53,248 | 否 | 47,792 |
+| core | ext_menu | `0x401B0000` | `0x401E1000` | 200,704 | 否 | 159,165 |
 | module:ai-af | auto_hd_aux | `0x401E1000` | `0x401E2000` | 4,096 | 否 | 3,475 |
-| module:live-photo | live_primary | `0x401E2000` | `0x401FCD00` | 109,824 | 否 | 96,820 |
+| module:live-photo | live_primary | `0x401E2000` | `0x401FCD00` | 109,824 | 否 | 96,403 |
 | module:portrait-video | portrait_pb | `0x401FCD00` | `0x401FD000` | 768 | 否 | 344 |
 | module:live-photo | live_plan | `0x401FD000` | `0x401FD218` | 536 | 否 | 231 |
 | module:live-photo | live_extra | `0x401FD218` | `0x401FE000` | 3,560 | 否 | 3,224 |
@@ -34,47 +34,47 @@ bank 表来自构建 manifest 的 `plan.banks`，共 63 个。「底座上全零
 | core | cardslot | `0x401FE300` | `0x401FEF00` | 3,072 | 否 | 1,788 |
 | core | font_zh | `0x401FEF00` | `0x401FFF80` | 4,224 | 否 | 458 |
 | core | cjk_ext_1 | `0x408C6000` | `0x4094B000` | 544,768 | 否 | 426,527 |
-| core | reserve_font_a | `0x4094B000` | `0x40951000` | 24,576 | 否 | 19,089 |
+| core | reserve_font_a | `0x4094B000` | `0x40951000` | 24,576 | 否 | 20,286 |
 | compat:nfp | nfp_q3_stash | `0x40952000` | `0x40953000` | 4,096 | 是 | 0 |
 | compat:nfp | nfp_heif_base | `0x40955000` | `0x40957000` | 8,192 | 否 | 4,557 |
-| module:face-priority | face_ux | `0x40958000` | `0x40960000` | 32,768 | 否 | 27,634 |
-| module:ai-af | core2_hd_aux | `0x40965000` | `0x40966000` | 4,096 | 否 | 2,312 |
+| module:face-priority | face_ux | `0x40958000` | `0x40960000` | 32,768 | 否 | 27,685 |
+| module:ai-af | core2_hd_aux | `0x40965000` | `0x40966000` | 4,096 | 否 | 2,311 |
 | compat:nfp | nfp_framing_fixes | `0x40968000` | `0x40969000` | 4,096 | 否 | 1,393 |
 | compat:nfp | nfp_area_geom_menu | `0x40969000` | `0x4096F000` | 24,576 | 否 | 6,176 |
 | compat:nfp | nfp_area_rawfx | `0x40971000` | `0x40974000` | 12,288 | 否 | 7,467 |
-| module:ai-af | ai_ext | `0x40976000` | `0x4097F000` | 36,864 | 否 | 32,384 |
-| core | lut_menu | `0x40981000` | `0x40990000` | 61,440 | 否 | 47,882 |
-| module:filmsim-hdf | filmsim_rx | `0x409B0000` | `0x409D8000` | 163,840 | 否 | 148,158 |
+| module:ai-af | ai_ext | `0x40976000` | `0x4097F000` | 36,864 | 否 | 33,141 |
+| core | lut_menu | `0x40981000` | `0x40990000` | 61,440 | 否 | 48,054 |
+| module:filmsim-hdf | filmsim_rx | `0x409B0000` | `0x409D8000` | 163,840 | 否 | 148,163 |
 | compat:nfp | nfp_area_marks | `0x409D9000` | `0x409DA000` | 4,096 | 否 | 2,763 |
 | core | lut_core | `0x409DB000` | `0x409EC000` | 69,632 | 否 | 62,329 |
 | compat:nfp | nfp_heif_retouch | `0x409FC000` | `0x409FE000` | 8,192 | 否 | 4,955 |
 | compat:nfp | nfp_area_overlay | `0x40A11000` | `0x40A12000` | 4,096 | 否 | 3,066 |
-| module:face-priority | face_vault | `0x40A14000` | `0x40A20000` | 49,152 | 否 | 43,531 |
-| module:ai-af | af_aux | `0x40A24000` | `0x40A2F000` | 45,056 | 否 | 39,224 |
+| module:face-priority | face_vault | `0x40A14000` | `0x40A20000` | 49,152 | 否 | 43,440 |
+| module:ai-af | af_aux | `0x40A24000` | `0x40A2F000` | 45,056 | 否 | 39,274 |
 | core | cardslot_paths | `0x40A2F000` | `0x40A30000` | 4,096 | 否 | 1,911 |
-| module:ai-af | af_r113 | `0x40A32000` | `0x40A40000` | 57,344 | 否 | 51,008 |
-| module:ai-af | birdnp_v2 | `0x40A42000` | `0x40A50000` | 57,344 | 否 | 52,114 |
-| module:ai-af | menu_aux | `0x40A78000` | `0x40A80000` | 32,768 | 否 | 26,814 |
+| module:ai-af | af_r113 | `0x40A32000` | `0x40A40000` | 57,344 | 否 | 51,270 |
+| module:ai-af | birdnp_v2 | `0x40A42000` | `0x40A50000` | 57,344 | 否 | 52,215 |
+| module:ai-af | menu_aux | `0x40A78000` | `0x40A80000` | 32,768 | 否 | 26,871 |
 | core | reserve_lang_a | `0x40ACFB00` | `0x40AD2E00` | 13,056 | 否 | 10,798 |
-| core | reserve_lang_b | `0x40AD9400` | `0x40ADD000` | 15,360 | 否 | 8,906 |
-| core | reserve_lang_c | `0x40AEF900` | `0x40AF2C00` | 13,056 | 否 | 11,361 |
+| core | reserve_lang_b | `0x40AD9400` | `0x40ADD000` | 15,360 | 否 | 8,905 |
+| core | reserve_lang_c | `0x40AEF900` | `0x40AF2C00` | 13,056 | 否 | 11,552 |
 | module:ai-af | core2_hd_ext | `0x40AF3000` | `0x40AF4000` | 4,096 | 否 | 3,555 |
 | compat:nfp | nfp_area_p2_hlg | `0x40AF4000` | `0x40AFA000` | 24,576 | 否 | 9,287 |
 | module:face-priority | face_ux_grid | `0x40AFA000` | `0x40B00000` | 24,576 | 否 | 21,943 |
-| module:face-priority | face_reid_p0 | `0x40B01000` | `0x40B08000` | 28,672 | 否 | 15,729 |
+| module:face-priority | face_reid_p0 | `0x40B01000` | `0x40B08000` | 28,672 | 否 | 19,823 |
 | compat:nfp | nfp_area_retouch | `0x40B0B000` | `0x40B0E000` | 12,288 | 否 | 6,714 |
 | compat:nfp | nfp_area_af_tables | `0x40B11000` | `0x40B19000` | 32,768 | 否 | 17,252 |
 | module:ai-af | auto_hd_dec | `0x40B19000` | `0x40B1B000` | 8,192 | 否 | 8,035 |
 | module:face-priority | face_ux_font | `0x40B1B000` | `0x40B20000` | 20,480 | 否 | 15,042 |
 | compat:nfp | nfp_area_icons | `0x40B45000` | `0x40B48000` | 12,288 | 否 | 8,588 |
-| module:face-priority | face_ux_p0 | `0x40B49000` | `0x40B50000` | 28,672 | 否 | 24,430 |
+| module:face-priority | face_ux_p0 | `0x40B49000` | `0x40B50000` | 28,672 | 否 | 24,445 |
 | module:c64-slots | c64_moved | `0x40B50000` | `0x40B55000` | 20,480 | 否 | 3,251 |
-| core | reserve_slot_a | `0x40B55000` | `0x40B58000` | 12,288 | 否 | 3,598 |
-| module:c64-slots | c64_moved_a | `0x40B58000` | `0x40B5B000` | 12,288 | 否 | 1,835 |
+| core | reserve_slot_a | `0x40B55000` | `0x40B58000` | 12,288 | 否 | 5,574 |
+| module:c64-slots | c64_moved_a | `0x40B58000` | `0x40B5B000` | 12,288 | 否 | 1,872 |
 | core | reserve_slot_b | `0x40B5B000` | `0x40B5C000` | 4,096 | 否 | 1,673 |
 | module:c64-slots | c64_moved_b | `0x40B5C000` | `0x40B5E000` | 8,192 | 否 | 2,078 |
-| core | reserve_slot_c | `0x40B5E000` | `0x40B5F000` | 4,096 | 否 | 2,388 |
-| module:face-priority | r463_ext | `0x40B5F000` | `0x40B62000` | 12,288 | 否 | 11,021 |
+| core | reserve_slot_c | `0x40B5E000` | `0x40B5F000` | 4,096 | 否 | 2,389 |
+| module:face-priority | r463_ext | `0x40B5F000` | `0x40B62000` | 12,288 | 否 | 11,022 |
 | module:c64-slots | c64_moved_hi | `0x40B62000` | `0x40B63000` | 4,096 | 否 | 271 |
 | core | reserve_slot_d | `0x40B63000` | `0x40B64000` | 4,096 | 否 | 884 |
 | module:c64-slots | c64_moved_hi_d | `0x40B64000` | `0x40B6B000` | 28,672 | 否 | 11,031 |
@@ -82,7 +82,7 @@ bank 表来自构建 manifest 的 `plan.banks`，共 63 个。「底座上全零
 | core | cjk_ext_2 | `0x40B8A000` | `0x40BFB000` | 462,848 | 否 | 363,046 |
 | core | reserve_font_b | `0x40BFB000` | `0x40C00000` | 20,480 | 否 | 9,425 |
 
-零区表只看 `0x408BF8F0..0x40C00000`。每个零字节连续区去掉头尾不足一页的部分，剩下至少 4,096 字节的才列入，共 12 处、143,360 字节。「起点所在的 bank」是「无」时，bank 表里没有 bank 覆盖这个起点，本文不说明它的归属。
+零区表只看 `0x408BF8F0..0x40C00000`。每个零字节连续区去掉头尾不足一页的部分，剩下至少 4,096 字节的才列入，共 12 处、135,168 字节。「起点所在的 bank」是「无」时，bank 表里没有 bank 覆盖这个起点，本文不说明它的归属。
 
 拷贝终点以下没有一段零区可以给 ModFusion 自有单元使用（设计 2.2、C5），没有 bank 归属的零区段同样不能用。
 
@@ -96,9 +96,9 @@ bank 表来自构建 manifest 的 `plan.banks`，共 63 个。「底座上全零
 | `0x409FE000` | `0x409FF000` | 4,096 | 无 |
 | `0x40A06000` | `0x40A10000` | 40,960 | 无 |
 | `0x40ADC000` | `0x40AE6000` | 40,960 | core/reserve_lang_b |
-| `0x40B06000` | `0x40B08000` | 8,192 | module:face-priority/face_reid_p0 |
+| `0x40B07000` | `0x40B08000` | 4,096 | module:face-priority/face_reid_p0 |
 | `0x40B0E000` | `0x40B10000` | 8,192 | 无 |
-| `0x40B56000` | `0x40B58000` | 8,192 | core/reserve_slot_a |
+| `0x40B57000` | `0x40B58000` | 4,096 | core/reserve_slot_a |
 | `0x40BFA000` | `0x40BFB000` | 4,096 | core/cjk_ext_2 |
 
 ## 位点
@@ -2208,7 +2208,7 @@ bank 表来自构建 manifest 的 `plan.banks`，共 63 个。「底座上全零
 
 | VA | 底座现状 | 原厂字节 | 底座字节 | 归属 |
 |---|---|---|---|---|
-| `0x403DB694` | 已改 | `1f180071` | `a570f717` | z8ext |
+| `0x403DB694` | 已改 | `1f180071` | `6671f717` | z8ext |
 | `0x40D60EC8` | 已改 | `f963bca9` | `8834d217` | z8ext |
 | `0x403AF53C` | 等于原厂 | `f60f1df8` | `f60f1df8` | 无 |
 | `0x403FE284` | 等于原厂 | `3364ff97` | `3364ff97` | 无 |
@@ -2290,10 +2290,10 @@ bank `0x401B0000..0x401E1000` 里 `movz wN, #imm` 装入的 id 落在 `0x1F00..0
 
 | VA | 起 id | len |
 |---|---|---|
-| `0x401B77FC` | `0x1F5D` | 2 |
-| `0x401B7818` | `0x1F54` | 6 |
-| `0x401B788C` | `0x1F52` | 14 |
-| `0x401B78E8` | `0x1F60` | 11 |
+| `0x401B7B00` | `0x1F5D` | 2 |
+| `0x401B7B1C` | `0x1F54` | 6 |
+| `0x401B7B90` | `0x1F52` | 14 |
+| `0x401B7BEC` | `0x1F60` | 11 |
 
 ## NFP 字符串 id 区间
 
