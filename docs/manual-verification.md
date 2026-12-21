@@ -405,7 +405,7 @@ V4 不在 pytest 套件里，按 r31 先例单独执行。做法：把 `build/ca
 
 ### 1. z8-extended `80f3a63` 底座（2026-12-21，当前底座）
 
-2026-12-21 运行，被测对象是第一回退包 `05.01.p0`（Build ID `0x8F848684`）的盖完身份 MAIN，81,807,709 字节，SHA-256 `91a3b724924beafa660a79f15af6cef5a5909933e1bbcc9083f172bc1eeb58bf`。它是 z8-extended C 4.71 底座（提交 `80f3a63`，内部身份 `04.71.p3`）加身份，不含叠加层。命令是 `uv run pytest -q -s tests/test_smoke_z8ext_base.py`，结果 12 通过（7 项非慢速，5 项慢速），用时 220.85 秒。下表五项是这个文件里的慢速测试，由代理用脚本运行，没有人工看图或按键，当天全部通过。带卡的三项挂的都是模板卡的稀疏副本，没有直接挂载 `build/cards/` 下的基准卡。控制块的值取自每次探针返回的 `nf_ctrl`。
+2026-12-21 运行，被测对象是第一回退包 `05.01.p0`（Build ID `0x8F848684`）的盖完身份 MAIN，81,807,709 字节，SHA-256 `91a3b724924beafa660a79f15af6cef5a5909933e1bbcc9083f172bc1eeb58bf`。它是 z8-extended C 4.71 底座（提交 `80f3a63`，内部身份 `04.71.p3`）加身份，不含叠加层。命令是 `uv run pytest -q -s tests/test_smoke_z8ext_base.py`，结果 12 通过（7 项非慢速，5 项慢速），用时 220.85 秒。下表五项是这个文件里的慢速测试，由代理用脚本运行，没有人工看图或按键，当天全部通过。带卡的三项挂的都是模板卡的稀疏副本，没有直接挂载 `build/cards/` 下的基准卡。控制块的值取自每次探针返回的 `nf_ctrl`。表里的 `nf_ctrl` 值是用临时 pytest 插件记下的（运行时加了 `-p probe_capture`，并设了 `PYTHONPATH=/tmp/opencode/task3`），这个插件包住 `execution_probe` 和 `boot_smoke`，把两者的结果原样返回，所以按上面写的命令、不带插件运行，通过数相同。
 
 | 项 | 测试名 | 结果 | 备注 |
 |---|---|---|---|
@@ -417,9 +417,11 @@ V4 不在 pytest 套件里，按 r31 先例单独执行。做法：把 `build/ca
 
 每个运行的 `result.json` 里 `error` 为空，`owned_qemu_stopped` 为真，`checks` 全部通过，`stderr.log` 里 `panic` 与 `Z8_UNKNOWN` 的计数都是 0。与第六节 r32 底座的结果相比，控制块只有 `enabled_mask` 不同：r32 是 `0x3F`，z8-extended 底座是 `0x1FF`。与下面 `98047ab` 那一次记下的值相比，控制块相同，只有 V3 的 run 层检查数由 444 变成 449。
 
-同日第二条命令 `uv run pytest -q -m slow tests/test_smoke.py -k "probe or boot_smoke"` 在 r32 底座的合成包（Build ID `0xF9CAEA98`，MAIN SHA-256 `8bfb5523b3f423464c968f3cb710bbcf39b0b6748215b950928a085ab72cc7e6`）上跑了 V1、V2、V3、V3b、V3c 五项，5 项通过，23 项 deselected，用时 358.25 秒。r32 的合成包没有变：六级链门禁各命中一次，没命中的只有四个事件驱动位，`enabled_mask` 是 `0x3F`，V3c 的 `boot_cfg_loaded` 是 `0x07`，无卡和带卡的两次 `boot_smoke` 各 208 项检查全过。这条命令只证明 r32 流水线仍然可用。
+同日第二条命令 `uv run pytest -q -m slow tests/test_smoke.py -k "probe or boot_smoke"` 在 r32 底座的合成包（Build ID `0xF9CAEA98`，MAIN SHA-256 `8bfb5523b3f423464c968f3cb710bbcf39b0b6748215b950928a085ab72cc7e6`）上跑了 V1、V2、V3、V3b、V3c 五项，5 项通过，23 项 deselected，用时 358.25 秒。r32 的合成包没有变：六级链门禁各命中一次，没命中的只有四个事件驱动位，`enabled_mask` 是 `0x3F`，V3c 的 `boot_cfg_loaded` 是 `0x07`，无卡和带卡的两次 `boot_smoke` 各 208 项检查全过。这条命令只证明 r32 流水线仍然可用。这段里的 `enabled_mask` 和 `boot_cfg_loaded` 也是用同一个临时 pytest 插件记下的（`-p probe_capture`，`PYTHONPATH=/tmp/opencode/task3`），插件包住 `execution_probe` 和 `boot_smoke`，把两者的结果原样返回，所以按上面写的命令、不带插件运行，通过数相同。
 
 V2（六级链上探针）与 V4（读卡证据）在 z8-extended 底座上属于计划乙，本节没有做。交互核验与真机分阶段验证由用户执行，代理不做。
+
+2026-12-21 在 `369c115` 上（分支 `feat/z8-extended-integration`，底座升级计划 Task 3 的提交，运行时工作区干净）把整个测试套件连同慢速测试完整跑了一次，命令是 `uv run pytest -q -p no:cacheprovider -rs`：564 通过，4 跳过，0 失败，用时 20 分 48 秒（17:08 到 17:28），退出码 0，71 项慢速测试全部通过。跳过的 4 项里 3 项需要 PySide6（`tests/test_gui_app.py`、`tests/test_gui_shutter_sound.py`、`tests/test_gui_companion_tools.py` 各 1 项），另 1 项只在 Windows 执行（`tests/test_gui_shutter_audio.py` 的内嵌 FFmpeg 烟雾测试）。运行前 `pgrep -fa qemu-system-aarch64` 只显示检查命令自己，没有别的模拟器进程。
 
 ### 2. z8-extended `98047ab` 底座（2026-12-21，历史）
 
