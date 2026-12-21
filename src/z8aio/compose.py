@@ -1,37 +1,42 @@
-"""合成器全流水线：底座 → spaf 变换 → 链与跳板 → card-wav → 单元与审计 → 身份 → 重封。
+"""合成器全流水线：z8-extended 底座 → spaf 变换 → 链与跳板 → card-wav → 尾部四页与审计 → 身份 → 重封。
+
+底座来自 z8ext_base（设计 4.3）。自有单元和跳板都在镜像末尾的尾部四页
+0x44F71000..0x44F75000，地址和长度取自 tail.py（设计 4.4）。合成 MAIN 长 81,874,944 字节。
 
 写序（每步带前像断言与 owner 登记，与 compose() 函数体编号一一对应）：
-1. spaf 变换：harvest → 3137 id 迁移 → 换窗（Task 10）→ 32 钩直通桩剔除（Task 3）
+1. spaf 变换：harvest → 3137 id 迁移 → 换窗到尾部页 A 到 C → 32 钩直通桩剔除（Task 3）
    → carrier 重定向剔除 + 保存桩事务作废（extbank 修复，见 z8aio/extbank.py：
    spaf 的 4 条 carrier 数据字改指了原厂 DS 条目 0x0200054B（扩展拍摄菜单库
    开关）与 0x02001D76 的条目表 storage 字段，令开关只能写进每次开机被模板
    覆盖的初始化段影子位，真存储恒 0、重启回 OFF；剔除重定向并作废保存桩里
    借用这两条 id 的设置事务，开关与照片侧条目恢复原厂持久化）。
-2. 底座与 spaf 落地：image = base.main（fenestra 层全部在内），spaf 层写入按对账表
-   裁决落地（预像匹配即写；失配位点由对账条目裁决，R4/R2 跳过、R7 无条件写；
-   任何失配字节无条目覆盖或无归因即构建失败）。
+2. 底座与 spaf 落地：image = base.main（z8ext 层全部在内），补零到合成长度；
+   spaf 层写入按对账表裁决落地（预像匹配即写；失配位点由对账条目裁决，
+   R4/R2 跳过、R7 无条件写；任何失配字节无条目覆盖或无归因即构建失败）。
 3. 链（Task 12）：derive_chain + apply_chain（链首 0x4032E130 一个字、解栈跳板
-   32 字节、两级落空重编码与 card-wav id 迁移在层数据内）。
-3b. N-RAW 快照重映射恢复（z8aio/nraw）：spaf blob 等价存储点 0x40F3D814 挂跳板至
-   0x40A36000（40 字节）。
+   32 字节在尾部页 A +0x800、两级落空重编码与 card-wav id 迁移在层数据内）。
+3b. N-RAW 快照重映射恢复（z8aio/nraw）：spaf blob 等价存储点 0x40F3D814 挂跳板，
+   跳板在尾部页 A +0x840（40 字节）。
 3c. spaf 默认全开跳板（z8aio/spaf_defaults）：AF 门控与菜单绘制/切换三处挂钩至
-   0x40A38000（192 字节，延迟初始化 0xA03D49D04..0C）。
+   尾部页 D +0x000（192 字节，延迟初始化 0xA03D49D04..0C）。
 4. card-wav 层：in_main 同规则落地（链位幂等、身份跳过、BSS 直写）。
-5. 单元与追加区落位：spaf core/arena 与 card-wav 追加区（表 + 单元）落位并增长镜像。
+5. 单元与追加区落位：spaf core/arena 落在尾部页 A 到 C；card-wav 追加区（表 + 单元）
+   去掉末尾 13 字节横幅后落在底座之后，之后零填充到页边界（tail.padding）。
+5a. 延长可执行映射的终点（extend_exec_map）：card-wav 写入的记录（文件 VA
+   0x44F16050）终点从 0x44F71000 延到 0x44F75000，尾部四页由此获得执行权限。
 5b. 新 id 审计（H1）：复核 choose_free_id 与 assert_new_ids（含 21 个 card-wav id）。
-5c. Live 录音保护（H2）：card-wav 单元 m2_api 的一条指令换成跳板入口，跳板放在
-   spaf 窗内零区 0x40A37000（z8aio/liveguard）。
+5c. Live 录音保护（H2）：card-wav 单元 m2_api 的一条指令换成跳板入口，跳板在
+   尾部页 A +0x880（z8aio/liveguard）。
 5c2. card-wav 连拍修复（z8aio/cwburst）：m2_api 的两道 kind 门（只认 kind 6）
    扩展为原厂分派的循环连拍 kind 集合 {6,13,17,21,25}（位掩码 0x2222040，
    按快门音类型 A-E 索引），槽 kind 恢复实际值；尾段释放点从帘级 stop
    0x40F9D00C 迁到拍摄序列收尾 0x40F9D06C（唯一清 0xA03BC7014 的函数入口）。
-   跳板放 spaf 窗内零区 0x40A38200（详见 docs/analysis/cardwav-burst.md）。
-5d. 对焦优化模型权重（z8aio/models）：五条 PCNNP 记录 body 与两条 QData
-   自动模式裸载荷等长覆盖，走对账 decide 落地（写于身份终写之前）。
-6. 身份（Task 14）：stamp_identity 终写（Build ID 最后盖）。
-6b. 构建期对账与启动拷贝范围：单写者与对账覆盖（L3），启动拷贝终点不低于零区内的
-   单元与四个跳板（L12）。
-6c. RAM 别名普查（M5）：自有代码与跳板不落入初始化数据段别名窗口，记录交叉引用。
+   跳板在尾部页 D +0x200 起（详见 docs/analysis/cardwav-burst.md）。
+   合成不写模型：模型由卡上文件提供（设计 4.6，Plan C）。
+6. 身份（Task 14）：stamp_identity 终写（Build ID 最后盖；横幅在镜像末尾 13 字节）。
+6b. 构建期对账：分支距离、启动拷贝终点等于底座值、单写者与对账覆盖（L3）。
+6c. RAM 别名普查（M5）：自有代码与跳板不落入初始化数据段别名窗口，记录交叉引用；
+   落在对账条目区间内的写入单列为放行（裁定 R40）。
 7. 重封与落盘：envelope.repack（变长模块、模块名 eg2070_0501p1.bi），全部校验通过
    后再清理并写出 out_dir。
 """
@@ -45,8 +50,8 @@ import struct
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import fixtures
-from .audit.intersect import occupancy_map, pairwise_conflicts
+from . import fixtures, tail, z8ext_base
+from .audit.intersect import pairwise_conflicts
 from .audit.ramalias import (
     INIT_DATA_END,
     INIT_DATA_OFF,
@@ -61,8 +66,6 @@ from .audit.stringids import (
     enumerate_id_touchpoints,
     migrate_id,
 )
-from .audit.windows import free_windows
-from .base import reproduce_base
 from .chain import CARDWAV_ID_FIRST, CARDWAV_ID_LAST_EXCL, apply_chain, derive_chain
 from .cwburst import (
     FRAME_STOP_HOOK_VA as CWBURST_FRAME_STOP_VA,
@@ -79,12 +82,6 @@ from .cwburst import (
 from .cwburst import (
     SEQ_END_VA as CWBURST_SEQ_END_VA,
 )
-from .cwburst import (
-    SHIM_BASE as CWBURST_SHIM_BASE,
-)
-from .cwburst import (
-    SHIM_END as CWBURST_SHIM_END,
-)
 from .cwburst import apply_cwburst, assert_cwburst, derive_cwburst
 from .envelope import repack
 from .extbank import (
@@ -96,19 +93,9 @@ from .harvest.cardwav import class_table_copy_offset, harvest_cardwav
 from .harvest.spaf import SpafLayer, harvest_spaf
 from .identity import DEFAULT_VERSION, stamp_identity
 from .liveguard import PATCH_ORIG, PATCH_VA, apply_liveguard, derive_liveguard
-from .liveguard import (
-    SHIM_VA as LIVEGUARD_SHIM_VA,
-)
 from .menus import derive_menu_dispositions, drop_passthrough_hooks
-from .models import (
-    assert_models_applied,
-    derive_models,
-    pcnnp_report,
-    qdata_report,
-)
-from .nraw import NRAW_SHIM_VA, apply_nraw, derive_nraw
-from .pcnnp import assert_submodule_pin
-from .relocate import RelocationPlan, plan_relocation, relocate
+from .nraw import apply_nraw, derive_nraw
+from .relocate import RelocationPlan, relocate
 from .rules import (
     Entry,
     UncoveredConflict,
@@ -134,25 +121,22 @@ from .spaf_defaults import (
 from .spaf_defaults import (
     MASK_BASE_VA as SPAF_DEFAULTS_MASK_BASE,
 )
-from .spaf_defaults import (
-    SHIM_VA as SPAF_DEFAULTS_SHIM_VA,
-)
 from .writeset import Write, diff_images
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 VA_BASE = 0x40160000
-# spaf 标题 id（Task 9 裁决，沿用 r17 历史规则作 r32 保守兼容）。
-# r31 起（No-Fenestra Pure EL1，r32 沿用）已移除全部 5 个 EL0 .wlm 模块页，此处仍保守保留 0xFAD
-# （原 r17 模块页第 9 页序号 75，不超过 0xFFF），既避开 NFP [0xC41, 0xCB2) 与 r31
-# 起保留区间 R31_ID_CLAIMS（r32 沿用），也避开 r17 固定串与模块控件区间（旧值 0xCB7）。构建期由
+# spaf 标题 id（Task 9 裁决，沿用 r17 历史规则作保守兼容；z8-extended 底座同见 D24）。
+# r31 起（No-Fenestra Pure EL1，r32 与 z8-extended 沿用）已移除全部 5 个 EL0 .wlm 模块页，此处仍保守保留 0xFAD
+# （原 r17 模块页第 9 页序号 75，不超过 0xFFF），既避开 NFP v0.5.2 的区间 [0xC41, 0xCC0) 与 z8-extended
+# 的保留区间（D24，见 audit/stringids.py），也避开 r17 固定串与模块控件区间（旧值 0xCB7）。构建期由
 # choose_free_id 与 assert_new_ids 复核（见 compose 的「新 id 审计」）。
 SPAF_NEW_ID = 0xFAD
 MAIN_STOCK_LEN = 81_807_709
 DEFAULT_OUT = REPO_ROOT / "build" / "aio"
 
 # 启动拷贝终点位点（原厂 0x41184D8C）：mov x8,<终点>，之后把 ROM 的 0x40200000 起拷进 RAM 并改指。
-# 原厂值 0x408BF8F0（零区起点），底座值 0x40C00000。整合项目的单元与跳板都在零区里，
-# 终点低于它们的最高地址就不会进 RAM（NFP 的 loader() 与 fenestra 的 z8_slots_image.py 同理）。
+# 原厂值 0x408BF8F0（零区起点），z8-extended 底座值 0x40C00000。整合项目的单元与跳板都在拷贝终点
+# 以上原地执行（设计 4.4），叠加层不得改动这个位点。
 COPY_END_SITE = 0x41184D8C
 
 # 有依据的多写者字节（VA，字节数，依据）。单写者断言对它们放行，其余字节恰一个终写者。
@@ -239,13 +223,16 @@ def copy_end_unchanged(base_main: bytes, image: bytes | bytearray) -> int:
     return copy_end
 
 
-def assert_copy_end(copy_end: int, tops: list[int]) -> None:
-    """拷贝终点不得低于整合项目放进零区的单元与跳板的最高地址。"""
-    top = max(tops)
-    if copy_end < top:
+def assert_copy_end(copy_end: int) -> None:
+    """拷贝终点只能等于 z8-extended 底座的值 0x40C00000（z8ext_base.COPY_END_EXPECTED）。
+
+    设计 4.4 起自有单元都在拷贝终点以上原地执行，不再要求终点高于它们；叠加层改动这个位点
+    （改小或改大）都让构建失败。
+    """
+    if copy_end != z8ext_base.COPY_END_EXPECTED:
         raise RuntimeError(
-            f"boot copy end {copy_end:#x} is below {top:#x}: "
-            "integration units or shims above it would never be copied into RAM"
+            f"boot copy end {copy_end:#x} differs from the base value "
+            f"{z8ext_base.COPY_END_EXPECTED:#x}: overlays must not change the copy end site"
         )
 
 
@@ -253,29 +240,32 @@ def compose_whitelist(main_len: int) -> list[tuple[int, int]]:
     """单写者断言的白名单：身份位、有依据的多写者字节、模块末尾横幅。"""
     wl = identity_whitelist()
     wl.extend((va - VA_BASE, va - VA_BASE + n) for va, n, _ in SANCTIONED_MULTI_WRITERS)
-    wl.append((main_len - 13, main_len))  # 模块末尾横幅：card-wav 带入、identity 终写覆盖
+    # 模块末尾横幅（设计 4.4 起在尾部页 D 的末尾 13 字节）：只有 identity 写；区间保守保留
+    wl.append((main_len - 13, main_len))
     return wl
 
 
 def audit_applied(
     main_len: int,
-    fen_ws,
+    z8ext_ws,
     applied: dict[str, list[Write]],
     entries,
     whitelist: list[tuple[int, int]] | None = None,
 ) -> None:
-    """构建期对账：单写者（每字节恰一个终写者，白名单除外）与交点全覆盖（每处交点恰一条处置）。"""
+    """构建期对账：单写者（每字节恰一个终写者，白名单除外）与交点全覆盖（每处交点恰一条处置）。
+
+    z8ext_ws 是底座对原厂的差异，当事方名是 z8ext。"""
     import numpy as np
 
     if whitelist is None:
         whitelist = compose_whitelist(main_len)
-    # 逐字节终写者。fenestra 的差异以百万字节计，用掩码表示；叠加层写入用
+    # 逐字节终写者。z8ext 的差异用掩码表示（不逐字节建 set）；叠加层写入用
     # owner-id 面板（int16，-1 表示未写）记账，只把出现第二个写者的字节展开成
     # owners 字典——语义与逐字节 set 记账等价（单写者字节入不入字典都不触发
-    # 断言），而 pcnnp 层 6.68 MB 的写入不再逐字节建 set（内存约 2 GB → 面板）。
-    fen = np.zeros(main_len, dtype=bool)
-    for w in fen_ws:
-        fen[w.offset : min(w.end, main_len)] = True
+    # 断言），大块的层写入不再逐字节建 set。
+    base_diff = np.zeros(main_len, dtype=bool)
+    for w in z8ext_ws:
+        base_diff[w.offset : min(w.end, main_len)] = True
     names = sorted(applied)
     ids = {name: i for i, name in enumerate(names)}
     board = np.full(main_len, -1, dtype=np.int16)
@@ -294,19 +284,18 @@ def audit_applied(
                 continue
             seg = board[w.offset:end]
             conflict = (seg != oid) & (seg >= 0)
-            fen_seg = fen[w.offset:end]
-            for arr_i in np.nonzero(conflict | fen_seg)[0]:
+            base_seg = base_diff[w.offset:end]
+            for arr_i in np.nonzero(conflict | base_seg)[0]:
                 off = w.offset + int(arr_i)
                 parties = owners.setdefault(off, set())
                 parties.add(owner)
                 other = int(seg[arr_i])
                 if other >= 0 and other != oid:
                     parties.add(names[other])
-                if fen_seg[arr_i]:
-                    parties.add("fenestra")
+                if base_seg[arr_i]:
+                    parties.add("z8ext")
     assert_single_writer(owners, whitelist=whitelist)
-    fenestra = "fenestra"
-    sets = {fenestra: list(fen_ws)}
+    sets = {"z8ext": list(z8ext_ws)}
     for owner, writes in applied.items():
         sets[owner] = writes
     assert_coverage(entries, conflict_spans(pairwise_conflicts(sets)))
@@ -315,12 +304,13 @@ def audit_applied(
 class _Reconciler:
     """对账表驱动的逐字节裁决：失配字节的覆盖条目决定写入的命运。
 
-    归因核验（终审补全）：失配字节必须能归因到已知写者（fenestra 写集
+    归因核验（终审补全）：失配字节必须能归因到已知写者（底座写集
     或已落地的先序写入），否则即「前像漂移无主」——大范围 range: 条目
     罩不住的错误错配在此拦截。
     """
 
     def __init__(self, entries, fen_ws: list) -> None:
+        # 参数名 fen_ws 沿用旧底座时期的名字（调用方按关键字传它）；传入的是 z8ext 写集。
         self.byte_entry: dict[int, Entry] = {}
         for e in entries:
             parsed = parse_site(e.site)
@@ -384,7 +374,7 @@ class _Reconciler:
             if not self._attributed(off):
                 raise UncoveredConflict(
                     f"{owner} write ({w.tag}) conflict at {hex(VA_BASE + off)} "
-                    "is not attributable to any known writer (fenestra or "
+                    "is not attributable to any known writer (z8ext or "
                     "earlier applied layer)"
                 )
             e = self.byte_entry.get(off)
@@ -419,47 +409,83 @@ def _register(bucket: dict[str, list[Write]], owner: str, w: Write) -> None:
     bucket.setdefault(owner, []).append(w)
 
 
-def assert_shim_window(plan: RelocationPlan, arena_len: int) -> None:
-    """H2 加固（r32 整合设计 9.10）：四个硬编码跳板的起点地址必须都落在换窗窗口内。
+def extend_exec_map(image: bytearray) -> None:
+    """设计 4.4 步骤 5a：把 card-wav 可执行映射记录的终点从 0x44F71000 延到 0x44F75000。
 
-    nraw/liveguard/spaf_defaults/cwburst 的跳板地址写死在各自模块里；窗口起点
-    前移或窗口收缩时，跳板会落出零区，此前要到冒烟阶段才暴露，现在构建期
-    报错。四个跳板的起点还不能与 arena 或链跳板（arena 后 0x2000，8 条指令
-    32 字节，见 compose 的 shim_va 公式）重叠：arena 结束与链跳板结束都是不含
-    的右端点，跳板起点正好等于它们时不算重叠，早于它们才报错。cwburst 跳板
-    的结束地址（不含）也不能越过窗口上界（可以等于上界），这样断言覆盖的是
-    跳板体，不只是起点。
+    记录在文件 VA 0x44F16050（RAM 0xA02AAB050），32 字节，格式 <IIQQQ。写入前逐字节核对前像
+    等于 tail.EXEC_MAP_PREIMAGE（card-wav 写入的记录），不等就抛 RuntimeError，消息带记录地址，
+    一个字节都不写。镜像比记录短时读到的字节不等，同样拒绝。然后写入 tail.EXEC_MAP_POSTIMAGE，
+    并核对写入结果。RAM 0xA02AAB120 处的只读资源区终点不在本函数的处理范围，这里不动它。
     """
-    arena_end = plan.arena[0] + arena_len
-    chain_shim_end = plan.arena[0] + 0x2000 + 8 * 4
-    floor = max(arena_end, chain_shim_end)
-    for owner, va in (
-        ("z8aio/nraw", NRAW_SHIM_VA),
-        ("z8aio/liveguard", LIVEGUARD_SHIM_VA),
-        ("z8aio/spaf_defaults", SPAF_DEFAULTS_SHIM_VA),
-        ("z8aio/cwburst", CWBURST_SHIM_BASE),
-    ):
-        off = va - VA_BASE
-        if not plan.window[0] <= off < plan.window[1]:
-            raise RuntimeError(
-                f"hardcoded {owner} shim {hex(va)} outside relocation window "
-                f"[{hex(VA_BASE + plan.window[0])}, {hex(VA_BASE + plan.window[1])})"
-            )
-        if off < floor:
-            raise RuntimeError(
-                f"hardcoded {owner} shim {hex(va)} not above arena end "
-                f"{hex(VA_BASE + arena_end)} and chain shim end "
-                f"{hex(VA_BASE + chain_shim_end)}"
-            )
-    # SHIM_END 是不含的右端点：derive_cwburst 用 image[SHIM_BASE-VA_BASE : SHIM_END-VA_BASE]
-    # 取整个跳板区，所以跳板体落窗的条件是 cw_end <= window[1]。
-    cw_end = CWBURST_SHIM_END - VA_BASE
-    if cw_end > plan.window[1]:
+    off = tail.EXEC_MAP_VA - VA_BASE
+    end = off + len(tail.EXEC_MAP_PREIMAGE)
+    found = bytes(image[off:end])
+    if found != tail.EXEC_MAP_PREIMAGE:
         raise RuntimeError(
-            f"hardcoded z8aio/cwburst shim body "
-            f"[{hex(CWBURST_SHIM_BASE)}, {hex(CWBURST_SHIM_END)}) outside relocation "
-            f"window [{hex(VA_BASE + plan.window[0])}, {hex(VA_BASE + plan.window[1])})"
+            f"executable map record at {tail.EXEC_MAP_VA:#x} is not the card-wav record "
+            f"that ends at 0x44F71000: found {len(found)} bytes {found.hex()}, expected "
+            f"{len(tail.EXEC_MAP_PREIMAGE)} bytes {tail.EXEC_MAP_PREIMAGE.hex()}"
         )
+    image[off:end] = tail.EXEC_MAP_POSTIMAGE
+    if bytes(image[off:end]) != tail.EXEC_MAP_POSTIMAGE:
+        raise RuntimeError(
+            f"executable map record at {tail.EXEC_MAP_VA:#x} does not hold the extended "
+            f"record after the write"
+        )
+
+
+def _branch_target(word: int, pc: int) -> int | None:
+    """b、bl 的目标地址（字的位 26 到 31 是 0x05 或 0x25）；其他字返回 None。"""
+    if (word >> 26) & 0x3F not in (0x05, 0x25):
+        return None
+    imm = word & 0x03FFFFFF
+    if imm & 0x02000000:
+        imm -= 0x04000000
+    return pc + imm * 4
+
+
+def assert_branches_in_range(hooks: list[tuple[int, int]], units: list[tuple[int, bytes]]) -> None:
+    """设计 4.4 的构建期断言：自有单元相关的每条 b、bl 距离都小于 128 MiB。
+
+    hooks 是 (挂钩点 VA, 挂钩字)：各层写进镜像的跳转，每处必须是一条 b 或 bl，从挂钩点到它的
+    目标要可达。units 是 (单元 VA, 单元字节)：单元里每条 4 字节对齐的 b、bl 从它自己的地址到
+    目标要可达。tail.assert_branch_range 在距离达到 128 MiB 时抛 ValueError，消息带两个地址。
+    """
+    for hook_va, hook_word in hooks:
+        target = _branch_target(hook_word, hook_va)
+        if target is None:
+            raise RuntimeError(f"hook word {hook_word:#010x} at {hook_va:#x} is not a b or bl")
+        tail.assert_branch_range(hook_va, target)
+    for unit_va, body in units:
+        for off in range(0, len(body) - 3, 4):
+            word = struct.unpack_from("<I", body, off)[0]
+            target = _branch_target(word, unit_va + off)
+            if target is not None:
+                tail.assert_branch_range(unit_va + off, target)
+
+
+def _shim_write(
+    image: bytearray, owner: str, unit: str, va: int, body: bytes, tag: str
+) -> Write:
+    """核对一段自有跳板落在尾部布局给它安排的单元里，返回登记用的写入。
+
+    va 必须等于 tail.UNITS[unit] 的地址，body 不得长于该单元。写入之后镜像在 [va, va+len(body))
+    上的字节必须等于 body：镜像短于跳板地址时，apply_* 的切片写入会把跳板追加到镜像末尾，
+    这里能发现。前像记零：尾部四页来自零填充，落位之前各 derive_* 已核对落位区是零。
+    """
+    unit_va, unit_len = tail.UNITS[unit]
+    if va != unit_va:
+        raise RuntimeError(
+            f"{tag} is placed at {va:#x}; the tail layout puts unit {unit} at {unit_va:#x}"
+        )
+    if len(body) > unit_len:
+        raise RuntimeError(
+            f"{tag} is {len(body)} bytes; tail unit {unit} holds {unit_len} bytes"
+        )
+    off = va - VA_BASE
+    if bytes(image[off : off + len(body)]) != body:
+        raise RuntimeError(f"{tag} is not in the image at {va:#x} after apply")
+    return Write(off, b"\x00" * len(body), body, owner, tag)
 
 
 def compose(
@@ -467,37 +493,56 @@ def compose(
     version: str = DEFAULT_VERSION,
     include_models: bool = True,
 ) -> ComposeResult:
-    """全流水线合成；任何前像/裁决不变式不符即抛错（不产半成品包）。"""
+    """全流水线合成；任何前像/裁决不变式不符即抛错（不产半成品包）。
+
+    include_models 留在签名里但不起作用（裁定 R44）：模型由卡上文件提供（设计 4.6），
+    合成不写模型。Plan C 删除 release.py 时一并删除这个参数。
+    """
     out_dir = Path(out_dir)
+
+    # ---------- 0) 尾部布局 ----------
+    tail.assert_layout()
 
     # ---------- 输入 ----------
     stock = fixtures.ensure_stock_main().read_bytes()
-    base_res = reproduce_base()
+    base_res = z8ext_base.reproduce_z8ext_base()
     base = base_res.main.read_bytes()
+    z8ext_base.assert_base_shape(base)
+    # 两个 live 符号的地址每次构建从底座产物核对（设计 4.5 步 5c）：runtime 0x4019F020、wanted 0x4019FB0C
+    z8ext_base.assert_live_symbols(z8ext_base.payload_symbols(base_res.payload_elf))
+    if len(base) != tail.IMAGE_LEN - tail.GROWTH:
+        raise RuntimeError(
+            f"base MAIN is {len(base)} bytes; the tail layout expects "
+            f"{tail.IMAGE_LEN - tail.GROWTH} bytes ({tail.IMAGE_LEN} - {tail.GROWTH})"
+        )
+    banks = json.loads(base_res.manifest.read_text(encoding="utf-8"))["plan"]["banks"]
     stock_pkg = fixtures.STOCK_PACKAGE.read_bytes()
-    fen_ws = diff_images(stock, base, "fenestra")
+    z8ext_ws = diff_images(stock, base, "z8ext")
 
     entries = load_rules(REPO_ROOT / "rules" / "reconciliation.json")
-    reconciler = _Reconciler(entries, fen_ws)
+    reconciler = _Reconciler(entries, z8ext_ws)
 
     # ---------- 1) spaf 变换：harvest → id 迁移 → 换窗 → 菜单剔钩 ----------
     spaf = harvest_spaf()
     tps = enumerate_id_touchpoints(spaf, target_id=3137)
     spaf = migrate_id(spaf, old=3137, new=SPAF_NEW_ID, touchpoints=tps)
-    scratch = bytearray(stock)
-    spaf.apply_to(scratch)
-    spaf_ws = diff_images(stock, bytes(scratch), "spaf")
-    occ = occupancy_map({"fenestra": fen_ws, "spaf": spaf_ws})
-    hook_sites = [h.offset for h in spaf.hooks]
-    need = len(spaf.units["core"].data) + len(spaf.units["arena"].data) + 0x100
-    wins = free_windows(occ, need=need, hook_sites=hook_sites, base=base)
-    plan = plan_relocation(spaf, wins, stock=stock, base=base)
-    # H2 加固：四个硬编码跳板（nraw/liveguard/spaf_defaults/cwburst）必须在
-    # 选出的窗口内且高于 arena 与链跳板（只读断言，先于任何写入）。
-    assert_shim_window(plan, len(spaf.units["arena"].data))
+    # 换窗（设计 4.4）：窗口是尾部四页，core 在页 A 起，arena 在页 B 起。地址取自 tail.UNITS。
+    core_va, arena_va = tail.UNITS["spaf-core"][0], tail.UNITS["spaf-arena"][0]
+    window = tail.spaf_window()
+    plan = RelocationPlan(
+        core=(core_va - VA_BASE, core_va),
+        arena=(arena_va - VA_BASE, arena_va),
+        window=(window[0] - VA_BASE, window[1] - VA_BASE),
+    )
+    for name in ("core", "arena"):
+        got, want = len(spaf.units[name].data), tail.UNITS[f"spaf-{name}"][1]
+        if got != want:
+            raise RuntimeError(
+                f"spaf {name} unit is {got} bytes; tail unit spaf-{name} holds {want} bytes"
+            )
     spaf: SpafLayer = relocate(spaf, plan)
 
-    menu_disp = derive_menu_dispositions(base, stock, spaf)
+    menu_disp = derive_menu_dispositions(base, stock, spaf, banks)
     spaf, dropped_hooks = drop_passthrough_hooks(spaf, menu_disp)
 
     # ---------- 1b) extbank 修复：carrier 重定向剔除 + 保存桩事务作废 ----------
@@ -507,8 +552,14 @@ def compose(
     spaf, dropped_carriers = drop_carrier_repoints(spaf)
     spaf, stub_neutralized = neutralize_toggle_stub(spaf)
 
-    # ---------- 2) 镜像 = 底座；spaf 层按对账落地 ----------
+    # ---------- 2) 镜像 = 底座，补零到合成长度；spaf 层按对账落地 ----------
+    # 短镜像的问题：各 derive_* 从镜像读跳板落位区做零检查，镜像短于跳板地址时读到的是
+    # 空切片，检查空过，apply_* 的切片写入会把跳板追加到镜像末尾。所以读完底座立刻补零到
+    # tail.IMAGE_LEN：尾部四页此刻全是零，之后的读写都在镜像内。
     image = bytearray(base)
+    image.extend(bytes(tail.IMAGE_LEN - len(image)))
+    if len(image) != tail.IMAGE_LEN or VA_BASE + len(image) != tail.TAIL_END:
+        raise RuntimeError(f"image length {len(image)} does not end at {tail.TAIL_END:#x}")
     applied: dict[str, list[Write]] = {}
     skipped: dict[str, list[Write]] = {}
     idempotent: dict[str, list[Write]] = {}
@@ -532,14 +583,13 @@ def compose(
 
     # ---------- 3) 链（Task 12）----------
     cardwav = harvest_cardwav()
-    shim_va = plan.arena[1] + 0x2000
+    shim_va = tail.UNITS["chain-shim"][0]
     # H1（底座字断言）在 derive_chain 内执行：此时 spaf 的写入已落到内存镜像，尚未写盘。
     # spaf 不触碰 0x4032E134（文件偏移 0x1CE134），所以这条断言等价于核对底座本身。
     spec = derive_chain(bytes(image), spaf, cardwav, shim_va)
     apply_chain(image, spaf, cardwav, spec)
-    shim_w = Write(
-        spec.shim_va - VA_BASE, b"\x00" * len(spec.shim), spec.shim,
-        "z8aio/chain", "chain-shim",
+    shim_w = _shim_write(
+        image, "z8aio/chain", "chain-shim", spec.shim_va, spec.shim, "chain-shim"
     )
     _register(applied, "z8aio/chain", shim_w)
     reconciler.note_applied(shim_w)
@@ -565,12 +615,8 @@ def compose(
         "z8aio/nraw",
         "nraw-hook",
     )
-    nraw_shim_w = Write(
-        nraw_spec.shim_va - VA_BASE,
-        b"\x00" * len(nraw_spec.shim),
-        nraw_spec.shim,
-        "z8aio/nraw",
-        "nraw-shim",
+    nraw_shim_w = _shim_write(
+        image, "z8aio/nraw", "nraw-shim", nraw_spec.shim_va, nraw_spec.shim, "nraw-shim"
     )
     for w in (nraw_hook_w, nraw_shim_w):
         _register(applied, "z8aio/nraw", w)
@@ -589,11 +635,12 @@ def compose(
         )
         _register(applied, "z8aio/spaf_defaults", hw)
         reconciler.note_applied(hw)
-    sd_shim_w = Write(
-        spaf_defaults_spec.shim_va - VA_BASE,
-        b"\x00" * len(spaf_defaults_spec.shim),
-        spaf_defaults_spec.shim,
+    sd_shim_w = _shim_write(
+        image,
         "z8aio/spaf_defaults",
+        "spaf-defaults-shim",
+        spaf_defaults_spec.shim_va,
+        spaf_defaults_spec.shim,
         "spaf-defaults-shim",
     )
     _register(applied, "z8aio/spaf_defaults", sd_shim_w)
@@ -613,12 +660,7 @@ def compose(
             _register(applied, "cardwav", w)
 
     # ---------- 5) 单元与追加区落位（先链后落位：链已改写层数据）----------
-    grown = max(
-        len(image),
-        *(u.file_offset + len(u.data) for u in spaf.units.values()),
-        *(w.offset + len(w.new) for w in cardwav.appended),
-    )
-    image.extend(b"\x00" * (grown - len(image)))
+    # 镜像已在步 2 补零到合成长度。这里先核对落位区是零，再写入。
     for name in ("core", "arena"):
         u = spaf.units[name]
         region = bytes(image[u.file_offset : u.file_offset + len(u.data)])
@@ -630,7 +672,20 @@ def compose(
         unit_w = Write(u.file_offset, b"\x00" * len(u.data), u.data, "spaf", f"unit:{name}")
         _register(applied, "spaf", unit_w)
         reconciler.note_applied(unit_w)
+    # card-wav 追加区：表区与代码单元照写，末尾的 13 字节横幅不写（设计 4.4：横幅改在镜像
+    # 末尾，由身份层终写）。card-wav 追加区的末尾必须正好是 tail.CARDWAV_APPEND_END。
+    appended: list[Write] = []
     for w in cardwav.appended:
+        new = w.new
+        if w is cardwav.appended[-1]:
+            banner, new = new[-tail.BANNER_LEN :], new[: -tail.BANNER_LEN]
+            if not banner.startswith(b"Ver.") or not banner.endswith(b"\x00"):
+                raise RuntimeError(
+                    f"card-wav appended area does not end with a {tail.BANNER_LEN}-byte "
+                    f"banner: {banner!r}"
+                )
+        appended.append(Write(w.offset, b"", new, "cardwav", w.tag))
+    for w in appended:
         region = bytes(image[w.offset : w.offset + len(w.new)])
         if any(region):
             raise RuntimeError(
@@ -639,6 +694,30 @@ def compose(
         image[w.offset : w.offset + len(w.new)] = w.new
         _register(applied, "cardwav", w)
         reconciler.note_applied(w)
+    appended_end = max(w.end for w in appended)
+    if appended_end != tail.CARDWAV_APPEND_END - VA_BASE:
+        raise RuntimeError(
+            f"card-wav appended area ends at {VA_BASE + appended_end:#x}; the tail layout "
+            f"expects {tail.CARDWAV_APPEND_END:#x}"
+        )
+    # 镜像增长的算术（设计 4.4）：底座 + card-wav 追加区 + 零填充 + 四页 = 合成长度
+    grown_to = appended_end + len(tail.padding(appended_end)) + (tail.TAIL_END - tail.PAGE_A)
+    if grown_to != len(image):
+        raise RuntimeError(
+            f"image growth gives {grown_to} bytes, the image holds {len(image)}"
+        )
+
+    # ---------- 5a) 延长可执行映射的终点（设计 4.4，D22）----------
+    extend_exec_map(image)
+    exec_map_w = Write(
+        tail.EXEC_MAP_VA - VA_BASE + 0x10,
+        tail.EXEC_MAP_PREIMAGE[0x10:0x14],
+        tail.EXEC_MAP_POSTIMAGE[0x10:0x14],
+        "z8aio/tail",
+        "exec-map-end",
+    )
+    _register(applied, "z8aio/tail", exec_map_w)
+    reconciler.note_applied(exec_map_w)
 
     # ---------- 5b) 新 id 审计（H1）----------
     # 选 id 规则复核：序号 75、不超过 0xFFF、4 字节出现位置与原厂一致的最高 id。
@@ -669,12 +748,8 @@ def compose(
         "z8aio/liveguard",
         "liveguard-hook",
     )
-    lg_shim = Write(
-        liveguard.shim_va - VA_BASE,
-        b"\x00" * len(liveguard.shim),
-        liveguard.shim,
-        "z8aio/liveguard",
-        "liveguard-shim",
+    lg_shim = _shim_write(
+        image, "z8aio/liveguard", "liveguard-shim", liveguard.shim_va, liveguard.shim, "liveguard-shim"
     )
     for w in (lg_hook, lg_shim):
         _register(applied, "z8aio/liveguard", w)
@@ -696,37 +771,25 @@ def compose(
         cw_w = Write(va - VA_BASE, struct.pack("<I", pre), struct.pack("<I", word), "z8aio/cwburst", tag)
         _register(applied, "z8aio/cwburst", cw_w)
         reconciler.note_applied(cw_w)
-    for shim_va, shim, tag in (
-        (cwburst_spec.shim_a_va, cwburst_spec.shim_a, "cwburst-shim-a"),
-        (cwburst_spec.shim_b_va, cwburst_spec.shim_b, "cwburst-shim-b"),
-        (cwburst_spec.shim_c_va, cwburst_spec.shim_c, "cwburst-shim-c"),
+    cw_shims: list[tuple[int, bytes]] = []
+    for shim_va, shim, unit, tag in (
+        (cwburst_spec.shim_a_va, cwburst_spec.shim_a, "cwburst-shim-a", "cwburst-shim-a"),
+        (cwburst_spec.shim_b_va, cwburst_spec.shim_b, "cwburst-shim-b", "cwburst-shim-b"),
+        (cwburst_spec.shim_c_va, cwburst_spec.shim_c, "cwburst-shim-c", "cwburst-shim-c"),
     ):
-        cw_shim_w = Write(shim_va - VA_BASE, b"\x00" * len(shim), shim, "z8aio/cwburst", tag)
+        cw_shim_w = _shim_write(image, "z8aio/cwburst", unit, shim_va, shim, tag)
         _register(applied, "z8aio/cwburst", cw_shim_w)
         reconciler.note_applied(cw_shim_w)
+        cw_shims.append((shim_va, shim))
 
-    # ---------- 5d) 对焦优化模型权重（等长覆盖；身份终写之前）----------
-    model_writes: list[Write] = []
-    if include_models:
-        assert_submodule_pin()
-        model_writes = derive_models(stock, bytes(image))
-        for w in model_writes:
-            verdict = reconciler.decide(image, w, w.owner)
-            if verdict == "skip":
-                _register(skipped, w.owner, w)
-                continue
-            image[w.offset : w.offset + len(w.new)] = w.new
-            reconciler.note_applied(w)
-            if verdict == "idempotent":
-                _register(idempotent, w.owner, w)
-            else:
-                _register(applied, w.owner, w)
-        assert_models_applied(applied, idempotent, skipped, model_writes)
-    pcnnp_writes = [w for w in model_writes if w.owner == "z8aio/pcnnp"]
-    qdata_writes = [w for w in model_writes if w.owner == "z8aio/qdata"]
+    # ---------- 5d) 模型 ----------
+    # 合成不写模型（裁定 R44）：模型由卡上文件提供（设计 4.6）。include_models 不起作用。
 
     # ---------- 6) 身份终写（Build ID 最后盖）----------
-    tail_lo = len(image) - 13
+    # 横幅在镜像末尾 13 字节，也就是尾部页 D 的末尾（tail.BANNER_VA）。
+    tail_lo = len(image) - tail.BANNER_LEN
+    if tail_lo != tail.BANNER_VA - VA_BASE:
+        raise RuntimeError(f"image end {VA_BASE + len(image):#x} does not end with the tail banner")
     pre_tail = bytes(image[tail_lo:])
     build_id = stamp_identity(image, version=version)
     for off, n, tag, old_bytes in (
@@ -734,7 +797,7 @@ def compose(
         (0x14EAA90, 9, "identity:runtime", base[0x14EAA90 : 0x14EAA90 + 9]),
         (0x4E04954, 9, "identity:trailer", base[0x4E04954 : 0x4E04954 + 9]),
         (0x9E060, 4, "identity:build_id", base[0x9E060 : 0x9E060 + 4]),
-        (tail_lo, 13, "identity:tail_banner", pre_tail),
+        (tail_lo, tail.BANNER_LEN, "identity:tail_banner", pre_tail),
     ):
         _register(
             applied,
@@ -745,17 +808,33 @@ def compose(
             ),
         )
 
-    # ---------- 6b) 构建期对账与启动拷贝范围 ----------
-    tops = [VA_BASE + u.file_offset + len(u.data) for u in spaf.units.values()]
-    tops += [
-        spec.shim_va + len(spec.shim),
-        nraw_spec.shim_va + len(nraw_spec.shim),
-        spaf_defaults_spec.shim_va + len(spaf_defaults_spec.shim),
-        liveguard.shim_va + len(liveguard.shim),
-        CWBURST_SHIM_END,
-    ]
-    assert_copy_end(copy_end_unchanged(base, image), tops)
-    audit_applied(len(image), fen_ws, applied, entries)
+    # ---------- 6b) 构建期对账 ----------
+    # 分支距离（设计 4.4）：各层的挂钩点到跳板、自有单元里的每条 b、bl 到目标，都小于 128 MiB。
+    cw_unit_w = cardwav.appended[1]
+    assert_branches_in_range(
+        [
+            (0x4032E130, spec.head_word),
+            (VA_BASE + cw_unit_w.offset + spec.cardwav_miss[0], spec.cardwav_miss[1]),
+            (spaf.units["core"].va + spec.spaf_miss[0], spec.spaf_miss[1]),
+            (nraw_spec.hook_va, nraw_spec.hook_word),
+            (liveguard.hook_va, liveguard.hook_word),
+            *((hook_va, hook_word) for hook_va, _orig, hook_word, _tag in spaf_defaults_spec.hooks),
+            (CWBURST_GATE1_VA, cwburst_spec.gate1_word),
+            (CWBURST_GATE2_VA, cwburst_spec.gate2_word),
+            (CWBURST_SEQ_END_VA, cwburst_spec.seq_end_word),
+        ],
+        [
+            (spaf.units["core"].va, spaf.units["core"].data),
+            (spec.shim_va, spec.shim),
+            (nraw_spec.shim_va, nraw_spec.shim),
+            (spaf_defaults_spec.shim_va, spaf_defaults_spec.shim),
+            (liveguard.shim_va, liveguard.shim),
+            *cw_shims,
+        ],
+    )
+    # 启动拷贝终点：叠加层不改底座的值（设计 4.4 起不再要求终点高于自有单元）。
+    assert_copy_end(copy_end_unchanged(base, image))
+    audit_applied(len(image), z8ext_ws, applied, entries)
     # extbank 终检：两个条目表字段与原厂逐字节一致、保存桩 acquire 位已作废
     assert_extbank_integrity(bytes(image), stock, spaf)
     # cwburst 终检：五处补丁字与三段跳板就位、帘级 stop 位点已还原原厂
@@ -764,20 +843,19 @@ def compose(
     # ---------- 6c) RAM 别名普查（M5）----------
     # 自有代码与跳板不得落在初始化数据段的别名窗口 [0x4B13000, 0x4DC0000) 内；
     # 普查各层落在窗口内的写入与指向窗口内单元的交叉引用，结果写进 report.json。
+    # 落在对账条目区间内的写入（可执行映射记录）按裁定 R40 单列为放行写入。
     own_ranges = [(u.file_offset, u.file_offset + len(u.data)) for u in spaf.units.values()]
     for shim_va, shim in (
         (spec.shim_va, spec.shim),
         (nraw_spec.shim_va, nraw_spec.shim),
         (spaf_defaults_spec.shim_va, spaf_defaults_spec.shim),
         (liveguard.shim_va, liveguard.shim),
-        (cwburst_spec.shim_a_va, cwburst_spec.shim_a),
-        (cwburst_spec.shim_b_va, cwburst_spec.shim_b),
-        (cwburst_spec.shim_c_va, cwburst_spec.shim_c),
+        *cw_shims,
     ):
         own_ranges.append((shim_va - VA_BASE, shim_va - VA_BASE + len(shim)))
-    own_ranges += [(w.offset, w.offset + len(w.new)) for w in cardwav.appended]
+    own_ranges += [(w.offset, w.offset + len(w.new)) for w in appended]
     assert_no_alias_placement(own_ranges)
-    alias: AliasCensus = ram_alias_census(bytes(image), {**applied, "fenestra": fen_ws})
+    alias: AliasCensus = ram_alias_census(bytes(image), {**applied, "z8ext": z8ext_ws}, entries)
 
     # ---------- 7) 重封 ----------
     main_bytes = bytes(image)
@@ -810,6 +888,21 @@ def compose(
         "package_sha256": result.package_sha256,
         "main_len": len(main_bytes),
         "package_len": len(pkg_bytes),
+        "base": {
+            "identity": z8ext_base.BASE_IDENTITY,
+            "main_sha256": base_res.main_sha256,
+            "build_id": hex(base_res.build_id),
+        },
+        "tail": {
+            "pages": [hex(tail.PAGE_A), hex(tail.TAIL_END)],
+            "cardwav_append_end": hex(tail.CARDWAV_APPEND_END),
+            "banner": hex(tail.BANNER_VA),
+        },
+        "exec_map": {
+            "va": hex(tail.EXEC_MAP_VA),
+            "preimage": tail.EXEC_MAP_PREIMAGE.hex(),
+            "postimage": tail.EXEC_MAP_POSTIMAGE.hex(),
+        },
         "windows": {
             "core": [hex(plan.core[0]), hex(plan.core[1])],
             "arena": [hex(plan.arena[0]), hex(plan.arena[1])],
@@ -819,7 +912,7 @@ def compose(
             "site": hex(0x4032E130),
             "cardwav_entry": hex(spec.cardwav_entry),
             "spaf_entry": hex(spec.spaf_entry),
-            "fenestra_handler": hex(spec.fenestra_handler),
+            "z8ext_handler": hex(spec.fenestra_handler),
         },
         "string_ids": {"spaf_title": hex(SPAF_NEW_ID), "cardwav_first": hex(cw_lo), "cardwav_last_excl": hex(cw_hi)},
         "liveguard": {
@@ -838,8 +931,7 @@ def compose(
                 for site in SPAF_DEFAULTS_HOOKS
             ],
         },
-        "pcnnp": pcnnp_report(pcnnp_writes),
-        "qdata": qdata_report(qdata_writes),
+        "models": "card-file scheme (Plan C)",
         "extbank": {
             "dropped_carriers": [
                 {"offset": hex(w.offset), "len": len(w.new), "tag": w.tag}
@@ -852,6 +944,10 @@ def compose(
             "window": [hex(INIT_DATA_OFF), hex(INIT_DATA_END), hex(INIT_DATA_VA)],
             "window_bytes": alias.window_bytes,
             "references": alias.references,
+            "sanctioned": {
+                owner: [[hex(s), hex(e)] for s, e in ranges]
+                for owner, ranges in sorted(alias.sanctioned.items())
+            },
             "cross_refs": [
                 {"owner": x.owner, "ram_va": hex(x.ram_va), "file_off": hex(x.file_off), "writers": list(x.writers)}
                 for x in alias.cross_refs

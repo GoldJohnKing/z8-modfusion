@@ -88,9 +88,12 @@ class _RegionIndex:
 def pointer_census(
     layer: WriteSet | list[Write],
     others: dict[str, WriteSet | list[Write]],
-    image_len: int = 81_807_709 + 48_568,
+    image_len: int = 81_874_944,
 ) -> list[PointerHit]:
-    """扫描本层新值中的文件映射指针，命中他方区间者报 PointerHit。"""
+    """扫描本层新值中的文件映射指针，命中他方区间者报 PointerHit。
+
+    image_len 默认是合成 MAIN 的长度 81,874,944（设计 4.4）：文件映射指针的值域是
+    [VA_BASE, VA_BASE + image_len)，尾部四页里的单元也在其中。"""
     writes = layer.writes if isinstance(layer, WriteSet) else layer
     index = _RegionIndex(occupancy_map(others))
     hits: list[PointerHit] = []

@@ -60,6 +60,18 @@ def test_pointer_census_hits_fake_pointer_into_other_region():
     assert any(h.value == target_va and h.owner == "spaf" for h in hits)
 
 
+def test_pointer_census_default_image_len_covers_the_tail_pages():
+    """默认镜像长度是 81,874,944（设计 4.4）：指向尾部四页的文件映射指针在普查范围内。
+
+    r32 的长度（81,856,277，VA 止于 0x44F70715）盖不到尾部四页，同一个指针会被漏掉。"""
+    nraw_va = 0x44F71840  # 尾部页 A 的 N-RAW 跳板
+    spaf = WriteSet([Write(0x100, b"\x00" * 8, nraw_va.to_bytes(8, "little"), "spaf", "lit")])
+    nraw = _ws("z8aio/nraw", [(nraw_va - VA_BASE, 0x28)])
+    hits = pointer_census(spaf, {"z8aio/nraw": nraw})
+    assert [(h.value, h.target_owner) for h in hits] == [(nraw_va, "z8aio/nraw")]
+    assert pointer_census(spaf, {"z8aio/nraw": nraw}, image_len=81_856_277) == []
+
+
 def test_free_windows_avoids_occupancy_and_meets_range():
     # 占用 0x40A00000..0x40A10000（文件偏移 0x8A0000..0x8B0000）
     occ = occupancy_map({"fenestra": _ws("fenestra", [(0x40A00000 - VA_BASE, 0x10000)])})
@@ -131,8 +143,11 @@ def test_real_conflict_report(tmp_path):
     doc = write_conflict_report(doc_path=tmp_path / "conflicts.md")
     assert doc.is_file()
     text = doc.read_text()
-    # 关键事实在报告里
+    # 关键事实在报告里：z8-extended 底座（链首挂 0x401ee070），写入集名 z8ext
     assert "0x4032e130" in text
+    assert "0x401ee070" in text
+    assert "z8-extended" in text
+    assert "fenestra" not in text
     assert "free window" in text.lower() or "空闲窗口" in text
     # DS 审计一节：掩码字是 DS 条目的银行存储，报告里不叫「间隙」
     assert "掩码单元" in text and "掩码字" in text

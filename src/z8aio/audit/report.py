@@ -5,8 +5,7 @@ from __future__ import annotations
 import struct
 from pathlib import Path
 
-from .. import base as base_mod
-from .. import fixtures
+from .. import fixtures, tail, z8ext_base
 from ..harvest.cardwav import harvest_cardwav
 from ..harvest.nfp import harvest_nfp
 from ..harvest.spaf import harvest_spaf
@@ -16,7 +15,7 @@ from .pointers import ds_audit, ds_mask_unit, pointer_census
 from .windows import free_windows
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-CONFLICT_DOC = REPO_ROOT / "docs" / "analysis" / "conflicts-r32.md"
+CONFLICT_DOC = REPO_ROOT / "docs" / "analysis" / "conflicts-z8ext-c471.md"
 VA_BASE = 0x40160000
 CHAIN_OFF = 0x4032E130 - VA_BASE
 
@@ -48,51 +47,53 @@ def _cardwav_writes() -> tuple:
 
 def write_conflict_report(doc_path: Path = CONFLICT_DOC) -> Path:
     stock = fixtures.ensure_stock_main().read_bytes()
-    base_main = base_mod.reproduce_base().main.read_bytes()
-    fen_ws = diff_images(stock, base_main, owner="fenestra")
+    base_main = z8ext_base.reproduce_z8ext_base().main.read_bytes()
+    z8ext_ws = diff_images(stock, base_main, owner="z8ext")
 
     spaf_layer, spaf_ws = _spaf_flattened()
     _cardwav_layer, cardwav_writes = _cardwav_writes()
     nfp_layer = harvest_nfp()
 
     layers = {
-        "fenestra": fen_ws.writes,
+        "z8ext": z8ext_ws.writes,
         "spaf": spaf_ws.writes,
         "cardwav": cardwav_writes,
         "nfp(参考)": nfp_layer.writes,
     }
     conflicts = pairwise_conflicts(layers)
     applied_occ = occupancy_map(
-        {"fenestra": fen_ws, "spaf": spaf_ws, "cardwav": cardwav_writes}
+        {"z8ext": z8ext_ws, "spaf": spaf_ws, "cardwav": cardwav_writes}
     )
 
     # 链位点的实际字
     chain_lines = []
     for off, name in ((CHAIN_OFF, "0x4032E130"), (CHAIN_OFF + 4, "0x4032E134")):
-        fen_word = struct.unpack_from("<I", base_main, off)[0]
+        base_word = struct.unpack_from("<I", base_main, off)[0]
         stock_word = struct.unpack_from("<I", stock, off)[0]
-        dec = decode_branch(fen_word, VA_BASE + off)
+        dec = decode_branch(base_word, VA_BASE + off)
         dec_str = f"{dec[0]} → {hex(dec[1])}" if dec else "非分支"
         chain_lines.append(
-            f"| {name} | 原厂 `{stock_word:08x}` | fenestra `{fen_word:08x}`（{dec_str}） |"
+            f"| {name} | 原厂 `{stock_word:08x}` | z8-extended 底座 `{base_word:08x}`（{dec_str}） |"
         )
 
-    # spaf 换窗候选（钩子位取 spaf 全部钩子偏移；零区约束防砸活代码）
+    # 占用图之外的候选窗口（钩子位取 spaf 全部钩子偏移；零区约束防砸活代码）。
+    # compose() 不用它们选窗：spaf 单元的窗口是尾部四页，由 tail.spaf_window() 给出（设计 4.4）。
     spaf_hooks = [h.offset for h in spaf_layer.hooks]
     need = len(spaf_layer.units["core"].data) + len(spaf_layer.units["arena"].data) + 0x100
     wins = free_windows(applied_occ, need=need, hook_sites=spaf_hooks, base=base_main)
+    window = tail.spaf_window()
 
-    ptr_spaf = pointer_census(spaf_ws, {"fenestra": fen_ws})
-    ptr_cw = pointer_census(cardwav_writes, {"fenestra": fen_ws, "spaf": spaf_ws})
+    ptr_spaf = pointer_census(spaf_ws, {"z8ext": z8ext_ws})
+    ptr_cw = pointer_census(cardwav_writes, {"z8ext": z8ext_ws, "spaf": spaf_ws})
     ds_conf = ds_audit(
-        spaf_layer.ds_gaps, {"fenestra": fen_ws, "cardwav": cardwav_writes}, stock=stock
+        spaf_layer.ds_gaps, {"z8ext": z8ext_ws, "cardwav": cardwav_writes}, stock=stock
     )
 
     lines = [
-        "# r32 底座 × 三层交叉分析（P2 实测）",
+        "# z8-extended 底座 × 三层交叉分析（设计 4.4，实测）",
         "",
         (
-            "写入集：fenestra（diff 底座 vs 原厂）、spaf（v36-lite 扁平化，重组对拍上游全等）、"
+            "写入集：z8ext（z8-extended 底座对原厂的 diff）、spaf（v36-lite 扁平化，重组对拍上游全等）、"
             "card-wav（in_main + 追加区）、NFP v0.5.1（仅参考，不参与叠加）。"
         ),
         "",
@@ -102,10 +103,10 @@ def write_conflict_report(doc_path: Path = CONFLICT_DOC) -> Path:
         "|---|---|---|",
     ]
     pair_notes = {
-        ("cardwav", "fenestra"): "card-wav 就地编辑与底座冲突（BSS、0x4032E130 标签钩等）",
+        ("cardwav", "z8ext"): "card-wav 就地编辑与底座冲突（BSS、0x4032E130 标签钩等）",
         ("cardwav", "nfp(参考)"): "参考对照，不叠加",
-        ("fenestra", "nfp(参考)"): "等价审计已覆盖（见 docs/analysis/nfp-parity-r32.md 与 r32 整合设计 6.1 节），非冲突",
-        ("fenestra", "spaf"): "spaf 就地编辑与底座冲突（掩码族、钩子、单元区）",
+        ("nfp(参考)", "z8ext"): "NFP v0.5.2 已编进底座（设计 4.2）；参考层是 v0.5.1，差异只作对照",
+        ("spaf", "z8ext"): "spaf 就地编辑与底座冲突（掩码族、钩子、单元区）",
         ("nfp(参考)", "spaf"): "参考对照，不叠加",
         ("cardwav", "spaf"): "两叠加层互交（0x4032E130 链等）",
     }
@@ -136,7 +137,7 @@ def write_conflict_report(doc_path: Path = CONFLICT_DOC) -> Path:
     lines += [
         "## 二、0x4032E130 链位点实测",
         "",
-        "| 位点 | 原厂字 | fenestra 底座字（解码） |",
+        "| 位点 | 原厂字 | z8-extended 底座字（解码） |",
         "|---|---|---|",
         *chain_lines,
         "",
@@ -145,10 +146,16 @@ def write_conflict_report(doc_path: Path = CONFLICT_DOC) -> Path:
             " mark2_discovery_label 钩均指向本位点，三方链设计见 r32 整合设计 5.2 节。"
         ),
         "",
-        "## 三、spaf 单元换窗候选（free windows）",
+        "## 三、spaf 单元的窗口",
         "",
         (
-            f"需求 ≥ {hex(need)}（core 1,552 B + arena 7,600 B + 余量），对齐 0x1000，"
+            f"compose() 把 spaf core 与 arena 放在尾部四页 `{hex(window[0])}`..`{hex(window[1])}`"
+            "（tail.spaf_window()，设计 4.4）：core 在页 A 起，arena 在页 B 起。"
+        ),
+        "",
+        (
+            f"下表是占用图之外、底座全零的候选窗口（free windows），仅供参考：需求 ≥ {hex(need)}"
+            f"（core 1,552 B + arena 7,600 B + 余量），对齐 0x1000，"
             f"全部 {len(spaf_hooks)} 个 spaf 钩子位在 b/bl ±128 MB 量程内。"
         ),
         "",
@@ -157,6 +164,8 @@ def write_conflict_report(doc_path: Path = CONFLICT_DOC) -> Path:
     ]
     for s, e in wins:
         lines.append(f"| `{hex(VA_BASE + s)}` | `{hex(VA_BASE + e)}` | {hex(e - s)} |")
+    if not wins:
+        lines.append("| （无） | | |")
 
     lines += [
         "",

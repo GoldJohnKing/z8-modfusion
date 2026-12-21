@@ -4,6 +4,7 @@ import struct
 
 import pytest
 
+from z8aio import tail
 from z8aio.audit.ramalias import (
     INIT_DATA_END,
     INIT_DATA_OFF,
@@ -88,14 +89,57 @@ def test_census_takes_write_set_objects_and_rejects_bad_image():
         ram_alias_census(bytearray(0x1000), {"a": a})
 
 
+def test_census_sanctions_writes_inside_a_reconciliation_entry():
+    """裁定 R40：整条写入落在一条对账条目（va: 或 range:）的区间内时，普查把它列为放行写入。
+
+    放行的写入不计入窗口字节，也不算改写单元初值的写者，所以别的层引用这个单元时不报
+    交叉引用。只有一部分落在条目里的写入不放行；id: 条目没有字节区间，也不放行。
+    不给条目时普查与以前相同。"""
+    from z8aio.rules import Entry
+
+    img = _image()
+    cell = ram_va(0x4B20000)  # 0xA02815000
+    a = [Write(0x4B20000, b"\x00" * 8, b"\x01" * 8, "a", "w0")]
+    img[0x4B20000:0x4B20008] = b"\x01" * 8
+    b = [Write(0x400000, b"\x00" * 8, cell.to_bytes(8, "little"), "b", "lit")]
+    img[0x400000:0x400008] = cell.to_bytes(8, "little")
+
+    plain = ram_alias_census(img, {"a": a, "b": b})
+    assert plain.window_bytes == {"a": 8, "b": 0}
+    assert [(x.owner, x.writers) for x in plain.cross_refs] == [("b", ("a",))]
+    assert plain.sanctioned == {}
+
+    # 文件偏移 0x4B20000 是 VA 0x44C80000
+    entry = Entry(site="range:0x44C80000-0x44C80010", parties=["a"], rule="R3", action="t")
+    got = ram_alias_census(img, {"a": a, "b": b}, [entry])
+    assert got.window_bytes == {"a": 0, "b": 0}
+    assert got.window_writes == {"a": [], "b": []}
+    assert got.sanctioned == {"a": [(0x4B20000, 0x4B20008)]}
+    assert got.cross_refs == []
+    assert got.references == {"a": 0, "b": 1}
+
+    # 条目只盖住写入的一半：不放行
+    half = Entry(site="va:0x44C80000", parties=["a"], rule="R2", action="t")
+    partial = ram_alias_census(img, {"a": a, "b": b}, [half])
+    assert partial.window_bytes == {"a": 8, "b": 0}
+    assert partial.sanctioned == {}
+    assert [(x.owner, x.writers) for x in partial.cross_refs] == [("b", ("a",))]
+    # id: 条目没有字节区间：不放行
+    id_entry = Entry(site="id:3137", parties=["a"], rule="R6", action="t")
+    assert ram_alias_census(img, {"a": a, "b": b}, [id_entry]).window_bytes == {"a": 8, "b": 0}
+    # 条目区间比写入大也放行；写入自己的一方不变
+    wide = Entry(site="range:0x44C70000-0x44C90000", parties=["a"], rule="R3", action="t")
+    assert ram_alias_census(img, {"a": a, "b": b}, [wide]).sanctioned == {"a": [(0x4B20000, 0x4B20008)]}
+
+
 def test_placement_guard():
-    # 整合项目的单元与跳板：spaf core/arena（文本段零区）、card-wav 追加单元（MAIN 之后）
-    assert (
-        assert_no_alias_placement(
-            [(0x8D2000, 0x8D2610), (0x8D3000, 0x8D4DB0), (0x8D5000, 0x8D5020), (0x8D6000, 0x8D6028), (0x8D7000, 0x8D7024), (0x4E0C000, 0x4E10715)]
-        )
-        is None
-    )
+    # 整合项目的单元与跳板（设计 4.4）：card-wav 追加区（底座之后）与尾部四页里的自有单元
+    va_base = tail.VA_BASE
+    own = [(tail.CARDWAV_APPEND_END - 0x48_555 - va_base, tail.CARDWAV_APPEND_END - va_base)]
+    own += [(va - va_base, va - va_base + length) for va, length in tail.UNITS.values()]
+    assert len(own) == 1 + len(tail.UNITS)
+    assert own[-1][1] == tail.IMAGE_LEN
+    assert assert_no_alias_placement(own) is None
     with pytest.raises(RuntimeError, match="alias"):
         assert_no_alias_placement([(0x4B20000, 0x4B20100)])
     with pytest.raises(RuntimeError, match="alias"):

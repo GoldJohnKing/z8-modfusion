@@ -1,12 +1,13 @@
 """合成器全流水线测试（slow）：双跑一致性、包长、审计断言、封包回读。"""
 
 import binascii
+import json
 import struct
 from pathlib import Path
 
 import pytest
 
-from z8aio.base import reproduce_base
+from z8aio import tail, z8ext_base
 from z8aio.chain import CARDWAV_ID_DELTA, CARDWAV_ID_FIRST, CARDWAV_ID_LAST_EXCL
 from z8aio.compose import SPAF_NEW_ID, compose
 from z8aio.identity import pub_ver_words
@@ -14,8 +15,21 @@ from z8aio.writeset import Write, diff_images
 
 VA_BASE = 0x40160000
 CHAIN_VA = 0x4032E130
-EXPECTED_MAIN_LEN = 81_856_277  # base 81,807,709 + card-wav 追加 48,568
-EXPECTED_PACKAGE_LEN = 99_099_685  # 99,051,117 + 48,568（Task 6 实测追加量）
+CHAIN_HANDLER_VA = 0x401EE070  # z8-extended 底座在链首挂的处理器（底座字 17faffd0）
+EXPECTED_MAIN_LEN = 81_874_944  # 底座 81,807,709 + 追加 67,235（设计 4.4：card-wav 追加区 48,555 + 零填充 2,296 + 四页 16,384）
+EXPECTED_PACKAGE_LEN = 99_118_352  # 99,051,117 + 67,235
+# compose() 的落地顺序（按 owner），重放断言按它排
+APPLIED_OWNER_ORDER = (
+    "spaf",
+    "z8aio/chain",
+    "z8aio/nraw",
+    "z8aio/spaf_defaults",
+    "cardwav",
+    "z8aio/tail",
+    "z8aio/liveguard",
+    "z8aio/cwburst",
+    "z8aio/identity",
+)
 
 
 def _id_residue(main, writes, value):
@@ -54,30 +68,31 @@ def composed(tmp_path_factory) -> dict:
 
 @pytest.mark.slow
 def test_compose_deterministic(tmp_path_factory, composed):
-    """双跑逐字节一致（封包器无时间戳内嵌）；MAIN/包长符合 Task 6 实测。"""
+    """双跑逐字节一致（封包器无时间戳内嵌）；MAIN 与包长按设计 4.4，都比底座多 67,235 字节。"""
     out2 = tmp_path_factory.mktemp("aio-compose-2")
     r2 = compose(out_dir=out2)
     assert r2.main.read_bytes() == composed["main"]
     assert r2.package.read_bytes() == composed["package"]
     assert len(composed["main"]) == EXPECTED_MAIN_LEN
     assert len(composed["package"]) == EXPECTED_PACKAGE_LEN
+    assert EXPECTED_MAIN_LEN - z8ext_base.reproduce_z8ext_base().main.stat().st_size == tail.GROWTH
+    assert EXPECTED_PACKAGE_LEN - z8ext_base.reproduce_z8ext_base().package.stat().st_size == tail.GROWTH
 
 
 @pytest.mark.slow
 def test_compose_audit_diff_decomposition(composed):
-    """合成 main 对底座的 diff 恰等于已登记写入（spaf/cardwav/链/身份）。"""
+    """合成 main 对底座的 diff 恰等于已登记写入（spaf/cardwav/链/尾部层/身份）。"""
     main = composed["main"]
-    base_res = reproduce_base()
-    assert base_res.main.parent.name == "base-r32"
+    base_res = z8ext_base.reproduce_z8ext_base()
+    assert base_res.main.parent.name == "base-z8ext-c471-80f3a63"
     base = base_res.main.read_bytes()
     r = composed["result"]
+    assert len(main) == EXPECTED_MAIN_LEN == len(base) + tail.GROWTH
 
-    # 1) 已登记写入区间（非 fenestra 的落地写入；bytearray 标记，6.68 MB 级
-    #    区间不逐字节建 int 集合）
+    # 1) 已登记写入区间（底座差异不在 applied 里；bytearray 标记，不逐字节建 int 集合）
     registered = bytearray(len(main))
     for owner, writes in r.applied.items():
-        if owner == "fenestra":
-            continue
+        assert owner != "z8ext" and not owner.startswith("fenestra"), owner
         for w in writes:
             end = min(w.offset + len(w.new), len(registered))
             if w.offset < end:
@@ -88,31 +103,30 @@ def test_compose_audit_diff_decomposition(composed):
     outside = [i for i in diff if not registered[i]]
     assert outside == [], f"diff bytes outside registered writes: {[hex(i) for i in outside[:5]]}"
     # 3) 登记写入按应用序重放 == 合成镜像（含被裁决覆盖的合法交叠：
-    #    card-wav 尾部横幅被 identity 终写覆盖）
+    #    可执行映射记录的终点字段，cardwav 先写、z8aio/tail 后写）
     replay = bytearray(base)
     replay.extend(b"\x00" * (len(main) - len(base)))
-    owner_order = ("spaf", "z8aio/chain", "z8aio/nraw", "z8aio/spaf_defaults", "cardwav", "z8aio/liveguard", "z8aio/cwburst", "z8aio/qdata", "z8aio/pcnnp", "z8aio/identity")
+    assert set(r.applied) == set(APPLIED_OWNER_ORDER), sorted(r.applied)
     replayed = 0
-    for owner in owner_order:
+    for owner in APPLIED_OWNER_ORDER:
         for w in r.applied.get(owner, []):
             end = w.offset + len(w.new)
-            if end > len(replay):
-                replay.extend(b"\x00" * (end - len(replay)))
+            assert end <= len(replay), f"{owner} {w.tag} writes past the image end"
             replay[w.offset:end] = w.new
             replayed += 1
     assert bytes(replay) == main, "registered-write replay != composed main"
     total = sum(len(v) for v in r.applied.values())
     assert replayed == total
-    # 4) 追加区（base 尾之外）结构：非零内容恰在 card-wav 追加写入区间内
-    #    （逐值一致性已由上面的重放断言承担——横幅被 identity 覆盖属合法交叠）
-    appended = [w for w in r.applied.get("cardwav", []) if w.offset >= len(base)]
-    grown = bytearray(main[len(base) :])
-    covered = set()
-    for w in appended:
-        covered.update(range(w.offset - len(base), w.offset - len(base) + len(w.new)))
-    for i in range(len(grown)):
-        if i not in covered:
-            assert grown[i] == 0, f"unexpected byte in appended pad at {hex(len(base) + i)}"
+    # 4) 追加区（base 尾之外，设计 4.4）：每个非零字节都在某个 owner 的登记写入区间内。
+    #    逐值一致性由上面的重放断言承担；card-wav 追加区之后的零填充（0x44F70708..0x44F71000）
+    #    不属于任何写入，必须全零。
+    grown = main[len(base) :]
+    for i, byte in enumerate(grown):
+        if byte:
+            assert registered[len(base) + i], f"unexpected byte in appended area at {hex(len(base) + i)}"
+    pad_lo, pad_hi = tail.CARDWAV_APPEND_END - VA_BASE, tail.PAGE_A - VA_BASE
+    assert tail.padding(pad_lo) == bytes(pad_hi - pad_lo)
+    assert not any(main[pad_lo:pad_hi])
 
 
 @pytest.mark.slow
@@ -128,23 +142,23 @@ def test_compose_audit_single_writer_and_coverage(composed):
     )
 
     main = composed["main"]
-    base = reproduce_base().main.read_bytes()
+    base = z8ext_base.reproduce_z8ext_base().main.read_bytes()
     stock = fixtures.ensure_stock_main().read_bytes()
-    fen_ws = diff_images(stock, base, "fenestra")
+    z8ext_ws = diff_images(stock, base, "z8ext")
     r = composed["result"]
 
-    # 落地写入集 → 逐字节 owner
+    # 落地写入集 → 逐字节 owner（底座差异的 owner 名是 z8ext）
     owners: dict[int, set[str]] = {}
-    for w in fen_ws:
+    for w in z8ext_ws:
         for i in range(w.offset, w.offset + len(w.new)):
-            owners.setdefault(i, set()).add("fenestra")
+            owners.setdefault(i, set()).add("z8ext")
     for owner, writes in r.applied.items():
         for w in writes:
             for i in range(w.offset, min(w.offset + len(w.new), len(main))):
                 owners.setdefault(i, set()).add(owner)
-    # 白名单：身份（含 Build ID）+ 链位 + R7 交点 + 尾部横幅（card-wav 单元
-    # 携带、identity 终写覆盖的合法双写者）+ N-RAW 接管位（spaf blob 与
-    # z8aio/nraw 钩的合法双写者）
+    # 白名单：身份（含 Build ID）+ 链位 + R7 交点 + 尾部横幅（identity 单写者，
+    # 保守保留）+ N-RAW 接管位（spaf blob 与 z8aio/nraw 钩的合法双写者）
+    # + 可执行映射记录的终点字段（cardwav 与 z8aio/tail 的合法双写者，R41）
     entries = load_rules(Path("rules/reconciliation.json"))
     wl = identity_whitelist()
     wl.append((CHAIN_VA - VA_BASE, CHAIN_VA - VA_BASE + 4))
@@ -158,22 +172,19 @@ def test_compose_audit_single_writer_and_coverage(composed):
     wl.append((0x44F6C44C - VA_BASE, 0x44F6C44C - VA_BASE + 4))  # cwburst kind 门 2（card-wav 单元指令）
     wl.append((0x44F6C454 - VA_BASE, 0x44F6C454 - VA_BASE + 4))  # cwburst 槽 kind 常量（card-wav 单元指令）
     wl.append((0x40F9D00C - VA_BASE, 0x40F9D00C - VA_BASE + 4))  # cwburst 帘级 stop 钩位还原（card-wav 钩字）
+    wl.append((0x44F16060 - VA_BASE, 0x44F16060 - VA_BASE + 4))  # 可执行映射记录的终点字段（cardwav、z8aio/tail）
     wl.append((len(composed["main"]) - 13, len(composed["main"])))
     assert_single_writer(owners, whitelist=wl)
+    # 上面手写的白名单与 compose() 自己的白名单逐区间相同（身份位、有依据的多写者字节、横幅）
+    from z8aio.compose import compose_whitelist
 
-    # 交点全覆盖：落地写入集的两两交点
-    sets = {
-        "fenestra": fen_ws,
-        "spaf": r.applied.get("spaf", []),
-        "cardwav": r.applied.get("cardwav", []),
-        "z8aio/chain": r.applied.get("z8aio/chain", []),
-        "z8aio/nraw": r.applied.get("z8aio/nraw", []),
-        "z8aio/spaf_defaults": r.applied.get("z8aio/spaf_defaults", []),
-        "z8aio/liveguard": r.applied.get("z8aio/liveguard", []),
-        "z8aio/qdata": r.applied.get("z8aio/qdata", []),
-        "z8aio/pcnnp": r.applied.get("z8aio/pcnnp", []),
-        "z8aio/identity": r.applied.get("z8aio/identity", []),
-    }
+    assert sorted(wl) == sorted(set(compose_whitelist(len(main))))
+
+    # 交点全覆盖：落地写入集的两两交点（各 owner 的写入都在 applied 里，没有模型层）
+    sets = {"z8ext": z8ext_ws}
+    for owner in APPLIED_OWNER_ORDER:
+        assert owner in r.applied, owner
+        sets[owner] = r.applied[owner]
     names = sorted(sets)
     intervals = []
     for i in range(len(names)):
@@ -266,54 +277,77 @@ def test_compose_new_ids(composed):
 
 @pytest.mark.slow
 def test_compose_identity_and_chain_sites(composed):
-    """链首字 = card-wav 桩入口；身份六处 = fenestra 形态 + 新 Build ID；
-    尾部横幅 = 05.01.p1；整镜像上游版本字样零残留（终审 C2）。"""
+    """链首字 = card-wav 桩入口，链尾跳板回 z8-extended 处理器 0x401EE070；身份六处 =
+    05.01.p1 + 新 Build ID；横幅在镜像末尾（页 D 末尾 13 字节）；整镜像上游版本字样零残留。"""
     from z8aio import fixtures
 
     main = composed["main"]
-    base = reproduce_base().main.read_bytes()
+    base = z8ext_base.reproduce_z8ext_base().main.read_bytes()
     stock = fixtures.ensure_stock_main().read_bytes()
-    # 链首
+    # 底座链首字：z8-extended 在 0x4032E130 挂 b 0x401EE070（字 17faffd0）
+    base_word = struct.unpack_from("<I", base, CHAIN_VA - VA_BASE)[0]
+    assert base_word == 0x17FAFFD0
+    assert (base_word >> 26) & 0x3F == 0x05
+    base_imm = base_word & 0x03FFFFFF
+    if base_imm & 0x02000000:
+        base_imm -= 0x04000000  # imm26 有符号
+    base_tgt = CHAIN_VA + base_imm * 4
+    assert base_tgt == CHAIN_HANDLER_VA == 0x401EE070
+    # 链首（合成后）
     head = struct.unpack_from("<I", main, CHAIN_VA - VA_BASE)[0]
     op = (head >> 26) & 0x3F
     assert op == 0x05, f"chain head is not b: {head:08x}"
     imm = head & 0x03FFFFFF
     tgt = CHAIN_VA + imm * 4
     assert tgt == 0x44F6D0F8  # card-wav 桩入口（Task 12 实测）
-    # 链尾跳板末指令反汇编指向 r32 纯 EL1 处理器 0x401EC618
+    # 链尾跳板在尾部页 A +0x800，末指令指向 z8-extended 处理器 0x401ee070
     import capstone
 
     shim_w = next(w for w in composed["result"].applied["z8aio/chain"] if w.tag == "chain-shim")
+    assert shim_w.offset == tail.UNITS["chain-shim"][0] - VA_BASE == 0x44F71800 - VA_BASE
     md = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_LITTLE_ENDIAN)
     shim_ins = list(md.disasm(main[shim_w.offset : shim_w.offset + len(shim_w.new)], VA_BASE + shim_w.offset))
     assert sum(i.size for i in shim_ins) == len(shim_w.new)
-    assert shim_ins and shim_ins[-1].mnemonic == "b" and shim_ins[-1].op_str == "#0x401ec618"
-    # 身份三处：公共版本指令族（05.01）由 identity 终写（不再复用 base 的 04.16 编码）；运行时/尾身份 = 05.01.p1
+    assert shim_ins and shim_ins[-1].mnemonic == "b" and shim_ins[-1].op_str == "#0x401ee070"
+    report = json.loads(composed["result"].report.read_text())
+    assert report["chain"]["z8ext_handler"] == "0x401ee070"
+    assert "fenestra_handler" not in report["chain"]
+    # 身份三处：公共版本指令族（05.01）由 identity 终写（不复用底座的 04.71 编码）；运行时/尾身份 = 05.01.p1
     assert main[0xEB29FC : 0xEB29FC + 12] == pub_ver_words("05.01")
     assert main[0xEB29FC : 0xEB29FC + 12] != base[0xEB29FC : 0xEB29FC + 12]
+    assert base[0xEB29FC : 0xEB29FC + 12] == pub_ver_words("04.71")
+    assert base[0x14EAA90 : 0x14EAA90 + 9] == b"04.71.p3\x00"
     assert main[0x14EAA90 : 0x14EAA90 + 9] == b"05.01.p1\x00"
     assert main[0x4E04954 : 0x4E04954 + 9] == b"05.01.p1\x00"
-    # 尾部横幅（终审 C2：card-wav 的 04.23 横幅被 identity 终写覆盖，且 Write.old 保留前像）
+    # 尾部横幅：设计 4.4 起在镜像末尾 13 字节（页 D +0xFF3，VA 0x44F74FF3），前像是零页；
+    # card-wav 的 04.23 横幅（原在 0x44F70708）不再进镜像，Write.old 保留零前像
     assert main[-13:] == b"Ver.05.01.p1\x00"
     tail_w = next(
         w for w in composed["result"].applied["z8aio/identity"] if w.tag == "identity:tail_banner"
     )
-    assert tail_w.old == b"Ver.04.23.w0\x00"
+    assert tail_w.offset == tail.BANNER_VA - VA_BASE == len(main) - 13
+    assert tail_w.old == bytes(13)
     assert tail_w.new == b"Ver.05.01.p1\x00"
-    # 0x9C5A6 自 r31 起为运行数据（r32 沿用），身份盖章不得触碰
+    # card-wav 追加区止于 0x44F70708，之后的零填充到页 A 全零
+    assert not any(main[tail.CARDWAV_APPEND_END - VA_BASE : tail.PAGE_A - VA_BASE])
+    # 0x9C5A6 自 r31 起为运行数据（z8-extended 沿用），身份盖章不得触碰
     assert main[0x9C5A6 : 0x9C5A6 + 16] == base[0x9C5A6 : 0x9C5A6 + 16]
     # 整镜像上游版本字样零残留（5 字节串；终审：原检查只扫三处邻域）
     assert b"04.47" not in main
     assert b"04.23" not in main
+    assert b"04.71" not in main  # z8-extended 底座的身份字样（底座里只出现在两处身份位）
     from z8aio.identity import BUILD_ID_OFF, compute_build_id
 
     bid = struct.unpack_from("<I", main, BUILD_ID_OFF)[0]
     assert bid == compute_build_id(main)
-    assert bid != 0xB5D0BEF5  # 与 r32 底座不同（镜像内容已变）
-    # 菜单两位点自 r31 起保持原厂字节（r32 沿用，无 Fenestra 菜单分支）
-    for site in (0x403DB694, 0x403AF53C):
-        off = site - VA_BASE
-        assert main[off : off + 4] == stock[off : off + 4]
+    assert bid != z8ext_base.BASE_BUILD_ID  # 与 z8-extended 底座不同（镜像内容已变）
+    # 菜单位点：0x403AF53C 的窗口起点保持原厂字节；0x403DB694 保持底座的页面查找钩子
+    # （z8-extended 的 ext_menu_page_lookup，底座字 17f77166，Task 3 的菜单规则）
+    off = 0x403AF53C - VA_BASE
+    assert main[off : off + 4] == stock[off : off + 4] == base[off : off + 4]
+    off = 0x403DB694 - VA_BASE
+    assert main[off : off + 4] == base[off : off + 4]
+    assert struct.unpack_from("<I", main, off)[0] == 0x17F77166
 
 
 @pytest.mark.slow
@@ -351,6 +385,7 @@ def test_compose_independent_envelope_decode(composed, tmp_path):
     label, start, size, r0, r1 = struct.unpack_from(">16s4I", body, 0x30 + 2 * 32)
     assert label.rstrip(b"\0") == b"eg2070_0501p1.bi"
     assert (start, r0, r1) == (581844, 0, 0)
+    assert len(composed["package"]) == EXPECTED_PACKAGE_LEN  # 99,118,352（设计 4.4）
     eg = body[start : start + size]
     expected_eg = composed["main"] + binascii.crc_hqx(composed["main"], 0).to_bytes(
         2, "big"
@@ -403,6 +438,7 @@ def test_compose_envelope_roundtrip(composed):
     label, start, size, _r0, _r1 = struct.unpack_from(">16s4I", body, 48 + 2 * 32)
     assert label.rstrip(b"\0") == b"eg2070_0501p1.bi"
     assert (start, size) == (581844, len(expected_eg))
+    assert len(pkt) == EXPECTED_PACKAGE_LEN == 99_118_352
     # 包头 20 字节 SHA1 与 AUTH_APPEND 校验由 unpack 内部完成
     # stock 包与合成包的前两个模块一致（pack 保留）
     stock_body = package.body
@@ -418,26 +454,33 @@ def test_audit_applied_rejects_unsanctioned_multi_writer_and_uncovered_conflict(
     from z8aio.compose import audit_applied
     from z8aio.rules import Entry, SingleWriterError, UncoveredConflict
 
-    fen = [Write(0x1000, b"\x00" * 4, b"\x11" * 4, "fenestra", "f")]
+    z8ext = [Write(0x1000, b"\x00" * 4, b"\x11" * 4, "z8ext", "z")]
     spaf = [Write(0x2000, b"\x00" * 4, b"\x22" * 4, "spaf", "a")]
     cardwav = [Write(0x2002, b"\x00\x00", b"\x33\x33", "cardwav", "b")]  # 与 spaf 交叠 2 字节
     applied = {"spaf": spaf, "cardwav": cardwav}
     with pytest.raises(SingleWriterError):
-        audit_applied(0x3000, fen, applied, [])
+        audit_applied(0x3000, z8ext, applied, [])
     # 放进白名单后单写者断言通过，但交点没有对账条目
     wl = [(0x2000, 0x2004)]
     with pytest.raises(UncoveredConflict):
-        audit_applied(0x3000, fen, applied, [], whitelist=wl)
+        audit_applied(0x3000, z8ext, applied, [], whitelist=wl)
     entry = [Entry(site="va:0x40162002", parties=["spaf", "cardwav"], rule="R2", action="t", expected={})]
-    audit_applied(0x3000, fen, applied, entry, whitelist=wl)
-    # 身份位（fenestra 写过、identity 终写）在默认白名单内；交点由对账表的 range: 条目覆盖
+    audit_applied(0x3000, z8ext, applied, entry, whitelist=wl)
+    # 身份位（z8ext 写过、identity 终写）在默认白名单内；交点由对账表的 range: 条目覆盖。
+    # audit_applied 给底座写入集的当事方名是 z8ext：条目的当事方写 fenestra 时交点无处置。
     ident = [Write(0x14EAA90, b"04.06.p0\x00", b"04.06.p0\x00", "z8aio/identity", "i")]
-    fen_id = [Write(0x14EAA90, b"03.11\x00\x00\x00\x00", b"04.06.p0\x00", "fenestra", "fi")]
-    # audit_applied 把底座写入集的 owner 名写死为 fenestra，换成 z8ext 时同步改这一条
-    id_entry = [Entry(site="range:0x4164AA90-0x4164AA99", parties=["fenestra", "z8aio/identity"], rule="R4", action="t", expected={})]
-    audit_applied(0x3000, fen_id, {"z8aio/identity": ident}, id_entry)
+    z8ext_id = [Write(0x14EAA90, b"03.11\x00\x00\x00\x00", b"04.06.p0\x00", "z8ext", "zi")]
+    id_entry = [Entry(site="range:0x4164AA90-0x4164AA99", parties=["z8ext", "z8aio/identity"], rule="R4", action="t", expected={})]
+    audit_applied(0x3000, z8ext_id, {"z8aio/identity": ident}, id_entry)
     with pytest.raises(UncoveredConflict):
-        audit_applied(0x3000, fen_id, {"z8aio/identity": ident}, [])
+        audit_applied(0x3000, z8ext_id, {"z8aio/identity": ident}, [])
+    with pytest.raises(UncoveredConflict, match="missing conflict pair"):
+        audit_applied(
+            0x3000,
+            z8ext_id,
+            {"z8aio/identity": ident},
+            [Entry(site="range:0x4164AA90-0x4164AA99", parties=["fenestra", "z8aio/identity"], rule="R4", action="t", expected={})],
+        )
 
     # 可执行映射记录的终点字段（设计 4.4，决策 D22 与 D23，裁定 R41）：card-wav 写它的记录，
     # z8aio/tail 再把终点字段（VA 0x44F16060，4 字节）从 0x44F71000 延到 0x44F75000。两个写者都
@@ -481,11 +524,10 @@ def test_compose_passes_real_write_sets_to_reconciliation(tmp_path, monkeypatch)
 
     只验证 assert_coverage 与 assert_single_writer「被调用」不够：把
     audit_applied 的入参换成空集也能让那种断言通过。这里拦截
-    audit_applied 本体，核对它收到的 fenestra 写入集、写入集与对账表
+    audit_applied 本体，核对它收到的 z8ext 写入集、各层写入集与对账表
     条目都是真实内容。
     """
     import z8aio.compose as c
-    from z8aio import fixtures
     from z8aio.rules import load_rules
 
     captured = []
@@ -494,11 +536,11 @@ def test_compose_passes_real_write_sets_to_reconciliation(tmp_path, monkeypatch)
     real = c.audit_applied
     real_note = c._Reconciler.note_applied
 
-    def spy(main_len, fen_ws, applied, entries, whitelist=None):
+    def spy(main_len, z8ext_ws, applied, entries, whitelist=None):
         captured.append(
-            {"main_len": main_len, "fen_ws": fen_ws, "applied": applied, "entries": entries}
+            {"main_len": main_len, "z8ext_ws": z8ext_ws, "applied": applied, "entries": entries}
         )
-        return real(main_len, fen_ws, applied, entries, whitelist=whitelist)
+        return real(main_len, z8ext_ws, applied, entries, whitelist=whitelist)
 
     def spy_note(self, w):
         noted_tags.append(w.tag)
@@ -512,27 +554,20 @@ def test_compose_passes_real_write_sets_to_reconciliation(tmp_path, monkeypatch)
     assert len(captured) == 1, f"audit_applied called {len(captured)} times"
     got = captured[0]
     owners = set(got["applied"])
-    assert owners == {
-        "spaf",
-        "cardwav",
-        "z8aio/chain",
-        "z8aio/nraw",
-        "z8aio/spaf_defaults",
-        "z8aio/liveguard",
-        "z8aio/cwburst",
-        "z8aio/qdata",
-        "z8aio/pcnnp",
-        "z8aio/identity",
-    }, f"unexpected owner set passed to audit: {sorted(owners)}"
+    assert owners == set(APPLIED_OWNER_ORDER), f"unexpected owner set passed to audit: {sorted(owners)}"
     total = sum(len(v) for v in got["applied"].values())
     assert total >= 90, f"only {total} writes passed to audit_applied"
-    assert len(got["fen_ws"]) >= 1000, f"only {len(got['fen_ws'])} fenestra writes passed"
+    assert len(got["z8ext_ws"]) >= 1000, f"only {len(got['z8ext_ws'])} z8ext writes passed"
+    assert all(w.owner == "z8ext" for w in got["z8ext_ws"])
     assert got["entries"] == load_rules(c.REPO_ROOT / "rules" / "reconciliation.json")
-    assert got["main_len"] >= fixtures.MAIN_LEN
+    assert got["main_len"] == tail.IMAGE_LEN
     assert "nraw-shim" in noted_tags
     assert "nraw-hook" in noted_tags
     assert "unit:core" in noted_tags and "unit:arena" in noted_tags
-    assert ("nraw-shim", 0x40A36000 - VA_BASE, 0x40A36028 - VA_BASE) in noted_ranges
+    assert ("nraw-shim", 0x44F71840 - VA_BASE, 0x44F71868 - VA_BASE) in noted_ranges
+    assert ("unit:core", tail.PAGE_A - VA_BASE, tail.PAGE_A - VA_BASE + tail.UNITS["spaf-core"][1]) in noted_ranges
+    assert ("unit:arena", tail.PAGE_BC - VA_BASE, tail.PAGE_BC - VA_BASE + tail.UNITS["spaf-arena"][1]) in noted_ranges
+    assert ("exec-map-end", 0x44F16060 - VA_BASE, 0x44F16064 - VA_BASE) in noted_ranges
 
 
 # ---- L12：启动拷贝终点 ----
@@ -544,16 +579,16 @@ def test_decode_copy_end_matches_stock_and_base():
     from z8aio.compose import decode_copy_end
 
     stock = fixtures.ensure_stock_main().read_bytes()
-    base = reproduce_base().main.read_bytes()
+    base = z8ext_base.reproduce_z8ext_base().main.read_bytes()
     assert decode_copy_end(stock) == 0x408BF8F0
-    assert decode_copy_end(base) == 0x40C00000
+    assert decode_copy_end(base) == 0x40C00000 == z8ext_base.COPY_END_EXPECTED
 
 
 @pytest.mark.slow
 def test_copy_end_site_must_survive_overlays():
     from z8aio.compose import COPY_END_SITE, VA_BASE, copy_end_unchanged
 
-    base = reproduce_base().main.read_bytes()
+    base = z8ext_base.reproduce_z8ext_base().main.read_bytes()
     assert copy_end_unchanged(base, base) == 0x40C00000
     img = bytearray(base)
     struct.pack_into("<I", img, COPY_END_SITE - VA_BASE + 4, 0xF2A00000 | (0x408B << 5) | 8)  # 某层把终点改小
@@ -561,17 +596,17 @@ def test_copy_end_site_must_survive_overlays():
         copy_end_unchanged(base, bytes(img))
 
 
-def test_copy_end_assertion_rejects_short_extent():
+def test_copy_end_assertion_accepts_only_the_base_value():
+    """设计 4.4：自有单元都在拷贝终点以上原地执行，断言只要求拷贝终点等于底座值 0x40C00000。
+
+    原厂值 0x408BF8F0（任何叠加层把终点改小）与高于自有单元的值都拒绝：终点只能等于底座。"""
     from z8aio.compose import assert_copy_end
 
-    assert (
-        assert_copy_end(
-            0x40C00000, [0x40A32610, 0x40A34DB0, 0x40A35020, 0x40A36028, 0x40A37024, 0x40A380C0]
-        )
-        is None
-    )
+    assert assert_copy_end(0x40C00000) is None
     with pytest.raises(RuntimeError, match="copy end"):
-        assert_copy_end(0x40A00000, [0x40A32610, 0x40A37024])
+        assert_copy_end(0x408BF8F0)
+    with pytest.raises(RuntimeError, match="copy end"):
+        assert_copy_end(0x44F75000)
 
 
 def test_decode_copy_end_rejects_wrong_shape():
@@ -600,17 +635,31 @@ def test_decode_copy_end_rejects_wrong_shape():
 
 @pytest.mark.slow
 def test_compose_ram_alias_census(composed):
-    """终版镜像的别名普查：自有代码不落窗口，没有跨层交叉引用。"""
+    """终版镜像的别名普查：自有代码不落窗口，没有跨层交叉引用。
+
+    可执行映射记录（文件 VA 0x44F16050）落在别名窗口里（设计 4.4）。写它的 card-wav 记录
+    与 z8aio/tail 的终点字段都在对账条目 range:0x44F16050-0x44F16070 的区间内，按裁定 R40
+    单列为放行写入，不计入窗口字节，也不产生交叉引用。"""
     import json
 
     ra = json.loads(composed["result"].report.read_text())["ram_alias"]
     assert ra["window"] == ["0x4b13000", "0x4dc0000", "0xa02808000"]
     own = [o for o in ra["window_bytes"] if o.startswith("z8aio/")]
-    assert own and all(ra["window_bytes"][o] == 0 and ra["references"][o] == 0 for o in own)
-    assert ra["window_bytes"]["cardwav"] == 28  # 行表/事件表指针、RX 映射描述、刷新钩子
-    assert ra["window_bytes"]["spaf"] > 0 and ra["window_bytes"]["fenestra"] > 0
+    assert set(own) == {o for o in APPLIED_OWNER_ORDER if o.startswith("z8aio/")}
+    assert all(ra["window_bytes"][o] == 0 and ra["references"][o] == 0 for o in own)
+    assert "fenestra" not in ra["window_bytes"]
+    assert ra["window_bytes"]["cardwav"] == 16  # 行表/事件表指针、刷新钩子（不含放行的记录写入）
+    assert ra["window_bytes"]["spaf"] == 11632 and ra["window_bytes"]["z8ext"] == 7266
     assert ra["cross_refs"] == []
     assert ra["references"]["cardwav"] == 2  # HOLDER 0xA028CB030 与行表指针 0xA028CB040
+    # 放行写入：可执行映射记录（VA 0x44F16050，文件偏移 0x4DB6050）里 card-wav 改动的 12 个字节
+    # （四段）和 z8aio/tail 的终点字段 4 字节，都在条目 range:0x44F16050-0x44F16070 内
+    assert ra["sanctioned"] == {
+        "cardwav": [["0x4db6050", "0x4db6051"], ["0x4db6059", "0x4db605d"], ["0x4db6061", "0x4db6065"], ["0x4db6069", "0x4db606c"]],
+        "z8aio/tail": [["0x4db6060", "0x4db6064"]],
+    }
+    record_lo, record_hi = 0x44F16050 - VA_BASE, 0x44F16070 - VA_BASE
+    assert all(record_lo <= int(s, 16) and int(e, 16) <= record_hi for spans in ra["sanctioned"].values() for s, e in spans)
 
 
 # ---- R6（第三方裁决 2026-12-10）：幂等写入单列一类 ----
@@ -619,7 +668,7 @@ def test_compose_ram_alias_census(composed):
 @pytest.mark.slow
 def test_applied_contains_no_idempotent_writes(composed):
     """幂等写入（后像已等于底座字节）不得登记进 applied。"""
-    base = reproduce_base().main.read_bytes()
+    base = z8ext_base.reproduce_z8ext_base().main.read_bytes()
     r = composed["result"]
     for owner in ("spaf", "cardwav"):
         for w in r.applied.get(owner, []):
@@ -639,7 +688,8 @@ def test_idempotent_bucket_contents(composed):
     - spaf 0xDE1208/0xDE14DC/0xDE14F8：AF blob 内的补丁，blob span 已先写同值。
     - spaf 0xE7BC7C：与同偏移 span（type-consumer filter）重复的补丁。
     - cardwav 0x1CE130：链首字，z8aio/chain 已先写同值（b 0x44F6D0F8）。
-    - cardwav 0xEB29FD/0x14EAA91/0x4E04955：身份字节，fenestra 已写同值。
+    - cardwav 0xEB29FD（公共版本指令族里装「04」的一个字节）、0x14EAA91/0x4E04955（身份串里的「4」）：
+      底座 04.71.p3 与 card-wav 04.23.w0 在这三处同值，底座已写同值。
 
     这些偏移和总数写死：输入都按哈希固定（原厂、底座、card-wav v0.1.1、
     spaf v36-lite），重新钉版之前不会变；换钉上游时需同步更新本测试。
@@ -655,13 +705,14 @@ def test_idempotent_bucket_contents(composed):
     ]
     assert cw_offs == [0x1CE130, 0xEB29FD, 0x14EAA91, 0x4E04955], [hex(x) for x in cw_offs]
     assert set(idem) == {"spaf", "cardwav"}
-    # r31 起的分桶与总量断言（r32 沿用，计数相同）：spaf 跳过 45（32 直通桩剔钩 + 4 条 carrier 重定向剔除
+    # 分桶与总量断言（z8-extended 底座上计数不变）：spaf 跳过 45（32 直通桩剔钩 + 4 条 carrier 重定向剔除
     # （z8aio/extbank.py，原入 applied，现为桶转移）+ 9 其它）；cardwav 落地 29
-    # （in_main 27 + appended 2）、跳过 6（含 0xEB2A01）、幂等 4，合计 39；
-    # 总登记数 161（spaf 100 + cardwav 39 + 自有 15 + pcnnp 5 + qdata 2）
-    base_res = reproduce_base()
+    # （in_main 27 + appended 2）、跳过 6（身份字节里与底座 04.71.p3 不同的那些，含 0xEB2A01）、幂等 4，合计 39；
+    # 总登记数 163（spaf 100 + cardwav 39 + 自有 24：链 2、N-RAW 2、默认全开 4、尾部层 1、
+    # Live 录音保护 2、连拍修复 8、身份 5）。合成不写模型，没有 pcnnp 与 qdata 的登记。
+    base_res = z8ext_base.reproduce_z8ext_base()
     base = base_res.main.read_bytes()
-    assert base_res.main.parent.name == "base-r32" and base_res.main.name == "main.main"
+    assert base_res.main.parent.name == "base-z8ext-c471-80f3a63" and base_res.main.name == "main.main"
     assert len(r.skipped.get("spaf", [])) == 45
     cw_applied = r.applied.get("cardwav", [])
     cw_in_main = [w for w in cw_applied if w.offset < len(base)]
@@ -685,7 +736,18 @@ def test_idempotent_bucket_contents(composed):
         sum(len(v) for v in d.values())
         for d in (r.applied, r.idempotent, r.skipped)
     )
-    assert total == 169
+    assert total == 163
+    assert {o: len(v) for o, v in r.applied.items()} == {
+        "spaf": 49,
+        "cardwav": 29,
+        "z8aio/chain": 2,
+        "z8aio/nraw": 2,
+        "z8aio/spaf_defaults": 4,
+        "z8aio/tail": 1,
+        "z8aio/liveguard": 2,
+        "z8aio/cwburst": 8,
+        "z8aio/identity": 5,
+    }
     report = json.loads(r.report.read_text())
     assert set(report["idempotent"]) == {"spaf", "cardwav"}
     assert {o: len(v) for o, v in report["idempotent"].items()} == {"spaf": 6, "cardwav": 4}
@@ -989,28 +1051,35 @@ def test_compose_failure_preserves_existing_out_dir(tmp_path, monkeypatch):
     assert sentinel.read_text() == "do not delete"
 
 @pytest.mark.slow
-def test_compose_include_models_false(tmp_path_factory):
-    """include_models=False 时 7 类模型区域与原厂逐字节一致，且 Build ID 合法。"""
-    from z8aio import fixtures, models
+def test_compose_writes_no_model(composed, tmp_path_factory):
+    """合成不写模型（裁定 R44，设计 4.6 的卡上文件方案）：QData 与 PCNNP 的七个区域和描述表
+    等于原厂（z8ext_facts.REGIONS），include_models 参数保留但不起作用，report.json 记下方案。"""
+    from z8aio import fixtures, z8ext_facts
     from z8aio.identity import BUILD_ID_OFF, compute_build_id
 
-    out = tmp_path_factory.mktemp("aio-compose-base")
-    r = compose(out_dir=out, include_models=False)
-    main = r.main.read_bytes()
+    main = composed["main"]
     stock = fixtures.ensure_stock_main().read_bytes()
+    r = composed["result"]
 
     assert len(main) == EXPECTED_MAIN_LEN
-    for owner in ("z8aio/pcnnp", "z8aio/qdata"):
-        assert owner not in r.applied
-        assert owner not in r.skipped
-        assert owner not in r.idempotent
+    model_owners = {"z8aio/pcnnp", "z8aio/qdata"}
+    assert not model_owners & (set(r.applied) | set(r.skipped) | set(r.idempotent))
+    model_regions = {
+        name: span for name, span in z8ext_facts.REGIONS.items() if name.startswith(("qdata-", "pcnnp-"))
+    }
+    assert len(model_regions) == 8  # 两条 QData、五条 PCNNP 记录、PCNNP 描述表
+    for name, (va, length) in model_regions.items():
+        lo = va - VA_BASE
+        assert main[lo : lo + length] == stock[lo : lo + length], f"model region {name} differs from stock"
+    report = json.loads(r.report.read_text())
+    assert report["models"] == "card-file scheme (Plan C)"
+    assert "pcnnp" not in report and "qdata" not in report
 
-    for cat in models.CATEGORIES.values():
-        body_start = models.body_offset(cat)
-        body_end = body_start + cat.body
-        assert main[body_start:body_end] == stock[body_start:body_end], (
-            f"model {cat.key} body modified when include_models=False"
-        )
+    # include_models=False 产出同一个镜像：参数被忽略
+    out = tmp_path_factory.mktemp("aio-compose-nomodels")
+    r2 = compose(out_dir=out, include_models=False)
+    assert r2.main.read_bytes() == main
+    assert r2.package.read_bytes() == composed["package"]
 
     expected_bid = compute_build_id(main)
     actual_bid = struct.unpack_from("<I", main, BUILD_ID_OFF)[0]
@@ -1085,124 +1154,78 @@ def test_compose_cwburst_patches(composed):
     assert not any(gap)
 
 
-# ---- H2（r32 整合设计 9.10）：换窗窗口必须容纳四个硬编码跳板 ----
+# ---- 设计 4.4 步骤 5a：延长 card-wav 的可执行映射终点 ----
 
 
-def test_assert_shim_window_pins_hardcoded_shims():
-    """H2：四个硬编码跳板必须都在换窗窗口内，且都高于 arena 与链跳板。
+def test_extend_exec_map_refuses_a_wrong_preimage():
+    """前像不是 card-wav 写入的记录时不写，报错带记录地址 0x44f16050；前像相符时写入后像并核对结果。
 
-    nraw/liveguard/spaf_defaults/cwburst 四个跳板地址写死在各自模块里；窗口
-    起点前移或窗口收缩时，跳板会落出零区，此前要到冒烟阶段才暴露，现在
-    compose() 在 plan_relocation 返回后构建期报错。正例用 r31/r32 实测布局
-    （core 0x40A32000、arena 0x40A33000 长 0x1DB0、窗口 0x40A32000..0x40A40F00、
-    链跳板 0x40A35000..0x40A35020）。
-    """
-    from z8aio.compose import assert_shim_window
-    from z8aio.relocate import RelocationPlan
+    这条记录决定尾部四页能否执行（D22）。card-wav 没有写过它的记录（原厂记录）或者记录被
+    别的层改过时，合成必须停下，不能把一条不认识的记录改成后像。"""
+    from z8aio import compose as compose_module
 
-    real = RelocationPlan(
-        core=(0x8D2000, 0x40A32000),
-        arena=(0x8D3000, 0x40A33000),
-        window=(0x8D2000, 0x8E0F00),
-    )
-    assert_shim_window(real, 0x1DB0)  # 实测布局：不抛
-
-    # 窗口右端缩到 nraw 跳板之前：nraw 跳板出窗
-    with pytest.raises(RuntimeError, match="outside relocation window"):
-        assert_shim_window(
-            RelocationPlan(core=real.core, arena=real.arena, window=(0x8D2000, 0x8D5F00)),
-            0x1DB0,
-        )
-    # arena 膨胀盖过跳板区：nraw 跳板在 arena 结束之下
-    with pytest.raises(RuntimeError, match="not above arena end"):
-        assert_shim_window(real, 0x6000)
-    # 链跳板（arena 后 0x2000 + 32 字节）盖过 nraw 跳板
-    with pytest.raises(RuntimeError, match="chain shim end"):
-        assert_shim_window(
-            RelocationPlan(
-                core=(0x8D5F00, 0x40A35F00),
-                arena=(0x8D6000, 0x40A36000),
-                window=real.window,
-            ),
-            0x100,
-        )
+    rec = tail.EXEC_MAP_VA - VA_BASE
+    assert rec == 0x44F16050 - VA_BASE
+    # 全零：不是 card-wav 的记录
+    img = bytearray(rec + 32)
+    with pytest.raises(RuntimeError, match="0x44f16050"):
+        compose_module.extend_exec_map(img)
+    assert img == bytearray(rec + 32)  # 拒绝时一个字节都不写
+    # 原厂记录（计数 1，起点和终点都是 0xA02AB5000）：也不是 card-wav 的记录
+    stock_rec = struct.pack("<IIQQQ", 1, 15, 0xA02AB5000, 0xA02AB5000, 0)
+    img[rec : rec + 32] = stock_rec
+    with pytest.raises(RuntimeError, match="0x44f16050"):
+        compose_module.extend_exec_map(img)
+    assert img[rec : rec + 32] == stock_rec
+    # 镜像比记录短：同样拒绝，不是 IndexError
+    with pytest.raises(RuntimeError, match="0x44f16050"):
+        compose_module.extend_exec_map(bytearray(rec + 8))
+    # 后像当输入（重跑）：前像已不是 card-wav 的记录，同样拒绝
+    img[rec : rec + 32] = tail.EXEC_MAP_POSTIMAGE
+    with pytest.raises(RuntimeError, match="0x44f16050"):
+        compose_module.extend_exec_map(img)
+    assert img[rec : rec + 32] == tail.EXEC_MAP_POSTIMAGE
+    # 前像相符：写入后像，记录之外不动
+    img[rec : rec + 32] = tail.EXEC_MAP_PREIMAGE
+    compose_module.extend_exec_map(img)
+    assert img[rec : rec + 32] == tail.EXEC_MAP_POSTIMAGE
+    assert img[:rec] == bytes(rec) and len(img) == rec + 32
+    assert tail.EXEC_MAP_POSTIMAGE[0x10:0x18] == struct.pack("<Q", tail.TAIL_END)
 
 
-def test_assert_shim_window_boundary_is_exclusive():
-    """H2 边界：跳板起点正好等于 arena 结束或链跳板结束（不含）时不重叠，必须通过；
-    起点比结束早 4 字节仍然报错。结束地址是开区间的右端点，不是最后一个字节的地址。"""
-    from z8aio.compose import NRAW_SHIM_VA, VA_BASE, assert_shim_window
-    from z8aio.relocate import RelocationPlan
+def test_assert_branches_in_range_rejects_a_far_branch():
+    """设计 4.4 的分支距离断言：挂钩字必须是一条 b 或 bl，挂钩点到目标、自有单元里每条 b、bl 到
+    目标的距离都要小于 128 MiB。距离正好 128 MiB 的字能编码，但在断言之外。"""
+    from z8aio.compose import assert_branches_in_range
+    from z8aio.relocate import reencode_branch
 
-    real = RelocationPlan(
-        core=(0x8D2000, 0x40A32000),
-        arena=(0x8D3000, 0x40A33000),
-        window=(0x8D2000, 0x8E0F00),
-    )
-    nraw = NRAW_SHIM_VA - VA_BASE  # 0x8D6000
-
-    # arena 结束正好落在 nraw 跳板起点：0x8D3000 + 0x3000 == 0x8D6000
-    assert real.arena[0] + 0x3000 == nraw
-    assert_shim_window(real, 0x3000)
-    # arena 结束比 nraw 跳板起点晚 4 字节：nraw 跳板与 arena 重叠
-    with pytest.raises(RuntimeError, match="not above arena end"):
-        assert_shim_window(real, 0x3004)
-
-    # 链跳板结束正好落在 nraw 跳板起点：arena[0] + 0x2000 + 32 == 0x8D6000
-    arena0 = nraw - 0x2000 - 32
-    edge = RelocationPlan(
-        core=(arena0 - 0x1000, VA_BASE + arena0 - 0x1000),
-        arena=(arena0, VA_BASE + arena0),
-        window=real.window,
-    )
-    assert_shim_window(edge, 0x100)
-    # 链跳板结束比 nraw 跳板起点晚 4 字节：nraw 跳板与链跳板重叠
-    with pytest.raises(RuntimeError, match="not above arena end"):
-        assert_shim_window(
-            RelocationPlan(
-                core=(arena0 + 4 - 0x1000, VA_BASE + arena0 + 4 - 0x1000),
-                arena=(arena0 + 4, VA_BASE + arena0 + 4),
-                window=real.window,
-            ),
-            0x100,
-        )
-
-
-def test_assert_shim_window_covers_cwburst_shim_body():
-    """H2 覆盖跳板体：cwburst 跳板的结束地址（不含）也不能越过窗口上界（可以等于上界）。
-
-    只查起点时，窗口右端缩进跳板体内不会报错，跳板的尾部会落到零区之外。"""
-    from z8aio.compose import (
-        CWBURST_SHIM_BASE,
-        CWBURST_SHIM_END,
-        VA_BASE,
-        assert_shim_window,
-    )
-    from z8aio.relocate import RelocationPlan
-
-    real = RelocationPlan(
-        core=(0x8D2000, 0x40A32000),
-        arena=(0x8D3000, 0x40A33000),
-        window=(0x8D2000, 0x8E0F00),
-    )
-    base = CWBURST_SHIM_BASE - VA_BASE  # 0x8D8200
-    end = CWBURST_SHIM_END - VA_BASE  # 0x8D82C0（不含）
-    assert 0 < base < end
-    assert_shim_window(real, 0x1DB0)  # 实测布局：整个跳板体在窗口内
-
-    # 窗口右端正好等于跳板结束：跳板体完整落在窗口内
-    assert_shim_window(
-        RelocationPlan(core=real.core, arena=real.arena, window=(0x8D2000, end)), 0x1DB0
-    )
-    # 窗口右端缩进跳板体内：起点仍在窗口内，尾部出窗
-    with pytest.raises(RuntimeError, match="shim body"):
-        assert_shim_window(
-            RelocationPlan(core=real.core, arena=real.arena, window=(0x8D2000, end - 4)),
-            0x1DB0,
-        )
-    # 窗口右端缩到跳板起点：起点先出窗，仍按起点报错
-    with pytest.raises(RuntimeError, match="outside relocation window"):
-        assert_shim_window(
-            RelocationPlan(core=real.core, arena=real.arena, window=(0x8D2000, base)),
-            0x1DB0,
-        )
+    chain_va, shim_va = 0x4032E130, tail.UNITS["chain-shim"][0]
+    head = reencode_branch(0x14000000, chain_va, 0x44F6D0F8)
+    miss = reencode_branch(0x14000000, 0x44F71068, shim_va)
+    back = reencode_branch(0x14000000, shim_va + 0x1C, 0x401EE070)
+    call = reencode_branch(0x94000000, shim_va, 0x4019F020)
+    # 挂钩点两条 b、跳板体一条 b 一条 bl：都不抛
+    assert assert_branches_in_range([(chain_va, head), (0x44F71068, miss)], [(shim_va, struct.pack("<II", call, back))]) is None
+    # 挂钩字不是分支：报错
+    with pytest.raises(RuntimeError, match="not a b or bl"):
+        assert_branches_in_range([(chain_va, 0xD2958909)], [])
+    # 最远的可编码正距离（0x7FFFFFC 字节）在断言之内；负方向正好 128 MiB 的字能编码，断言拒绝
+    near = 0x14000000 | 0x1FFFFFC  # b pc+0x7FFFFFC，目标 0x4832E12C
+    exact = 0x14000000 | 0x2000000  # b pc-0x8000000，目标 0x3832E130
+    assert chain_va + 0x7FFFFFC == 0x4832E12C and chain_va - tail.BRANCH_REACH == 0x3832E130
+    assert assert_branches_in_range([(chain_va, near)], []) is None
+    with pytest.raises(ValueError, match="spans 0x8000000 bytes"):
+        assert_branches_in_range([(chain_va, exact)], [])
+    with pytest.raises(ValueError, match="spans 0x8000000 bytes"):
+        assert_branches_in_range([], [(chain_va, struct.pack("<I", exact))])
+    # 单元里不对齐到 4 字节的字不当作指令；非分支的字（movz、b.cond、cbz）不查
+    mixed = struct.pack("<III", 0xD2958909, 0x54000069, 0x34000008) + b"\x00\x00\x00\x00"
+    assert assert_branches_in_range([], [(chain_va, mixed)]) is None
+    # liveguard 跳板（页 A +0x880）里 +0x04 的 bl 调 runtime()（0x4019F020）：自有单元里最远的一条
+    # 分支，0x4DD2864 字节（约 78 MiB），在断言之内；+0x08 的 bl 调 wanted() 是第二远
+    lg_va = tail.UNITS["liveguard-shim"][0]
+    longest = reencode_branch(0x94000000, lg_va + 4, 0x4019F020)
+    second = reencode_branch(0x94000000, lg_va + 8, 0x4019FB0C)
+    assert lg_va == 0x44F71880 and lg_va + 4 - 0x4019F020 == 0x4DD2864
+    assert lg_va + 8 - 0x4019FB0C == 0x4DD1D7C
+    assert assert_branches_in_range([], [(lg_va, bytes(4) + struct.pack("<II", longest, second))]) is None

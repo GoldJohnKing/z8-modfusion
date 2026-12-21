@@ -8,16 +8,21 @@ fenestra 伴生仓 z8_c10_image.py）。本仓库收取的写入集一律是文�
 按偏移做过；本模块补的是三件事：
 
 1. 列出各层落在别名窗口内的写入，并给出对应的 RAM 地址；
-2. 整合项目自有的代码（spaf 单元、四个跳板、card-wav 追加单元）不得落在窗口内：
+2. 整合项目自有的代码（spaf 单元、各层跳板、card-wav 追加单元）不得落在窗口内：
    落进去就只是「启动时被拷进 RAM 的数据」，不会留在代码映射里；
 3. 终版镜像里指向窗口内单元的引用（8 字节字面量与 movz/movk 组出的常数），按引用方
-   归属；报出「一方引用、另一方改写了该单元初值」的交叉项，供人工判断。
+   归属；报出「一方引用、另一方改写了该单元初值」的交叉项，供人工判断；
+4. 放行写入（裁定 R40）：整条写入落在一条对账条目（va: 或 range:）的区间内时，它是
+   对账表登记过的设计内写入（例如可执行映射记录）。普查把它单列在 sanctioned 里，不计入
+   窗口字节，也不把它当作改写单元初值的写者，所以不产生交叉项。
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from ..rules import Entry, parse_site
 from ..writeset import Write, WriteSet
 from .pointers import _movz_movk_values, _u64_candidates, merged_runs
 
@@ -77,28 +82,58 @@ class AliasCrossRef:
     writers: tuple[str, ...]  # 改写了该单元初值的其他层
 
 
+def entry_ranges(entries: Sequence[Entry] | None) -> list[tuple[int, int]]:
+    """对账表里有字节区间的条目（va:、range:）转成文件偏移区间；id: 条目没有区间。"""
+    out: list[tuple[int, int]] = []
+    for e in entries or ():
+        parsed = parse_site(e.site)
+        if isinstance(parsed, tuple):
+            out.append(parsed)
+    return out
+
+
+def _sanctioned(w: Write, ranges: list[tuple[int, int]]) -> bool:
+    """整条写入 [w.start, w.end) 落在某一个区间的内部（含边界）时为真。"""
+    return any(lo <= w.start and w.end <= hi for lo, hi in ranges)
+
+
 @dataclass
 class AliasCensus:
     window_writes: dict[str, list[tuple[int, int]]] = field(default_factory=dict)
     references: dict[str, int] = field(default_factory=dict)  # 各层指向窗口内单元的引用个数
     cross_refs: list[AliasCrossRef] = field(default_factory=list)
+    sanctioned: dict[str, list[tuple[int, int]]] = field(default_factory=dict)  # 放行写入与窗口相交的部分
 
     @property
     def window_bytes(self) -> dict[str, int]:
         return {o: sum(e - s for s, e in rs) for o, rs in self.window_writes.items()}
 
 
-def ram_alias_census(image: bytes | bytearray, layers: dict[str, WriteSet | list[Write]]) -> AliasCensus:
-    """对终版镜像做别名普查。layers 是各层实际落地的写入（owner → 写入集）。"""
+def ram_alias_census(
+    image: bytes | bytearray,
+    layers: dict[str, WriteSet | list[Write]],
+    entries: Sequence[Entry] | None = None,
+) -> AliasCensus:
+    """对终版镜像做别名普查。layers 是各层实际落地的写入（owner → 写入集）。
+
+    entries 是对账表的条目。整条写入落在一条条目区间内的写入是放行写入（裁定 R40）：
+    它与窗口相交的部分记进 census.sanctioned，不记进 window_writes，也不算改写单元初值的
+    写者。不给 entries 时没有写入被放行。"""
     if len(image) < INIT_DATA_END:
         raise RuntimeError(
             f"image is shorter ({len(image):#x}) than the init-data alias window end {INIT_DATA_END:#x}"
         )
+    ranges = entry_ranges(entries)
     writes_of = {o: (ws.writes if isinstance(ws, WriteSet) else list(ws)) for o, ws in layers.items()}
     census = AliasCensus()
     cell_writers: dict[int, set[str]] = {}
     for owner, ws in writes_of.items():
-        census.window_writes[owner] = _window_ranges(ws)
+        allowed = [w for w in ws if _sanctioned(w, ranges)]
+        plain = [w for w in ws if not _sanctioned(w, ranges)]
+        census.window_writes[owner] = _window_ranges(plain)
+        in_window = _window_ranges(allowed)
+        if in_window:
+            census.sanctioned[owner] = in_window
         for s, e in census.window_writes[owner]:
             for off in range(s, e):
                 cell_writers.setdefault(off, set()).add(owner)
