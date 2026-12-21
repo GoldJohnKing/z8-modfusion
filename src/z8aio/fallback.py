@@ -244,7 +244,7 @@ def build_fallback_package(
     5. 写 out_dir：main.main、Z_8_<版本去掉点>.bin 和 report.json。out_dir 已存在时先删除整个
        目录，删除之前把第 1 步的核对再做一遍。前面任何一步报错，out_dir 一个字节不动。
 
-    report.json 有五个键：version、build_id（形如 "0x0134D646"）、main_sha256、package_sha256、
+    report.json 有五个键：version、build_id（形如 "0x8F848684"）、main_sha256、package_sha256、
     modules（[[名称, 起点, 长度], ...]）。它不含时间戳和路径，同样的输入得到同样的文件。
     """
     out_dir = Path(out_dir).resolve()

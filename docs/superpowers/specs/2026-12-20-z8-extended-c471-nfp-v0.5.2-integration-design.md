@@ -495,7 +495,7 @@ Route B 在每次 Core 2 重新初始化前都会被调用，只有正在录像�
 | U7 | 可执行映射记录的消费方，以及仿真器是否按它设置页权限 | 真机 D3。V2 只能证明仿真器里能执行 |
 | U8 | 「策略开关」打开后模型的实际生效时间，以及飞鸟雷达角标之外还有什么可见证据 | D4。用户正在真机上做前置测试 |
 | U9 | TRUNK1 与 FIELD1 在真机上的检测表现，以及它们与 V4 的差别 | D4 |
-| U2 | `--with-nfp-bundle` 路径的产物与试构建的 `--with-nfp` 路径是否逐字节相同 | 已解决：相同。计划甲 Task 4 的慢速测试 `test_base_reproduces_twice_and_matches_pins`（2026-12-21）两次构建的五个哈希与 Build ID 等于固定值，也等于试构建的值（MAIN SHA-256 `6e842be40127a05a5b51b7dce873226a3a0c2e4343d97c82dc5583e07e467067`，Build ID `0x99ad0473`） |
+| U2 | `--with-nfp-bundle` 路径的产物与试构建的 `--with-nfp` 路径是否逐字节相同 | 已解决：相同。计划甲 Task 4 的慢速测试 `test_base_reproduces_twice_and_matches_pins`（2026-12-21）在 `98047ab` 上两次构建的五个哈希与 Build ID 等于当时的固定值，也等于试构建的值（MAIN SHA-256 `6e842be40127a05a5b51b7dce873226a3a0c2e4343d97c82dc5583e07e467067`，Build ID `0x99ad0473`，这两个值是 `98047ab` 的历史值）。底座升级到 `80f3a63` 后（底座升级计划 Task 2，2026-12-21），同一测试在 `80f3a63` 上再构建两次，两次逐字节相同，五个哈希与 Build ID 等于新固定值（MAIN SHA-256 `fbed84c95c5cbf86e5bb0ab24a51bcff08186ac69e977026b9bea0c8aac5c422`，Build ID `0xABB06030`）。`80f3a63` 没有 `--with-nfp` 的试构建，这一项在 `80f3a63` 上没有重做；bundle 的 `v050_bundle.bin` 和 `manifest.json` 与 `98047ab` 的逐字节相同 |
 | U3 | z8-extended 的字符串 id 区间全集 | 已解决：盘点在 `docs/analysis/base-z8ext-c471-inventory.json`（计划甲 Task 5，2026-12-21）。文本处理器区间 `0x1F40..0x1F4A` 与 `0x1F50..0x1F6F`。扩展菜单 bank 里有 7 个单个 id（`0x1F50`、`0x1F51`、`0x1F53`、`0x1F54`、`0x1F60`、`0x1F6C`、`0x1F6D`）和 4 个区间（按地址排序：`0x401B77FC` 处起 id `0x1F5D`、长 2，`0x401B7818` 处起 id `0x1F54`、长 6，`0x401B788C` 处起 id `0x1F52`、长 14，`0x401B78E8` 处起 id `0x1F60`、长 11），都落在 `0x1F50..0x1F6F` 内。NFP 字符串 id `3137..3262` |
 | U4 | spaf 剔除的 32 个钩子在底座上的现状 | 已解决：同一份盘点（计划甲 Task 5，2026-12-21）。28 个等于原厂（`STOCK`，没有归属者），4 个已被改写（`CHANGED`，归属者都是 `z8ext`） |
 | U5 | 新底座在真机上的稳定性 | D1 到 D10 |
@@ -525,7 +525,8 @@ Route B 在每次 Core 2 重新初始化前都会被调用，只有正在录像�
 - `6a54e6d` Release C 4.71（04.71.p3）：C64 bank 与关机持久化、双徽标 HUD、鸟类与人脸修复、打包器。`e092527` 人脸优先与对焦：LAND5 眼部救援、太阳穴假眼抑制。`80f3a63` 胶片模拟：HDA1 连拍时清零 Lane 6 的临时栈指针。
 - 47 个文件，增加 2324 行，删除 340 行。改动在 `modules/face-priority`、`modules/ai-af`、`modules/filmsim-hdf`、`modules/live-photo`、`modules/c64-slots`、`core/runtime/ext_menu/ext_cfg.c`、`core/runtime/pb-fix37/runtime.c`、`core/include/z8_nf_shared.h`、文档和测试。
 - 没有变的部分：`core/pipeline/builder.py` 没有改。`build.py` 只把 `--tag` 的默认值从 `p2` 改成 `p3`。`compat/nfp/relocate_nfp.py` 与 `compat/nfp/apply_nfp.py` 没有改。NFP 的固定提交不变。
-- 第 2.2 节和附录 B 的哈希、Build ID 与地址是 `98047ab` 的值。`80f3a63` 的值记在 `BASELINE.md` 和 `docs/analysis/base-z8ext-c471-inventory.json`。
+- 第 2.2 节和 7.2 的 U3 行里的哈希、Build ID 与地址是 `98047ab` 的值，属于历史。附录 B 已按 `80f3a63` 更新，搬动的行同时注出 `98047ab` 的旧值。
+- `80f3a63` 底座（底座升级计划 Task 2，2026-12-21）：MAIN SHA-256 `fbed84c95c5cbf86e5bb0ab24a51bcff08186ac69e977026b9bea0c8aac5c422`，升级包 SHA-256 `7e23b1e1d78b3ef5fda41813c400495d260438d67a283efacded34ea69535f64`，Build ID `0xABB06030`。第一回退包 `05.01.p0`（Task 3）：MAIN SHA-256 `91a3b724924beafa660a79f15af6cef5a5909933e1bbcc9083f172bc1eeb58bf`，升级包 SHA-256 `a9079e4072478bc6ef2b55075b18f650c4d5c30df9b56a1be32b1b1b8973e9f4`，Build ID `0x8F848684`。完整记录见 `BASELINE.md` 和 `docs/analysis/base-z8ext-c471-inventory.json`。
 
 ### 9.2 评估方法
 
@@ -538,7 +539,7 @@ Route B 在每次 Core 2 重新初始化前都会被调用，只有正在录像�
 - bundle 目录 `build/inputs/nfp-bundles/z8ext-80f3a63-nfp-v0.5.2/`，底座目录 `build/base-z8ext-c471-80f3a63/`。`98047ab` 的两个目录原样保留，不覆盖。
 - 重定位器没有改，所以 bundle 的字节应当与 `98047ab` 的相同。不相同就停下来报告。
 - 底座的哈希、Build ID、形态断言的地址、符号地址、位点状态和解码地址按 9.2 的证据更新。
-- 第一回退包的身份仍是 `05.01.p0`（5.4），Build ID 变化。QEMU 的 V1、V3、V3b、V3c 在新回退包上重跑。
+- 第一回退包的身份仍是 `05.01.p0`（5.4），Build ID 变化。QEMU 的 V1、V3、V3b、V3c 在新回退包上重跑（2026-12-21 已重跑，全部通过，见 9.1 和 `docs/manual-verification.md` 第十节）。
 - 记录：`BASELINE.md` 加新底座的一节，`98047ab` 的一节保留为历史；盘点和对账表草案重新生成；刷机文档的回退包行；本文件附录 B 的地址和 U2。
 
 ### 9.4 路线
@@ -578,6 +579,8 @@ Route B 在每次 Core 2 重新初始化前都会被调用，只有正在录像�
 
 ## 附录 B：新底座的关键地址
 
+表里的地址是 z8-extended `80f3a63` 底座的值。搬动过的行同时写出 `98047ab` 的旧值，逐项证据见 `BASELINE.md` 的变化对照表。
+
 | 地址 | 含义 |
 |---|---|
 | `0x4032E130` | 文本链首，`b 0x401EE070` |
@@ -587,11 +590,11 @@ Route B 在每次 Core 2 重新初始化前都会被调用，只有正在录像�
 | `0x4019FB0C` | `wanted()`，局部符号 |
 | `0x40F3E78C` | NFP 的 Q3 单项更新位点，`b 0x40951510` |
 | `0x40951510` | Q3 重映射处理器，10 条指令 |
-| `0x401922A0` | `m1_restore_rom_qdata_copy` |
-| `0x401923BC`、`0x401923C4`、`0x401923D8`、`0x401923DC` | 车辆与动物 QData 的期望 CRC |
+| `0x40192C7C` | `m1_restore_rom_qdata_copy`。`98047ab` 时在 `0x401922A0`，`80f3a63` 平移 0x9DC |
+| `0x40192D98`、`0x40192DA0`、`0x40192DB4`、`0x40192DB8` | 车辆与动物 QData 的期望 CRC。`98047ab` 时在 `0x401923BC`、`0x401923C4`、`0x401923D8`、`0x401923DC`，四个字本身不变 |
 | `0x41184D8C` | 引导拷贝终点，`0x40C00000` |
-| `0x403DB694` | z8-extended 的页面查找钩子 |
+| `0x403DB694` | z8-extended 的页面查找钩子。位点不动，`80f3a63` 上跳转目标是 `0x401B7C2C`（`98047ab` 时是 `0x401B7928`） |
 | `0x403AF654` | About 的分派位点，底座上仍是原厂 |
-| `0x404CC4C8`、`0x404D3128` | S&Q 的 i 菜单钩子，与 NFP 的构图标记串链 |
+| `0x404CC4C8`、`0x404D3128` | S&Q 的 i 菜单钩子，与 NFP 的构图标记串链。位点不动，`80f3a63` 上跳转目标是 `0x401C2310` 和 `0x401C23C4`（`98047ab` 时是 `0x401C200C` 和 `0x401C20C0`） |
 | `0x40EA3638` | `live_writer_wrap`，调用 NFP 的 `0x409F32AC` |
 | `0xA1171B090` | z8-extended 的控制块 |

@@ -6,7 +6,8 @@
         [--version VERSION] [--allow-unpinned-base]
 
 流程：
-1. 读底座 MAIN（默认 build/base-z8ext-c471/main.main），核对它的 SHA-256 等于固定值
+1. 读底座 MAIN（默认 z8ext_base.DEFAULT_OUT 下的 main.main，即
+   build/base-z8ext-c471-80f3a63/main.main），核对它的 SHA-256 等于固定值
    （--allow-unpinned-base 跳过这一项），核对底座形态；
 2. 盖身份，附 2 字节大端 CRC16，用 z8cardwav.stack.pack 封包；
 3. 用 nikon-fw-key-tool 验包；

@@ -60,7 +60,7 @@
 
 r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0x401EC618`，未命中时的尾跳目标从 `0x401FDE38` 平移到 `0x401FDD80`，`live_ui_engine_get` 从 `0x401EC150` 平移到 `0x401EC2F8`，运行时身份从 04.16.p0 改为 04.17.p0，诊断页字样从 C 4.16 改为 C 4.17。钩子从 82 处增到 95 处，新增的 13 个钩子与叠加层写入区间零交叠，另有 3 处落在本仓依赖区间内、已处理（`0x4032E130`、`0x40D60EC8`、`0x40E30E3C`）。逐项差异见 `docs/superpowers/specs/2026-12-15-fenestra-z8-V71.7-r32-integration-design.md` 第 3 章与 `docs/analysis/conflicts-r32.md`。
 
-## z8-extended C 4.71 底座（build/base-z8ext-c471，2026-12-21，历史，2026-12-21 被 `80f3a63` 取代）
+## z8-extended C 4.71 底座（build/base-z8ext-c471，提交 `98047ab`，2026-12-21，历史，同日被 `80f3a63` 取代）
 
 底座由 `z8aio.z8ext_base.reproduce_z8ext_base()` 生成。它调用 `refs/z8-extended`（提交 `98047ab`，上游没有打 tag）里的 `build.py`，从原厂 `Z_8_0311.bin` 在本机构建，内部身份 `04.71.p2`，profile `full`，usb-diag 关闭。命令行是设计文档 4.3 固定的那一行：`--profile full --with-nfp-bundle build/inputs/nfp-bundles/z8ext-98047ab-nfp-v0.5.2 --version 04.71 --tag p2`，加上 `--live-clang`、`--movie-clang`、`--llvm-bin` 和 `--font`。NFP v0.5.2 的内容来自 `z8aio.z8ext_nfp` 预先生成并固定哈希的重定位包（目录 `build/inputs/nfp-bundles/z8ext-98047ab-nfp-v0.5.2`，下表记为 NFP bundle），底座构建时不再编译 NFP。字体是 `build/inputs/fonts/` 下的 `NotoSansSC[wght].ttf`，不用微软雅黑。
 
@@ -78,13 +78,15 @@ r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0
 | 字体 `NotoSansSC[wght].ttf`（SIL OFL 1.1，许可是同目录的 `OFL.txt`） | 17,772,300 B | `a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da` |
 | 工具链（`tools/llvm-21.1.8-ubuntu` 的 clang-21、`ld.lld`、`llvm-nm` 等，`tools/llvm-18.1.8-noble` 的 clang-18） | 无 | Ubuntu clang version 21.1.8 (6ubuntu1)，Ubuntu clang version 18.1.8 (20ubuntu8) |
 
-模块在构建前后各核对一次，任何一项不符就停止，输出目录里已有的内容不改。构建前核对两个上游仓库的提交、字体文件的 SHA-256、两个 clang 和 `ld.lld` 是否存在、重定位包的哈希。构建后核对上表五个文件的 SHA-256、六项底座形态和 `stage1/payload.elf` 里两个符号的地址：`runtime` 在 `0x4019F020`，`wanted` 在 `0x4019FB0C`。六项形态是 `0x4032E130`、`0x401FDD84`、`0x40F3E78C` 三处分支的目标，`0x40951510` 起的 10 条指令，原厂 QData CRC 比较用的四个常量字，以及 `0x41184D8C` 处装进 x8 的启动拷贝终点 `0x40C00000`（原厂是 `0x408BF8F0`）。输出目录已存在时只核对五个文件的哈希，另外要求 `manifest.json` 读得出来、里面的 `build_id` 等于固定值 `0x99ad0473`，并且 `stage1/payload.elf` 是文件，都相符就复用。`build/base-r17`、`build/base-r31` 与 `build/base-r32` 保持原样，没有覆盖。这一阶段只新增这个底座，r32 流水线（`z8aio.base`、`compose()`）不变，现有合成产物仍然使用 r32 底座。设计与实施计划见 `docs/superpowers/specs/2026-12-20-z8-extended-c471-nfp-v0.5.2-integration-design.md` 与 `docs/superpowers/plans/2026-12-20-z8-extended-integration-plan-a.md`。
+模块在构建前后各核对一次，任何一项不符就停止，输出目录里已有的内容不改。构建前核对两个上游仓库的提交、字体文件的 SHA-256、两个 clang 和 `ld.lld` 是否存在、重定位包的哈希。构建后核对上表五个文件的 SHA-256、六项底座形态和 `stage1/payload.elf` 里两个符号的地址：`runtime` 在 `0x4019F020`，`wanted` 在 `0x4019FB0C`。六项形态是 `0x4032E130`、`0x401FDD84`、`0x40F3E78C` 三处分支的目标，`0x40951510` 起的 10 条指令，原厂 QData CRC 比较用的四个常量字，以及 `0x41184D8C` 处装进 x8 的启动拷贝终点 `0x40C00000`（原厂是 `0x408BF8F0`）。输出目录已存在时只核对五个文件的哈希，另外要求 `manifest.json` 读得出来、里面的 `build_id` 等于 `98047ab` 的固定值 `0x99ad0473`，并且 `stage1/payload.elf` 是文件，都相符就复用。`build/base-r17`、`build/base-r31` 与 `build/base-r32` 保持原样，没有覆盖。这一阶段只新增这个底座，r32 流水线（`z8aio.base`、`compose()`）不变，现有合成产物仍然使用 r32 底座。设计与实施计划见 `docs/superpowers/specs/2026-12-20-z8-extended-c471-nfp-v0.5.2-integration-design.md` 与 `docs/superpowers/plans/2026-12-20-z8-extended-integration-plan-a.md`。
 
 工具链文件与 r31、r32 底座用的是同一套。上游没有发布参照哈希，这些值是本机两次构建一致的记录。
 
-### 第一回退包（05.01.p0）
+### 第一回退包（05.01.p0，`98047ab` 版，历史）
 
-2026-12-21 由 `scripts/build_fallback_package.py` 生成（逻辑在 `z8aio.fallback.build_fallback_package`），目录 `build/fallback-0501p0/`。做法是取上表底座 MAIN 的副本，盖 `05.01.p0` 身份，附 2 字节大端 `crc_hqx`，再用原厂包的解码表调用 `z8cardwav.stack.pack` 封包。升级包与原厂包等长，5 个模块里只有 `eg2070_0501p0.bi` 换成盖完身份的 MAIN，其余 4 个模块与原厂包逐字节相同。
+本小节的回退包属于 z8-extended `98047ab` 底座，是历史记录。同日底座换成 `80f3a63`，`build/fallback-0501p0/` 里现在的文件是下一节底座上的包，见下文 `80f3a63` 一节的「第一回退包（05.01.p0）」小节。
+
+2026-12-21 由 `scripts/build_fallback_package.py` 生成（逻辑在 `z8aio.fallback.build_fallback_package`），当时目录是 `build/fallback-0501p0/`。做法是取上表底座 MAIN 的副本，盖 `05.01.p0` 身份，附 2 字节大端 `crc_hqx`，再用原厂包的解码表调用 `z8cardwav.stack.pack` 封包。升级包与原厂包等长，5 个模块里只有 `eg2070_0501p0.bi` 换成盖完身份的 MAIN，解密后其余 4 个模块与原厂包逐字节相同。
 
 | 产物 | 大小 | SHA-256 |
 |---|---|---|
@@ -120,7 +122,7 @@ r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0
 
 两张底座逐字节比较，有 609,028 字节不同。其中 608,914 字节在 `plan.banks` 的 63 个 bank 里面，是 bank 里代码的搬动和新增。`payload.elf` 里去掉 `$x`、`$d` 映射符号后有 3,586 个函数名两张底座都有，其中 1,665 个换了地址，1,921 个地址不变；新底座多 14 个函数名（`b1_l5_eye_rescue`、`c64_save_choice`、`v71nf_ext_cfg_c64_pre_shutdown_flush` 等），少 1 个（`z8_bhaf_mbox_read`）。bank 之外有 83 段、114 字节：Build ID 一个字，身份两个字节，64 条 `b` 或 `bl` 的目标跟着 bank 里的代码平移，15 个指针表项同样指向平移后的地址，另有 1 处新钩子 `0x410DB2B0`。63 个 bank 的范围和大小都没有变。
 
-下表逐项列出计划甲的每一个固定值，哈希只写前 8 位，完整值见本节上表和上一节。标「不变」的项在新底座上重新解码过，结果与旧值相同。
+下表逐项列出计划甲的每一个固定值，哈希只写前 8 位，完整值见本节上表和上一节。「旧值」一列是 `98047ab` 底座上的值，「新值」一列是 `80f3a63` 底座上的值。标「不变」的项在新底座上重新解码过，结果与旧值相同。
 
 | 项 | 旧值（98047ab） | 新值（80f3a63） | 证据 |
 |---|---|---|---|
@@ -133,7 +135,7 @@ r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0
 | `RUNTIME_VA` | `0x4019F020` | `0x4019F020`（不变） | 下面符号 `runtime` 的那一行 |
 | `WANTED_VA` | `0x4019FB0C` | `0x4019FB0C`（不变） | 下面符号 `wanted` 的那一行 |
 | `CHAIN_HEAD_VA` | `0x4032E130` | `0x4032E130`（不变） | 字 `d0fffa17`，`b 0x401ee070`，新旧相同；原厂是 `d2958909 mov x9, #0xac48` |
-| `CHAIN_HANDLER_VA` | `0x401EE070` | `0x401EE070`（不变） | 处理器没有搬。capstone：`0x401ee08c: 1283e7e8 mov w8, #-0x1f40`，`0x401ee094: 0b080028 add w8, w1, w8`，`0x401ee098: 7100291f cmp w8, #0xa`；`0x401ee0b0: 1283e9e8 mov w8, #-0x1f50`，`0x401ee0b4: 0b0802a8 add w8, w21, w8`，`0x401ee0b8: 71007d1f cmp w8, #0x1f`。前 0x80 字节里只有三条 `bl` 的目标变了：`0x401ee0a0` 和 `0x401ee0d8` 由 `0x401f0cfc` 到 `0x401f0b64`，`0x401ee0c4` 由 `0x401b777c` 到 `0x401b7a80` |
+| `CHAIN_HANDLER_VA` | `0x401EE070` | `0x401EE070`（不变） | 处理器没有搬。capstone：`0x401ee08c: 1283e7e8 mov w8, #-0x1f40`，`0x401ee094: 0b080028 add w8, w1, w8`，`0x401ee098: 7100291f cmp w8, #0xa`；`0x401ee0b0: 1283e9e8 mov w8, #-0x1f50`，`0x401ee0b4: 0b0802a8 add w8, w21, w8`，`0x401ee0b8: 71007d1f cmp w8, #0x1f`。前 0x80 字节里有四条 `bl` 的目标变了：`0x401ee0a0`、`0x401ee0c0` 和 `0x401ee0d8` 由 `bl 0x401f0cfc` 到 `bl 0x401f0b64`，`0x401ee0c4` 由 `bl 0x401b777c` 到 `bl 0x401b7a80`；另外三条 `bl`（`0x401ee0a4`、`0x401ee0cc`、`0x401ee0dc`）的目标不变 |
 | `CHAIN_MISS_EXIT_VA` | `0x401FDD84` | `0x401FDD84`（不变） | `0x401fdd84: ecc00414 b #0x4032e134`；处理器尾 `0x401ee0e4: 14003f27 b #0x401fdd80`，`0x401fdd80` 是原厂那条 `mov x9, #0xac48` |
 | `CHAIN_CONT_VA` | `0x4032E134` | `0x4032E134`（不变） | `0x4032e134: 88ab99d2 mov x8, #0xcd5c`，等于原厂 |
 | `NRAW_SITE_VA` | `0x40F3E78C` | `0x40F3E78C`（不变） | `614be817 b #0x40951510`，新旧相同；原厂是 `607a03b9 str w0, [x19, #0x378]` |
@@ -188,6 +190,18 @@ r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0
 | `nfp_string_range` | `3137..3262` | `3137..3262`（不变） | `compat/nfp/apply_nfp.py` 在两个提交之间没有改 |
 
 共 62 行，其中 22 行的值变了，40 行不变。
+
+### 第一回退包（05.01.p0）
+
+2026-12-21 在 `80f3a63` 底座上重新生成，由 `scripts/build_fallback_package.py` 生成（逻辑在 `z8aio.fallback.build_fallback_package`，默认底座路径跟随 `z8ext_base.DEFAULT_OUT`），目录 `build/fallback-0501p0/`，里面 `98047ab` 版的三个旧文件已被替换。做法是取上表底座 MAIN 的副本，先核对它的 SHA-256 等于 `BASE_MAIN_SHA256`（没有用 `--allow-unpinned-base`），再盖 `05.01.p0` 身份，附 2 字节大端 `crc_hqx`，用原厂包的解码表调用 `z8cardwav.stack.pack` 封包。升级包与原厂包等长，5 个模块里只有 `eg2070_0501p0.bi` 换成盖完身份的 MAIN，解密后其余 4 个模块与原厂包逐字节相同。
+
+| 产物 | 大小 | SHA-256 |
+|---|---|---|
+| 盖完身份的 MAIN `main.main` | 81,807,709 B | `91a3b724924beafa660a79f15af6cef5a5909933e1bbcc9083f172bc1eeb58bf` |
+| 回退升级包 `Z_8_0501p0.bin` | 99,051,117 B | `a9079e4072478bc6ef2b55075b18f650c4d5c30df9b56a1be32b1b1b8973e9f4` |
+| Build ID | 无 | `0x8F848684` |
+
+盖完身份的 MAIN 与底座只在 12 个身份字节上不同：公共版本指令 2 字节（`0x410129FD`、`0x41012A01`），运行时身份 3 字节（`0x4164AA91`、`0x4164AA93`、`0x4164AA97`，由 `04.71.p3` 变为 `05.01.p0`），尾身份 3 字节（`0x44F64955`、`0x44F64957`、`0x44F6495B`，末 13 字节由 `Ver.04.71.p3\0` 变为 `Ver.05.01.p0\0`），Build ID 4 字节（`0x401FE060`，由 `0xABB06030` 变为 `0x8F848684`）。构建时 `nikon-fw-key-tool/decrypt_firmware.py::validate_firmware` 通过，5 个模块的 CRC 与包 CRC 全部通过。这个包只含 z8-extended C 4.71 底座（提交 `80f3a63`，内部身份 `04.71.p3`，NFP v0.5.2 在内），不含叠加层，用来区分问题来自底座还是叠加层。身份 05.01.p0 与 r32 时期的同名包、与上一节 `98047ab` 版的同名包都相同，几份包靠 Build ID 区分。`tests/test_smoke_z8ext_base.py` 的夹具在同一份源码上另构建了一次，`main.main` 和 `Z_8_0501p0.bin` 与上表逐字节相同（`cmp` 无输出）。z8-qemu 自动化冒烟（V1、链首与处理器探针、V3、V3b、V3c）2026-12-21 在这个包的 MAIN 上通过，结果见 `docs/manual-verification.md` 第十节。
 
 ## r31 底座（build/base-r31，2026-12-13）
 

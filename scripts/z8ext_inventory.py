@@ -6,7 +6,7 @@
 
 流程：
 1. 读原厂 stock MAIN（fixtures.ensure_stock_main，缺失时解密生成），读底座目录
-   build/base-z8ext-c471 里的 main.main 和 manifest.json；
+   build/base-z8ext-c471-80f3a63（z8ext_base.DEFAULT_OUT）里的 main.main 和 manifest.json；
 2. 调用 z8ext_facts.inventory() 汇总底座事实：bank 与零区、位点、区域、NFP 窗口、spaf 被剔除的钩子、
    回执里的钩子和字符串 id；
 3. 写出 base-z8ext-c471-inventory.md 和 base-z8ext-c471-inventory.json。输出目录默认是仓库的
