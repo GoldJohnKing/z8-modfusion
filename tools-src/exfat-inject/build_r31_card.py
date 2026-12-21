@@ -815,6 +815,8 @@ def preset_trees(name: str) -> tuple[str, dict[str, TreeDict]]:
     """返回预设虚拟卡的默认文件名与注入目录树。"""
     if name == "fen-empty":
         return "fen-empty-r31.raw", {"FENESTRA": {}}
+    if name == "fwext-empty":
+        return "fwext-empty.raw", {"FWEXT": {}}
     if name == "fen-safe":
         return "fen-safe-r31.raw", {"FENESTRA": {"SAFE.FLAG": b"SAFE\n"}}
     if name == "fen-legacy-r17":
@@ -836,7 +838,7 @@ def preset_trees(name: str) -> tuple[str, dict[str, TreeDict]]:
     raise ValueError(f"unknown preset: {name}")
 
 
-ALL_PRESETS = ("fen-empty", "fen-safe", "fen-legacy-r17", "v5-lut", "v7-wav")
+ALL_PRESETS = ("fen-empty", "fwext-empty", "fen-safe", "fen-legacy-r17", "v5-lut", "v7-wav")
 
 
 def _insert_rel_path(trees: dict[str, TreeDict], dest_rel: str, data: bytes) -> None:
@@ -861,7 +863,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--preset",
         choices=(*ALL_PRESETS, "all"),
-        help="生成预置 r31 基准模板卡（all 一次生成全部 5 张）",
+        help="生成预置基准模板卡（all 一次生成全部 6 张）",
     )
     ap.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
     ap.add_argument("--output", type=Path, help="单卡输出路径（自定义模式或覆写单个预设路径）")

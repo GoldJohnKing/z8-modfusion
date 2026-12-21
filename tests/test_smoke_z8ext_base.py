@@ -34,7 +34,8 @@ def _probe(main: Path, out_dir: Path, **kwargs) -> dict:
 
 
 def test_new_constants():
-    assert smoke.NF_MOD_ALL_Z8EXT == 0x1FF
+    assert smoke.NF_MOD_ALL == 0x1FF
+    assert not hasattr(smoke, "NF_MOD_ALL_Z8EXT")
     assert smoke.CHAIN_BASE_HANDLER_Z8EXT == 0x401EE070
     assert smoke.Z8EXT_BASE_GATES == {"chain-head", "chain-base-handler"}
 
@@ -85,7 +86,7 @@ def test_base_probe_hits_chain_head_and_handler_without_card(fallback_main, tmp_
 def test_base_probe_with_empty_fenestra_card_is_active(fallback_main, tmp_path):
     card = _sparse_copy()(CARDS_DIR / "fen-empty-r31.raw", tmp_path / "v3.raw")
     result = _probe(
-        fallback_main, tmp_path / "p", card=card, expect_active=True, expect_enabled_mask=smoke.NF_MOD_ALL_Z8EXT
+        fallback_main, tmp_path / "p", card=card, expect_active=True, expect_enabled_mask=smoke.NF_MOD_ALL
     )
     nf = result["nf_ctrl"]
     assert nf["boot_phase"] == 2
@@ -115,7 +116,7 @@ def test_base_probe_with_legacy_r17_card_is_active(fallback_main, tmp_path):
         tmp_path / "p",
         card=card,
         expect_active=True,
-        expect_enabled_mask=smoke.NF_MOD_ALL_Z8EXT,
+        expect_enabled_mask=smoke.NF_MOD_ALL,
         expect_boot_cfg_mask=0x07,
     )
     assert result["nf_ctrl"]["boot_phase"] == 2

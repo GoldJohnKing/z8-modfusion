@@ -38,6 +38,8 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import tail
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 Z8Q = REPO_ROOT / "z8-qemu"
 VENV_PY = Z8Q / ".local" / "venv" / "bin" / "python"
@@ -52,13 +54,12 @@ MIN_CHECKS = 200  # 参照系 208（实测与 Nikon_Z8_RE 记录一致）
 NF_CTRL_VA = 0xA1171B090
 NF_CTRL_SIZE = 112
 NF_CTRL_MAGIC = 0x31464E5A  # 'ZNF1'
-NF_MOD_ALL = 0x3F
+# z8-extended C 4.71 底座激活时控制块的 enabled_mask（r32 底座是 0x3F）。
+# 控制块的地址与魔数不变。
+NF_MOD_ALL = 0x1FF
 NF_BYPASS_NONE = 0
 NF_BYPASS_NO_CARD = 1
 NF_BYPASS_SAFE_FLAG = 2
-# z8-extended C 4.71 底座激活时控制块的 enabled_mask（r32 是 0x3F）。
-# 控制块的地址与魔数不变。
-NF_MOD_ALL_Z8EXT = 0x1FF
 
 # 用户已确认的 V5 12 步扩展菜单巡检序列
 V5_MENU_SEQUENCE: tuple[str, ...] = (
@@ -791,24 +792,41 @@ def menu_walk_smoke(
 
 # ---- 执行证据探针（六级链门禁 + 可选带卡控制态读取）----
 
-# 断点计数位点：链上六级（含 r32 处理器 0x401EC618）+ 四个事件驱动位。
-# 无卡旁路与带卡激活态下，0x4032E130 文本链均会执行到 0x401EC618；
-# nraw 跳板、liveguard 跳板、spaf-defaults 跳板、spaf arena 在静置流预期不命中，如实记录。
-# 另两处 spaf-defaults 菜单入口为 0x40A38040、0x40A38080（同属事件驱动位）。
+# 文本链的处理器：r32 底座是 0x401EC618，z8-extended C 4.71 底座是 0x401EE070。
+# 合成的断点表与底座自己的断点表（Z8EXT_BASE_PROBE_SITES）共用这一个地址。
+CHAIN_BASE_HANDLER_Z8EXT = 0x401EE070
+
+# 断点计数位点：链上六级（含处理器 CHAIN_BASE_HANDLER_Z8EXT）+ 六个事件驱动位。
+# 自有层的位点在合成 MAIN 末尾的尾部四页里（设计 4.4），单元地址取自 tail.UNITS：
+# spaf 入口是 spaf core 的 +0x40，默认全开跳板的两个菜单入口是跳板的 +0x40 与 +0x80。
+# 无卡旁路与带卡激活态下，0x4032E130 文本链依次执行 0x44F6D0F8、0x44F71040、
+# 0x44F71800，最后到处理器。
+# nraw 跳板、liveguard 跳板、spaf-defaults 跳板及其两个入口、spaf arena 在静置流预期不命中，
+# 如实记录。
 PROBE_SITES = {
     0x4032DB6C: "spaf-textquery-stub",
     0x4032E130: "chain-head",
     0x44F6D0F8: "chain-cardwav-stub",
-    0x40A32040: "chain-spaf-entry",
-    0x40A35000: "chain-shim",
-    0x401EC618: "chain-base-handler",
-    0x40A36000: "nraw-shim",
-    0x40A37000: "liveguard-shim",
-    0x40A38000: "spaf-defaults-shim",
-    0x40A33000: "spaf-arena",
+    tail.UNITS["spaf-core"][0] + 0x40: "chain-spaf-entry",
+    tail.UNITS["chain-shim"][0]: "chain-shim",
+    CHAIN_BASE_HANDLER_Z8EXT: "chain-base-handler",
+    tail.UNITS["nraw-shim"][0]: "nraw-shim",
+    tail.UNITS["liveguard-shim"][0]: "liveguard-shim",
+    tail.UNITS["spaf-defaults-shim"][0]: "spaf-defaults-shim",
+    tail.UNITS["spaf-defaults-shim"][0] + 0x40: "spaf-defaults-entry-1",
+    tail.UNITS["spaf-defaults-shim"][0] + 0x80: "spaf-defaults-entry-2",
+    tail.UNITS["spaf-arena"][0]: "spaf-arena",
 }
-# 事件驱动位（静置冒烟预期不命中，不作为门禁）
-EVENT_DRIVEN = {"nraw-shim", "liveguard-shim", "spaf-defaults-shim", "spaf-arena"}
+# 事件驱动位（静置冒烟预期不命中，不作为门禁）。按裁定 R42，默认全开跳板的两个菜单入口
+# （0x44F74040、0x44F74080）也在其中。
+EVENT_DRIVEN = {
+    "spaf-defaults-entry-1",
+    "spaf-defaults-entry-2",
+    "nraw-shim",
+    "liveguard-shim",
+    "spaf-defaults-shim",
+    "spaf-arena",
+}
 # 六级链门禁（无卡与带卡均强制全部命中）
 CHAIN_GATES = {
     "spaf-textquery-stub",
@@ -819,9 +837,8 @@ CHAIN_GATES = {
     "chain-base-handler",
 }
 # z8-extended C 4.71 底座（第一回退包 05.01.p0）的断点表与门禁。底座不含叠加层，
-# 本模块在新底座上只探两处：文本链链头 0x4032E130 和它跳转到的处理器 0x401EE070，
+# 本模块在底座上只探两处：文本链链头 0x4032E130 和它跳转到的处理器 0x401EE070，
 # 两处都是门禁。
-CHAIN_BASE_HANDLER_Z8EXT = 0x401EE070
 Z8EXT_BASE_PROBE_SITES: dict[int, str] = {
     0x4032E130: "chain-head",
     CHAIN_BASE_HANDLER_Z8EXT: "chain-base-handler",
@@ -843,19 +860,19 @@ def execution_probe(
 ) -> dict:
     """以断点计数证明合成新增代码在整机引导/菜单流中被执行，并在带卡时读取控制态。
 
-    无卡和带卡均将 0x401EC618 ("chain-base-handler") 纳入 6 级链门禁。
+    无卡和带卡均将处理器 0x401EE070 ("chain-base-handler") 纳入 6 级链门禁。
     当 card 不为 None 时，在 6 个链断点全部命中并摘除后，通过 qtest
     read_nf_ctrl(g) 轮询等待 boot_phase in (2, 3) 终态（单次 stream_run
     时长 35 秒墙钟，避免 10 秒切片反复重置 phase=0），校验 magic ==
     0x31464E5A 后将 nf_ctrl 原样写入返回字典。
 
     probe_sites 是断点表（地址到名称），gates 是其中必须全部命中的名称集合。
-    两者为 None 时取 r32 的 PROBE_SITES 与 CHAIN_GATES，行为与从前相同。
+    两者为 None 时取 PROBE_SITES 与 CHAIN_GATES。
     gates 是空集合时抛 ValueError。给了 probe_sites 而没给 gates 时也抛 ValueError，
     因为默认的 CHAIN_GATES 未必在传入的断点表里。
     z8-extended 底座传 Z8EXT_BASE_PROBE_SITES 与 Z8EXT_BASE_GATES。
     expect_enabled_mask 是 expect_active 为 True 时 enabled_mask 的期望值。
-    它的默认值是 NF_MOD_ALL（0x3F），z8-extended 底座传 NF_MOD_ALL_Z8EXT（0x1FF）。
+    它的默认值是 NF_MOD_ALL（0x1FF），z8-extended C 4.71 底座与底座上的合成都用这个值。
     返回字典多一个键 probe_sites，值是本次用的断点表（{十六进制地址: 名称}）。
     """
     import re

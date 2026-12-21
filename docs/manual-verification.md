@@ -32,6 +32,7 @@ V71.7-r31 彻底移除了旧版 Fenestra 用户态插件框架，改为纯内核
 | V3b | 带 `FENESTRA/SAFE.FLAG` 负向安全旁路探针 | `build/cards/fen-safe-r31.raw` | 六级文本链全部命中，经 qtest 读取 `0xA1171B090` 确认 `magic = 0x31464E5A`、`boot_phase = 3`、`safe_bypass = 1`、`enabled_mask = 0` |
 | V3c | 老卡兼容探针（含旧 `STARTUP-Z8.0`、五个 `.wlm` 与既有 `*.CFG`，无 `SAFE.FLAG`） | `build/cards/fen-legacy-r17.raw` | 六级文本链全部命中，确认 r32 忽略旧插件文件并正常激活（`boot_phase = 2`、`safe_bypass = 0`、`enabled_mask = 0x3F`） |
 | V4 | 读卡区间证据 | `build/cards/fen-empty-r31.raw` | 使用 `tools/preadlog.so` 记录带卡 `boot_smoke` 的全部读偏移，确认读卡区间命中 `FENESTRA` 目录簇，证明退出安全旁路来自真实读卡 |
+| V4（`FWEXT` 变体） | 读卡区间证据，目录换成 `FWEXT` | `build/cards/fwext-empty.raw` | 做法同 V4。固件读到卡根目录里 `FWEXT` 的目录条目集（`0x340200` 处的扇区），向 `FWEXT` 目录簇（`0x400000`）写一次，运行后卡上多出 `FWEXT/SCSEL1.CFG`。做法与实测记录见第十节第 3 小节 |
 
 此外，构建期与单元测试强制检查底座哈希复现、双菜单位点纯净、spaf 32 个直通桩钩子剔除、单写者与身份区边界、新字符串 ID 区间（`0xFAD` 与 `0xFAE` 到 `0xFC2`）以及 liveguard 与 N-RAW 跳板的 Unicorn 执行等价。
 
@@ -251,6 +252,8 @@ V4 不在 pytest 套件里，按 r31 先例单独执行。做法：把 `build/ca
 
 判定：V4 通过。r32 合成镜像退出安全旁路进入激活态，来自真实读卡。
 
+z8-extended C 4.71 底座上的合成用 `FWEXT` 目录做同一项，模板卡换成 `build/cards/fwext-empty.raw`，做法与实测记录见第十节第 3 小节。
+
 ### 3. 日志扫描
 
 七个运行目录（V1、V2、V3 的引导与探针、V3b、V3c、V5）的全部 `.log` 文件里，`panic` 计数为 0，`Z8_UNKNOWN` 计数为 0。
@@ -419,7 +422,7 @@ V4 不在 pytest 套件里，按 r31 先例单独执行。做法：把 `build/ca
 
 同日第二条命令 `uv run pytest -q -m slow tests/test_smoke.py -k "probe or boot_smoke"` 在 r32 底座的合成包（Build ID `0xF9CAEA98`，MAIN SHA-256 `8bfb5523b3f423464c968f3cb710bbcf39b0b6748215b950928a085ab72cc7e6`）上跑了 V1、V2、V3、V3b、V3c 五项，5 项通过，23 项 deselected，用时 358.25 秒。r32 的合成包没有变：六级链门禁各命中一次，没命中的只有四个事件驱动位，`enabled_mask` 是 `0x3F`，V3c 的 `boot_cfg_loaded` 是 `0x07`，无卡和带卡的两次 `boot_smoke` 各 208 项检查全过。这条命令只证明 r32 流水线仍然可用。这段里的 `enabled_mask` 和 `boot_cfg_loaded` 也是用同一个临时 pytest 插件记下的，底座升级计划的 Task 3 运行这条命令时还加了 `-s`，让插件打印的控制块值进入日志。插件包住 `execution_probe` 和 `boot_smoke`，把两者的结果原样返回，所以按上面写的命令、不带插件运行，通过数相同。
 
-V2（六级链上探针）与 V4（读卡证据）在 z8-extended 底座上属于计划乙，本节没有做。交互核验与真机分阶段验证由用户执行，代理不做。
+V2（六级链上探针）与 V4（读卡证据）在 z8-extended 底座上属于计划乙，本节第 1、2 小节没有做。V4 的 `FWEXT` 变体在计划乙的合成上做了，见本节第 3 小节。交互核验与真机分阶段验证由用户执行，代理不做。
 
 2026-12-21 在 `369c115` 上（分支 `feat/z8-extended-integration`，底座升级计划 Task 3 的提交，运行时工作区干净）把整个测试套件连同慢速测试完整跑了一次，命令是 `uv run pytest -q -p no:cacheprovider -rs`：564 通过，4 跳过，0 失败，用时 20 分 48 秒（17:08 到 17:28），退出码 0，71 项慢速测试全部通过。跳过的 4 项里 3 项需要 PySide6（`tests/test_gui_app.py`、`tests/test_gui_shutter_sound.py`、`tests/test_gui_companion_tools.py` 各 1 项），另 1 项只在 Windows 执行（`tests/test_gui_shutter_audio.py` 的内嵌 FFmpeg 烟雾测试）。运行前 `pgrep -fa qemu-system-aarch64` 只显示检查命令自己，没有别的模拟器进程。
 
@@ -440,3 +443,39 @@ V2（六级链上探针）与 V4（读卡证据）在 z8-extended 底座上属�
 每个运行的 `result.json` 里 `error` 为空，`owned_qemu_stopped` 为真，日志里 `panic` 与 `Z8_UNKNOWN` 的计数都是 0。与第六节 r32 底座的结果相比，控制块只有 `enabled_mask` 不同：r32 是 `0x3F`，z8-extended 底座是 `0x1FF`。
 
 2026-12-21 在收束本计划的提交上（代码同 `c53dabc`，其后只有文档改动）把整个测试套件连同慢速测试完整跑了一次：551 通过，4 跳过（3 项需要 PySide6，1 项只在 Windows 执行），0 失败，用时 21 分 2 秒，71 项慢速测试全部通过。这次完整运行也在 `98047ab` 的源码上，`80f3a63` 的完整套件由底座升级计划的 Task 4 另跑，结果在本节第 1 小节。
+
+### 3. V4 读卡证据的 `FWEXT` 变体（计划乙合成，Build ID `0x5503F436`）
+
+z8-extended C 4.71 底座探测的目录是 `A:\FWEXT` 与 `B:\FWEXT`，`FENESTRA` 是兼容路径。计划乙把合成换到这个底座，V4 要用带 `FWEXT` 目录的卡再做一次。本小节是 2026-12-21 的实测记录。被测 MAIN 是 `compose()` 在计划乙 Task 6 的源码（提交 `5ccb348`）上的产物：81,874,944 字节，SHA-256 `bae9968565c9869bba71d3580f7fc6ddb73dc62755422c2a407f7d112f8dc02f`。
+
+模板卡是 `build/cards/fwext-empty.raw`，由预设 `fwext-empty` 生成。卡根只有一个空的 `FWEXT` 目录，没有 `FENESTRA`。做法与第六节第 2 小节相同，只换卡。在仓库根目录执行下面的命令。`build/aio/main.main` 是当次被测的合成 MAIN。第五条命令是 120 秒的带卡引导冒烟。
+
+```sh
+uv run python tools-src/exfat-inject/build_r31_card.py --preset fwext-empty
+cp --sparse=always build/cards/fwext-empty.raw /tmp/opencode/fwext-run.raw
+rm -f /tmp/opencode/fwext-pread.log
+rm -rf /tmp/opencode/fwext-v4-out
+PREAD_LOG=/tmp/opencode/fwext-pread.log LD_PRELOAD="$(pwd)/tools/preadlog.so" \
+uv run python -c "from pathlib import Path; from z8aio.smoke import boot_smoke; boot_smoke(Path('build/aio/main.main'), Path('/tmp/opencode/fwext-v4-out'), seconds=120, card=Path('/tmp/opencode/fwext-run.raw'))"
+z8-qemu/.local/venv/bin/python z8-qemu/tools/inspect_virtual_exfat.py /tmp/opencode/fwext-run.raw
+```
+
+读卡日志一行是一次调用。读的格式是 `pread64 fd=N n=字节数 off=偏移 ret=返回值`，写的格式相同，开头是 `pwrite64`。比对时取三样东西：`FWEXT` 在卡根目录里的目录条目集的位置，`FWEXT` 目录簇的位置，运行后卡上 `FWEXT` 里的文件。最后一条命令列出运行后卡上的全部条目和各自的首簇。目录条目集的位置这样取：卡根目录在 `0x340000`，按 32 字节一项往后读，`FWEXT` 的文件条目集是 `0x85`、`0xC0`、`0xC1` 三项，从 `0x340200` 开始。
+
+按上面的步骤跑了两次，两次的日志逐行相同。两次的引导冒烟都是 208 项检查全过，干净退出。两次运行挂的都是模板卡的稀疏副本。被测 MAIN 两次都放在临时目录里，是 `compose()` 的同一份产物，没有用 `build/aio/main.main`，因为记录时这个 worktree 的 `build/aio/` 里还是 r32 底座的合成。
+
+| 证据 | 值 | 判定 |
+|---|---|---|
+| 卡几何 | 分区偏移 1,048,576，簇 131,072 字节，根目录 `0x340000` | 与模板卡一致 |
+| `FWEXT` 条目集位置 | `[0x340200, 0x340260)`，首簇 10 | 与 `FENESTRA` 卡的位置相同 |
+| `pread` 命中条目集扇区 | 56 次，都在 `0x340200` 处的扇区 | 固件读到了 `FWEXT` 的目录条目 |
+| `pwrite` 命中 `FWEXT` 目录簇 | 1 次，`off = 0x400000`（簇区间 `[0x400000, 0x420000)`） | 固件把 `FWEXT` 当配置目录写回 |
+| `pwrite` 落在目录簇之外 | `off = 0x200000`（FAT 首扇区）、`off = 0x420000`（`SCSEL1.CFG` 数据簇） | 与第六节的记录逐项一致 |
+| 日志行数 | 144 行（141 次 `pread64`，3 次 `pwrite64`），每次 512 字节，都是 fd 24 | 没有短读，没有出错 |
+| 运行后的卡 | 多出 `FWEXT/SCSEL1.CFG`（64 字节，首簇 11） | 模板卡里没有这个文件 |
+
+判定：V4 的 `FWEXT` 变体通过。合成固件读到了 `FWEXT` 的目录条目集，并把 `FWEXT` 当作配置目录写回。读写的种类和顺序与第六节 r32 的记录相同。开头是 MBR 1 次、卡根目录首扇区 3 次、大小写表 13 个扇区各 1 次、分配位图 13 个扇区各 1 次。随后固件交替读卡根目录的两个扇区（`0x340200` 与 `0x340000`），这是目录搜索，共 56 轮。结尾是 3 次写入。与 r32 不同的只有目录搜索的轮数：r32 底座在 120 秒里是 26 轮，这里是 56 轮，两次运行相同。轮数只作记录，不作通过标准。通过标准是三件不变的事：条目集所在的扇区 `0x340200` 被读到，目录簇 `0x400000` 被写一次，运行后卡上有 `FWEXT/SCSEL1.CFG`。
+
+对照：同一份合成用 `build/cards/fen-empty-r31.raw`（空 `FENESTRA` 目录，没有 `FWEXT`）做同样的运行，也跑了两次，记录是 146 行（143 次 `pread64`，3 次 `pwrite64`），`FENESTRA` 条目集扇区 `0x340200` 读 57 次，卡根目录首扇区共读 59 次，运行后卡上多出 `FENESTRA/SCSEL1.CFG`。同一种卡的两次日志逐行相同。`FENESTRA` 卡的日志比 `FWEXT` 卡的多一轮目录搜索（两次读，57 轮对 56 轮），其余逐行相同：开头的读、结尾的 3 次写入（偏移也是 `0x200000`、`0x400000`、`0x420000`）都一样。两张模板卡运行前后的 SHA-256 不变，分别是 `a893c7c5…` 与 `7004b6ca…`。
+
+补充记录，不在测试套件里：用 `fwext-empty.raw` 的稀疏副本另跑了一次 `smoke.execution_probe`（带卡，不带期望值参数，断点表是合成的 `PROBE_SITES`，用时约 25 秒）。六级链各命中一次，没有命中的只有六个事件驱动位。控制块是 `boot_phase = 2`、`safe_bypass = 0`、`bypass_reason = 0`、`enabled_mask = 0x1FF`、`active_drive = 1`、`c64_status = 3`、`boot_cfg_loaded = 0`。也就是说，卡上只有空的 `FWEXT` 目录、没有 `FENESTRA` 时，合成固件同样进入激活态。带 `FWEXT` 目录的卡还没有写进自动化测试。

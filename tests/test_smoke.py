@@ -20,6 +20,45 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CARDS_DIR = REPO_ROOT / "build" / "cards"
 
+# Plan B（z8-extended C 4.71 底座上的合成）的期望值。写在这里，不从 z8aio.smoke 取：
+# 被测模块里的常量被改坏时，下面的用例要能发现（审计 G-F01、G-F02）。
+EXPECTED_PROBE_SITES: dict[int, str] = {
+    0x4032DB6C: "spaf-textquery-stub",
+    0x4032E130: "chain-head",
+    0x44F6D0F8: "chain-cardwav-stub",
+    0x44F71040: "chain-spaf-entry",
+    0x44F71800: "chain-shim",
+    0x401EE070: "chain-base-handler",
+    0x44F71840: "nraw-shim",
+    0x44F71880: "liveguard-shim",
+    0x44F74000: "spaf-defaults-shim",
+    0x44F74040: "spaf-defaults-entry-1",
+    0x44F74080: "spaf-defaults-entry-2",
+    0x44F72000: "spaf-arena",
+}
+EXPECTED_CHAIN_GATES = frozenset(
+    {
+        "spaf-textquery-stub",
+        "chain-head",
+        "chain-cardwav-stub",
+        "chain-spaf-entry",
+        "chain-shim",
+        "chain-base-handler",
+    }
+)
+EXPECTED_EVENT_DRIVEN = frozenset(
+    {
+        "spaf-defaults-entry-1",
+        "spaf-defaults-entry-2",
+        "nraw-shim",
+        "liveguard-shim",
+        "spaf-defaults-shim",
+        "spaf-arena",
+    }
+)
+EXPECTED_ENABLED_MASK = 0x1FF  # z8-extended C 4.71 底座激活时的 enabled_mask（r32 是 0x3F）
+EXPECTED_PROBE_SITES_HEX = {hex(va): name for va, name in EXPECTED_PROBE_SITES.items()}
+
 
 @pytest.fixture(scope="module")
 def composed_main(tmp_path_factory: pytest.TempPathFactory) -> Path:
@@ -244,6 +283,42 @@ def test_read_nf_ctrl_via_qtest_read_bytes():
     short_guest = _FakeGuest(payload[:24])
     with pytest.raises(RuntimeError, match="112|short|Z8NfControlState"):
         read_nf_ctrl(short_guest)
+
+
+def test_probe_sites_gates_and_enabled_mask_match_plan_b():
+    """断点表、六级门禁、事件驱动位与 enabled_mask 等于 Plan B 接口块的值（不启动模拟器）。"""
+    from z8aio import smoke, tail
+
+    assert smoke.NF_MOD_ALL == EXPECTED_ENABLED_MASK
+    assert not hasattr(smoke, "NF_MOD_ALL_Z8EXT")
+    assert smoke.PROBE_SITES == EXPECTED_PROBE_SITES
+    assert smoke.CHAIN_GATES == EXPECTED_CHAIN_GATES
+    assert len(smoke.CHAIN_GATES) == 6
+    assert smoke.EVENT_DRIVEN == EXPECTED_EVENT_DRIVEN
+
+    # 每个位点恰好属于一类：门禁或事件驱动位，两类不相交
+    names = set(smoke.PROBE_SITES.values())
+    assert len(names) == len(smoke.PROBE_SITES)
+    assert names == EXPECTED_CHAIN_GATES | EXPECTED_EVENT_DRIVEN
+    assert not (EXPECTED_CHAIN_GATES & EXPECTED_EVENT_DRIVEN)
+
+    # 自有单元起点的位点就是 tail.UNITS 里的地址，全部落在尾部四页
+    for unit in ("chain-shim", "nraw-shim", "liveguard-shim", "spaf-defaults-shim", "spaf-arena"):
+        va = tail.UNITS[unit][0]
+        assert smoke.PROBE_SITES[va] == unit
+        assert tail.PAGE_A <= va < tail.TAIL_END
+    core_va = tail.UNITS["spaf-core"][0]
+    assert smoke.PROBE_SITES[core_va + 0x40] == "chain-spaf-entry"
+    defaults_va = tail.UNITS["spaf-defaults-shim"][0]
+    assert smoke.PROBE_SITES[defaults_va + 0x40] == "spaf-defaults-entry-1"
+    assert smoke.PROBE_SITES[defaults_va + 0x80] == "spaf-defaults-entry-2"
+
+    # 链上三处底座位点不变（文本链链头、spaf 文本查询桩、card-wav 桩），
+    # 处理器换成 z8-extended 的 0x401EE070
+    assert smoke.PROBE_SITES[0x4032E130] == "chain-head"
+    assert smoke.PROBE_SITES[0x4032DB6C] == "spaf-textquery-stub"
+    assert smoke.PROBE_SITES[0x401EE070] == "chain-base-handler"
+    assert smoke.PROBE_SITES[0x44F6D0F8] == "chain-cardwav-stub"
 
 
 def test_validate_card_runs_before_tool_checks(tmp_path, monkeypatch):
@@ -1063,6 +1138,64 @@ def test_build_r31_card_verify_fsck_flags_bounds_and_fallback(tmp_path, monkeypa
         mod.verify_card_fsck(trunc_path)
 
 
+def test_build_r31_card_fwext_empty_preset(tmp_path, capsys):
+    """预设 fwext-empty 只在卡根建一个空的 FWEXT 目录，没有 FENESTRA；它排在 fen-empty 之后。"""
+    mod = _load_build_r31_card()
+
+    assert mod.preset_trees("fwext-empty") == ("fwext-empty.raw", {"FWEXT": {}})
+    assert mod.preset_trees("fen-empty") == ("fen-empty-r31.raw", {"FENESTRA": {}})
+    assert mod.preset_trees("fen-safe") == ("fen-safe-r31.raw", {"FENESTRA": {"SAFE.FLAG": b"SAFE\n"}})
+    assert mod.ALL_PRESETS[:2] == ("fen-empty", "fwext-empty")
+    assert len(set(mod.ALL_PRESETS)) == len(mod.ALL_PRESETS)
+    with pytest.raises(ValueError, match="unknown preset"):
+        mod.preset_trees("fwext")
+
+    # 走一遍命令行入口：输出到 --out-dir，模板是最小合规卡
+    tpl = _make_minimal_exfat_card(tmp_path / "template.raw")
+    template_bytes = tpl.read_bytes()
+    out_dir = tmp_path / "cards"
+    rc = mod.main(
+        [
+            "--preset",
+            "fwext-empty",
+            "--out-dir",
+            str(out_dir),
+            "--template",
+            str(tpl),
+            "--no-verify",
+        ]
+    )
+    assert rc == 0
+    info = json.loads(capsys.readouterr().out)
+    assert info["card"] == str(out_dir / "fwext-empty.raw")
+    assert info["bytes"] == len(template_bytes)
+    assert set(info["injected"]) == {"FWEXT"}
+    assert info["injected"]["FWEXT"]["files"] == {}
+
+    # 盘上核对：卡根只有 FWEXT 一个文件条目集，它是单簇目录，目录簇全是 0
+    img = (out_dir / "fwext-empty.raw").read_bytes()
+    part = 512  # 最小卡的分区起始 LBA 是 1
+    ss = 1 << img[part + 108]
+    sc = ss << img[part + 109]
+    heap, _count, root = struct.unpack_from("<III", img, part + 88)
+
+    def cluster(c: int) -> bytes:
+        off = part + heap * ss + (c - 2) * sc
+        return img[off : off + sc]
+
+    entries, _ = mod._scan_dir_entries(cluster(root))
+    assert set(entries) == {"FWEXT"}
+    fwext = entries["FWEXT"]
+    assert fwext["attr"] & 0x10
+    assert fwext["flags"] == 0x03
+    assert fwext["size"] == sc
+    assert cluster(fwext["first_cluster"]) == bytes(sc)
+    assert fwext["first_cluster"] == info["injected"]["FWEXT"]["first_cluster"]
+
+    # 模板卡本身不变
+    assert tpl.read_bytes() == template_bytes
+
+
 def test_embed_fen_card_import_has_no_side_effects():
     """历史归档脚本 embed_fen_card.py 导入时不得执行顶层写盘，且暴露 main()。"""
     script = REPO_ROOT / "tools-src" / "exfat-inject" / "embed_fen_card.py"
@@ -1084,27 +1217,20 @@ def test_boot_smoke_final_package(composed_main, tmp_path):
 
 @pytest.mark.slow
 def test_execution_probe_chain_sites(composed_main, tmp_path):
-    """V2 无卡安全旁路执行证据门禁：链上六级含 chain-base-handler 在整机流中真实执行。"""
-    from z8aio.smoke import CHAIN_GATES, EVENT_DRIVEN, execution_probe
+    """V2 无卡安全旁路执行证据门禁：链上六级（处理器 0x401EE070）用新断点表在整机流中真实执行。"""
+    from z8aio.smoke import execution_probe
 
     result = execution_probe(composed_main, out_dir=tmp_path / "probe-v2")
-    for name in CHAIN_GATES:
+    assert result["probe_sites"] == EXPECTED_PROBE_SITES_HEX
+    for name in EXPECTED_CHAIN_GATES:
         assert result["names_hit"].get(name, 0) >= 1
-    assert set(result["names_unhit"]) <= EVENT_DRIVEN
+    assert set(result["names_unhit"]) <= EXPECTED_EVENT_DRIVEN
 
 
 @pytest.mark.slow
 def test_boot_smoke_and_probe_with_empty_fenestra_card(composed_main, tmp_path):
     """V3 带空 FENESTRA/ 虚拟卡激活态：引导冒烟全过 + 六级链全命中 + Z8NfControlState 激活态。"""
-    from z8aio.smoke import (
-        CHAIN_GATES,
-        EVENT_DRIVEN,
-        NF_BYPASS_NONE,
-        NF_CTRL_MAGIC,
-        NF_MOD_ALL,
-        boot_smoke,
-        execution_probe,
-    )
+    from z8aio.smoke import NF_BYPASS_NONE, NF_CTRL_MAGIC, boot_smoke, execution_probe
 
     sparse_copy_card = _load_build_r31_card().sparse_copy_card
     tpl = CARDS_DIR / "fen-empty-r31.raw"
@@ -1123,28 +1249,23 @@ def test_boot_smoke_and_probe_with_empty_fenestra_card(composed_main, tmp_path):
         card=card_probe,
         expect_active=True,
     )
-    for name in CHAIN_GATES:
+    assert result["probe_sites"] == EXPECTED_PROBE_SITES_HEX
+    for name in EXPECTED_CHAIN_GATES:
         assert result["names_hit"].get(name, 0) >= 1
-    assert set(result["names_unhit"]) <= EVENT_DRIVEN
+    assert set(result["names_unhit"]) <= EXPECTED_EVENT_DRIVEN
     nf = result["nf_ctrl"]
     assert nf["magic"] == NF_CTRL_MAGIC
     assert nf["boot_phase"] == 2
     assert nf["safe_bypass"] == 0
     assert nf["bypass_reason"] == NF_BYPASS_NONE
-    assert nf["enabled_mask"] == NF_MOD_ALL
+    assert nf["enabled_mask"] == EXPECTED_ENABLED_MASK
     assert nf["active_drive"] in (1, 2)
 
 
 @pytest.mark.slow
 def test_execution_probe_with_safe_flag_enters_bypass(composed_main, tmp_path):
-    """V3b 带 FENESTRA/SAFE.FLAG 虚拟卡负向安全旁路：六级链全命中且 r32 进入 SAFE_FLAG 旁路态。"""
-    from z8aio.smoke import (
-        CHAIN_GATES,
-        EVENT_DRIVEN,
-        NF_BYPASS_SAFE_FLAG,
-        NF_CTRL_MAGIC,
-        execution_probe,
-    )
+    """V3b 带 FENESTRA/SAFE.FLAG 虚拟卡负向安全旁路：六级链全命中且进入 SAFE_FLAG 旁路态。"""
+    from z8aio.smoke import NF_BYPASS_SAFE_FLAG, NF_CTRL_MAGIC, execution_probe
 
     sparse_copy_card = _load_build_r31_card().sparse_copy_card
     tpl = CARDS_DIR / "fen-safe-r31.raw"
@@ -1158,9 +1279,10 @@ def test_execution_probe_with_safe_flag_enters_bypass(composed_main, tmp_path):
         expect_active=False,
         expect_bypass_reason=NF_BYPASS_SAFE_FLAG,
     )
-    for name in CHAIN_GATES:
+    assert result["probe_sites"] == EXPECTED_PROBE_SITES_HEX
+    for name in EXPECTED_CHAIN_GATES:
         assert result["names_hit"].get(name, 0) >= 1
-    assert set(result["names_unhit"]) <= EVENT_DRIVEN
+    assert set(result["names_unhit"]) <= EXPECTED_EVENT_DRIVEN
     nf = result["nf_ctrl"]
     assert nf["magic"] == NF_CTRL_MAGIC
     assert nf["boot_phase"] == 3
@@ -1172,14 +1294,7 @@ def test_execution_probe_with_safe_flag_enters_bypass(composed_main, tmp_path):
 @pytest.mark.slow
 def test_execution_probe_with_legacy_r17_card_activates(composed_main, tmp_path):
     """V3c 含 r17 老文件与既有 *.CFG（无 SAFE.FLAG）老卡兼容：六级链全命中且 3 份配置全加载。"""
-    from z8aio.smoke import (
-        CHAIN_GATES,
-        EVENT_DRIVEN,
-        NF_BYPASS_NONE,
-        NF_CTRL_MAGIC,
-        NF_MOD_ALL,
-        execution_probe,
-    )
+    from z8aio.smoke import NF_BYPASS_NONE, NF_CTRL_MAGIC, execution_probe
 
     sparse_copy_card = _load_build_r31_card().sparse_copy_card
     tpl = CARDS_DIR / "fen-legacy-r17.raw"
@@ -1193,15 +1308,16 @@ def test_execution_probe_with_legacy_r17_card_activates(composed_main, tmp_path)
         expect_active=True,
         expect_boot_cfg_mask=0x07,
     )
-    for name in CHAIN_GATES:
+    assert result["probe_sites"] == EXPECTED_PROBE_SITES_HEX
+    for name in EXPECTED_CHAIN_GATES:
         assert result["names_hit"].get(name, 0) >= 1
-    assert set(result["names_unhit"]) <= EVENT_DRIVEN
+    assert set(result["names_unhit"]) <= EXPECTED_EVENT_DRIVEN
     nf = result["nf_ctrl"]
     assert nf["magic"] == NF_CTRL_MAGIC
     assert nf["boot_phase"] == 2
     assert nf["safe_bypass"] == 0
     assert nf["bypass_reason"] == NF_BYPASS_NONE
-    assert nf["enabled_mask"] == NF_MOD_ALL
+    assert nf["enabled_mask"] == EXPECTED_ENABLED_MASK
     assert nf["active_drive"] in (1, 2)
     assert (nf["boot_cfg_loaded"] & 0x07) == 0x07
 
