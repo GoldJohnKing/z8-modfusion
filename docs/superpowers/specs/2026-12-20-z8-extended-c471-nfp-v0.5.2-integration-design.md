@@ -10,7 +10,7 @@
 
 ### 1.1 目标
 
-把 Z8 ModFusion 的底座从 fenestra-z8 V71.7-r32 换成 YCX81/z8-extended 的 C 4.71（内部身份 `04.71.p2`，提交 `98047ab`），把 NFP 从 v0.5.1 升到 v0.5.2，并让 ModFusion 自己的三层在新底座上继续工作。
+把 Z8 ModFusion 的底座从 fenestra-z8 V71.7-r32 换成 YCX81/z8-extended 的 C 4.71（内部身份 `04.71.p2`，已由 D20 改为 `04.71.p3`；提交 `98047ab`，已由 D20 改为 `80f3a63`），把 NFP 从 v0.5.1 升到 v0.5.2，并让 ModFusion 自己的三层在新底座上继续工作。
 
 - `compose()` 产出合成镜像，全部构建期审计通过。
 - 三层功能保持：7 类对焦优化模型（5 类主体识别加 2 类自动模式对象分类，改为卡上文件提供，见 4.6）、单点主体侦测（含默认全开）、存储卡自定义快门音（含 Live 录音保护与连拍修复）。
@@ -71,7 +71,7 @@
 | C3 | （已由 D7 取代）图形界面创建 `FWEXT` 目录，滤镜槽管理工具在打包时改写 | 用户决定 |
 | C4 | （已由 D12 修正）移除 `refs/fenestra-z8`，新增 `refs/z8-extended`。两个 z8-qemu 子模块都保留 | 后者只是 fenestra 构建器的伴生仓。BASELINE.md 保留历史记录 |
 | C5 | ModFusion 自己的单元和跳板全部放进 MAIN 尾部追加区的扩展页（见 4.4） | 新底座在引导拷贝终点以下没有一页无主的零区（见 2.2） |
-| C6 | 底座按上游默认身份 `04.71.p2` 构建，`05.01.p1` 由身份层在底座之后写入 | 与 r32 的做法一致，底座保持与上游默认构建可比 |
+| C6 | 底座按上游默认身份 `04.71.p2` 构建（已由 D20 修正：`80f3a63`，`04.71.p3`），`05.01.p1` 由身份层在底座之后写入 | 与 r32 的做法一致，底座保持与上游默认构建可比 |
 | C7 | NFP 等价审计改为 NFP 窗口完整性审计（见 4.7） | z8-extended 重定位了 NFP 的地址，参照包的逐字节对照不再成立 |
 | C8 | 实施按第 8 章的九个关卡推进，每个关卡有书面的通过标准 | 与 r32 整合的先例一致 |
 | C9 | （已由 D6 取代）图形界面和命令行套件的版本号不变 | 用户决定 |
@@ -525,7 +525,7 @@ Route B 在每次 Core 2 重新初始化前都会被调用，只有正在录像�
 - `6a54e6d` Release C 4.71（04.71.p3）：C64 bank 与关机持久化、双徽标 HUD、鸟类与人脸修复、打包器。`e092527` 人脸优先与对焦：LAND5 眼部救援、太阳穴假眼抑制。`80f3a63` 胶片模拟：HDA1 连拍时清零 Lane 6 的临时栈指针。
 - 47 个文件，增加 2324 行，删除 340 行。改动在 `modules/face-priority`、`modules/ai-af`、`modules/filmsim-hdf`、`modules/live-photo`、`modules/c64-slots`、`core/runtime/ext_menu/ext_cfg.c`、`core/runtime/pb-fix37/runtime.c`、`core/include/z8_nf_shared.h`、文档和测试。
 - 没有变的部分：`core/pipeline/builder.py` 没有改。`build.py` 只把 `--tag` 的默认值从 `p2` 改成 `p3`。`compat/nfp/relocate_nfp.py` 与 `compat/nfp/apply_nfp.py` 没有改。NFP 的固定提交不变。
-- 第 2.2 节和 7.2 的 U3 行里的哈希、Build ID 与地址是 `98047ab` 的值，属于历史。附录 B 已按 `80f3a63` 更新，搬动的行同时注出 `98047ab` 的旧值。
+- 第 2.2 节里的哈希、Build ID 与地址是 `98047ab` 的值，属于历史。`80f3a63` 的值见 `BASELINE.md` 和 `docs/analysis/base-z8ext-c471-inventory.json`。7.2 的 U3 行列了 `98047ab` 和 `80f3a63` 两组地址。附录 B 已按 `80f3a63` 更新，搬动的行同时注出 `98047ab` 的旧值。
 - `80f3a63` 底座（底座升级计划 Task 2，2026-12-21）：MAIN SHA-256 `fbed84c95c5cbf86e5bb0ab24a51bcff08186ac69e977026b9bea0c8aac5c422`，升级包 SHA-256 `7e23b1e1d78b3ef5fda41813c400495d260438d67a283efacded34ea69535f64`，Build ID `0xABB06030`。第一回退包 `05.01.p0`（Task 3）：MAIN SHA-256 `91a3b724924beafa660a79f15af6cef5a5909933e1bbcc9083f172bc1eeb58bf`，升级包 SHA-256 `a9079e4072478bc6ef2b55075b18f650c4d5c30df9b56a1be32b1b1b8973e9f4`，Build ID `0x8F848684`。完整记录见 `BASELINE.md` 和 `docs/analysis/base-z8ext-c471-inventory.json`。
 
 ### 9.2 评估方法
@@ -539,7 +539,7 @@ Route B 在每次 Core 2 重新初始化前都会被调用，只有正在录像�
 - bundle 目录 `build/inputs/nfp-bundles/z8ext-80f3a63-nfp-v0.5.2/`，底座目录 `build/base-z8ext-c471-80f3a63/`。`98047ab` 的两个目录原样保留，不覆盖。
 - 重定位器没有改，所以 bundle 的字节应当与 `98047ab` 的相同。不相同就停下来报告。
 - 底座的哈希、Build ID、形态断言的地址、符号地址、位点状态和解码地址按 9.2 的证据更新。
-- 第一回退包的身份仍是 `05.01.p0`（5.4），Build ID 变化。QEMU 的 V1、V3、V3b、V3c 在新回退包上重跑（2026-12-21 已重跑，全部通过，见 9.1 和 `docs/manual-verification.md` 第十节）。
+- 第一回退包的身份仍是 `05.01.p0`（5.4），Build ID 变化。QEMU 的 V1、V3、V3b、V3c 在新回退包上重跑（2026-12-21 已重跑，全部通过，结果见 `docs/manual-verification.md` 第十节）。
 - 记录：`BASELINE.md` 加新底座的一节，`98047ab` 的一节保留为历史；盘点和对账表草案重新生成；刷机文档的回退包行；本文件附录 B 的地址和 U2。
 
 ### 9.4 路线

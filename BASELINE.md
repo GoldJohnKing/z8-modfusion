@@ -12,7 +12,7 @@
 
 2026-12-15 用户在 z8-qemu 与 Nikon Z8 真机上核验 Build ID `0xF9CAEA98`（默认推荐组合，r32 底座加自动模式对象分类模型），按阶段确认后签收，2026-12-16 把 `release-manifest.json` 的 `device_verified` 改为 `true`。这次真机验证不是严谨的全覆盖测试，没有逐项结论，D8 场景 4 未通过，发现的问题记在 `docs/manual-verification.md` 第九节与 `README.md` 的「已知限制」。
 
-2026-12-20 把 NikonFirmwarePatch 子模块升到 v0.5.2，并新增 z8-extended 子模块。2026-12-21 换用 z8-extended 的 C 4.71 底座。r32 流水线在本计划里保持可用，新的合成镜像在计划乙产出。
+2026-12-20 把 NikonFirmwarePatch 子模块升到 v0.5.2，并新增 z8-extended 子模块。2026-12-21 换用 z8-extended 的 C 4.71 底座，同日底座升到 main 的头 `80f3a63`，内部身份 `04.71.p3`。r32 流水线在本计划里保持可用，新的合成镜像在计划乙产出。
 
 ## 十一个子模块
 
@@ -114,7 +114,7 @@ r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0
 | 字体 `NotoSansSC[wght].ttf`（SIL OFL 1.1，许可是同目录的 `OFL.txt`） | 17,772,300 B | `a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da` |
 | 工具链（`tools/llvm-21.1.8-ubuntu` 的 clang-21、`ld.lld`、`llvm-nm` 等，`tools/llvm-18.1.8-noble` 的 clang-18） | 无 | Ubuntu clang version 21.1.8 (6ubuntu1)，Ubuntu clang version 18.1.8 (20ubuntu8) |
 
-模块在构建前后的核对项目与上一节相同，固定值换成上表和下面变化对照表里的新值。输出目录已存在时只核对五个文件的哈希、`manifest.json` 的 `build_id` 等于 `0xABB06030`、`stage1/payload.elf` 是文件。`verify_reproducible` 调用了三次，每次构建两次，默认目录另构建一次；还在盘上的五次构建，五个文件和 `stage1/payload.elf` 逐字节相同，另两次的 MAIN 哈希相同。NFP bundle 的 `v050_bundle.bin` 和 `manifest.json` 与 `98047ab` 的 bundle 逐字节相同（`cmp` 无输出），`receipt.txt` 只有输出路径一行不同，因为重定位器 `compat/nfp/relocate_nfp.py` 和 `compat/nfp/apply_nfp.py` 在两个提交之间没有改。
+模块在构建前后的核对项目与上一节相同，固定值换成上表和下面变化对照表里的新值。输出目录已存在时只核对五个文件的哈希、`manifest.json` 的 `build_id` 等于 `0xABB06030`、`stage1/payload.elf` 是文件。底座一共构建了七次，`verify_reproducible` 调用了三次，每次构建两次，默认目录另构建一次。每一次调用里的两次构建，五个文件的哈希都相同。后两次调用的四次构建和默认目录那一次，五个文件逐字节比较过，都相同；第一次调用的两次构建只有 MAIN 的哈希留了下来，与另外五次相同。NFP bundle 的 `v050_bundle.bin` 和 `manifest.json` 与 `98047ab` 的 bundle 逐字节相同（`cmp` 无输出），`receipt.txt` 只有输出路径一行不同，因为重定位器 `compat/nfp/relocate_nfp.py` 和 `compat/nfp/apply_nfp.py` 在两个提交之间没有改。
 
 工具链文件与 r31、r32 底座用的是同一套。上游没有发布参照哈希，这些值是本机多次构建一致的记录。`build/base-r17`、`build/base-r31`、`build/base-r32` 与 `build/base-z8ext-c471` 保持原样，没有覆盖。升级计划见 `docs/superpowers/plans/2026-12-21-z8-extended-base-upgrade-80f3a63.md`。
 
@@ -132,6 +132,7 @@ r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0
 | `BASE_STAGE_SHA256` 的 `stage1/stage1.main` | `e9fcfc3f…` | `3857ac5e…` | 同上三处相同；`build.log` 的 `[Stage 1 DONE]` 一行 |
 | `BASE_STAGE_SHA256` 的 `stage2/stage2.main` | `0337014f…` | `cdc8932f…` | 同上三处相同；`build.log` 里 stage2 回执的 `final_main_sha256` |
 | `BASE_BUILD_ID` | `0x99AD0473` | `0xABB06030` | `manifest.json` 的 `build_id` 是 `"0xabb06030"`；MAIN `0x401FE060` 处的字由 `99ad0473` 变为 `abb06030` |
+| `BUNDLE_ZLIB_SHA256`、`BUNDLE_MANIFEST_SHA256`、`RELOC_ON_STOCK_MAIN_SHA256`（NFP bundle 的三个哈希） | `792436d1…`、`0048cd7c…`、`5db53782…` | 相同（不变） | 新 bundle 的 `v050_bundle.bin` 和 `manifest.json` 与 `98047ab` 的 bundle 用 `cmp` 比较，没有输出；重定位器 `compat/nfp/relocate_nfp.py` 和 `compat/nfp/apply_nfp.py` 在两个提交之间没有改 |
 | `RUNTIME_VA` | `0x4019F020` | `0x4019F020`（不变） | 下面符号 `runtime` 的那一行 |
 | `WANTED_VA` | `0x4019FB0C` | `0x4019FB0C`（不变） | 下面符号 `wanted` 的那一行 |
 | `CHAIN_HEAD_VA` | `0x4032E130` | `0x4032E130`（不变） | 字 `d0fffa17`，`b 0x401ee070`，新旧相同；原厂是 `d2958909 mov x9, #0xac48` |
@@ -189,7 +190,7 @@ r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0
 | 底座回执里的 15 个钩子 | 15 个，全部已改 | 相同（不变），VA 和状态不变 | `receipt_hooks` |
 | `nfp_string_range` | `3137..3262` | `3137..3262`（不变） | `compat/nfp/apply_nfp.py` 在两个提交之间没有改 |
 
-共 62 行，其中 22 行的值变了，40 行不变。
+共 63 行，其中 22 行的值变了，41 行不变。
 
 ### 第一回退包（05.01.p0）
 
