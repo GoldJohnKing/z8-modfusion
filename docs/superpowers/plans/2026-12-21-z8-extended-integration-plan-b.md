@@ -41,7 +41,7 @@
   - `IMAGE_LEN = 81_874_944`, `GROWTH = 67_235`, `BANNER_VA = 0x44F74FF3` (13 bytes)
   - `UNITS: dict[str, tuple[int, int]]` = name to (VA, length): `spaf-core (0x44F71000, 1552)`, `chain-shim (0x44F71800, 32)`, `nraw-shim (0x44F71840, 40)`, `liveguard-shim (0x44F71880, 36)`, `spaf-arena (0x44F72000, 7600)`, `spaf-defaults-shim (0x44F74000, 192)`, `cwburst-shim-a (0x44F74200, 64)`, `cwburst-shim-b (0x44F74240, 64)`, `cwburst-shim-c (0x44F74280, 64)`, `banner (0x44F74FF3, 13)`
   - `CARDWAV_APPEND_END = 0x44F70708` (the appended area without its last 13 bytes)
-  - `EXEC_MAP_VA = 0x44F16050` (32 bytes); `EXEC_MAP_PREIMAGE` and `EXEC_MAP_POSTIMAGE` as 32-byte `bytes` (`struct.pack("<5Q", ...)` of `{2, 15, 0x44F6C000, 0x44F71000, 0x44F6C000}` and `{2, 15, 0x44F6C000, 0x44F75000, 0x44F6C000}`)
+  - `EXEC_MAP_VA = 0x44F16050` (32 bytes); `EXEC_MAP_PREIMAGE` and `EXEC_MAP_POSTIMAGE` as 32-byte `bytes` (`struct.pack("<IIQQQ", ...)` of `{2, 15, 0x44F6C000, 0x44F71000, 0x44F6C000}` and `{2, 15, 0x44F6C000, 0x44F75000, 0x44F6C000}`)
   - `spaf_window() -> tuple[int, int]` = `(PAGE_A, PAGE_BC + 8192)`
   - `assert_layout() -> None`: every unit inside the tail, no two units overlapping, every unit after `CARDWAV_APPEND_END`, the banner at `IMAGE_LEN - 13` from `0x40160000`, raises `AssertionError` naming the unit.
   - `assert_branch_range(src: int, dst: int) -> None`: raises `ValueError` when `abs(dst - src) >= 0x8000000`.
@@ -69,7 +69,7 @@ def test_assert_branch_range():
         tail.assert_branch_range(0x44F71800, 0x44F71800 + 0x8000000)
 
 def test_exec_map_records():
-    assert tail.EXEC_MAP_PREIMAGE == struct.pack("<5Q", 2, 15, 0x44F6C000, 0x44F71000, 0x44F6C000)
+    assert tail.EXEC_MAP_PREIMAGE == struct.pack("<IIQQQ", 2, 15, 0x44F6C000, 0x44F71000, 0x44F6C000)
     assert tail.EXEC_MAP_POSTIMAGE[16:24] == struct.pack("<Q", 0x44F75000)
     assert tail.padding(0x44F70708 - 0x40160000) == bytes(0x44F71000 - 0x44F70708)
 ```
