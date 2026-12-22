@@ -1,11 +1,14 @@
 """卡上资源清单与 FWEXT 投放规则。
 
 图形界面只拥有存储卡 FWEXT 目录里的 8 个固定文件名（设计 C12、D10、D14）：
-7 个模型文件名加 ZF_GRAIN.BIN。本模块管三件事。
+7 个模型文件名加 ZF_GRAIN.BIN。本模块管五件事。
 
 - rules/card-assets.json 记录 card-assets/ 下 18 个源文件的路径、大小、SHA-256 和
   来源，以及投放时的固定文件名、类别和版本。清单入库，文件不入库（D15）。
 - verify_card_assets() 按清单核对资源目录。
+- card_models_document() 和 render_card_models() 生成发布侧的卡上模型文件清单
+  card-models.json（schema z8-modfusion-card-models/v1），它不是图形界面写进输出目录的
+  那份同名文件。
 - place_selection() 按用户的选择投放文件。非原厂版本写入或覆盖，原厂删除，
   ZF_GRAIN.BIN 默认写入、复选框关掉时删除。其他文件一律不动，只列进报告。
 
@@ -33,9 +36,15 @@ import struct
 from pathlib import Path, PurePosixPath
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-CARD_ASSETS_DIR = REPO_ROOT / "card-assets"
+CARD_ASSETS_DIRNAME = Path("card-assets")
+CARD_ASSETS_DIR = REPO_ROOT / CARD_ASSETS_DIRNAME
 MANIFEST = REPO_ROOT / "rules" / "card-assets.json"
 MANIFEST_SCHEMA = "z8aio-card-assets/v1"
+
+# 发布侧的卡上模型文件清单 card-models.json：schema、文件名和它描述的存储卡目录。
+CARD_MODELS_SCHEMA = "z8-modfusion-card-models/v1"
+CARD_MODELS_FILENAME = "card-models.json"
+CARD_DIR_NAME = "FWEXT"
 
 # 图形界面拥有的 8 个 FWEXT 固定文件名（C12）。这个顺序也是报告的顺序。
 OWNED_NAMES: tuple[str, ...] = (
@@ -276,6 +285,77 @@ def selection_files(manifest: dict, selection: dict[str, str]) -> list[dict]:
         entry = index[(category, version)]
         chosen[entry["card_name"]] = dict(entry)
     return [chosen[name] for name in OWNED_NAMES if name in chosen]
+
+
+def card_models_document(manifest: dict) -> dict:
+    """发布侧的卡上模型文件清单（card-models.json 的内容），按清单和模型目录拼出。
+
+    顶层的键：
+    - schema：CARD_MODELS_SCHEMA；card_dir：存储卡上的目录名 FWEXT。
+    - owned_names：图形界面拥有的 8 个固定文件名，顺序同 OWNED_NAMES。
+    - default_selection：{类别: 默认版本}，默认选择（鸟类 744 是 field1，D16）。
+    - zf_grain_default：True，ZF_GRAIN.BIN 默认写入（D14）。
+    - categories：7 个模型类别，键的顺序是目录的顺序。每个类别有 label、card_name
+      （投放时的固定文件名）、default（默认版本）和 versions。每个版本有 label、
+      card_name、path（相对 card-assets/ 的源文件路径）、size、sha256 和 source；
+      选原厂（stock）的版本没有文件，后四项是 None。
+    - zf_grain：ZF_GRAIN.BIN 的那一条（card_name、path、size、sha256、source）。
+
+    清单里的每个文件在结果里出现一次。类别、版本、顺序、标签和默认版本取自模型目录
+    （z8aio.catalog），文件事实取自 manifest。两者对不上时抛 ValueError（同
+    catalog.build_categories）。manifest 不改动，同样的输入得到同样的结果。
+
+    目录模块在导入时读本模块（它从 rules/card-assets.json 取文件事实），所以这里在
+    函数里导入目录模块。
+    """
+    from . import catalog
+
+    built = catalog.build_categories(manifest)
+    categories: dict[str, dict] = {}
+    for key, category in built.items():
+        versions: dict[str, dict] = {}
+        for version, variant in category.variants.items():
+            versions[version] = {
+                "label": variant.label,
+                "card_name": category.card_name,
+                "path": variant.path,
+                "size": variant.size,
+                "sha256": variant.file_sha256,
+                "source": variant.source,
+            }
+        categories[key] = {
+            "label": category.label,
+            "card_name": category.card_name,
+            "default": category.default_variant,
+            "versions": versions,
+        }
+    grain = next(
+        (entry for entry in manifest["files"] if entry["card_name"] == ZF_GRAIN_NAME), None
+    )
+    if grain is None:
+        raise ValueError(f"the card asset manifest lists no entry for {ZF_GRAIN_NAME}")
+    return {
+        "schema": CARD_MODELS_SCHEMA,
+        "card_dir": CARD_DIR_NAME,
+        "owned_names": list(OWNED_NAMES),
+        "default_selection": {key: cat.default_variant for key, cat in built.items()},
+        "zf_grain_default": True,
+        "categories": categories,
+        "zf_grain": {
+            "card_name": ZF_GRAIN_NAME,
+            "path": grain["path"],
+            "size": grain["size"],
+            "sha256": grain["sha256"],
+            "source": grain["source"],
+        },
+    }
+
+
+def render_card_models(manifest: dict) -> bytes:
+    """card-models.json 的字节内容：card_models_document() 的 JSON（缩进 2，UTF-8，末尾换行）。"""
+    document = card_models_document(manifest)
+    text = json.dumps(document, ensure_ascii=False, indent=2)
+    return text.encode("utf-8") + b"\n"
 
 
 def _write_replaced(target: Path, data: bytes) -> None:

@@ -2,13 +2,13 @@
 
 金样测试需要真实冻结输入（仓库约定：缺文件即失败，不跳过）：
 - z8-qemu/.local/firmware/Z_8_0311.bin（原厂包，用户自备）
-- build/aio/Z_8_AIO_0501p1.patch（预编译补丁，gitignored 产物，
-  由 scripts/build_release_patch.py 从 build/inputs/stock_main.bi 与
-  build/aio/main.main 生成）
+- build/aio-z8ext/Z_8_AIO_0501p1.patch（预编译补丁，gitignored 产物，
+  由 scripts/build_release_patch.py 在 z8-extended 底座的合成上生成）
 """
 
 import dataclasses
 import hashlib
+import importlib.util
 import json
 import os
 import random
@@ -27,23 +27,27 @@ from z8aio import release
 REPO_ROOT = Path(__file__).resolve().parents[1]
 ROOT_MANIFEST = REPO_ROOT / "release-manifest.json"
 STOCK_PATH = REPO_ROOT / "z8-qemu" / ".local" / "firmware" / "Z_8_0311.bin"
-PATCH_PATH = REPO_ROOT / "build" / "aio" / "Z_8_AIO_0501p1.patch"
+# 发布产物目录：compose() 的默认输出目录，补丁和卡上模型文件清单也写在这里。
+PRODUCTS_DIR = REPO_ROOT / "build" / "aio-z8ext"
+PATCH_PATH = PRODUCTS_DIR / "Z_8_AIO_0501p1.patch"
+PACKAGE_PATH = PRODUCTS_DIR / "Z_8_AIO_0501p1.bin"
+MAIN_PATH = PRODUCTS_DIR / "main.main"
+CARD_MODELS_PATH = PRODUCTS_DIR / "card-models.json"
 SCRIPT_PATH = REPO_ROOT / "scripts" / "release_firmware.py"
+BUILD_SCRIPT_PATH = REPO_ROOT / "scripts" / "build_release_patch.py"
 
-# BASELINE.md 冻结值（独立对照，不取自 manifest）
+# 冻结值（独立对照，不取自 manifest）：z8-extended 80f3a63 底座，计划丙 Task 4 重冻结。
+# 固件不写模型，补丁结果就是最终 MAIN，所以 base_main 与 target_main 相同。
 FROZEN_VERSION = "05.01.p1"
-FROZEN_BUILD_ID = 0xF9CAEA98
-FROZEN_BASE_BUILD_ID = 0x97D1176C
-FROZEN_MAIN_SIZE = 81_856_277
-FROZEN_BASE_MAIN_SHA = (
-    "6a49ac51accb32140a0f570f6cb536374c7627f8b9f8d0016b0f57f42a7d090b"
-)
+FROZEN_BUILD_ID = 0x5503F436
+FROZEN_BASE_BUILD_ID = 0xABB06030
+FROZEN_MAIN_SIZE = 81_874_944
 FROZEN_MAIN_SHA = (
-    "8bfb5523b3f423464c968f3cb710bbcf39b0b6748215b950928a085ab72cc7e6"
+    "bae9968565c9869bba71d3580f7fc6ddb73dc62755422c2a407f7d112f8dc02f"
 )
-FROZEN_PACKAGE_SIZE = 99_099_685
+FROZEN_PACKAGE_SIZE = 99_118_352
 FROZEN_PACKAGE_SHA = (
-    "1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e"
+    "89e9f3dcd04106bb2e5d6a42735af56e3f4cb1713f8026c4fd91eec8197142ba"
 )
 STOCK_SIZE = 99_051_117
 STOCK_SHA = (
@@ -53,19 +57,30 @@ STOCK_MAIN_SIZE = 81_807_709
 STOCK_MAIN_SHA = (
     "2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853"
 )
-FROZEN_PATCH_SIZE = 1_951_745
+# 补丁与卡上模型文件清单的事实：scripts/build_release_patch.py 在 2026-12-22 的第一次真实运行
+# 打印的值，照抄后钉住。
+FROZEN_PATCH_SIZE = 2_471_714
 FROZEN_PATCH_SHA = (
-    "f17853cdc46d1523f9318b3e477b743bb4d0b1d712618399bb80f0ce9ae7035e"
+    "6781275f303e2fdb68933d760ca828bb68a81dfcdbbc09e72721829b3570072b"
 )
-FROZEN_COMBINATIONS_SIZE = 647_495
-FROZEN_COMBINATIONS_SHA = (
-    "69f42cb32f3d86cd877ca179a61685616d0af0ecd689b29cd2f5ea69351a6e60"
+FROZEN_PATCH_RECORDS = 540_364
+FROZEN_PATCH_DATA_BYTES = 2_856_861
+FROZEN_CARD_MODELS_SIZE = 8_397
+FROZEN_CARD_MODELS_SHA = (
+    "af5f42892013591819948b238b1da2aeb53c6bfcb0ee60734596cf14e14a0dea"
 )
-# V71.7-r32 底座重冻结（2026-12-15）：两项统计随新补丁实测更新。
-FROZEN_PATCH_RECORDS = 495_667
-FROZEN_PATCH_DATA_BYTES = 2_309_903
+FROZEN_CARD_ASSETS_SIZE = 6_194
+FROZEN_CARD_ASSETS_SHA = (
+    "bed122f9ce91c34670e2fc38c2619de8bd8352ddbf325e22f847cea0515debb5"
+)
 
 RUNTIME_ID_OFF = 0x14EAA90  # VA 0x4164AA90（identity 运行时身份 9 字节）
+
+# 裁定 R57 的做法：发布文档（README、用户指南、资产清单）在计划丙 Task 7 按新冻结值重写，
+# 在那之前比对文档里哈希副本和补丁统计的三个测试按 xfail 处理。
+xfail_until_task_7 = pytest.mark.xfail(
+    strict=False, reason="release docs are rewritten in Task 7 (plan C)"
+)
 
 
 def _manifest_dict(**overrides):
@@ -79,16 +94,22 @@ def _manifest_dict(**overrides):
             "filename": "Z_8_AIO_0501p1.patch",
             "size": FROZEN_PATCH_SIZE,
             "sha256": FROZEN_PATCH_SHA,
+            "records": FROZEN_PATCH_RECORDS,
+            "data_bytes": FROZEN_PATCH_DATA_BYTES,
             "role": "precompiled patch",
             "source": "release asset",
         },
-        "combinations": {
-            "filename": "model-combinations.json",
-            "size": FROZEN_COMBINATIONS_SIZE,
-            "sha256": FROZEN_COMBINATIONS_SHA,
-            "count": 1920,
-            "default": "700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2",
-            "role": "combinations table",
+        "card_models": {
+            "filename": "card-models.json",
+            "size": FROZEN_CARD_MODELS_SIZE,
+            "sha256": FROZEN_CARD_MODELS_SHA,
+            "role": "card model list",
+        },
+        "card_assets": {
+            "filename": "rules/card-assets.json",
+            "size": FROZEN_CARD_ASSETS_SIZE,
+            "sha256": FROZEN_CARD_ASSETS_SHA,
+            "role": "card asset manifest",
         },
         "stock_package": {
             "filename": "Z_8_0311.bin",
@@ -103,7 +124,7 @@ def _manifest_dict(**overrides):
         },
         "base_main": {
             "size": FROZEN_MAIN_SIZE,
-            "sha256": FROZEN_BASE_MAIN_SHA,
+            "sha256": FROZEN_MAIN_SHA,
         },
         "target_main": {
             "size": FROZEN_MAIN_SIZE,
@@ -139,16 +160,128 @@ def test_manifest_loads_and_matches_baseline():
     m = release.load_manifest(ROOT_MANIFEST)
     assert m.version == FROZEN_VERSION
     assert m.build_id == FROZEN_BUILD_ID
-    # 随 r32 底座与自动模式模型重冻结置回 false；2026-12-15 用户真机验证签收后改回 true
-    assert m.device_verified is True
+    assert m.base_build_id == FROZEN_BASE_BUILD_ID
+    # 新底座先置 false（设计 4.8）；用户在真机上验证签收后（关卡九）改回 true
+    assert m.device_verified is False
     assert m.patch.filename == "Z_8_AIO_0501p1.patch"
     assert (m.patch.size, m.patch.sha256) == (FROZEN_PATCH_SIZE, FROZEN_PATCH_SHA)
     assert m.stock.filename == "Z_8_0311.bin"
     assert (m.stock.size, m.stock.sha256) == (STOCK_SIZE, STOCK_SHA)
     assert (m.stock_main.size, m.stock_main.sha256) == (STOCK_MAIN_SIZE, STOCK_MAIN_SHA)
-    assert (m.target_main.size, m.target_main.sha256) == (FROZEN_MAIN_SIZE, FROZEN_MAIN_SHA)
+    assert (m.base_main.size, m.base_main.sha256) == (FROZEN_MAIN_SIZE, FROZEN_MAIN_SHA)
+    assert m.target_main == m.base_main  # 不写模型：补丁结果就是最终 MAIN
     assert m.output.filename == "Z_8_AIO_0501p1.bin"
     assert (m.output.size, m.output.sha256) == (FROZEN_PACKAGE_SIZE, FROZEN_PACKAGE_SHA)
+    assert m.card_models.filename == "card-models.json"
+    assert m.card_assets.filename == "rules/card-assets.json"
+
+
+def test_manifest_v4_has_card_models_and_no_combinations():
+    """v4 清单去掉组合表一段，改记卡上模型文件清单和卡上资源清单（设计 4.8）。
+
+    清单里的补丁事实等于补丁文件的头段，card_assets 的哈希等于入库的
+    rules/card-assets.json，发布说明写明新的 Build ID、升级包哈希和目录改名。
+    """
+    payload = json.loads(ROOT_MANIFEST.read_text(encoding="utf-8"))
+    assert "combinations" not in payload
+    for key in (
+        "card_models",
+        "card_assets",
+        "patch",
+        "stock_package",
+        "stock_main",
+        "base_main",
+        "target_main",
+        "output",
+        "references",
+        "notes",
+    ):
+        assert key in payload, key
+    assert payload["device_verified"] is False
+    assert payload["build_id"] == f"0x{FROZEN_BUILD_ID:08X}"
+    assert payload["base_build_id"] == f"0x{FROZEN_BASE_BUILD_ID:08X}"
+    # 不写模型：两段的大小和哈希相同，只有说明文字不同
+    assert payload["base_main"]["size"] == payload["target_main"]["size"] == FROZEN_MAIN_SIZE
+    assert payload["base_main"]["sha256"] == payload["target_main"]["sha256"] == FROZEN_MAIN_SHA
+    assert not hasattr(release, "load_combinations")
+    assert not hasattr(release, "COMBINATIONS_SCHEMA")
+
+    patch = release.parse_patch(PATCH_PATH.read_bytes())
+    assert payload["patch"]["records"] == len(patch["records"]) == FROZEN_PATCH_RECORDS
+    assert (
+        payload["patch"]["data_bytes"]
+        == patch["stock_leak_check"]["data_bytes"]
+        == FROZEN_PATCH_DATA_BYTES
+    )
+    assert patch["build_id"] == f"0x{FROZEN_BASE_BUILD_ID:08X}"
+    for key in ("size", "sha256"):
+        assert patch["target_main"][key] == payload["base_main"][key]
+
+    card_assets_path = REPO_ROOT / "rules" / "card-assets.json"
+    assert payload["card_assets"]["sha256"] == release.sha256_file(card_assets_path)
+    assert payload["card_assets"]["sha256"] == FROZEN_CARD_ASSETS_SHA
+    assert payload["card_assets"]["size"] == card_assets_path.stat().st_size
+    assert payload["card_assets"]["size"] == FROZEN_CARD_ASSETS_SIZE
+    m = release.load_manifest(ROOT_MANIFEST)
+    assert (m.card_models.size, m.card_models.sha256) == (
+        FROZEN_CARD_MODELS_SIZE,
+        FROZEN_CARD_MODELS_SHA,
+    )
+    assert m.card_models.size == CARD_MODELS_PATH.stat().st_size
+    assert release.sha256_file(CARD_MODELS_PATH) == FROZEN_CARD_MODELS_SHA
+    assert (m.patch.records, m.patch.data_bytes) == (FROZEN_PATCH_RECORDS, FROZEN_PATCH_DATA_BYTES)
+
+    notes = payload["notes"]
+    assert f"0x{FROZEN_BUILD_ID:08X}" in notes
+    assert FROZEN_PACKAGE_SHA in notes
+    assert "FWEXT" in notes and "FENESTRA" in notes
+
+
+@pytest.mark.parametrize("section", ["card_models", "card_assets"])
+def test_manifest_requires_the_card_sections(tmp_path, section):
+    payload = _manifest_dict()
+    del payload[section]
+    path = _write_manifest(tmp_path, payload)
+    with pytest.raises(release.ManifestError, match=section):
+        release.load_manifest(path)
+
+
+def test_manifest_rejects_the_combinations_block(tmp_path):
+    """带组合表一段的旧 v4 清单不再接受，报错里说出改用的一段。"""
+    stale = {"filename": "model-combinations.json", "size": 1, "sha256": "a" * 64}
+    payload = _manifest_dict()
+    del payload["card_models"]
+    payload["combinations"] = stale
+    path = _write_manifest(tmp_path, payload)
+    with pytest.raises(release.ManifestError, match="combinations.*card_models"):
+        release.load_manifest(path)
+    # 两段都在时同样拒绝
+    payload = _manifest_dict()
+    payload["combinations"] = stale
+    path = _write_manifest(tmp_path, payload)
+    with pytest.raises(release.ManifestError, match="combinations"):
+        release.load_manifest(path)
+
+
+@pytest.mark.parametrize(
+    ("section", "field", "value"),
+    [
+        ("patch", "records", 0),
+        ("patch", "records", True),
+        ("patch", "records", -1),
+        ("patch", "data_bytes", -1),
+        ("patch", "data_bytes", "12"),
+        ("card_assets", "filename", "../elsewhere.json"),
+        ("card_assets", "filename", "/etc/passwd"),
+        ("card_assets", "filename", "rules\\card-assets.json"),
+    ],
+)
+def test_manifest_rejects_bad_patch_facts_and_card_assets_path(tmp_path, section, field, value):
+    payload = _manifest_dict()
+    payload[section][field] = value
+    path = _write_manifest(tmp_path, payload)
+    with pytest.raises(release.ManifestError, match=field):
+        release.load_manifest(path)
 
 
 def test_load_manifest_rejects_v2_or_missing_device_verified(tmp_path):
@@ -257,6 +390,37 @@ def test_manifest_rejects_dot_filename(tmp_path, section, bad_name):
         release.load_manifest(path)
 
 
+def test_check_file_against_spec_reports_missing_size_and_hash(tmp_path):
+    """check_file_against_spec：文件缺失、大小不符、哈希不符各报出路径和期望值、实际值；相符时返回 None。"""
+    good = b"0123456789"
+    good_sha = hashlib.sha256(good).hexdigest()
+    spec = release.FileSpec("card-models.json", len(good), good_sha, "role", "source")
+    path = tmp_path / "card-models.json"
+    path.write_bytes(good)
+    assert release.check_file_against_spec(path, spec, label="card_models") is None
+
+    absent = tmp_path / "absent.json"
+    with pytest.raises(release.ReleaseError, match="card_models file not found") as ei:
+        release.check_file_against_spec(absent, spec, label="card_models")
+    assert str(absent) in str(ei.value)
+
+    path.write_bytes(good[:-1])  # 大小不符：报出两个大小，不等到算哈希
+    with pytest.raises(release.ReleaseError, match="card_models size 9 != expected 10") as ei:
+        release.check_file_against_spec(path, spec, label="card_models")
+    assert str(path) in str(ei.value)
+
+    flipped = bytearray(good)
+    flipped[0] ^= 0x01  # 大小相同、内容不同：只有哈希能发现
+    path.write_bytes(bytes(flipped))
+    flipped_sha = hashlib.sha256(flipped).hexdigest()
+    with pytest.raises(
+        release.ReleaseError,
+        match=f"card_models sha256 {flipped_sha} != expected {good_sha}",
+    ) as ei:
+        release.check_file_against_spec(path, spec, label="card_models")
+    assert str(path) in str(ei.value)
+
+
 # ---------- 补丁记录模型与生成（合成样本） ----------
 
 
@@ -280,11 +444,14 @@ def _synthetic_manifest_paths(tmp_path, stock, target, patch_blob):
     """为合成补丁构造 v3 manifest 文件与补丁文件，返回 (manifest, patch)。"""
     patch_path = tmp_path / "synthetic.patch"
     patch_path.write_bytes(patch_blob)
+    parsed = release.parse_patch(patch_blob)
     payload = _manifest_dict(
         patch={
             "filename": "synthetic.patch",
             "size": len(patch_blob),
             "sha256": hashlib.sha256(patch_blob).hexdigest(),
+            "records": len(parsed["records"]),
+            "data_bytes": parsed["stock_leak_check"]["data_bytes"],
             "role": "synthetic patch",
             "source": "test",
         },
@@ -484,6 +651,8 @@ def test_load_patch_rejects_cross_check_mismatch(tmp_path):
                 "filename": "forged.patch",
                 "size": len(blob),
                 "sha256": hashlib.sha256(blob).hexdigest(),
+                "records": len(p["records"]),
+                "data_bytes": p["stock_leak_check"]["data_bytes"],
                 "role": "x",
                 "source": "x",
             },
@@ -866,12 +1035,11 @@ def real_patch_blob():
 
 
 @pytest.fixture(scope="module")
-def card_firmware(tmp_path_factory, manifest):
-    """卡上模型方案的固件：补丁后的 MAIN，不写模型。
+def card_firmware(manifest):
+    """卡上模型方案的固件：补丁后的 MAIN 就是不写模型的最终 MAIN。
 
-    仓库里的 release-manifest.json 记的还是写模型那版的冻结值，要到发布资产重冻结时
-    才改。这里用真实原厂包和真实补丁得到补丁后的 MAIN，把它重封成升级包，再按这两个
-    结果写一份清单。流程测试拿这份清单当输入。
+    真实原厂包加 build/aio-z8ext/ 的真实补丁得到 MAIN，重封成升级包。两者都必须等于
+    仓库清单和上面的冻结值，流程测试拿仓库清单当输入。
     """
     from z8aio.envelope import repack_package
 
@@ -880,17 +1048,13 @@ def card_firmware(tmp_path_factory, manifest):
     stock_main = release.extract_stock_main(package, manifest, log)
     patch = release.load_patch(PATCH_PATH, manifest, log)
     main = release.apply_patch(patch, stock_main, manifest, log)
-    assert hashlib.sha256(main).hexdigest() == FROZEN_BASE_MAIN_SHA
+    assert hashlib.sha256(main).hexdigest() == FROZEN_MAIN_SHA
+    assert len(main) == FROZEN_MAIN_SIZE
     pkg = repack_package(main, package, version=manifest.version)
-    payload = json.loads(ROOT_MANIFEST.read_text(encoding="utf-8"))
-    payload["build_id"] = f"0x{manifest.base_build_id:08X}"
-    payload["target_main"] = dict(payload["base_main"])
-    payload["output"].update(size=len(pkg), sha256=hashlib.sha256(pkg).hexdigest())
-    path = tmp_path_factory.mktemp("card-firmware") / "release-manifest.json"
-    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    assert hashlib.sha256(pkg).hexdigest() == FROZEN_PACKAGE_SHA
     return types.SimpleNamespace(
-        manifest_path=path,
-        manifest=release.load_manifest(path),
+        manifest_path=ROOT_MANIFEST,
+        manifest=manifest,
         main=main,
         package=pkg,
         package_sha256=hashlib.sha256(pkg).hexdigest(),
@@ -935,7 +1099,7 @@ def test_run_build_matches_the_manifest_and_writes_a_pass_report(
     assert report["schema"] == "z8-modfusion-verification/v2"
     assert report["result"] == "PASS"
     assert report["firmware_version"] == FROZEN_VERSION
-    assert report["build_id"] == f"0x{FROZEN_BASE_BUILD_ID:08X}"
+    assert report["build_id"] == f"0x{FROZEN_BUILD_ID:08X}"
     assert report["mode"] == "build"
     # 不写模型：报告里没有模型选择，也没有组合键
     assert "model_selection" not in report
@@ -1340,6 +1504,7 @@ def test_kit_builder(tmp_path):
         "refs/z8-card-wav/z8cardwav/NOTICE",
         "refs/z8-card-wav/z8cardwav/source-provenance.json",
         "release-manifest.json",
+        "card-models.json",
         "LICENSE",
         "docs/release-user-guide.md",
         "README.txt",
@@ -1358,6 +1523,8 @@ def test_kit_builder(tmp_path):
         assert release.sha256_file(kit_dir / rel) == release.sha256_file(
             REPO_ROOT / rel
         ), f"kit file diverged: {rel}"
+    # 卡上模型文件清单原样进入套件，哈希等于清单的 card_models 一段
+    assert release.sha256_file(kit_dir / "card-models.json") == FROZEN_CARD_MODELS_SHA
     # 套件内独立分发的用户指南不得存在在 kit_dir 内悬空的相对链接
     kit_guide = kit_dir / "docs" / "release-user-guide.md"
     kit_root = kit_dir.resolve()
@@ -1435,12 +1602,13 @@ def test_kit_builder_cli(tmp_path):
 
 
 def test_kit_builds_package(tmp_path, card_firmware):
-    """套件自包含验证：在套件内跑 build，产物等于卡上模型方案的固件。
+    """套件自包含验证：在套件内用它自带的补丁和清单跑 build，产物等于清单里的升级包。
 
-    套件里的清单还是写模型那版的冻结值，这里把卡上模型方案的清单传进去。
+    套件不带 model-combinations.json：用户侧流程只需要补丁和原厂包。
     """
     kit_dir = tmp_path / "kit"
     release.build_kit(kit_dir)
+    assert not (kit_dir / "model-combinations.json").exists()
     out_dir = tmp_path / "out with space"
     result = subprocess.run(
         [
@@ -1453,8 +1621,6 @@ def test_kit_builds_package(tmp_path, card_firmware):
             str(STOCK_PATH),
             "--output-dir",
             str(out_dir),
-            "--manifest",
-            str(card_firmware.manifest_path),
         ],
         capture_output=True,
         text=True,
@@ -1502,6 +1668,7 @@ def test_doc_relative_links_resolve(doc):
         assert resolved.exists(), f"{doc.name}: broken link {target}"
 
 
+@xfail_until_task_7
 @pytest.mark.parametrize(
     "doc",
     [REPO_ROOT / "docs" / "release-user-guide.md", REPO_ROOT / "docs" / "release-assets.md"],
@@ -1516,11 +1683,13 @@ def test_doc_hash_copies_match_frozen(doc):
     assert f"0x{FROZEN_BUILD_ID:08X}" in text
 
 
+@xfail_until_task_7
 def test_readme_hash_prefixes_match_frozen():
     text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
     assert FROZEN_PACKAGE_SHA[:8] in text
 
 
+@xfail_until_task_7
 def test_doc_release_assets_align_kit_dir_and_p1_residuals():
     """资产清单的套件目录名与 p1 12/8 字节残留实测值须与其他发布文档同步。"""
     assets = (REPO_ROOT / "docs" / "release-assets.md").read_text(encoding="utf-8")
@@ -1598,23 +1767,23 @@ def test_doc_user_guide_rollback_section_agrees_with_flash_steps():
     assert "Z_8_0501.bin" in rollback
 
 
-def test_kit_readme_states_that_the_kit_ships_no_model_weights():
-    """套件不带模型权重，README 如实说明，不再写套件含权重的署名。"""
+def test_kit_readme_states_that_the_kit_ships_no_model_files():
+    """套件不带模型文件，README 如实说明：模型由存储卡上的文件提供。"""
     m = release.load_manifest(ROOT_MANIFEST)
     unverified = dataclasses.replace(m, device_verified=False)
     for readme in (release._kit_readme(m), release._kit_readme(unverified)):
-        assert "本套件不带模型权重" in readme
+        assert "本套件不带模型文件" in readme
         assert "本套件含 expeed7-models" not in readme
 
 
 def test_kit_readme_honest_when_unverified_and_verified():
     """真机验证表述随 device_verified 双向切换，未验证时不得残留旧结论。"""
     m = release.load_manifest(ROOT_MANIFEST)
-    # 随 r32 底座与自动模式模型重冻结置回 false；2026-12-15 用户真机验证签收后改回 true
-    assert m.device_verified is True
+    # 新底座先置 false（设计 4.8）；用户在真机上验证签收后改回 true
+    assert m.device_verified is False
     real_text = release._kit_readme(m)
-    assert "已通过真机验证" in real_text
-    assert "尚未完成真机验证" not in real_text
+    assert "尚未完成真机验证" in real_text
+    assert "已通过真机验证" not in real_text
 
     unverified = dataclasses.replace(m, device_verified=False)
     text = release._kit_readme(unverified)
@@ -1629,18 +1798,22 @@ def test_kit_readme_honest_when_unverified_and_verified():
     assert "尚未完成真机验证" not in text
 
 
-def test_kit_readme_explains_fenestra_directory_and_safe_flag():
-    """套件 README 写明空 FENESTRA 目录的两种建法、老卡迁移与 SAFE.FLAG。"""
+def test_kit_readme_explains_fwext_and_the_card_models():
+    """套件 README 写 FWEXT 目录、卡上的模型文件和目录改名，不再写 FENESTRA 的旧做法。"""
     text = release._kit_readme(release.load_manifest(ROOT_MANIFEST))
-    # 空 FENESTRA 目录的两种建法：电脑上手动建，或设置菜单第 0 行里建
-    assert "在存储卡根目录手动建一个空的 FENESTRA 目录" in text
-    assert "设定菜单" in text and "第 0 行" in text
-    # 命令行套件不再要求卡文件包
-    assert "不需要" in text and "fenestra-card-files.zip" in text
-    # 老卡迁移与安全旁路标志改名
-    assert "STARTUP-Z8.0" in text and ".wlm" in text
-    assert "BOOT-Z8.FLAG" in text and "SAFE.FLAG" in text
-    assert "SAFE.FLAG 文件，FENESTRA 扩展功能" in text
+    assert "FWEXT" in text
+    assert "card-models.json" in text
+    # 8 个固定文件名都在
+    for name in ("PCNNP744.BIN", "QDATA_VEH.BIN", "ZF_GRAIN.BIN"):
+        assert name in text
+    # 目录改名：旧的 FENESTRA 改名为 FWEXT，两个目录不并存
+    assert "FENESTRA" in text and "改名为" in text and "不要并存" in text
+    # 安全旁路标志
+    assert "SAFE.FLAG" in text
+    # r32 时期的做法不再出现
+    assert "创建 FENESTRA 目录" not in text
+    assert "空的 FENESTRA 目录" not in text
+    assert "V71.7-r32" not in text
 
 
 # ---------- 流程加固、stock_pkg 复用、on_step 与 vendor 校验（问题 6、7、9、11、12） ----------
@@ -1994,67 +2167,306 @@ def test_verify_cardwav_vendor_detects_tampered_file(tmp_path):
         release.verify_cardwav_vendor(cw)
 
 
-# ---------- v4 清单、1920 组合映射表与自定义对焦优化模型 ----------
+# ---------- 发布脚本：归档、卡上模型文件清单、S10、S11 ----------
 
 
-def test_load_combinations_valid_and_rejects_tampered(tmp_path):
-    m = release.load_manifest(ROOT_MANIFEST)
-    assert m.base_build_id == FROZEN_BASE_BUILD_ID
-    assert (m.base_main.size, m.base_main.sha256) == (
-        FROZEN_MAIN_SIZE,
-        FROZEN_BASE_MAIN_SHA,
-    )
-    assert (m.combinations.size, m.combinations.sha256) == (
-        FROZEN_COMBINATIONS_SIZE,
-        FROZEN_COMBINATIONS_SHA,
-    )
-    comb_path = ROOT_MANIFEST.parent / m.combinations.filename
-    combos = release.load_combinations(comb_path, m.combinations)
-    assert len(combos) == 1920
-    default_key = "700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2"
-    assert default_key in combos
-    assert combos[default_key].build_id == FROZEN_BUILD_ID
-    assert combos[default_key].output_sha256 == FROZEN_PACKAGE_SHA
-
-    # 篡改映射表内容后必须拒绝
-    bad_path = tmp_path / "model-combinations.json"
-    bad_path.write_bytes(comb_path.read_bytes() + b" ")
-    with pytest.raises(release.ReleaseError):
-        release.load_combinations(bad_path, m.combinations)
+@pytest.fixture(scope="module")
+def build_script():
+    spec = importlib.util.spec_from_file_location("build_release_patch", BUILD_SCRIPT_PATH)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["build_release_patch"] = module
+    spec.loader.exec_module(module)
+    return module
 
 
-def test_run_build_and_verify_ignore_the_model_arguments(tmp_path, card_firmware):
-    """模型参数留在签名里但不使用：给错的版本、不存在的目录和映射表，产物不变。"""
-    ignored = {
-        "model_selection": {"744": "no_such_version", "999": "opt"},
-        "models_dir": tmp_path / "absent-models",
-        "combinations_path": tmp_path / "absent-combinations.json",
+ARCHIVE = Path("build") / "archive-0xF9CAEA98"
+ARCHIVE_AS_POSIX = ARCHIVE.as_posix()
+PREVIOUS_PRODUCTS = ("Z_8_AIO_0501p1.bin", "Z_8_AIO_0501p1.patch", "main.main", "report.json")
+PREVIOUS_RECORDS = ("release-manifest.json", "model-combinations.json")
+PREVIOUS_COMPOSE_DIR = "compose-r32-0xCB2B4F19"
+VERIFIED_PACKAGE = b"device verified package 0xF9CAEA98"
+
+
+def _fake_previous_release(root: Path) -> dict[str, bytes]:
+    """假仓库，照 2026-12-22 的磁盘事实搭，返回 {相对路径: 内容}。
+
+    - build/aio/ 是 r32 底座 compose() 的四个产物（Build ID 0xCB2B4F19）；
+    - 入库的 release-manifest.json 还记着 0xF9CAEA98，model-combinations.json 还在；
+    - 归档目录里已经有真机验证过的 0xF9CAEA98 那一包，它与 build/aio/ 的同名文件
+      内容不同（裁定 R63）。
+    """
+    files = {
+        **{f"build/aio/{name}": f"r32 product {name}".encode() for name in PREVIOUS_PRODUCTS},
+        "release-manifest.json": json.dumps(
+            {
+                "schema": "z8-modfusion-release/v4",
+                "firmware_version": "05.01.p1",
+                "build_id": "0xF9CAEA98",
+                "patch": {"filename": "Z_8_AIO_0501p1.patch"},
+            }
+        ).encode("utf-8"),
+        "model-combinations.json": b'{"schema": "z8-modfusion-model-combinations/v2"}',
+        f"{ARCHIVE_AS_POSIX}/Z_8_AIO_0501p1.bin": VERIFIED_PACKAGE,
     }
+    for rel, data in files.items():
+        target = root / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+    return files
+
+
+def _snapshot(root: Path) -> dict[str, tuple[bytes, int]]:
+    """root 里每个文件的内容和修改时间（纳秒）。"""
+    return {
+        p.relative_to(root).as_posix(): (p.read_bytes(), p.stat().st_mtime_ns)
+        for p in sorted(root.rglob("*"))
+        if p.is_file()
+    }
+
+
+def test_build_release_archives_the_previous_artifacts_first(build_script, tmp_path):
+    """归档步骤（裁定 R63，评审关注点 3）：写任何输出之前，旧产物先进归档目录。
+
+    build/aio/ 的四个 r32 产物进 compose-r32-0xCB2B4F19/ 子目录；入库的旧清单和组合表
+    进顶层；顶层真机验证过的那一包不动。源文件不动。再跑一次不改动任何文件。
+    """
+    root = tmp_path / "repo"
+    files = _fake_previous_release(root)
+    archive = root / ARCHIVE
+
+    result = build_script.archive_previous(root)
+
+    assert result["archive_dir"] == archive
+    # copied 和 already_archived 里是归档目录内的相对路径
+    expected_archived = sorted(
+        [*(f"{PREVIOUS_COMPOSE_DIR}/{name}" for name in PREVIOUS_PRODUCTS), *PREVIOUS_RECORDS]
+    )
+    assert sorted(result["copied"]) == expected_archived
+    assert result["already_archived"] == []
+    assert result["absent"] == []
+    for name in PREVIOUS_PRODUCTS:
+        copied = archive / PREVIOUS_COMPOSE_DIR / name
+        assert copied.read_bytes() == files[f"build/aio/{name}"]
+    for name in PREVIOUS_RECORDS:
+        assert (archive / name).read_bytes() == files[name]
+    # 顶层那一包是真机验证过的第二回退包，内容不变
+    assert (archive / "Z_8_AIO_0501p1.bin").read_bytes() == VERIFIED_PACKAGE
+    # 源文件一个字节不动
+    for rel, data in files.items():
+        assert (root / rel).read_bytes() == data
+    # README 写明三组文件和它们的 Build ID
+    readme = (archive / "README.txt").read_text(encoding="utf-8")
+    for heading in (
+        "1. 升级包 Z_8_AIO_0501p1.bin，Build ID 0xF9CAEA98",
+        f"2. r32 底座的合成产物，Build ID 0xCB2B4F19，在 {PREVIOUS_COMPOSE_DIR}/ 里",
+        "3. 入库的发布记录，Build ID 0xF9CAEA98",
+    ):
+        assert heading in readme, heading
+    for token in (
+        PREVIOUS_COMPOSE_DIR,
+        *PREVIOUS_PRODUCTS,
+        *PREVIOUS_RECORDS,
+        hashlib.sha256(VERIFIED_PACKAGE).hexdigest(),
+    ):
+        assert token in readme, token
+
+    # 再跑一次：目录里已经有同样的文件，不复制也不改动
+    before = _snapshot(root)
+    again = build_script.archive_previous(root)
+    assert again["copied"] == []
+    assert _snapshot(root) == before
+
+
+def test_build_release_archives_before_it_writes_any_output(build_script, tmp_path, monkeypatch):
+    """顺序：归档完成之后才轮到写输出的那一步（评审关注点 3）。"""
+    root = tmp_path / "repo"
+    files = _fake_previous_release(root)
+    seen = {}
+
+    def record_then_stop(root_arg, out):
+        assert root_arg == root and out is None
+        archive = root / ARCHIVE
+        seen["archived"] = sorted(
+            p.relative_to(archive).as_posix() for p in archive.rglob("*") if p.is_file()
+        )
+        seen["manifest"] = (root / "release-manifest.json").read_bytes()
+        raise RuntimeError("stop before writing outputs")
+
+    monkeypatch.setattr(build_script, "write_outputs", record_then_stop)
+    with pytest.raises(RuntimeError, match="stop before writing outputs"):
+        build_script.run(root, None)
+    assert seen["archived"] == sorted(
+        [
+            *(f"{PREVIOUS_COMPOSE_DIR}/{name}" for name in PREVIOUS_PRODUCTS),
+            *PREVIOUS_RECORDS,
+            "Z_8_AIO_0501p1.bin",
+            "README.txt",
+        ]
+    )
+    assert seen["manifest"] == files["release-manifest.json"]
+    assert not (root / "build" / "aio-z8ext").exists()
+
+
+def test_build_release_leaves_the_rewritten_manifest_out_of_the_archive(build_script, tmp_path):
+    """第二次运行：仓库里的清单已经重写（Build ID 不是 0xF9CAEA98），与归档目录里的旧清单不同。
+
+    这是正常状态，不是冲突：新版清单不归档，旧清单留在归档目录里不动，组合表也不会再复制。
+    """
+    root = tmp_path / "repo"
+    files = _fake_previous_release(root)
+    build_script.archive_previous(root)
+    rewritten = json.dumps({"build_id": "0x5503F436", "firmware_version": "05.01.p1"}).encode()
+    (root / "release-manifest.json").write_bytes(rewritten)  # 第一次运行重写了清单
+    before = _snapshot(root)
+
+    result = build_script.archive_previous(root)
+
+    assert result["copied"] == []
+    assert "release-manifest.json" not in result["already_archived"]
+    assert _snapshot(root) == before
+    assert (root / ARCHIVE / "release-manifest.json").read_bytes() == files["release-manifest.json"]
+    # 组合表从仓库删掉之后（git rm）：缺失的源文件只记在 absent 里
+    (root / "model-combinations.json").unlink()
+    result = build_script.archive_previous(root)
+    assert [p.name for p in result["absent"]] == ["model-combinations.json"]
+    assert result["copied"] == []
+
+
+def test_release_products_dir_is_the_compose_default(build_script):
+    """发布产物目录与 compose() 的默认输出目录是同一个（裁定 R54）。"""
+    from z8aio import compose as compose_module
+
+    assert build_script.PRODUCTS_DIRNAME == Path("build") / "aio-z8ext"
+    assert compose_module.DEFAULT_OUT == compose_module.REPO_ROOT / build_script.PRODUCTS_DIRNAME
+    assert release.RELEASE_PRODUCTS_DIR == compose_module.DEFAULT_OUT
+
+
+def test_build_release_stops_when_the_archive_holds_a_different_hash(
+    build_script, tmp_path, capsys
+):
+    """归档目录里已有同名文件而哈希不同：报出两个哈希，退出码 1，不写任何文件。"""
+    root = tmp_path / "repo"
+    files = _fake_previous_release(root)
+    other = b"another manifest with the same name"
+    (root / ARCHIVE / "release-manifest.json").write_bytes(other)
+    before = _snapshot(root)
+
+    with pytest.raises(build_script.ArchiveConflict) as excinfo:
+        build_script.archive_previous(root)
+    message = str(excinfo.value)
+    assert hashlib.sha256(other).hexdigest() in message
+    assert hashlib.sha256(files["release-manifest.json"]).hexdigest() in message
+    # 冲突时一个文件都不写：子目录、组合表的副本和 README 都没有
+    assert _snapshot(root) == before
+
+    rc = build_script.main(["--root", str(root)])
+    err = capsys.readouterr().err
+    assert rc == 1
+    assert hashlib.sha256(other).hexdigest() in err
+    assert hashlib.sha256(files["release-manifest.json"]).hexdigest() in err
+    assert _snapshot(root) == before
+
+
+def test_card_models_json_lists_the_owned_names_versions_and_hashes():
+    """发布侧的 card-models.json：8 个固定文件名、每个类别的版本和默认选择、每个清单文件的哈希。
+
+    文件由 card_assets.card_models_document() 按 rules/card-assets.json 渲染，逐字节相同。
+    """
+    from z8aio import card_assets, catalog
+
+    blob = CARD_MODELS_PATH.read_bytes()
+    assert len(blob) == FROZEN_CARD_MODELS_SIZE
+    assert hashlib.sha256(blob).hexdigest() == FROZEN_CARD_MODELS_SHA
+    manifest = card_assets.load_manifest()
+    assert blob == card_assets.render_card_models(manifest)
+
+    doc = json.loads(blob)
+    assert doc["schema"] == "z8-modfusion-card-models/v1"
+    assert doc["card_dir"] == "FWEXT"
+    assert doc["owned_names"] == list(card_assets.OWNED_NAMES)
+    assert doc["default_selection"] == catalog.DEFAULT_SELECTION
+    assert doc["default_selection"]["744"] == "field1"
+    # 类别、版本顺序和默认版本来自目录
+    assert list(doc["categories"]) == list(catalog.CATEGORIES)
+    for key, category in catalog.CATEGORIES.items():
+        entry = doc["categories"][key]
+        assert entry["label"] == category.label
+        assert entry["card_name"] == category.card_name
+        assert entry["default"] == category.default_variant
+        assert list(entry["versions"]) == list(category.variants)
+        for version, variant in category.variants.items():
+            listed = entry["versions"][version]
+            assert listed["label"] == variant.label
+            if version == "stock":
+                assert listed["sha256"] is None and listed["path"] is None
+            else:
+                assert listed["path"] == variant.path
+                assert (listed["size"], listed["sha256"]) == (variant.size, variant.file_sha256)
+    # 清单里的 18 个文件各出现一次，大小和 SHA-256 与清单相同
+    listed = {}
+    for entry in doc["categories"].values():
+        for version, listed_file in entry["versions"].items():
+            if listed_file["sha256"] is not None:
+                assert listed_file["path"] not in listed
+                listed[listed_file["path"]] = (listed_file["size"], listed_file["sha256"])
+    grain = doc["zf_grain"]
+    assert grain["card_name"] == "ZF_GRAIN.BIN" and doc["zf_grain_default"] is True
+    listed[grain["path"]] = (grain["size"], grain["sha256"])
+    expected = {f["path"]: (f["size"], f["sha256"]) for f in manifest["files"]}
+    assert listed == expected
+    assert len(listed) == 18
+
+
+@pytest.mark.slow
+def test_s10_user_side_rebuild_equals_the_manifest_hash(tmp_path):
+    """S10：用户侧用补丁加原厂包重建，升级包的哈希等于清单值。只有一份固件。"""
+    m = release.load_manifest(ROOT_MANIFEST)
     out_dir = tmp_path / "out"
     rc = release.run_build(
-        stock=STOCK_PATH,
-        patch=PATCH_PATH,
-        output_dir=out_dir,
-        manifest=card_firmware.manifest_path,
-        **ignored,
+        stock=STOCK_PATH, patch=PATCH_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
     )
     assert rc == 0
-    assert release.sha256_file(out_dir / "Z_8_AIO_0501p1.bin") == card_firmware.package_sha256
-    report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
-    assert report["result"] == "PASS"
-    assert "model_selection" not in report and "combination_key" not in report
-
-    verify_dir = tmp_path / "verify"
-    rc_v = release.run_verify(
-        package=out_dir / "Z_8_AIO_0501p1.bin",
+    built = out_dir / m.output.filename
+    assert release.sha256_file(built) == m.output.sha256 == FROZEN_PACKAGE_SHA
+    # 与 compose() 写出的升级包逐字节相同
+    assert built.read_bytes() == PACKAGE_PATH.read_bytes()
+    # verify 子命令对 compose() 的那份升级包也通过
+    rc_verify = release.run_verify(
+        package=PACKAGE_PATH,
         stock=STOCK_PATH,
         patch=PATCH_PATH,
-        manifest=card_firmware.manifest_path,
-        output_dir=verify_dir,
-        models_dir=ignored["models_dir"],
-        combinations_path=ignored["combinations_path"],
+        manifest=ROOT_MANIFEST,
+        output_dir=tmp_path / "verify",
     )
-    assert rc_v == 0
-    verify_report = json.loads((verify_dir / "verification.json").read_text("utf-8"))
-    assert verify_report["result"] == "PASS"
-    assert "combination_key" not in verify_report
+    assert rc_verify == 0
+    report = json.loads((tmp_path / "verify" / "verification.json").read_text(encoding="utf-8"))
+    assert report["result"] == "PASS"
+    statuses = {c["id"]: c["status"] for c in report["checks"]}
+    assert statuses["output.sha256"] == "PASS"
+    assert statuses["independent.alternate_decoder"] == "NOT_RUN"  # 用户侧不执行
+
+
+@pytest.mark.slow
+def test_s11_independent_unpack_gives_five_modules_with_correct_crc(build_script):
+    """S11：用 nikon-fw-key-tool 解封升级包，得到 5 个模块，模块 CRC 和包 CRC 都正确。
+
+    解出的 MAIN 模块与 main.main 加 2 字节 CRC16 尾逐字节相同。改动一个字节后 CRC 校验拒绝。
+    """
+    packet = PACKAGE_PATH.read_bytes()
+    main = MAIN_PATH.read_bytes()
+    modules = build_script.independent_unpack(packet, main, FROZEN_VERSION)
+
+    assert len(modules) == 5
+    names = [name for name, _start, _length in modules]
+    assert names[2] == "eg2070_0501p1.bi"  # MAIN 是模块目录里的第 3 个
+    assert len(set(names)) == 5
+    for name, _start, length in modules:
+        assert length > 0 and name
+
+    corrupt = bytearray(packet)
+    corrupt[0x20000] ^= 0xFF  # 加密体内：解密后某个模块的 CRC 不再正确
+    with pytest.raises(ValueError, match="CRC"):
+        build_script.independent_unpack(bytes(corrupt), main, FROZEN_VERSION)
+    # 解出的 MAIN 模块与给出的 MAIN 不相同时拒绝
+    with pytest.raises(RuntimeError, match="differs"):
+        build_script.independent_unpack(packet, main[:-1], FROZEN_VERSION)

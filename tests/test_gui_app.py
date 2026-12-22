@@ -123,19 +123,8 @@ def _fake_data(tmp_path, version="05.01.p1", *, device_verified=False):
     (data / "models").mkdir()
     (data / "tools").mkdir()
     stock_bytes = b"stock bytes"
-    comb_bytes = json.dumps(
-        {
-            "schema": "z8-modfusion-model-combinations/v2",
-            "base_main_sha256": "f" * 64,
-            "combinations": {
-                "700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2": {
-                    "build_id": "0x35236C7C",
-                    "target_main_sha256": "c" * 64,
-                    "output_size": 20,
-                    "output_sha256": "d" * 64,
-                },
-            },
-        }
+    card_models_bytes = json.dumps(
+        {"schema": "z8-modfusion-card-models/v1", "owned_names": ["PCNNP744.BIN"]}
     ).encode("utf-8")
     manifest = {
         "schema": "z8-modfusion-release/v4",
@@ -147,14 +136,22 @@ def _fake_data(tmp_path, version="05.01.p1", *, device_verified=False):
             "filename": "fake.patch",
             "size": 5,
             "sha256": "e" * 64,
+            "records": 1,
+            "data_bytes": 1,
             "role": "precompiled patch",
             "source": "release asset",
         },
-        "combinations": {
-            "filename": "model-combinations.json",
-            "size": len(comb_bytes),
-            "sha256": hashlib.sha256(comb_bytes).hexdigest(),
-            "role": "combinations",
+        "card_models": {
+            "filename": "card-models.json",
+            "size": len(card_models_bytes),
+            "sha256": hashlib.sha256(card_models_bytes).hexdigest(),
+            "role": "card model list",
+        },
+        "card_assets": {
+            "filename": "rules/card-assets.json",
+            "size": 4,
+            "sha256": "9" * 64,
+            "role": "card asset manifest",
         },
         "stock_package": {
             "filename": "Z_8_0311.bin",
@@ -176,7 +173,7 @@ def _fake_data(tmp_path, version="05.01.p1", *, device_verified=False):
     }
     (data / "release-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     (data / "fake.patch").write_bytes(b"patch")
-    (data / "model-combinations.json").write_bytes(comb_bytes)
+    (data / "card-models.json").write_bytes(card_models_bytes)
     (data / MODEL_INFO_FILENAME).write_text(render_model_info_json(), encoding="utf-8")
     for name in MODEL_FILES:
         (data / "models" / name).write_bytes(b"fake-model")

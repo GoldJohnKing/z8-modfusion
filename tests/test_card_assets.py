@@ -822,3 +822,46 @@ def test_place_selection_deletes_before_it_writes(synthetic, tmp_path, monkeypat
         assert (fwext / name).read_bytes() == f"old: {name}".encode()
     assert not [name for name in os.listdir(fwext) if name.endswith(".tmp")]
 
+
+def test_card_models_document_lists_every_manifest_file_once(synthetic):
+    """card_models_document() 把清单和目录拼成 card-models.json 的内容。
+
+    清单里的 18 个文件各出现一次，大小、SHA-256 和来源与清单相同；原厂版本没有文件；
+    8 个固定文件名和默认选择与目录一致；清单不改动；两次结果相同。
+    """
+    manifest, _assets_dir = synthetic
+    before = copy.deepcopy(manifest)
+
+    doc = card_assets.card_models_document(manifest)
+
+    assert manifest == before
+    assert doc["schema"] == card_assets.CARD_MODELS_SCHEMA
+    assert doc["schema"] == "z8-modfusion-card-models/v1"
+    assert doc["card_dir"] == "FWEXT"
+    assert doc["owned_names"] == list(OWNED_NAMES)
+    assert doc["default_selection"] == DEFAULT_SELECTION
+    assert doc["zf_grain_default"] is True
+    assert doc["zf_grain"]["card_name"] == "ZF_GRAIN.BIN"
+    for path, (category, version, card_name) in TABLE.items():
+        listed = (
+            doc["zf_grain"]
+            if category == "filmsim"
+            else doc["categories"][category]["versions"][version]
+        )
+        entry = next(f for f in manifest["files"] if f["path"] == path)
+        assert listed["card_name"] == card_name
+        assert listed["path"] == path
+        assert (listed["size"], listed["sha256"]) == (entry["size"], entry["sha256"])
+        assert listed["source"] == entry["source"]
+    assert list(doc["categories"]) == list(MODEL_CATEGORIES)
+    for category in MODEL_CATEGORIES:
+        versions = doc["categories"][category]["versions"]
+        assert versions["stock"]["sha256"] is None
+        assert versions["stock"]["path"] is None
+        assert versions["stock"]["card_name"] == doc["categories"][category]["card_name"]
+    # 确定性：两次结果逐字节相同
+    assert card_assets.card_models_document(manifest) == doc
+    blob = card_assets.render_card_models(manifest)
+    assert blob == card_assets.render_card_models(manifest)
+    assert blob.endswith(b"\n")
+    assert json.loads(blob) == doc

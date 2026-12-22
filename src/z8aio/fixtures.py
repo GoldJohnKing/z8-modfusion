@@ -72,6 +72,31 @@ def ensure_key() -> Path:
     return key_json
 
 
+def ensure_stock_dec() -> Path:
+    """解密原厂包（幂等）。返回 Z_8_0311.dec 的路径。
+
+    解密经 nikon-fw-key-tool 的 decrypt_firmware.py，它核对解密后的模块目录和两级 CRC；
+    密钥表由 ensure_key() 恢复。文件已在时不重新解密。
+    """
+    if STOCK_DEC.is_file():
+        return STOCK_DEC
+    BUILD_INPUTS.mkdir(parents=True, exist_ok=True)
+    key_json = ensure_key()
+    env.run_tool(
+        [
+            sys.executable,
+            str(KEY_TOOL / "decrypt_firmware.py"),
+            "--key",
+            str(key_json),
+            "--firmware",
+            str(STOCK_PACKAGE),
+            "--out",
+            str(STOCK_DEC),
+        ]
+    )
+    return STOCK_DEC
+
+
 def ensure_stock_main() -> Path:
     """解密原厂包并截取 stock MAIN（幂等）。返回 stock_main.bi 路径。
 
@@ -81,21 +106,8 @@ def ensure_stock_main() -> Path:
     if STOCK_MAIN.is_file() and _sha256(STOCK_MAIN) == EXPECTED_STOCK_MAIN_SHA:
         return STOCK_MAIN
     BUILD_INPUTS.mkdir(parents=True, exist_ok=True)
-    key_json = ensure_key()
-    if not STOCK_DEC.is_file():
-        env.run_tool(
-            [
-                sys.executable,
-                str(KEY_TOOL / "decrypt_firmware.py"),
-                "--key",
-                str(key_json),
-                "--firmware",
-                str(STOCK_PACKAGE),
-                "--out",
-                str(STOCK_DEC),
-            ]
-        )
-    with open(STOCK_DEC, "rb") as src, open(STOCK_MAIN, "wb") as dst:
+    stock_dec = ensure_stock_dec()
+    with open(stock_dec, "rb") as src, open(STOCK_MAIN, "wb") as dst:
         src.seek(MAIN_OFF)
         dst.write(src.read(MAIN_LEN))
     got = _sha256(STOCK_MAIN)

@@ -1,23 +1,44 @@
 {
   "schema": "z8-modfusion-release/v4",
   "firmware_version": "05.01.p1",
-  "build_id": "0xF9CAEA98",
-  "base_build_id": "0x97D1176C",
-  "device_verified": true,
+  "build_id": "0x5503F436",
+  "base_build_id": "0xABB06030",
+  "device_verified": false,
+  "notes": "发布说明：05.01.p1 改为 z8-extended（YCX81，提交 80f3a63）底座，Build ID 0x5503F436，升级包 SHA-256 89e9f3dcd04106bb2e5d6a42735af56e3f4cb1713f8026c4fd91eec8197142ba。固件不再内置对焦优化模型，模型由存储卡 FWEXT 目录里的文件提供，文件名、可选版本和 SHA-256 见 card-models.json。存储卡上的目录名从 FENESTRA 改为 FWEXT：从 05.01.p1（r32 底座，Build ID 0xF9CAEA98）升级时，把卡上的 FENESTRA 文件夹改名为 FWEXT，两个文件夹不要并存。r32 底座时期的同名发布文件已归档到 build/archive-0xF9CAEA98/，分发前按 Build ID 和 SHA-256 区分新旧文件。device_verified 为 false：本版尚未完成真机验证。",
   "patch": {
     "filename": "Z_8_AIO_0501p1.patch",
-    "size": 1951745,
-    "sha256": "f17853cdc46d1523f9318b3e477b743bb4d0b1d712618399bb80f0ce9ae7035e",
-    "role": "预编译基础补丁：对原厂 MAIN 的 copy/data 修改记录（不含 7 类对焦优化模型，≥16 字节原厂子串一律编码为复制指令，不携带原厂固件内容）",
-    "source": "本仓库 Release 资产（开发侧从冻结产物生成的补丁，套件默认附带）"
+    "size": 2471714,
+    "sha256": "6781275f303e2fdb68933d760ca828bb68a81dfcdbbc09e72721829b3570072b",
+    "records": 540364,
+    "data_bytes": 2856861,
+    "role": "预编译基础补丁：对原厂 MAIN 的 copy/data 修改记录（固件不含对焦优化模型，≥16 字节原厂子串一律编码为复制指令，不携带原厂固件内容）",
+    "source": "本仓库 Release 资产（开发侧用 scripts/build_release_patch.py 从合成产物生成，套件默认附带）"
   },
-  "combinations": {
-    "filename": "model-combinations.json",
-    "size": 647495,
-    "sha256": "69f42cb32f3d86cd877ca179a61685616d0af0ecd689b29cd2f5ea69351a6e60",
-    "count": 1920,
-    "default": "700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2",
-    "role": "全部 1920 种对焦优化模型组合（5 类主体识别 + 2 类对象分类）的 Build ID、合成 MAIN 与最终升级包 SHA-256 预置映射表"
+  "card_models": {
+    "filename": "card-models.json",
+    "size": 8397,
+    "sha256": "af5f42892013591819948b238b1da2aeb53c6bfcb0ee60734596cf14e14a0dea",
+    "schema": "z8-modfusion-card-models/v1",
+    "owned_names": [
+      "PCNNP700.BIN",
+      "PCNNP740.BIN",
+      "PCNNP744.BIN",
+      "PCNNP750.BIN",
+      "PCNNP754.BIN",
+      "QDATA_ANI.BIN",
+      "QDATA_VEH.BIN",
+      "ZF_GRAIN.BIN"
+    ],
+    "role": "卡上模型文件清单：存储卡 FWEXT 目录里的 8 个固定文件名、每个类别的可选版本和默认选择、每个模型文件的大小和 SHA-256。固件不内置模型，模型由卡上文件提供",
+    "source": "由 rules/card-assets.json 和模型目录（z8aio.catalog）生成，文件本身只在本地保留"
+  },
+  "card_assets": {
+    "filename": "rules/card-assets.json",
+    "size": 6194,
+    "sha256": "bed122f9ce91c34670e2fc38c2619de8bd8352ddbf325e22f847cea0515debb5",
+    "schema": "z8aio-card-assets/v1",
+    "role": "卡上资源清单：card-assets/ 下 18 个源文件的路径、大小、SHA-256 和来源。源文件只在本地保留，不入库",
+    "source": "scripts/build_card_assets_manifest 按磁盘事实生成（设计 D15、D28）"
   },
   "stock_package": {
     "filename": "Z_8_0311.bin",
@@ -32,20 +53,20 @@
     "role": "从原厂包 EG 模块提取的 stock MAIN（补丁的基底，按 BASELINE.md 基准）"
   },
   "base_main": {
-    "size": 81856277,
-    "sha256": "6a49ac51accb32140a0f570f6cb536374c7627f8b9f8d0016b0f57f42a7d090b",
-    "role": "基础补丁应用后的不含 7 类对焦优化模型的合成 MAIN"
+    "size": 81874944,
+    "sha256": "bae9968565c9869bba71d3580f7fc6ddb73dc62755422c2a407f7d112f8dc02f",
+    "role": "基础补丁应用后的合成 MAIN（z8-extended 底座加本项目叠加层，不含对焦优化模型）"
   },
   "target_main": {
-    "size": 81856277,
-    "sha256": "8bfb5523b3f423464c968f3cb710bbcf39b0b6748215b950928a085ab72cc7e6",
-    "role": "默认推荐模型组合应用后的合成 MAIN"
+    "size": 81874944,
+    "sha256": "bae9968565c9869bba71d3580f7fc6ddb73dc62755422c2a407f7d112f8dc02f",
+    "role": "最终 MAIN，与 base_main 相同：模型由存储卡上的文件提供，固件不写模型"
   },
   "output": {
     "filename": "Z_8_AIO_0501p1.bin",
-    "size": 99099685,
-    "sha256": "1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e",
-    "role": "生成的 Nikon Z8 升级包（变长容器，比原厂包多 48568 字节）",
+    "size": 99118352,
+    "sha256": "89e9f3dcd04106bb2e5d6a42735af56e3f4cb1713f8026c4fd91eec8197142ba",
+    "role": "生成的 Nikon Z8 升级包（变长容器，比原厂包多 67235 字节）",
     "source": "由本工具从上述输入生成并校验"
   },
   "references": {

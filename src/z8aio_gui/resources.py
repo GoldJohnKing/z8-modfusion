@@ -29,7 +29,7 @@ class Resources:
     patch: Path
     licenses: dict[str, Path]
     models_dir: Path
-    combinations_path: Path
+    card_models_path: Path  # 发布侧的卡上模型文件清单 card-models.json
     model_info_path: Path
     tools_dir: Path
     fonts: tuple[Path, ...] = ()
@@ -118,14 +118,14 @@ def load_resources(root: Path | None = None) -> Resources:
 
     patch = root / manifest.patch.filename
     models_dir = root / "models"
-    combinations_path = root / manifest.combinations.filename
+    card_models_path = root / manifest.card_models.filename
     model_info_path = root / MODEL_INFO_FILENAME
     tools_dir = root / "tools"
     licenses = {name: root / "licenses" / name for name in LICENSE_NAMES}
     fonts = tuple(root / "fonts" / name for name in FONT_FILES)
     required = [
         patch,
-        combinations_path,
+        card_models_path,
         model_info_path,
         *(models_dir / name for name in MODEL_FILES),
         *(tools_dir / name for name in EMBEDDED_TOOL_FILES),
@@ -145,7 +145,7 @@ def load_resources(root: Path | None = None) -> Resources:
         patch=patch,
         licenses=licenses,
         models_dir=models_dir,
-        combinations_path=combinations_path,
+        card_models_path=card_models_path,
         model_info_path=model_info_path,
         tools_dir=tools_dir,
         fonts=fonts,

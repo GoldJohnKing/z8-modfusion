@@ -2,7 +2,7 @@
 """组装图形界面工具的内嵌数据目录，并为 Nuitka 构建准备最小白名单暂存目录。
 
     python scripts/build_gui_data.py [--repo-root .] [--out build/gui-data]
-                                     [--patch build/aio/<清单里的补丁文件名>]
+                                     [--patch build/aio-z8ext/<清单里的补丁文件名>]
     python scripts/build_gui_data.py --repo-root . --data-dir build/gui-data \
                                      --prepare-stage <TEMP>/z8modfusion-gui-build
 
@@ -29,7 +29,8 @@ from z8aio.catalog import CATEGORIES
 from z8aio.release import (
     KIT_CARDWAV_FILES,
     KIT_SRC_MODULES,
-    load_combinations,
+    RELEASE_PRODUCTS_DIR,
+    check_file_against_spec,
     load_manifest,
     sha256_file,
     verify_cardwav_vendor,
@@ -101,7 +102,7 @@ def build_data(
     patch: Path,
     *,
     fonts_dir: Path | None = None,
-    combinations: Path | None = None,
+    card_models: Path | None = None,
     models_dir: Path | None = None,
 ) -> Path:
     """校验并组装数据目录，返回 out_dir。"""
@@ -111,15 +112,16 @@ def build_data(
     font_src = Path(fonts_dir) if fonts_dir is not None else repo_root / FONT_REL
     model_src = Path(models_dir) if models_dir is not None else repo_root / MODELS_REL
     manifest = load_manifest(repo_root / "release-manifest.json")
-    if combinations is not None:
-        combos_src = Path(combinations)
+    # 卡上模型文件清单跟补丁放在一起；补丁指到别处时从发布产物目录和仓库根目录找。
+    if card_models is not None:
+        card_models_src = Path(card_models)
     else:
-        candidate = patch.parent / manifest.combinations.filename
-        combos_src = (
-            candidate
-            if candidate.is_file()
-            else repo_root / manifest.combinations.filename
+        candidates = (
+            patch.parent / manifest.card_models.filename,
+            RELEASE_PRODUCTS_DIR / manifest.card_models.filename,
+            repo_root / manifest.card_models.filename,
         )
+        card_models_src = next((c for c in candidates if c.is_file()), candidates[0])
 
     if not patch.is_file():
         raise RuntimeError(f"补丁文件不存在：{patch}")
@@ -129,7 +131,7 @@ def build_data(
     ):
         raise RuntimeError(f"补丁与清单不符：{patch}")
 
-    load_combinations(combos_src, manifest.combinations)
+    check_file_against_spec(card_models_src, manifest.card_models, label="card_models")
 
     for name in MODEL_FILES:
         src = model_src / MODEL_SOURCE_PATHS[name]
@@ -173,7 +175,7 @@ def build_data(
         repo_root / "release-manifest.json", out_dir / "release-manifest.json"
     )
     shutil.copy2(patch, out_dir / manifest.patch.filename)
-    shutil.copy2(combos_src, out_dir / manifest.combinations.filename)
+    shutil.copy2(card_models_src, out_dir / manifest.card_models.filename)
     (out_dir / MODEL_INFO_FILENAME).write_text(
         render_model_info_json(), encoding="utf-8"
     )
@@ -279,8 +281,8 @@ def prepare_nuitka_stage(
     ):
         raise RuntimeError(f"数据目录补丁与清单不符：{patch_path}")
 
-    combos_path = data_dir / manifest.combinations.filename
-    load_combinations(combos_path, manifest.combinations)
+    card_models_path = data_dir / manifest.card_models.filename
+    check_file_against_spec(card_models_path, manifest.card_models, label="card_models")
 
     model_info_path = data_dir / MODEL_INFO_FILENAME
     if not model_info_path.is_file():
@@ -387,14 +389,14 @@ def prepare_nuitka_stage(
     dst_assets.mkdir(parents=True)
     shutil.copy2(app_ico, dst_assets / "app.ico")
 
-    # 白名单一共 45 个文件：清单 1 个、补丁 1 个、组合映射表 1 个、模型说明 1 个、
+    # 白名单一共 45 个文件：清单 1 个、补丁 1 个、卡上模型文件清单 1 个、模型说明 1 个、
     # 模型 17 个、配套工具 3 个（两份网页和一个压缩包）、字体 3 个、
     # 许可文本 16 个、图标 2 个。问号说明卡片只显示文字，不打包对比图。
     # 不含 FENESTRA 目录：r32 只要求卡上有这个空目录，程序生成成功后自己创建。
     staged_data_files = (
         Path("release-manifest.json"),
         Path(manifest.patch.filename),
-        Path(manifest.combinations.filename),
+        Path(manifest.card_models.filename),
         Path(MODEL_INFO_FILENAME),
         *(Path("models") / name for name in MODEL_FILES),
         *(Path("tools") / name for name in EMBEDDED_TOOL_FILES),
@@ -424,7 +426,7 @@ def main(argv: list[str] | None = None) -> int:
         "--patch",
         type=Path,
         default=None,
-        help="预编译补丁路径（默认 build/aio/<清单里的补丁文件名>）",
+        help="预编译补丁路径（默认 build/aio-z8ext/<清单里的补丁文件名>）",
     )
     parser.add_argument(
         "--fonts-dir",
@@ -458,7 +460,7 @@ def main(argv: list[str] | None = None) -> int:
         patch = args.patch
         if patch is None:
             manifest = load_manifest(args.repo_root / "release-manifest.json")
-            patch = args.repo_root / "build" / "aio" / manifest.patch.filename
+            patch = args.repo_root / "build" / "aio-z8ext" / manifest.patch.filename
         out = build_data(args.repo_root, args.out, patch, fonts_dir=args.fonts_dir)
     except (OSError, ValueError, RuntimeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

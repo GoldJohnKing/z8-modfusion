@@ -31,34 +31,18 @@ _POSIX_CHMOD_GUARD = pytest.mark.skipif(
     sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
     reason="POSIX chmod 权限测试需要非 root POSIX 环境",
 )
-# 裁定 R57：新底座的补丁和清单由 Task 4 生成，在那之前慢测试按 xfail 处理。
-xfail_until_task_4 = pytest.mark.xfail(
-    strict=False, reason="release patch on the new base arrives in Task 4"
-)
-
-
 def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _fake_combinations_bytes(*, output_sha: str = "d" * 64) -> bytes:
-    payload = {
-        "schema": "z8-modfusion-model-combinations/v2",
-        "base_main_sha256": "f" * 64,
-        "combinations": {
-            catalog.combination_key(): {
-                "build_id": "0x35236C7C",
-                "target_main_sha256": "c" * 64,
-                "output_size": 20,
-                "output_sha256": output_sha,
-            }
-        },
-    }
+def _fake_card_models_bytes() -> bytes:
+    """假数据目录里的 card-models.json（发布侧的卡上模型文件清单）。控制器不读它。"""
+    payload = {"schema": "z8-modfusion-card-models/v1", "owned_names": list(OWNED_NAMES)}
     return json.dumps(payload).encode("utf-8")
 
 
 def _manifest(tmp_path, *, stock_sha, stock_size, output_sha="d" * 64):
-    comb_bytes = _fake_combinations_bytes(output_sha=output_sha)
+    card_models_bytes = _fake_card_models_bytes()
     payload = {
         "schema": "z8-modfusion-release/v4",
         "firmware_version": "05.01.p1",
@@ -69,14 +53,22 @@ def _manifest(tmp_path, *, stock_sha, stock_size, output_sha="d" * 64):
             "filename": "fake.patch",
             "size": 4,
             "sha256": "e" * 64,
+            "records": 1,
+            "data_bytes": 1,
             "role": "precompiled patch",
             "source": "release asset",
         },
-        "combinations": {
-            "filename": "model-combinations.json",
-            "size": len(comb_bytes),
-            "sha256": _sha(comb_bytes),
-            "role": "combinations",
+        "card_models": {
+            "filename": "card-models.json",
+            "size": len(card_models_bytes),
+            "sha256": _sha(card_models_bytes),
+            "role": "card model list",
+        },
+        "card_assets": {
+            "filename": "rules/card-assets.json",
+            "size": 4,
+            "sha256": "9" * 64,
+            "role": "card asset manifest",
         },
         "stock_package": {
             "filename": "Z_8_0311.bin",
@@ -157,8 +149,8 @@ def _resources(tmp_path):
     patch.write_bytes(b"patch")
     models_dir = data / "models"
     models_dir.mkdir()
-    comb_path = data / "model-combinations.json"
-    comb_path.write_bytes(_fake_combinations_bytes())
+    card_models_path = data / "card-models.json"
+    card_models_path.write_bytes(_fake_card_models_bytes())
     model_info_path = data / "model-info.json"
     model_info_path.write_text("{}", encoding="utf-8")
     tools_dir = data / "tools"
@@ -170,7 +162,7 @@ def _resources(tmp_path):
         patch=patch,
         licenses={},
         models_dir=models_dir,
-        combinations_path=comb_path,
+        card_models_path=card_models_path,
         model_info_path=model_info_path,
         tools_dir=tools_dir,
         card_manifest_path=card_manifest_path,
@@ -1183,13 +1175,12 @@ def test_check_fwext_reports_an_unreadable_list(tmp_path):
 # ---------- 真实输入（慢） ----------
 
 
-@xfail_until_task_4
 @pytest.mark.slow
 def test_generate_with_real_inputs(tmp_path):
-    """端到端：真实原厂包、真实 run_build、仓库的 card-assets/。
+    """端到端：真实原厂包、真实 run_build、仓库的 card-assets/ 和新底座的补丁。
 
-    补丁按仓库的 release-manifest.json 取自 build/aio-z8ext/。Task 4 生成新底座的补丁和
-    清单之前，这个测试按 xfail 处理；Task 4 去掉标记（裁定 R57）。
+    补丁和 card-models.json 按仓库的 release-manifest.json 取自 build/aio-z8ext/（裁定 R57，
+    Task 4 去掉了 xfail 标记）。
     """
     manifest = release.load_manifest(REPO_ROOT / "release-manifest.json")
     res = Resources(
@@ -1198,7 +1189,7 @@ def test_generate_with_real_inputs(tmp_path):
         patch=RELEASE_DIR / manifest.patch.filename,
         licenses={},
         models_dir=REPO_ROOT / "build" / "gui-data" / "models",
-        combinations_path=REPO_ROOT / manifest.combinations.filename,
+        card_models_path=RELEASE_DIR / manifest.card_models.filename,
         model_info_path=REPO_ROOT / "model-info.json",
         tools_dir=REPO_ROOT / "build" / "gui-data" / "tools",
         card_manifest_path=card_assets.MANIFEST,

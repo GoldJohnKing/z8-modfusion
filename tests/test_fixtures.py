@@ -42,3 +42,35 @@ def test_ensure_stock_main_decrypts_and_is_idempotent():
     mtime = p.stat().st_mtime_ns
     assert fixtures.ensure_stock_main() == p
     assert p.stat().st_mtime_ns == mtime
+
+def test_ensure_stock_dec_runs_the_tool_once(tmp_path, monkeypatch):
+    """解密文件不存在时调用一次 decrypt_firmware.py；文件已在时不再调用，也不改它。"""
+    import subprocess
+
+    dec = tmp_path / "Z_8_0311.dec"
+    monkeypatch.setattr(fixtures, "STOCK_DEC", dec)
+    monkeypatch.setattr(fixtures, "BUILD_INPUTS", tmp_path)
+    key_json = tmp_path / "key.json"
+    key_json.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(fixtures, "ensure_key", lambda: key_json)
+    calls = []
+
+    def fake_run_tool(cmd, cwd=None, check=True):
+        calls.append(cmd)
+        dec.write_bytes(b"decrypted")
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(env, "run_tool", fake_run_tool)
+
+    assert fixtures.ensure_stock_dec() == dec
+    assert dec.read_bytes() == b"decrypted"
+    assert len(calls) == 1
+    assert calls[0][1] == str(fixtures.KEY_TOOL / "decrypt_firmware.py")
+    assert calls[0][calls[0].index("--key") + 1] == str(key_json)
+    assert calls[0][calls[0].index("--firmware") + 1] == str(fixtures.STOCK_PACKAGE)
+    assert calls[0][calls[0].index("--out") + 1] == str(dec)
+
+    dec.write_bytes(b"kept")
+    assert fixtures.ensure_stock_dec() == dec
+    assert dec.read_bytes() == b"kept"
+    assert len(calls) == 1

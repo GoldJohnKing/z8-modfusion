@@ -12,7 +12,6 @@ import pytest
 import z8aio_gui
 from z8aio.catalog import CATEGORIES
 from z8aio.release import (
-    COMBINATIONS_SCHEMA,
     KIT_CARDWAV_FILES,
     KIT_SRC_MODULES,
     ReleaseError,
@@ -114,27 +113,18 @@ MODEL_SOURCE_PATHS = {
 
 
 def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
-    """假仓库：合法 v4 清单、补丁、映射表、17 个模型文件、5 个内嵌配套工具文件（两份网页、一个压缩包和两份使用手册）、十四份许可文本和两个 SVG 图标。"""
+    """假仓库：合法 v4 清单、补丁、卡上模型文件清单、17 个模型文件、5 个内嵌配套工具文件（两份网页、一个压缩包和两份使用手册）、十四份许可文本和两个 SVG 图标。"""
     repo = tmp_path / "repo"
     repo.mkdir(parents=True)
     patch_bytes = b"fake patch bytes"
     patch = tmp_path / "fake.patch"
     patch.write_bytes(patch_bytes)
 
-    combos_payload = {
-        "schema": COMBINATIONS_SCHEMA,
-        "combinations": {
-            "700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2": {
-                "build_id": "0x35236C7C",
-                "target_main_sha256": "c" * 64,
-                "output_size": 20,
-                "output_sha256": "d" * 64,
-            }
-        },
-    }
-    combos_bytes = json.dumps(combos_payload).encode("utf-8")
-    combos_path = tmp_path / "model-combinations.json"
-    combos_path.write_bytes(combos_bytes)
+    card_models_bytes = json.dumps(
+        {"schema": "z8-modfusion-card-models/v1", "owned_names": ["PCNNP744.BIN"]}
+    ).encode("utf-8")
+    card_models_path = tmp_path / "card-models.json"
+    card_models_path.write_bytes(card_models_bytes)
 
     manifest = {
         "schema": "z8-modfusion-release/v4",
@@ -146,14 +136,22 @@ def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
             "filename": "fake.patch",
             "size": len(patch_bytes),
             "sha256": manifest_patch_sha or _sha(patch_bytes),
+            "records": 1,
+            "data_bytes": 1,
             "role": "precompiled patch",
             "source": "release asset",
         },
-        "combinations": {
-            "filename": "model-combinations.json",
-            "size": len(combos_bytes),
-            "sha256": _sha(combos_bytes),
-            "role": "combinations table",
+        "card_models": {
+            "filename": "card-models.json",
+            "size": len(card_models_bytes),
+            "sha256": _sha(card_models_bytes),
+            "role": "card model list",
+        },
+        "card_assets": {
+            "filename": "rules/card-assets.json",
+            "size": 4,
+            "sha256": "9" * 64,
+            "role": "card asset manifest",
         },
         "stock_package": {
             "filename": "Z_8_0311.bin",
@@ -1005,7 +1003,7 @@ def test_prepare_nuitka_stage_copies_only_whitelisted_data_files(
         [
             "release-manifest.json",
             "fake.patch",
-            "model-combinations.json",
+            "card-models.json",
             "model-info.json",
             *(f"models/{name}" for name in MODEL_NAMES),
             *(f"tools/{name}" for name in EMBEDDED_TOOL_FILES),
@@ -1015,7 +1013,7 @@ def test_prepare_nuitka_stage_copies_only_whitelisted_data_files(
             "help.svg",
         ]
     )
-    # 清单 1、补丁 1、组合映射表 1、模型说明 1、模型 17、
+    # 清单 1、补丁 1、卡上模型文件清单 1、模型说明 1、模型 17、
     # 配套工具 5（两份网页、一个压缩包和两份使用手册）、字体 3、许可文本 14、图标 2
     assert len(staged_data) == 45
     assert staged_data == expected_data
@@ -1081,7 +1079,7 @@ def test_device_verified_status_label(resources_mod):
 # ---------- 模型、映射表与文字说明打包 ----------
 
 
-def test_build_data_stages_models_combinations_and_model_info(
+def test_build_data_stages_models_card_models_and_model_info(
     tmp_path, script, resources_mod, monkeypatch
 ):
     repo, patch = _fake_repo(tmp_path)
@@ -1092,7 +1090,9 @@ def test_build_data_stages_models_combinations_and_model_info(
 
     assert sorted(p.name for p in (out / "models").iterdir()) == sorted(MODEL_NAMES)
     assert len(MODEL_NAMES) == 17
-    assert (out / "model-combinations.json").is_file()
+    assert (out / "card-models.json").is_file()
+    # 清单原样进入数据目录：与补丁旁边的那一份逐字节相同
+    assert (out / "card-models.json").read_bytes() == (patch.parent / "card-models.json").read_bytes()
     assert (out / "model-info.json").is_file()
     # 问号说明卡片只显示文字，数据目录不再打包对比图
     assert not (out / "benchmarks").exists()
@@ -1159,7 +1159,7 @@ def test_build_data_stages_models_combinations_and_model_info(
 
     res = resources_mod.load_resources(out)
     assert res.models_dir == out / "models"
-    assert res.combinations_path == out / "model-combinations.json"
+    assert res.card_models_path == out / "card-models.json"
     assert res.model_info_path == out / "model-info.json"
     assert not hasattr(res, "benchmarks_dir")
 
@@ -1170,8 +1170,9 @@ def test_build_data_stages_models_combinations_and_model_info(
         ("missing_model", "PCNNP744_V4.BIN"),
         ("bad_model_hash", "PCNNP744_V4.BIN"),
         ("missing_qdata_model", "QDATA_ANI_V2.BIN"),
-        ("missing_combinations", "model-combinations.json|combinations"),
-        ("bad_combinations_hash", "model-combinations.json|combinations"),
+        ("missing_card_models", "card-models.json"),
+        ("bad_card_models_hash", "card-models.json"),
+        ("same_size_card_models", "card-models.json"),
     ],
 )
 def test_build_data_rejects_missing_or_mismatched_model_assets(
@@ -1180,7 +1181,7 @@ def test_build_data_rejects_missing_or_mismatched_model_assets(
     repo, patch = _fake_repo(tmp_path)
     _expected_for(script, monkeypatch)
     models_root = repo / "card-assets"
-    combos_file = patch.parent / "model-combinations.json"
+    card_models_file = patch.parent / "card-models.json"
 
     if mutator == "missing_model":
         (models_root / "ipu" / "PCNNP744_V4.BIN").unlink()
@@ -1188,10 +1189,15 @@ def test_build_data_rejects_missing_or_mismatched_model_assets(
         (models_root / "ipu" / "PCNNP744_V4.BIN").write_bytes(b"corrupted model")
     elif mutator == "missing_qdata_model":
         (models_root / "neupro_s" / "QDATA_ANI_V2.BIN").unlink()
-    elif mutator == "missing_combinations":
-        combos_file.unlink()
-    elif mutator == "bad_combinations_hash":
-        combos_file.write_bytes(b"{}")
+    elif mutator == "missing_card_models":
+        card_models_file.unlink()
+    elif mutator == "bad_card_models_hash":
+        card_models_file.write_bytes(b"{}")
+    elif mutator == "same_size_card_models":
+        # 大小相同、内容不同：只有哈希核对能发现
+        raw = bytearray(card_models_file.read_bytes())
+        raw[-2] ^= 0x01
+        card_models_file.write_bytes(bytes(raw))
 
     out = tmp_path / "data"
     with pytest.raises((RuntimeError, ReleaseError), match=match):
@@ -1204,7 +1210,7 @@ def test_build_data_rejects_missing_or_mismatched_model_assets(
     [
         ("models/PCNNP744_V4.BIN", "PCNNP744_V4.BIN"),
         ("models/QDATA_ANI_V2.BIN", "QDATA_ANI_V2.BIN"),
-        ("model-combinations.json", "model-combinations.json"),
+        ("card-models.json", "card-models.json"),
         ("model-info.json", "model-info.json"),
     ],
 )

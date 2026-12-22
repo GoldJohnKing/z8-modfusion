@@ -11,6 +11,9 @@
 - 校验：输入哈希与身份、补丁记录结构、补丁结果冻结哈希、输出冻结
   哈希；产物升级包 + verification.json（PASS/FAIL/NOT_RUN）。
 
+对焦优化模型由存储卡 FWEXT 目录里的文件提供（设计 4.6），固件不写模型：
+补丁结果就是最终 MAIN，流程里没有写模型的一步，也不再有模型组合表。
+
 本模块不重新编译补丁、不整合功能、不改变固件内容。发布套件镜像仓库
 目录布局（src/z8aio 子集 + refs/z8-card-wav 子集），因此同一代码在
 仓库与用户套件中均可运行。补丁生成（render_patch/diff_records）是
@@ -33,14 +36,17 @@ import time
 import zlib
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from .identity import module_name
 
 TOOL_VERSION = "1.2.0"
 MANIFEST_SCHEMA = "z8-modfusion-release/v4"
-COMBINATIONS_SCHEMA = "z8-modfusion-model-combinations/v2"
 REPO_ROOT = Path(__file__).resolve().parents[2]
+# 发布产物目录：compose() 的默认输出目录（z8aio.compose.DEFAULT_OUT，裁定 R54）。补丁和
+# card-models.json 由 scripts/build_release_patch.py 写在这里。用户侧流程不读这个目录，
+# 套件组装和图形界面数据构建从这里取默认的补丁。
+RELEASE_PRODUCTS_DIR = REPO_ROOT / "build" / "aio-z8ext"
 
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _BUILD_ID_RE = re.compile(r"^0x[0-9A-F]{8}$")
@@ -65,6 +71,18 @@ class FileSpec:
 
 
 @dataclass(frozen=True)
+class PatchSpec(FileSpec):
+    """补丁一段。records 是记录数（copy 加 data），data_bytes 是 data 记录携带的字节数。
+
+    两项是开发侧生成补丁时测得的事实，用户侧流程不拿它们做判断；补丁文件的大小和
+    SHA-256 已经钉住整个文件。
+    """
+
+    records: int = 0
+    data_bytes: int = 0
+
+
+@dataclass(frozen=True)
 class HashRef:
     """仅哈希与长度的参照（无独立文件形态，如提取自原厂包的 stock MAIN）。"""
 
@@ -73,24 +91,14 @@ class HashRef:
 
 
 @dataclass(frozen=True)
-class CombinationExpectation:
-    """单个对焦优化模型组合的预置期望（来自 model-combinations.json）。"""
-
-    key: str
-    build_id: int
-    target_main_sha256: str
-    output_size: int
-    output_sha256: str
-
-
-@dataclass(frozen=True)
 class Manifest:
     version: str
     build_id: int
     base_build_id: int
     device_verified: bool
-    patch: FileSpec
-    combinations: FileSpec
+    patch: PatchSpec
+    card_models: FileSpec  # card-models.json：发布侧的卡上模型文件清单
+    card_assets: FileSpec  # rules/card-assets.json：filename 是仓库内的相对路径
     stock: FileSpec
     stock_main: HashRef
     base_main: HashRef
@@ -104,9 +112,14 @@ class Manifest:
         return module_name(self.version).rstrip(b"\x00").decode("ascii")
 
 
-def _require_file_section(
+def _require_section(
     payload: dict, key: str, manifest_path: Path, *, require_source: bool = True
-) -> FileSpec:
+) -> dict:
+    """一段必须存在，并带齐字段；filename 是非空字符串，size 是正整数，sha256 是 64 位十六进制。
+
+    这里不限制 filename 的形式：纯文件名（_require_file_section）和仓库内相对路径
+    （_require_repo_path_section）各用自己的规则。
+    """
     section = payload.get(key)
     if not isinstance(section, dict):
         raise ManifestError(f"{manifest_path}: missing section '{key}'")
@@ -121,13 +134,7 @@ def _require_file_section(
                 f"{manifest_path}: section '{key}' missing field '{field}'"
             )
     filename = section["filename"]
-    if (
-        not isinstance(filename, str)
-        or not filename
-        or "/" in filename
-        or "\\" in filename
-        or filename in (".", "..")
-    ):
+    if not isinstance(filename, str) or not filename:
         raise ManifestError(f"{manifest_path}: section '{key}' has invalid filename")
     size = section["size"]
     if not isinstance(size, int) or isinstance(size, bool) or size <= 0:
@@ -135,13 +142,73 @@ def _require_file_section(
     sha256 = section["sha256"]
     if not isinstance(sha256, str) or not _SHA256_RE.fullmatch(sha256):
         raise ManifestError(f"{manifest_path}: section '{key}' has invalid sha256")
+    return section
+
+
+def _spec(section: dict) -> FileSpec:
     return FileSpec(
-        filename=filename,
-        size=size,
-        sha256=sha256.lower(),
+        filename=section["filename"],
+        size=section["size"],
+        sha256=section["sha256"].lower(),
         role=str(section["role"]),
         source=str(section.get("source", "")),
     )
+
+
+def _require_file_section(
+    payload: dict, key: str, manifest_path: Path, *, require_source: bool = True
+) -> FileSpec:
+    """filename 是纯文件名的一段：不含路径分隔符和盘符，也不是 . 或 ..。"""
+    section = _require_section(payload, key, manifest_path, require_source=require_source)
+    filename = section["filename"]
+    if "/" in filename or "\\" in filename or ":" in filename or filename in (".", ".."):
+        raise ManifestError(f"{manifest_path}: section '{key}' has invalid filename")
+    return _spec(section)
+
+
+def _require_patch_section(payload: dict, manifest_path: Path) -> PatchSpec:
+    """patch 一段：文件事实之外还要有 records（正整数）和 data_bytes（非负整数）。"""
+    spec = _require_file_section(payload, "patch", manifest_path)
+    section = payload["patch"]
+    for field, minimum in (("records", 1), ("data_bytes", 0)):
+        value = section.get(field)
+        if not isinstance(value, int) or isinstance(value, bool) or value < minimum:
+            raise ManifestError(
+                f"{manifest_path}: section 'patch' has invalid {field}: {value!r}"
+            )
+    return PatchSpec(
+        filename=spec.filename,
+        size=spec.size,
+        sha256=spec.sha256,
+        role=spec.role,
+        source=spec.source,
+        records=section["records"],
+        data_bytes=section["data_bytes"],
+    )
+
+
+def _require_repo_path_section(
+    payload: dict, key: str, manifest_path: Path, *, require_source: bool = True
+) -> FileSpec:
+    """filename 是仓库内相对路径的一段（如 card_assets 的 rules/card-assets.json）。
+
+    拒绝绝对路径、反斜杠、盘符和 ..：路径只能是仓库根目录之下的 POSIX 相对路径。
+    """
+    section = _require_section(payload, key, manifest_path, require_source=require_source)
+    filename = section["filename"]
+    parts = PurePosixPath(filename).parts
+    if (
+        filename.startswith("/")
+        or "\\" in filename
+        or ":" in filename
+        or ".." in parts
+        or "." in parts
+    ):
+        raise ManifestError(
+            f"{manifest_path}: section '{key}' has invalid filename"
+            f" {filename!r}: expected a path relative to the repository root"
+        )
+    return _spec(section)
 
 
 def _require_hash_ref(payload: dict, key: str, manifest_path: Path) -> HashRef:
@@ -204,10 +271,15 @@ def load_manifest(path: Path) -> Manifest:
         raise ManifestError(
             f"{path}: invalid device_verified {device_verified!r}, expected true or false"
         )
-    patch = _require_file_section(payload, "patch", path)
-    combinations = _require_file_section(
-        payload, "combinations", path, require_source=False
-    )
+    # 模型组合表随卡上模型方案取消（设计 4.8）：带 combinations 一段的清单不再接受。
+    if "combinations" in payload:
+        raise ManifestError(
+            f"{path}: section 'combinations' is no longer supported;"
+            " the manifest names the card model list in 'card_models' instead"
+        )
+    patch = _require_patch_section(payload, path)
+    card_models = _require_file_section(payload, "card_models", path, require_source=False)
+    card_assets = _require_repo_path_section(payload, "card_assets", path, require_source=False)
     stock = _require_file_section(payload, "stock_package", path)
     stock_main = _require_hash_ref(payload, "stock_main", path)
     base_main = _require_hash_ref(payload, "base_main", path)
@@ -223,7 +295,8 @@ def load_manifest(path: Path) -> Manifest:
         base_build_id=int(base_build_id, 16),
         device_verified=device_verified,
         patch=patch,
-        combinations=combinations,
+        card_models=card_models,
+        card_assets=card_assets,
         stock=stock,
         stock_main=stock_main,
         base_main=base_main,
@@ -231,83 +304,6 @@ def load_manifest(path: Path) -> Manifest:
         output=output,
         path=path,
     )
-
-
-def load_combinations(
-    path: Path,
-    expected: FileSpec,
-    *,
-    log: CheckLog | None = None,
-) -> dict[str, CombinationExpectation]:
-    """加载并校验全部 7 类模型组合的预置哈希映射表。"""
-    path = Path(path)
-
-    def fail(check_id: str, detail: str) -> None:
-        if log is not None:
-            log.fail(check_id, detail)
-        raise ReleaseError(check_id)
-
-    try:
-        is_file = path.is_file()
-    except OSError as exc:
-        fail("input.combinations.read", f"cannot access {path}: {exc}")
-    if not is_file:
-        fail("input.combinations.exists", f"file not found: {path}")
-    if log is not None:
-        log.ok("input.combinations.exists", str(path))
-
-    try:
-        raw = path.read_bytes()
-    except OSError as exc:
-        fail("input.combinations.read", f"cannot read {path}: {exc}")
-    if len(raw) != expected.size:
-        fail("input.combinations.size", f"{len(raw)} != expected {expected.size}")
-    if log is not None:
-        log.ok("input.combinations.size", str(len(raw)))
-
-    sha = hashlib.sha256(raw).hexdigest()
-    if sha != expected.sha256:
-        fail("input.combinations.sha256", f"{sha} != expected {expected.sha256}")
-    if log is not None:
-        log.ok("input.combinations.sha256", sha)
-
-    try:
-        payload = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        fail("input.combinations.parse", f"cannot parse {path}: {exc}")
-    if not isinstance(payload, dict) or payload.get("schema") != COMBINATIONS_SCHEMA:
-        fail(
-            "input.combinations.schema",
-            f"unsupported combinations schema {payload.get('schema') if isinstance(payload, dict) else None!r}",
-        )
-    entries = payload.get("combinations")
-    if not isinstance(entries, dict) or not entries:
-        fail("input.combinations.entries", "missing or empty 'combinations' mapping")
-
-    result: dict[str, CombinationExpectation] = {}
-    for key, entry in entries.items():
-        if not isinstance(key, str) or not isinstance(entry, dict):
-            fail("input.combinations.entries", f"invalid combination entry: {key!r}")
-        bid = entry.get("build_id")
-        if not isinstance(bid, str) or not _BUILD_ID_RE.fullmatch(bid):
-            fail("input.combinations.entries", f"invalid build_id for {key!r}: {bid!r}")
-        main_sha = entry.get("target_main_sha256")
-        if not isinstance(main_sha, str) or not _SHA256_RE.fullmatch(main_sha):
-            fail("input.combinations.entries", f"invalid target_main_sha256 for {key!r}")
-        out_size = entry.get("output_size")
-        if not isinstance(out_size, int) or isinstance(out_size, bool) or out_size <= 0:
-            fail("input.combinations.entries", f"invalid output_size for {key!r}")
-        out_sha = entry.get("output_sha256")
-        if not isinstance(out_sha, str) or not _SHA256_RE.fullmatch(out_sha):
-            fail("input.combinations.entries", f"invalid output_sha256 for {key!r}")
-        result[key] = CombinationExpectation(
-            key=key,
-            build_id=int(bid, 16),
-            target_main_sha256=main_sha.lower(),
-            output_size=out_size,
-            output_sha256=out_sha.lower(),
-        )
-    return result
 
 
 @dataclass(frozen=True)
@@ -346,6 +342,23 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1 << 20), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def check_file_against_spec(path: Path, spec: FileSpec, *, label: str) -> None:
+    """文件的大小和 SHA-256 必须等于清单的一段。
+
+    用于流程本身不读取、只按清单核对的文件（card-models.json）。文件不存在、大小或
+    哈希不符时抛 ReleaseError，消息里有路径、期望值和实际值。
+    """
+    path = Path(path)
+    if not path.is_file():
+        raise ReleaseError(f"{label} file not found: {path}")
+    size = path.stat().st_size
+    if size != spec.size:
+        raise ReleaseError(f"{label} size {size} != expected {spec.size}: {path}")
+    sha = sha256_file(path)
+    if sha != spec.sha256:
+        raise ReleaseError(f"{label} sha256 {sha} != expected {spec.sha256}: {path}")
 
 
 def _z8cardwav() -> tuple:
@@ -985,8 +998,6 @@ def write_report(
     output: dict | None,
     result: str,
     build_id: int | None = None,
-    model_selection: dict[str, str] | None = None,
-    combination_key: str | None = None,
 ) -> None:
     """写 verification.json（同样走原子替换；瞬时失败重试一次）。"""
     effective_bid = manifest.build_id if build_id is None else build_id
@@ -1008,10 +1019,6 @@ def write_report(
         "output": output,
         "result": result,
     }
-    if combination_key is not None:
-        report["combination_key"] = combination_key
-    if model_selection is not None:
-        report["model_selection"] = dict(model_selection)
     blob = json.dumps(report, indent=2, ensure_ascii=False).encode("utf-8") + b"\n"
     try:
         _atomic_write_bytes(path, blob)
@@ -1072,16 +1079,11 @@ def run_build(
     manifest: Path,
     force: bool = False,
     on_step: Callable[[int, int, str], None] | None = None,
-    model_selection: dict[str, str] | None = None,
-    models_dir: Path | None = None,
-    combinations_path: Path | None = None,
 ) -> int:
     """build 子命令主体：验原厂包 → 提取 stock MAIN → 应用补丁 → 重封 → 报告。
 
     模型由存储卡上的文件提供（设计 4.6），补丁结果就是最终 MAIN，这里不写模型。
-    model_selection、models_dir 和 combinations_path 留在签名里但不使用。
     """
-    del model_selection, models_dir, combinations_path
     output_dir = Path(output_dir)
     try:
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -1298,17 +1300,13 @@ def run_verify(
     patch: Path,
     manifest: Path,
     output_dir: Path | None = None,
-    combinations_path: Path | None = None,
-    models_dir: Path | None = None,
 ) -> int:
     """verify 子命令主体：重建补丁后的 MAIN，对待验证包做全量读回校验。
 
     模型由存储卡上的文件提供（设计 4.6），补丁结果就是最终 MAIN，这里不写模型。
-    combinations_path 和 models_dir 留在签名里但不使用。
 
     报告默认写在被验证包所在目录（可用 output_dir 覆盖）。
     """
-    del combinations_path, models_dir
     log = CheckLog()
     try:
         m = load_manifest(Path(manifest))
@@ -2007,14 +2005,13 @@ def _kit_readme(m: Manifest) -> str:
     # 真机验证表述只由清单的 device_verified 决定，这里不写任何固定结论。
     if m.device_verified:
         verification = (
-            f"本版本 {m.version} 已通过真机验证，五类主体识别模型与两类自动模式\n"
-            "对象分类模型的检测效果也完成了真机验证。\n"
+            f"本版本 {m.version} 已通过真机验证，卡上模型文件的对焦效果\n"
+            "也完成了真机验证。\n"
         )
     else:
         verification = (
-            f"基于 fenestra-z8 V71.7-r32 的本整合产物 {m.version} 尚未完成真机验证，\n"
-            "五类主体识别模型与两类自动模式对象分类模型在本版本上的检测效果\n"
-            "也没有真机验证结论。\n"
+            f"基于 z8-extended 的本整合产物 {m.version} 尚未完成真机验证，\n"
+            "卡上模型文件的对焦效果在本版本上也没有真机验证结论。\n"
         )
     return (
         "Z8 ModFusion 固件生成套件\n"
@@ -2031,23 +2028,27 @@ def _kit_readme(m: Manifest) -> str:
         "工作方式：脚本从你自备的原厂包里提取原厂 MAIN，应用预编译补丁\n"
         "（补丁不携带原厂固件内容），再重封为升级包并逐项校验。\n"
         "\n"
-        "对焦优化模型权重说明：本套件不带模型权重。对焦优化模型由存储卡上的\n"
-        "模型文件提供，固件从卡上读取。"
+        "对焦优化模型说明：本套件不带模型文件。固件不内置修改版模型，\n"
+        "对焦优化模型由存储卡 FWEXT 目录里的文件提供，固件从卡上读取。\n"
+        "FWEXT 里可以放的 8 个文件名是 PCNNP700.BIN、PCNNP740.BIN、\n"
+        "PCNNP744.BIN、PCNNP750.BIN、PCNNP754.BIN、QDATA_ANI.BIN、\n"
+        "QDATA_VEH.BIN 和 ZF_GRAIN.BIN。每个类别有哪些版本、默认选哪个、\n"
+        f"每个文件的 SHA-256，见 {m.card_models.filename}。模型文件用图形界面\n"
+        "程序放入，或按这份清单手动复制并核对哈希。模型要在相机里打开\n"
+        "「策略开关」后才生效，QDATA 模型在打开后重启一次相机才生效。\n"
         + verification
         + "\n"
-        "存储卡上的 FENESTRA 目录：\n"
-        "固件要求存储卡根目录有一个 FENESTRA 目录。没有这个目录时，\n"
-        "扩展功能进入安全旁路。目录可以是空的。本套件不附带卡文件，\n"
-        "也不需要下载 fenestra-card-files.zip。做法有两种：\n"
-        "    1. 用电脑在存储卡根目录手动建一个空的 FENESTRA 目录；\n"
-        "    2. 开机后进入「设定菜单」第 0 行 Z8 Extensions（Z8 扩展设置），\n"
-        "       选择「在存储卡创建 FENESTRA 目录」。\n"
-        "从 05.00.p1 升级的存储卡：保留卡上原有的 FENESTRA 目录和里面\n"
-        "的配置文件，固件会继续读取。旧的 STARTUP-Z8.0 和 5 个 .wlm\n"
-        "文件不再加载，留着不影响使用，也可以删除。\n"
-        "安全旁路标志文件已经从 BOOT-Z8.FLAG 改为 SAFE.FLAG。在存储卡\n"
-        "根目录或 FENESTRA 目录里放一个 SAFE.FLAG 文件，FENESTRA 扩展功能就\n"
-        "全部关闭。删除这个文件并重启相机后恢复。\n"
+        "存储卡上的 FWEXT 目录：\n"
+        "固件要求存储卡根目录有一个 FWEXT 目录。没有这个目录时，\n"
+        "扩展功能进入安全旁路。目录可以是空的。做法有两种：\n"
+        "    1. 用电脑在存储卡根目录手动建一个空的 FWEXT 目录；\n"
+        "    2. 用图形界面程序生成升级包，它会在输出目录里建好 FWEXT\n"
+        "       并按你的选择放入模型文件。\n"
+        "从上一版（r32 底座，Build ID 0xF9CAEA98）升级的存储卡：把卡上的 FENESTRA\n"
+        "目录改名为 FWEXT，两个目录不要并存。里面的配置文件和 LUT 文件固件会继续\n"
+        "读取。旧的 STARTUP-Z8.0 和 .wlm 文件不再加载，留着不影响使用，也可以删除。\n"
+        "安全旁路标志文件是 SAFE.FLAG。在存储卡根目录或 FWEXT 目录里放一个\n"
+        "SAFE.FLAG 文件，扩展功能就全部关闭。删除这个文件并重启相机后恢复。\n"
         "\n"
         "输出（out 文件夹）：\n"
         f"    {m.output.filename}    Nikon Z8 升级包\n"
@@ -2072,8 +2073,8 @@ def build_kit(out_dir: Path, *, patch_source: Path | None = None) -> Path:
     docs/release-user-guide.md + README.txt + inputs/预编译补丁，末尾生成
     覆盖全部文件的 SHA256SUMS.txt。
 
-    补丁默认从 build/aio 附带（patch_source 可覆盖）；缺失或哈希不符
-    时报错——套件的核心交付物就是补丁。
+    补丁和 card-models.json 默认从 build/aio-z8ext 附带（patch_source 可覆盖
+    补丁的位置）；缺失或哈希不符时报错——套件的核心交付物就是补丁。
     """
     out_dir = Path(out_dir)
     created = not out_dir.exists()
@@ -2152,10 +2153,6 @@ def _build_kit_inner(out_dir: Path, patch_source: Path | None) -> Path:
             REPO_ROOT / "release-manifest.json",
             out_dir / "release-manifest.json",
         ),
-        (
-            REPO_ROOT / m.combinations.filename,
-            out_dir / m.combinations.filename,
-        ),
         (REPO_ROOT / "LICENSE", out_dir / "LICENSE"),
         (
             REPO_ROOT / "docs" / "release-user-guide.md",
@@ -2183,7 +2180,7 @@ def _build_kit_inner(out_dir: Path, patch_source: Path | None) -> Path:
     src_patch = (
         Path(patch_source)
         if patch_source is not None
-        else REPO_ROOT / "build" / "aio" / m.patch.filename
+        else RELEASE_PRODUCTS_DIR / m.patch.filename
     )
     if not src_patch.is_file():
         raise ReleaseError(
@@ -2199,6 +2196,35 @@ def _build_kit_inner(out_dir: Path, patch_source: Path | None) -> Path:
     if sha256_file(dst_patch) != m.patch.sha256:
         raise ReleaseError(f"kit copy of patch diverged: {dst_patch}")
     print(f"kit: included precompiled patch {m.patch.filename} ({m.patch.size} bytes)")
+
+    # 卡上模型文件清单跟补丁放在一起（--patch 指到别处时回落到发布产物目录和仓库根目录）。
+    src_card_models = next(
+        (
+            candidate
+            for candidate in (
+                src_patch.parent / m.card_models.filename,
+                RELEASE_PRODUCTS_DIR / m.card_models.filename,
+                REPO_ROOT / m.card_models.filename,
+            )
+            if candidate.is_file()
+        ),
+        None,
+    )
+    if src_card_models is None:
+        raise ReleaseError(
+            f"card model list {m.card_models.filename} not found next to the patch"
+            f" ({src_patch.parent}), in {RELEASE_PRODUCTS_DIR} or in {REPO_ROOT};"
+            " generate it with scripts/build_release_patch.py first"
+        )
+    check_file_against_spec(src_card_models, m.card_models, label="card_models")
+    dst_card_models = out_dir / m.card_models.filename
+    shutil.copy2(src_card_models, dst_card_models)
+    if sha256_file(dst_card_models) != m.card_models.sha256:
+        raise ReleaseError(f"kit copy of the card model list diverged: {dst_card_models}")
+    print(
+        f"kit: included card model list {m.card_models.filename}"
+        f" ({m.card_models.size} bytes)"
+    )
 
     files = sorted(
         (p for p in out_dir.rglob("*") if p.is_file() and p.name != "SHA256SUMS.txt"),

@@ -27,7 +27,7 @@ def main(argv: list | None = None) -> int:
         "--patch",
         type=Path,
         default=None,
-        help="预编译补丁路径（默认 build/aio/<manifest 补丁文件名>，须与 manifest 哈希一致）",
+        help="预编译补丁路径（默认 build/aio-z8ext/<manifest 补丁文件名>，须与 manifest 哈希一致）",
     )
     args = parser.parse_args(argv)
     try:
