@@ -451,7 +451,7 @@ def extract_stock_main(package: object, manifest: Manifest, log: CheckLog) -> by
     """从已解析原厂包提取 stock MAIN（EG 模块去掉 2 字节 CRC 尾）。
 
     Package 已校验 EG 模块 CRC（含尾余零）；此处按 manifest 钉住提取
-    结果（BASELINE 的 stock MAIN 基准 2b43a31c…）。
+    结果（stock MAIN 基准 2b43a31c…）。
     """
     eg = package.eg
     if len(eg) != manifest.stock_main.size + 2:

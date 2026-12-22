@@ -2,7 +2,7 @@
 
 本文是 GitHub Release 的资产准备清单：每个文件的用途、来源、大小、SHA-256 与分发许可状态。发布执行时按「组装步骤」操作，产物哈希以组装输出为准。本文不创建 Release，只做发布准备。
 
-发布版本一致性约束分两条来源：Release 标签为 `v1.1.0/05.01p1`（GUI 工具版本与固件身份的复合形式），命令行套件名跟 GUI 工具版本（`z8-modfusion-kit-v1.1.0.zip`）。发布说明、`release-manifest.json`、脚本内版本信息与产物文件名同源于固件冻结值：固件身份 `05.01.p1`，对外版本 5.01，Build ID `0x5503F436`，基础补丁的 Build ID（z8-extended 底座）`0xABB06030`，见 [BASELINE.md](../BASELINE.md)。固件版本号是内嵌内容线，在发布说明中单独写明。
+发布版本一致性约束分两条来源：Release 标签为 `v1.1.0/05.01p1`（GUI 工具版本与固件身份的复合形式），命令行套件名跟 GUI 工具版本（`z8-modfusion-kit-v1.1.0.zip`）。发布说明、`release-manifest.json`、脚本内版本信息与产物文件名同源于固件冻结值：固件身份 `05.01.p1`，对外版本 5.01，Build ID `0x5503F436`，基础补丁的 Build ID（z8-extended 底座）以 `release-manifest.json` 为准。固件版本号是内嵌内容线，在发布说明中单独写明。
 
 当前状态（2026-12-22 更新，z8-extended 底座，卡上模型文件方案）：05.01.p1 以 z8-extended 的 C 4.71 为底座（提交 `80f3a63`，NikonFirmwarePatch v0.5.2 在底座里），相机「固件版本」页显示 `05.01`（内部身份 `05.01.p1`）。版本号、升级包名与补丁名都和 r31、r32 底座的各版相同，各版靠 Build ID 与 SHA-256 区分。固件只有一份，Build ID `0x5503F436`，固件里不含对焦优化模型。模型文件由图形界面程序按用户的选择放进存储卡的 `FWEXT` 目录，图形界面数据目录和套件附带 `card-models.json`（8 个固定文件名、每个类别的版本和默认选择、每个文件的 SHA-256）。`release-manifest.json` 的 `device_verified` 是 `false`。本版通过了 z8-qemu 自动化冒烟（V1 到 V4，含 `SAFE.FLAG` 三个位置、老卡兼容和空 `FWEXT` 卡激活）和快速测试套件，没有上过真机，模拟器里的交互核验没有做。真机验证由用户按 [真机分阶段刷写方案](plan-device-stages.md) 执行并签收，签收后才把 `device_verified` 改为 `true`。
 
@@ -89,7 +89,7 @@ r32 时期的记录（历史）：r32 冻结的补丁 `f17853cd…` 共 495,667 
 |---|---|---|
 | z8-extended（底座，`refs/z8-extended` 固定在 `80f3a63`） | GPL-3.0-only，NOTICE 带署名条款 | 预编译补丁的 data 记录里包含它的机器码。NOTICE 按 GPL 第 5 节和第 7(b) 条要求再分发时保留版权声明（Copyright (c) 2026 YCX81）、注明基于 YCX81/z8-extended、标明修改和日期，并以 GPL-3.0-only 公开对应源码。本项目对它只做整合和适配，没有修改它的文件，源码在本仓库和上游的固定提交。图形界面数据目录带 `z8-extended-LICENSE` 和 `z8-extended-NOTICE.md`，帮助窗口「组件与许可」页有署名。与项目的 AGPL-3.0 相容 |
 | `refs/z8-card-wav` vendor 子集 | GPL-3.0-only（整体，个别文件 GPL-3.0-or-later） | 套件包含其代码，套件作为组合作品须保持 GPL-3.0 相容分发。原样复制并保留 LICENSE、NOTICE 与逐文件来源声明，不得换成更宽松许可 |
-| 预编译补丁中的修改字节 | 多来源混合，全部是 GPL 家族 | 补丁不含对焦优化模型权重。data 记录的新字节是各层修改代码的机器码片段：z8-extended `80f3a63` 与 NikonFirmwarePatch v0.5.2 单元（GPL-3.0-only）、z8-card-wav v0.1.1 单元（GPL-3.0-only）、spaf v36-lite（GPL-3.0）和本项目自有代码（AGPL-3.0）。对 C 3.11 的 ≥16 字节原厂子串为零（构造、生成器自检、自动化测试三重确认，见「补丁构成实测」）。对应源码都公开可得（上游仓库的固定提交见 BASELINE.md 和本仓库）。r32 时期补丁里的 fenestra-z8 片段（CC BY-NC-SA 4.0）已随底座更换离开本版，GPL 与 NC 同文件共存的问题不再存在 |
+| 预编译补丁中的修改字节 | 多来源混合，全部是 GPL 家族 | 补丁不含对焦优化模型权重。data 记录的新字节是各层修改代码的机器码片段：z8-extended `80f3a63` 与 NikonFirmwarePatch v0.5.2 单元（GPL-3.0-only）、z8-card-wav v0.1.1 单元（GPL-3.0-only）、spaf v36-lite（GPL-3.0）和本项目自有代码（AGPL-3.0）。对 C 3.11 的 ≥16 字节原厂子串为零（构造、生成器自检、自动化测试三重确认，见「补丁构成实测」）。对应源码都公开可得（上游仓库的固定提交见本仓库的子模块固定）。r32 时期补丁里的 fenestra-z8 片段（CC BY-NC-SA 4.0）已随底座更换离开本版，GPL 与 NC 同文件共存的问题不再存在 |
 | 图形界面程序用的 Qt 和 PySide6 | LGPLv3 | 程序动态链接 Qt 和 PySide6。单文件 exe 启动时把 Qt 动态库解压到临时目录。随程序带 LGPLv3 和 GPLv3 正文（`assets/LICENSE-LGPL-3.0.txt`、`assets/LICENSE-GPL-3.0.txt`），帮助窗口里写明并给出 Qt 和 PySide6 的源码地址。本项目公开完整源码和构建脚本（含 `-Mode standalone` 目录形态），用户可用自行编译的 Qt 或 PySide6 替换后重新构建，也可以直接从源码运行，满足 LGPLv3 第 4 节要求。与项目的 AGPL-3.0 相容 |
 | 音频解码内嵌精简 FFmpeg（本项目用 FFmpeg 9.0.2 源码与 LLVM-MinGW 20261202 工具链构建，源码 SHA-256 `8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e`，来源见 `assets/FFmpeg-NOTICE.md`，完整配置与产物校验值见 `build/ffmpeg-slim/manifest.json`） | LGPL-2.1-or-later | 随图形界面程序原样分发未修改的 FFmpeg 源码构建产物，启用 GPL 组件、外部编码库、视频解码、网络和硬件加速均为否。构建脚本为 `scripts/build_ffmpeg_slim.py`，构建步骤嵌入 `scripts/build_gui_exe.ps1`，通过项目 `tools/mingw-w64/` 中的 LLVM-MinGW 交叉编译。随程序内嵌 `assets/LICENSE-LGPL-2.1.txt`（暂存为 `LGPL-2.1.txt`）和 `assets/FFmpeg-NOTICE.md`，并在帮助窗口「组件与许可」中展示。与项目 AGPL-3.0 相容 |
 | 界面按钮矢量图标（`assets/github.svg`、`assets/help.svg`） | Primer Octicons 的 `mark-github-16` 与 `question-16`，MIT。GitHub 标志本身是 GitHub 的商标 | `github.svg` 只用来链接到本项目仓库且不改形，`help.svg` 用于打开帮助窗口 |
@@ -101,12 +101,12 @@ r32 时期的记录（历史）：r32 冻结的补丁 `f17853cd…` 共 495,667 
 | 使用手册（z8-extended 作者 YCX81 的两份 PDF，内嵌为 `manuals/` 下的两个文件） | 版权归 YCX81。本项目不改动 PDF 的内容 | 设计 D19 决定随图形界面程序分发。数据构建核对大小和 SHA-256。帮助窗口「组件与许可」页有一行「z8-extended 使用手册」，列出作者和上游仓库 |
 | 在线工具色彩图鉴（Chroma Atlas） | 不适用（图形界面程序只内嵌它的网址，不内嵌它的任何内容） | 点击「打开」后由系统默认浏览器打开在线网页，需要联网。程序不分发该工具的页面、数据或文件 |
 | 本项目自有代码（`src/z8aio`、`src/z8aio_gui`、`scripts/`、`tests/` 等） | AGPL-3.0（2026-12-11 选定，见根目录 LICENSE） | 不覆盖子模块（各自保留原许可）与固件产物 |
-| 对焦优化模型权重（expeed7-models 的 15 个文件加 E7.5-preview 的 2 个文件，作为独立文件随图形界面程序分发） | 无许可授予（expeed7-models 仓库无 LICENSE，权重派生自 Nikon 固件数据，其中 CAL 校准文件由贡献者 RdWing 提交。TRUNK1 和 FIELD1 由用户提供，本项目没有记录它们的许可条款） | 固件不再含模型，分发模型文件就是再分发这些派生数据。发布前须获得来源仓库权利人明确许可或由维护者显式接受风险（见下方决策记录）。文件哈希见 `rules/card-assets.json`，PCNNP 文件的来源分析见 [pcnnp-r17.md](analysis/pcnnp-r17.md) |
+| 对焦优化模型权重（expeed7-models 的 15 个文件加 E7.5-preview 的 2 个文件，作为独立文件随图形界面程序分发） | 无许可授予（expeed7-models 仓库无 LICENSE，权重派生自 Nikon 固件数据，其中 CAL 校准文件由贡献者 RdWing 提交。TRUNK1 和 FIELD1 由用户提供，本项目没有记录它们的许可条款） | 固件不再含模型，分发模型文件就是再分发这些派生数据。发布前须获得来源仓库权利人明确许可或由维护者显式接受风险（见下方决策记录）。文件哈希见 `rules/card-assets.json` |
 | `ZF_GRAIN.BIN`（`card-assets/filmsim/ZF_GRAIN.BIN`，27,588 字节，随图形界面程序分发） | Nikon 版权。它是从尼康固件提取的相机素材 | z8-extended 不分发它，它的 NOTICE 写明不分发从相机提取的素材。本项目从本版起把它随图形界面程序分发（设计 D14），没有它的分发许可，分发风险由维护者承担（见下方决策记录） |
 | `Z_8_0311.bin` | Nikon 版权 | 不分发，用户自备 |
 | spaf 子模块 `data/` | 上游 NOTICE 警告含 Nikon 衍生短字节序列 | 本发布不包含该目录。spaf 进入补丁的字节若为原厂子串会被 copy 指令化 |
 
-维护者决策记录（主体识别模型权重）：2026-12-11，主线烘焙方案已由维护者知悉并接受，p1 的预编译补丁 data 记录携带 expeed7-models 权重字节（700、740、754 由 YCX81 提供，两个 CAL 文件由贡献者 RdWing 提供，换权差异约 4.5 MB），分发 p1 补丁即再分发这些派生自厂方固件数据的权重。当时决定 p0 与 p1 的对外发布统一延后，换权探针的引导冒烟结果仅作内部记录（[pcnnp-r17.md](analysis/pcnnp-r17.md)），不对外引用。当时列出的 p1 发布前置项包括权利人条目入档、真机验证状态声明和 12/8 字节级 gram 残留重测。
+维护者决策记录（主体识别模型权重）：2026-12-11，主线烘焙方案已由维护者知悉并接受，p1 的预编译补丁 data 记录携带 expeed7-models 权重字节（700、740、754 由 YCX81 提供，两个 CAL 文件由贡献者 RdWing 提供，换权差异约 4.5 MB），分发 p1 补丁即再分发这些派生自厂方固件数据的权重。当时决定 p0 与 p1 的对外发布统一延后，换权探针的引导冒烟结果仅作内部记录，不对外引用。当时列出的 p1 发布前置项包括权利人条目入档、真机验证状态声明和 12/8 字节级 gram 残留重测。
 
 2026-12-12 状态更新：04.06.p1 和五类主体识别模型完成了真机验证，当时的发布说明与 README 按这个结论表述。其他发布决定不因真机验证完成而自动改变。
 
@@ -122,10 +122,10 @@ r32 时期的记录（历史）：r32 冻结的补丁 `f17853cd…` 共 495,667 
 
 发布前必须逐项确认，本文不代替这些决定：
 
-1. 补丁分发的许可评估（2026-12-11 维护者已决定分发补丁，本项落实执行细节）。补丁对 C 3.11 的 ≥16 字节原厂子串为零，Nikon 版权问题已从设计上消除。剩余评估点：GPL 片段的源码对应（BASELINE.md 的固定提交加本仓库，建议 Release 说明中逐项列明来源与许可）。z8-extended NOTICE 的三项要求（版权声明、修改标注、GPL-3.0-only 源码）要在 Release 说明里写明。不提供 `main.main` 与最终升级包 `Z_8_AIO_0501p1.bin` 的直接下载。
+1. 补丁分发的许可评估（2026-12-11 维护者已决定分发补丁，本项落实执行细节）。补丁对 C 3.11 的 ≥16 字节原厂子串为零，Nikon 版权问题已从设计上消除。剩余评估点：GPL 片段的源码对应（本仓库的子模块固定，建议 Release 说明中逐项列明来源与许可）。z8-extended NOTICE 的三项要求（版权声明、修改标注、GPL-3.0-only 源码）要在 Release 说明里写明。不提供 `main.main` 与最终升级包 `Z_8_AIO_0501p1.bin` 的直接下载。
 2. 项目 LICENSE：已选定 AGPL-3.0（2026-12-11，维护者确认）。根目录已放置 `LICENSE`（GNU Affero General Public License v3）。覆盖范围：仓库自有代码（`src/z8aio`、`src/z8aio_gui`、`scripts/`、`tests/`、`rules/`、`docs/`、`tools-src/`）。不覆盖各子模块（各自保留原许可：z8-extended GPL-3.0-only、z8-card-wav GPL-3.0-only、spaf GPL-3.0、NFP GPL-3.0-only、nikon-fw-key-tool GPL-3.0、z8-qemu GPL-2.0-or-later、nikon-slot-manager MIT）、原厂固件、构建产物。AGPLv3 第 13 条第二段允许把 AGPL 作品与 GPLv3 作品合并为单一组合作品并分发，因此与套件内 vendored z8cardwav 代码相容。
 3. Release 标签与一致性。标签为 `v1.1.0/05.01p1`（工具版本与固件身份的复合形式），命令行套件名跟 GUI 工具版本。发布说明、`release-manifest.json`、脚本内版本与产物文件名同源于固件冻结值（固件身份 05.01.p1），后者作为内嵌内容线在发布说明中单独写明。发布说明要写明新的 Build ID `0x5503F436` 和升级包 SHA-256 `89e9f3dc…`，并提醒从 r32 底座升级的用户把卡上的旧 `FENESTRA` 文件夹删掉，再把新的 `FWEXT` 文件夹复制到存储卡，两个文件夹不要并存。
-4. z8-qemu 子模块。BASELINE.md 记录 `z8-qemu` 固定在分支 `feature/experimental-grown-main` 的 `ac94090`，本地的远端跟踪分支 `origin/feature/experimental-grown-main` 包含这个提交。推送状态由维护者在发布前再确认一次。用户套件不受影响，套件不含 z8-qemu。
+4. z8-qemu 子模块。子模块索引固定 `z8-qemu` 在分支 `feature/experimental-grown-main` 的 `ac94090`，本地的远端跟踪分支 `origin/feature/experimental-grown-main` 包含这个提交。推送状态由维护者在发布前再确认一次。用户套件不受影响，套件不含 z8-qemu。
 5. Nikon 官方下载途径，已裁决（2026-12-11，维护者）：接受现状。官方 C 3.11 页面已下线（NikonFirmwarePatch issue #11 记录 2026-10-29 起各语言版本 404，当前主推 C 3.12），用户自行通过可信渠道取得恰好的 C 3.11 原包。工具按 SHA-256 与包结构双重校验，只接受 C 3.11。发布说明如实写明官方页面下线事实与「必须恰好 C 3.11」的约束。本项不再是发布阻挡项。
 6. 卡上文件的再分发许可（待办）。图形界面程序携带 18 个模型文件、`ZF_GRAIN.BIN` 和两份使用手册：发布前须获得来源权利人明确许可，或由维护者显式接受再分发风险（见第三节维护者决策记录）。`ZF_GRAIN.BIN`、TRUNK1 和 FIELD1 是本版新增的风险项。
 7. 真机验证声明。本版没有真机验证结论，`device_verified` 是 `false`。发布说明按这个状态写。用户按 [真机分阶段刷写方案](plan-device-stages.md) 执行并签收后，才把 `device_verified` 改为 `true` 并同步各文档。r31、r32 底座的真机结论只对当时的构建有效。
@@ -179,4 +179,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_gui_exe.ps1 -M
 
 第五步，为全部资产生成 `SHA256SUMS.txt` 并人工核对每个值与 `release-manifest.json`、上表一致。
 
-第六步，创建 Release：标签 `v1.1.0/05.01p1`，发布说明引用 [release-user-guide.md](release-user-guide.md) 与 [BASELINE.md](../BASELINE.md)，上传上述资产（不含 `main.main` 与最终升级包）。发布说明中的哈希以 `SHA256SUMS.txt` 为准，按人工确认 1 列明补丁片段的来源与许可，并写明 z8-extended NOTICE 要求的署名。
+第六步，创建 Release：标签 `v1.1.0/05.01p1`，发布说明引用 [release-user-guide.md](release-user-guide.md)，上传上述资产（不含 `main.main` 与最终升级包）。发布说明中的哈希以 `SHA256SUMS.txt` 为准，按人工确认 1 列明补丁片段的来源与许可，并写明 z8-extended NOTICE 要求的署名。

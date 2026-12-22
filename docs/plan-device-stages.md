@@ -1,6 +1,6 @@
 # 真机分阶段刷写方案
 
-日期：2026-12-13。2026-12-15 按底座更换更新，2026-12-16 按真机验证签收更新，2026-12-22 按 z8-extended 底座和卡上模型文件方案更新。本文对应在 z8-extended C 4.71 底座（提交 `80f3a63`，内部身份 `04.71.p3`，Build ID `0xABB06030`）上合成的 05.01.p1。被测产物是 `Z_8_AIO_0501p1.bin`（99,118,352 字节，Build ID `0x5503F436`，SHA-256 `89e9f3dcd04106bb2e5d6a42735af56e3f4cb1713f8026c4fd91eec8197142ba`），完整冻结表见 `BASELINE.md` 与 `release-manifest.json`。
+日期：2026-12-13。2026-12-15 按底座更换更新，2026-12-16 按真机验证签收更新，2026-12-22 按 z8-extended 底座和卡上模型文件方案更新。本文对应在 z8-extended C 4.71 底座（提交 `80f3a63`，内部身份 `04.71.p3`，Build ID `0xABB06030`）上合成的 05.01.p1。被测产物是 `Z_8_AIO_0501p1.bin`（99,118,352 字节，Build ID `0x5503F436`，SHA-256 `89e9f3dcd04106bb2e5d6a42735af56e3f4cb1713f8026c4fd91eec8197142ba`），完整冻结表见 `release-manifest.json`。
 
 当前验证状态（2026-12-22，z8-extended 底座，真机验证待做）：`release-manifest.json` 的 `device_verified` 是 `false`。这份合成通过了 z8-qemu 自动化冒烟（V1 到 V4，含 `SAFE.FLAG` 三个位置的旁路、老卡兼容和空 `FWEXT` 卡激活）和测试套件，没有上过真机，模拟器里的交互核验也没有做。按设计 D21，真机验证直接基于完整的 05.01.p1，也就是计划丙的产物，中间不再有停点。完整的包先通过 D1（刷入、身份核对、基本就绪），D1 通过后 D3 先于其余各阶段做，它确认尾部四页里的单元在真机上能执行（设计 4.4、5.3 的 D3 行）。下面 D1 到 D10 的规程都待用户执行，每阶段注明 Build ID `0x5503F436` 和日期。模型文件方案的真机验证是 D4，它分两组对照（见该阶段）。结果记在本文末尾的执行记录表。
 
@@ -197,7 +197,7 @@
 1. 任何阶段出现异常，立即停止后续阶段并记录复现步骤、报错界面与卡上日志。随后回到仿真或离线分析定位原因，不带病继续刷写。
 2. 产物分发遵循 `docs/release-assets.md`。项目只公开分发不含原厂内容的预编译补丁与工具，合成 MAIN 和完整升级包不入 git，也不公开分发。
 3. 每次进入新阶段前，备份回退文件以及存储卡上的照片和自定义音频。
-4. 只有当 `docs/manual-verification.md` 的 z8-qemu 核验项以及本文的 D1 到 D10（含 D9b）全部通过，并且用户明确确认签收后，才允许执行收尾工作。收尾时先把 `release-manifest.json` 的 `device_verified` 改为 `true`，同步 `BASELINE.md`、`README.md`、`docs/release-assets.md`、`docs/release-user-guide.md`、`docs/manual-verification.md` 与本文的执行记录状态表，并运行 `uv run pytest -m "not slow" -v` 确认全部快速测试通过。然后在 Windows 侧重跑 `scripts/build_gui_data.py` 与 `scripts/build_gui_exe.ps1`，并单独执行 `--verify-bundle` 完成自检。
+4. 只有当 `docs/manual-verification.md` 的 z8-qemu 核验项以及本文的 D1 到 D10（含 D9b）全部通过，并且用户明确确认签收后，才允许执行收尾工作。收尾时先把 `release-manifest.json` 的 `device_verified` 改为 `true`，同步 `README.md`、`docs/release-assets.md`、`docs/release-user-guide.md`、`docs/manual-verification.md` 与本文的执行记录状态表，并运行 `uv run pytest -m "not slow" -v` 确认全部快速测试通过。然后在 Windows 侧重跑 `scripts/build_gui_data.py` 与 `scripts/build_gui_exe.ps1`，并单独执行 `--verify-bundle` 完成自检。
 
 ## 执行记录与结项状态
 

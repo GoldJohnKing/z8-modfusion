@@ -150,7 +150,7 @@ VA_BASE = 0x40160000
 # choose_free_id 与 assert_new_ids 复核（见 compose 的「新 id 审计」）。
 SPAF_NEW_ID = 0xFAD
 MAIN_STOCK_LEN = 81_807_709
-# 默认输出目录（裁定 R54）：build/aio-z8ext，与 BASELINE.md 和 docs/manual-verification.md 记的目录相同。
+# 默认输出目录（裁定 R54）：build/aio-z8ext，与 docs/manual-verification.md 记的目录相同。
 # 这里也是发布产物目录：scripts/build_release_patch.py 把补丁 Z_8_AIO_0501p1.patch 和 card-models.json
 # 写在这里，tests/test_release_tool.py 与 tests/test_gui_controller.py 从这里读补丁。compose() 每次构建
 # 先删掉输出目录，所以单独调用 compose() 之后要重新运行 scripts/build_release_patch.py，发布测试

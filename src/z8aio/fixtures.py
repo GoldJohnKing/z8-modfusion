@@ -33,7 +33,7 @@ MAIN_OFF = 0x8E0F4
 
 KEY_TOOL = REPO_ROOT / "nikon-fw-key-tool"
 
-# 密钥恢复需要的四机型原厂包（BASELINE.md 记载的已知充分集）
+# 密钥恢复需要的四机型原厂包（已知充分集）
 KEY_AUX_IMAGES = ("Z_8_0311.bin", "Z7_2_0170.bin", "Z_6_0380.bin", "Z_50_0260.bin")
 
 STOCK_DEC: Path = BUILD_INPUTS / "Z_8_0311.dec"

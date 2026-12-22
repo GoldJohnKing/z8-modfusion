@@ -57,7 +57,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 - “重设全部设置”对单点主体侦测选项的影响尚未测试。
 - Live Photo 录制期间不播放自定义 WAV 快门音，关闭 Live Photo 后恢复。
 - S&Q 激活时录像固定静音，S&Q 子菜单里没有静音开关。
-- 下面几条是用户 2026-12-15 在 r32 底座 Build ID `0xF9CAEA98` 上的真机报告，在本版上没有重新验证，问题是否还存在没有结论。第一，胶片颗粒与高光柔焦 HDF 对 HIF 照片不生效，或者时生效时不生效。第二，连续拍摄 JPEG 时 HDF 时而生效、时而不生效。第三，LUT 选择页的黑色露边只在模拟器里确认没有出现，真机上没有单独结论。第四，拍后自动回看是否显示胶片模拟、HDF 或 3D LUT 预览效果没有单独结论，确认之前如果自动回看不显示，手动按 Playback 按钮查看。分析见 [HIF 胶片颗粒、HDF 与自动回看分析](docs/analysis/hif-filmsim-and-auto-review.md) 与 [LUT 浏览器页的黑色露边分析](docs/analysis/lut-page-frame.md)。
+- 下面几条是用户 2026-12-15 在 r32 底座 Build ID `0xF9CAEA98` 上的真机报告，在本版上没有重新验证，问题是否还存在没有结论。第一，胶片颗粒与高光柔焦 HDF 对 HIF 照片不生效，或者时生效时不生效。第二，连续拍摄 JPEG 时 HDF 时而生效、时而不生效。第三，LUT 选择页的黑色露边只在模拟器里确认没有出现，真机上没有单独结论。第四，拍后自动回看是否显示胶片模拟、HDF 或 3D LUT 预览效果没有单独结论，确认之前如果自动回看不显示，手动按 Playback 按钮查看。
 - Windows 图形界面程序 v1.1.0 要在 Windows 侧随新的数据目录重建。现有的 v1.1.0 构建都内嵌 r32 时期的补丁和模型，生成的不是本版。构建记录见 [图形界面程序构建记录](docs/analysis/gui-exe-build.md)。
 
 ## 风险与免责声明
@@ -73,7 +73,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 完整开发流程需要克隆仓库并初始化十个固定版本的子模块，安装开发依赖，准备原厂固件和 NFP Release 资产，然后运行合成、测试、审计和 z8-qemu 验证。开发环境还需要 LLVM 工具链、QEMU 和其他原厂输入，普通用户不需要这些内容。
 
-命令行生成工具保留为高级用户和开发者的备用方式，使用方法见 [普通用户使用说明](docs/release-user-guide.md) 的命令行附录。整合输入、固定版本和构建产物记录见 [BASELINE.md](BASELINE.md)。
+命令行生成工具保留为高级用户和开发者的备用方式，使用方法见 [普通用户使用说明](docs/release-user-guide.md) 的命令行附录。
 
 ## 发布方式与许可证
 
@@ -87,15 +87,11 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 |---|---|
 | [普通用户使用说明](docs/release-user-guide.md) | GUI 下载、生成、刷写、限制、回退和命令行备用方式 |
 | [功能清单](docs/feature-catalog.md) | 完整功能、截图和上游来源 |
-| [BASELINE.md](BASELINE.md) | 整合输入、固定版本和构建产物记录 |
 | [release-manifest.json](release-manifest.json) | 当前发布版本的文件大小和 SHA-256 |
 | [Release 资产清单](docs/release-assets.md) | 发布文件、许可和分发注意事项 |
 | [真机分阶段刷写方案](docs/plan-device-stages.md) | 真机验证的阶段、步骤和回退顺序 |
-| [主体识别模型分析](docs/analysis/pcnnp-r17.md) | 模型来源与整合方式，以及 r17 底座时期（04.06.p1）的真机验证结论（历史） |
 | [扩展拍摄菜单库持久化分析](docs/analysis/extbank-persistence.md) | 开关跨重启回 OFF 的根因（spaf 层劫持 DS 条目表字段）、修复与验证状态 |
 | [自定义快门声连拍修复分析](docs/analysis/cardwav-burst.md) | 连拍 kind 集合与尾段释放点的独立验证、实现与验证状态 |
-| [LUT 黑色露边分析](docs/analysis/lut-page-frame.md) | 上一版底座（r17）上 LUT 页黑色露边的现象、成因和归属 |
-| [HIF 胶片颗粒、HDF 与自动回看分析](docs/analysis/hif-filmsim-and-auto-review.md) | HIF 效果不生效、自动回看差异、补丁可行性与 XM6 工具链调研 |
 | [图形界面程序构建记录](docs/analysis/gui-exe-build.md) | Windows 程序的构建和验证记录 |
 
 ## 致谢 / Acknowledgments

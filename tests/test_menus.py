@@ -39,7 +39,7 @@ VA_BASE = 0x40160000
 PAGE_TABLE = 0xA032B50C8
 NAV_STOCK_CONT = 0x403AF54C  # stock navigate 本体首指令（序言后）
 
-# z8-extended 底座上的事实。来源：docs/analysis/overlay-compat-audit-z8ext-80f3a63.md 2.3 与 6.2。
+# z8-extended 底座上的事实（来源审计文档已删，结论由下列断言承载）。
 LOOKUP_HOOK_VA = 0x403DB694  # 原厂 menu_page 的入口，底座在这里挂页面查找钩子
 LOOKUP_HANDLER_VA = 0x401B7C2C  # z8-extended 的 ext_menu_page_lookup
 PAGE_WINDOW = 64  # 0x403DB694 起的 16 条原厂指令
