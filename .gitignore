@@ -7,7 +7,6 @@ __pycache__/
 .venv/
 .superpowers/
 .agents
-AGENTS.md
 # Card resource files (model weights, ZF_GRAIN.BIN): local only, never tracked, packed into the GUI exe at build time
 /card-assets/
 # Vendor manuals (PDF): local only, never tracked, packed into the GUI exe at build time
