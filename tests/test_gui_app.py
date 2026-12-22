@@ -717,10 +717,9 @@ def test_generate_shows_steps_result_and_completion(tmp_path, qapp, monkeypatch)
     completion_text = box.info[0][1]
     assert "存储卡" in completion_text
     assert "FWEXT" in completion_text
-    # 第二行说明 FWEXT 文件夹里是模型文件和 ZF_GRAIN.BIN，以及它们的用途
+    # 第二行说明 FWEXT 文件夹里是模型文件，以及它的用途；完成框不提 ZF_GRAIN.BIN
     assert completion_text.splitlines()[1] == (
-        "FWEXT 文件夹里是这次选定的对焦优化模型文件和 ZF_GRAIN.BIN，"
-        "固件从卡上读取它们。"
+        "FWEXT 文件夹里是这次选定的对焦优化模型文件，固件从卡上读取它们。"
         "扩展功能也靠这个文件夹启用，固件会把一些功能的信息存成文件放在里面。"
     )
     # 第三行给从旧版升级的用户：FENESTRA 改名为 FWEXT，不并存
@@ -747,8 +746,7 @@ def test_completion_text_and_user_guide_explain_verification_json():
     assert gui_app.COMPLETION_TEXT.splitlines() == [
         "把 out 文件夹里的升级包 .bin 文件和 FWEXT 文件夹拷贝到存储卡根目录。",
         (
-            "FWEXT 文件夹里是这次选定的对焦优化模型文件和 ZF_GRAIN.BIN，"
-            "固件从卡上读取它们。"
+            "FWEXT 文件夹里是这次选定的对焦优化模型文件，固件从卡上读取它们。"
             "扩展功能也靠这个文件夹启用，固件会把一些功能的信息存成文件放在里面。"
         ),
         "存储卡上已经有旧版的 FENESTRA 文件夹时，先把它改名为 FWEXT 再拷贝，两个文件夹不要并存。",
@@ -757,7 +755,8 @@ def test_completion_text_and_user_guide_explain_verification_json():
         "然后在相机上执行固件升级。",
     ]
     assert "FENESTRA 文件夹现在是空的" not in gui_app.COMPLETION_TEXT
-    # ZF_GRAIN.BIN 总是写进 FWEXT，固定文字直接说它在里面，不再提复选框
+    # 完成框的固定文字一个字都不提 ZF_GRAIN.BIN
+    assert "ZF_GRAIN" not in gui_app.COMPLETION_TEXT
     assert "复选框" not in gui_app.COMPLETION_TEXT
     assert "勾选" not in gui_app.COMPLETION_TEXT
 
