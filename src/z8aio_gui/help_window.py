@@ -1307,7 +1307,8 @@ class HelpWindow(QDialog):
                 (
                     "改名：FENESTRA/ → FWEXT/（不要并存）\n"
                     "保留：FWEXT/ 文件夹、.CFG 配置文件、LUTS 文件夹\n"
-                    "换成 out 里的新文件：对焦优化模型文件、ZF_GRAIN.BIN\n"
+                    "换成 out 里的新文件：对焦优化模型文件\n"
+                    "换成 out 里的新文件（勾选时）：ZF_GRAIN.BIN\n"
                     "可删除：STARTUP-Z8.0、*.wlm\n"
                     "已失效：BOOT-Z8.FLAG\n"
                     "安全旁路标志：\n"

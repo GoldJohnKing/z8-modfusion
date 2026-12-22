@@ -728,9 +728,9 @@ def test_generate_shows_steps_result_and_completion(tmp_path, qapp, monkeypatch)
     assert ".bin" in completion_text
     assert completion_text == gui_app.COMPLETION_TEXT
     assert (
-        "verification.json 为校验报告，无需复制到存储卡，留存备查即可。"
-        in completion_text
-    )
+        "verification.json 和 card-models.json 是校验报告和文件清单，"
+        "无需复制到存储卡，留存备查即可。"
+    ) in completion_text
     assert "风险" not in completion_text
     assert not window.is_generating
     window.close()
@@ -1234,7 +1234,7 @@ def test_help_pages_explain_fwext_and_old_card_migration(tmp_path, qapp):
     assert "取出生成的 .bin 升级包和 FWEXT 文件夹" in usage
     assert "这次选定的对焦优化模型文件" in usage
     assert "FENESTRA" not in usage
-    # 刷机步骤页第二步：FWEXT 里是模型文件和 ZF_GRAIN.BIN；旧版的 FENESTRA 先改名再合并
+    # 刷机步骤页第二步：FWEXT 里是模型文件，勾选时还有 ZF_GRAIN.BIN；旧版的 FENESTRA 先改名再合并
     manifest = json.loads((data / "release-manifest.json").read_text(encoding="utf-8"))
     stock_name = manifest["stock_package"]["filename"]
     assert (
@@ -1256,7 +1256,7 @@ def test_help_pages_explain_fwext_and_old_card_migration(tmp_path, qapp):
     output_name = manifest["output"]["filename"]
     assert f"<存储卡根目录>/\n├── {output_name}\n└── FWEXT/" in flash
     assert "FENESTRA/" not in flash.replace("FENESTRA/ → FWEXT/", "")
-    # 老卡迁移：FENESTRA 改名为 FWEXT，里面的文件保留，旧插件文件可删，旧的安全旁路标志已失效
+    # 老卡迁移：FENESTRA 改名为 FWEXT，里面的 .CFG 和 LUTS 保留，旧插件文件可删，旧的安全旁路标志已失效
     assert "FENESTRA/ → FWEXT/" in flash
     for expected in ("STARTUP-Z8.0", ".wlm", ".CFG", "LUTS", "ZF_GRAIN.BIN"):
         assert expected in flash
@@ -3480,8 +3480,12 @@ def test_model_selector_collapsed_by_default_and_passes_default_selection(
 
         captured = {}
 
-        def fake_generate(*, stock, resources, out_dir, on_step=None, model_selection=None):
+        # App.generate() 用关键字参数调用，其中 zf_grain 是复选框的状态
+        def fake_generate(
+            *, stock, resources, out_dir, on_step=None, model_selection=None, zf_grain=True
+        ):
             captured["model_selection"] = model_selection
+            captured["zf_grain"] = zf_grain
             if on_step is not None:
                 for label in controller.STEP_LABELS.values():
                     on_step(label)
@@ -3509,6 +3513,8 @@ def test_model_selector_collapsed_by_default_and_passes_default_selection(
             time.sleep(0.01)
 
         assert captured["model_selection"] == dict(DEFAULT_SELECTION)
+        # 复选框默认勾选，控制器收到 True
+        assert captured["zf_grain"] is True
     finally:
         app.close()
 
@@ -4109,7 +4115,9 @@ def test_generation_result_shows_model_summary(qapp, tmp_path, monkeypatch):
     try:
         app.model_selector.set_variant("744", "stock")
 
-        def fake_generate(*, stock, resources, out_dir, on_step=None, model_selection=None):
+        def fake_generate(
+            *, stock, resources, out_dir, on_step=None, model_selection=None, zf_grain=True
+        ):
             return controller.GenerationResult(
                 exit_code=0,
                 steps=tuple(controller.STEP_LABELS.values()),

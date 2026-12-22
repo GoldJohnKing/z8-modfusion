@@ -921,7 +921,7 @@ def build_package(
     return pkg
 
 
-def _atomic_write_bytes(
+def atomic_write_bytes(
     path: Path,
     data: bytes,
     *,
@@ -932,6 +932,9 @@ def _atomic_write_bytes(
 
     磁盘满、目录只读、Windows 上目标被占用等系统错误统一转为
     ReleaseError（附原因），不向用户抛裸 traceback。
+
+    本模块写 verification.json 和升级包，图形界面控制器写 card-models.json，
+    都用这一个函数。
     """
     path = Path(path)
     try:
@@ -988,6 +991,10 @@ def _atomic_write_bytes(
                 pass
 
 
+# 旧名。函数改成公开名字 atomic_write_bytes 之前的调用方用这个名字。
+_atomic_write_bytes = atomic_write_bytes
+
+
 def write_report(
     path: Path,
     *,
@@ -1021,10 +1028,10 @@ def write_report(
     }
     blob = json.dumps(report, indent=2, ensure_ascii=False).encode("utf-8") + b"\n"
     try:
-        _atomic_write_bytes(path, blob)
+        atomic_write_bytes(path, blob)
     except (ReleaseError, OSError):
         time.sleep(0.2)  # 瞬时写盘失败重试一次
-        _atomic_write_bytes(path, blob)
+        atomic_write_bytes(path, blob)
 
 
 def _observed(path: Path) -> dict:
@@ -1227,7 +1234,7 @@ def run_build(
                 raise ReleaseError("build.package") from exc
             del main_bytes, stock_pkg
             try:
-                _atomic_write_bytes(out_path, pkg, expected_sha256=m.output.sha256)
+                atomic_write_bytes(out_path, pkg, expected_sha256=m.output.sha256)
             except ReleaseError as exc:
                 log.fail("output.write", f"atomic write of {out_path} failed: {exc}")
                 raise

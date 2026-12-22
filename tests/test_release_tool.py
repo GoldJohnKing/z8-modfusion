@@ -2049,7 +2049,9 @@ def test_atomic_write_bytes_uses_unique_temp_and_fsync(tmp_path, monkeypatch):
     monkeypatch.setattr(os, "fsync", spy_fsync)
     monkeypatch.setattr(os, "replace", spy_replace)
 
-    release._atomic_write_bytes(target, payload, expected_sha256=expected_sha)
+    # 旧名 _atomic_write_bytes 是同一个函数的别名
+    assert release._atomic_write_bytes is release.atomic_write_bytes
+    release.atomic_write_bytes(target, payload, expected_sha256=expected_sha)
     assert target.read_bytes() == payload
     assert len(fsync_fds) == 1
     assert len(replaced_srcs) == 1

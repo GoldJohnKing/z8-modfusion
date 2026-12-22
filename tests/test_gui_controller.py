@@ -1024,19 +1024,20 @@ def test_generate_keeps_an_existing_fwext_when_placement_fails_midway(
 def test_generate_writes_card_models_json_through_the_atomic_helper(
     tmp_path, monkeypatch
 ):
-    """card-models.json 与 release.py 写 verification.json 的做法相同：
-    临时文件写盘、fsync、核对哈希、os.replace 到固定文件名，失败不留残迹。"""
+    """card-models.json 与 release.py 写 verification.json 的做法相同，都用
+    release.atomic_write_bytes()：临时文件写盘、fsync、核对哈希、os.replace 到固定文件名，
+    失败不留残迹。"""
     res = _resources(tmp_path)
     out = tmp_path / "out"
     monkeypatch.setattr(controller, "run_build", _fake_run_build(res, []))
     calls = []
-    real_write = controller._atomic_write_bytes
+    real_write = controller.atomic_write_bytes
 
     def spy_write(path, data, **kwargs):
         calls.append((Path(path), data, kwargs))
         return real_write(path, data, **kwargs)
 
-    monkeypatch.setattr(controller, "_atomic_write_bytes", spy_write)
+    monkeypatch.setattr(controller, "atomic_write_bytes", spy_write)
 
     result = controller.generate(tmp_path / "stock.bin", res, out)
 
@@ -1064,7 +1065,7 @@ def test_generate_reports_a_failed_card_models_write_and_cleans_up(
     def failing_write(_path, _data, **_kwargs):
         raise release.ReleaseError("cannot replace card-models.json: target locked")
 
-    monkeypatch.setattr(controller, "_atomic_write_bytes", failing_write)
+    monkeypatch.setattr(controller, "atomic_write_bytes", failing_write)
 
     result = controller.generate(tmp_path / "stock.bin", res, out)
 
