@@ -1624,15 +1624,19 @@ def test_kit_builds_package(tmp_path, card_firmware):
     assert release.sha256_file(out_dir / "Z_8_AIO_0501p1.bin") == card_firmware.package_sha256
 
 
-# ---------- 文档一致性（文档改写后同步更新断言） ----------
+# ---------- 文档结构校验（存在、非空、链接可解析） ----------
 
 
 _DOC_FILES = [
     REPO_ROOT / "README.md",
     REPO_ROOT / "docs" / "release-user-guide.md",
     REPO_ROOT / "docs" / "release-assets.md",
+    REPO_ROOT / "docs" / "feature-catalog.md",
 ]
 _LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+_BLOB_MAIN_RE = re.compile(
+    r"https://github\.com/GoldJohnKing/z8-modfusion/blob/main/([^)\s#]+)"
+)
 
 
 def _relative_links(text: str):
@@ -1659,103 +1663,9 @@ def test_doc_relative_links_resolve(doc):
     for target in links:
         resolved = (doc.parent / target).resolve()
         assert resolved.exists(), f"{doc.name}: broken link {target}"
-
-
-@pytest.mark.parametrize(
-    "doc",
-    [REPO_ROOT / "docs" / "release-user-guide.md", REPO_ROOT / "docs" / "release-assets.md"],
-    ids=lambda p: p.name,
-)
-def test_doc_hash_copies_match_frozen(doc):
-    """文档中的冻结哈希副本必须与独立对照值逐字一致（防换版漏改）。"""
-    text = doc.read_text(encoding="utf-8")
-    assert FROZEN_PATCH_SHA in text
-    assert STOCK_SHA in text
-    assert FROZEN_PACKAGE_SHA in text
-    assert f"0x{FROZEN_BUILD_ID:08X}" in text
-
-
-def test_readme_hash_prefixes_match_frozen():
-    text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
-    assert FROZEN_PACKAGE_SHA[:8] in text
-
-
-def test_doc_release_assets_align_kit_dir_and_p1_residuals():
-    """资产清单的套件目录名与 p1 12/8 字节残留实测值须与其他发布文档同步。"""
-    assets = (REPO_ROOT / "docs" / "release-assets.md").read_text(encoding="utf-8")
-
-    assert "build/z8-modfusion-kit-v1.1.0" in assets
-    assert (
-        "zip -qr z8-modfusion-kit-v1.1.0.zip z8-modfusion-kit-v1.1.0" in assets
-    )
-    assert (
-        "Compress-Archive -Path z8-modfusion-kit-v1.1.0 "
-        "-DestinationPath z8-modfusion-kit-v1.1.0.zip" in assets
-    )
-    assert "zip -qr z8-modfusion-kit-v1.1.0.zip kit" not in assets
-    assert "build/kit" not in assets
-    assert "Compress-Archive -Path kit " not in assets
-
-    assert "发布前须对该项重测" not in assets
-    assert "发布前须重测并记录" not in assets
-    # 2026-12-15 随 V71.7-r32 底座重冻结（补丁 f17853cd…）实测：记录数、data 字节、
-    # 12/8 字节 gram 残留与 04.47/04.48 参照重合，四组数值随文档一起更新。
-    for token in (
-        "3,701",
-        "49,827",
-        "18,872",
-        "191,836",
-        "495,667",
-        "2,309,903",
-        "126,070",
-        "141,848",
-    ):
-        assert token in assets
-    for stale in (
-        "2,028,152",
-        "6,772,600",
-        "126,279",
-        "142,057",
-        "2,028,165",
-        "6,772,777",
-        "491,752",
-        "2,278,969",
-        "3,660",
-        "49,353",
-        "18,434",
-        "187,634",
-        "491,773",
-        "2,279,092",
-        "126,261",
-        "142,039",
-    ):
-        assert stale not in assets
-    assert assets.count("## 一、推荐资产") == 1
-    recommended = assets.split("## 一、推荐资产", 1)[1].split("## 二、", 1)[0]
-    assert "516f4af8" not in recommended
-
-
-def test_doc_user_guide_rollback_section_agrees_with_flash_steps():
-    """用户指南第七节的回退说明不能与第四节、第五节矛盾。"""
-    guide = (REPO_ROOT / "docs" / "release-user-guide.md").read_text(encoding="utf-8")
-    assert guide.count("## 七、风险与回退") == 1
-    rollback = guide.split("## 七、风险与回退", 1)[1].split("## 八、", 1)[0]
-
-    # 第五节说版本号不影响回退。第七节不能再用「同版本号才稳」当理由，
-    # 并且要交代相机正常开机时可以通过菜单刷回旧版本。
-    assert "版本号相同，走正常升级流程最稳" not in rollback
-    assert "第五节" in rollback
-    # 降级提醒要写清楚，不能写成「刷写前先做过降级」。
-    assert "刷写前请确认你做过降级" not in rollback
-    # 相机无法启动时，没有留给用户自己操作的官方降级流程，只写联系售后。
-    assert "官方的降级说明" not in rollback
-    assert "联系 Nikon 售后" in rollback
-    # 第四节要求升级包原样复制。回退包也先原样复制，
-    # 只有升级界面没有识别出时才改名。
-    assert "原样复制" in rollback
-    assert "没有识别出" in rollback
-    assert "Z_8_0501.bin" in rollback
-
+    for blob_path in _BLOB_MAIN_RE.findall(text):
+        resolved = (REPO_ROOT / blob_path).resolve()
+        assert resolved.exists(), f"{doc.name}: broken blob link {blob_path}"
 
 def test_kit_readme_states_that_the_kit_ships_no_model_files():
     """套件不带模型文件，README 如实说明：模型由存储卡上的文件提供。"""

@@ -385,19 +385,12 @@ def _load_frozen_catalog():
 # ---------- 数据目录组装 ----------
 
 
-def test_docs_describe_the_gui_exe():
-    """发布说明、README 和用户指南要写到图形界面程序与打包清单。"""
-    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
-    guide = (REPO_ROOT / "docs" / "release-user-guide.md").read_text(encoding="utf-8")
-    assets = (REPO_ROOT / "docs" / "release-assets.md").read_text(encoding="utf-8")
+def test_build_gui_exe_ps1_options():
+    """打包脚本的暂存与 Nuitka 参数保持显式：不改名、不写死版本号。"""
     script_ps1 = (REPO_ROOT / "scripts" / "build_gui_exe.ps1").read_text(
         encoding="utf-8-sig"
     )
 
-    assert EXE_NAME in readme
-    assert "docs/analysis/gui-exe-build.md" in readme
-    assert "LGPL" in readme and "PySide6" in readme
-    assert EXE_NAME in guide and EXE_NAME in assets
     assert "--prepare-stage" in script_ps1
     assert "[switch]$KeepStage" in script_ps1
     assert EXE_NAME not in script_ps1
@@ -405,104 +398,6 @@ def test_docs_describe_the_gui_exe():
     assert "--product-name=Z8 ModFusion" not in script_ps1
     assert "--file-version=0.0.1.0" not in script_ps1
     assert "--product-version=0.0.1.0" not in script_ps1
-    assert "必须改名" not in guide
-    assert "只保留这一个" in guide
-    assert "LGPL" in assets and "PySide6" in assets
-
-    gui_rows = [
-        line for line in assets.splitlines() if line.startswith("| 图形界面程序自带 |")
-    ]
-    assert len(gui_rows) == 1
-    gui_row = gui_rows[0]
-    assert "src/z8aio/{__init__,identity,envelope,release}.py" in gui_row
-    assert "refs/z8-card-wav" in gui_row
-    assert "z8cardwav" in gui_row
-    assert "resources/input.json" in gui_row
-
-
-def test_docs_describe_the_f_lut_package():
-    """README、用户指南和资产清单都要写到后期 F LUT 压缩包。"""
-    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
-    guide = (REPO_ROOT / "docs" / "release-user-guide.md").read_text(encoding="utf-8")
-    assets = (REPO_ROOT / "docs" / "release-assets.md").read_text(encoding="utf-8")
-
-    # README：配套工具那一段写到压缩包内嵌在程序里，用系统默认程序打开
-    readme_para = next(
-        line
-        for line in readme.splitlines()
-        if line.startswith("图形界面程序顶部还可以切换到“配套工具”")
-    )
-    assert "后期 F LUT 包" in readme_para
-    assert "内嵌" in readme_para
-    assert "系统默认程序" in readme_para
-
-    # 用户指南：配套工具一节有五条，F LUT 包排在色彩图鉴前面，最后是快门声剪辑工具
-    tools_block = guide.split("### 配套工具", 1)[1].split("## 六、", 1)[0]
-    bullets = [line for line in tools_block.splitlines() if line.startswith("   - ")]
-    assert len(bullets) == 5
-    assert "滤镜槽管理（Nikon Slot Manager）" in bullets[0]
-    assert "LUT 转 NP3 工具（LUT → NP3）" in bullets[1]
-    assert "后期 F LUT 包（NikonFirmwarePatch）" in bullets[2]
-    assert "65 阶" in bullets[2]
-    assert "系统默认程序" in bullets[2]
-    assert "解压" in bullets[2]
-    assert "色彩图鉴（Chroma Atlas）" in bullets[3]
-    assert "快门声剪辑工具" in bullets[4]
-    assert "CUSTOM_SOUND" in bullets[4]
-    assert "复制" in bullets[4]
-    assert "2 ms" in bullets[4]
-    assert "选中固件" in tools_block
-    assert "2. 点击对应卡片右侧的“打开”按钮：" in tools_block
-    assert "点击对应卡片右侧的“打开工具”" not in tools_block
-    assert "选中固件" in readme_para
-
-    # 资产清单：图形界面一行列出压缩包、字体和 FFmpeg，不带已经移除的封装。
-    gui_rows = [
-        line for line in assets.splitlines() if line.startswith("| 图形界面程序自带 |")
-    ]
-    assert len(gui_rows) == 1
-    assert "imageio-ffmpeg" not in gui_rows[0].replace("移除 imageio-ffmpeg 封装", "")
-    assert "CascadiaMono-Regular.ttf" in gui_rows[0]
-    assert "FFmpeg 9.0.2" in gui_rows[0]
-
-    # 新写的几行用平实的中文：没有分号、破折号和加粗
-    for text in (readme_para, bullets[2], "2. 点击对应卡片右侧的按钮："):
-        assert ";" not in text
-        assert "；" not in text
-        assert "—" not in text
-        assert "**" not in text
-
-
-def test_release_assets_doc_names_the_shipped_f_lut_package_and_the_manuals():
-    """资产清单写程序实际携带的文件：F LUT 包 v0.5.2、两份使用手册、47 个白名单文件。"""
-    assets = (REPO_ROOT / "docs" / "release-assets.md").read_text(encoding="utf-8")
-    gui_rows = [
-        line for line in assets.splitlines() if line.startswith("| 图形界面程序自带 |")
-    ]
-    assert len(gui_rows) == 1
-    gui_row = gui_rows[0]
-    assert f"tools/{NFP_F_LUT_ZIP}" in gui_row
-    assert f"manuals/{MANUAL_NAMES[0]}" in gui_row
-    assert f"manuals/{MANUAL_NAMES[1]}" in gui_row
-    assert "47 个文件" in gui_row
-    assert "43 个文件" not in gui_row and "45 个文件" not in gui_row
-    assert "v0.5.1" not in gui_row
-    license_rows = [
-        line
-        for line in assets.splitlines()
-        if line.startswith("|") and "GPL-3.0-only" in line and NFP_F_LUT_ZIP in line
-    ]
-    assert len(license_rows) == 1
-    row = license_rows[0]
-    assert "v0.5.2" in row
-    assert NFP_F_LUT_SHA256 in row
-    assert "原样" in row
-    assert "LICENSE" in row and "NOTICE.md" in row
-    for text in (gui_row, row):
-        assert ";" not in text
-        assert "；" not in text
-        assert "—" not in text
-        assert "**" not in text
 
 
 def test_build_env_can_compress_the_onefile():

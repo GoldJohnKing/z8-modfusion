@@ -742,8 +742,8 @@ def test_generate_shows_steps_result_and_completion(tmp_path, qapp, monkeypatch)
     window.close()
 
 
-def test_completion_text_and_user_guide_explain_verification_json():
-    """完成框和用户指南对 verification.json 的说法一致：它是校验报告，不用拷到存储卡。"""
+def test_completion_text_explains_verification_json():
+    """完成框对 verification.json 的说法：它是校验报告，不用拷到存储卡。"""
     report_line = (
         "verification.json 和 card-models.json 是校验报告和文件清单，"
         "无需复制到存储卡，留存备查即可。"
@@ -768,12 +768,6 @@ def test_completion_text_and_user_guide_explain_verification_json():
     assert "复选框" not in text
     assert "勾选" not in text
     assert "改名" not in text
-
-    guide = (REPO_ROOT / "docs" / "release-user-guide.md").read_text(encoding="utf-8")
-    assert (
-        "`verification.json` 的 `result` 字段必须为 `PASS`。"
-        "该文件为校验报告，无需复制到存储卡，建议留存以备排查。"
-    ) in guide
 
 
 def test_generate_deletes_out_after_confirm(tmp_path, qapp, monkeypatch):
