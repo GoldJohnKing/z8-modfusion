@@ -17,6 +17,7 @@ exfat_put_tree 的算法移植自 YCX81 的上游仓库在提交 ee81d180 里的
 - 调用 z8-qemu/tools/inspect_virtual_exfat.py 与 VirtualExfatFile 核对目录结构、
   文件大小与逐文件 SHA-256。
 
+目录树的键是顶层目录名。键是空串时，条目直接写进卡根目录（预设 root-safe 的 SAFE.FLAG）。
 """
 
 from __future__ import annotations
@@ -143,6 +144,11 @@ def _validate_exfat_name(name: str) -> bytes:
     return utf16
 
 
+def _join(prefix: str, name: str) -> str:
+    """目录树里的路径：prefix 是空串（卡根）时就是 name 本身。"""
+    return f"{prefix}/{name}" if prefix else name
+
+
 def _exfat_name_hash(name: str) -> int:
     h = 0
     for b in name.upper().encode("utf-16le"):
@@ -254,7 +260,9 @@ def exfat_put_tree(card_path: Path, top_dirname: str, tree: TreeDict) -> dict:
     视为重复，抛 ValueError。全树校验、分配和目录项构造全部无错完成后才一次性落盘，
     中途抛异常时不改写原卡任何字节。
     """
-    _validate_exfat_name(top_dirname)
+    # top_dirname 是空串时，tree 里的条目直接写进卡根目录。
+    if top_dirname:
+        _validate_exfat_name(top_dirname)
     card_path = Path(card_path)
     file_size = card_path.stat().st_size
     with card_path.open("r+b") as f:
@@ -402,12 +410,12 @@ def exfat_put_tree(card_path: Path, top_dirname: str, tree: TreeDict) -> dict:
                         sub_buf = read_cluster(sub_dc)
                         sub_existing, sub_pos = _scan_dir_entries(sub_buf)
                         write_children(
-                            sub_dc, sub_buf, sub_existing, sub_pos, val, f"{prefix}/{name}"
+                            sub_dc, sub_buf, sub_existing, sub_pos, val, _join(prefix, name)
                         )
                         continue
                     sub_dc = alloc(1)
                     sub_buf = bytearray(sc)
-                    write_children(sub_dc, sub_buf, {}, 0, val, f"{prefix}/{name}")
+                    write_children(sub_dc, sub_buf, {}, 0, val, _join(prefix, name))
                     es = _exfat_entry_set(name, 0x10, sub_dc, sc)
                     new_info = {
                         "name": name,
@@ -444,7 +452,7 @@ def exfat_put_tree(card_path: Path, top_dirname: str, tree: TreeDict) -> dict:
                         "first_cluster": first_c,
                         "size": len(val),
                     }
-                    summary[f"{prefix}/{name}"] = len(val)
+                    summary[_join(prefix, name)] = len(val)
                 if pos + len(es) > sc:
                     raise RuntimeError(f"directory cluster full in {prefix}")
                 db[pos : pos + len(es)] = es
@@ -453,26 +461,32 @@ def exfat_put_tree(card_path: Path, top_dirname: str, tree: TreeDict) -> dict:
             stage_write(co(dc), bytes(db))
 
         root_entries, root_end = _scan_dir_entries(rd_buf)
-        top_key = top_dirname.upper()
-        if top_key in root_entries:
-            info = root_entries[top_key]
-            if not (info["attr"] & 0x10) or info["size"] != sc:
-                raise ValueError(
-                    f"root entry {top_dirname!r} already exists and is not a single-cluster dir"
-                )
-            top_dc = info["first_cluster"]
-            top_buf = read_cluster(top_dc)
-            top_existing, top_pos = _scan_dir_entries(top_buf)
-            write_children(top_dc, top_buf, top_existing, top_pos, tree, top_dirname)
-        else:
-            top_dc = alloc(1)
-            top_buf = bytearray(sc)
-            write_children(top_dc, top_buf, {}, 0, tree, top_dirname)
-            es_top = _exfat_entry_set(top_dirname, 0x10, top_dc, sc)
-            if root_end + len(es_top) > sc:
-                raise RuntimeError("root directory cluster full")
-            rd_buf[root_end : root_end + len(es_top)] = es_top
+        if not top_dirname:
+            # 卡根：条目接在根目录已有的条目集之后，不建新的顶层目录
+            write_children(root, rd_buf, root_entries, root_end, tree, "")
             stage_write(co(root), bytes(rd_buf))
+            top_dc = root
+        else:
+            top_key = top_dirname.upper()
+            if top_key in root_entries:
+                info = root_entries[top_key]
+                if not (info["attr"] & 0x10) or info["size"] != sc:
+                    raise ValueError(
+                        f"root entry {top_dirname!r} already exists and is not a single-cluster dir"
+                    )
+                top_dc = info["first_cluster"]
+                top_buf = read_cluster(top_dc)
+                top_existing, top_pos = _scan_dir_entries(top_buf)
+                write_children(top_dc, top_buf, top_existing, top_pos, tree, top_dirname)
+            else:
+                top_dc = alloc(1)
+                top_buf = bytearray(sc)
+                write_children(top_dc, top_buf, {}, 0, tree, top_dirname)
+                es_top = _exfat_entry_set(top_dirname, 0x10, top_dc, sc)
+                if root_end + len(es_top) > sc:
+                    raise RuntimeError("root directory cluster full")
+                rd_buf[root_end : root_end + len(es_top)] = es_top
+                stage_write(co(root), bytes(rd_buf))
 
         pending_writes.append((co(fc), bytes(bitmap)))
 
@@ -750,9 +764,10 @@ def _collect_expected(trees: dict[str, TreeDict]) -> tuple[set[str], dict[str, b
     files: dict[str, bytes] = {}
 
     def walk(prefix: str, node: TreeDict) -> None:
-        dirs.add(prefix)
+        if prefix:
+            dirs.add(prefix)  # 空串是卡根，卡根本来就在，不列入要核对的目录
         for name, val in node.items():
-            path = f"{prefix}/{name}"
+            path = _join(prefix, name)
             if isinstance(val, dict):
                 walk(path, val)
             else:
@@ -813,6 +828,11 @@ def preset_trees(name: str) -> tuple[str, dict[str, TreeDict]]:
         return "fwext-empty.raw", {"FWEXT": {}}
     if name == "fen-safe":
         return "fen-safe-r31.raw", {"FENESTRA": {"SAFE.FLAG": b"SAFE\n"}}
+    if name == "fwext-safe":
+        return "fwext-safe.raw", {"FWEXT": {"SAFE.FLAG": b"SAFE\n"}}
+    if name == "root-safe":
+        # 空串键：SAFE.FLAG 在卡根（设计 D32 的三个位置之一）
+        return "root-safe.raw", {"": {"SAFE.FLAG": b"SAFE\n"}}
     if name == "fen-legacy-r17":
         fen: TreeDict = {}
         if R17_LEGACY_DIR is None:
@@ -839,7 +859,16 @@ def preset_trees(name: str) -> tuple[str, dict[str, TreeDict]]:
     raise ValueError(f"unknown preset: {name}")
 
 
-ALL_PRESETS = ("fen-empty", "fwext-empty", "fen-safe", "fen-legacy-r17", "v5-lut", "v7-wav")
+ALL_PRESETS = (
+    "fen-empty",
+    "fwext-empty",
+    "fen-safe",
+    "fwext-safe",
+    "root-safe",
+    "fen-legacy-r17",
+    "v5-lut",
+    "v7-wav",
+)
 
 
 def _insert_rel_path(trees: dict[str, TreeDict], dest_rel: str, data: bytes) -> None:
@@ -865,7 +894,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--preset",
         choices=(*ALL_PRESETS, "all"),
-        help="生成预置基准模板卡（all 一次生成全部 6 张）",
+        help=f"生成预置基准模板卡（all 一次生成全部 {len(ALL_PRESETS)} 张）",
     )
     ap.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
     ap.add_argument("--output", type=Path, help="单卡输出路径（自定义模式或覆写单个预设路径）")

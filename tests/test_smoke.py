@@ -1196,6 +1196,73 @@ def test_build_r31_card_fwext_empty_preset(tmp_path, capsys):
     assert tpl.read_bytes() == template_bytes
 
 
+def _root_entries(mod, card_path: Path):
+    """读卡根目录簇（最小合规卡：分区起始 LBA 是 1），返回 (大写名 -> 条目, 读簇函数)。"""
+    img = card_path.read_bytes()
+    part = 512
+    ss = 1 << img[part + 108]
+    sc = ss << img[part + 109]
+    heap, _count, root = struct.unpack_from("<III", img, part + 88)
+
+    def cluster(c: int) -> bytes:
+        off = part + heap * ss + (c - 2) * sc
+        return img[off : off + sc]
+
+    entries, _ = mod._scan_dir_entries(cluster(root))
+    return entries, cluster
+
+
+def test_build_r31_card_safe_flag_presets(tmp_path, capsys):
+    """SAFE.FLAG 有三个预设，各在一处（设计 D32，冒烟 V3b 的三个位置）：
+    fen-safe 在 FENESTRA/，fwext-safe 在 FWEXT/，root-safe 在卡根。
+    fen-empty、fen-legacy-r17 和 fwext-empty 三个预设保留。"""
+    mod = _load_build_r31_card()
+    safe = {"SAFE.FLAG": b"SAFE\n"}
+
+    assert mod.preset_trees("fen-safe") == ("fen-safe-r31.raw", {"FENESTRA": safe})
+    assert mod.preset_trees("fwext-safe") == ("fwext-safe.raw", {"FWEXT": safe})
+    assert mod.preset_trees("root-safe") == ("root-safe.raw", {"": safe})
+    assert mod.preset_trees("fen-empty") == ("fen-empty-r31.raw", {"FENESTRA": {}})
+    assert mod.preset_trees("fwext-empty") == ("fwext-empty.raw", {"FWEXT": {}})
+    assert "fen-legacy-r17" in mod.ALL_PRESETS
+    for name in ("fwext-safe", "root-safe"):
+        assert mod.ALL_PRESETS.count(name) == 1
+    assert len(set(mod.ALL_PRESETS)) == len(mod.ALL_PRESETS)
+    with pytest.raises(ValueError, match="unknown preset"):
+        mod.preset_trees("fwext")
+
+    # 走一遍命令行入口（模板是最小合规卡）：fwext-safe 的卡根只有 FWEXT 目录，目录里是 SAFE.FLAG
+    tpl = _make_minimal_exfat_card(tmp_path / "template.raw")
+    out_dir = tmp_path / "cards"
+    args = ["--out-dir", str(out_dir), "--template", str(tpl), "--no-verify"]
+    assert mod.main(["--preset", "fwext-safe", *args]) == 0
+    info = json.loads(capsys.readouterr().out)
+    assert info["card"] == str(out_dir / "fwext-safe.raw")
+    assert set(info["injected"]) == {"FWEXT"}
+    assert info["injected"]["FWEXT"]["files"] == {"FWEXT/SAFE.FLAG": 5}
+    entries, cluster = _root_entries(mod, out_dir / "fwext-safe.raw")
+    assert set(entries) == {"FWEXT"}
+    fwext = entries["FWEXT"]
+    assert fwext["attr"] & 0x10
+    inner, _ = mod._scan_dir_entries(cluster(fwext["first_cluster"]))
+    assert set(inner) == {"SAFE.FLAG"}
+    assert cluster(inner["SAFE.FLAG"]["first_cluster"])[:5] == b"SAFE\n"
+
+    # root-safe：卡根多出 SAFE.FLAG 一个文件条目集，没有新目录，没有 FENESTRA 或 FWEXT
+    assert mod.main(["--preset", "root-safe", *args]) == 0
+    info = json.loads(capsys.readouterr().out)
+    assert info["card"] == str(out_dir / "root-safe.raw")
+    assert set(info["injected"]) == {""}
+    assert info["injected"][""]["files"] == {"SAFE.FLAG": 5}
+    entries, cluster = _root_entries(mod, out_dir / "root-safe.raw")
+    assert set(entries) == {"SAFE.FLAG"}
+    flag = entries["SAFE.FLAG"]
+    assert flag["attr"] & 0x20 and not flag["attr"] & 0x10
+    assert flag["size"] == 5
+    assert flag["flags"] == 0x03
+    assert cluster(flag["first_cluster"])[:5] == b"SAFE\n"
+
+
 @pytest.mark.slow
 def test_boot_smoke_final_package(composed_main, tmp_path):
     """V1 无卡安全旁路引导冒烟：检查全过（≥200，参照 208）、零 panic、干净退出、拍摄就绪。"""
@@ -1253,18 +1320,52 @@ def test_boot_smoke_and_probe_with_empty_fenestra_card(composed_main, tmp_path):
 
 
 @pytest.mark.slow
-def test_execution_probe_with_safe_flag_enters_bypass(composed_main, tmp_path):
-    """V3b 带 FENESTRA/SAFE.FLAG 虚拟卡负向安全旁路：六级链全命中且进入 SAFE_FLAG 旁路态。"""
-    from z8aio.smoke import NF_BYPASS_SAFE_FLAG, NF_CTRL_MAGIC, execution_probe
+def test_boot_smoke_with_empty_fwext_card_is_active(composed_main, tmp_path):
+    """V3d 新目录（设计 5.2）：卡上只有空的 FWEXT 目录时引导冒烟全过，合成进入激活态。"""
+    from z8aio.smoke import NF_BYPASS_NONE, NF_CTRL_MAGIC, boot_smoke, execution_probe
 
     sparse_copy_card = _load_build_r31_card().sparse_copy_card
-    tpl = CARDS_DIR / "fen-safe-r31.raw"
+    tpl = CARDS_DIR / "fwext-empty.raw"
     assert tpl.is_file(), f"missing template card: {tpl}"
-    card_probe = sparse_copy_card(tpl, tmp_path / "v3b-probe.raw")
+    card_smoke = sparse_copy_card(tpl, tmp_path / "v3d-smoke.raw")
+    card_probe = sparse_copy_card(tpl, tmp_path / "v3d-probe.raw")
+
+    smoke = boot_smoke(
+        composed_main, out_dir=tmp_path / "smoke-v3d", seconds=120, card=card_smoke
+    )
+    assert smoke.result["owned_qemu_stopped"] is True
 
     result = execution_probe(
         composed_main,
-        out_dir=tmp_path / "probe-v3b",
+        out_dir=tmp_path / "probe-v3d",
+        card=card_probe,
+        expect_active=True,
+    )
+    assert result["probe_sites"] == EXPECTED_PROBE_SITES_HEX
+    for name in EXPECTED_CHAIN_GATES:
+        assert result["names_hit"].get(name, 0) >= 1
+    assert set(result["names_unhit"]) <= EXPECTED_EVENT_DRIVEN
+    nf = result["nf_ctrl"]
+    assert nf["magic"] == NF_CTRL_MAGIC
+    assert nf["boot_phase"] == 2
+    assert nf["safe_bypass"] == 0
+    assert nf["bypass_reason"] == NF_BYPASS_NONE
+    assert nf["enabled_mask"] == EXPECTED_ENABLED_MASK
+    assert nf["active_drive"] in (1, 2)
+
+
+def _probe_safe_flag_card(composed_main, tmp_path, card_name: str, label: str) -> dict:
+    """V3b 的公共部分（设计 5.2）：带 SAFE.FLAG 模板卡做探针，六级链全命中并进入安全旁路态。"""
+    from z8aio.smoke import NF_BYPASS_SAFE_FLAG, NF_CTRL_MAGIC, execution_probe
+
+    sparse_copy_card = _load_build_r31_card().sparse_copy_card
+    tpl = CARDS_DIR / card_name
+    assert tpl.is_file(), f"missing template card: {tpl}"
+    card_probe = sparse_copy_card(tpl, tmp_path / f"{label}-probe.raw")
+
+    result = execution_probe(
+        composed_main,
+        out_dir=tmp_path / f"probe-{label}",
         card=card_probe,
         expect_active=False,
         expect_bypass_reason=NF_BYPASS_SAFE_FLAG,
@@ -1279,6 +1380,25 @@ def test_execution_probe_with_safe_flag_enters_bypass(composed_main, tmp_path):
     assert nf["safe_bypass"] == 1
     assert nf["bypass_reason"] == NF_BYPASS_SAFE_FLAG
     assert nf["enabled_mask"] == 0
+    return result
+
+
+@pytest.mark.slow
+def test_execution_probe_with_safe_flag_enters_bypass(composed_main, tmp_path):
+    """V3b 第一个位置：旧的 FENESTRA/SAFE.FLAG（fen-safe-r31.raw）进入安全旁路态。"""
+    _probe_safe_flag_card(composed_main, tmp_path, "fen-safe-r31.raw", "v3b")
+
+
+@pytest.mark.slow
+def test_execution_probe_with_safe_flag_in_fwext_enters_bypass(composed_main, tmp_path):
+    """V3b 第二个位置：FWEXT/SAFE.FLAG（fwext-safe.raw）进入安全旁路态。"""
+    _probe_safe_flag_card(composed_main, tmp_path, "fwext-safe.raw", "v3b-fwext")
+
+
+@pytest.mark.slow
+def test_execution_probe_with_safe_flag_at_card_root_enters_bypass(composed_main, tmp_path):
+    """V3b 第三个位置：卡根的 SAFE.FLAG（root-safe.raw）进入安全旁路态。"""
+    _probe_safe_flag_card(composed_main, tmp_path, "root-safe.raw", "v3b-root")
 
 
 @pytest.mark.slow
