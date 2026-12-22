@@ -722,12 +722,17 @@ def test_generate_shows_steps_result_and_completion(tmp_path, qapp, monkeypatch)
         "FWEXT 文件夹里是这次选定的对焦优化模型文件，固件从卡上读取它们。"
         "扩展功能也靠这个文件夹启用，固件会把一些功能的信息存成文件放在里面。"
     )
-    # 第三行给从旧版升级的用户：FENESTRA 改名为 FWEXT，不并存
+    # 第三行给从旧版升级的用户：旧 FENESTRA 文件夹删掉，不并存
     assert "FENESTRA" in completion_text.splitlines()[2]
-    assert "改名为 FWEXT" in completion_text.splitlines()[2]
+    assert "删掉" in completion_text.splitlines()[2]
+    assert "改名" not in completion_text
     assert "不要并存" in completion_text.splitlines()[2]
+    # 只保留一个 .bin 那句写的是这次生成的文件名
+    assert completion_text.splitlines()[3] == (
+        "卡上只保留 Z_8_AIO_0501p1.bin 这一个 .bin 文件，其它 .bin 文件先删掉。"
+    )
     assert ".bin" in completion_text
-    assert completion_text == gui_app.COMPLETION_TEXT
+    assert completion_text == gui_app.completion_text("Z_8_AIO_0501p1.bin")
     assert (
         "verification.json 和 card-models.json 是校验报告和文件清单，"
         "无需复制到存储卡，留存备查即可。"
@@ -743,22 +748,26 @@ def test_completion_text_and_user_guide_explain_verification_json():
         "verification.json 和 card-models.json 是校验报告和文件清单，"
         "无需复制到存储卡，留存备查即可。"
     )
-    assert gui_app.COMPLETION_TEXT.splitlines() == [
+    text = gui_app.completion_text("Z_8_AIO_0501p1.bin")
+    assert text.splitlines() == [
         "把 out 文件夹里的升级包 .bin 文件和 FWEXT 文件夹拷贝到存储卡根目录。",
         (
             "FWEXT 文件夹里是这次选定的对焦优化模型文件，固件从卡上读取它们。"
             "扩展功能也靠这个文件夹启用，固件会把一些功能的信息存成文件放在里面。"
         ),
-        "存储卡上已经有旧版的 FENESTRA 文件夹时，先把它改名为 FWEXT 再拷贝，两个文件夹不要并存。",
-        "卡上只保留这一个 .bin 文件，其它 .bin 文件先删掉。",
+        "存储卡上已经有旧版的 FENESTRA 文件夹时，先把它删掉再拷贝，两个文件夹不要并存。",
+        "卡上只保留 Z_8_AIO_0501p1.bin 这一个 .bin 文件，其它 .bin 文件先删掉。",
         report_line,
         "然后在相机上执行固件升级。",
     ]
-    assert "FENESTRA 文件夹现在是空的" not in gui_app.COMPLETION_TEXT
+    # 文件名缺失时也成句
+    assert "卡上只保留 升级包 这一个 .bin 文件" in gui_app.completion_text(None)
+    assert "FENESTRA 文件夹现在是空的" not in text
     # 完成框的固定文字一个字都不提 ZF_GRAIN.BIN
-    assert "ZF_GRAIN" not in gui_app.COMPLETION_TEXT
-    assert "复选框" not in gui_app.COMPLETION_TEXT
-    assert "勾选" not in gui_app.COMPLETION_TEXT
+    assert "ZF_GRAIN" not in text
+    assert "复选框" not in text
+    assert "勾选" not in text
+    assert "改名" not in text
 
     guide = (REPO_ROOT / "docs" / "release-user-guide.md").read_text(encoding="utf-8")
     assert (
@@ -1226,7 +1235,7 @@ def test_help_usage_and_flash_pages_use_manifest_names_and_omit_excluded_jargon(
 
 
 def test_help_pages_explain_fwext_and_old_card_migration(tmp_path, qapp):
-    """刷机步骤页要说清三件事：FWEXT 文件夹连同里面的模型文件一起复制、旧版的 FENESTRA 文件夹改名且不并存、安全旁路标志的位置。"""
+    """刷机步骤页要说清三件事：FWEXT 文件夹连同里面的模型文件一起复制、旧版的 FENESTRA 文件夹删掉且不并存、安全旁路标志的位置。"""
     data, _stock = _fake_data(tmp_path)
     help_window = gui_help.HelpWindow(load_resources(data), theme.LIGHT)
     usage = help_window.page_text("usage")
@@ -1236,7 +1245,7 @@ def test_help_pages_explain_fwext_and_old_card_migration(tmp_path, qapp):
     assert "取出生成的 .bin 升级包和 FWEXT 文件夹" in usage
     assert "这次选定的对焦优化模型文件" in usage
     assert "FENESTRA" not in usage
-    # 刷机步骤页第二步：FWEXT 里是模型文件和 ZF_GRAIN.BIN；旧版的 FENESTRA 先改名再合并
+    # 刷机步骤页第二步：FWEXT 里是模型文件和 ZF_GRAIN.BIN；旧版的 FENESTRA 删掉，不再改名
     manifest = json.loads((data / "release-manifest.json").read_text(encoding="utf-8"))
     stock_name = manifest["stock_package"]["filename"]
     assert (
@@ -1246,19 +1255,21 @@ def test_help_pages_explain_fwext_and_old_card_migration(tmp_path, qapp):
         "FWEXT 文件夹里是这次选定的对焦优化模型文件和 ZF_GRAIN.BIN，"
         "固件从卡上读取它们。"
     ) in flash
-    # 第 5 步说清旧卡上的 ZF_GRAIN.BIN 按这次的结果处理，不是一律保留
-    assert "卡上原来的 ZF_GRAIN.BIN 按这次的结果处理" in flash
+    # 第 5 步说清旧卡上的 ZF_GRAIN.BIN 随旧文件夹一起删掉，新的在 out 里
+    assert "卡上原来的 ZF_GRAIN.BIN 随旧文件夹一起删掉" in flash
     assert "里面的文件保留" not in flash
-    assert "先把它改名为 FWEXT" in flash
+    assert "先把它删掉" in flash
+    assert "改名" not in flash
     assert "两个文件夹不要并存" in flash
     assert f"其它 .bin 文件（例如 {stock_name}）请先移走或删掉。" in flash
     assert "FENESTRA 文件夹现在是空的" not in flash
     # 目录示意写 FWEXT
     output_name = manifest["output"]["filename"]
     assert f"<存储卡根目录>/\n├── {output_name}\n└── FWEXT/" in flash
-    assert "FENESTRA/" not in flash.replace("FENESTRA/ → FWEXT/", "")
-    # 老卡迁移：FENESTRA 改名为 FWEXT，里面的 .CFG 和 LUTS 保留，旧插件文件可删，旧的安全旁路标志已失效
-    assert "FENESTRA/ → FWEXT/" in flash
+    # 老卡迁移：FENESTRA 整个删掉，out 里的 FWEXT 拷到卡上；.CFG 和 LUTS 要留先备份，旧插件文件可删
+    assert "删除：FENESTRA/ 整个文件夹（不要并存）" in flash
+    assert "拷贝到卡上：out 里的 FWEXT/ 文件夹" in flash
+    assert "FENESTRA/" not in flash.replace("删除：FENESTRA/ 整个文件夹（不要并存）", "")
     for expected in ("STARTUP-Z8.0", ".wlm", ".CFG", "LUTS", "ZF_GRAIN.BIN"):
         assert expected in flash
     assert "BOOT-Z8.FLAG 已经失效" in flash
@@ -1290,7 +1301,7 @@ def test_gui_text_never_claims_a_fixed_device_verification_result(tmp_path, qapp
     help_window = window.show_help()
     texts = [" ".join(_labels(window)), " ".join(_labels(help_window))]
     texts.extend(help_window.page_text(page) for page in gui_help.HelpWindow.PAGE_KEYS)
-    texts.append(gui_app.COMPLETION_TEXT)
+    texts.append(gui_app.completion_text("Z_8_AIO_0501p1.bin"))
     texts.append(gui_app.CLOSE_CONFIRM_TEXT)
     texts.append(_catalog_text())
     joined = "\n".join(texts)
@@ -6546,8 +6557,8 @@ def test_model_card_rules_live_in_the_theme_stylesheet():
 # ---------- FWEXT：完成框里的报告、使用手册分组（计划丙 Task 3） ----------
 
 
-def test_generate_completion_box_lists_what_was_placed_in_fwext(qapp, tmp_path, monkeypatch):
-    """完成框在拷卡说明后面列出这次的写入、覆盖、删除和不是本程序管理的文件。"""
+def test_generate_completion_box_omits_the_model_report(qapp, tmp_path, monkeypatch):
+    """完成框只给拷卡说明：写出这次生成的升级包文件名，不列投放明细，明细在 card-models.json 里。"""
     data, stock = _fake_data(tmp_path)
     resources = load_resources(data)
     box = _FakeMessageBox()
@@ -6565,11 +6576,12 @@ def test_generate_completion_box_lists_what_was_placed_in_fwext(qapp, tmp_path, 
     window.generate()
     _wait_until(lambda: bool(box.info))
 
-    assert gui_app.completion_text(()) == gui_app.COMPLETION_TEXT
-    assert box.info[0] == ("生成完成", gui_app.completion_text(lines))
-    assert box.info[0][1].startswith(gui_app.COMPLETION_TEXT + "\n\n")
+    expected = gui_app.completion_text(resources.manifest.output.filename)
+    assert box.info[0] == ("生成完成", expected)
+    assert resources.manifest.output.filename in box.info[0][1]
     for line in lines:
-        assert line in box.info[0][1]
+        assert line not in box.info[0][1]
+    assert "PCNNP" not in box.info[0][1]
     assert not window.is_generating
     window.close()
 

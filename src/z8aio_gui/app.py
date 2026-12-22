@@ -93,23 +93,25 @@ RESELECT_LABEL = "重新选择固件"
 CHECKING_TEXT = "正在校验…"
 PREPARING_TEXT = "准备生成…"
 COMPARE_HINT = "请与发布页公布的 SHA-256 核对。"
-COMPLETION_TEXT = (
+COMPLETION_TEXT_TEMPLATE = (
     "把 out 文件夹里的升级包 .bin 文件和 FWEXT 文件夹拷贝到存储卡根目录。\n"
     "FWEXT 文件夹里是这次选定的对焦优化模型文件，固件从卡上读取它们。"
     "扩展功能也靠这个文件夹启用，固件会把一些功能的信息存成文件放在里面。\n"
-    "存储卡上已经有旧版的 FENESTRA 文件夹时，先把它改名为 FWEXT 再拷贝，两个文件夹不要并存。\n"
-    "卡上只保留这一个 .bin 文件，其它 .bin 文件先删掉。\n"
+    "存储卡上已经有旧版的 FENESTRA 文件夹时，先把它删掉再拷贝，两个文件夹不要并存。\n"
+    "卡上只保留 {output_name} 这一个 .bin 文件，其它 .bin 文件先删掉。\n"
     "verification.json 和 card-models.json 是校验报告和文件清单，无需复制到存储卡，留存备查即可。\n"
     "然后在相机上执行固件升级。"
 )
 CLOSE_CONFIRM_TEXT = "正在生成，确定现在关闭窗口？"
 
 
-def completion_text(report_lines: tuple[str, ...]) -> str:
-    """完成框的文字：固定的拷卡说明，后面跟上这次往 FWEXT 放了什么、删了什么。"""
-    if not report_lines:
-        return COMPLETION_TEXT
-    return COMPLETION_TEXT + "\n\n" + "\n".join(report_lines)
+def completion_text(output_name: str | None) -> str:
+    """完成框的文字：固定的拷卡说明，升级包文件名写进只保留一个 .bin 的那句。
+
+    投放的明细不在完成框里重复：报告逐行在 GenerationResult.report_lines，文件级明细
+    在输出目录的 card-models.json。
+    """
+    return COMPLETION_TEXT_TEMPLATE.format(output_name=output_name or "升级包")
 # 配套工具按钮忙碌状态的最短显示时间。同步比它快结束时，按钮再转一会儿才恢复。
 TOOL_BUSY_MIN_MS = 300
 WINDOW_WIDTH = 648
@@ -985,7 +987,7 @@ class App(QWidget):
                 hint=COMPARE_HINT,
             )
             QMessageBox.information(
-                self, "生成完成", completion_text(payload.report_lines)
+                self, "生成完成", completion_text(payload.output_name)
             )
             return
         self._show_failure(payload.message)
