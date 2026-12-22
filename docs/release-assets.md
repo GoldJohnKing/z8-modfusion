@@ -12,7 +12,7 @@
 
 | 资产名称 | 格式 | 大小 | SHA-256 | 用途 | 是否公开分发 |
 |---|---|---:|---|---|---|
-| `z8-modfusion-gui-v1.1.0-win64.exe` | exe | 69,270,528 B，SHA-256 `aec65f2d3a9d742650e841e5b82389dfd3cfb6f3369fc89273071276ce38cc64`。2026-12-22 在 Windows 上构建（见 [gui-exe-build.md](analysis/gui-exe-build.md)），内嵌 47 个数据文件，`--verify-bundle` 与 `--verify-bundle --stock` 自检都通过，`--stock` 自检生成的升级包与 `89e9f3dc…` 逐字节相同 |
+| `z8-modfusion-gui-v1.1.0-win64.exe` | exe | 69,274,112 B，SHA-256 `88d7e218eeb15e5c1a9a58f04c4a3148e5a67a1e60e8e6e642667137bf09f50e`。2026-12-22 在 Windows 上构建（见 [gui-exe-build.md](analysis/gui-exe-build.md)），内嵌 47 个数据文件与 `2d71e978…` 的清单，`--verify-bundle` 与 `--verify-bundle --stock` 自检都通过，`--stock` 自检生成的升级包与 `89e9f3dc…` 逐字节相同 |
 | `z8-modfusion-kit-v1.1.0.zip` | zip | 组装时生成 | 组装时生成 | 高级用户备用的命令行固件生成套件：脚本、预编译补丁、`card-models.json`、vendor 封包代码和 manifest。套件不带模型文件 | 是（补丁不含原厂内容） |
 | `Z_8_AIO_0501p1.patch` | bin | 2,471,714 B | `6781275f303e2fdb68933d760ca828bb68a81dfcdbbc09e72721829b3570072b` | 预编译补丁（不含对焦优化模型，套件内已附带，单独资产供重新下载） | 是 |
 | `card-models.json` | json | 8,397 B | `af5f42892013591819948b238b1da2aeb53c6bfcb0ee60734596cf14e14a0dea` | 卡上模型文件清单：`FWEXT` 里的 8 个固定文件名、7 个类别的可选版本与默认选择、18 个模型文件的大小和 SHA-256。手动往 `FWEXT` 复制模型文件的用户按它核对 | 是 |
