@@ -765,7 +765,7 @@ def test_generate_zf_grain_unchecked_deletes_the_grain_and_names_the_checkbox(
     assert [w["overwritten"] for w in result.placement["written"]] == [True] * 6
     lines = result.report_lines
     assert "覆盖 PCNNP700.BIN（人物=人 People）" in lines
-    assert "删除 PCNNP744.BIN（选了原厂，卡上不放这个文件）" in lines
+    assert "删除 PCNNP744.BIN（选了原厂，输出目录的 FWEXT 里不放这个文件）" in lines
     grain_line = "删除 ZF_GRAIN.BIN（没有勾选「写入 ZF_GRAIN.BIN」）"
     assert grain_line in lines
     assert "原厂" not in grain_line
@@ -991,6 +991,7 @@ def test_generate_removes_the_fwext_it_created_when_placement_fails_midway(
     assert result.result == "ERROR"
     assert result.exit_code == 2
     assert "No space left on device" in result.message
+    assert "输出目录的 FWEXT 是这次生成建出来的，里面的半成品已经清掉" in result.message
     assert written == ["PCNNP700.BIN", "PCNNP740.BIN"]
     assert not out.exists()
 
@@ -1019,6 +1020,54 @@ def test_generate_keeps_an_existing_fwext_when_placement_fails_midway(
     assert not (out / res.manifest.output.filename).exists()
     assert not (out / "verification.json").exists()
     assert out.is_dir()
+
+
+def test_generate_names_the_files_it_changed_when_placement_fails_midway(
+    tmp_path, monkeypatch
+):
+    """投放中途失败时，消息说出输出目录的 FWEXT 里已经删掉和已经写入的文件。
+
+    程序的删除和覆盖只到输出目录的 FWEXT：目录原来就有时，已经删掉和已经写入的
+    文件留在原地，消息按名字列出来，不再说「卡上」。
+    """
+    res = _resources(tmp_path)
+    out = tmp_path / "out"
+    fwext = out / "FWEXT"
+    fwext.mkdir(parents=True)
+    for name in OWNED_NAMES:
+        (fwext / name).write_bytes(f"old: {name}".encode())
+    monkeypatch.setattr(controller, "run_build", _fake_run_build(res, []))
+    _fail_second_write(monkeypatch)
+    selection = dict(catalog.DEFAULT_SELECTION, **{"750": "stock", "754": "stock"})
+
+    result = controller.generate(
+        tmp_path / "stock.bin", res, out, model_selection=selection, zf_grain=False
+    )
+
+    assert result.result == "ERROR"
+    assert "No space left on device" in result.message
+    assert (
+        "输出目录的 FWEXT 里已经删除了 PCNNP750.BIN、PCNNP754.BIN、ZF_GRAIN.BIN，"
+        "写入了 PCNNP700.BIN"
+    ) in result.message
+    assert "卡上" not in result.message
+    assert not (fwext / "PCNNP750.BIN").exists()
+    assert (fwext / "PCNNP700.BIN").read_bytes() == _source_bytes(res, "700", "opt")
+
+
+def test_generate_says_so_when_a_failed_placement_changed_nothing(tmp_path, monkeypatch):
+    """FWEXT 目录建不出来时，消息说出输出目录的 FWEXT 里没有改动任何文件。"""
+    res = _resources(tmp_path)
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "FWEXT").write_bytes(b"a file where the folder should be")
+    monkeypatch.setattr(controller, "run_build", _fake_run_build(res, []))
+
+    result = controller.generate(tmp_path / "stock.bin", res, out)
+
+    assert result.result == "ERROR"
+    assert "输出目录的 FWEXT 里没有改动任何文件" in result.message
+    assert (out / "FWEXT").read_bytes() == b"a file where the folder should be"
 
 
 def test_generate_writes_card_models_json_through_the_atomic_helper(

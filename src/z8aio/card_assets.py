@@ -405,19 +405,30 @@ def render_card_models(manifest: dict) -> bytes:
     return text.encode("utf-8") + b"\n"
 
 
+# _write_replaced() 的临时文件名的前缀。生成被杀掉时会留下这种文件，下一次 place_selection()
+# 按前缀认出它并删掉。前缀带点开头，普通的模型文件名不会以它开头。
+TMP_PREFIX = ".z8aio-tmp-"
+
+
 def _write_replaced(target: Path, data: bytes) -> None:
-    """把 data 写成 target：先写同目录的临时文件，再 os.replace 到固定文件名。
+    """把 data 写成 target：先写同目录的临时文件，刷到磁盘后再 os.replace 到固定文件名。
 
     固定文件名上不会出现写到一半的短文件：写入途中出错时固定文件名不存在，
-    临时文件删掉。临时文件名以点开头、以 .tmp 结尾，不是固定文件名。
+    临时文件删掉。临时文件名以 TMP_PREFIX 开头、以 .tmp 结尾，不是固定文件名。
+    写完先 flush 和 fsync，做法与 release.atomic_write_bytes() 相同。
     """
-    tmp = target.parent / f".{target.name}.{os.getpid()}.{secrets.token_hex(4)}.tmp"
+    tmp = (
+        target.parent
+        / f"{TMP_PREFIX}{target.name}.{os.getpid()}.{secrets.token_hex(4)}.tmp"
+    )
     try:
         fd = os.open(
             tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o644
         )
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
         os.replace(tmp, target)
     except BaseException:
         try:
@@ -427,11 +438,14 @@ def _write_replaced(target: Path, data: bytes) -> None:
         raise
 
 
-def _scan_fwext(fwext_dir: Path) -> tuple[dict[str, str], list[str]]:
-    """列出目录里的固定文件名和其他名字。
+def _scan_fwext(fwext_dir: Path) -> tuple[dict[str, str], list[str], list[str]]:
+    """列出目录里的固定文件名、其他名字和上次中断留下的临时文件。
 
-    返回 (present, unowned)。present 的键是固定文件名，值是它在磁盘上的写法。
-    unowned 是其他名字，已排序。
+    返回 (present, unowned, leftovers)。present 的键是固定文件名，值是它在磁盘上的写法。
+    unowned 是其他名字，已排序。leftovers 是名字以 TMP_PREFIX 开头的普通文件，已排序：
+    它们是上一次生成被中断时 _write_replaced() 留下的临时文件，不是用户文件，所以不列进
+    unowned，place_selection() 在写入之前把它们删掉。以 TMP_PREFIX 开头的符号链接或目录
+    不当临时文件，留在 unowned 里，不动。
     固定文件名不区分大小写：Windows 和存储卡的文件系统不区分，pcnnp744.bin 就是
     PCNNP744.BIN。同一个名字的大小写两种写法同时存在时分不清相机读哪一个，拒绝。
     固定文件名的位置上只能是一个普通文件，符号链接和目录都拒绝，否则会顺着链接
@@ -439,10 +453,16 @@ def _scan_fwext(fwext_dir: Path) -> tuple[dict[str, str], list[str]]:
     """
     present: dict[str, str] = {}
     unowned: list[str] = []
+    leftovers: list[str] = []
     for on_disk in sorted(os.listdir(fwext_dir)):
         card_name = on_disk.upper() if on_disk.isascii() else None
         if card_name not in CATEGORY_BY_CARD_NAME:
-            unowned.append(on_disk)
+            if on_disk.startswith(TMP_PREFIX) and stat.S_ISREG(
+                os.lstat(fwext_dir / on_disk).st_mode
+            ):
+                leftovers.append(on_disk)
+            else:
+                unowned.append(on_disk)
             continue
         path = fwext_dir / on_disk
         info = os.lstat(path)
@@ -457,7 +477,7 @@ def _scan_fwext(fwext_dir: Path) -> tuple[dict[str, str], list[str]]:
                 f"of them, the card name {card_name} must exist once"
             )
         present[card_name] = on_disk
-    return present, unowned
+    return present, unowned, leftovers
 
 
 def place_selection(
@@ -466,6 +486,7 @@ def place_selection(
     selection: dict[str, str],
     zf_grain: bool = True,
     assets_dir: Path = CARD_ASSETS_DIR,
+    progress: dict[str, list] | None = None,
 ) -> dict:
     """按选择把模型文件投放到 fwext_dir（输出目录里的 FWEXT，可以直接是存储卡）。
 
@@ -477,6 +498,8 @@ def place_selection(
       每个固定文件名的去留都要由选择明确决定。
     - ZF_GRAIN.BIN：zf_grain 为真时写入或覆盖，为假时删除。清单里必须有它的条目。
     - 其他文件和子目录一律不动，名字列在报告的 unowned 里。
+    - 目录里上一次生成被中断时留下的临时文件（名字以 TMP_PREFIX 开头的普通文件）
+      在写入之前删掉，不列进 unowned。这样的符号链接和目录不动，列进 unowned。
     - 写入的文件一律用大写的固定文件名。
 
     顺序：先核对全部要写的源文件（大小、SHA-256、Z8M1 槽号），全部通过才创建目录，
@@ -492,6 +515,9 @@ def place_selection(
     源文件的哈希，overwritten 表示这个固定文件名原来有文件。deleted 每项是
     {card_name, reason, sha256}，sha256 是被删文件的哈希，reason 是促成这次删除的
     选择：这个类别选了原厂是 "stock"，没有勾选 ZF_GRAIN.BIN 是 "zf_grain unchecked"。
+
+    progress 给一个字典时，函数把 deleted 和 written 用的两个列表放进去（键同报告）。
+    中途出错时调用方从中读到已经删掉和已经写入的文件，异常本身不改变类型。
     """
     fwext_dir = Path(fwext_dir)
     if fwext_dir.is_symlink():
@@ -525,8 +551,9 @@ def place_selection(
     # 第一步：只核对，不动目录。
     present: dict[str, str] = {}
     unowned: list[str] = []
+    leftovers: list[str] = []
     if fwext_dir.is_dir():
-        present, unowned = _scan_fwext(fwext_dir)
+        present, unowned, leftovers = _scan_fwext(fwext_dir)
     deletes: list[tuple[str, str, str]] = []
     writes: list[tuple[str, dict, bytes, str | None]] = []
     for name in OWNED_NAMES:
@@ -544,13 +571,19 @@ def place_selection(
 
     # 第二步：先删除，后写入。
     fwext_dir.mkdir(parents=True, exist_ok=True)
-    deleted = []
+    for name in leftovers:
+        # 上一次生成被中断时留下的临时文件。别的名字一律不动，这种是本程序自己的。
+        (fwext_dir / name).unlink(missing_ok=True)
+    deleted: list[dict] = []
+    written: list[dict] = []
+    if progress is not None:
+        progress["deleted"] = deleted
+        progress["written"] = written
     for name, on_disk, reason in deletes:
         target = fwext_dir / on_disk
         digest = _sha256_file(target)
         target.unlink()
         deleted.append({"card_name": name, "reason": reason, "sha256": digest})
-    written = []
     for name, entry, data, on_disk in writes:
         if on_disk is not None:
             # 原来的文件先删掉再放新版本，大小写不同的同一个名字在这里换成大写。

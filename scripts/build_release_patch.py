@@ -72,7 +72,8 @@ NOTES_TEMPLATE = (
     "FWEXT 目录里的文件提供，文件名、可选版本和 SHA-256 见 card-models.json。存储卡上的"
     "目录名从 FENESTRA 改为 FWEXT：从 05.01.p1（r32 底座，Build ID 0xF9CAEA98）升级时，"
     "把卡上的 FENESTRA 文件夹改名为 FWEXT，两个文件夹不要并存。r32 底座时期的同名发布"
-    "文件已归档到 build/archive-0xF9CAEA98/，分发前按 Build ID 和 SHA-256 区分新旧文件。"
+    "文件已归档到 build/archive-0xF9CAEA98/，这个路径相对仓库根目录，只在维护者本机，"
+    "不随套件分发。分发前按 Build ID 和 SHA-256 区分新旧文件。"
     "device_verified 为 false：本版尚未完成真机验证。"
 )
 
@@ -350,7 +351,7 @@ def release_manifest(
             "schema": card_assets.CARD_MODELS_SCHEMA,
             "owned_names": list(card_assets.OWNED_NAMES),
             "role": "卡上模型文件清单：存储卡 FWEXT 目录里的 8 个固定文件名、每个类别的可选版本和默认选择、每个模型文件的大小和 SHA-256。固件不内置模型，模型由卡上文件提供",
-            "source": "由 rules/card-assets.json 和模型目录（z8aio.catalog）生成，文件本身只在本地保留",
+            "source": "由 rules/card-assets.json 和模型目录（z8aio.catalog）生成，随命令行套件（套件根目录）和图形界面数据目录分发",
         },
         "card_assets": {
             "filename": card_assets_rel.as_posix(),
@@ -358,7 +359,7 @@ def release_manifest(
             "sha256": hashlib.sha256(card_assets_blob).hexdigest(),
             "schema": card_assets.MANIFEST_SCHEMA,
             "role": "卡上资源清单：card-assets/ 下 18 个源文件的路径、大小、SHA-256 和来源。源文件只在本地保留，不入库",
-            "source": "scripts/build_card_assets_manifest 按磁盘事实生成（设计 D15、D28）",
+            "source": "rules/card-assets.json（已入库），按本地 card-assets/ 目录的磁盘事实生成（设计 D15、D28）",
         },
         "stock_package": previous["stock_package"],
         "stock_main": previous["stock_main"],

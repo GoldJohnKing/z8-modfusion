@@ -397,8 +397,34 @@ def _describe_version(card_name: str, source_version: str) -> str:
     return f"{cat.label}={label}"
 
 
+def placement_failure_detail(progress: dict[str, list] | None, *, created_fwext: bool) -> str:
+    """投放中途失败时，说明输出目录的 FWEXT 里已经改动了哪些文件。
+
+    程序的删除和覆盖只到输出目录的 FWEXT。目录是这次生成建出来的时，半成品已经清掉；
+    目录原来就有时，已经删掉和已经写入的文件留在原地，这里按名字列出来。没有改动时
+    也明说。
+    """
+    if created_fwext:
+        return f"输出目录的 {FWEXT_DIR_NAME} 是这次生成建出来的，里面的半成品已经清掉"
+    progress = progress or {}
+    deleted = [entry["card_name"] for entry in progress.get("deleted", ())]
+    written = [entry["card_name"] for entry in progress.get("written", ())]
+    parts: list[str] = []
+    if deleted:
+        parts.append("删除了 " + "、".join(deleted))
+    if written:
+        parts.append("写入了 " + "、".join(written))
+    if not parts:
+        return f"输出目录的 {FWEXT_DIR_NAME} 里没有改动任何文件"
+    return f"输出目录的 {FWEXT_DIR_NAME} 里已经" + "，".join(parts)
+
+
 def placement_report_lines(placement: dict) -> tuple[str, ...]:
-    """把投放结果写成给用户看的几行话：每次写入、覆盖和删除各一行，最后是不属于本程序的文件。"""
+    """把投放结果写成给用户看的几行话：每次写入、覆盖和删除各一行，最后是不属于本程序的文件。
+
+    这里说的都是输出目录的 FWEXT：程序只在那里写入、覆盖和删除文件，存储卡上早先
+    拷过去的文件不在这里的任何一行里。
+    """
     lines: list[str] = []
     for entry in placement.get("written", ()):
         action = "覆盖" if entry.get("overwritten") else "写入"
@@ -408,7 +434,7 @@ def placement_report_lines(placement: dict) -> tuple[str, ...]:
         if entry.get("reason") == card_assets.ZF_GRAIN_UNCHECKED_REASON:
             cause = f"没有勾选「{ZF_GRAIN_CHECK_LABEL}」"
         else:
-            cause = "选了原厂，卡上不放这个文件"
+            cause = f"选了原厂，输出目录的 {FWEXT_DIR_NAME} 里不放这个文件"
         lines.append(f"删除 {entry['card_name']}（{cause}）")
     unowned = placement.get("unowned") or ()
     if unowned:
@@ -588,6 +614,8 @@ def generate(
     _record_step("fenestra")
     fwext_path = out_dir / FWEXT_DIR_NAME
     fwext_existed = fwext_path.exists()
+    # place_selection() 中途出错时，这里能读到它已经删掉和已经写入的文件。
+    progress: dict[str, list] = {}
     try:
         fwext_dir = write_fwext(fwext_path)
         placement = card_assets.place_selection(
@@ -596,16 +624,18 @@ def generate(
             normalized,
             zf_grain=zf_grain,
             assets_dir=_card_assets_dir(resources),
+            progress=progress,
         )
         # 与 release.py 写 verification.json 的做法相同：临时文件写盘、核对哈希、
         # os.replace 到固定文件名，失败不留残迹。写入失败抛 ReleaseError（RuntimeError）。
         atomic_write_bytes(out_dir / CARD_MODELS_FILENAME, render_card_models(placement))
     except (OSError, RuntimeError, ValueError) as exc:
+        detail = placement_failure_detail(progress, created_fwext=not fwext_existed)
         _cleanup_partial_out(
             out_dir, manifest.output.filename, created_fwext=not fwext_existed
         )
         return _result(
-            2, "ERROR", f"创建 FWEXT 目录或放入模型文件失败：{exc}"
+            2, "ERROR", f"创建 FWEXT 目录或放入模型文件失败：{exc}。{detail}"
         )
     return _result(
         exit_code,

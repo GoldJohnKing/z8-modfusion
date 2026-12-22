@@ -823,6 +823,92 @@ def test_place_selection_deletes_before_it_writes(synthetic, tmp_path, monkeypat
     assert not [name for name in os.listdir(fwext) if name.endswith(".tmp")]
 
 
+def test_place_selection_fsyncs_each_temporary_file_before_the_replace(
+    synthetic, tmp_path, monkeypatch
+):
+    """每个临时文件写完先 flush 和 fsync，再 os.replace（做法与 release.atomic_write_bytes 相同）。"""
+    manifest, assets_dir = synthetic
+    fwext = tmp_path / "out" / "FWEXT"
+    events: list[str] = []
+    real_fsync, real_replace = os.fsync, os.replace
+
+    def spy_fsync(fd):
+        events.append("fsync")
+        return real_fsync(fd)
+
+    def spy_replace(src, dst, *args, **kwargs):
+        events.append(f"replace:{Path(src).name}")
+        return real_replace(src, dst, *args, **kwargs)
+
+    monkeypatch.setattr(card_assets.os, "fsync", spy_fsync)
+    monkeypatch.setattr(card_assets.os, "replace", spy_replace)
+
+    report = card_assets.place_selection(
+        fwext, manifest, DEFAULT_SELECTION, assets_dir=assets_dir
+    )
+
+    assert len(report["written"]) == len(OWNED_NAMES)
+    # 每个文件的事件顺序都是 fsync 在前、replace 在后：每写一个文件只 fsync 一次，
+    # 那一次紧跟的就是这个文件的 os.replace。
+    assert [event.split(":")[0] for event in events] == ["fsync", "replace"] * len(
+        OWNED_NAMES
+    )
+    for event in events:
+        if event.startswith("replace:"):
+            name = event.split(":", 1)[1]
+            assert name.startswith(card_assets.TMP_PREFIX) and name.endswith(".tmp")
+            assert name.upper() not in OWNED_NAMES
+    assert set(os.listdir(fwext)) == set(OWNED_NAMES)
+
+
+def test_place_selection_removes_a_leftover_temporary_file_and_leaves_the_rest(
+    synthetic, tmp_path
+):
+    """上一次生成被杀掉时留下的临时文件（TMP_PREFIX 开头的普通文件）在投放时删掉，
+    不列进 unowned。以这个前缀开头的目录不是临时文件：不动，列进 unowned。"""
+    manifest, assets_dir = synthetic
+    fwext = tmp_path / "out" / "FWEXT"
+    fwext.mkdir(parents=True)
+    leftover_a = fwext / f"{card_assets.TMP_PREFIX}PCNNP744.BIN.4242.abcd.tmp"
+    leftover_b = fwext / f"{card_assets.TMP_PREFIX}ZF_GRAIN.BIN.4243.beef.tmp"
+    _write(leftover_a, b"half of a bird model")
+    _write(leftover_b, b"half of the grain table")
+    keep_dir = fwext / f"{card_assets.TMP_PREFIX}not-a-file"
+    keep_dir.mkdir()
+    _write(fwext / "AFOPT0.CFG", b"user: config")
+
+    report = card_assets.place_selection(
+        fwext, manifest, DEFAULT_SELECTION, assets_dir=assets_dir
+    )
+
+    assert not leftover_a.exists() and not leftover_b.exists()
+    assert keep_dir.is_dir()
+    assert (fwext / "AFOPT0.CFG").read_bytes() == b"user: config"
+    assert set(os.listdir(fwext)) == set(OWNED_NAMES) | {"AFOPT0.CFG", keep_dir.name}
+    assert report["unowned"] == sorted(["AFOPT0.CFG", keep_dir.name])
+    assert set(report) == {"written", "deleted", "unowned"}
+
+
+def test_place_selection_leaves_a_leftover_alone_when_it_refuses_the_selection(
+    synthetic, tmp_path
+):
+    """核对不过、拒绝投放时目录一个字节都不动，上次留下的临时文件也留着。"""
+    manifest, assets_dir = synthetic
+    fwext = tmp_path / "out" / "FWEXT"
+    fwext.mkdir(parents=True)
+    leftover = fwext / f"{card_assets.TMP_PREFIX}PCNNP744.BIN.4242.abcd.tmp"
+    _write(leftover, b"half of a bird model")
+    before = _snapshot(fwext)
+
+    with pytest.raises(ValueError):
+        card_assets.place_selection(
+            fwext, manifest, {"700": "no-such-version"}, assets_dir=assets_dir
+        )
+
+    assert _snapshot(fwext) == before
+    assert leftover.exists()
+
+
 def test_card_models_document_lists_every_manifest_file_once(synthetic):
     """card_models_document() 把清单和目录拼成 card-models.json 的内容。
 

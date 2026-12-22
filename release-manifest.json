@@ -4,7 +4,7 @@
   "build_id": "0x5503F436",
   "base_build_id": "0xABB06030",
   "device_verified": false,
-  "notes": "发布说明：05.01.p1 改为 z8-extended（YCX81，提交 80f3a63）底座，Build ID 0x5503F436，升级包 SHA-256 89e9f3dcd04106bb2e5d6a42735af56e3f4cb1713f8026c4fd91eec8197142ba。固件不再内置对焦优化模型，模型由存储卡 FWEXT 目录里的文件提供，文件名、可选版本和 SHA-256 见 card-models.json。存储卡上的目录名从 FENESTRA 改为 FWEXT：从 05.01.p1（r32 底座，Build ID 0xF9CAEA98）升级时，把卡上的 FENESTRA 文件夹改名为 FWEXT，两个文件夹不要并存。r32 底座时期的同名发布文件已归档到 build/archive-0xF9CAEA98/，分发前按 Build ID 和 SHA-256 区分新旧文件。device_verified 为 false：本版尚未完成真机验证。",
+  "notes": "发布说明：05.01.p1 改为 z8-extended（YCX81，提交 80f3a63）底座，Build ID 0x5503F436，升级包 SHA-256 89e9f3dcd04106bb2e5d6a42735af56e3f4cb1713f8026c4fd91eec8197142ba。固件不再内置对焦优化模型，模型由存储卡 FWEXT 目录里的文件提供，文件名、可选版本和 SHA-256 见 card-models.json。存储卡上的目录名从 FENESTRA 改为 FWEXT：从 05.01.p1（r32 底座，Build ID 0xF9CAEA98）升级时，把卡上的 FENESTRA 文件夹改名为 FWEXT，两个文件夹不要并存。r32 底座时期的同名发布文件已归档到 build/archive-0xF9CAEA98/，这个路径相对仓库根目录，只在维护者本机，不随套件分发。分发前按 Build ID 和 SHA-256 区分新旧文件。device_verified 为 false：本版尚未完成真机验证。",
   "patch": {
     "filename": "Z_8_AIO_0501p1.patch",
     "size": 2471714,
@@ -30,7 +30,7 @@
       "ZF_GRAIN.BIN"
     ],
     "role": "卡上模型文件清单：存储卡 FWEXT 目录里的 8 个固定文件名、每个类别的可选版本和默认选择、每个模型文件的大小和 SHA-256。固件不内置模型，模型由卡上文件提供",
-    "source": "由 rules/card-assets.json 和模型目录（z8aio.catalog）生成，文件本身只在本地保留"
+    "source": "由 rules/card-assets.json 和模型目录（z8aio.catalog）生成，随命令行套件（套件根目录）和图形界面数据目录分发"
   },
   "card_assets": {
     "filename": "rules/card-assets.json",
@@ -38,7 +38,7 @@
     "sha256": "bed122f9ce91c34670e2fc38c2619de8bd8352ddbf325e22f847cea0515debb5",
     "schema": "z8aio-card-assets/v1",
     "role": "卡上资源清单：card-assets/ 下 18 个源文件的路径、大小、SHA-256 和来源。源文件只在本地保留，不入库",
-    "source": "scripts/build_card_assets_manifest 按磁盘事实生成（设计 D15、D28）"
+    "source": "rules/card-assets.json（已入库），按本地 card-assets/ 目录的磁盘事实生成（设计 D15、D28）"
   },
   "stock_package": {
     "filename": "Z_8_0311.bin",

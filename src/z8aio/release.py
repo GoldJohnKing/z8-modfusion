@@ -2049,7 +2049,11 @@ def _kit_readme(m: Manifest) -> str:
         "这份清单手动复制并核对哈希。\n"
         "模型要在相机里打开「策略开关」后才生效，QDATA 模型在打开后重启一次\n"
         "相机才生效。打开「策略开关」会同时打开 z8-extended 的整套对焦策略，\n"
-        "其中哪些项能在菜单里单独关掉，见 docs/release-user-guide.md 第四节。\n"
+        "其中「遮挡续追」「部位稳定」「副路高清加速」「防背景抢焦」「景深缩窗」\n"
+        "「Wave2 眼部/防树枝」六项可以在菜单里单独关掉，其余见\n"
+        "docs/release-user-guide.md 第四节。ZF_GRAIN.BIN 是从尼康固件里提取的\n"
+        "相机素材，z8-extended 不分发它，本项目按设计 D14 随程序分发，分发风险\n"
+        "由维护者承担（设计 RA16）。\n"
         + verification
         + "\n"
         "存储卡上的 FWEXT 目录：\n"
