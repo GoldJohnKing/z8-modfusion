@@ -1,5 +1,0 @@
-owner	va	file_off	kind	orig_bytes	new_bytes	purpose	depends_on	conflicts	verified_by	source_ref
-I	0x408C6000	0x766000	font-data	全零	sha256 efca043d12ef6055a2d38308d71fa1d682b61efa1d7351d456bef89dfb9da36a	CJK_EXT_1 字体数据，由 msyh.ttc 字形轮廓转换（fenestra-z8 build_cjk_hif.py）	基础补丁（fenestra r32 底座第 3 阶段）	无	exp_i6a/exp_i1c	AUDIT-I-03; BASELINE.md 52-70; exp_i6a.out
-I	0x40B8A000	0xA2A000	font-data	全零	sha256 d3f624c68612ef1a8d2f20a20ec214ca0f1a511014fca73792461e6c9d7aa77a	CJK_EXT_2 字体数据，来源同上	基础补丁（fenestra r32 底座第 3 阶段）	无	exp_i6a/exp_i1c	AUDIT-I-03; BASELINE.md 52-70; exp_i6a.out
-I	0x40A32000	0x8D2000	code	全零	sha256 446570adc85abe9966f4853aa595957494539339051e89034d1ad136af812690	spaf v36-lite core_lite（上游 core_lite.bin，1544/1552 字节相同）	基础补丁（harvest/spaf.py，chain.py 换窗）	无	exp_i6a/exp_i1c	AUDIT-I-13; exp_i1c.out
-I	0x40A33000	0x8D3000	code+data	全零	sha256 427d9c86f92bd82832eb9490b2a886ac48042a7dc9189f7c49ae8788a0f5ef59	spaf v36-lite arena（上游 arena_v35.bin，7516/7600 字节相同；上游声明含 Z9 5.30 片段）	基础补丁（harvest/spaf.py，chain.py 换窗）	无	exp_i6a/exp_i1c	AUDIT-I-13; exp_i1c.out
