@@ -132,6 +132,7 @@ def base_main():
     return reproduce_z8ext_base().main.read_bytes()
 
 
+@pytest.mark.slow
 def test_nraw_structural_invariants(composed, base_main):
     """钩（blob 等价存储点）→ 跳板 → blob 续行；跳板 = 底座处理器逐字拷贝
     （末条分支重编码）。"""

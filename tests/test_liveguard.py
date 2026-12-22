@@ -73,6 +73,7 @@ def _decode_engine_get_va(base_main: bytes | bytearray) -> int:
     return target
 
 
+@pytest.mark.slow
 def test_liveguard_structure(composed):
     main = composed["main"]
     # 补丁位：b → 跳板
