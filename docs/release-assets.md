@@ -12,7 +12,7 @@
 
 | 资产名称 | 格式 | 大小 | SHA-256 | 用途 | 是否公开分发 |
 |---|---|---:|---|---|---|
-| `z8-modfusion-gui-v1.1.0-win64.exe` | exe | 待 Windows 侧随新的数据目录重建后填入（见 [gui-exe-build.md](analysis/gui-exe-build.md)） | 待 Windows 侧随新的数据目录重建后填入（现有的 v1.1.0 构建都内嵌 r32 时期的补丁和模型，程序哈希见 [gui-exe-build.md](analysis/gui-exe-build.md)） | 普通用户推荐的 Windows 图形界面程序：内嵌预编译补丁、18 个卡上资源文件、`card-models.json`、两份配套工具网页、F LUT 包 v0.5.2、两份使用手册和许可文本。生成后在输出目录建 `FWEXT` 目录并放入所选的模型文件，界面用 PySide6，Nuitka 打包成单文件 | 是（不含原厂内容） |
+| `z8-modfusion-gui-v1.1.0-win64.exe` | exe | 69,270,528 B，SHA-256 `aec65f2d3a9d742650e841e5b82389dfd3cfb6f3369fc89273071276ce38cc64`。2026-12-22 在 Windows 上构建（见 [gui-exe-build.md](analysis/gui-exe-build.md)），内嵌 47 个数据文件，`--verify-bundle` 与 `--verify-bundle --stock` 自检都通过，`--stock` 自检生成的升级包与 `89e9f3dc…` 逐字节相同 |
 | `z8-modfusion-kit-v1.1.0.zip` | zip | 组装时生成 | 组装时生成 | 高级用户备用的命令行固件生成套件：脚本、预编译补丁、`card-models.json`、vendor 封包代码和 manifest。套件不带模型文件 | 是（补丁不含原厂内容） |
 | `Z_8_AIO_0501p1.patch` | bin | 2,471,714 B | `6781275f303e2fdb68933d760ca828bb68a81dfcdbbc09e72721829b3570072b` | 预编译补丁（不含对焦优化模型，套件内已附带，单独资产供重新下载） | 是 |
 | `card-models.json` | json | 8,397 B | `af5f42892013591819948b238b1da2aeb53c6bfcb0ee60734596cf14e14a0dea` | 卡上模型文件清单：`FWEXT` 里的 8 个固定文件名、7 个类别的可选版本与默认选择、18 个模型文件的大小和 SHA-256。手动往 `FWEXT` 复制模型文件的用户按它核对 | 是 |
@@ -131,7 +131,7 @@ r32 时期的记录（历史）：r32 冻结的补丁 `f17853cd…` 共 495,667 
 7. 真机验证声明。本版没有真机验证结论，`device_verified` 是 `false`。发布说明按这个状态写。用户按 [真机分阶段刷写方案](plan-device-stages.md) 执行并签收后，才把 `device_verified` 改为 `true` 并同步各文档。r31、r32 底座的真机结论只对当时的构建有效。
 8. 12/8 字节级 gram 残留重测（已完成，2026-12-22 随本版补丁 `6781275f…` 实测，数值见「补丁构成实测」）。本项不属于发布待办。
 9. 套件组装（待做）。`_kit_readme` 的真机验证表述由清单的 `device_verified` 控制。按第五节步骤用新补丁和 `card-models.json` 组装并校验。
-10. GUI 程序重新构建与验收（待做，在 Windows 上）。数据目录已经按新的清单生成（47 个文件）。Windows GUI 可执行文件需要重新构建并完成 `--verify-bundle --stock` 自检，目标哈希是 `89e9f3dc…`（Build ID `0x5503F436`）。`scripts/build_gui_exe.ps1` 里为 `models/` 子目录新加的 `--include-data-files` 写法还没有在 Windows 上跑过，第一次构建时暂存目录与打包目录的逐文件比对会验证它。构建前要备齐 F LUT 包 v0.5.2、`card-assets/`、`manuals/` 和 `build/aio-z8ext/`。
+10. GUI 程序重新构建与验收（2026-12-22 完成）。数据目录 47 个文件，`z8-modfusion-gui-v1.1.0-win64.exe` 69,270,528 字节，SHA-256 `aec65f2d…`，`--verify-bundle --stock` 自检通过，生成 PASS（`89e9f3dc…`）。`scripts/build_gui_exe.ps1` 里为 `models/` 子目录新加的 `--include-data-files` 写法还没有在 Windows 上跑过，第一次构建时暂存目录与打包目录的逐文件比对会验证它。构建前要备齐 F LUT 包 v0.5.2、`card-assets/`、`manuals/` 和 `build/aio-z8ext/`。
 
 ## 五、组装步骤（发布执行时照做）
 
