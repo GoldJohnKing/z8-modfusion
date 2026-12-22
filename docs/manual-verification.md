@@ -1,8 +1,10 @@
 # 人工核验清单（z8-qemu 与真机通用）
 
-日期：2026-12-13。2026-12-15 按底座更换更新，2026-12-16 按真机验证签收更新。本文对应基于 fenestra-z8 V71.7-r32（No-Fenestra Pure EL1）底座整合的 05.01.p1 版本。被测产物为 `build/aio/main.main` 与 `build/aio/Z_8_AIO_0501p1.bin`，具体 SHA-256、文件大小与 Build ID 以 `BASELINE.md` 冻结表和 `release-manifest.json` 为准，本文不重复抄录。
+日期：2026-12-13。2026-12-15 按底座更换更新，2026-12-16 按真机验证签收更新，2026-12-22 按 z8-extended 底座和卡上模型文件方案更新。本文当前对应在 z8-extended C 4.71 底座（提交 `80f3a63`）上合成的 05.01.p1，被测产物是 `build/aio-z8ext/main.main` 与 `build/aio-z8ext/Z_8_AIO_0501p1.bin`。第三节到第九节是被测产物还在 `build/aio/` 下的 r32 底座合成时的规程和记录，作为历史保留，当前的做法在第一、二、十、十一节。具体 SHA-256、文件大小与 Build ID 以 `BASELINE.md` 冻结表和 `release-manifest.json` 为准，本文不重复抄录。
 
-当前状态说明（2026-12-21 换 z8-extended 底座更新）：计划乙把 `compose()` 从 V71.7-r32 换到 z8-extended C 4.71 底座（提交 `80f3a63`），固件身份保持 05.01.p1。合成的 Build ID 是 `0x5503F436`，MAIN 81,874,944 字节，SHA-256 `bae9968565c9869bba71d3580f7fc6ddb73dc62755422c2a407f7d112f8dc02f`，固定值见 `BASELINE.md` 的「05.01.p1 合成」一节。这个合成只做了机器侧的自动化项（V1 到 V4）和完整测试套件，结果见第十一节。交互核验、真机分阶段验证和发布物重建没有做，它们属于计划丙。计划乙的 worktree 里 `build/aio/` 仍是 r32 底座的合成，新的合成由 `compose()` 写到 `build/aio-z8ext/`。第三节到第九节的被测产物、命令和结果都是 r32 底座时期的，计划丙按设计 4.9 改写它们。
+当前状态说明（2026-12-22 计划丙完成更新）：发布侧按 z8-extended 底座的合成重建，补丁、`card-models.json` 和 `release-manifest.json` 都是新的，`device_verified` 是 `false`，固件不再写模型。合成 MAIN 没有变（Build ID `0x5503F436`，SHA-256 `bae9968565c9869bba71d3580f7fc6ddb73dc62755422c2a407f7d112f8dc02f`）。在这份合成上，z8-qemu 自动化冒烟 V1 到 V4 全部通过，其中 V3b 在 `FENESTRA/`、`FWEXT/` 和卡根三个位置各测一次，V3d（空 `FWEXT` 卡激活）已经写成自动化测试，结果见第十一节。交互核验（V5 到 V10）和真机分阶段验证（`docs/plan-device-stages.md` 的 D1 到 D10）由用户在完整包上执行，都没有做。存储卡的目录名改为 `FWEXT`，从 r32 或 r31 的 05.01.p1 升级时把 `FENESTRA` 改名为 `FWEXT`，不并存。
+
+当前状态说明（2026-12-21 换 z8-extended 底座更新）：计划乙把 `compose()` 从 V71.7-r32 换到 z8-extended C 4.71 底座（提交 `80f3a63`），固件身份保持 05.01.p1。合成的 Build ID 是 `0x5503F436`，MAIN 81,874,944 字节，SHA-256 `bae9968565c9869bba71d3580f7fc6ddb73dc62755422c2a407f7d112f8dc02f`，固定值见 `BASELINE.md` 的「05.01.p1 合成」一节。这个合成只做了机器侧的自动化项（V1 到 V4）和完整测试套件，结果见第十一节。交互核验、真机分阶段验证和发布物重建没有做，它们属于计划丙。计划乙的 worktree 里 `build/aio/` 仍是 r32 底座的合成，新的合成由 `compose()` 写到 `build/aio-z8ext/`。第三节到第九节的被测产物、命令和结果都是 r32 底座时期的，作为历史保留，当前的做法在第一、二、十、十一节。
 
 当前状态说明（2026-12-16 真机验证签收更新）：当前冻结的 Build ID 是 `0xF9CAEA98`（r32 底座加两类自动模式对象分类模型）。用户于 2026-12-15 完成 z8-qemu 交互核验（V5 到 V10、会话乙 V7、会话丙 `SAFE.FLAG`），并按阶段确认真机分阶段验证 D1 到 D8（含两类自动模式对象分类模型）已验证后签收。D8 场景 4 未通过，场景 1 有新问题，用户知道这两项之后仍然要求把 `device_verified` 改为 `true`，清单已于 2026-12-16 修改。这次验证不是严谨的全覆盖测试，没有逐项结论，用户报告的问题见第九节。Windows 图形界面程序的界面核验待做。下面各段是历史状态说明，只对各自注明的构建有效。
 
@@ -16,27 +18,29 @@
 
 ## 一、存储卡架构变化与老卡迁移规则
 
-V71.7-r31 彻底移除了旧版 Fenestra 用户态插件框架，改为纯内核态实现，V71.7-r32 沿用。存储卡准备方式有以下三项变化。
+底座从 fenestra-z8 换成 z8-extended 之后，存储卡的目录名从 `FENESTRA` 改为 `FWEXT`。V71.7-r31 起移除了旧版 Fenestra 用户态插件框架，改为纯内核态实现，z8-extended 沿用这种做法，全部功能直接在固件里。存储卡准备方式有以下四项。
 
-1. 新卡激活：不再需要 `STARTUP-Z8.0` 和任何 `.wlm` 文件。只需在存储卡根目录建立空的 `FENESTRA` 目录，相机开机探测到该目录后就会自动启用全部扩展功能。如果卡上没有 `FENESTRA` 目录，扩展功能会进入安全旁路并保持休眠，不占用额外内存，但单点主体检测（spaf）与自定义快门音（card-wav）仍保持工作。
-2. 老卡迁移（从 05.00.p1 / r17 升级）：老卡 `FENESTRA` 目录中原有的双槽配置文件（`live-z8.0`、`FLMSIM0.CFG`、`FXLUT0.CFG`、`SLTCARD0.CFG`、`SCSEL0.CFG`、`PORTRAIT0.CFG` 等）会被 r31 与 r32 自动读取并兼容。旧的 `STARTUP-Z8.0` 与五个 `.wlm` 文件会被自动忽略，不阻止激活，用户也可以自行删除以保持目录整洁。旧版的 r17 六文件清单与哈希表已废弃并移除。
-3. 物理安全旁路标志：旧版 `BOOT-Z8.FLAG` 已失效。需要临时关闭全部扩展功能进行排查时，在存储卡根目录或 `FENESTRA` 目录内放置非空文件 `SAFE.FLAG`（例如写入文本 `SAFE`）。相机开机检测到 `SAFE.FLAG` 后会强制进入安全旁路。恢复使用时，必须用电脑或读卡器从存储卡外部删除 `SAFE.FLAG`，然后重启相机。机内安全旁路页第 1 行仅显示只读提示，按 OK 键不会删除该文件。
+1. 新卡激活：不需要 `STARTUP-Z8.0` 和任何 `.wlm` 文件。只需在存储卡根目录建立 `FWEXT` 目录，相机开机探测到该目录后就会自动启用全部扩展功能。图形界面程序生成固件时会在输出目录建好这个文件夹，并放入所选的模型文件。如果卡上没有 `FWEXT` 目录，扩展功能会进入安全旁路并保持休眠，单点主体检测（spaf）与自定义快门音（card-wav）仍保持工作。也可以在机内「Z8 扩展设置」的安全旁路页面里选择「在存储卡创建 FWEXT 目录」。
+2. 从 r32、r31 的 05.01.p1 升级：把卡上的 `FENESTRA` 目录改名为 `FWEXT`，不要两个并存。z8-extended 在两个目录都在时从 `FWEXT` 读配置，只有一个例外：4 个人脸模型文件在 `FWEXT` 里凑不齐、`FENESTRA` 里齐全时，这 4 个文件转到 `FENESTRA` 读（`core/runtime/cardslot/paths.h`）。目录里原有的双槽配置文件（`live-z8.0`、`FLMSIM0.CFG`、`FXLUT0.CFG`、`SLTCARD0.CFG`、`SCSEL0.CFG`、`PORTRAIT0.CFG` 等）继续读取。只保留 `FENESTRA`、不改名时，z8-extended 把它当兼容路径，V3 用的 `fen-empty-r31.raw` 就是这种卡。
+3. 从 05.00.p1（r17）升级：`FENESTRA` 目录里的双槽配置文件被读取，旧的 `STARTUP-Z8.0` 与五个 `.wlm` 文件被忽略，不阻止激活，用户可以删除。V3c 的模板卡 `fen-legacy-r17.raw` 模拟的就是这种卡。旧版的 r17 六文件清单与哈希表已废弃并移除，卡构建器重建这张卡时要用 `--r17-legacy-dir` 指出这六个文件所在的目录（裁定 R67，见第二节）。
+4. 物理安全旁路标志：旧版 `BOOT-Z8.FLAG` 已失效。需要临时关闭全部扩展功能进行排查时，在存储卡根目录或 `FWEXT` 目录内放一个 `SAFE.FLAG` 文件（模板卡里写入的是 5 字节的 `SAFE\n`）。相机开机检测到 `SAFE.FLAG` 后会强制进入安全旁路，旧的 `FENESTRA/SAFE.FLAG` 位置也生效（V3b 的三个位置都测过，见第十一节）。恢复使用时，必须用电脑或读卡器从存储卡外部删除 `SAFE.FLAG`，然后重启相机。机内安全旁路页第 1 行仅显示只读提示，按 OK 键不会删除该文件。
 
 ## 二、机器侧自动化前置（V1 到 V4）
 
-在发起人工交互核验前，机器侧先完成静态检查、构建期机械校验以及 z8-qemu 自动化冒烟。全部模板卡均由 `tools-src/exfat-inject/build_r31_card.py` 生成，并经 `fsck.exfat -v` 退出码 0 与 `z8-qemu/tools/inspect_virtual_exfat.py` 双重验收。由于 `build/cards/` 属于 git 忽略目录，若本地缺失模板卡，可执行 `uv run python tools-src/exfat-inject/build_r31_card.py --preset all` 重新生成全部基准模板卡。在计划乙的 worktree 里，这条命令和任何一条生成模板卡的命令都要加 `--template`，指向主检出的空白模板卡，原因见第十节第 3 小节。同一个 worktree 里 `build/cards` 是指向主检出 `build/cards/` 的链接，生成模板卡的命令还要加 `--out-dir`，把输出卡写到仓库之外的目录（例如 `/tmp/opencode/cards`），否则会写进主检出。每次运行均先将模板卡稀疏复制到临时路径再挂载，不直接挂载 `build/cards/` 下的只读基准模板卡。
+在发起人工交互核验前，机器侧先完成静态检查、构建期机械校验以及 z8-qemu 自动化冒烟。全部模板卡均由 `tools-src/exfat-inject/build_r31_card.py` 生成，并经 `fsck.exfat -v` 退出码 0 与 `z8-qemu/tools/inspect_virtual_exfat.py` 双重验收。由于 `build/cards/` 属于 git 忽略目录，若本地缺失模板卡，可执行 `uv run python tools-src/exfat-inject/build_r31_card.py --preset all` 重新生成全部基准模板卡。这条命令要加 `--r17-legacy-dir DIR`，指向存放 r17 六个文件（`STARTUP-Z8.0` 和五个 `.wlm`，共 127,988 字节）的目录，因为 `fen-legacy-r17` 预设读这六个文件，它们随 fenestra-z8 子模块离开了仓库（裁定 R67）。主检出 `refs/fenestra-z8/research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/` 下有这六个文件，只读它。不带这个参数时 `--preset all` 报 `FileNotFoundError`，一张卡也不写。用它重建的 `fen-legacy-r17.raw` 与 `build/cards/fen-legacy-r17.raw` 的 SHA-256 相同（`6fd317258b171821280e37ca27b5443bd71ebc643231b043c40c7beb7d34c0b7`）。在计划乙的 worktree 里，这条命令和任何一条生成模板卡的命令都要加 `--template`，指向主检出的空白模板卡，原因见第十节第 3 小节。同一个 worktree 里 `build/cards` 是指向主检出 `build/cards/` 的链接，生成模板卡的命令还要加 `--out-dir`，把输出卡写到仓库之外的目录（例如 `/tmp/opencode/cards`），否则会写进主检出。每次运行均先将模板卡稀疏复制到临时路径再挂载，不直接挂载 `build/cards/` 下的只读基准模板卡。
 
 | 编号 | 核验内容 | 虚拟卡输入（挂载临时副本） | 通过标准 |
 |---|---|---|---|
 | V1 | 无卡安全旁路引导冒烟 | 无卡 | 208 项检查全过，零 panic，零 Z8_UNKNOWN，干净退出并到达拍摄就绪 |
 | V2 | 无卡安全旁路六级文本链执行探针 | 无卡 | r32 底座：`0x4032DB6C`、`0x4032E130`、`0x44F6D0F8`、`0x40A32040`、`0x40A35000`、`0x401EC618` 六个链位点全部命中（r31 底座的处理器位点是 `0x401EC470`，r32 平移到 `0x401EC618`）。z8-extended 底座的合成：`0x4032DB6C`、`0x4032E130`、`0x44F6D0F8`、`0x44F71040`、`0x44F71800`、`0x401EE070` 六个链位点全部命中 |
 | V3 | 带空 `FENESTRA` 目录激活态冒烟与探针 | `build/cards/fen-empty-r31.raw` | 引导冒烟满足 V1，六级文本链全部命中，经 qtest 读取 `0xA1171B090` 确认 `magic = 0x31464E5A`、`boot_phase = 2`、`safe_bypass = 0`、`enabled_mask = 0x3F`（z8-extended 底座是 `0x1FF`） |
-| V3b | 带 `FENESTRA/SAFE.FLAG` 负向安全旁路探针 | `build/cards/fen-safe-r31.raw` | 六级文本链全部命中，经 qtest 读取 `0xA1171B090` 确认 `magic = 0x31464E5A`、`boot_phase = 3`、`safe_bypass = 1`、`enabled_mask = 0` |
+| V3b | 带 `SAFE.FLAG` 的负向安全旁路探针，三个位置各做一次（设计 D32）：`FENESTRA/SAFE.FLAG`、`FWEXT/SAFE.FLAG`、卡根 `SAFE.FLAG` | `build/cards/fen-safe-r31.raw`、`build/cards/fwext-safe.raw`、`build/cards/root-safe.raw` | 六级文本链全部命中，经 qtest 读取 `0xA1171B090` 确认 `magic = 0x31464E5A`、`boot_phase = 3`、`safe_bypass = 1`、`bypass_reason = 2`、`enabled_mask = 0` |
+| V3d | 带空 `FWEXT` 目录激活态冒烟与探针，对应图形界面程序新建的目录（设计 D32） | `build/cards/fwext-empty.raw` | 引导冒烟满足 V1，六级文本链全部命中，`magic = 0x31464E5A`、`boot_phase = 2`、`safe_bypass = 0`、`bypass_reason = 0`、`enabled_mask = 0x1FF`、`active_drive = 1`、`c64_status = 3` |
 | V3c | 老卡兼容探针（含旧 `STARTUP-Z8.0`、五个 `.wlm` 与既有 `*.CFG`，无 `SAFE.FLAG`） | `build/cards/fen-legacy-r17.raw` | 六级文本链全部命中，确认 r32 忽略旧插件文件并正常激活（`boot_phase = 2`、`safe_bypass = 0`、`enabled_mask = 0x3F`，z8-extended 底座是 `0x1FF`） |
 | V4 | 读卡区间证据 | `build/cards/fen-empty-r31.raw` | 使用 `tools/preadlog.so` 记录带卡 `boot_smoke` 的全部读偏移，确认读卡区间命中 `FENESTRA` 目录簇，证明退出安全旁路来自真实读卡。r32 底座的记录在第六节第 2 小节，z8-extended 底座的合成的记录在第十一节第 2 小节 |
-| V4（`FWEXT` 变体） | 读卡区间证据，目录换成 `FWEXT` | `build/cards/fwext-empty.raw` | 做法同 V4。固件读到卡根目录里 `FWEXT` 的目录条目集（`0x340200` 处的扇区），向 `FWEXT` 目录簇（`0x400000`）写一次，运行后卡上多出 `FWEXT/SCSEL1.CFG`。做法与实测记录见第十节第 3 小节 |
+| V4（`FWEXT` 变体） | 读卡区间证据，目录换成 `FWEXT` | `build/cards/fwext-empty.raw`（SHA-256 `a893c7c5f97e67e9012f85f520cb7ef9537c50182a5e2ece062bb8588cb73ae2`，按第十节第 3 小节的命令重建时写到仓库之外的 `/tmp/opencode/cards/`，内容相同） | 做法同 V4。固件读到卡根目录里 `FWEXT` 的目录条目集（`0x340200` 处的扇区），向 `FWEXT` 目录簇（`0x400000`）写一次，运行后卡上多出 `FWEXT/SCSEL1.CFG`。做法与实测记录见第十节第 3 小节 |
 
-2026-12-21 说明：上表 V2、V3、V3b、V3c 四行和 V4 行最初是 r32 底座的通过标准，记录在第六节。z8-extended 底座的合成（Build ID `0x5503F436`）上，链位点有三处变了，是两个自有单元的地址和处理器地址，`enabled_mask` 由 `0x3F` 变成 `0x1FF`，其余标准不变。实测值见第十一节。
+2026-12-22 说明：上表 V2、V3、V3c 三行和 V4 行最初是 r32 底座的通过标准，记录在第六节。z8-extended 底座的合成（Build ID `0x5503F436`）上，链位点有三处变了，是两个自有单元的地址和处理器地址，`enabled_mask` 由 `0x3F` 变成 `0x1FF`，其余标准不变。V3b 的三个位置和 V3d 是 2026-12-22 补的测试（设计 D32）。实测值见第十一节。
 
 此外，构建期与单元测试强制检查底座哈希复现、双菜单位点纯净、spaf 32 个直通桩钩子剔除、单写者与身份区边界、新字符串 ID 区间（`0xFAD` 与 `0xFAE` 到 `0xFC2`）以及 liveguard 与 N-RAW 跳板的 Unicorn 执行等价。
 
@@ -256,7 +260,7 @@ V4 不在 pytest 套件里，按 r31 先例单独执行。做法：把 `build/ca
 
 判定：V4 通过。r32 合成镜像退出安全旁路进入激活态，来自真实读卡。
 
-z8-extended C 4.71 底座上的合成用 `FWEXT` 目录做同一项，模板卡换成 `build/cards/fwext-empty.raw`，做法与实测记录见第十节第 3 小节。
+z8-extended C 4.71 底座上的合成用 `FWEXT` 目录做同一项，模板卡是 `build/cards/fwext-empty.raw`（SHA-256 `a893c7c5f97e67e9012f85f520cb7ef9537c50182a5e2ece062bb8588cb73ae2`），做法与实测记录见第十节第 3 小节。
 
 ### 3. 日志扫描
 
@@ -419,7 +423,7 @@ z8-extended C 4.71 底座上的合成用 `FWEXT` 目录做同一项，模板卡�
 | V1 | `test_base_boot_smoke_without_card` | 通过 | 无卡引导冒烟本次运行 208 项检查全过，干净退出，零 panic，零 `Z8_UNKNOWN` |
 | 链首与处理器探针 | `test_base_probe_hits_chain_head_and_handler_without_card` | 通过 | 无卡。`chain-head`（`0x4032E130`）与 `chain-base-handler`（`0x401EE070`）各命中一次，没有未命中的位点。无卡时不读控制块。run 层本次运行 454 项检查全过 |
 | V3 | `test_base_probe_with_empty_fenestra_card_is_active` | 通过 | 空 `FENESTRA` 卡 `fen-empty-r31.raw`。两处各命中一次。`magic` 是 `0x31464E5A`，`boot_phase = 2`、`safe_bypass = 0`、`bypass_reason = 0`、`enabled_mask = 0x1FF`、`boot_cfg_loaded = 0`、`active_drive = 1`、`c64_status = 3`。run 层本次运行 449 项检查全过 |
-| V3b | `test_base_probe_with_safe_flag_card_enters_bypass` | 通过 | `SAFE.FLAG` 卡 `fen-safe-r31.raw`，它的 `SAFE.FLAG` 放在老的 `FENESTRA/` 目录里。放在卡根目录和 `FWEXT/` 里的两种情况没有测，它们属于下一个计划。两处各命中一次。`magic` 是 `0x31464E5A`，`boot_phase = 3`、`safe_bypass = 1`、`bypass_reason = 2`（`NF_BYPASS_SAFE_FLAG`）、`enabled_mask = 0`、`boot_cfg_loaded = 0`、`active_drive = 0`、`c64_status = 0`。run 层本次运行 444 项检查全过 |
+| V3b | `test_base_probe_with_safe_flag_card_enters_bypass` | 通过 | `SAFE.FLAG` 卡 `fen-safe-r31.raw`，它的 `SAFE.FLAG` 放在老的 `FENESTRA/` 目录里。放在卡根目录和 `FWEXT/` 里的两种情况在这次运行里没有测（2026-12-22 已在合成上测过，见第十一节）。两处各命中一次。`magic` 是 `0x31464E5A`，`boot_phase = 3`、`safe_bypass = 1`、`bypass_reason = 2`（`NF_BYPASS_SAFE_FLAG`）、`enabled_mask = 0`、`boot_cfg_loaded = 0`、`active_drive = 0`、`c64_status = 0`。run 层本次运行 444 项检查全过 |
 | V3c | `test_base_probe_with_legacy_r17_card_is_active` | 通过 | 老卡 `fen-legacy-r17.raw`。两处各命中一次。`magic` 是 `0x31464E5A`，`boot_phase = 2`、`safe_bypass = 0`、`bypass_reason = 0`、`enabled_mask = 0x1FF`、`boot_cfg_loaded = 0x07`、`active_drive = 1`、`c64_status = 3`。run 层本次运行 444 项检查全过 |
 
 每个运行的 `result.json` 里 `error` 为空，`owned_qemu_stopped` 为真，`checks` 全部通过，`stderr.log` 里 `panic` 与 `Z8_UNKNOWN` 的计数都是 0。与第六节 r32 底座的结果相比，控制块只有 `enabled_mask` 不同：r32 是 `0x3F`，z8-extended 底座是 `0x1FF`。与下面 `98047ab` 那一次记下的值相比，控制块相同，只有 V3 的 run 层检查数由 444 变成 449。
@@ -441,7 +445,7 @@ V2（六级链上探针）与 V4（读卡证据）在 z8-extended 底座上属�
 | V1 | `test_base_boot_smoke_without_card` | 通过 | 无卡引导冒烟本次运行 208 项检查全过，干净退出，零 panic，零 `Z8_UNKNOWN` |
 | 链首与处理器探针 | `test_base_probe_hits_chain_head_and_handler_without_card` | 通过 | 无卡。`chain-head`（`0x4032E130`）与 `chain-base-handler`（`0x401EE070`）各命中一次，没有未命中的位点。run 层本次运行 454 项检查全过 |
 | V3 | `test_base_probe_with_empty_fenestra_card_is_active` | 通过 | 空 `FENESTRA` 卡 `fen-empty-r31.raw`。两处各命中一次。`boot_phase = 2`、`safe_bypass = 0`、`bypass_reason = 0`、`enabled_mask = 0x1FF`。run 层本次运行 444 项检查全过 |
-| V3b | `test_base_probe_with_safe_flag_card_enters_bypass` | 通过 | `SAFE.FLAG` 卡 `fen-safe-r31.raw`，它的 `SAFE.FLAG` 放在老的 `FENESTRA/` 目录里。放在卡根目录和 `FWEXT/` 里的两种情况没有测，它们属于下一个计划。两处各命中一次。`boot_phase = 3`、`safe_bypass = 1`、`bypass_reason = 2`（`NF_BYPASS_SAFE_FLAG`）、`enabled_mask = 0`。run 层本次运行 444 项检查全过 |
+| V3b | `test_base_probe_with_safe_flag_card_enters_bypass` | 通过 | `SAFE.FLAG` 卡 `fen-safe-r31.raw`，它的 `SAFE.FLAG` 放在老的 `FENESTRA/` 目录里。放在卡根目录和 `FWEXT/` 里的两种情况在这次运行里没有测（2026-12-22 已在合成上测过，见第十一节）。两处各命中一次。`boot_phase = 3`、`safe_bypass = 1`、`bypass_reason = 2`（`NF_BYPASS_SAFE_FLAG`）、`enabled_mask = 0`。run 层本次运行 444 项检查全过 |
 | V3c | `test_base_probe_with_legacy_r17_card_is_active` | 通过 | 老卡 `fen-legacy-r17.raw`。两处各命中一次。`boot_phase = 2`、`safe_bypass = 0`、`bypass_reason = 0`、`enabled_mask = 0x1FF`、`boot_cfg_loaded = 0x07`。run 层本次运行 444 项检查全过 |
 
 每个运行的 `result.json` 里 `error` 为空，`owned_qemu_stopped` 为真，日志里 `panic` 与 `Z8_UNKNOWN` 的计数都是 0。与第六节 r32 底座的结果相比，控制块只有 `enabled_mask` 不同：r32 是 `0x3F`，z8-extended 底座是 `0x1FF`。
@@ -452,7 +456,7 @@ V2（六级链上探针）与 V4（读卡证据）在 z8-extended 底座上属�
 
 z8-extended C 4.71 底座探测的目录是 `A:\FWEXT` 与 `B:\FWEXT`，`FENESTRA` 是兼容路径。计划乙把合成换到这个底座，V4 要用带 `FWEXT` 目录的卡再做一次。本小节是 2026-12-21 的实测记录。被测 MAIN 是 `compose()` 在计划乙的源码上的合成：81,874,944 字节，SHA-256 `bae9968565c9869bba71d3580f7fc6ddb73dc62755422c2a407f7d112f8dc02f`，Build ID `0x5503F436`，固定值在 `BASELINE.md` 的「05.01.p1 合成」一节。2026-12-21 的两次测量用的是临时目录里的这份合成。2026-12-21 23:58 在提交 `34f3de9` 的源码上又合成了一次，放在本 worktree 的 `build/aio-z8ext/`，`main.main`、升级包和 `report.json` 与测量用的那一份用 `cmp` 比较没有输出。
 
-模板卡是预设 `fwext-empty` 生成的 `fwext-empty.raw`，下面的第三条命令把它写到 `/tmp/opencode/cards/`。卡根只有一个空的 `FWEXT` 目录，没有 `FENESTRA`。做法与第六节第 2 小节相同，换卡，被测 MAIN 也换成 z8-extended 底座的合成。在仓库根目录执行下面的命令。第一条命令把合成做到 `build/aio-z8ext/`，本机用时 17 秒，输出很长，哈希由第二条命令核对，它必须等于上面记的 SHA-256，不等就停下。第三条命令生成模板卡。带 `PREAD_LOG` 的那条命令是 120 秒的带卡引导冒烟。
+模板卡是预设 `fwext-empty` 生成的 `fwext-empty.raw`，卡根只有一个空的 `FWEXT` 目录，没有 `FENESTRA`。这张卡有两份相同的内容：一份是 2026-12-21 写进主检出 `build/cards/` 的基准卡，本 worktree 的 `build/cards/` 链接到它，SHA-256 是 `a893c7c5f97e67e9012f85f520cb7ef9537c50182a5e2ece062bb8588cb73ae2`。另一份由下面的第三条命令重建，写到仓库之外的 `/tmp/opencode/cards/`，为的是不覆盖基准卡，产物的 SHA-256 与基准卡相同。做法与第六节第 2 小节相同，换卡，被测 MAIN 也换成 z8-extended 底座的合成。在仓库根目录执行下面的命令。第一条命令把合成做到 `build/aio-z8ext/`，本机用时 17 秒，输出很长，哈希由第二条命令核对，它必须等于上面记的 SHA-256，不等就停下。第三条命令生成模板卡。带 `PREAD_LOG` 的那条命令是 120 秒的带卡引导冒烟。
 
 ```sh
 uv run python -c "from pathlib import Path; from z8aio import compose; r = compose.compose(out_dir=Path('build/aio-z8ext')); print(r)"
@@ -494,7 +498,7 @@ z8-qemu/.local/venv/bin/python z8-qemu/tools/inspect_virtual_exfat.py /tmp/openc
 
 ## 十一、z8-extended 底座上的合成结果（关卡四到六）
 
-被测对象是 `compose()` 在 z8-extended C 4.71 底座（提交 `80f3a63`，内部身份 `04.71.p3`）上的合成，三层叠加层都在里面：MAIN 81,874,944 字节，SHA-256 `bae9968565c9869bba71d3580f7fc6ddb73dc62755422c2a407f7d112f8dc02f`，Build ID `0x5503F436`。升级包 `Z_8_AIO_0501p1.bin` 99,118,352 字节，SHA-256 `89e9f3dcd04106bb2e5d6a42735af56e3f4cb1713f8026c4fd91eec8197142ba`。固定值在 `BASELINE.md` 的「05.01.p1 合成」一节。第十节是关卡四（纯底座加身份的回退包）的结果，其中 V2 与 V4 没有做，补在本节。关卡五（card-wav 层与可执行映射的延长）和关卡六（spaf 层与默认全开）在计划乙里一次合成（D21），审计与冒烟结果都在本节。本节的冒烟结果取自 2026-12-21 计划乙 Task 7 的运行，由代理用脚本完成，没有人工看图或按键。带卡的项目挂的都是模板卡的稀疏副本，没有直接挂载 `build/cards/` 下的基准卡。交互核验与真机分阶段验证不在计划乙的合成上做，由用户在计划丙的完整包上执行。
+被测对象是 `compose()` 在 z8-extended C 4.71 底座（提交 `80f3a63`，内部身份 `04.71.p3`）上的合成，三层叠加层都在里面：MAIN 81,874,944 字节，SHA-256 `bae9968565c9869bba71d3580f7fc6ddb73dc62755422c2a407f7d112f8dc02f`，Build ID `0x5503F436`。升级包 `Z_8_AIO_0501p1.bin` 99,118,352 字节，SHA-256 `89e9f3dcd04106bb2e5d6a42735af56e3f4cb1713f8026c4fd91eec8197142ba`。固定值在 `BASELINE.md` 的「05.01.p1 合成」一节。第十节是关卡四（纯底座加身份的回退包）的结果，其中 V2 与 V4 没有做，补在本节。关卡五（card-wav 层与可执行映射的延长）和关卡六（spaf 层与默认全开）在计划乙里一次合成（D21），审计与冒烟结果都在本节。本节的冒烟结果取自 2026-12-21 计划乙 Task 7 的运行，由代理用脚本完成，没有人工看图或按键。带卡的项目挂的都是模板卡的稀疏副本，没有直接挂载 `build/cards/` 下的基准卡。交互核验与真机分阶段验证不在计划乙的合成上做，由用户在计划丙的完整包上执行。2026-12-22 计划丙在同一份合成上补了 V3b 的另两个位置和 V3d，结果在第 5 小节，构建期检查和测试套件的记录在第 6 小节。
 
 ### 1. 冒烟套件（V1 到 V3c）
 
@@ -505,14 +509,14 @@ z8-qemu/.local/venv/bin/python z8-qemu/tools/inspect_virtual_exfat.py /tmp/openc
 | V1 | `test_boot_smoke_final_package` | 通过 | 无卡引导冒烟 208 项检查全过，干净退出 |
 | V2 | `test_execution_probe_chain_sites` | 通过 | 无卡。六个链位点各命中一次：`0x4032DB6C`、`0x4032E130`、`0x44F6D0F8`、`0x44F71040`、`0x44F71800`、`0x401EE070`。没有命中的只有六个事件驱动位点：`0x44F71840`（N-RAW 跳板）、`0x44F71880`（Live 录音保护跳板）、`0x44F72000`（spaf arena）、`0x44F74000`、`0x44F74040`、`0x44F74080`（默认全开跳板和它的两个入口）。它们要拍摄、录像或进菜单才执行。run 层 454 项检查全过 |
 | V3 | `test_boot_smoke_and_probe_with_empty_fenestra_card` | 通过 | 空 `FENESTRA` 卡 `fen-empty-r31.raw`。引导冒烟 208 项全过。六级链全命中。`magic = 0x31464E5A`、`boot_phase = 2`、`safe_bypass = 0`、`bypass_reason = 0`、`enabled_mask = 0x1FF`、`active_drive = 1`、`c64_status = 3`、`boot_cfg_loaded = 0`。run 层 449 项全过 |
-| V3b | `test_execution_probe_with_safe_flag_enters_bypass` | 通过 | `SAFE.FLAG` 卡 `fen-safe-r31.raw`，它的 `SAFE.FLAG` 放在老的 `FENESTRA/` 目录里，放在卡根目录和 `FWEXT/` 里的两种情况没有测。六级链全命中。`boot_phase = 3`、`safe_bypass = 1`、`bypass_reason = 2`（`NF_BYPASS_SAFE_FLAG`）、`enabled_mask = 0`、`active_drive = 0`、`c64_status = 0`、`boot_cfg_loaded = 0`。run 层 444 项全过 |
+| V3b | `test_execution_probe_with_safe_flag_enters_bypass` | 通过 | `SAFE.FLAG` 卡 `fen-safe-r31.raw`，它的 `SAFE.FLAG` 放在老的 `FENESTRA/` 目录里，放在卡根目录和 `FWEXT/` 里的两种情况当时没有测，2026-12-22 补测的结果见第 5 小节。六级链全命中。`boot_phase = 3`、`safe_bypass = 1`、`bypass_reason = 2`（`NF_BYPASS_SAFE_FLAG`）、`enabled_mask = 0`、`active_drive = 0`、`c64_status = 0`、`boot_cfg_loaded = 0`。run 层 444 项全过 |
 | V3c | `test_execution_probe_with_legacy_r17_card_activates` | 通过 | 老卡 `fen-legacy-r17.raw`。六级链全命中。`boot_phase = 2`、`safe_bypass = 0`、`bypass_reason = 0`、`enabled_mask = 0x1FF`、`active_drive = 1`、`c64_status = 3`、`boot_cfg_loaded = 0x07`。run 层 444 项全过 |
 
 与第六节 r32 底座的结果相比，链位点有三处变了：spaf 入口由 `0x40A32040` 变为 `0x44F71040`，链跳板由 `0x40A35000` 变为 `0x44F71800`，处理器由 `0x401EC618` 变为 `0x401EE070`。`enabled_mask` 由 `0x3F` 变为 `0x1FF`。没有命中的位点由四个事件驱动位点变为六个。其余控制块的值与第十节第 1 小节纯底座的值逐项相同，run 层的检查数也相同。每个运行的 `result.json` 里 `error` 为空，`owned_qemu_stopped` 为真，没有意外停止，没有关电，`stderr.log` 里 `panic` 与 `Z8_UNKNOWN` 的计数都是 0。
 
 ### 2. V4 读卡证据
 
-做法、命令和逐项记录在第十节第 3 小节，这里只列结论。`FWEXT` 卡 `fwext-empty.raw` 在 2026-12-21 跑了两次，2026-12-22 写这份记录时按文档里的命令又跑了一次，三次的日志逐行相同。引导冒烟都是 208 项检查全过。`FWEXT` 在卡根目录的条目集（`0x340200` 处的扇区）读 56 次，`FWEXT` 目录簇（`0x400000`）写 1 次，目录簇之外的两处写入（`0x200000`、`0x420000`）与 r32 的记录相同，日志 144 行，运行后卡上多出 `FWEXT/SCSEL1.CFG`。同一份合成用 `FENESTRA` 卡 `fen-empty-r31.raw` 在 2026-12-21 也跑了两次，日志 146 行，条目集扇区读 57 次，运行后卡上多出 `FENESTRA/SCSEL1.CFG`。两次 `FENESTRA` 的日志逐行相同，比 `FWEXT` 的多一轮目录搜索。判定：合成固件读到 `FWEXT` 的目录条目集，把 `FWEXT` 当作配置目录写回，退出安全旁路来自真实读卡。补充记录：用 `fwext-empty.raw` 另跑一次带卡探针，控制块是 `boot_phase = 2`、`enabled_mask = 0x1FF`，卡上只有 `FWEXT` 目录时合成固件同样进入激活态。设计 5.2 的 V3d 还没有写成自动化测试。
+做法、命令和逐项记录在第十节第 3 小节，这里只列结论。`FWEXT` 卡 `fwext-empty.raw` 在 2026-12-21 跑了两次，2026-12-22 写这份记录时按文档里的命令又跑了一次，三次的日志逐行相同。引导冒烟都是 208 项检查全过。`FWEXT` 在卡根目录的条目集（`0x340200` 处的扇区）读 56 次，`FWEXT` 目录簇（`0x400000`）写 1 次，目录簇之外的两处写入（`0x200000`、`0x420000`）与 r32 的记录相同，日志 144 行，运行后卡上多出 `FWEXT/SCSEL1.CFG`。同一份合成用 `FENESTRA` 卡 `fen-empty-r31.raw` 在 2026-12-21 也跑了两次，日志 146 行，条目集扇区读 57 次，运行后卡上多出 `FENESTRA/SCSEL1.CFG`。两次 `FENESTRA` 的日志逐行相同，比 `FWEXT` 的多一轮目录搜索。判定：合成固件读到 `FWEXT` 的目录条目集，把 `FWEXT` 当作配置目录写回，退出安全旁路来自真实读卡。补充记录：用 `fwext-empty.raw` 另跑一次带卡探针，控制块是 `boot_phase = 2`、`enabled_mask = 0x1FF`，卡上只有 `FWEXT` 目录时合成固件同样进入激活态。设计 5.2 的 V3d 在 2026-12-22 写成了自动化测试，结果见第 5 小节。
 
 ### 3. 构建期审计与 S12
 
@@ -532,3 +536,30 @@ z8-qemu/.local/venv/bin/python z8-qemu/tools/inspect_virtual_exfat.py /tmp/openc
 2026-12-22 在 `34f3de9` 上（分支 `feat/z8-extended-integration`，运行时工作区只有本文、`BASELINE.md` 和设计文档三份文档的未提交改动，另有一个不属于本计划的未跟踪目录 `video-production/`）把整个测试套件连同慢速测试完整跑了一次，命令是 `uv run pytest -q -rs -p no:cacheprovider`：625 通过，4 跳过，0 失败，用时 22 分 35 秒（00:10 到 00:33），退出码 0，收集时 `-m slow` 选中的 79 项慢速测试全部通过。跳过的 4 项里 3 项需要 PySide6（`tests/test_gui_app.py` 和 `tests/test_gui_shutter_sound.py` 两个模块在导入时整体跳过，各计 1 项。`tests/test_gui_companion_tools.py` 里还有 1 项），另 1 项只在 Windows 执行（`tests/test_gui_shutter_audio.py` 的内嵌 FFmpeg 烟雾测试）。运行前后 `pgrep -fa qemu-system-aarch64` 都没有别的模拟器进程。套件里的慢速冒烟测试（V1、V2、V3、V3b、V3c）在这次运行里又各跑了一遍，都通过。完整日志在 `/tmp/opencode/t8/pytest-full.log`，不在 git 里。运行时文档里本小节这一行还没有写，套件跑完后才补上，没有测试读这份文档。
 
 计划乙最终评审的修复轮之后，2026-12-22 又在 `8a62f7e` 上把整个测试套件连同慢速测试完整跑了一次，命令相同：637 通过，4 跳过，0 失败，用时 22 分 39 秒，退出码 0。合成镜像、升级包和 `report.json` 与上一段记录的逐字节相同（MAIN SHA-256 `bae99685…c02f`，Build ID `0x5503F436`）。完整日志在 `/tmp/opencode/plan-b-final-suite.log`，不在 git 里。
+
+### 5. 计划丙补测的结果（2026-12-22：V3b 的三个位置与 V3d）
+
+计划丙 Task 6 在提交 `ab4099b` 上给卡构建器加了两个预设：`fwext-safe`（`FWEXT/SAFE.FLAG`，卡 `build/cards/fwext-safe.raw`，SHA-256 `2dfd8d6677e9f4971c8958a4db0a38f1c161884b5402f2f090e2f072faa830e3`）和 `root-safe`（`SAFE.FLAG` 在卡根，卡 `build/cards/root-safe.raw`，SHA-256 `a5641891b417899acca8be95e0e4dda74a363593210592b9efb9e7f75427509e`）。两张卡都是 8,589,934,592 字节，`fsck.exfat -n -v` 退出码 0，目录和逐文件哈希核对通过。`fwext-safe.raw` 的 `FWEXT` 在簇 10，`FWEXT/SAFE.FLAG` 是 5 字节。`root-safe.raw` 的卡根 `SAFE.FLAG` 是 5 字节，卡上没有 `FENESTRA` 或 `FWEXT`。V3d 用已有的 `fwext-empty.raw`。
+
+命令是 `uv run pytest -q -m slow tests/test_smoke.py -k "probe or boot_smoke"`，2026-12-22 在 `ab4099b` 上的结果是 8 项通过，25 项未选，用时 555.44 秒。运行由代理用脚本完成，没有人工看图或按键。挂的都是模板卡的稀疏副本，没有直接挂载 `build/cards/` 下的基准卡。控制块的值是测试之外用 `smoke.execution_probe` 再跑一遍记下的（`/tmp/opencode/plan-c/task6/smoke/values.json`，不在 git 里），测试断言其中的 `boot_phase`、`safe_bypass`、`bypass_reason`、`enabled_mask`。
+
+| 用例 | 测试名（`tests/test_smoke.py`） | 模板卡 | `nf_ctrl` |
+|---|---|---|---|
+| V3b，旧的 `FENESTRA/SAFE.FLAG` | `test_execution_probe_with_safe_flag_enters_bypass` | `fen-safe-r31.raw` | `boot_phase = 3`、`safe_bypass = 1`、`bypass_reason = 2`、`enabled_mask = 0`、`active_drive = 0`、`c64_status = 0`、`boot_cfg_loaded = 0` |
+| V3b，`FWEXT/SAFE.FLAG` | `test_execution_probe_with_safe_flag_in_fwext_enters_bypass` | `fwext-safe.raw` | 与上一行相同 |
+| V3b，卡根 `SAFE.FLAG` | `test_execution_probe_with_safe_flag_at_card_root_enters_bypass` | `root-safe.raw` | 与上一行相同 |
+| V3d，空的 `FWEXT` 卡 | `test_boot_smoke_with_empty_fwext_card_is_active` | `fwext-empty.raw` | `boot_phase = 2`、`safe_bypass = 0`、`bypass_reason = 0`、`enabled_mask = 0x1FF`、`active_drive = 1`、`c64_status = 3`、`boot_cfg_loaded = 0` |
+
+四个用例的 `magic` 都是 `0x31464E5A`，六级链各命中一次，六个事件驱动位点没有命中。V3d 的引导冒烟 208 项检查全过，`owned_qemu_stopped` 为真。判定：V3b 在三个位置都进入安全旁路，V3d 在卡上只有空的 `FWEXT` 目录时进入激活态。设计 5.2 的 V3b 一行说旧 `FENESTRA/SAFE.FLAG` 的路径「要实测」，三个位置的结果相同。V3d 对应图形界面程序新建的 `FWEXT` 目录（设计 D32）。卡预设本身由快速测试 `test_build_r31_card_safe_flag_presets` 和 `test_build_r31_card_fwext_empty_preset` 核对。
+
+### 6. 计划丙的构建期检查与测试套件（2026-12-22）
+
+S7 到 S12 的结果记在 `BASELINE.md` 的「发布冻结（2026-12-22）」一节，这里只记与本文有关的几项。
+
+- 合成没有变（S9）：计划丙的 Task 2 和 Task 4 各自调用 `compose()`，MAIN 与升级包的哈希等于第十一节开头的值。
+- 用户侧流程（S10）：用补丁加原厂包重建的升级包与 `compose()` 写出的那一份逐字节相同。`verification.json` 29 项检查，28 项 PASS，1 项 NOT_RUN。
+- 独立解封（S11）：`nikon-fw-key-tool/decrypt_firmware.py` 解出 5 个模块，各模块 CRC 与包 CRC 通过。
+- 卡上资源与手册（S7）：`card-assets/` 的 18 个文件与 `rules/card-assets.json` 相同，两份 PDF 的大小和 SHA-256 与 `companion_tools.py` 记的相同，图形界面数据目录 47 个文件。
+- 快速套件：Task 6 在 `ab4099b` 上 625 通过，4 跳过，4 xfailed，1 xpassed，用时 187.74 秒。Task 7 重写文档并去掉四个 xfail 标记之后，`uv run pytest -q tests/test_release_tool.py tests/test_gui_data.py -m "not slow"` 的结果是 212 通过，3 项慢速测试未选，用时 110.82 秒。完整套件连同慢速测试由 Task 8 运行，结果另记。
+- 模拟器纪律：Task 6 三次带模拟器的运行前后，`pgrep -fa qemu-system-aarch64` 都没有别人的进程。Task 7 没有运行模拟器。
+

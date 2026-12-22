@@ -14,6 +14,8 @@
 
 2026-12-20 把 NikonFirmwarePatch 子模块升到 v0.5.2，并新增 z8-extended 子模块。2026-12-21 换用 z8-extended 的 C 4.71 底座，同日底座升到 main 的头 `80f3a63`，内部身份 `04.71.p3`。r32 流水线在本计划里保持可用，新的合成镜像在计划乙产出。计划乙在 2026-12-21 把 `compose()` 换到这个底座，合成产物记在下文「05.01.p1 合成（z8-extended 80f3a63 底座，2026-12-21）」一节。2026-12-22 移除 fenestra-z8 子模块，底座只从 z8-extended 复现。再往下的各节「合成产物冻结」与「前一冻结版本」是 r32 底座时期的历史记录。
 
+2026-12-22 计划丙把对焦优化模型改成存储卡上的文件，并重建了发布侧。固件仍是 `compose()` 在 `80f3a63` 底座上的那一份合成（Build ID `0x5503F436`），预编译补丁、`card-models.json` 和 `release-manifest.json` 按它重新生成，`device_verified` 是 `false`。同日移除 fenestra-z8 子模块。记录见下文「发布冻结（2026-12-22）」一节。
+
 ## 十个子模块
 
 | 仓库 | URL | 引用 | 固定提交 | 备注 |
@@ -22,11 +24,11 @@
 | z8-extended | https://github.com/YCX81/z8-extended.git | 无 tag、无 Release | `80f3a63bf7f56cbee4738c138c46f388f0c49529` | z8-extended（GPL-3.0-only，带署名条款）是 C 4.71 底座的来源，自 2026-12-20 起取代 fenestra-z8。第一个固定提交是 `98047ab59787527a43d4fdf0adfa7e3c8e32aec8`（2026-12-20），2026-12-21 升级到 main 的头 `80f3a63`，它比 `98047ab` 多 3 个提交，`98047ab` 是它的祖先 |
 | z8-single-point-subject-detection | https://github.com/South-Bridge/z8-single-point-subject-detection.git | tag v36-lite | `f1f6ac97fc7eff3b04bfbce72c23597a351f88f0` | 轻量 tag，即提交本身 |
 | z8-card-wav | https://github.com/PIPA12344/z8-card-wav.git | tag v0.1.1 | `2e3fdebc84fe3f2fdde0a2dd3d15cb4b41d526a6` | 轻量 tag，即提交本身 |
-| z8-qemu-ycx81 | https://github.com/YCX81/z8-qemu.git | main | `d371ead7b3804a90342a6b57bc5bc3d55124ab62` | 保留。fenestra from-stock 构建器伴生仓，固定到 2026-12-08 的 main 头。计划甲的 r32 流水线仍用它（`--qemu-root`），计划乙切换底座后退出构建路径。迁移到它是另行安排（设计 D12）。其与 r32 构建器的兼容性由底座固定哈希复现作门禁（2026-12-13 对 r31、2026-12-15 对 r32 复现通过），复现失败则回到本文件换提交 |
-| expeed7-models | https://github.com/YCX81/expeed7-models.git | main（固定到 2026-12-11 上午抓取的头） | `ba7270a658793eb3cb0d1136e5aa2241d54ccb0c` | 主体识别模型权重来源（无 tag 无 Release，按提交固定）。权重无许可授予、派生自厂方固件数据；权重字节随预编译补丁携带；2026-12-11 决定对外发布统一延后，分发须满足 docs/release-assets.md 的前置项；定位与证据见 docs/analysis/pcnnp-r17.md |
+| z8-qemu-ycx81 | https://github.com/YCX81/z8-qemu.git | main | `d371ead7b3804a90342a6b57bc5bc3d55124ab62` | 保留。fenestra from-stock 构建器伴生仓，固定到 2026-12-08 的 main 头。计划甲的 r32 流水线仍用它（`--qemu-root`），计划乙切换底座后退出构建路径。计划丙在 2026-12-22 移除 r32 流水线和 fenestra-z8 子模块后，它不再参与任何构建路径。迁移到它是另行安排（设计 D12）。其与 r32 构建器的兼容性由底座固定哈希复现作门禁（2026-12-13 对 r31、2026-12-15 对 r32 复现通过），复现失败则回到本文件换提交 |
+| expeed7-models | https://github.com/YCX81/expeed7-models.git | main（固定到 2026-12-11 上午抓取的头） | `ba7270a658793eb3cb0d1136e5aa2241d54ccb0c` | 主体识别模型权重来源（无 tag 无 Release，按提交固定）。权重无许可授予、派生自厂方固件数据；2026-12-22 起权重不再写入固件，也不再随补丁携带，作为独立文件由图形界面程序放进存储卡的 FWEXT 目录（本地目录 card-assets/，入库清单 rules/card-assets.json）；2026-12-11 决定对外发布统一延后，分发须满足 docs/release-assets.md 的前置项；定位与证据见 docs/analysis/pcnnp-r17.md |
 | z8-qemu | https://github.com/GoldJohnKing/z8-qemu.git | 分支 `feature/experimental-grown-main` | `ac94090043fa64b06a1c5104ecad94be8a14d5c2` | 分支 `feature/experimental-grown-main` 已推送到 origin。该提交含变长 MAIN 加载支持，是变长包冒烟的硬前提。`.local/build/qemu-system-aarch64`（SHA256 `0d388fde88cd6a8684ad6c5ad353f8ff3e5c6091529456161d1936f9c92f0c22`）即由此树构建 |
 | nikon-fw-key-tool | https://github.com/mkx173/nikon-fw-key-tool.git | main | `33426e892afd329a3b366b73776bcf53b9ac4ee8` | MAIN 解密工具。密钥恢复需要 Z6/Z7II/Z50 三机型原厂包，见下 |
-| nikon-slot-manager | https://github.com/YCX81/nikon-slot-manager.git | main（v1.3.0 之后 3 个提交） | `c4753afaa3c910a74b9c1ddbe9a1d9caeb69ff3b` | 路径 `refs/nikon-slot-manager`。存储卡 FENESTRA 滤镜槽管理工具，采用 MIT 许可证。图形界面程序离线内嵌 `Nikon-Slot-Manager.html` 与 `LICENSE`，分发说明见 `docs/release-assets.md` |
+| nikon-slot-manager | https://github.com/YCX81/nikon-slot-manager.git | main（v1.3.0 之后 3 个提交） | `c4753afaa3c910a74b9c1ddbe9a1d9caeb69ff3b` | 路径 `refs/nikon-slot-manager`。存储卡滤镜槽管理工具，采用 MIT 许可证。图形界面程序离线内嵌 `Nikon-Slot-Manager.html` 与 `LICENSE`，2026-12-22 起打包时把文件里 113 处大写 `FENESTRA` 改写成 `FWEXT`（设计 D7），源文件不改。分发说明见 `docs/release-assets.md` |
 | lut-to-np3 | https://github.com/YCX81/lut-to-np3.git | main（v1.5.5 之后 2 个提交） | `1c9efdca1eb596d38611e7e1428cc2de9b9905ba` | 路径 `refs/lut-to-np3`。离线 `.cube` LUT 转 `.NP3` 工具，上游仓库无许可授予。图形界面程序离线内嵌 `LUT-to-NP3.html`，分发约束见 `docs/release-assets.md` |
 
 fenestra-z8 子模块（https://github.com/YCX81/fenestra-z8.git）在 2026-12-22 移除（计划丙 Task 6），所以上表是十个。移除时的提交是 `c027a6b64e8c37a64be4e6976674aace52ad90f4`（tag v71.7-r32，注释 tag 对象 `fd464fb`）。它是 r17、r31、r32 三个底座的来源，V71.7-r32 是 No-Fenestra Pure EL1（相机显示 C 4.17，内部身份 04.17.p0）。2026-12-13 从 r17 的 `fe56c7e55abd7ed984de2c0b06b97d91ec2465e4`（tag v71.7-r17）升到 r31 的 `ee81d1801940205261907556d4a2089361e65a97`，2026-12-15 升到 r32。r31 到 r32 共 4 个提交，都是缺陷修复、构建脚本与版本文档更新，r31 是 r32 的祖先。上游只给 r7、r17 和 r32 打过 tag。计划乙起它不再用于构建，计划丙随最后一个引用它的代码一起移除：`.gitmodules` 不再有它的条目，`z8aio.base` 和 `tests/test_base.py` 删除，底座只从 `z8aio.z8ext_base` 复现。主仓库 `.git/modules` 里它的条目保留，属于主检出（设计 D33）。下文「r32 底座」与「r31 底座」两节里的 `z8aio.base.reproduce_base()` 和 `refs/fenestra-z8` 说的是当时的事实，这段代码已经不在。`build/cards/fen-legacy-r17.raw` 里的六个 r17 文件取自这个子模块，卡构建器的 `fen-legacy-r17` 预设从此要调用方用 `--r17-legacy-dir` 指出这六个文件所在的目录。
@@ -249,7 +251,52 @@ r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0
 
 复现命令在仓库根目录执行：`uv run python -c "from pathlib import Path; from z8aio import compose; r = compose.compose(out_dir=Path('build/aio-z8ext')); print(r)"`，本机用时 17 秒，产物与合成报告 `report.json` 写进 `build/aio-z8ext/`。产物文件在 gitignored 的 `build/` 下。计划乙的 worktree 里 `build/aio/` 没有动，里面仍是 2026-12-15 的 r32 底座合成（`main.main` 81,856,277 字节，Build ID `0xCB2B4F19`，SHA-256 `f2f3e1887779f61d372829dd31a641a2dbc1d4b5f970a18f094ab79c651097ea`），不是本版的产物。
 
-验证状态：z8-qemu 自动化冒烟（V1、V2、V3、V3b、V3c，V4 的 `FWEXT` 变体与 `FENESTRA` 对照）2026-12-21 在这份合成上通过。完整测试套件 2026-12-22 在提交 `34f3de9` 上通过（625 通过，4 跳过，0 失败）。明细见 `docs/manual-verification.md` 第十一节。这份合成没有上真机，交互核验（V5 到 V10）也没有在它上面做。发布侧没有随这份合成改动：`release-manifest.json` 自 2026-12-16 起没有变，预编译补丁和图形界面数据也没有重新生成。`release-manifest.json` 里 `device_verified` 的 `true` 说的是 r32 底座的 `0xF9CAEA98`。发布侧重建和真机分阶段验证属于计划丙（设计 4.8、第 8 节）。
+验证状态：z8-qemu 自动化冒烟（V1、V2、V3、V3b、V3c，V4 的 `FWEXT` 变体与 `FENESTRA` 对照）2026-12-21 在这份合成上通过。完整测试套件 2026-12-22 在提交 `34f3de9` 上通过（625 通过，4 跳过，0 失败），计划乙最终评审之后又在 `8a62f7e` 上完整跑过一次（637 通过，4 跳过，0 失败）。明细见 `docs/manual-verification.md` 第十一节。这份合成没有上真机，交互核验（V5 到 V10）也没有在它上面做。2026-12-22 计划丙在这份合成上重建了发布侧，记录见下一节。
+
+## 发布冻结（2026-12-22：卡上模型文件方案，Build ID `0x5503F436`，没有上真机）
+
+计划丙把对焦优化模型从固件里拿出来，改成存储卡 `FWEXT` 目录里的文件（设计 4.6，D10、D11）。合成 MAIN 没有变：上一节的合成本来就不写模型，计划丙只删除了写模型的代码（`z8aio/pcnnp.py`、`z8aio/qdata.py`、`z8aio/models.py`），`compose()` 的产物与上一节逐字节相同。变化在发布侧、图形界面和存储卡的目录名（`FENESTRA` 改为 `FWEXT`，设计 D7）。
+
+| 产物 | 大小 | SHA-256 |
+|---|---|---|
+| 合成 MAIN `main.main`（`build/aio-z8ext/`） | 81,874,944 B | `bae9968565c9869bba71d3580f7fc6ddb73dc62755422c2a407f7d112f8dc02f` |
+| 升级包 `Z_8_AIO_0501p1.bin` | 99,118,352 B | `89e9f3dcd04106bb2e5d6a42735af56e3f4cb1713f8026c4fd91eec8197142ba` |
+| Build ID / 底座 Build ID | 无 | `0x5503F436` / `0xABB06030` |
+| 预编译补丁 `Z_8_AIO_0501p1.patch`（`build/aio-z8ext/`，不入库） | 2,471,714 B | `6781275f303e2fdb68933d760ca828bb68a81dfcdbbc09e72721829b3570072b` |
+| 卡上模型文件清单 `card-models.json`（`build/aio-z8ext/`，不入库） | 8,397 B | `af5f42892013591819948b238b1da2aeb53c6bfcb0ee60734596cf14e14a0dea` |
+| 卡上资源清单 `rules/card-assets.json`（入库） | 6,194 B | `bed122f9ce91c34670e2fc38c2619de8bd8352ddbf325e22f847cea0515debb5` |
+| 发布清单 `release-manifest.json`（入库） | 4,196 B | `dad1dfa079996dfb2095dbf4522d276675f858566c46040c770268876de16e11` |
+| 滤镜槽管理工具（改写后，数据目录的 `tools/Nikon-Slot-Manager.html`） | 507,080 B | `90d8612c9ffdcee3c3c6b8cd9b38b2fa7ade5c035a71805d1e4938c9e49fc53b` |
+| 滤镜槽管理工具的源文件 `refs/nikon-slot-manager/Nikon-Slot-Manager.html`（`c4753af`，不改） | 507,419 B | `5101b1be78f524ca42c6d77fbddd0f7e41d8f3afcf6c7b09fa4817915cb3bf07` |
+| NikonFirmwarePatch 后期 F LUT 包 v0.5.2（`build/inputs/lut/NikonFirmwarePatch-v0.5.2-F-LUT.zip`，不入库） | 1,588,621 B | `ab59a1f3259f54bd5f649607abf30a366cec85ec2823a81e2033d5fe25ab4b53` |
+| 使用手册 `manuals/Z8-Beginner-Guide.pdf`（不入库，作者 YCX81） | 4,214,057 B | `76ead8275089f133a7580dd66807313757d48e49f6be1134d7dbb137ddf67d11` |
+| 使用手册 `manuals/YCXz8固件功能及使用说明.pdf`（不入库，作者 YCX81，数据目录里叫 `YCXz8-firmware-manual.pdf`） | 4,900,649 B | `2b67bd3260a509f6804daef07522968ddb2b03fa12b5df18f79ab59de695aa9e` |
+| 卡上资源目录 `card-assets/`（18 个文件，不入库） | 21,936,362 B 合计 | 逐个文件记在 `rules/card-assets.json` |
+
+预编译补丁由 `scripts/build_release_patch.py` 从原厂 MAIN `2b43a31c…` 到合成 MAIN `bae99685…` 渲染，补丁头的 `build_id` 是底座的 `0xABB06030`。它共 540,364 条记录，data 记录携带新字节 2,856,861 B，copy 指令合计 90,410 B。对 C 3.11 stock MAIN 的 16 字节重合是 0 段。12 字节和 8 字节的残留 2026-12-22 按 `stock_leak_stats` 的合并规则实测：2,686 段 / 34,861 B 和 19,622 段 / 189,545 B，与 `MAIN_0447n1.bi`、`MAIN_0448p0.bi` 的 16 字节重合都是 3,151 段 / 125,521 B。测量前用 r32 的补丁 `f17853cd…` 复核，得到 2026-12-15 记录的全部数值。
+
+卡上资源。`card-assets/` 在 worktree 根目录，不入 Git，只有清单 `rules/card-assets.json` 入库。18 个文件分三个子目录：`ipu/` 11 个（expeed7-models 固定提交 `ba7270a` 的 9 个，加 TRUNK1 和 FIELD1），`neupro_s/` 6 个 QData 文件，`filmsim/` 1 个 `ZF_GRAIN.BIN`（27,588 B，从尼康固件提取）。TRUNK1 和 FIELD1 两个文件各 1,543,790 B，来自百度贴吧尼康吧吧友「残念ながら.」的项目 E7.5-preview（https://tieba.baidu.com/p/11307392932），投放时都改名为 `PCNNP744.BIN`（D30）。IPU 文件的 64 字节 `Z8M1` 头里 `+0x08` 是槽号：`PCNNP744.BIN` 为 0，`PCNNP754.BIN` 为 4，`PCNNP700.BIN` 为 5，`PCNNP740.BIN` 为 6，`PCNNP750.BIN` 为 7。
+
+卡上模型文件清单 `card-models.json`（schema `z8-modfusion-card-models/v1`）记 8 个固定文件名（`PCNNP700.BIN`、`PCNNP740.BIN`、`PCNNP744.BIN`、`PCNNP750.BIN`、`PCNNP754.BIN`、`QDATA_ANI.BIN`、`QDATA_VEH.BIN`、`ZF_GRAIN.BIN`）、7 个类别的可选版本和默认选择（`700:opt|740:opt|744:field1|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2`，D16）、每个模型文件的大小和 SHA-256。`ZF_GRAIN.BIN` 默认写入（D14）。
+
+图形界面数据目录 `build/gui-data/`（2026-12-22 由 `scripts/build_gui_data.py` 生成）共 47 个文件：根目录 7 个（`release-manifest.json`、补丁、`card-models.json`、`card-assets.json`、`model-info.json`、两个图标），`models/` 18 个（相对路径与 `card-assets/` 相同），`tools/` 3 个，`manuals/` 2 个，`fonts/` 3 个，`licenses/` 14 个。滤镜槽管理工具在构建时改写：源文件里 113 处大写 `FENESTRA` 换成 `FWEXT`，`Fenestra` 和 `fenestra` 两种写法（12 处和 20 处）不动，改写结果的大小和哈希记在 `src/z8aio_gui/companion_tools.py`。后期 F LUT 包换成 v0.5.2，LUT 数据与 v0.5.1 相同。两份使用手册核对大小和 SHA-256 后改用 ASCII 文件名放进 `manuals/`。Windows 可执行文件由用户在 Windows 侧用 `scripts/build_gui_exe.ps1` 构建，不在计划丙的自动化里，到本记录为止没有重建。
+
+归档。r32 时期的同名发布文件由 `scripts/build_release_patch.py` 的归档步骤移进 `build/archive-0xF9CAEA98/`（只在本地，裁定 R63），分三组。第一组是真机验证过的升级包 `Z_8_AIO_0501p1.bin`（Build ID `0xF9CAEA98`，SHA-256 `1abff5b6…`）。第二组是 r32 底座 `compose()` 的四个产物，在 `compose-r32-0xCB2B4F19/` 里（补丁 `f17853cd…`、MAIN `f2f3e188…`、升级包 `81c4d860…`、`report.json`）。第三组是重写之前的入库清单 `release-manifest.json` 和从 git 删除的组合表 `model-combinations.json`（`69f42cb3…`）。目录里的 `README.txt` 列出三组文件和它们的 Build ID。删除本 worktree 之前把这个目录整个复制到持久位置。
+
+构建期检查 S7 到 S12 在这份合成上的结果：
+
+| 检查 | 结果 |
+|---|---|
+| S7 卡上资源文件与手册 | `card-assets/` 的 18 个文件与 `rules/card-assets.json` 逐个相同（大小、SHA-256、IPU 文件的槽号），两份 PDF 的大小和 SHA-256 与 `companion_tools.py` 记的相同，两个目录都不在 Git 里。图形界面投放出的 `FWEXT` 只含清单里的文件，逐字节相同 |
+| S8 单元测试 | 计划丙 Task 6 在 `ab4099b` 上快速套件 625 通过，4 跳过（要 PySide6 或 Windows），0 失败。带模拟器的慢速冒烟测试 8 通过。完整套件在计划丙结束时另跑一次，结果记在 `docs/manual-verification.md` 第十一节 |
+| S9 双跑一致性 | 计划丙的各任务都没有改动合成：Task 2 和 Task 4 各自调用 `compose()`，MAIN 与升级包的哈希等于上表。`build/aio-z8ext/` 现在的三个文件 2026-12-22 用 `sha256sum` 核对，等于上表 |
+| S10 用户侧流程 | 用补丁加原厂包重建（`python3 -I -S scripts/release_firmware.py build`），升级包 SHA-256 等于 `89e9f3dc…`，与 `compose()` 写出的那一份逐字节相同。`verification.json` 29 项检查，28 项 PASS，1 项 NOT_RUN（`independent.alternate_decoder`，用户侧不执行）。只有一份固件 |
+| S11 独立解封 | `nikon-fw-key-tool/decrypt_firmware.py` 解出 5 个模块（`ex2070_030000.bi`、`_tpj01_0210.bin`、`eg2070_0501p1.bi`、`vr2070_010100.bi`、`li2070_0311b0.bi`），各模块 CRC 与包 CRC 通过，解出的 MAIN 模块等于 `main.main` 加 2 字节 CRC16 尾，其余 4 个模块与原厂包逐字节相同 |
+| S12 可执行映射记录 | 前像等于 card-wav 的记录 `{2, 15, 0x44F6C000, 0x44F71000, 0x44F6C000}`，后像只把终点延长到 `0x44F75000`（见上一节） |
+
+验证状态：z8-qemu 自动化冒烟 2026-12-22 在这份合成上通过，项目是 V1、V2、V3、V3b（`SAFE.FLAG` 在 `FENESTRA/`、`FWEXT/` 和卡根三个位置）、V3c、V3d（空 `FWEXT` 卡激活）和 V4 的 `FWEXT` 变体，明细见 `docs/manual-verification.md` 第十一节。这份合成没有上真机，交互核验（V5 到 V10）也没有在它上面做，`release-manifest.json` 的 `device_verified` 是 `false`。真机验证从完整的 05.01.p1 开始，D3 最先做（D21），规程见 `docs/plan-device-stages.md`。
+
+复现命令在仓库根目录执行。`uv run python scripts/build_release_patch.py` 重新合成、归档旧文件、渲染补丁、生成 `card-models.json`，并把实测值写回 `release-manifest.json`。`uv run python scripts/build_gui_data.py` 生成数据目录，它要先备齐 `card-assets/`、`manuals/`、`build/inputs/lut/` 里的 F LUT 包 v0.5.2 和 `build/aio-z8ext/`。命令行套件由 `uv run python scripts/build_release_kit.py build/z8-modfusion-kit-v1.1.0` 组装，套件在根目录附带 `card-models.json`，不带模型文件。设计与实施计划见 `docs/superpowers/specs/2026-12-20-z8-extended-c471-nfp-v0.5.2-integration-design.md` 与 `docs/superpowers/plans/2026-12-22-z8-extended-integration-plan-c.md`。
 
 ## 合成产物冻结（2026-12-15：加入自动模式对象分类模型，Build ID `0xF9CAEA98`，2026-12-15 用户真机验证签收）
 

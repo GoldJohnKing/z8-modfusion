@@ -1131,7 +1131,7 @@ def test_help_features_page_filter_and_search(tmp_path, qapp):
 
     # 关键词搜索：前后空格忽略、大小写不敏感，与分类同时生效
     assert help_window.filter_features(category=gui_help.ALL_FILTER_KEY) == 34
-    # r32 的第 1 项正文提到 3D LUT 调色，所以搜 lut 命中第 1 项和「实时 3D LUT 调色」
+    # 新底座的第 1 项正文提到 3D LUT 调色，所以搜 lut 命中第 1 项和「实时 3D LUT 调色」
     assert help_window.filter_features(query="  lut  ") == 2
     assert help_window.visible_feature_titles() == [
         "Z8 扩展菜单与只读诊断",
@@ -2699,8 +2699,8 @@ def test_help_catalog_matches_spec_counts_and_licenses():
     assert "写入 ZF_GRAIN.BIN" in grain.description
     assert "本项目不提供" not in grain.description
     assert "没有在真机上验证" in grain.description
-    # r32 功能事实（r32 整合设计 9.7 与 3.9 节）：正文按 r32 更新，
-    # 上游声称的修复一律写成「待真机确认」，不写成已修复
+    # 新底座（z8-extended 80f3a63）没有上游真机签收记录，正文不写「已修复」，
+    # 一律写成「待真机确认」，不再引用 r32 的说法（裁定 R62，计划丙 Task 7）
     catalog_text = _catalog_text()
     assert "存储卡根目录存在 FWEXT 目录" in fenestra.items[0].description
     assert "Pure EL1 (A:)" in fenestra.items[0].description
@@ -2718,8 +2718,12 @@ def test_help_catalog_matches_spec_counts_and_licenses():
     assert "13 行" in sq
     assert "14 行" not in sq
     for text in (grain.description, hdf, fenestra.items[5].description):
-        assert "上游 r32 声称已修复" in text
+        assert "r32" not in text
+        assert "声称已修复" not in text
         assert "待真机确认" in text
+    # 第 0 组的分组说明写明这一组功能都待真机确认（新底座没有真机签收记录）
+    assert "待真机确认" in fenestra.note
+    assert "D2 和 D8" in fenestra.note
     # r31 时期的限制句（「仅对 JPEG 生效，对 .HIF 不生效」「…需手动按回放键查看」）不再出现
     assert "对 .HIF 不生效" not in catalog_text
     assert "需手动按回放键查看" not in catalog_text

@@ -117,12 +117,6 @@ MANUAL_NAMES = tuple(
     if spec.key in MANUAL_KEYS and spec.staged_name is not None
 )
 
-xfail_until_task_7 = pytest.mark.xfail(
-    strict=False,
-    reason="release docs are rewritten in Task 7 (plan C)",
-)
-
-
 def _fake_tool_bytes(staged_name: str) -> bytes:
     """配套工具和使用手册的假内容：网页给一小段 HTML，压缩包给一段带 PK 头的二进制，PDF 给一段带文件头的文本。"""
     if staged_name.endswith(".zip"):
@@ -479,12 +473,8 @@ def test_docs_describe_the_f_lut_package():
         assert "**" not in text
 
 
-@xfail_until_task_7
 def test_release_assets_doc_names_the_shipped_f_lut_package_and_the_manuals():
-    """资产清单写程序实际携带的文件：F LUT 包 v0.5.2、两份使用手册、47 个白名单文件。
-
-    文档在 Task 7 按新冻结值重写，重写之前这些断言不成立（裁定 R57 的做法）。
-    """
+    """资产清单写程序实际携带的文件：F LUT 包 v0.5.2、两份使用手册、47 个白名单文件。"""
     assets = (REPO_ROOT / "docs" / "release-assets.md").read_text(encoding="utf-8")
     gui_rows = [
         line for line in assets.splitlines() if line.startswith("| 图形界面程序自带 |")

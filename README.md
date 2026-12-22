@@ -4,7 +4,7 @@
 
 Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官方固件 C 3.11 为基础，把多个公开的功能扩展和优化补丁整合到同一个升级包中。
 
-当前固件版本为 5.01（内部版本身份为 05.01.p1），相机“固件版本”页显示为 05.01。本版本以 fenestra-z8 V71.7-r32 为底座，默认推荐组合的 Build ID 为 `0xF9CAEA98`。本版在 r32 底座上加入自动模式动物与自动模式车辆两类对象分类模型的替换选项，可在图形界面第一步「自定义对焦优化模型」中选择。本版已通过 z8-qemu 自动化冒烟（V1 到 V3c）与交互核验，并由用户于 2026-12-15 在 Nikon Z8 真机上按阶段确认后签收，范围包括五类主体识别模型、两类自动模式对象分类模型、自定义快门音和单点主体侦测默认全开。这次验证不是严谨的全覆盖测试，没有逐项结论，发现的问题列在「已知限制」。版本号与上一冻结相同，两版靠 Build ID 区分。验证记录见 [人工核验清单](docs/manual-verification.md) 与 [真机分阶段刷写方案](docs/plan-device-stages.md)。
+当前固件版本为 5.01（内部版本身份为 05.01.p1），相机“固件版本”页显示为 05.01。本版以 z8-extended 的 C 4.71 为底座（作者 YCX81，提交 `80f3a63`，底座内部身份 `04.71.p3`，底座 Build ID `0xABB06030`），NikonFirmwarePatch v0.5.2 已经在这个底座里。合成的 Build ID 是 `0x5503F436`，升级包 `Z_8_AIO_0501p1.bin` 是 99,118,352 字节，SHA-256 是 `89e9f3dcd04106bb2e5d6a42735af56e3f4cb1713f8026c4fd91eec8197142ba`。对焦优化模型不再写进固件，改由存储卡 `FWEXT` 目录里的文件提供，图形界面程序按用户的选择把文件放进去。本版通过了 z8-qemu 自动化冒烟（V1 到 V4，含 `SAFE.FLAG` 在三个位置的旁路、老卡兼容和空 `FWEXT` 卡激活）和快速测试套件。本版没有上过真机，模拟器里的交互核验也没有做，`release-manifest.json` 的 `device_verified` 是 `false`。验证记录见 [人工核验清单](docs/manual-verification.md) 与 [真机分阶段刷写方案](docs/plan-device-stages.md)。
 
 本项目与 Nikon 没有任何关联，也未获得 Nikon 的认可或支持。这不是官方固件。
 
@@ -12,13 +12,11 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 本项目目前整合的主要功能包括：
 
-- FENESTRA 扩展（来自 fenestra-z8 V71.7-r32，不再使用插件机制）：入口在“设定菜单”第 0 行 `Z8 Extensions`，提供 Nikon Zf 动态胶片颗粒模拟、三风格高光柔焦 HDF、连续实况照片、实时 3D LUT 调色、C64 Picture Control 滤镜槽、竖屏录像和原生慢与快动作 S&Q。r32 新增胶片模拟子菜单的“RAW 预览应用”一项，决定 NEF 内嵌预览是否套用 HDF 与颗粒，默认关闭。
-- 视频录制扩展：N-RAW 3:2 / Open Gate、ProRes 画质选项、H.265 码率控制和变形宽银幕反挤压显示等。
-- Log 色彩扩展：N-Log、S-Log3、Log3G10 等 Log 曲线及色域选择。
-- 静态照片扩展：SDR HEIF、4:3 / 2.39:1 / 65:24 照片画幅和机内 Pixel Shift 像素位移合成。
-- RAW 预拍：C15 / C30 RAW 预拍。
-- 对焦与主体识别扩展：单点 AF 主体侦测，人物、动物、鸟类、车辆和飞机五类主体识别模型的优化权重，以及自动模式动物和车辆两类对象分类模型的优化权重。
-- 自定义快门音：从存储卡加载用户自己的 WAV 文件作为快门声音。
+- z8-extended 扩展（提交 `80f3a63`，C 4.71）：入口在“设定菜单”第 0 行 `Z8 扩展设置`，根页有 10 行，提供连续实况照片、胶片模拟与三风格高光柔焦 HDF、实时 3D LUT 调色、C64 Picture Control 滤镜槽、竖屏录像、原生慢与快动作 S&Q、人脸优先与注册、AI 对焦策略，另带只读诊断页和每行的帮助页。固件自带默认的胶片颗粒数据，卡上放 `ZF_GRAIN.BIN` 时优先用卡上的。
+- NikonFirmwarePatch v0.5.2：N-RAW 3:2 / Open Gate、N-RAW 四档画质、ProRes 画质选项、H.265 码率控制、变形宽银幕反挤压显示、N-Log / S-Log3 / Log3G10 三种 Log 曲线、SDR HEIF、4:3 / 2.39:1 / 65:24 照片画幅、机内 Pixel Shift 像素位移合成、RAW 不裁切、C15 / C30 / C60 / C120 RAW 预拍。
+- 单点 AF 主体侦测（单点 AF 模式下使用主体识别引擎，对焦框与主体识别框同时显示）。
+- 对焦优化模型：人物、动物、鸟类、车辆、飞机五类主体识别模型，以及自动模式动物和自动模式车辆两类对象分类模型，各有几个可选版本。模型文件由图形界面程序放进存储卡的 `FWEXT` 目录，固件从卡上读取。
+- 存储卡自定义 WAV 快门音，配图形界面里的快门声剪辑工具。
 
 完整功能说明、截图和项目来源见 [Z8 ModFusion 功能清单](docs/feature-catalog.md)。
 
@@ -26,44 +24,47 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 普通用户使用 Windows 图形界面程序生成固件，不需要安装 Python，不需要克隆本仓库，也不需要执行命令行。
 
-1. 打开本仓库的 GitHub Releases 页面，下载 `z8-modfusion-gui-v1.1.0-win64.exe` 和 `SHA256SUMS.txt`，并核对下载文件的 SHA-256。程序文件名在换底座前后不变，都是 `z8-modfusion-gui-v1.1.0-win64.exe`。本版的构建靠 `SHA256SUMS.txt` 里的程序哈希和它生成的升级包哈希 `1abff5b6` 识别。此前构建的同名程序生成的是旧版固件（2026-12-15 的 r31 底座构建生成 `e58a94fc…`，纯 r32 底座构建生成 `71d5a6f1…`），不是本版。
+1. 打开本仓库的 GitHub Releases 页面，下载 `z8-modfusion-gui-v1.1.0-win64.exe` 和 `SHA256SUMS.txt`，并核对下载文件的 SHA-256。程序文件名在换底座前后不变，都是 `z8-modfusion-gui-v1.1.0-win64.exe`。本版的构建靠 `SHA256SUMS.txt` 里的程序哈希和它生成的升级包哈希 `89e9f3dc` 识别。此前构建的同名程序生成的是旧版固件（r32 底座的构建生成 `1abff5b6…`，r31 底座的构建生成 `e58a94fc…`），不是本版。
 2. 自行取得官方 `Z_8_0311.bin`。文件必须恰好是 C 3.11，其他版本会被程序拒绝。
-3. 双击运行图形界面程序，选择官方 `Z_8_0311.bin`，然后点击“生成并校验”。
-4. 校验通过后，把 `out` 文件夹里的 `.bin` 升级包复制到存储卡根目录。再在根目录放一个空的 `FENESTRA` 文件夹，程序已经在 `out` 文件夹里建好了它，直接复制过去也可以。卡上只保留一个用于升级的 `.bin` 文件。
+3. 双击运行图形界面程序，选择官方 `Z_8_0311.bin`，按需在「自定义对焦优化模型」卡片里选各类模型的版本，然后点击“生成并校验”。
+4. 校验通过后，把 `out` 文件夹里的 `.bin` 升级包和 `FWEXT` 文件夹复制到存储卡根目录。`FWEXT` 里是这次选定的模型文件和 `ZF_GRAIN.BIN`。卡上只保留一个用于升级的 `.bin` 文件。
 5. 在相机中进入“设定菜单 → 固件版本 → 升级”，按屏幕提示完成升级，然后确认版本显示为 05.01（对应内部身份 05.01.p1）。
 
-版本号与 r31 底座的 05.01.p1 相同，相机“固件版本”页分不出新旧。要确认刷入的是本版，进入“设定菜单”第 0 行 `Z8 Extensions` 的诊断页：固件字样显示 `C 4.17 Pure EL1 +USB` 是本版（V71.7-r32 底座），显示 `C 4.16` 是 r31 底座的版本。这个字样是上游写在固件里的固定文字。
+存储卡上已有旧版的 `FENESTRA` 文件夹时（r32 或 r31 底座的 05.01.p1、05.00.p1），先把卡上的 `FENESTRA` 文件夹改名为 `FWEXT`，再把 `out` 文件夹里 `FWEXT` 里面的文件拷进去。卡上只留 `FWEXT` 一个文件夹，两个文件夹不要并存。固件从 `FWEXT` 读配置，旧的配置文件和 LUT 文件继续有效。
+
+版本号与 r32、r31 底座的 05.01.p1 都相同，相机“固件版本”页分不出新旧。按上游文档，诊断页第 1 行的固件字样是 `C 4.71r2 AI+S&Q EL1`，这行文字在合成 MAIN 的偏移 `0x6E1FD`，本项目没有改它。r32 底座的版本显示 `C 4.17 Pure EL1 +USB`，r31 底座的版本显示 `C 4.16`。要确认刷入的是本版，用 `out\verification.json` 里的 Build ID `0x5503F436` 和升级包的 SHA-256。
 
 固件版本号仅作为版本标识，无实际意义，不影响功能和刷机流程。Nikon Z8 允许任意升级和回退，不受版本号影响。
 
-扩展功能靠存储卡上的空 `FENESTRA` 文件夹启用，存储卡上不再需要 `STARTUP-Z8.0` 和 `.wlm` 文件。旧版本留下的配置文件可以继续使用。老存储卡的迁移步骤和 `SAFE.FLAG` 的说明见 [普通用户使用说明](docs/release-user-guide.md)。
+扩展功能靠存储卡上的 `FWEXT` 文件夹启用，存储卡上不再需要 `STARTUP-Z8.0` 和 `.wlm` 文件。
 
-图形界面程序顶部还可以切换到“配套工具”，离线打开滤镜槽管理（Nikon Slot Manager）与 LUT 转 NP3 工具（LUT → NP3）。前者用于管理存储卡 `FENESTRA` 目录中的 C-10 到 C-64 滤镜槽，后者用于将 `.cube` 文件转换为 `.NP3` 配方。同一页面还内嵌了 NikonFirmwarePatch 发布的视频后期 F LUT 包，点击“打开”后由系统默认程序打开。在线工具色彩图鉴（Chroma Atlas）在系统默认浏览器中打开，这个工具需要联网。配套工具页的最大高度与固件生成页选中固件并展开“自定义对焦优化模型”区域时一致，内容超出时可用鼠标滚轮滚动。
+图形界面程序顶部还可以切换到“配套工具”，离线打开滤镜槽管理（Nikon Slot Manager）与 LUT 转 NP3 工具（LUT → NP3）。前者用于管理存储卡 `FWEXT` 目录中的 C-10 到 C-64 滤镜槽，后者用于将 `.cube` 文件转换为 `.NP3` 配方。同一页面内嵌了 NikonFirmwarePatch 发布的视频后期 F LUT 包，点击“打开”后由系统默认程序打开。页面最后是「使用手册」区，收录 z8-extended 作者 YCX81 编写的两份 PDF 手册，点击“打开”后由系统默认程序打开。在线工具色彩图鉴（Chroma Atlas）在系统默认浏览器中打开，这个工具需要联网。配套工具页的最大高度与固件生成页选中固件并展开「自定义对焦优化模型」区域时一致，内容超出时可用鼠标滚轮滚动。
 
 内置的“快门声剪辑工具”可以拖放或打开音频和视频，并从视频自动提取音轨。窗口在波形上用起止手柄选择最长 1.5 秒的片段，也可以试听处理结果并导出到程序目录的 `CUSTOM_SOUND` 文件夹。波形右下角有放大、缩小、自适应和播放预览图标按钮。滚轮缩放波形，Shift+滚轮或按下鼠标滚轮并拖拽可以平移视图。拖动高亮选区可以同时平移起点和终点，选区总时长保持不变。导入较长的视频或音频时，裁剪区域会显示旋转动画和取消按钮，音轨解析和波形生成在后台完成。程序内嵌精简构建的 FFmpeg 9.0.2，不需要另行安装。导出的文件为 48 kHz、立体声、16-bit PCM WAV，首尾自动添加 2 ms 淡入淡出，并把峰值统一到 -0.3 dBFS。
 
-图形界面程序会生成升级包、一个空的 `FENESTRA` 文件夹和校验报告。原厂固件获取、文件哈希、Windows 安全提示、详细刷写步骤、配套工具说明和故障处理见 [普通用户使用说明](docs/release-user-guide.md)。
+图形界面程序会生成升级包、带模型文件的 `FWEXT` 文件夹、`card-models.json`（列出放进卡上的文件和它们的 SHA-256）和校验报告。原厂固件获取、文件哈希、Windows 安全提示、详细刷写步骤、配套工具说明和故障处理见 [普通用户使用说明](docs/release-user-guide.md)。
 
 ## 已知限制
 
-- 颗粒功能需要用户自备 `ZF_GRAIN.BIN`，本项目不分发这个文件。2026-12-15 用户报告里提到的「胶片颗粒」是不是这项功能、当时卡上有没有 `ZF_GRAIN.BIN`，都没有记录。目前没有公开的 `ZF_GRAIN.BIN` 获取方法和途径，所以这项功能没有真机验证结论。
-- 上游单点主体侦测（`z8-single-point-subject-detection`）在设置块初始全零时默认关闭所有对焦模式的主体识别开关。Z8 ModFusion 已额外处理这一问题，首次刷机默认开启照片全部 10 项与视频全部 7 项（已在真机验证），同时保留旧版已有配置。如果重设清零该设置块，也会按同样逻辑重新全开，但“重设全部设置”是否清零该块尚未实测。详情见 [功能清单（ModFusion 自有适配与工具）](docs/feature-catalog.md#4-modfusion-自有适配与工具)。
+- 本版没有真机验证结论。它只通过了 z8-qemu 自动化冒烟和测试套件，扩展菜单的交互核验和真机分阶段验证都还没有做。r32 底座时期（Build ID `0xF9CAEA98`）的真机签收只对那一版有效，不适用于本版。
+- 卡上的模型文件要在相机里打开「对焦策略 → 策略开关」才生效，这个开关默认关闭。打开它同时打开 z8-extended 的整套对焦策略：场景预设默认「飞鸟生态」，对焦风格「标准」，遮挡续追、部位稳定、防背景抢焦、Wave 2 眼部精修和副路高清加速都开着。其中遮挡续追、部位稳定、防背景抢焦、景深缩窗、Wave 2 和副路高清加速可以在菜单里单独关掉。场景预设和对焦风格只能换选项，没有“关”这一档，场景预设选「自定义 CFG」时 Hook B1 和 SubjectPolicy 仍然启用。只想换权重、不要对焦策略的用户可以关闭「策略开关」，按 [普通用户使用说明](docs/release-user-guide.md) 第四节的高级做法在 `FWEXT` 里放两个空文件 `PCNNP_FORCE.REQ` 和 `ROUTEB_FORCE.REQ`。
+- 自动模式的两类对象分类模型（QData）在打开「策略开关」后要重启一次相机才生效，因为固件读的是卡上保存的 `AFOPT0/1.CFG`，不是菜单的即时状态。
+- 模型的默认选择是 `700:opt|740:opt|744:field1|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2`，鸟类默认 FIELD1，车辆默认 CAL，自动模式动物和车辆默认 V2。鸟类新增的 FIELD1 和 TRUNK1 两个版本来自百度贴吧尼康吧吧友「残念ながら.」的项目 E7.5-preview，本项目没有它们的真机验证记录。在图形界面第一步展开「自定义对焦优化模型」，可以在「对象分类模型」和「主体识别模型」两组中按需切换版本或恢复原厂，选「原厂」的类别不放文件。详见 [功能清单](docs/feature-catalog.md)。
+- Wave 2 眼部精修和副路高清加速要用到 `BIRDNP.BIN`、`M1U480.BIN` 这些本项目不分发的模型文件。卡上没有这些文件时，它们只是在设置上开着。
+- `ZF_GRAIN.BIN` 现在随图形界面程序分发，默认写进 `FWEXT`，在第一步取消勾选「写入 ZF_GRAIN.BIN」可以不放。这个文件是从尼康固件里提取的相机素材，z8-extended 不分发它，本项目同样没有它的分发许可。分发它的风险由本项目维护者承担。固件本身自带一份默认颗粒数据，不放这个文件时用固件自带的那一份。卡上这个文件的效果没有真机验证结论。
+- 上游单点主体侦测（`z8-single-point-subject-detection`）在设置块初始全零时默认关闭所有对焦模式的主体识别开关。Z8 ModFusion 已额外处理这一问题，首次刷机默认开启照片全部 10 项与视频全部 7 项（r31 底座上已真机验证），同时保留旧版已有配置。如果重设清零该设置块，也会按同样逻辑重新全开，但“重设全部设置”是否清零该块尚未实测。详情见 [功能清单（ModFusion 自有适配与工具）](docs/feature-catalog.md#4-modfusion-自有适配与工具)。
 - A/B 设置银行切换后，单点主体侦测的勾选状态可能丢失。
 - “重设全部设置”对单点主体侦测选项的影响尚未测试。
 - Live Photo 录制期间不播放自定义 WAV 快门音，关闭 Live Photo 后恢复。
-- 鸟类默认采用姿态均衡版（`PCNNP744_V4`），车辆默认采用阈值校准版（`PCNNP750_CAL`），自动模式动物与自动模式车辆默认采用推荐版本 `QDATA_ANI_V2` 与 `QDATA_VEH_V2`。在图形界面第一步展开「自定义对焦优化模型」，可以在「对象分类模型」和「主体识别模型」两组中按需切换版本或恢复原厂。下拉按版本从新到旧排列，默认推荐在最上面。标题旁显示状态标签：默认时是「默认」，改动后是「自定义」，并出现「恢复默认」按钮。问号按钮弹出纯文字说明。详见 [功能清单](docs/feature-catalog.md)。
-- LUT 选择页的黑色露边问题在模拟器里没有再出现，真机上没有单独结论。r17 底座的 LUT 选择页有黑色露边，返回分类页时个别行也可能短暂被黑框遮住，分析见 [LUT 浏览器页的黑色露边分析](docs/analysis/lut-page-frame.md)。V71.7-r31 换了 LUT 页的实现，这个问题在 r31 上是否还存在没有核验。上游 V71.7-r32 声称已修复 LUT 页外圈黑边（上游 Issue #2）。本版（Build ID `0xF9CAEA98`）在 2026-12-15 的 z8-qemu 人工核验里页面外圈没有黑边，返回分类页时没有行被黑框遮住。真机上没有单独记录这一项。
-- 胶片颗粒与高光柔焦 HDF 对 HIF 照片不生效，或者时生效时不生效。用户 2026-12-15 在 Nikon Z8 真机上报告（Build ID `0xF9CAEA98`），原话是「胶片颗粒和HDF功能对原厂HLG、NFP的SDR HIF图片不生效或不稳定生效」。r31 底座上这些效果只在实时取景中显示，保存的 `.HIF` 文件不含颗粒或 HDF。上游 V71.7-r32 声称 10-bit `.HIF` 照片已经可以写入颗粒与 HDF，这个说法在本版本上没有得到真机证实。详见 [HIF 胶片颗粒、HDF 与自动回看分析](docs/analysis/hif-filmsim-and-auto-review.md)。
-- 连续拍摄 JPEG 时 HDF 时而生效、时而不生效，一组连拍里只有部分照片带 HDF。这是用户 2026-12-15 在真机上的报告（Build ID `0xF9CAEA98`）。r31 底座上启用 HDF 后连续拍摄会让相机假死，不响应用户操作，要等很久才恢复，这个问题在本版没有再出现。用户推测原因是处理队列排满后，新照片被直接丢弃、不再处理。这是推测，没有证实。详见 [HIF 胶片颗粒、HDF 与自动回看分析](docs/analysis/hif-filmsim-and-auto-review.md)。
-- 拍摄完成后立即触发的自动回看是否显示胶片模拟、HDF 或 3D LUT 预览效果待真机确认。r31 底座上自动回看不显示这些效果，要手动按下 Playback 按钮进入回看界面才能看到已写入 JPEG 文件的效果。上游 V71.7-r32 声称已修复这个问题（上游 Issue #3），2026-12-15 的真机验证（Build ID `0xF9CAEA98`）没有单独记录这一项，所以还没有真机结论。确认之前，如果自动回看不显示这些效果，手动按 Playback 按钮查看。详见 [HIF 胶片颗粒、HDF 与自动回看分析](docs/analysis/hif-filmsim-and-auto-review.md)。
-- 上游 r32 的新改动有了初步的真机结论，但不是严谨的全覆盖测试。它们包括 HDF 异步处理、HEIF（HIF）实况照片、实况照片关闭时连拍 9 张以上的卡死、S&Q 的制式与帧率联动、S&Q 录像固定静音和慢动作影片回放。2026-12-15 用户在 Build ID `0xF9CAEA98` 上验证了 D8 的八个场景，没有出现卡顿或死机。用户明确报告的有三条。第一，启用 HDF 后连续拍摄会让相机假死的问题在本版没有再出现，但一组连拍里只有部分照片带 HDF。第二，胶片颗粒与 HDF 对 HIF 照片不生效，或者时生效时不生效。第三，S&Q 视频无法在机内回放的问题在本版没有再出现。其余场景没有逐项结论。它们列在真机验证的 D8 阶段，见 [真机分阶段刷写方案](docs/plan-device-stages.md)。
-- “RAW 预览应用”是上游 r32 新增的选项。回退到 r31 底座的固件之前，先把这一项设回“关闭”，或者删除卡上 `FENESTRA` 目录里的 `FLMSIM0.CFG` 与 `FLMSIM1.CFG`。r31 会拒绝带有这项设置的胶片模拟配置。
+- S&Q 激活时录像固定静音，S&Q 子菜单里没有静音开关。
+- 下面几条是用户 2026-12-15 在 r32 底座 Build ID `0xF9CAEA98` 上的真机报告，在本版上没有重新验证，问题是否还存在没有结论。第一，胶片颗粒与高光柔焦 HDF 对 HIF 照片不生效，或者时生效时不生效。第二，连续拍摄 JPEG 时 HDF 时而生效、时而不生效。第三，LUT 选择页的黑色露边只在模拟器里确认没有出现，真机上没有单独结论。第四，拍后自动回看是否显示胶片模拟、HDF 或 3D LUT 预览效果没有单独结论，确认之前如果自动回看不显示，手动按 Playback 按钮查看。分析见 [HIF 胶片颗粒、HDF 与自动回看分析](docs/analysis/hif-filmsim-and-auto-review.md) 与 [LUT 浏览器页的黑色露边分析](docs/analysis/lut-page-frame.md)。
+- Windows 图形界面程序 v1.1.0 要在 Windows 侧随新的数据目录重建。现有的 v1.1.0 构建都内嵌 r32 时期的补丁和模型，生成的不是本版。构建记录见 [图形界面程序构建记录](docs/analysis/gui-exe-build.md)。
 
 ## 风险与免责声明
 
 - 刷写第三方固件可能造成相机故障、数据丢失或无法开机。使用者自行承担由此产生的后果。
 - 本项目只支持 Nikon Z8 和官方 C 3.11 基线。不要把其他机型或其他版本的固件用于本项目。
-- 本升级包比原厂包长 48,568 字节。Nikon 官方文档没有确认这种变长包格式。同样长度的变长包已经在 Nikon Z8 真机完成刷入与运行验证（2026-12-13 与 2026-12-14，r31 底座的 05.01.p1 各冻结版）。r32 底座的当前冻结版（Build ID `0xF9CAEA98`）已于 2026-12-15 由用户在真机上验证并签收，这次验证不是严谨的全覆盖测试。
+- 本升级包比原厂包长 67,235 字节。Nikon 官方文档没有确认这种变长包格式。比原厂长 48,568 字节的变长包已经在 Nikon Z8 真机完成刷入与运行验证（r31 底座的 05.01.p1 各冻结版，2026-12-13 与 2026-12-14。r32 底座的 Build ID `0xF9CAEA98`，2026-12-15）。本版的长度还没有在真机上刷过。
 - 刷写前请备份存储卡内容，确保电池满电，并准备回退文件。回退方法见 [普通用户使用说明](docs/release-user-guide.md)，从本版本回退的路径还没有经过真机测试。
 - 仿真和真机验证只代表本项目完成的测试，不构成对任何设备状态的承诺。
 - 本项目不提供保修、官方支持或任何形式的安全承诺。使用即表示你已理解并接受这些风险。
@@ -76,9 +77,9 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 ## 发布方式与许可证
 
-图形界面程序内嵌预编译基础补丁、15 个可选修改版模型、`model-combinations.json` 1920 组合校验表、两份离线配套工具网页、一份视频后期 F LUT 压缩包，以及本项目用 LLVM-MinGW 精简构建的 FFmpeg 9.0.2 可执行文件。用户提供官方 C 3.11 固件后，程序在本地应用补丁、写入所选模型（默认推荐组合为 `700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2`，鸟类默认使用 `PCNNP744_V4`，自动模式动物和车辆默认使用 V2）、生成升级包并校验结果。本项目不直接分发完整的升级包，也不分发 Nikon 原厂固件。默认推荐组合升级包的 SHA-256 前缀为 `1abff5b6`，补丁格式和完整冻结哈希见 [release-manifest.json](release-manifest.json) 与 [Release 资产清单](docs/release-assets.md)。
+图形界面程序内嵌预编译基础补丁、18 个卡上资源文件（15 个 expeed7-models 模型文件、鸟类 TRUNK1 与 FIELD1 两个模型文件、1 个 `ZF_GRAIN.BIN`，合计 21,936,362 字节，清单是入库的 `rules/card-assets.json`）、卡上模型文件清单 `card-models.json`、两份离线配套工具网页、NikonFirmwarePatch 的 F LUT 压缩包 v0.5.2、z8-extended 作者的两份使用手册，以及本项目用 LLVM-MinGW 精简构建的 FFmpeg 9.0.2 可执行文件。用户提供官方 C 3.11 固件后，程序在本地应用补丁、生成升级包并校验结果，固件里不含任何模型。补丁只有一份，生成的升级包也只有一份，SHA-256 是 `89e9f3dcd04106bb2e5d6a42735af56e3f4cb1713f8026c4fd91eec8197142ba`，不再有模型组合表。补丁格式和完整冻结哈希见 [release-manifest.json](release-manifest.json) 与 [Release 资产清单](docs/release-assets.md)。
 
-本项目自有代码采用 AGPL-3.0 许可证，见 [LICENSE](LICENSE)。各子模块保留原许可证，包括 fenestra-z8 的 CC BY-NC-SA 4.0、z8-card-wav 的 GPL-3.0-only、spaf 的 GPL-3.0、NikonFirmwarePatch 的 GPL-3.0-only、z8-qemu 的 GPL-2.0-or-later 和 nikon-slot-manager 的 MIT 许可证。expeed7-models 的权重没有许可授予，并且派生自厂方固件数据。lut-to-np3 上游仓库同样没有许可授予，这两项的分发约束见 [Release 资产清单](docs/release-assets.md)。图形界面程序使用的 Qt 和 PySide6 采用 LGPLv3，界面图标使用的 Primer Octicons 采用 MIT 许可证，内嵌正文界面字体 Sarasa UI SC（Sarasa Gothic）和等宽字体 Cascadia Mono 均采用 SIL OFL 1.1 许可证。图形界面程序内嵌的精简 FFmpeg 9.0.2 使用 LGPL-2.1-or-later 许可证，许可原文、构建来源和校验值随程序内嵌，并在帮助窗口「组件与许可」中展示。
+本项目自有代码采用 AGPL-3.0 许可证，见 [LICENSE](LICENSE)。各子模块保留原许可证：z8-extended 是 GPL-3.0-only，它的 NOTICE 按 GPL 第 5 节和第 7(b) 条要求再分发时保留版权声明（Copyright (c) 2026 YCX81）、注明基于 YCX81/z8-extended、标明修改和日期，并以 GPL-3.0-only 公开对应源码。本项目对它只做整合和适配，源码都在本仓库。z8-card-wav 是 GPL-3.0-only，spaf 是 GPL-3.0，NikonFirmwarePatch 是 GPL-3.0-only，z8-qemu 是 GPL-2.0-or-later，nikon-slot-manager 是 MIT 许可证。expeed7-models 的权重没有许可授予，并且派生自厂方固件数据。`ZF_GRAIN.BIN` 是从尼康固件提取的素材，版权归 Nikon。本项目没有记录 TRUNK1 和 FIELD1 两个模型文件的许可条款，它们的来源见上文「已知限制」。lut-to-np3 上游仓库同样没有许可授予。这几项的分发约束见 [Release 资产清单](docs/release-assets.md)。图形界面程序使用的 Qt 和 PySide6 采用 LGPLv3，界面图标使用的 Primer Octicons 采用 MIT 许可证，内嵌正文界面字体 Sarasa UI SC（Sarasa Gothic）和等宽字体 Cascadia Mono 均采用 SIL OFL 1.1 许可证。图形界面程序内嵌的精简 FFmpeg 9.0.2 使用 LGPL-2.1-or-later 许可证，许可原文、构建来源和校验值随程序内嵌，并在帮助窗口「组件与许可」中展示。
 
 ## 文档导航
 
@@ -89,7 +90,8 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 | [BASELINE.md](BASELINE.md) | 整合输入、固定版本和构建产物记录 |
 | [release-manifest.json](release-manifest.json) | 当前发布版本的文件大小和 SHA-256 |
 | [Release 资产清单](docs/release-assets.md) | 发布文件、许可和分发注意事项 |
-| [主体识别模型分析](docs/analysis/pcnnp-r17.md) | 模型来源与整合方式，以及 r17 底座时期（04.06.p1）的真机验证结论 |
+| [真机分阶段刷写方案](docs/plan-device-stages.md) | 真机验证的阶段、步骤和回退顺序 |
+| [主体识别模型分析](docs/analysis/pcnnp-r17.md) | 模型来源与整合方式，以及 r17 底座时期（04.06.p1）的真机验证结论（历史） |
 | [扩展拍摄菜单库持久化分析](docs/analysis/extbank-persistence.md) | 开关跨重启回 OFF 的根因（spaf 层劫持 DS 条目表字段）、修复与验证状态 |
 | [自定义快门声连拍修复分析](docs/analysis/cardwav-burst.md) | 连拍 kind 集合与尾段释放点的独立验证、实现与验证状态 |
 | [LUT 黑色露边分析](docs/analysis/lut-page-frame.md) | 上一版底座（r17）上 LUT 页黑色露边的现象、成因和归属 |
@@ -100,12 +102,13 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 本项目整合了多个开源社区项目的固件补丁与功能扩展，谨向所有原作者及贡献者致以诚挚感谢。
 
-- **[YCX81/fenestra-z8](https://github.com/YCX81/fenestra-z8)**：感谢 **YCX81** 为本项目带来了 FENESTRA 扩展框架、胶片颗粒模拟、高光柔焦（HDF）、Live Photo、实时 3D LUT 调色、C64 Picture Control 滤镜槽和竖屏录像等功能。同时感谢 [WonderLantern/Fenestra](https://github.com/WonderLantern/Fenestra) 项目的原作者，感谢其提供的基础框架及开源成果。
-- **[XinmiaoZhao/NikonFirmwarePatch](https://github.com/XinmiaoZhao/NikonFirmwarePatch)**：感谢 **Xinmiao Zhao** 及该项目的所有贡献者。该项目实现了 N-RAW 3:2 / Open Gate、ProRes 画质选项、H.265 码率控制、Log 色彩模式扩展、SDR HEIF、照片画幅比例扩展、机内 Pixel Shift 像素位移合成和 C15 / C30 RAW 预拍等功能。
-- **[South-Bridge/z8-single-point-subject-detection](https://github.com/South-Bridge/z8-single-point-subject-detection)**：感谢 **South-Bridge** 提供的单点 AF 主体侦测补丁，使单点自动对焦模式也能够使用相机原有的主体识别引擎，并支持 AF 对焦框与主体识别框同时显示，以及主体侦测选项的状态持久化。
-- **[PIPA12344/z8-card-wav](https://github.com/PIPA12344/z8-card-wav)**：感谢 **PIPA12344** 提供的存储卡自定义 WAV 快门音功能，使用户能够从存储卡加载和管理自己的快门声音。同时感谢该项目所继承的上游实现作者 **s3lemming**，以及 [z9-firmware-patch](https://github.com/s3lemming/z9-firmware-patch) 项目的相关贡献者。
-- **[YCX81/expeed7-models](https://github.com/YCX81/expeed7-models)**：感谢 **YCX81** 和 **RdWing** 提供的 EXPEED 7 模型优化权重。本项目整合了人物、动物、鸟类、车辆和飞机五类主体识别模型，以及自动模式动物和车辆两类对象分类模型的优化版本，为 Z8 的对焦与主体识别能力带来了进一步的改进。
-- [YCX81/nikon-slot-manager](https://github.com/YCX81/nikon-slot-manager)：感谢 YCX81 提供的离线滤镜槽管理工具，用于在电脑上直接管理存储卡 FENESTRA 目录中的 C-10 到 C-64 扩展优化校准槽。
+- [YCX81/z8-extended](https://github.com/YCX81/z8-extended)：感谢 **YCX81** 的 C 4.71 扩展固件。本项目的底座、扩展菜单、实况照片、胶片模拟与 HDF、3D LUT 调色、C64 滤镜槽、竖屏录像、慢与快动作、人脸优先和对焦策略都来自这个项目。程序内嵌的两份使用手册也由 YCX81 编写。z8-extended 的 NOTICE 写明，它的部分模块改编自 PIPA 的 Fenestra-Z8-C311-source，在此一并致谢。
+- [XinmiaoZhao/NikonFirmwarePatch](https://github.com/XinmiaoZhao/NikonFirmwarePatch)：感谢 **Xinmiao Zhao** 及该项目的所有贡献者。该项目实现了 N-RAW 3:2 / Open Gate、ProRes 画质选项、H.265 码率控制、Log 色彩模式扩展、SDR HEIF、照片画幅比例扩展、机内 Pixel Shift 像素位移合成、RAW 不裁切和 RAW 预拍等功能。
+- [South-Bridge/z8-single-point-subject-detection](https://github.com/South-Bridge/z8-single-point-subject-detection)：感谢 **South-Bridge** 提供的单点 AF 主体侦测补丁，使单点自动对焦模式也能够使用相机原有的主体识别引擎，并支持 AF 对焦框与主体识别框同时显示，以及主体侦测选项的状态持久化。
+- [PIPA12344/z8-card-wav](https://github.com/PIPA12344/z8-card-wav)：感谢 **PIPA12344** 提供的存储卡自定义 WAV 快门音功能，使用户能够从存储卡加载和管理自己的快门声音。同时感谢该项目所继承的上游实现作者 **s3lemming**，以及 [z9-firmware-patch](https://github.com/s3lemming/z9-firmware-patch) 项目的相关贡献者。
+- [YCX81/expeed7-models](https://github.com/YCX81/expeed7-models)：感谢 **YCX81** 和 **RdWing** 提供的 EXPEED 7 模型优化权重。本项目随图形界面程序分发人物、动物、鸟类、车辆和飞机五类主体识别模型，以及自动模式动物和车辆两类对象分类模型的优化版本，由用户选择后放到存储卡上。
+- 百度贴吧尼康吧吧友「残念ながら.」（项目 E7.5-preview，https://tieba.baidu.com/p/11307392932）：感谢提供的两款鸟类对焦模型 TRUNK1 和 FIELD1。前者据测试是目前效果最好的模型，后者在前者的基础上减少了误报。
+- [YCX81/nikon-slot-manager](https://github.com/YCX81/nikon-slot-manager)：感谢 YCX81 提供的离线滤镜槽管理工具，用于在电脑上直接管理存储卡 FWEXT 目录中的 C-10 到 C-64 扩展优化校准槽。本项目打包时把工具里的目录名从 FENESTRA 改成 FWEXT。
 - [YCX81/lut-to-np3](https://github.com/YCX81/lut-to-np3)：感谢 YCX81 提供的离线 LUT 转 NP3 工具，用于将 .cube 3D LUT 转换为尼康 .NP3 配方。
 - [FFmpeg](https://ffmpeg.org/)：感谢 FFmpeg 项目提供音视频解码能力。
 - [Cascadia Code](https://github.com/microsoft/cascadia-code)：感谢 Microsoft 提供 Cascadia Mono 等宽字体。
@@ -116,8 +119,14 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 ## English summary
 
-Z8 ModFusion integrates several public firmware modifications for the Nikon Z8 on top of official firmware C 3.11. Firmware 5.01 (internal identity 05.01.p1) uses fenestra-z8 V71.7-r32 as its base. The camera Firmware Version screen displays 05.01. This build adds replacement options for the two Auto-mode object classification models, animal and vehicle, under the "自定义对焦优化模型" card in the GUI. This build passed the automated z8-qemu smoke checks and the manual checks in the simulator. The user confirmed this build on a Nikon Z8 stage by stage on 2026-12-15 and signed it off. That verification was not a rigorous, full-coverage test, and one D8 scene did not pass. The version number is the same as the previous freeze, so the builds are told apart by Build ID (`0xF9CAEA98` for this build). The verification covered the five subject-detection models, the two Auto-mode object classification models, custom WAV shutter sounds, and default-all-on subject detection. The user reported two open issues. First, film grain and HDF do not apply, or apply at random, to HIF pictures (stock HLG and NFP SDR HEIF). Second, HDF applies to only some pictures in a JPEG burst. Read the "已知限制" (Known limitations) section above for the full list. It is not recorded whether dynamic Zf film grain itself was exercised on the camera. The user's report says only that film grain and HDF do not apply to HIF pictures. Dynamic Zf film grain needs a user-supplied `ZF_GRAIN.BIN`, and there is currently no public method or channel to obtain this file.
+Z8 ModFusion integrates several public firmware modifications for the Nikon Z8 on top of official firmware C 3.11. Firmware 5.01 (internal identity 05.01.p1) uses the C 4.71 build of z8-extended (YCX81, commit `80f3a63`) as its base. NikonFirmwarePatch v0.5.2 is part of that base. The camera Firmware Version screen displays 05.01. The composite Build ID is `0x5503F436`. The upgrade package is 99,118,352 bytes with SHA-256 `89e9f3dcd04106bb2e5d6a42735af56e3f4cb1713f8026c4fd91eec8197142ba`. The firmware does not contain the focus optimization models. The GUI places the model files that you select into the `FWEXT` folder, and the firmware reads them from the memory card. The card folder is now `FWEXT`. Users who upgrade from an earlier 05.01.p1 rename the `FENESTRA` folder to `FWEXT` and do not keep both.
 
-Windows users generate the upgrade package with `z8-modfusion-gui-v1.1.0-win64.exe`. The GUI includes the precompiled patch. It also creates an empty `FENESTRA` folder, which you copy to the memory card next to the upgrade package. Users provide their own official `Z_8_0311.bin`, and the program generates and checks the package locally. You do not need Python, a source checkout, or command-line steps. The exe name did not change with the base swap. This build is identified by the exe hash in `SHA256SUMS.txt` and by the package hash `1abff5b6` that it generates. Earlier builds with the same exe name generate the r31-base firmware (the 2026-12-15 builds generate `e58a94fc…`) or the earlier r32-base freeze (`71d5a6f1…`). Those packages are not this version.
+This build passed the automated z8-qemu smoke checks (V1 to V4) and the fast test suite. It did not run on a camera, and the manual checks in the simulator are not done. `device_verified` is `false` in `release-manifest.json`.
+
+The card models take effect only when you turn on “策略开关” (the strategy switch) under “对焦策略” in the Z8 extension menu. That switch also turns on the complete focus strategy of z8-extended. The QData models need one camera restart after you turn on the switch.
+
+`ZF_GRAIN.BIN` now ships with the GUI. It is a camera asset that comes from an extraction of Nikon firmware. z8-extended does not distribute it, and this project has no distribution license for it. The maintainer of this project carries that risk. The firmware contains a default grain table, so the file is optional.
+
+Windows users generate the upgrade package with `z8-modfusion-gui-v1.1.0-win64.exe`. The GUI includes the precompiled patch. It also creates the `FWEXT` folder with the model files, which you copy to the memory card next to the upgrade package. Users provide their own official `Z_8_0311.bin`, and the program generates and checks the package locally. You do not need Python, a source checkout, or command-line steps. The exe name did not change with the base swap. This build is identified by the exe hash in `SHA256SUMS.txt` and by the package hash `89e9f3dc` that it generates. Earlier builds with the same exe name generate firmware on the r32 base (`1abff5b6…`) or the r31 base (`e58a94fc…`). Those packages are not this version. The exe for this version is not rebuilt at the time of this writing.
 
 This project does not distribute the complete upgrade package or Nikon stock firmware. It is unofficial and has no link to Nikon. Read the [user guide](docs/release-user-guide.md) for installation steps, known limitations, and rollback instructions.

@@ -76,13 +76,6 @@ FROZEN_CARD_ASSETS_SHA = (
 
 RUNTIME_ID_OFF = 0x14EAA90  # VA 0x4164AA90（identity 运行时身份 9 字节）
 
-# 裁定 R57 的做法：发布文档（README、用户指南、资产清单）在计划丙 Task 7 按新冻结值重写，
-# 在那之前比对文档里哈希副本和补丁统计的三个测试按 xfail 处理。
-xfail_until_task_7 = pytest.mark.xfail(
-    strict=False, reason="release docs are rewritten in Task 7 (plan C)"
-)
-
-
 def _manifest_dict(**overrides):
     base = {
         "schema": "z8-modfusion-release/v4",
@@ -1668,7 +1661,6 @@ def test_doc_relative_links_resolve(doc):
         assert resolved.exists(), f"{doc.name}: broken link {target}"
 
 
-@xfail_until_task_7
 @pytest.mark.parametrize(
     "doc",
     [REPO_ROOT / "docs" / "release-user-guide.md", REPO_ROOT / "docs" / "release-assets.md"],
@@ -1683,13 +1675,11 @@ def test_doc_hash_copies_match_frozen(doc):
     assert f"0x{FROZEN_BUILD_ID:08X}" in text
 
 
-@xfail_until_task_7
 def test_readme_hash_prefixes_match_frozen():
     text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
     assert FROZEN_PACKAGE_SHA[:8] in text
 
 
-@xfail_until_task_7
 def test_doc_release_assets_align_kit_dir_and_p1_residuals():
     """资产清单的套件目录名与 p1 12/8 字节残留实测值须与其他发布文档同步。"""
     assets = (REPO_ROOT / "docs" / "release-assets.md").read_text(encoding="utf-8")
