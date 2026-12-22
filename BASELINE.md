@@ -294,7 +294,7 @@ r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0
 | S11 独立解封 | `nikon-fw-key-tool/decrypt_firmware.py` 解出 5 个模块（`ex2070_030000.bi`、`_tpj01_0210.bin`、`eg2070_0501p1.bi`、`vr2070_010100.bi`、`li2070_0311b0.bi`），各模块 CRC 与包 CRC 通过，解出的 MAIN 模块等于 `main.main` 加 2 字节 CRC16 尾，其余 4 个模块与原厂包逐字节相同 |
 | S12 可执行映射记录 | 前像等于 card-wav 的记录 `{2, 15, 0x44F6C000, 0x44F71000, 0x44F6C000}`，后像只把终点延长到 `0x44F75000`（见上一节） |
 
-验证状态：z8-qemu 自动化冒烟 2026-12-22 在这份合成上通过，项目是 V1、V2、V3、V3b（`SAFE.FLAG` 在 `FENESTRA/`、`FWEXT/` 和卡根三个位置）、V3c、V3d（空 `FWEXT` 卡激活）和 V4 的 `FWEXT` 变体，明细见 `docs/manual-verification.md` 第十一节。这份合成没有上真机，交互核验（V5 到 V10）也没有在它上面做，`release-manifest.json` 的 `device_verified` 是 `false`。真机验证从完整的 05.01.p1 开始，D3 最先做（D21），规程见 `docs/plan-device-stages.md`。
+验证状态：z8-qemu 自动化冒烟 2026-12-22 在这份合成上通过，项目是 V1、V2、V3、V3b（`SAFE.FLAG` 在 `FENESTRA/`、`FWEXT/` 和卡根三个位置）、V3c、V3d（空 `FWEXT` 卡激活）和 V4 的 `FWEXT` 变体，明细见 `docs/manual-verification.md` 第十一节。这份合成没有上真机，交互核验（V5 到 V10）也没有在它上面做，`release-manifest.json` 的 `device_verified` 是 `false`。真机验证从完整的 05.01.p1 开始，D1 通过后 D3 先于其余各阶段做（D21），规程见 `docs/plan-device-stages.md`。
 
 复现命令在仓库根目录执行。`uv run python scripts/build_release_patch.py` 重新合成、归档旧文件、渲染补丁、生成 `card-models.json`，并把实测值写回 `release-manifest.json`。`uv run python scripts/build_gui_data.py` 生成数据目录，它要先备齐 `card-assets/`、`manuals/`、`build/inputs/lut/` 里的 F LUT 包 v0.5.2 和 `build/aio-z8ext/`。命令行套件由 `uv run python scripts/build_release_kit.py build/z8-modfusion-kit-v1.1.0` 组装，套件在根目录附带 `card-models.json`，不带模型文件。设计与实施计划见 `docs/superpowers/specs/2026-12-20-z8-extended-c471-nfp-v0.5.2-integration-design.md` 与 `docs/superpowers/plans/2026-12-22-z8-extended-integration-plan-c.md`。
 
