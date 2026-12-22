@@ -111,9 +111,12 @@ try {
         "--include-data-files=$slimFfmpeg=z8aio_gui_data/ffmpeg.exe",
         "--include-data-dir=$stage\z8aio_gui_data=z8aio_gui_data",
         # Nuitka 的 --include-data-dir 把 .BIN 当作代码文件忽略。18 个卡上资源文件在 models/ 的三个
-        # 子目录（filmsim、ipu、neupro_s）里，用三段式「源目录=目标目录=模式」递归带进去，
-        # 目录结构保持不变。
-        "--include-data-files=$stage\z8aio_gui_data\models=z8aio_gui_data/models=**/*.BIN",
+        # 子目录（filmsim、ipu、neupro_s）里，每个子目录一条「源模式=目标目录/」带进去，
+        # 目录结构保持不变。三段式「源=目标=模式」在 Nuitka 4.4.2 会报
+        # "matches more than one file, but target has no trailing slash"，不用。
+        "--include-data-files=$stage\z8aio_gui_data\models\ipu\*.BIN=z8aio_gui_data/models/ipu/",
+        "--include-data-files=$stage\z8aio_gui_data\models\neupro_s\*.BIN=z8aio_gui_data/models/neupro_s/",
+        "--include-data-files=$stage\z8aio_gui_data\models\filmsim\*.BIN=z8aio_gui_data/models/filmsim/",
         "--include-data-files=$stage\z8aio_gui_data\tools\*=z8aio_gui_data/tools/",
         "--include-data-files=$stage\refs\z8-card-wav\resources\input.json=resources/input.json",
         # Qt 插件：Nuitka 默认带一整套，--include-qt-plugins 只会往上加，往下减要用
