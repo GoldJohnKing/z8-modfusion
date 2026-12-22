@@ -1021,6 +1021,62 @@ def test_generate_keeps_an_existing_fwext_when_placement_fails_midway(
     assert out.is_dir()
 
 
+def test_generate_writes_card_models_json_through_the_atomic_helper(
+    tmp_path, monkeypatch
+):
+    """card-models.json 与 release.py 写 verification.json 的做法相同：
+    临时文件写盘、fsync、核对哈希、os.replace 到固定文件名，失败不留残迹。"""
+    res = _resources(tmp_path)
+    out = tmp_path / "out"
+    monkeypatch.setattr(controller, "run_build", _fake_run_build(res, []))
+    calls = []
+    real_write = controller._atomic_write_bytes
+
+    def spy_write(path, data, **kwargs):
+        calls.append((Path(path), data, kwargs))
+        return real_write(path, data, **kwargs)
+
+    monkeypatch.setattr(controller, "_atomic_write_bytes", spy_write)
+
+    result = controller.generate(tmp_path / "stock.bin", res, out)
+
+    assert result.result == "PASS"
+    assert len(calls) == 1
+    path, data, kwargs = calls[0]
+    assert path == out / controller.CARD_MODELS_FILENAME
+    assert kwargs == {}
+    assert data == controller.render_card_models(result.placement)
+    assert data.endswith(b"\n")
+    assert json.loads(data.decode("utf-8"))["files"] == result.placement["written"]
+    assert (out / controller.CARD_MODELS_FILENAME).read_bytes() == data
+    # 结束后 out 里没有临时文件
+    assert not [name for name in os.listdir(out) if name.endswith(".tmp")]
+
+
+def test_generate_reports_a_failed_card_models_write_and_cleans_up(
+    tmp_path, monkeypatch
+):
+    """card-models.json 写不出来时报告 ERROR，这次建出来的 FWEXT 和升级包一起清掉。"""
+    res = _resources(tmp_path)
+    out = tmp_path / "out"
+    monkeypatch.setattr(controller, "run_build", _fake_run_build(res, []))
+
+    def failing_write(_path, _data, **_kwargs):
+        raise release.ReleaseError("cannot replace card-models.json: target locked")
+
+    monkeypatch.setattr(controller, "_atomic_write_bytes", failing_write)
+
+    result = controller.generate(tmp_path / "stock.bin", res, out)
+
+    assert result.result == "ERROR"
+    assert result.exit_code == 2
+    assert "FWEXT" in result.message
+    assert "target locked" in result.message
+    assert result.placement is None
+    assert not (out / res.manifest.output.filename).exists()
+    assert not out.exists()
+
+
 def test_generate_error_code_two(tmp_path, monkeypatch):
     res = _resources(tmp_path)
     calls = []

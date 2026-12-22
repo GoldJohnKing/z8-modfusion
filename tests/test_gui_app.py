@@ -715,9 +715,10 @@ def test_generate_shows_steps_result_and_completion(tmp_path, qapp, monkeypatch)
     completion_text = box.info[0][1]
     assert "存储卡" in completion_text
     assert "FWEXT" in completion_text
-    # 第二行说明 FWEXT 文件夹里是模型文件和 ZF_GRAIN.BIN，以及它的用途
+    # 第二行说明 FWEXT 文件夹里是模型文件，勾选时还有 ZF_GRAIN.BIN，以及它的用途
     assert completion_text.splitlines()[1] == (
-        "FWEXT 文件夹里是这次选定的对焦优化模型文件和 ZF_GRAIN.BIN，固件从卡上读取它们。"
+        "FWEXT 文件夹里是这次选定的对焦优化模型文件，勾选了「写入 ZF_GRAIN.BIN」时"
+        "还有 ZF_GRAIN.BIN，固件从卡上读取它们。"
         "扩展功能也靠这个文件夹启用，固件会把一些功能的信息存成文件放在里面。"
     )
     # 第三行给从旧版升级的用户：FENESTRA 改名为 FWEXT，不并存
@@ -744,7 +745,8 @@ def test_completion_text_and_user_guide_explain_verification_json():
     assert gui_app.COMPLETION_TEXT.splitlines() == [
         "把 out 文件夹里的升级包 .bin 文件和 FWEXT 文件夹拷贝到存储卡根目录。",
         (
-            "FWEXT 文件夹里是这次选定的对焦优化模型文件和 ZF_GRAIN.BIN，固件从卡上读取它们。"
+            "FWEXT 文件夹里是这次选定的对焦优化模型文件，勾选了「写入 ZF_GRAIN.BIN」时"
+            "还有 ZF_GRAIN.BIN，固件从卡上读取它们。"
             "扩展功能也靠这个文件夹启用，固件会把一些功能的信息存成文件放在里面。"
         ),
         "存储卡上已经有旧版的 FENESTRA 文件夹时，先把它改名为 FWEXT 再拷贝，两个文件夹不要并存。",
@@ -753,6 +755,8 @@ def test_completion_text_and_user_guide_explain_verification_json():
         "然后在相机上执行固件升级。",
     ]
     assert "FENESTRA 文件夹现在是空的" not in gui_app.COMPLETION_TEXT
+    # 取消勾选时 FWEXT 里没有 ZF_GRAIN.BIN，固定文字不能把它说成一定有
+    assert "勾选了「写入 ZF_GRAIN.BIN」时还有 ZF_GRAIN.BIN" in gui_app.COMPLETION_TEXT
 
     guide = (REPO_ROOT / "docs" / "release-user-guide.md").read_text(encoding="utf-8")
     assert (
@@ -1236,7 +1240,14 @@ def test_help_pages_explain_fwext_and_old_card_migration(tmp_path, qapp):
     assert (
         "把 out 文件夹里的升级包 .bin 文件和 FWEXT 文件夹复制到存储卡根目录。" in flash
     )
-    assert "FWEXT 文件夹里是这次选定的对焦优化模型文件和 ZF_GRAIN.BIN" in flash
+    assert (
+        "FWEXT 文件夹里是这次选定的对焦优化模型文件，勾选了「写入 ZF_GRAIN.BIN」时"
+        "还有 ZF_GRAIN.BIN，固件从卡上读取它们。"
+    ) in flash
+    # 第 5 步说清旧卡上的 ZF_GRAIN.BIN 按这次的结果处理，不是一律保留
+    assert "卡上原来的 ZF_GRAIN.BIN 按这次的结果处理" in flash
+    assert "请自己删掉" in flash
+    assert "里面的文件保留" not in flash
     assert "先把它改名为 FWEXT" in flash
     assert "两个文件夹不要并存" in flash
     assert f"其它 .bin 文件（例如 {stock_name}）请先移走或删掉。" in flash
@@ -1300,7 +1311,10 @@ def test_help_licenses_page_maps_components_and_reuses_single_license_dialog(
     for comp in gui_help.COMPONENTS:
         assert comp.name in text
     assert "上游无 LICENSE" in text
-    assert "仅限非商业使用" in text
+    # 扩展功能的来源是 z8-extended（GPL-3.0-only），不再是限定非商业使用的 fenestra-z8
+    assert _component("z8_extended").description in text
+    assert "GPL-3.0-only" in text
+    assert "仅限非商业使用" not in text
     assert "图形界面运行库" in text
     assert "动态链接" not in text
     assert "重新构建" not in text
@@ -1340,13 +1354,15 @@ def test_help_licenses_page_maps_components_and_reuses_single_license_dialog(
         if button.objectName() == "licenseBtn"
     ]
 
-    # 遍历全部许可按钮：单一弹窗实例复用，18 个按钮覆盖 16 份内嵌许可正文
+    # 遍历全部许可按钮：单一弹窗实例复用。按钮数来自组件表（每份内嵌许可一个按钮），
+    # 现在是 16 个按钮；正文数来自 z8aio_gui.LICENSE_NAMES，现在是 14 份。
     buttons = [
         button
         for button in help_window.findChildren(QPushButton)
         if button.objectName() == "licenseBtn"
     ]
-    assert len(buttons) == 18
+    assert len(buttons) == sum(len(comp.licenses) for comp in gui_help.COMPONENTS) == 16
+    assert len(LICENSE_NAMES) == 14
     expected = [(comp, doc) for comp in gui_help.COMPONENTS for doc in comp.licenses]
     dialog = None
     bodies = set()
@@ -3154,7 +3170,7 @@ def test_help_window_open_license_rejects_unknown_component(tmp_path, qapp):
     assert hw.license_dialog() is None
 
     models_group = next(g for g in gui_help.FEATURE_GROUPS if g.key == "models")
-    assert models_group.source_label == "expeed7-models，YCX81 / RdWing"
+    assert models_group.source_label == "expeed7-models，YCX81 / RdWing；鸟类 TRUNK1、FIELD1 来自 E7.5-preview"
     window.close()
 
 
@@ -3736,8 +3752,19 @@ def test_popover_title_and_order_follow_the_group_and_variant_order(qapp, tmp_pa
     popover.show_category(selector._category_info("744"), selector.help_button("744"))
     QTest.qWait(30)
     assert popover.title_text() == "主体识别模型 · 鸟类模型说明"
-    assert popover.variant_names()[0].startswith("鸟类 V4")
-    assert popover.variant_names()[-1] == "原厂鸟类模型"
+    # 名称按文字目录的显示顺序排列：默认版本 FIELD1 在最上面，然后是 TRUNK1
+    from z8aio_gui import model_catalog as gui_model_catalog
+
+    bird = gui_model_catalog.CATALOG["744"]
+    names = popover.variant_names()
+    assert names == [
+        bird.variants[key].name
+        for key in gui_model_catalog.ordered_variants("744")
+    ]
+    assert names[0] == "鸟类 FIELD1 (PCNNP744_FIELD1，推荐)"
+    assert names[0].startswith("鸟类 FIELD1")
+    assert names[1].startswith("鸟类 TRUNK1")
+    assert names[-1] == "原厂鸟类模型"
     assert [tag.text() for tag in popover.default_tags()] == ["默认"]
 
 
@@ -4068,7 +4095,7 @@ def test_model_selector_disable_and_restore_controls(qapp, tmp_path):
     selector = app.model_selector
     selector.set_expanded(True)
     selector.set_controls_enabled(False)
-    controls = [selector._toggle_button, selector.reset_button, *selector._combos.values(), *selector._help_buttons.values()]
+    controls = [selector._toggle_button, selector.reset_button, selector._grain_box, *selector._combos.values(), *selector._help_buttons.values()]
     assert all(not w.isEnabled() for w in controls)
     assert selector._toggle_button.icon().availableSizes(QIcon.Mode.Disabled)
     selector.set_controls_enabled(True)
@@ -4112,14 +4139,28 @@ def test_generation_result_shows_model_summary(qapp, tmp_path, monkeypatch):
         app.close()
 
 
-def test_help_window_mentions_pcnnp744_v4_and_custom_models():
+def test_help_window_mentions_pcnnp744_field1_and_custom_models():
+    """帮助窗口的模型组：鸟类默认 PCNNP744_FIELD1（D16），两句说明取自 D17，署名是 D18。"""
+    from z8aio.catalog import CATEGORIES
+
+    bird = CATEGORIES["744"].variants
     models_group = next(g for g in gui_help.FEATURE_GROUPS if g.key == "models")
     joined = "\n".join(
-        [models_group.title, models_group.note, *(f"{i.title}\n{i.description}" for i in models_group.items)]
+        [models_group.title, models_group.source_label, models_group.note, *(f"{i.title}\n{i.description}" for i in models_group.items)]
     )
     assert "自定义对焦优化模型" in joined
-    assert "PCNNP744_V4" in joined
+    # 帮助窗口只点出默认版本 FIELD1 的文件名，不再写 V4
+    assert "默认 PCNNP744_FIELD1" in joined
+    assert "PCNNP744_V4" not in joined
     assert "PCNNP744_V3_CAL" not in joined
+    assert "TRUNK1" in joined
+    # D17 的两句说明和 D18 的署名与 z8aio.catalog 相同
+    for key in ("field1", "trunk1"):
+        assert bird[key].description in joined
+    attribution = bird["field1"].attribution
+    assert attribution is not None
+    for value in (attribution.author, attribution.community, attribution.project):
+        assert value in joined
     assert "QDATA_ANI_V2" in joined
     assert "QDATA_VEH_V2" in joined
     assert "问号说明卡片只显示文字说明" in joined
@@ -4323,8 +4364,11 @@ def test_companion_tools_view_renders_cards_emits_key_and_tracks_busy_state(qapp
         neutral_badges = [
             lbl for lbl in view.findChildren(QLabel) if lbl.objectName() == "toolBadgeNeutral"
         ]
-        assert len(accent_badges) == 5
-        assert len(neutral_badges) == 5
+        # 每张卡片一枚主徽标和一枚次徽标，数量来自注册表（五个工具加两份使用手册）
+        accent_count = sum(1 for spec in COMPANION_TOOLS for _text, kind in spec.badges if kind == "accent")
+        neutral_count = sum(1 for spec in COMPANION_TOOLS for _text, kind in spec.badges if kind == "neutral")
+        assert len(accent_badges) == accent_count == len(COMPANION_TOOLS)
+        assert len(neutral_badges) == neutral_count == len(COMPANION_TOOLS)
         for badge in (*accent_badges, *neutral_badges):
             assert badge.property("role") == "badge"
 
@@ -4603,14 +4647,21 @@ def test_app_mode_switcher_toggles_pages_relayouts_and_blocks_drop_in_tools_mode
         qapp.processEvents()
 
         assert window.current_mode == gui_app.MODE_FIRMWARE == "firmware"
-        assert window.companion_tool_keys() == (
+        # 配套工具页的卡片按注册表的顺序：五个工具在前，两份使用手册在后
+        tool_keys = tuple(spec.key for spec in gui_companion_tools.COMPANION_TOOLS)
+        assert window.companion_tool_keys() == tool_keys
+        assert tool_keys[:5] == (
             "slot_manager",
             "lut_to_np3",
             "nfp_f_lut",
             "chroma_atlas",
             "shutter_clipper",
         )
-        assert window._mode_switcher.button_for(gui_app.MODE_TOOLS).text() == "配套工具 · 5"
+        assert tool_keys[-2:] == gui_companion_tools.MANUAL_KEYS
+        # 切换栏上的数字是注册表的条目数
+        assert window._mode_switcher.button_for(gui_app.MODE_TOOLS).text() == (
+            f"配套工具 · {len(gui_companion_tools.COMPANION_TOOLS)}"
+        )
         assert window.width() == 648
         assert window.minimumWidth() == window.maximumWidth() == 648
         fw_height = window.height()
@@ -6181,14 +6232,16 @@ def test_tools_mode_height_is_not_stretched_by_hidden_firmware_page(
 ):
     """隐藏的固件页比配套工具页高时，切到配套工具页的窗口高度不被它撑高。
 
-    配套工具页有五张卡片后比任何状态的固件页都高，这个场景只在配套工具页较短时
-    才摆得出来。所以这里只给配套工具页放两张卡片。完整五张卡片下的来回切换由
-    test_tools_mode_height_follows_the_visible_page_with_four_cards 覆盖。
+    配套工具页有七张卡片（五个工具加两份使用手册）后比任何状态的固件页都高，这个
+    场景只在配套工具页较短时才摆得出来。所以这里只给配套工具页放注册表的前两张
+    卡片，并把使用手册的分组设成空，主窗口就不加「使用手册」标题。完整目录下的
+    来回切换由 test_tools_mode_height_follows_the_visible_page_with_four_cards 覆盖。
     """
-    assert len(gui_companion_tools.COMPANION_TOOLS) == 5
-    monkeypatch.setattr(
-        gui_app, "COMPANION_TOOLS", gui_companion_tools.COMPANION_TOOLS[:2]
-    )
+    tools = gui_companion_tools.COMPANION_TOOLS
+    # 注册表的前两项不是使用手册，截到前两项后页面里没有手册的卡片
+    assert set(gui_companion_tools.MANUAL_KEYS).isdisjoint(spec.key for spec in tools[:2])
+    monkeypatch.setattr(gui_app, "COMPANION_TOOLS", tools[:2])
+    monkeypatch.setattr(gui_app, "MANUAL_KEYS", ())
     data, stock = _fake_data(tmp_path)
     resources = load_resources(data)
     box = _FakeMessageBox()
@@ -6269,8 +6322,9 @@ def test_tools_mode_height_is_not_stretched_by_hidden_firmware_page(
 def test_tools_mode_height_follows_the_visible_page_with_four_cards(
     tmp_path, qapp, monkeypatch
 ):
-    """完整目录下配套工具页有五张卡片，比固件页高。来回切换时窗口高度只跟可见页走：
-    切到配套工具页是它自己的高度，切回固件页缩回固件页的高度，不被隐藏页撑着。"""
+    """完整目录下配套工具页有七张卡片（五个工具加两份使用手册），比固件页高。
+    来回切换时窗口高度只跟可见页走：切到配套工具页是它自己的高度，切回固件页缩回
+    固件页的高度，不被隐藏页撑着。"""
     data, stock = _fake_data(tmp_path)
     resources = load_resources(data)
     box = _FakeMessageBox()
@@ -6287,13 +6341,11 @@ def test_tools_mode_height_follows_the_visible_page_with_four_cards(
         qapp.processEvents()
 
     try:
-        assert window.companion_tool_keys() == (
-            "slot_manager",
-            "lut_to_np3",
-            "nfp_f_lut",
-            "chroma_atlas",
-            "shutter_clipper",
+        # 卡片按注册表的顺序，两份使用手册排在最后，前面有「使用手册」分组标题
+        assert window.companion_tool_keys() == tuple(
+            spec.key for spec in gui_companion_tools.COMPANION_TOOLS
         )
+        assert window.companion_tool_keys()[-2:] == gui_companion_tools.MANUAL_KEYS
         _settle()
         initial_fw_height = window.height()
 
@@ -6520,13 +6572,14 @@ def test_generate_passes_the_zf_grain_checkbox_to_the_controller(qapp, tmp_path,
     monkeypatch.setattr(gui_app, "QMessageBox", box)
     seen = {}
 
-    def fake_generate(stock_path, resources_arg, out_dir, on_step=None, **extra):
+    # App.generate() 全部用关键字参数调用 controller.generate()
+    def fake_generate(stock, resources, out_dir, on_step=None, **extra):
         seen.update(extra)
         if on_step is not None:
             for label in controller.STEP_LABELS.values():
                 on_step(label)
         return dataclasses.replace(
-            _pass_result(resources_arg.manifest),
+            _pass_result(resources.manifest),
             model_selection=dict(gui_app.DEFAULT_SELECTION),
             zf_grain=extra.get("zf_grain", True),
         )
@@ -6594,6 +6647,28 @@ def test_companion_tools_page_has_a_manual_section_before_the_manuals(qapp, tmp_
         assert view.card_keys()[-2:] == gui_companion_tools.MANUAL_KEYS
         for key in gui_companion_tools.MANUAL_KEYS:
             assert view.button_for(key).text() == "打开"
+    finally:
+        app.close()
+
+
+def test_app_omits_the_manual_section_title_when_a_manual_card_is_missing(
+    qapp, tmp_path, monkeypatch
+):
+    """注册表里缺任何一份使用手册的卡片时，主窗口不加「使用手册」标题，也照常启动。"""
+    data, _stock = _fake_data(tmp_path)
+    tools = gui_companion_tools.COMPANION_TOOLS
+    assert set(gui_companion_tools.MANUAL_KEYS) <= {spec.key for spec in tools}
+    monkeypatch.setattr(gui_app, "COMPANION_TOOLS", tools[:2])
+    app = gui_app.App(load_resources(data), tmp_path / "out")
+    try:
+        view = app._companion_view
+        assert view.card_keys() == tuple(spec.key for spec in tools[:2])
+        texts = [label.text() for label in view.findChildren(QLabel)]
+        assert gui_companion_tools.MANUAL_SECTION_TITLE not in texts
+        # 切换栏上的数字跟着截短后的注册表走
+        assert app._mode_switcher.button_for(gui_app.MODE_TOOLS).text() == (
+            f"配套工具 · {len(tools[:2])}"
+        )
     finally:
         app.close()
 

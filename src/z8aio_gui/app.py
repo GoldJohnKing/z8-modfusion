@@ -94,7 +94,8 @@ PREPARING_TEXT = "准备生成…"
 COMPARE_HINT = "请与发布页公布的 SHA-256 核对。"
 COMPLETION_TEXT = (
     "把 out 文件夹里的升级包 .bin 文件和 FWEXT 文件夹拷贝到存储卡根目录。\n"
-    "FWEXT 文件夹里是这次选定的对焦优化模型文件和 ZF_GRAIN.BIN，固件从卡上读取它们。"
+    "FWEXT 文件夹里是这次选定的对焦优化模型文件，勾选了「写入 ZF_GRAIN.BIN」时"
+    "还有 ZF_GRAIN.BIN，固件从卡上读取它们。"
     "扩展功能也靠这个文件夹启用，固件会把一些功能的信息存成文件放在里面。\n"
     "存储卡上已经有旧版的 FENESTRA 文件夹时，先把它改名为 FWEXT 再拷贝，两个文件夹不要并存。\n"
     "卡上只保留这一个 .bin 文件，其它 .bin 文件先删掉。\n"
@@ -485,7 +486,10 @@ class App(QWidget):
         self._companion_view = CompanionToolsView(COMPANION_TOOLS, self.palette)
         self._companion_view.tool_requested.connect(self.open_companion_tool)
         # 两份使用手册排在配套工具之后，前面加一行「使用手册」分组标题（设计 D19）。
-        self._companion_view.add_section_title(MANUAL_SECTION_TITLE, MANUAL_KEYS[0])
+        # 注册表里每一份手册的卡片都在时才加，缺任何一份都不加。
+        card_keys = self._companion_view.card_keys()
+        if MANUAL_KEYS and all(key in card_keys for key in MANUAL_KEYS):
+            self._companion_view.add_section_title(MANUAL_SECTION_TITLE, MANUAL_KEYS[0])
         self._tools_scroll = _ToolsScrollArea(self)
         self._tools_scroll.setObjectName("toolsScroll")
         self._tools_scroll.setWidgetResizable(True)

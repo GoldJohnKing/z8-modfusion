@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import os
 import stat
 import sys
@@ -269,6 +270,40 @@ def test_manual_files_on_disk_match_the_recorded_sizes_and_hashes():
         assert path.is_file(), f"缺少使用手册：{path}"
         assert path.stat().st_size == spec.expected_size
         assert sha256_file(path) == spec.expected_sha256
+
+
+def _help_window_string_constants() -> list[str]:
+    """help_window.py 源码里的全部字符串常量。
+
+    图形界面的帮助窗口模块导入时要 PySide6，这里不导入它，用 ast 读源码。
+    相邻的字符串字面量在语法分析时已经合并成一个常量。
+    """
+    source = (REPO_ROOT / "src" / "z8aio_gui" / "help_window.py").read_text(
+        encoding="utf-8"
+    )
+    return [
+        node.value
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+    ]
+
+
+def test_help_window_bird_texts_tie_to_the_catalog_by_ast():
+    """帮助窗口里鸟类 TRUNK1、FIELD1 的两句说明（D17）和署名（D18）与 z8aio.catalog 相同。"""
+    from z8aio.catalog import CATEGORIES
+
+    bird = CATEGORIES["744"].variants
+    constants = _help_window_string_constants()
+    assert any("PCNNP744_FIELD1" in text for text in constants)
+    for key in ("field1", "trunk1"):
+        description = bird[key].description
+        assert description is not None
+        assert any(description in text for text in constants), key
+    attribution = bird["field1"].attribution
+    assert attribution is not None and bird["trunk1"].attribution == attribution
+    for field in ("author", "community", "project", "url"):
+        value = getattr(attribution, field)
+        assert any(value in text for text in constants), field
 
 
 def test_default_tools_cache_dir_windows_and_posix(monkeypatch, tmp_path):

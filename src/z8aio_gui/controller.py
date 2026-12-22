@@ -11,7 +11,7 @@ from pathlib import Path
 
 from z8aio import card_assets
 from z8aio.catalog import CATEGORIES, normalize_selection
-from z8aio.release import Manifest, run_build, sha256_file
+from z8aio.release import Manifest, _atomic_write_bytes, run_build, sha256_file
 
 from .resources import Resources
 
@@ -427,6 +427,12 @@ def card_models_payload(placement: dict) -> dict:
     }
 
 
+def render_card_models(placement: dict) -> bytes:
+    """输出目录里 card-models.json 的字节内容（缩进 2，UTF-8，末尾换行）。"""
+    text = json.dumps(card_models_payload(placement), ensure_ascii=False, indent=2)
+    return text.encode("utf-8") + b"\n"
+
+
 def check_fwext(out_dir: Path) -> tuple[bool, str]:
     """自检用：核对输出目录里的 FWEXT 与 card-models.json 是否一致，返回 (是否通过, 说明)。
 
@@ -489,8 +495,9 @@ def generate(
 
     固件通过 release.run_build 生成，不带模型。升级包通过校验后，按模型选择把 7 个
     类别的文件和 ZF_GRAIN.BIN（zf_grain 为真时）放进输出目录的 FWEXT，规则见
-    card_assets.place_selection()，并写出 card-models.json。模型选择无效时不调用
-    run_build，直接返回 ERROR。FWEXT 这一步出错时清理半成品并给出提示。
+    card_assets.place_selection()，并写出 card-models.json（原子写入，同
+    release.py 写 verification.json 的做法）。模型选择无效时不调用 run_build，直接
+    返回 ERROR。FWEXT 这一步出错时清理半成品并给出提示。
     """
     out_dir = Path(out_dir)
     manifest = resources.manifest
@@ -590,11 +597,9 @@ def generate(
             zf_grain=zf_grain,
             assets_dir=_card_assets_dir(resources),
         )
-        (out_dir / CARD_MODELS_FILENAME).write_text(
-            json.dumps(card_models_payload(placement), ensure_ascii=False, indent=2)
-            + "\n",
-            encoding="utf-8",
-        )
+        # 与 release.py 写 verification.json 的做法相同：临时文件写盘、核对哈希、
+        # os.replace 到固定文件名，失败不留残迹。写入失败抛 ReleaseError（RuntimeError）。
+        _atomic_write_bytes(out_dir / CARD_MODELS_FILENAME, render_card_models(placement))
     except (OSError, RuntimeError, ValueError) as exc:
         _cleanup_partial_out(
             out_dir, manifest.output.filename, created_fwext=not fwext_existed
