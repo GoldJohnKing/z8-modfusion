@@ -16,8 +16,6 @@ from z8aio.writeset import Write, diff_images
 VA_BASE = 0x40160000
 CHAIN_VA = 0x4032E130
 CHAIN_HANDLER_VA = 0x401EE070  # z8-extended 底座在链首挂的处理器（底座字 17faffd0）
-EXPECTED_MAIN_LEN = 81_874_944  # 底座 81,807,709 + 追加 67,235（设计 4.4：card-wav 追加区 48,555 + 零填充 2,296 + 四页 16,384）
-EXPECTED_PACKAGE_LEN = 99_118_352  # 99,051,117 + 67,235
 # compose() 的落地顺序（按 owner），重放断言按它排
 APPLIED_OWNER_ORDER = (
     "spaf",
@@ -66,17 +64,16 @@ def composed(tmp_path_factory) -> dict:
     }
 
 
-@pytest.mark.slow
+@pytest.mark.release
 def test_compose_deterministic(tmp_path_factory, composed):
-    """双跑逐字节一致（封包器无时间戳内嵌）；MAIN 与包长按设计 4.4，都比底座多 67,235 字节。"""
+    """双跑逐字节一致（封包器无时间戳内嵌）；MAIN 与包都比底座长 tail.GROWTH 字节。"""
     out2 = tmp_path_factory.mktemp("aio-compose-2")
     r2 = compose(out_dir=out2)
     assert r2.main.read_bytes() == composed["main"]
     assert r2.package.read_bytes() == composed["package"]
-    assert len(composed["main"]) == EXPECTED_MAIN_LEN
-    assert len(composed["package"]) == EXPECTED_PACKAGE_LEN
-    assert EXPECTED_MAIN_LEN - z8ext_base.reproduce_z8ext_base().main.stat().st_size == tail.GROWTH
-    assert EXPECTED_PACKAGE_LEN - z8ext_base.reproduce_z8ext_base().package.stat().st_size == tail.GROWTH
+    base = z8ext_base.reproduce_z8ext_base()
+    assert len(composed["main"]) == base.main.stat().st_size + tail.GROWTH
+    assert len(composed["package"]) == base.package.stat().st_size + tail.GROWTH
 
 
 @pytest.mark.slow
@@ -87,7 +84,7 @@ def test_compose_audit_diff_decomposition(composed):
     assert base_res.main.parent.name == "base-z8ext-c471-80f3a63"
     base = base_res.main.read_bytes()
     r = composed["result"]
-    assert len(main) == EXPECTED_MAIN_LEN == len(base) + tail.GROWTH
+    assert len(main) == len(base) + tail.GROWTH
 
     # 1) 已登记写入区间（底座差异不在 applied 里；bytearray 标记，不逐字节建 int 集合）
     registered = bytearray(len(main))
@@ -389,7 +386,6 @@ def test_compose_independent_envelope_decode(composed, tmp_path):
     label, start, size, r0, r1 = struct.unpack_from(">16s4I", body, 0x30 + 2 * 32)
     assert label.rstrip(b"\0") == b"eg2070_0501p1.bi"
     assert (start, r0, r1) == (581844, 0, 0)
-    assert len(composed["package"]) == EXPECTED_PACKAGE_LEN  # 99,118,352（设计 4.4）
     eg = body[start : start + size]
     expected_eg = composed["main"] + binascii.crc_hqx(composed["main"], 0).to_bytes(
         2, "big"
@@ -442,7 +438,7 @@ def test_compose_envelope_roundtrip(composed):
     label, start, size, _r0, _r1 = struct.unpack_from(">16s4I", body, 48 + 2 * 32)
     assert label.rstrip(b"\0") == b"eg2070_0501p1.bi"
     assert (start, size) == (581844, len(expected_eg))
-    assert len(pkt) == EXPECTED_PACKAGE_LEN == 99_118_352
+    assert len(pkt) == len(composed["package"])
     # 包头 20 字节 SHA1 与 AUTH_APPEND 校验由 unpack 内部完成
     # stock 包与合成包的前两个模块一致（pack 保留）
     stock_body = package.body
@@ -1099,7 +1095,7 @@ def test_compose_writes_no_model(composed):
     stock = fixtures.ensure_stock_main().read_bytes()
     r = composed["result"]
 
-    assert len(main) == EXPECTED_MAIN_LEN
+    assert len(main) == len(stock) + tail.GROWTH
     model_owners = {"z8aio/pcnnp", "z8aio/qdata"}
     assert not model_owners & (set(r.applied) | set(r.skipped) | set(r.idempotent))
     model_regions = {

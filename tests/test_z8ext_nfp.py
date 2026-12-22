@@ -238,7 +238,7 @@ def test_check_repos_rejects_wrong_commit_and_missing_or_moved_tag(tmp_path, mon
         nfp.check_repos()
 
 
-@pytest.mark.slow
+@pytest.mark.release
 def test_bundle_builds_twice_identically_and_matches_pins(tmp_path):
     a = nfp.build_nfp_bundle(tmp_path / "a")
     b = nfp.build_nfp_bundle(tmp_path / "b")

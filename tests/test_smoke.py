@@ -1263,7 +1263,7 @@ def test_build_r31_card_safe_flag_presets(tmp_path, capsys):
     assert cluster(flag["first_cluster"])[:5] == b"SAFE\n"
 
 
-@pytest.mark.slow
+@pytest.mark.release
 def test_boot_smoke_final_package(composed_main, tmp_path):
     """V1 无卡安全旁路引导冒烟：检查全过（≥200，参照 208）、零 panic、干净退出、拍摄就绪。"""
     from z8aio.smoke import boot_smoke
@@ -1272,7 +1272,7 @@ def test_boot_smoke_final_package(composed_main, tmp_path):
     assert smoke.result["owned_qemu_stopped"] is True
 
 
-@pytest.mark.slow
+@pytest.mark.release
 def test_execution_probe_chain_sites(composed_main, tmp_path):
     """V2 无卡安全旁路执行证据门禁：链上六级（处理器 0x401EE070）用新断点表在整机流中真实执行。"""
     from z8aio.smoke import execution_probe
@@ -1284,7 +1284,7 @@ def test_execution_probe_chain_sites(composed_main, tmp_path):
     assert set(result["names_unhit"]) <= EXPECTED_EVENT_DRIVEN
 
 
-@pytest.mark.slow
+@pytest.mark.release
 def test_boot_smoke_and_probe_with_empty_fenestra_card(composed_main, tmp_path):
     """V3 带空 FENESTRA/ 虚拟卡激活态：引导冒烟全过 + 六级链全命中 + Z8NfControlState 激活态。"""
     from z8aio.smoke import NF_BYPASS_NONE, NF_CTRL_MAGIC, boot_smoke, execution_probe
@@ -1319,7 +1319,7 @@ def test_boot_smoke_and_probe_with_empty_fenestra_card(composed_main, tmp_path):
     assert nf["active_drive"] in (1, 2)
 
 
-@pytest.mark.slow
+@pytest.mark.release
 def test_boot_smoke_with_empty_fwext_card_is_active(composed_main, tmp_path):
     """V3d 新目录（设计 5.2）：卡上只有空的 FWEXT 目录时引导冒烟全过，合成进入激活态。"""
     from z8aio.smoke import NF_BYPASS_NONE, NF_CTRL_MAGIC, boot_smoke, execution_probe
@@ -1383,25 +1383,25 @@ def _probe_safe_flag_card(composed_main, tmp_path, card_name: str, label: str) -
     return result
 
 
-@pytest.mark.slow
+@pytest.mark.release
 def test_execution_probe_with_safe_flag_enters_bypass(composed_main, tmp_path):
     """V3b 第一个位置：旧的 FENESTRA/SAFE.FLAG（fen-safe-r31.raw）进入安全旁路态。"""
     _probe_safe_flag_card(composed_main, tmp_path, "fen-safe-r31.raw", "v3b")
 
 
-@pytest.mark.slow
+@pytest.mark.release
 def test_execution_probe_with_safe_flag_in_fwext_enters_bypass(composed_main, tmp_path):
     """V3b 第二个位置：FWEXT/SAFE.FLAG（fwext-safe.raw）进入安全旁路态。"""
     _probe_safe_flag_card(composed_main, tmp_path, "fwext-safe.raw", "v3b-fwext")
 
 
-@pytest.mark.slow
+@pytest.mark.release
 def test_execution_probe_with_safe_flag_at_card_root_enters_bypass(composed_main, tmp_path):
     """V3b 第三个位置：卡根的 SAFE.FLAG（root-safe.raw）进入安全旁路态。"""
     _probe_safe_flag_card(composed_main, tmp_path, "root-safe.raw", "v3b-root")
 
 
-@pytest.mark.slow
+@pytest.mark.release
 def test_execution_probe_with_legacy_r17_card_activates(composed_main, tmp_path):
     """V3c 含 r17 老文件与既有 *.CFG（无 SAFE.FLAG）老卡兼容：六级链全命中且 3 份配置全加载。"""
     from z8aio.smoke import NF_BYPASS_NONE, NF_CTRL_MAGIC, execution_probe
@@ -1555,7 +1555,7 @@ def test_smoke_rejects_missing_main_or_comma_or_bad_seconds_before_rmtree(tmp_pa
             assert marker.is_file(), f"{label}: bad seconds wiped existing out_dir"
 
 
-@pytest.mark.slow
+@pytest.mark.release
 def test_v5_extensions_menu_walk(tmp_path, composed_main):
     """V5 12 步固定按键巡检：进入 Z8 Extensions -> Live Photo -> FilmSim/HDF，零卡死零 panic。"""
     from z8aio.smoke import V5_MENU_SEQUENCE, menu_walk_smoke

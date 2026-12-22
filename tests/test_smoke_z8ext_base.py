@@ -66,14 +66,14 @@ def test_execution_probe_rejects_bad_enabled_mask(tmp_path, bad):
         smoke.execution_probe(main, out_dir=tmp_path / "out", expect_enabled_mask=bad)
 
 
-@pytest.mark.slow
+@pytest.mark.release
 def test_base_boot_smoke_without_card(fallback_main, tmp_path):
     result = smoke.boot_smoke(fallback_main, out_dir=tmp_path / "v1", seconds=120)
     assert len(result.result["checks"]) >= smoke.MIN_CHECKS
     assert result.result["owned_qemu_stopped"] is True
 
 
-@pytest.mark.slow
+@pytest.mark.release
 def test_base_probe_hits_chain_head_and_handler_without_card(fallback_main, tmp_path):
     result = _probe(fallback_main, tmp_path / "p")
     assert result["names_hit"]["chain-head"] >= 1
@@ -82,7 +82,7 @@ def test_base_probe_hits_chain_head_and_handler_without_card(fallback_main, tmp_
     assert result["probe_sites"] == {"0x4032e130": "chain-head", "0x401ee070": "chain-base-handler"}
 
 
-@pytest.mark.slow
+@pytest.mark.release
 def test_base_probe_with_empty_fenestra_card_is_active(fallback_main, tmp_path):
     card = _sparse_copy()(CARDS_DIR / "fen-empty-r31.raw", tmp_path / "v3.raw")
     result = _probe(
@@ -95,7 +95,7 @@ def test_base_probe_with_empty_fenestra_card_is_active(fallback_main, tmp_path):
     assert nf["active_drive"] in (1, 2)
 
 
-@pytest.mark.slow
+@pytest.mark.release
 def test_base_probe_with_safe_flag_card_enters_bypass(fallback_main, tmp_path):
     card = _sparse_copy()(CARDS_DIR / "fen-safe-r31.raw", tmp_path / "v3b.raw")
     result = _probe(
@@ -108,7 +108,7 @@ def test_base_probe_with_safe_flag_card_enters_bypass(fallback_main, tmp_path):
     print("SAFE.FLAG bypass_reason:", nf["bypass_reason"])
 
 
-@pytest.mark.slow
+@pytest.mark.release
 def test_base_probe_with_legacy_r17_card_is_active(fallback_main, tmp_path):
     card = _sparse_copy()(CARDS_DIR / "fen-legacy-r17.raw", tmp_path / "v3c.raw")
     result = _probe(

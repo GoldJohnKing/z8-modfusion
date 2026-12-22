@@ -324,7 +324,7 @@ def test_reproduce_refuses_a_wrong_build_id_and_a_missing_payload_elf(tmp_path, 
     assert (out / "main.main").read_bytes() == b"m"
 
 
-@pytest.mark.slow
+@pytest.mark.release
 def test_base_reproduces_twice_and_matches_pins(tmp_path):
     hashes = zb.verify_reproducible(tmp_path)
     assert hashes["main.main"] == zb.BASE_MAIN_SHA256
