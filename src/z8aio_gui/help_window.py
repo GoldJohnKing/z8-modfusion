@@ -104,13 +104,16 @@ FEATURE_GROUPS: tuple[FeatureGroup, ...] = (
                     "「Z8 扩展设置」。所有扩展功能都直接做在固件里（上游称为 "
                     "Pure EL1），不加载存储卡上的插件文件。根页有 10 行：实况照片、"
                     "胶片模拟与 HDF、3D LUT 调色、C64 滤镜槽、竖屏录像、慢与快动作 "
-                    "S&Q、人脸优先与注册、对焦策略、诊断与恢复默认。每一行按 ? 键"
-                    "可以打开帮助页。存储卡根目录存在 FWEXT 目录时，扩展功能启用，"
-                    "这个文件夹由本程序建出来并放入所选的模型文件。卡上放有 "
-                    "SAFE.FLAG，或者两张卡上都没有 FWEXT 目录时，扩展功能进入安全"
-                    "旁路。标题栏右侧的徽标显示当前状态：已激活时是 Pure EL1 (A:) 或"
-                    " Pure EL1 (B:)，旁路时是 Safe (No Card) 或 Safe (SAFE.FLAG)，"
-                    "这些是上游写死的文字，和相机「固件版本」页显示的版本号不同。"
+                    "S&Q、人脸优先与注册、对焦策略、诊断与恢复默认，最后一行是返回。"
+                    "每一行按 ? 键可以打开帮助页。存储卡根目录存在 FWEXT 目录时，"
+                    "扩展功能启用，这个文件夹由本程序建出来并放入所选的模型文件。"
+                    "卡上放有 SAFE.FLAG，或者两张卡上都没有 FWEXT 目录时，扩展功能"
+                    "进入安全旁路。标题栏右侧的徽标显示当前状态，文字随相机的界面"
+                    "语言变化。英文界面已激活时是 Pure EL1 (A:) 或 Pure EL1 (B:)，"
+                    "旁路时是 Safe (No Card) 或 Safe (SAFE.FLAG)。简体中文界面是"
+                    "「纯净模式 (A卡)」「纯净模式 (B卡)」「安全旁路 (无卡)」"
+                    "「安全旁路 (SAFE)」。繁体中文和日文界面各有自己的写法。这些是"
+                    "上游写进固件的文字，和相机「固件版本」页显示的版本号不同。"
                 ),
             ),
             FeatureItem(
@@ -397,7 +400,13 @@ FEATURE_GROUPS: tuple[FeatureGroup, ...] = (
             "贴吧尼康吧吧友「残念ながら.」的项目 E7.5-preview。模型文件由程序按选择放进"
             "存储卡的 FWEXT 文件夹，固件从卡上读取，选原厂的类别不放文件。可在第一步页面"
             "按类别自定义模型版本或切回原厂，下拉按版本从新到旧排列，默认推荐在最上面。"
-            "问号说明卡片只显示文字说明。"
+            "问号说明卡片只显示文字说明。模型文件要在相机里打开「对焦策略 → 策略开关」"
+            "才生效，这个开关默认关闭，QDATA 模型在打开开关后要重启一次相机才生效。"
+            "打开「策略开关」同时打开 z8-extended 的整套对焦策略。其中「遮挡续追」"
+            "「部位稳定」「副路高清加速」「防背景抢焦」「景深缩窗」「Wave 2 眼部精修」"
+            "六项可以在菜单里单独关掉。「场景预设」和「对焦风格」只能换选项，没有"
+            "「关」这一档，场景预设选「自定义 CFG」时 Hook B1 和 SubjectPolicy 仍然"
+            "启用。只换权重、不要对焦策略的做法见使用说明第四节。"
         ),
     ),
     FeatureGroup(
@@ -452,6 +461,17 @@ COMPONENTS: tuple[ComponentEntry, ...] = (
             LicenseDoc(label="GPL-3.0-only", resource_key="z8-extended-LICENSE"),
             LicenseDoc(label="NOTICE", resource_key="z8-extended-NOTICE.md"),
         ),
+    ),
+    ComponentEntry(
+        key="z8_extended_manuals",
+        name="z8-extended 使用手册",
+        description=(
+            "配套工具页「使用手册」区的两份 PDF：入门指南（初级用户）和固件功能及"
+            "使用说明（详细）。作者是 z8-extended 的作者 YCX81，版权归作者，本项目"
+            "不改动 PDF 的内容，也没有内嵌它们的许可原文"
+        ),
+        links=(("仓库", "https://github.com/YCX81/z8-extended"),),
+        licenses=(),
     ),
     ComponentEntry(
         key="nfp",

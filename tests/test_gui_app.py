@@ -2735,10 +2735,11 @@ def test_help_catalog_matches_spec_counts_and_licenses():
         "models",
         "compat",
     ]
-    assert len(gui_help.COMPONENTS) == 13
+    assert len(gui_help.COMPONENTS) == 14
     assert [comp.key for comp in gui_help.COMPONENTS] == [
         "z8modfusion",
         "z8_extended",
+        "z8_extended_manuals",
         "nfp",
         "spaf",
         "cardwav",
