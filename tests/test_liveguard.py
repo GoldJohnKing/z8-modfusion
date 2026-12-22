@@ -1,7 +1,7 @@
 """Live 录音保护（H2）：结构断言 + unicorn 执行级验证。
 
 被测对象：card-wav 单元 m2_api 内 0x44F6C330 的一条指令被换成跳到 0x44F71880 的
-跳板（尾部页 A）；跳板调用 fenestra 的 runtime（0x4019F020）与 wanted（0x4019FB0C），
+跳板（尾部页 A）；跳板调用底座的 runtime（0x4019F020）与 wanted（0x4019FB0C），
 wanted 成立就从 m2_api 的「返回 0」出口（0x44F6C654）出去，参数与状态都不动。
 """
 
@@ -12,9 +12,9 @@ import pytest
 from z8aio import liveguard, tail
 from z8aio.compose import compose
 from z8aio.liveguard import (
+    BASE_RUNTIME_VA,
+    BASE_WANTED_VA,
     CARDWAV_API_VA,
-    FEN_RUNTIME_VA,
-    FEN_WANTED_VA,
     PATCH_ORIG,
     PATCH_VA,
     RETURN0_VA,
@@ -28,7 +28,7 @@ STATE_VA = 0xA04B89000  # card-wav 状态结构（adapter.c：P = 0xa04b89000）
 STOCK_CALLBACK = 0x40F9D194
 CALLER_STILL = 0x40E31308  # 单拍快门请求的返回地址（m2_api 读 args[8]）
 ARGS = (1, 1, 0, STOCK_CALLBACK) + (0,) * 4 + (CALLER_STILL,) + (0,) * 7
-# z8-extended 底座里 fenestra 的 live_ui_engine_get 与控制页读取函数（r32 底座：0x401EC2F8、0x401EC394）
+# z8-extended 底座里的 live_ui_engine_get 与控制页读取函数（r32 底座：0x401EC2F8、0x401EC394）
 ENGINE_GET_VA = 0x401EDD50
 ENGINE_PAGE_READER_VA = 0x401EDDF0
 
@@ -64,8 +64,8 @@ def _bt(word, pc):
 
 
 def _decode_engine_get_va(base_main: bytes | bytearray) -> int:
-    """从 base_main[FEN_RUNTIME_VA + 8]（0x4019F028）的 bl 指令动态解码 live_ui_engine_get。"""
-    bl_pc = FEN_RUNTIME_VA + 8
+    """从 base_main[BASE_RUNTIME_VA + 8]（0x4019F028）的 bl 指令动态解码 live_ui_engine_get。"""
+    bl_pc = BASE_RUNTIME_VA + 8
     word = struct.unpack_from("<I", base_main, bl_pc - VA_BASE)[0]
     assert (word >> 26) == 0x25, f"expected bl at {hex(bl_pc)}, got {word:#010x}"
     target = _bt(word, bl_pc)
@@ -92,8 +92,8 @@ def test_liveguard_structure(composed):
     got = [f"{i.mnemonic} {i.op_str}" for i in ins]
     assert got == [
         "str x0, [sp, #-0x10]!",
-        f"bl #{hex(FEN_RUNTIME_VA)}",
-        f"bl #{hex(FEN_WANTED_VA)}",
+        f"bl #{hex(BASE_RUNTIME_VA)}",
+        f"bl #{hex(BASE_WANTED_VA)}",
         f"cbz w0, #{hex(SHIM_VA + 0x18)}",
         "ldr x0, [sp], #0x10",
         f"b #{hex(RETURN0_VA)}",
@@ -116,7 +116,7 @@ def test_liveguard_structure(composed):
 def _run(main, *, patch=True, stub_wanted=None, rt=None, mode_word=0):
     """在 unicorn 里从 m2_api 入口执行一次「已选自定义 WAV 的单拍快门请求」。
 
-    stub_wanted：None 表示保留镜像里 fenestra 的真实 runtime 与 wanted，runtime 的
+    stub_wanted：None 表示保留镜像里底座的真实 runtime 与 wanted，runtime 的
     指针来源 live_ui_engine_get 改为返回 rt（合成运行时结构，可带坏 magic）；
     0 或 1 表示把 runtime 改成返回非零指针、wanted 改成返回该值。
     """
@@ -133,8 +133,8 @@ def _run(main, *, patch=True, stub_wanted=None, rt=None, mode_word=0):
     if not patch:
         uc.mem_write(PATCH_VA, struct.pack("<I", PATCH_ORIG))
     if stub_wanted is not None:
-        uc.mem_write(FEN_RUNTIME_VA, struct.pack("<II", 0xD2800000 | (0x800 << 5), 0xD65F03C0))
-        uc.mem_write(FEN_WANTED_VA, struct.pack("<II", 0x52800000 | (stub_wanted << 5), 0xD65F03C0))
+        uc.mem_write(BASE_RUNTIME_VA, struct.pack("<II", 0xD2800000 | (0x800 << 5), 0xD65F03C0))
+        uc.mem_write(BASE_WANTED_VA, struct.pack("<II", 0x52800000 | (stub_wanted << 5), 0xD65F03C0))
     else:
         engine_get_va = _decode_engine_get_va(main)
         uc.mem_write(engine_get_va, struct.pack("<IIQ", 0x58000040, 0xD65F03C0, 0xA0FF8000))
@@ -210,7 +210,7 @@ LIVE = {"_6C0": 1, "_46A8": 1}  # wanted 的六个条件全部成立
 
 @pytest.mark.slow
 def test_liveguard_execution_real_wanted(composed):
-    """保留 fenestra 真实的 runtime 与 wanted，用合成运行时状态驱动。
+    """保留底座真实的 runtime 与 wanted，用合成运行时状态驱动。
 
     wanted（0x4019FB0C 反汇编）成立的条件：[r+0x6CC]==0、[r+0x6C0]!=0、
     [r+0x4E6C]==0、word(0xA03BD062C)==0、[r+0x46A8]!=0、[r+0x46B4]==0；
@@ -268,8 +268,8 @@ def _run_full(main, shape, *, patch, wanted):
     if not patch:
         uc.mem_write(PATCH_VA, struct.pack("<I", PATCH_ORIG))
     if wanted is not None:
-        uc.mem_write(FEN_RUNTIME_VA, _clobber_stub(FEN_RUNTIME_VA, 0xD2800000 | (0x800 << 5), FEN_WANTED_VA - FEN_RUNTIME_VA))
-        uc.mem_write(FEN_WANTED_VA, _clobber_stub(FEN_WANTED_VA, 0x52800000 | (wanted << 5), 0x64))
+        uc.mem_write(BASE_RUNTIME_VA, _clobber_stub(BASE_RUNTIME_VA, 0xD2800000 | (0x800 << 5), BASE_WANTED_VA - BASE_RUNTIME_VA))
+        uc.mem_write(BASE_WANTED_VA, _clobber_stub(BASE_WANTED_VA, 0x52800000 | (wanted << 5), 0x64))
     uc.mem_write(STATE_VA + 0x5C4, struct.pack("<I", 1))
     uc.mem_write(STATE_VA + 0x48, struct.pack("<Q", 0xA0F00000))
     uc.mem_write(STATE_VA + 0x5C8, struct.pack("<I", 288000))
@@ -301,7 +301,7 @@ def _run_full(main, shape, *, patch, wanted):
 def test_liveguard_miss_path_is_invisible(composed, shape):
     """wanted 不成立时，打了补丁的 m2_api 与未打补丁时在外部看不出区别。
 
-    fenestra 的两个函数用「最坏情况」的桩代替：它们把 x1 到 x17 和标志位全部弄脏。
+    底座的两个函数用「最坏情况」的桩代替：它们把 x1 到 x17 和标志位全部弄脏。
     比较的范围是按调用约定应当保持的部分：返回值、被调方保存寄存器（x18 到 x30）、
     栈指针与最终 SP 之上的调用方帧区、参数内存、card-wav 状态结构。最终 SP 以下的
     栈区在返回后是死内存（跳板保存 x0 的 16 字节留在那里），不比较。x1 到 x17 与
@@ -396,8 +396,8 @@ def _run_first_request(main, *, patch=True, stub_wanted, import_succeeds=True):
         uc.mem_write(IMPORT_VA, _import_stub())
     else:
         uc.mem_write(IMPORT_VA, struct.pack("<I", 0xD65F03C0))
-    uc.mem_write(FEN_RUNTIME_VA, struct.pack("<II", 0xD2800000 | (0x800 << 5), 0xD65F03C0))
-    uc.mem_write(FEN_WANTED_VA, struct.pack("<II", 0x52800000 | (stub_wanted << 5), 0xD65F03C0))
+    uc.mem_write(BASE_RUNTIME_VA, struct.pack("<II", 0xD2800000 | (0x800 << 5), 0xD65F03C0))
+    uc.mem_write(BASE_WANTED_VA, struct.pack("<II", 0x52800000 | (stub_wanted << 5), 0xD65F03C0))
     args_va = 0xA0FF0000
     uc.mem_write(args_va, struct.pack("<16Q", *ARGS))
     sp0 = 0xA0FFFF00
@@ -474,7 +474,7 @@ def test_derive_liveguard_shim_bytes_at_the_tail(liveguard_inputs):
     """
     assert liveguard.SHIM_VA == 0x44F71880 == tail.UNITS["liveguard-shim"][0]
     assert liveguard.SHIM_LEN == 0x24 == tail.UNITS["liveguard-shim"][1]
-    assert liveguard.FEN_WANTED_VA == 0x4019FB0C
+    assert liveguard.BASE_WANTED_VA == 0x4019FB0C
     image = bytearray(liveguard_inputs["image"])
     spec = liveguard.derive_liveguard(liveguard_inputs["base"], image, liveguard_inputs["stock"])
     liveguard.apply_liveguard(image, spec)
@@ -516,7 +516,7 @@ def test_derive_liveguard_rejects_a_shim_length_that_differs_from_the_tail_unit(
 def test_derive_liveguard_rejects_missing_photo_mode_load(liveguard_inputs, monkeypatch):
     # 1) 破坏 wanted() 内加载 0xA03BD062C（照片模式标志）的指令区间（保留首条 cbz 与尾部 ret）
     base_bytes = bytearray(liveguard_inputs["base"])
-    off = liveguard.FEN_WANTED_VA - liveguard.VA_BASE
+    off = liveguard.BASE_WANTED_VA - liveguard.VA_BASE
     for i in range(1, 24):
         struct.pack_into("<I", base_bytes, off + i * 4, 0xD503201F)  # nop
     with pytest.raises(RuntimeError, match="photo-mode"):
@@ -526,7 +526,7 @@ def test_derive_liveguard_rejects_missing_photo_mode_load(liveguard_inputs, monk
 
     # 2) 仅将照片模式全局地址常数偏移 4 字节（0xA03BD062C -> 0xA03BD0630），应立即报错
     drifted_const = bytearray(liveguard_inputs["base"])
-    movz_off = (liveguard.FEN_WANTED_VA + 0x34) - liveguard.VA_BASE
+    movz_off = (liveguard.BASE_WANTED_VA + 0x34) - liveguard.VA_BASE
     orig_movz = struct.unpack_from("<I", drifted_const, movz_off)[0]
     assert orig_movz == 0xD280C589  # movz x9, #0x62c
     struct.pack_into("<I", drifted_const, movz_off, 0xD280C609)  # movz x9, #0x630
@@ -536,14 +536,14 @@ def test_derive_liveguard_rejects_missing_photo_mode_load(liveguard_inputs, monk
         )
 
     # 3) wanted() 入口地址漂移 ±4 字节时应立即报错
-    orig_va = liveguard.FEN_WANTED_VA
+    orig_va = liveguard.BASE_WANTED_VA
     for delta in (-4, 4):
-        monkeypatch.setattr(liveguard, "FEN_WANTED_VA", orig_va + delta)
+        monkeypatch.setattr(liveguard, "BASE_WANTED_VA", orig_va + delta)
         with pytest.raises(RuntimeError, match=r"wanted\(\) head changed"):
             liveguard.derive_liveguard(
                 liveguard_inputs["base"], liveguard_inputs["image"], liveguard_inputs["stock"]
             )
-    monkeypatch.setattr(liveguard, "FEN_WANTED_VA", orig_va)
+    monkeypatch.setattr(liveguard, "BASE_WANTED_VA", orig_va)
 
     # 4) wanted() 首条 cbz 跳距超过 0x200 字节上限时必须拒绝，防漂移扩大扫描范围
     far_cbz = bytearray(liveguard_inputs["base"])
@@ -656,7 +656,7 @@ def test_liveguard_execution_unpatched_z8ext_preinit(liveguard_inputs):
     uc = unicorn.Uc(unicorn.UC_ARCH_ARM64, unicorn.UC_MODE_ARM)
     uc.mem_map(0x40000000, 0x10000000)
     uc.mem_map(0xA03BD0000, 0x1000)  # 照片/短片模式字 0xA03BD062C
-    uc.mem_map(0xA1171B000, 0x1000)  # fenestra 控制页（清零，供 0x401EDDF0 读 [0xA1171B080]）
+    uc.mem_map(0xA1171B000, 0x1000)  # 底座控制页（清零，供 0x401EDDF0 读 [0xA1171B080]）
     uc.mem_map(STATE_VA, 0x1000)  # card-wav 状态结构
     uc.mem_map(0xA0FF0000, 0x10000)  # 参数数组与栈
     uc.mem_map(0x50000000, 0x1000)  # LR 魔法页

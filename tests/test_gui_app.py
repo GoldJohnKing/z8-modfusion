@@ -1313,7 +1313,7 @@ def test_help_licenses_page_maps_components_and_reuses_single_license_dialog(
     for comp in gui_help.COMPONENTS:
         assert comp.name in text
     assert "上游无 LICENSE" in text
-    # 扩展功能的来源是 z8-extended（GPL-3.0-only），不再是限定非商业使用的 fenestra-z8
+    # 扩展功能的来源是 z8-extended（GPL-3.0-only），不再是 r32 时期的旧底座（CC BY-NC-SA）
     assert _component("z8_extended").description in text
     assert "GPL-3.0-only" in text
     assert "仅限非商业使用" not in text
@@ -2751,7 +2751,7 @@ def test_help_catalog_matches_spec_counts_and_licenses():
         doc.resource_key for comp in gui_help.COMPONENTS for doc in comp.licenses
     }
     assert resource_keys == set(LICENSE_NAMES)
-    # 组件表里没有 fenestra-z8 的许可了：扩展功能的来源是 z8-extended（GPL-3.0-only）
+    # 组件表里没有 r32 时期旧底座的许可了：扩展功能的来源是 z8-extended（GPL-3.0-only）
     assert not any("fenestra" in key for key in resource_keys)
     assert "z8-extended-LICENSE" in resource_keys
     # 模型组件给鸟类 TRUNK1、FIELD1 的作者署名（设计 D18）

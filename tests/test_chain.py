@@ -6,7 +6,6 @@ import pytest
 
 from z8aio import tail
 from z8aio.audit.stringids import enumerate_id_touchpoints, migrate_id
-from z8aio.base import reproduce_base
 from z8aio.chain import (
     CARDWAV_ID_DELTA,
     CARDWAV_ID_FIRST,
@@ -21,6 +20,7 @@ from z8aio.harvest.cardwav import harvest_cardwav
 from z8aio.harvest.spaf import harvest_spaf
 from z8aio.relocate import plan_relocation, reencode_branch, relocate
 from z8aio.writeset import Write
+from z8aio.z8ext_base import reproduce_z8ext_base
 
 VA_BASE = 0x40160000
 CHAIN_VA = 0x4032E130
@@ -32,17 +32,18 @@ def _build_pipeline():
     from z8aio import fixtures
 
     stock = fixtures.ensure_stock_main().read_bytes()
-    base = reproduce_base().main.read_bytes()
+    base = reproduce_z8ext_base().main.read_bytes()
 
     spaf = harvest_spaf()
     tps = enumerate_id_touchpoints(spaf, 3137)
     spaf = migrate_id(spaf, 3137, SPAF_NEW_ID, tps)
 
-    # 换窗窗口显式传入（文件偏移）：页 A 起始到页 D 末尾。plan_relocation 要求窗长不小于
-    # core + 0x1000 + arena（0x33C0），比 spaf 窗口的三页（0x3000）大，所以右端点取
-    # TAIL_END；core 仍落在页 A 起始，arena 落在页 B。
+    # 换窗窗口显式传入（文件偏移）：tail.spaf_window() 的尾部四页减去 VA_BASE。plan_relocation
+    # 要求窗长不小于 core + 0x1000 + arena（0x33C0），三页不够；core 仍落在页 A 起始，arena
+    # 落在页 B。窗口只在 tail.spaf_window() 定义一处，这里不重建。
+    window_start, window_end = tail.spaf_window()
     plan = plan_relocation(
-        spaf, [(tail.PAGE_A - VA_BASE, tail.TAIL_END - VA_BASE)], stock=stock, base=base
+        spaf, [(window_start - VA_BASE, window_end - VA_BASE)], stock=stock, base=base
     )
     spaf = relocate(spaf, plan)
 
@@ -88,7 +89,7 @@ def test_pipeline_places_spaf_and_chain_shim_by_the_tail_layout(pipeline):
 def test_derive_chain_rejects_nonstock_base_word_at_chain_cont(pipeline):
     """H1（r32 整合设计 9.10）：底座在 0x4032E134 的字必须仍是原厂字。
 
-    链的落空路径最后经 fenestra 处理器尾跳重放原厂首指令、回到 0x4032E134；
+    链的落空路径最后经底座处理器尾跳重放原厂首指令、回到 0x4032E134；
     底座若在此已有别的字（上游挪了序言或钩形），落空回环断裂，构建期报错。
     此前 STOCK_134_WORD 只用来核对 spaf 落空块数据，不核对底座本身。
     fixture 的 spaf/cardwav 已被 apply_chain 两级落空重编码，这里深拷贝后
@@ -117,7 +118,7 @@ def test_derive_chain_rejects_nonstock_base_word_at_chain_cont(pipeline):
 
     base = bytearray(pipeline["base"])
     off = CHAIN_OFF + 4  # 0x4032E134：F 的续行（原厂 movz x9），落空回环终点
-    assert struct.unpack_from("<I", base, off)[0] == STOCK_134_WORD  # r31/r32 底座实测均为原厂字
+    assert struct.unpack_from("<I", base, off)[0] == STOCK_134_WORD  # r31、r32 与 z8-extended 底座实测均为原厂字
     base[off : off + 4] = struct.pack("<I", STOCK_134_WORD + 1)
     with pytest.raises(RuntimeError, match="0x4032e134"):
         derive_chain(bytes(base), spaf, cw, spec.shim_va)
@@ -153,7 +154,7 @@ def test_chain_head_and_rewires(pipeline):
     assert targets[0] == spec.cardwav_entry
     assert targets[1] == spec.spaf_entry
     assert targets[2] == spec.shim_va
-    assert targets[3] == spec.fenestra_handler
+    assert targets[3] == spec.base_handler
     assert len(set(targets)) == 4
 
 
@@ -260,7 +261,7 @@ def test_chain_shim_decoding(pipeline):
     MD = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_LITTLE_ENDIAN)
     ins = list(MD.disasm(spec.shim, spec.shim_va))
     assert [i.mnemonic for i in ins] == ["mov", "mov", "mov", "mov", "ldp", "ldp", "ldp", "b"]
-    assert ins[-1].op_str == f"#{hex(spec.fenestra_handler)}"
+    assert ins[-1].op_str == f"#{hex(spec.base_handler)}"
     # 跳板就位于镜像零区
     image = pipeline["image"]
     off = spec.shim_va - VA_BASE
@@ -291,8 +292,8 @@ def test_chain_execution_spaf_hit_stack_balanced(pipeline):
 
 
 @pytest.mark.slow
-def test_chain_execution_miss_path_state_at_fenestra(pipeline):
-    """落空路径：进入 fenestra 处理器时的栈与参数必须等于链入口状态。"""
+def test_chain_execution_miss_path_state_at_base_handler(pipeline):
+    """落空路径：进入底座处理器时的栈与参数必须等于链入口状态。"""
     import unicorn
     from unicorn import arm64_const
 
@@ -312,11 +313,11 @@ def test_chain_execution_miss_path_state_at_fenestra(pipeline):
     uc.reg_write(arm64_const.UC_ARM64_REG_X1, args[1])
     uc.reg_write(arm64_const.UC_ARM64_REG_X2, args[2])
     uc.reg_write(arm64_const.UC_ARM64_REG_X3, args[3])
-    seen = {"fenestra": False, "state": None}
+    seen = {"base": False, "state": None}
 
     def hook(uc, address, size, user_data):
-        if address == spec.fenestra_handler:
-            seen["fenestra"] = True
+        if address == spec.base_handler:
+            seen["base"] = True
             seen["state"] = (
                 uc.reg_read(arm64_const.UC_ARM64_REG_SP),
                 uc.reg_read(arm64_const.UC_ARM64_REG_X0),
@@ -328,10 +329,10 @@ def test_chain_execution_miss_path_state_at_fenestra(pipeline):
 
     uc.hook_add(unicorn.UC_HOOK_CODE, hook)
     uc.emu_start(CHAIN_VA, 0x50000000, count=400)
-    assert seen["fenestra"], "miss path never reached fenestra handler"
+    assert seen["base"], "miss path never reached the base handler"
     sp, x0, x1, x2, x3 = seen["state"]
-    assert sp == sp_init, f"stack not restored at fenestra entry: {hex(sp)} != {hex(sp_init)}"
-    assert (x0, x1, x2, x3) == args, "arguments not restored at fenestra entry"
+    assert sp == sp_init, f"stack not restored at base handler entry: {hex(sp)} != {hex(sp_init)}"
+    assert (x0, x1, x2, x3) == args, "arguments not restored at base handler entry"
 
 
 def _bt(word, pc):

@@ -1,30 +1,32 @@
-"""Live 录音保护（H2）：fenestra 接管快门声期间，card-wav 不替换回调。
+"""Live 录音保护（H2）：底座的 live_shutter 接管快门声期间，card-wav 不替换回调。
 
-实测依据（V71.7-r32 底座与 card-wav v0.1.1 单元反汇编 + fenestra 源码
-research/z8-live/build-tools/livediag/feat-onemov/v71r7-nofenestra/work/src-fix37/
-audio/live_shutter_z8.c）：
+实测依据（z8-extended 80f3a63 底座与 card-wav v0.1.1 单元反汇编 + z8-extended 源码
+refs/z8-extended/modules/live-photo/src/audio/live_shutter_z8.c；r32 时期的同名模块是它的
+前身，那个上游仓库已离开本仓库）。photo() 的两个判据和下面的七项条件是 r32 时期读源码
+得出的；derive_liveguard 在 z8-extended 底座上逐字核对的是钩字、runtime() 与 wanted() 的
+开头和 wanted() 里照片模式地址的加载：
 
-- fenestra 在音频任务分发 START 家族消息的分支（0x40E30E3C，原厂 b 0x40E34B2C）挂
-  live_shutter_dispatch（0x4019F790）。它用 photo() 认快门请求：请求对象 +0x18 必须
-  等于原厂回调 0x40F9D194、+8 不大于 1。认出且 wanted() 成立才接管，接管后改写回调、
-  走私有通道，不跑原厂 prepare/route 脚本。
+- 底座在音频任务分发 START 家族消息的分支（0x40E30E3C，原厂 b 0x40E34B2C）挂
+  live_shutter_dispatch（z8-extended 底座 0x4019F798，r32 底座 0x4019F790）。它用 photo()
+  认快门请求：请求对象 +0x18 必须等于原厂回调 0x40F9D194、+8 不大于 1。认出且 wanted()
+  成立才接管，接管后改写回调、走私有通道，不跑原厂 prepare/route 脚本。
 - card-wav 的 m2_api（0x44F6C2E0）在选中自定义 WAV 时把 args[3]（回调）换成自己的
-  回调槽。fenestra 因此认不出请求，原厂 START 脚本在录音期间完整执行。
+  回调槽。底座因此认不出请求，原厂 START 脚本在录音期间完整执行。
 - wanted()（z8-extended 底座 0x4019FB0C；函数体与 r32 的 0x4019FB10 相同，前移 4 字节）在
   全部 7 项条件同时成立时为真：
   r != NULL、!shutdown、requested、!crumb_pad、照片模式（0xA03BD062C == 0）、
   audio.active、!audio.cancelled（live_shutter_dispatch 另受 allowed(r) 约束），
-  正是 fenestra 要接管的全部窗口。
+  正是底座要接管的全部窗口。
 
-做法一（改动最小）：m2_api 在 selected 判非零之后（0x44F6C330）先问 fenestra 的
+做法一（改动最小）：m2_api 在 selected 判非零之后（0x44F6C330）先问底座的
 wanted()。成立就直接从 m2_api 的「返回 0」出口（0x44F6C654）出去，args 与状态都
-不动，原厂请求接口照常建消息、带原厂回调，fenestra 在出队时照常接管。不成立则重放
+不动，原厂请求接口照常建消息、带原厂回调，底座在出队时照常接管。不成立则重放
 被换指令回到 m2_api 原路径。card-wav 在补丁点之后不写任何状态（补丁点之前与未打
 补丁时相同；放行时 route、active 保持 0），它其余的钩子（pcm、flags、terminal、
 fast_timer）都以这些状态为门，不生效。
 
-后果：Live 开启期间由 fenestra 接管，听到的是原厂音色（用户关了 Live 快门音则无声）；
-Live 关闭后自定义 WAV 照常。这与不装 card-wav 时 fenestra 的自身行为一致。
+后果：Live 开启期间由底座接管，听到的是原厂音色（用户关了 Live 快门音则无声）；
+Live 关闭后自定义 WAV 照常。这与不装 card-wav 时底座的自身行为一致。
 """
 
 from __future__ import annotations
@@ -41,8 +43,8 @@ CARDWAV_API_VA = 0x44F6C2E0  # m2_api 入口（上游 symbols.txt）
 PATCH_VA = 0x44F6C330  # m2_api+0x50：selected 判非零之后的第一条指令
 PATCH_ORIG = 0xB85F4268  # ldur w8,[x19,#-0xc]（x19 = 状态结构 +0x68）
 RETURN0_VA = 0x44F6C654  # mov w0,wzr + m2_api 收尾
-FEN_RUNTIME_VA = 0x4019F020  # .live_shutter 段首 = live_shutter_z8.c 的 runtime()
-FEN_WANTED_VA = z8ext_base.WANTED_VA  # live_shutter_z8.c 的 wanted()：z8-extended 底座 0x4019FB0C
+BASE_RUNTIME_VA = 0x4019F020  # .live_shutter 段首 = live_shutter_z8.c 的 runtime()
+BASE_WANTED_VA = z8ext_base.WANTED_VA  # live_shutter_z8.c 的 wanted()：z8-extended 底座 0x4019FB0C
 SHIM_VA = tail.UNITS["liveguard-shim"][0]  # 尾部页 A +0x880（z8aio/tail）
 SHIM_LEN = 0x24  # 9 条指令 36 字节，须等于 tail.UNITS["liveguard-shim"][1]
 
@@ -187,31 +189,31 @@ def derive_liveguard(base_main: bytes, image: bytes | bytearray, stock: bytes) -
         if any(img[SHIM_VA - VA_BASE : SHIM_VA - VA_BASE + SHIM_LEN]):
             raise RuntimeError(f"liveguard shim region not zero in {name} at {hex(SHIM_VA)}")
 
-    # 2) fenestra runtime()：stp x29,x30,[sp,#-0x10]! 开头，ldp;ret 收尾（非叶函数，
+    # 2) base runtime()：stp x29,x30,[sp,#-0x10]! 开头，ldp;ret 收尾（非叶函数，
     #    它调用 live_ui_engine_get；被调方保存寄存器由调用约定保证）
-    if _word_at_va(base_main, FEN_RUNTIME_VA) != _RUNTIME_HEAD:
-        raise RuntimeError(f"fenestra runtime() head changed at {hex(FEN_RUNTIME_VA)}")
-    tail_va = FEN_RUNTIME_VA + 0x3C
+    if _word_at_va(base_main, BASE_RUNTIME_VA) != _RUNTIME_HEAD:
+        raise RuntimeError(f"base runtime() head changed at {hex(BASE_RUNTIME_VA)}")
+    tail_va = BASE_RUNTIME_VA + 0x3C
     if [_word_at_va(base_main, tail_va), _word_at_va(base_main, tail_va + 4)] != _RUNTIME_TAIL:
-        raise RuntimeError(f"fenestra runtime() tail changed at {hex(tail_va)}")
+        raise RuntimeError(f"base runtime() tail changed at {hex(tail_va)}")
 
-    # 3) fenestra wanted()：cbz x0,<ret> 开头，目标处是 ret，且函数体加载 0xA03BD062C
-    w0 = _word_at_va(base_main, FEN_WANTED_VA)
-    wt = _cbz_target(w0, FEN_WANTED_VA)
+    # 3) base wanted()：cbz x0,<ret> 开头，目标处是 ret，且函数体加载 0xA03BD062C
+    w0 = _word_at_va(base_main, BASE_WANTED_VA)
+    wt = _cbz_target(w0, BASE_WANTED_VA)
     if (
         wt is None
         or (w0 >> 24) != 0xB4
         or (w0 & 31) != 0
-        or wt <= FEN_WANTED_VA
-        or wt - FEN_WANTED_VA > 0x200
+        or wt <= BASE_WANTED_VA
+        or wt - BASE_WANTED_VA > 0x200
         or wt - VA_BASE + 4 > len(base_main)
         or _word_at_va(base_main, wt) != 0xD65F03C0
     ):
-        raise RuntimeError(f"fenestra wanted() head changed at {hex(FEN_WANTED_VA)}")
-    if not _has_const_load(base_main, FEN_WANTED_VA, wt, _PHOTO_MODE_VA):
+        raise RuntimeError(f"base wanted() head changed at {hex(BASE_WANTED_VA)}")
+    if not _has_const_load(base_main, BASE_WANTED_VA, wt, _PHOTO_MODE_VA):
         raise RuntimeError(
-            f"fenestra wanted() missing photo-mode ({hex(_PHOTO_MODE_VA)}) load in "
-            f"[{hex(FEN_WANTED_VA)}, {hex(wt)})"
+            f"base wanted() missing photo-mode ({hex(_PHOTO_MODE_VA)}) load in "
+            f"[{hex(BASE_WANTED_VA)}, {hex(wt)})"
         )
 
     # 4) 补丁位点及其前后（card-wav 单元内，m2_api）
@@ -230,8 +232,8 @@ def derive_liveguard(base_main: bytes, image: bytes | bytearray, stock: bytes) -
     # 5) 跳板 9 条指令 36 字节
     shim_words = [
         _str_x0_pre16(),
-        reencode_branch(0x94000000, SHIM_VA + 0x04, FEN_RUNTIME_VA),
-        reencode_branch(0x94000000, SHIM_VA + 0x08, FEN_WANTED_VA),
+        reencode_branch(0x94000000, SHIM_VA + 0x04, BASE_RUNTIME_VA),
+        reencode_branch(0x94000000, SHIM_VA + 0x08, BASE_WANTED_VA),
         _cbz(0, 0x0C),
         _ldr_x0_post16(),
         reencode_branch(0x14000000, SHIM_VA + 0x14, RETURN0_VA),

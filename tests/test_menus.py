@@ -334,14 +334,14 @@ def test_derive_menu_dispositions_accepts_the_four_base_hooks_on_the_real_base(p
 def test_spaf_menu_assets_no_base_overlap(pipeline, disposed):
     """ASSET_RANGES 8 处菜单资产区间与 z8-extended 底座零交叠。"""
     assert len(ASSET_RANGES) == 8
-    fen_ws = diff_images(pipeline["stock"], pipeline["base"], "fenestra")
+    base_ws = diff_images(pipeline["stock"], pipeline["base"], "z8ext")
     for va, n, name in ASSET_RANGES:
         lo, hi = va - VA_BASE, va - VA_BASE + n
-        hits = [w for w in fen_ws if w.start < hi and lo < w.end]
+        hits = [w for w in base_ws if w.start < hi and lo < w.end]
         assert hits == [], f"base writes inside spaf asset {name} ({hex(va)}): {hits}"
     ev = disposed["disp"].evidence["assets"]
     assert ev["checked_ranges"] == 8
-    assert ev["fenestra_overlaps"] == 0
+    assert ev["base_overlaps"] == 0
 
 
 def test_passthrough_hooks_signature_and_count(pipeline, disposed, composed):

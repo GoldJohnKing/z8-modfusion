@@ -2077,8 +2077,8 @@ def build_kit(out_dir: Path, *, patch_source: Path | None = None) -> Path:
     布局镜像仓库：scripts/ + src/z8aio 子集 + refs/z8-card-wav vendor 子集
     （GPL-3.0-only，原样复制并保留许可文件，逐文件对照上游
     source-manifest.json 核对哈希）+ release-manifest.json +
-    docs/release-user-guide.md + README.txt + inputs/预编译补丁，末尾生成
-    覆盖全部文件的 SHA256SUMS.txt。
+    docs/release-user-guide.md + README.txt + inputs/预编译补丁 + card-models.json（套件根目录），
+    末尾生成覆盖全部文件的 SHA256SUMS.txt。
 
     补丁和 card-models.json 默认从 build/aio-z8ext 附带（patch_source 可覆盖
     补丁的位置）；缺失或哈希不符时报错——套件的核心交付物就是补丁。

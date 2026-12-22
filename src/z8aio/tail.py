@@ -46,8 +46,6 @@ CARDWAV_APPEND_END = 0x44F70708  # card-wav 追加区的末尾（不含），已
 BANNER_LEN = 13  # "Ver." + 8 字符身份 + NUL
 BANNER_VA = 0x44F74FF3  # 页 D 的末尾 13 字节，也是镜像的末尾 13 字节
 
-PAGES_BC_LEN = 0x2000  # 页 B、C 的长度：8,192 字节
-
 # 单元名到 (VA, 长度)。长度是单元的真实字节数，不是按页取整的大小。
 UNITS: dict[str, tuple[int, int]] = {
     "spaf-core": (0x44F71000, 1552),  # 页 A +0x000

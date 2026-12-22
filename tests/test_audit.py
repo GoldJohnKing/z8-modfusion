@@ -173,6 +173,20 @@ def test_real_conflict_report(tmp_path):
         assert gone not in text.lower(), gone
 
 
+@pytest.mark.slow
+def test_frozen_conflict_document_equals_a_fresh_generation(tmp_path):
+    """入库的 docs/analysis/conflicts-z8ext-c471.md 等于当场新生成的报告（计划乙遗留的小项）。
+
+    生成器、对账表或底座事实变了而文档没有重新生成时，这个用例失败。新生成写进临时目录，
+    不碰入库的文档。"""
+    from z8aio.audit.report import CONFLICT_DOC, write_conflict_report
+
+    assert CONFLICT_DOC.name == "conflicts-z8ext-c471.md"
+    assert CONFLICT_DOC.is_file()
+    fresh = write_conflict_report(doc_path=tmp_path / "conflicts.md")
+    assert fresh.read_text(encoding="utf-8") == CONFLICT_DOC.read_text(encoding="utf-8")
+
+
 # ---- Task 6（设计 4.7）：底座完整性、NFP 窗口完整性、自有单元只读 ----
 
 CORE_VA = 0x44F71000  # 换窗之后 spaf core 的地址，即 tail.UNITS["spaf-core"]

@@ -177,7 +177,8 @@ def _kind_gate_shim(shim_va: int, return_va: int) -> bytes:
         CMP_KIND6,  # 9: cmp x8,#6（与被换指令同字）
         _b(shim_va + 10 * 4, return_va),  # 10: 回原 b.ne
     ]
-    assert len(words) == 11
+    if len(words) != 11:
+        raise RuntimeError(f"kind gate shim must be 11 words, built {len(words)}")
     _disasm_assert(
         b"".join(struct.pack("<I", w) for w in words),
         shim_va,
@@ -222,7 +223,8 @@ def _seq_end_shim(shim_va: int) -> bytes:
         SEQ_END_ORIG,  # 12: 重放 movz x8,#0x7014
         _b(shim_va + 13 * 4, SEQ_END_NEXT_VA),  # 13: 回收尾函数
     ]
-    assert len(words) == 14
+    if len(words) != 14:
+        raise RuntimeError(f"seq-end shim must be 14 words, built {len(words)}")
     _disasm_assert(
         b"".join(struct.pack("<I", w) for w in words),
         shim_va,
@@ -329,14 +331,16 @@ def derive_cwburst(image: bytes, stock: bytes) -> CwburstSpec:
     shim_c = _seq_end_shim(SHIM_C_VA)
     # 写入范围 [SHIM_BASE, SHIM_END) 是三个等长、前后相接的尾部单元；每段跳板体放得进一个单元
     unit_len = tail.UNITS["cwburst-shim-a"][1]
-    assert SHIM_END - SHIM_BASE == unit_len * 3, "cwburst shims must fill three equal tail units"
-    assert (
+    # 三条尾部单元规则用 RuntimeError 报错，不用 assert（python -O 会去掉 assert）
+    if SHIM_END - SHIM_BASE != unit_len * 3:
+        raise RuntimeError("cwburst shims must fill three equal tail units")
+    if not (
         tail.UNITS["cwburst-shim-b"][0] == SHIM_A_VA + unit_len
         and tail.UNITS["cwburst-shim-c"][0] == SHIM_B_VA + unit_len
-    ), "cwburst tail units must follow each other without a gap"
-    assert len(shim_a) <= unit_len and len(shim_b) <= unit_len and len(shim_c) <= unit_len, (
-        "cwburst shim body longer than its tail unit"
-    )
+    ):
+        raise RuntimeError("cwburst tail units must follow each other without a gap")
+    if not (len(shim_a) <= unit_len and len(shim_b) <= unit_len and len(shim_c) <= unit_len):
+        raise RuntimeError("cwburst shim body longer than its tail unit")
     return CwburstSpec(
         gate1_word=_b(GATE1_VA, SHIM_A_VA),
         gate2_word=_b(GATE2_VA, SHIM_B_VA),

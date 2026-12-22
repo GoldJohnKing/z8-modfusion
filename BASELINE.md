@@ -12,14 +12,13 @@
 
 2026-12-15 用户在 z8-qemu 与 Nikon Z8 真机上核验 Build ID `0xF9CAEA98`（默认推荐组合，r32 底座加自动模式对象分类模型），按阶段确认后签收，2026-12-16 把 `release-manifest.json` 的 `device_verified` 改为 `true`。这次真机验证不是严谨的全覆盖测试，没有逐项结论，D8 场景 4 未通过，发现的问题记在 `docs/manual-verification.md` 第九节与 `README.md` 的「已知限制」。
 
-2026-12-20 把 NikonFirmwarePatch 子模块升到 v0.5.2，并新增 z8-extended 子模块。2026-12-21 换用 z8-extended 的 C 4.71 底座，同日底座升到 main 的头 `80f3a63`，内部身份 `04.71.p3`。r32 流水线在本计划里保持可用，新的合成镜像在计划乙产出。计划乙在 2026-12-21 把 `compose()` 换到这个底座，合成产物记在下文「05.01.p1 合成（z8-extended 80f3a63 底座，2026-12-21）」一节。再往下的各节「合成产物冻结」与「前一冻结版本」是 r32 底座时期的历史记录。
+2026-12-20 把 NikonFirmwarePatch 子模块升到 v0.5.2，并新增 z8-extended 子模块。2026-12-21 换用 z8-extended 的 C 4.71 底座，同日底座升到 main 的头 `80f3a63`，内部身份 `04.71.p3`。r32 流水线在本计划里保持可用，新的合成镜像在计划乙产出。计划乙在 2026-12-21 把 `compose()` 换到这个底座，合成产物记在下文「05.01.p1 合成（z8-extended 80f3a63 底座，2026-12-21）」一节。2026-12-22 移除 fenestra-z8 子模块，底座只从 z8-extended 复现。再往下的各节「合成产物冻结」与「前一冻结版本」是 r32 底座时期的历史记录。
 
-## 十一个子模块
+## 十个子模块
 
 | 仓库 | URL | 引用 | 固定提交 | 备注 |
 |---|---|---|---|---|
 | NikonFirmwarePatch | https://github.com/XinmiaoZhao/NikonFirmwarePatch.git | tag v0.5.2 | `b01d1a6ab7c4db0db5419e74cc57f4c0366f84cf` | 注释 tag 对象为 `0ada3f09dea09a464941713bab7c891cb58747ab`，指向上述提交。git tag 不含预编译单元（.gitignore 排除 *.bin），单元取自 Release 资产 `NikonFirmwarePatch-v0.5.2-toolkit.zip`（1,108,747 字节，SHA-256 `07c3a2b55c22ca03f80ad6d9a8ec183efc35d75c7a7b1207c96cb4bd8b6a89d5`）。2026-12-20 由 v0.5.1 的 `25fefa1e17f321ee285bea77b3c54427f9912e4b` 升级。tag `v0.4.0` 在 `67807d51231fef3e24e6b9cf4846e3cb8dd5f402`（注释 tag 对象 `1f0099319f0a90c1048306c5682b408c069fa59d`），NFP bundle 的回退窗口需要它 |
-| fenestra-z8 | https://github.com/YCX81/fenestra-z8.git | tag v71.7-r32 | `c027a6b64e8c37a64be4e6976674aace52ad90f4` | V71.7-r32（No-Fenestra Pure EL1，相机显示 C 4.17，内部身份 04.17.p0）。2026-12-15 由 r31 的 `ee81d1801940205261907556d4a2089361e65a97` 升级。r31 到 r32 共 4 个提交，都是缺陷修复、构建脚本与版本文档更新，r31 是 r32 的祖先。注释 tag 对象为 `fd464fb`。上游只给 r7、r17 和 r32 打过 tag。2026-12-13 的上一次升级是从 r17 的 `fe56c7e55abd7ed984de2c0b06b97d91ec2465e4`（tag v71.7-r17）到 r31。计划甲里 r32 流水线仍从它构建；计划乙切换底座后不再用于构建，随最后一个引用它的代码一起移除（计划丙） |
 | z8-extended | https://github.com/YCX81/z8-extended.git | 无 tag、无 Release | `80f3a63bf7f56cbee4738c138c46f388f0c49529` | z8-extended（GPL-3.0-only，带署名条款）是 C 4.71 底座的来源，自 2026-12-20 起取代 fenestra-z8。第一个固定提交是 `98047ab59787527a43d4fdf0adfa7e3c8e32aec8`（2026-12-20），2026-12-21 升级到 main 的头 `80f3a63`，它比 `98047ab` 多 3 个提交，`98047ab` 是它的祖先 |
 | z8-single-point-subject-detection | https://github.com/South-Bridge/z8-single-point-subject-detection.git | tag v36-lite | `f1f6ac97fc7eff3b04bfbce72c23597a351f88f0` | 轻量 tag，即提交本身 |
 | z8-card-wav | https://github.com/PIPA12344/z8-card-wav.git | tag v0.1.1 | `2e3fdebc84fe3f2fdde0a2dd3d15cb4b41d526a6` | 轻量 tag，即提交本身 |
@@ -29,6 +28,8 @@
 | nikon-fw-key-tool | https://github.com/mkx173/nikon-fw-key-tool.git | main | `33426e892afd329a3b366b73776bcf53b9ac4ee8` | MAIN 解密工具。密钥恢复需要 Z6/Z7II/Z50 三机型原厂包，见下 |
 | nikon-slot-manager | https://github.com/YCX81/nikon-slot-manager.git | main（v1.3.0 之后 3 个提交） | `c4753afaa3c910a74b9c1ddbe9a1d9caeb69ff3b` | 路径 `refs/nikon-slot-manager`。存储卡 FENESTRA 滤镜槽管理工具，采用 MIT 许可证。图形界面程序离线内嵌 `Nikon-Slot-Manager.html` 与 `LICENSE`，分发说明见 `docs/release-assets.md` |
 | lut-to-np3 | https://github.com/YCX81/lut-to-np3.git | main（v1.5.5 之后 2 个提交） | `1c9efdca1eb596d38611e7e1428cc2de9b9905ba` | 路径 `refs/lut-to-np3`。离线 `.cube` LUT 转 `.NP3` 工具，上游仓库无许可授予。图形界面程序离线内嵌 `LUT-to-NP3.html`，分发约束见 `docs/release-assets.md` |
+
+fenestra-z8 子模块（https://github.com/YCX81/fenestra-z8.git）在 2026-12-22 移除（计划丙 Task 6），所以上表是十个。移除时的提交是 `c027a6b64e8c37a64be4e6976674aace52ad90f4`（tag v71.7-r32，注释 tag 对象 `fd464fb`）。它是 r17、r31、r32 三个底座的来源，V71.7-r32 是 No-Fenestra Pure EL1（相机显示 C 4.17，内部身份 04.17.p0）。2026-12-13 从 r17 的 `fe56c7e55abd7ed984de2c0b06b97d91ec2465e4`（tag v71.7-r17）升到 r31 的 `ee81d1801940205261907556d4a2089361e65a97`，2026-12-15 升到 r32。r31 到 r32 共 4 个提交，都是缺陷修复、构建脚本与版本文档更新，r31 是 r32 的祖先。上游只给 r7、r17 和 r32 打过 tag。计划乙起它不再用于构建，计划丙随最后一个引用它的代码一起移除：`.gitmodules` 不再有它的条目，`z8aio.base` 和 `tests/test_base.py` 删除，底座只从 `z8aio.z8ext_base` 复现。主仓库 `.git/modules` 里它的条目保留，属于主检出（设计 D33）。下文「r32 底座」与「r31 底座」两节里的 `z8aio.base.reproduce_base()` 和 `refs/fenestra-z8` 说的是当时的事实，这段代码已经不在。`build/cards/fen-legacy-r17.raw` 里的六个 r17 文件取自这个子模块，卡构建器的 `fen-legacy-r17` 预设从此要调用方用 `--r17-legacy-dir` 指出这六个文件所在的目录。
 
 ## 原厂固件与夹具（不入 git，位于 z8-qemu/.local/firmware/）
 

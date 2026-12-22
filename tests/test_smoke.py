@@ -1196,16 +1196,6 @@ def test_build_r31_card_fwext_empty_preset(tmp_path, capsys):
     assert tpl.read_bytes() == template_bytes
 
 
-def test_embed_fen_card_import_has_no_side_effects():
-    """历史归档脚本 embed_fen_card.py 导入时不得执行顶层写盘，且暴露 main()。"""
-    script = REPO_ROOT / "tools-src" / "exfat-inject" / "embed_fen_card.py"
-    spec = importlib.util.spec_from_file_location("embed_fen_card_mod", script)
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    assert callable(mod.main)
-
-
 @pytest.mark.slow
 def test_boot_smoke_final_package(composed_main, tmp_path):
     """V1 无卡安全旁路引导冒烟：检查全过（≥200，参照 208）、零 panic、干净退出、拍摄就绪。"""

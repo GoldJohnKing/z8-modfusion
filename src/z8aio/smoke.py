@@ -50,7 +50,8 @@ SENSOR_RAW = Z8Q / ".local" / "sensor-14bit.raw"
 
 MIN_CHECKS = 200  # 参照系 208（实测与 Nikon_Z8_RE 记录一致）
 
-# r32 No-Fenestra Pure-EL1 控制块（0xA1171B090，112 字节，见 z8_nf_shared.h）
+# No-Fenestra 控制块 Z8NfControlState（0xA1171B090，112 字节，见 refs/z8-extended/core/include/z8_nf_shared.h）。
+# r32 底座与 z8-extended 底座的地址、大小和魔数相同。
 NF_CTRL_VA = 0xA1171B090
 NF_CTRL_SIZE = 112
 NF_CTRL_MAGIC = 0x31464E5A  # 'ZNF1'

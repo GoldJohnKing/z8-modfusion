@@ -3,7 +3,7 @@
 实测依据（refs/NikonFirmwarePatch/z8opengate/quality.py 的 DERIVED +
 底座/合成镜像反汇编）：
 
-- fenestra 底座在 0x40F3E78C 挂 b 0x40951510：NFP opengate-nraw 的 Q3
+- 底座在 0x40F3E78C 挂 b 0x40951510（z8ext_base.NRAW_SITE_VA；z8-extended 底座与 r32 底座相同）：NFP opengate-nraw 的 Q3
   ``derived_update`` 位点——捕获能力快照 0x05001261 的单项更新值归一化
   （映射 {0:0, 1:1, 2:1, 3:0}，拍摄端把 Fine 当 High、Basic 当 Normal），
   处理器为 `mov w8,w0; cmp #2→1 / cmp #3→0; str w8,[x19,#0x378];
@@ -30,7 +30,7 @@ from .relocate import reencode_branch
 
 VA_BASE = 0x40160000
 
-NRAW_HANDLER = 0x40951510  # fenestra 值重映射处理器（底座实测）
+NRAW_HANDLER = 0x40951510  # 底座的值重映射处理器（z8ext_base.NRAW_HANDLER_VA，底座实测）
 NRAW_HANDLER_LEN = 0x28  # 10 条指令；跳板是处理器的原样拷贝，长度须等于 tail.UNITS["nraw-shim"][1]
 NRAW_HANDLER_TAIL_B = 0x40F3E790  # 处理器末条分支的原目标（stock 续行）
 NRAW_HOOK_VA = 0x40F3D814  # blob 内等价存储点（接管位）

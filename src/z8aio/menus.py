@@ -151,18 +151,18 @@ def derive_menu_dispositions(
     }
 
     # 2) ASSET_RANGES 8 处区间与底座零交叠
-    fen_ws = diff_images(stock_main, base_main, "fenestra")
+    base_ws = diff_images(stock_main, base_main, "z8ext")
     for va, n, name in ASSET_RANGES:
         lo = va - VA_BASE
         hi = lo + n
-        hits = [w for w in fen_ws if w.start < hi and lo < w.end]
+        hits = [w for w in base_ws if w.start < hi and lo < w.end]
         if hits:
             raise RuntimeError(
                 f"base writes inside spaf asset {name} at {hex(va)}: {len(hits)}"
             )
     disp.evidence["assets"] = {
         "checked_ranges": len(ASSET_RANGES),
-        "fenestra_overlaps": 0,
+        "base_overlaps": 0,
     }
 
     # 3) spaf 33 钩：恰 1 条在 KEEP_HOOK_SITE，其余 32 条全部指向 core 直通桩且首指令字吻合签名

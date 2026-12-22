@@ -1,15 +1,16 @@
-"""身份盖章：Build ID 公式（fenestra 重实现）+ 五处终写加一处 CRC16 邻域守恒断言。
+"""身份盖章：Build ID 公式（r32 时期按上游构建脚本重实现）+ 五处终写加一处 CRC16 邻域守恒断言。
 
-公式与形态依据（全部从 refs/fenestra-z8 from-stock-v71r7/build.py 与
-r32 底座镜像实测提取）：
+公式与形态依据：r32 时期从当时上游底座仓库的 from-stock-v71r7/build.py 与 r32 底座镜像实测提取。
+那个上游仓库在 2026-12-22 离开本仓库（计划丙）。同日在 z8-extended 80f3a63 底座上复核：偏移、
+公式和 CRC16 邻域值都相同，重算的 Build ID 等于底座 manifest 里的值 0xABB06030。
 
 - Build ID（fenestra stamp_build_id）：把文件偏移 0x9E060（VA 0x401FE060）
   的 4 字节清零后取整镜像 SHA-256，取摘要前 4 字节按小端解读为 u32，
-  与 0x01000000 相或，写回 0x9E060。对 r32 底座重算得 0xB5D0BEF5，
-  与镜像实际值全等（公式重实现的对照基准）。
+  与 0x01000000 相或，写回 0x9E060。对 r32 底座重算得 0xB5D0BEF5，对 z8-extended 底座
+  重算得 0xABB06030，都与镜像实际值全等（公式重实现的对照基准）。
 - 公共版本指令族（0xEB29FC，VA 0x410129FC，12 字节 = 3 条指令）：
   ``movz w8,#LE16(c0,c1)`` ``movk w8,#LE16(c2,c3),lsl#16``
-  ``movz w9,#c4``。三套实测编码（stock 03.11 / base 04.17 / spaf 04.47）
+  ``movz w9,#c4``。四套实测编码（stock 03.11 / r32 base 04.17 / z8-extended base 04.71 / spaf 04.47）
   全部由此公式复现。
 - 运行时身份（0x14EAA90，VA 0x4164AA90）与尾身份（0x4E04954，VA
   0x44F64954）：各 9 字节 ASCII「版本 + NUL」。
@@ -38,7 +39,7 @@ CRC16_HOOD_OFF = 0xEB29D0  # VA 0x410129D0（CRC16 邻域，重封器管辖）
 CRC16_HOOD_WORD = bytes.fromhex("d2ffff17")  # stock/base 实测恒等值
 
 BUILD_ID_OFF = 0x9E060  # VA 0x401FE060
-BUILD_ID_FLAG = 0x01000000  # fenestra 公式固定位
+BUILD_ID_FLAG = 0x01000000  # 公式固定位（r32 时期上游脚本的值，z8-extended 底座沿用）
 TAIL_BANNER_LEN = 13  # "Ver." + 8 字符身份 + NUL（模块末尾、CRC 之前）
 
 DEFAULT_VERSION = "05.01.p1"
@@ -52,7 +53,7 @@ def _tail_banner(version: str) -> bytes:
 
 
 def compute_build_id(main: bytes | bytearray) -> int:
-    """fenestra Build ID 公式重实现（不修改输入）。"""
+    """Build ID 公式（r32 时期按上游脚本重实现，z8-extended 底座沿用；不修改输入）。"""
     if len(main) < BUILD_ID_OFF + 4:
         raise ValueError("main too short for build-id field")
     zeroed = bytes(main[:BUILD_ID_OFF]) + b"\x00\x00\x00\x00" + bytes(
@@ -81,7 +82,7 @@ def pub_ver_words(public_version: str) -> bytes:
 def module_name(version: str = DEFAULT_VERSION) -> bytes:
     """版本 → 包容器模块名（body[112:128]，16 字节）。
 
-    fenestra 形态："05.01.p1" → "eg2070_0501p1.bi"（去点拼接）。
+    形态："05.01.p1" → "eg2070_0501p1.bi"（去点拼接）。
     """
     compact = version.replace(".", "")
     name = f"eg2070_{compact}.bi".encode("ascii")

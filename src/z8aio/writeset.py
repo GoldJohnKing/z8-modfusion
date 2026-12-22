@@ -3,7 +3,7 @@
 约定：
 - Write 一律等长替换（old/new 同长，MAIN 内就地编辑）；唯一例外是 old 为空的
   追加型写入（MAIN 之后的追加区），只允许出现在镜像尾部（append-only）。
-- owner 是层归属字符串（fenestra/spaf/cardwav/nfp/z8aio/*），tag 是上游数据里
+- owner 是层归属字符串（z8ext/spaf/cardwav/nfp/z8aio/*），tag 是上游数据里
   的名字或用途，供审计与对账表引用。
 """
 

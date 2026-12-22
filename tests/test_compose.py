@@ -314,7 +314,8 @@ def test_compose_identity_and_chain_sites(composed):
     assert shim_ins and shim_ins[-1].mnemonic == "b" and shim_ins[-1].op_str == "#0x401ee070"
     report = json.loads(composed["result"].report.read_text())
     assert report["chain"]["z8ext_handler"] == "0x401ee070"
-    assert "fenestra_handler" not in report["chain"]
+    assert "base_handler" not in report["chain"] and "fenestra_handler" not in report["chain"]
+    assert report["schema"] == "z8aio-compose/v2"
     # 身份三处：公共版本指令族（05.01）由 identity 终写（不复用底座的 04.71 编码）；运行时/尾身份 = 05.01.p1
     assert main[0xEB29FC : 0xEB29FC + 12] == pub_ver_words("05.01")
     assert main[0xEB29FC : 0xEB29FC + 12] != base[0xEB29FC : 0xEB29FC + 12]
@@ -524,9 +525,10 @@ def test_audit_applied_rejects_unsanctioned_multi_writer_and_uncovered_conflict(
 def test_default_out_dir_is_aio_z8ext():
     """默认输出目录按名字固定为 build/aio-z8ext（裁定 R54）。
 
-    build/aio 是 r32 底座时期的合成，tests/test_release_tool.py 与 tests/test_gui_controller.py 读
-    那里的补丁文件 Z_8_AIO_0501p1.patch。compose() 每次构建先删掉输出目录，默认值指向 build/aio
-    时一次默认调用就把它们清掉。"""
+    它同时是发布产物目录：scripts/build_release_patch.py 把补丁 Z_8_AIO_0501p1.patch 写在这里，
+    tests/test_release_tool.py 与 tests/test_gui_controller.py 从这里读补丁。compose() 每次构建
+    先删掉输出目录，所以单独调用 compose() 之后要重新运行 scripts/build_release_patch.py。
+    build/aio 是 r32 底座时期的合成产物，没有测试读它。"""
     import z8aio.compose as compose_module
 
     assert compose_module.DEFAULT_OUT.name == "aio-z8ext"
@@ -825,7 +827,7 @@ def test_reconciler_decide_r4_identity_skip_preserves_idempotent_order():
     for e in entries:
         assert e.rule == "R4", e.site
         assert set(e.parties) == {"z8ext", "spaf", "cardwav", "z8aio/identity"}, e.site
-    rec = _Reconciler(entries, fen_ws=[])
+    rec = _Reconciler(entries, base_ws=[])
     img = bytearray(0x4E04960)
 
     # 1) 模拟底座在 0xEB2A01 处与原厂同为 0x25，cardwav 写 0x25 -> 0x45：必须返回 skip
@@ -862,12 +864,12 @@ def test_reconciler_decide_r4_identity_skip_preserves_idempotent_order():
 
     rec_attr = _Reconciler(
         entries,
-        fen_ws=[Write(0xEB2A02, b"\x11", b"\x99", "z8ext", "z8ext_id")],
+        base_ws=[Write(0xEB2A02, b"\x11", b"\x99", "z8ext", "z8ext_id")],
     )
     assert rec_attr.decide(img, w_unattr, "cardwav") == "skip"
-    w_intruder = Write(0xEB2A02, b"\x11", b"\x22", "z8aio/pcnnp", "intruder_id")
+    w_intruder = Write(0xEB2A02, b"\x11", b"\x22", "z8aio/other", "intruder_id")
     with pytest.raises(UncoveredConflict, match="parties"):
-        rec_attr.decide(img, w_intruder, "z8aio/pcnnp")
+        rec_attr.decide(img, w_intruder, "z8aio/other")
 
 
 def test_reconciler_decide_r4_identity_probes_abc():
@@ -903,7 +905,7 @@ def test_reconciler_decide_r4_identity_probes_abc():
     ]
     rec = _Reconciler(
         entries,
-        fen_ws=[Write(0x1000, b"\x00" * 4, b"\x99" * 4, "z8ext", "z8ext_r7")],
+        base_ws=[Write(0x1000, b"\x00" * 4, b"\x99" * 4, "z8ext", "z8ext_r7")],
     )
     img = bytearray(0xEB2A10)
 
@@ -913,11 +915,11 @@ def test_reconciler_decide_r4_identity_probes_abc():
     with pytest.raises(UncoveredConflict, match="parties"):
         rec.decide(img, w_probe_a, "cardwav")
 
-    # Probe B: 非 party（z8aio/pcnnp）写 0xEB2A01 且 cur == w.old
+    # Probe B: 非 party（z8aio/other）写 0xEB2A01 且 cur == w.old
     img[0xEB2A01] = 0x25
-    w_probe_b = Write(0xEB2A01, b"\x25", b"\x45", "z8aio/pcnnp", "probe_b")
+    w_probe_b = Write(0xEB2A01, b"\x25", b"\x45", "z8aio/other", "probe_b")
     with pytest.raises(UncoveredConflict, match="parties"):
-        rec.decide(img, w_probe_b, "z8aio/pcnnp")
+        rec.decide(img, w_probe_b, "z8aio/other")
 
     # Probe C: 跨界 R7（0x1000..0x1004 冲突）+ R4 身份区（0x1004..0x1008 cur == w.old）
     img[0x1000:0x1004] = b"\x99" * 4
@@ -954,7 +956,7 @@ def test_reconciler_nraw_shim_attribution():
             action="synthetic tail window",
         )
     ]
-    rec = _Reconciler(entry, fen_ws=[])
+    rec = _Reconciler(entry, base_ws=[])
     img = bytearray(shim_off + 0x40)
     img[shim_off : shim_off + 0x28] = b"\xAB" * 0x28
     later = Write(shim_off, b"\x00" * 4, b"\xCD" * 4, "cardwav", "overlap_nraw_shim")
@@ -966,7 +968,7 @@ def test_reconciler_nraw_shim_attribution():
     assert rec.decide(img, later, "cardwav") == "skip"
 
     # 真表：同一个跳板区间由 R6 条目管辖，当事方自己的失配重写也停止构建
-    real = _Reconciler([tail_entry], fen_ws=[])
+    real = _Reconciler([tail_entry], base_ws=[])
     real.note_applied(Write(shim_off, b"\x00" * 0x28, b"\xAB" * 0x28, "z8aio/nraw", "nraw-shim"))
     with pytest.raises(UncoveredConflict, match="mixed rulings"):
         real.decide(
@@ -1006,7 +1008,7 @@ def test_reconciler_chain_entry_names_the_z8ext_handler():
     cw_word = bytes.fromhex(entry.expected["cardwav_word"])
     spaf_word = bytes.fromhex("c4c7f917")  # spaf 的 fx_z8_menu_text 钩字：b 0x401A0040（换窗之前的入口）
     cw_hook = Write(chain_off, stock_word, cw_word, "cardwav", "diff[0x1ce130..0x1ce134)#0")
-    rec = _Reconciler([entry], fen_ws=[Write(chain_off, stock_word, base_bytes, "z8ext", "text-hook")])
+    rec = _Reconciler([entry], base_ws=[Write(chain_off, stock_word, base_bytes, "z8ext", "text-hook")])
     img = bytearray(chain_off + 4)
     img[chain_off : chain_off + 4] = base_bytes
 
@@ -1015,8 +1017,8 @@ def test_reconciler_chain_entry_names_the_z8ext_handler():
         assert rec.decide(img, spaf_w, "spaf") == "skip"
     assert rec.decide(img, cw_hook, "cardwav") == "skip"
     with pytest.raises(UncoveredConflict, match="parties"):
-        stray = Write(chain_off, stock_word, cw_word, "z8aio/pcnnp", "stray")
-        rec.decide(img, stray, "z8aio/pcnnp")
+        stray = Write(chain_off, stock_word, cw_word, "z8aio/other", "stray")
+        rec.decide(img, stray, "z8aio/other")
 
     head = Write(chain_off, base_bytes, cw_word, "z8aio/chain", "chain-head")
     assert rec.decide(img, head, "z8aio/chain") == "applied"
@@ -1047,7 +1049,7 @@ def test_reconciler_exec_map_end_field_takes_the_cardwav_record_as_preimage():
     assert pre[:0x10] == post[:0x10] and pre[0x14:] == post[0x14:]
     extend = Write(end_off, pre[0x10:0x14], post[0x10:0x14], "z8aio/tail", "exec-map-end")
 
-    rec = _Reconciler([entry], fen_ws=[])
+    rec = _Reconciler([entry], base_ws=[])
     img = bytearray(rec_off + 32)
     img[rec_off : rec_off + 32] = pre
     assert rec.decide(img, extend, "z8aio/tail") == "applied"
@@ -1058,7 +1060,7 @@ def test_reconciler_exec_map_end_field_takes_the_cardwav_record_as_preimage():
     stock_rec = struct.pack("<IIQQQ", 1, 15, 0xA02AB5000, 0xA02AB5000, 0)
     img[rec_off : rec_off + 32] = stock_rec
     with pytest.raises(UncoveredConflict, match="not attributable"):
-        _Reconciler([entry], fen_ws=[]).decide(img, extend, "z8aio/tail")
+        _Reconciler([entry], base_ws=[]).decide(img, extend, "z8aio/tail")
     rec.note_applied(Write(rec_off, b"\x00" * 32, stock_rec, "cardwav", "stock-record"))
     with pytest.raises(UncoveredConflict, match="mixed rulings"):
         rec.decide(img, extend, "z8aio/tail")
@@ -1098,7 +1100,7 @@ def test_compose_writes_no_model(composed):
     r = composed["result"]
 
     assert len(main) == EXPECTED_MAIN_LEN
-    model_owners = {"z8aio/pcnnp", "z8aio/qdata"}
+    model_owners = {"z8aio/other", "z8aio/qdata"}
     assert not model_owners & (set(r.applied) | set(r.skipped) | set(r.idempotent))
     model_regions = {
         name: span for name, span in z8ext_facts.REGIONS.items() if name.startswith(("qdata-", "pcnnp-"))

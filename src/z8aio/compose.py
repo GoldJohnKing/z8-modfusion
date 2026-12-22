@@ -151,8 +151,10 @@ VA_BASE = 0x40160000
 SPAF_NEW_ID = 0xFAD
 MAIN_STOCK_LEN = 81_807_709
 # 默认输出目录（裁定 R54）：build/aio-z8ext，与 BASELINE.md 和 docs/manual-verification.md 记的目录相同。
-# 不再用 build/aio：那里是 r32 底座时期的合成，tests/test_release_tool.py 与 tests/test_gui_controller.py
-# 读它的补丁文件，而 compose() 每次构建先删掉输出目录。
+# 这里也是发布产物目录：scripts/build_release_patch.py 把补丁 Z_8_AIO_0501p1.patch 和 card-models.json
+# 写在这里，tests/test_release_tool.py 与 tests/test_gui_controller.py 从这里读补丁。compose() 每次构建
+# 先删掉输出目录，所以单独调用 compose() 之后要重新运行 scripts/build_release_patch.py，发布测试
+# 才有补丁可读。build/aio 是 r32 底座时期的合成产物，没有测试读它。
 DEFAULT_OUT = REPO_ROOT / "build" / "aio-z8ext"
 
 # 启动拷贝终点位点（原厂 0x41184D8C）：mov x8,<终点>，之后把 ROM 的 0x40200000 起拷进 RAM 并改指。
@@ -331,8 +333,8 @@ class _Reconciler:
     罩不住的错误错配在此拦截。
     """
 
-    def __init__(self, entries, fen_ws: list) -> None:
-        # 参数名 fen_ws 沿用旧底座时期的名字（调用方按关键字传它）；传入的是 z8ext 写集。
+    def __init__(self, entries, base_ws: list) -> None:
+        # base_ws 是底座写集（owner z8ext），只用于冲突归因。
         self.byte_entry: dict[int, Entry] = {}
         for e in entries:
             parsed = parse_site(e.site)
@@ -346,7 +348,7 @@ class _Reconciler:
                     self.byte_entry[off] = e
         # 已知写者区间（冲突归因用；随落地写入增长）
         self._attributable: list[tuple[int, int]] = [
-            (w.offset, w.offset + len(w.new)) for w in fen_ws
+            (w.offset, w.offset + len(w.new)) for w in base_ws
         ]
 
     def note_applied(self, w: Write) -> None:
@@ -919,7 +921,7 @@ def compose(
         idempotent=idempotent,
     )
     report = {
-        "schema": "z8aio-compose/v1",
+        "schema": "z8aio-compose/v2",
         "version": version,
         "build_id": hex(build_id),
         "main_sha256": result.main_sha256,
@@ -950,7 +952,7 @@ def compose(
             "site": hex(0x4032E130),
             "cardwav_entry": hex(spec.cardwav_entry),
             "spaf_entry": hex(spec.spaf_entry),
-            "z8ext_handler": hex(spec.fenestra_handler),
+            "z8ext_handler": hex(spec.base_handler),
         },
         "string_ids": {"spaf_title": hex(SPAF_NEW_ID), "cardwav_first": hex(cw_lo), "cardwav_last_excl": hex(cw_hi)},
         "liveguard": {

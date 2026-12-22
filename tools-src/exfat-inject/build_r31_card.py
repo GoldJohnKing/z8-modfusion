@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""纯 Python 合规 exFAT 虚拟卡制作与校验脚本（Nikon Z8 V71.7-r31）。
+"""纯 Python 合规 exFAT 虚拟卡制作与校验脚本。
 
-移植自上游 refs/fenestra-z8@ee81d180:
-  research/z8-live/build-tools/livediag/feat-onemov/v71r7-nofenestra/verify_nf/run_nofenestra_qemu.py
-第 101 到 214 行的 exfat_put_tree 算法，并修补三项边界条件：
+exfat_put_tree 的算法移植自 YCX81 的上游仓库在提交 ee81d180 里的 run_nofenestra_qemu.py
+（当时在该仓库的 research/z8-live/build-tools/livediag/feat-onemov/v71r7-nofenestra/verify_nf/
+下，第 101 到 214 行）。那个上游仓库在 2026-12-22 作为子模块离开本仓库（计划丙，设计 D33），
+本脚本不再读它。移植时修补了三项边界条件：
 1. 0 字节文件条目：len(val) == 0 时设 first_cluster = 0、Stream Extension
    flags = 0x01 且不分配数据簇（符合 exFAT 规范 7.6.6 节，避免 fsck.exfat 报错）。
 2. 目标目录已存在时（例如 blank-card.raw 自带 CUSTOM_SOUND/）：直接合并进既有
@@ -16,7 +17,6 @@
 - 调用 z8-qemu/tools/inspect_virtual_exfat.py 与 VirtualExfatFile 核对目录结构、
   文件大小与逐文件 SHA-256。
 
-不修改旧 r17 专用脚本 tools-src/exfat-inject/embed_fen_card.py。
 """
 
 from __future__ import annotations
@@ -43,16 +43,10 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 Z8Q_TOOLS = REPO_ROOT / "z8-qemu" / "tools"
 DEFAULT_TEMPLATE = REPO_ROOT / "z8-qemu" / ".local" / "blank-card.raw"
 DEFAULT_OUT_DIR = REPO_ROOT / "build" / "cards"
-R17_FENESTRA_DIR = (
-    REPO_ROOT
-    / "refs"
-    / "fenestra-z8"
-    / "research"
-    / "z8-live"
-    / "nfp-builder"
-    / "z8livefilmsim"
-    / "FENESTRA"
-)
+# fen-legacy-r17 预设的六个 r17 文件（R17_LEGACY_FILES）随 2026-12-22 离开本仓库的上游子模块一起来，
+# 仓库里不再有它们（计划丙，设计 D33）。预设从调用方指定的目录读这六个文件：命令行的 --r17-legacy-dir，
+# 或直接设置本变量。两者都没有时预设报 FileNotFoundError。
+R17_LEGACY_DIR: Path | None = None
 R17_LEGACY_FILES = (
     "STARTUP-Z8.0",
     "filmsim.wlm",
@@ -821,8 +815,15 @@ def preset_trees(name: str) -> tuple[str, dict[str, TreeDict]]:
         return "fen-safe-r31.raw", {"FENESTRA": {"SAFE.FLAG": b"SAFE\n"}}
     if name == "fen-legacy-r17":
         fen: TreeDict = {}
+        if R17_LEGACY_DIR is None:
+            raise FileNotFoundError(
+                "the fen-legacy-r17 preset needs the six r17 files "
+                f"{R17_LEGACY_FILES}; they left this repository with their upstream "
+                "submodule on 2026-12-22, so pass --r17-legacy-dir DIR with a directory "
+                "that holds them"
+            )
         for fname in R17_LEGACY_FILES:
-            src = R17_FENESTRA_DIR / fname
+            src = R17_LEGACY_DIR / fname
             if not src.is_file():
                 raise FileNotFoundError(f"missing r17 legacy file: {src}")
             fen[fname] = src.read_bytes()
@@ -859,6 +860,7 @@ def _insert_rel_path(trees: dict[str, TreeDict], dest_rel: str, data: bytes) -> 
 
 
 def main(argv: list[str] | None = None) -> int:
+    global R17_LEGACY_DIR
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument(
         "--preset",
@@ -868,6 +870,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
     ap.add_argument("--output", type=Path, help="单卡输出路径（自定义模式或覆写单个预设路径）")
     ap.add_argument("--template", type=Path, default=DEFAULT_TEMPLATE)
+    ap.add_argument(
+        "--r17-legacy-dir",
+        type=Path,
+        help="fen-legacy-r17 预设读六个 r17 文件的目录（STARTUP-Z8.0 与五个 .wlm）",
+    )
     ap.add_argument("--empty-fenestra", action="store_true", help="自定义模式：创建空 FENESTRA/ 目录")
     ap.add_argument("--safe-flag", action="store_true", help="自定义模式：写入 FENESTRA/SAFE.FLAG")
     ap.add_argument(
@@ -879,6 +886,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--no-verify", action="store_true", help="跳过 fsck.exfat 与 catalog 验收")
     args = ap.parse_args(argv)
+    if args.r17_legacy_dir is not None:
+        R17_LEGACY_DIR = args.r17_legacy_dir
 
     if args.preset is not None and (
         args.empty_fenestra or args.safe_flag or args.add_file
@@ -891,8 +900,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.preset == "all":
         if args.output is not None:
             ap.error("--output cannot be combined with --preset all")
-        for pname in ALL_PRESETS:
-            fname, trees = preset_trees(pname)
+        # 先取出全部预设的目录树，再开始写卡：任何一个预设缺输入（例如 fen-legacy-r17 的
+        # 六个 r17 文件）时一张卡都不写
+        plans = [(pname, *preset_trees(pname)) for pname in ALL_PRESETS]
+        for _pname, fname, trees in plans:
             results.append(
                 build_card(
                     args.out_dir / fname,

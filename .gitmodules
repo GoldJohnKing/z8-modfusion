@@ -10,9 +10,6 @@
 [submodule "nikon-fw-key-tool"]
 	path = nikon-fw-key-tool
 	url = https://github.com/mkx173/nikon-fw-key-tool.git
-[submodule "refs/fenestra-z8"]
-	path = refs/fenestra-z8
-	url = https://github.com/YCX81/fenestra-z8.git
 [submodule "z8-qemu"]
 	path = z8-qemu
 	url = https://github.com/GoldJohnKing/z8-qemu.git

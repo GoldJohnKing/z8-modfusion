@@ -5,16 +5,16 @@ import struct
 import pytest
 
 from z8aio import nraw, tail
-from z8aio.base import reproduce_base
 from z8aio.compose import compose
 from z8aio.nraw import BLOB_CONT_VA, NRAW_HANDLER, NRAW_HOOK_VA, NRAW_SHIM_VA
 from z8aio.relocate import reencode_branch
+from z8aio.z8ext_base import reproduce_z8ext_base
 
 VA_BASE = 0x40160000
 MAPPING = {0: 0, 1: 1, 2: 1, 3: 0}  # NFP DERIVED.mapping（Fine 当 High、Basic 当 Normal）
 SHIM_LEN = 0x28
 
-# 底座处理器 0x40951510 的 10 条指令（r32 与 z8-extended 底座逐字相同）：
+# 底座处理器 0x40951510 的 10 条指令（z8ext_base.NRAW_HANDLER_VA；r32 与 z8-extended 底座逐字相同）：
 # mov w8,w0; cmp w8,#2; b.eq; cmp w8,#3; b.ne; mov w8,#0; b; mov w8,#1; str w8,[x19,#0x378]; b 0x40F3E790
 _HANDLER_WORDS = (
     0x2A0003E8,
@@ -129,7 +129,7 @@ def composed(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def base_main():
-    return reproduce_base().main.read_bytes()
+    return reproduce_z8ext_base().main.read_bytes()
 
 
 def test_nraw_structural_invariants(composed, base_main):

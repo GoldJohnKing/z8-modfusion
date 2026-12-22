@@ -126,7 +126,32 @@ def test_derive_rejects_a_tail_unit_length_that_does_not_fit_the_shims(monkeypat
     units = dict(tail.UNITS)
     units["cwburst-shim-a"] = (units["cwburst-shim-a"][0], 63)
     monkeypatch.setattr(tail, "UNITS", units)
-    with pytest.raises(AssertionError, match="three equal tail units"):
+    # 三条尾部单元规则都报 RuntimeError，不靠 assert（python -O 会去掉 assert）
+    with pytest.raises(RuntimeError, match="three equal tail units"):
+        cwburst.derive_cwburst(bytes(_synth_image()), _stock_stub())
+
+
+def test_derive_rejects_a_gap_between_the_tail_units(monkeypatch):
+    """三个尾部单元等长但中间有空隙：构建失败。"""
+    units = dict(tail.UNITS)
+    first, length = units["cwburst-shim-a"]
+    units["cwburst-shim-b"] = (first + 8, length)
+    units["cwburst-shim-c"] = (first + 8 + length, units["cwburst-shim-c"][1])
+    monkeypatch.setattr(tail, "UNITS", units)
+    with pytest.raises(RuntimeError, match="without a gap"):
+        cwburst.derive_cwburst(bytes(_synth_image()), _stock_stub())
+
+
+def test_derive_rejects_a_shim_body_longer_than_its_unit(monkeypatch):
+    """尾部单元前后相接，但比跳板体短（连拍收尾跳板 56 字节，单元 50 字节）：构建失败。"""
+    units = dict(tail.UNITS)
+    first = units["cwburst-shim-a"][0]
+    units["cwburst-shim-a"] = (first, 50)
+    units["cwburst-shim-b"] = (first + 50, 50)
+    units["cwburst-shim-c"] = (cwburst.SHIM_B_VA + 50, 50)
+    monkeypatch.setattr(tail, "UNITS", units)
+    monkeypatch.setattr(cwburst, "SHIM_END", cwburst.SHIM_BASE + 150)
+    with pytest.raises(RuntimeError, match="longer than its tail unit"):
         cwburst.derive_cwburst(bytes(_synth_image()), _stock_stub())
 
 

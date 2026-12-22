@@ -4,9 +4,9 @@ import struct
 
 import pytest
 
-from z8aio.base import BASE_BUILD_ID, reproduce_base
 from z8aio.harvest.spaf import harvest_spaf
-from z8aio.identity import compute_build_id, module_name, stamp_identity
+from z8aio.identity import compute_build_id, module_name, pub_ver_words, stamp_identity
+from z8aio.z8ext_base import BASE_BUILD_ID, reproduce_z8ext_base
 
 VA_BASE = 0x40160000
 PUB_VER_OFF = 0xEB29FC  # VA 0x410129FC
@@ -18,12 +18,12 @@ CRC16_HOOD_OFF = 0xEB29D0  # VA 0x410129D0（重封器管辖，identity 只守�
 
 @pytest.fixture(scope="module")
 def base_main():
-    return reproduce_base().main.read_bytes()
+    return reproduce_z8ext_base().main.read_bytes()
 
 
 def test_compute_build_id_matches_base(base_main):
-    """公式重实现自验证：对 r32 底座算出的 Build ID == 镜像实际值 0xB5D0BEF5。"""
-    assert compute_build_id(base_main) == BASE_BUILD_ID == 0xB5D0BEF5
+    """公式重实现自验证：对 z8-extended 底座算出的 Build ID == 镜像实际值 0xABB06030（r32 底座是 0xB5D0BEF5）。"""
+    assert compute_build_id(base_main) == BASE_BUILD_ID == 0xABB06030
     # 镜像内字段与计算值一致（读的是 base 实际字节）
     in_img = struct.unpack_from("<I", base_main, BUILD_ID_OFF)[0]
     assert in_img == BASE_BUILD_ID
@@ -36,20 +36,22 @@ def test_compute_build_id_does_not_mutate(base_main):
 
 
 def test_pub_ver_encoding_formula():
-    """三字指令族的编码公式对实测编码全成立（stock 03.11 / r17 04.06 / r31 04.16 / spaf 04.47）。"""
-    from z8aio.identity import pub_ver_words
+    """三字指令族的编码公式对实测编码全成立（stock 03.11 / r17 04.06 / r31 04.16 / z8-extended 底座 04.71 / spaf 04.47）。"""
 
     assert pub_ver_words("03.11") == bytes.fromhex("08668652c825a67229068052")
     assert pub_ver_words("04.06") == bytes.fromhex("08868652c805a672c9068052")
     assert pub_ver_words("04.16") == bytes.fromhex("08868652c825a672c9068052")
     assert pub_ver_words("04.17") == bytes.fromhex("08868652c825a672e9068052")
     assert pub_ver_words("04.47") == bytes.fromhex("08868652c885a672e9068052")
+    assert pub_ver_words("04.71") == bytes.fromhex("08868652c8e5a67229068052")
 
 
 def test_stamp_identity_reproduces_base_values(base_main):
-    """以 base 为前像（上游层身份全被覆盖）盖章 04.17.p0：三处等于 base 值。"""
+    """以 base 为前像（上游层身份全被覆盖）盖章 04.71.p3（底座自己的身份）：三处等于 base 值。"""
+    assert bytes(base_main[PUB_VER_OFF : PUB_VER_OFF + 12]) == pub_ver_words("04.71")
+    assert bytes(base_main[RUNTIME_ID_OFF : RUNTIME_ID_OFF + 9]) == b"04.71.p3\x00"
     img = bytearray(base_main)
-    stamp_identity(img, version="04.17.p0")
+    stamp_identity(img, version="04.71.p3")
     assert bytes(img[PUB_VER_OFF : PUB_VER_OFF + 12]) == base_main[
         PUB_VER_OFF : PUB_VER_OFF + 12
     ]
@@ -81,7 +83,6 @@ def test_stamp_identity_clears_upstream_versions(base_main):
     img[TRAILER_ID_OFF : TRAILER_ID_OFF + 9] = b"04.23.w0\x00"
     stamp_identity(img)
     # 终写 = 当前默认版本（05.01.p1）的公共版本指令族编码
-    from z8aio.identity import pub_ver_words
 
     assert bytes(img[PUB_VER_OFF : PUB_VER_OFF + 12]) == pub_ver_words("05.01")
     assert bytes(img[RUNTIME_ID_OFF : RUNTIME_ID_OFF + 9]) == b"05.01.p1\x00"
@@ -111,7 +112,7 @@ def test_stamp_identity_build_id_self_consistent(base_main):
     stamp_identity(img)
     stamped = struct.unpack_from("<I", img, BUILD_ID_OFF)[0]
     assert stamped == compute_build_id(bytes(img))
-    assert stamped & 0x01000000  # fenestra 公式的固定位
+    assert stamped & 0x01000000  # 公式固定位
     # 盖章只改三处 + Build ID：与 base 的差集恰为这些区间（或零差，若 base 已同值）
     diff = [
         i for i in range(len(img)) if img[i] != base_main[i]
@@ -142,7 +143,8 @@ def test_stamp_identity_writes_tail_banner(base_main):
     stamp_identity(img)
     assert bytes(img[-TAIL_BANNER_LEN:]) == b"Ver.05.01.p1\x00"
     assert len(b"Ver.05.01.p1\x00") == TAIL_BANNER_LEN == 13
-    # 默认盖章写当前版本横幅（base 尾部是 04.17.p0，被覆盖为 05.01.p1）
+    # 默认盖章写当前版本横幅（z8-extended 底座的尾部是 04.71.p3，被覆盖为 05.01.p1）
+    assert bytes(base_main[-TAIL_BANNER_LEN:]) == b"Ver.04.71.p3\x00"
     img2 = bytearray(base_main)
     stamp_identity(img2)
     assert bytes(img2[-TAIL_BANNER_LEN:]) == b"Ver.05.01.p1\x00"

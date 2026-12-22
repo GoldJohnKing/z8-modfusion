@@ -22,12 +22,14 @@ NEW_BASE = 0x40A40000  # 低 16 位与旧基一致（0x0000），简化 movz/mov
 
 
 def _tail_window() -> list[tuple[int, int]]:
-    """尾部窗口（文件偏移），显式传给 plan_relocation：页 A 起始到页 D 末尾。
+    """尾部窗口（文件偏移），显式传给 plan_relocation：tail.spaf_window() 的四页减去 VA_BASE。
 
-    plan_relocation 要求窗长不小于 core + 0x1000 + arena（真实 spaf 层为 0x33C0），比 spaf
-    窗口的三页（0x3000）大，所以右端点取 TAIL_END；core 仍落在页 A 起始，arena 落在页 B。
+    plan_relocation 要求窗长不小于 core + 0x1000 + arena（真实 spaf 层为 0x33C0），三页
+    （0x3000）不够，所以窗口是尾部四页；core 仍落在页 A 起始，arena 落在页 B。窗口只在
+    tail.spaf_window() 定义一处，这里不重建。
     """
-    return [(tail.PAGE_A - VA_BASE, tail.TAIL_END - VA_BASE)]
+    start, end = tail.spaf_window()
+    return [(start - VA_BASE, end - VA_BASE)]
 
 
 def _b(target: int, pc: int) -> int:
@@ -132,10 +134,10 @@ def test_scan_absolute_refs_classifies_all():
 @pytest.mark.slow
 def test_real_relocation_static_completeness():
     from z8aio import fixtures
-    from z8aio.base import reproduce_base
+    from z8aio.z8ext_base import reproduce_z8ext_base
 
     stock = fixtures.ensure_stock_main().read_bytes()
-    base = reproduce_base().main.read_bytes()
+    base = reproduce_z8ext_base().main.read_bytes()
     spaf = harvest_spaf()
     plan = plan_relocation(spaf, _tail_window(), stock=stock, base=base)
     out = relocate(spaf, plan)
@@ -146,10 +148,14 @@ def test_real_relocation_static_completeness():
         refs = scan_absolute_refs(unit.data, unit.va)
         assert all(r.kind != "unknown" for r in refs)
         assert not any(old_va <= r.value < old_va + 0x10000 for r in refs if r.kind == "word32")
-        # 新窗口在 stock 与 base 里均为零区
+        # 新窗口在 stock 与 base 里均为零区。两份镜像都比尾部窗口短，先补零到单元末尾再取
+        # 切片，切片长度必须等于单元长度（空切片不能让这两条断言空过）
         s_off = unit.file_offset
-        assert not any(stock[s_off : s_off + len(unit.data)])
-        assert not any(base[s_off : s_off + len(unit.data)])
+        s_end = s_off + len(unit.data)
+        for name_img, img in (("stock", stock), ("base", base)):
+            chunk = (img + bytes(max(0, s_end - len(img))))[s_off:s_end]
+            assert len(chunk) == len(unit.data), name_img
+            assert not any(chunk), f"{name_img} is not zero in the new window of {name}"
 
     # 外部钩子：全部指向新单元
     for h in out.hooks:
@@ -169,11 +175,11 @@ def test_real_relocation_static_completeness():
 @pytest.mark.slow
 def test_execution_equivalence():
     from z8aio import fixtures
-    from z8aio.base import reproduce_base
+    from z8aio.z8ext_base import reproduce_z8ext_base
 
     stock = fixtures.ensure_stock_main().read_bytes()
     spaf = harvest_spaf()
-    base = reproduce_base().main.read_bytes()
+    base = reproduce_z8ext_base().main.read_bytes()
     plan = plan_relocation(spaf, _tail_window(), stock=stock, base=base)
     relocated = relocate(spaf, plan)
 
@@ -249,11 +255,11 @@ def test_real_relocation_structural_word_equivalence():
     import capstone
 
     from z8aio import fixtures
-    from z8aio.base import reproduce_base
+    from z8aio.z8ext_base import reproduce_z8ext_base
 
     MD = capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_LITTLE_ENDIAN)
     stock = fixtures.ensure_stock_main().read_bytes()
-    base = reproduce_base().main.read_bytes()
+    base = reproduce_z8ext_base().main.read_bytes()
     spaf = harvest_spaf()
     plan = plan_relocation(spaf, _tail_window(), stock=stock, base=base)
     out = relocate(spaf, plan)

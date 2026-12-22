@@ -59,7 +59,7 @@ _IMM = re.compile(r"#(-?(?:0x[0-9a-fA-F]+|\d+))")  # 反汇编文本里的第一
 @dataclass
 class ChainSpec:
     head_word: int
-    fenestra_handler: int
+    base_handler: int
     cardwav_entry: int
     spaf_entry: int
     cardwav_miss: tuple[int, int]  # (单元内偏移, 新指令字)
@@ -67,7 +67,7 @@ class ChainSpec:
     shim: bytes
     shim_va: int
     cardwav_id_delta: int = CARDWAV_ID_DELTA
-    fenestra_hook_word: int = 0
+    base_hook_word: int = 0
 
 
 def _word_at_off(img: bytes | bytearray, off: int) -> int:
@@ -105,12 +105,12 @@ def derive_chain(
     base_main: bytes, spaf: SpafLayer, cardwav: CardwavLayer, shim_va: int
 ) -> ChainSpec:
     """从实测字节推导链参数。任何一步与实测不变式不符即抛错（不猜）。"""
-    # 1) fenestra 钩字 → 处理器入口
-    fen_word = _word_at_off(base_main, CHAIN_OFF)
-    fen_handler = _branch_target(fen_word, CHAIN_VA)
-    if fen_handler is None:
-        raise RuntimeError(f"base hook at {hex(CHAIN_VA)} is not a branch: {fen_word:08x}")
-    # H1 加固（r32 整合设计 9.10）：链落空路径最终经 fenestra 处理器尾跳重放
+    # 1) 底座钩字 → 底座处理器入口
+    base_word = _word_at_off(base_main, CHAIN_OFF)
+    base_handler = _branch_target(base_word, CHAIN_VA)
+    if base_handler is None:
+        raise RuntimeError(f"base hook at {hex(CHAIN_VA)} is not a branch: {base_word:08x}")
+    # H1 加固（r32 整合设计 9.10）：链落空路径最终经底座处理器尾跳重放
     # 原厂首指令、回到 0x4032E134，底座在此必须仍是原厂字。此前 STOCK_134_WORD
     # 只核对 spaf 落空块数据，不核对底座本身。
     if _word_at_off(base_main, CHAIN_OFF + 4) != STOCK_134_WORD:
@@ -200,7 +200,7 @@ def derive_chain(
         _ldp("x20", "x19", 0x20),
         _ldp("x22", "x21", 0x10),
         _ldp("x29", "x30", 0x30, writeback=True),
-        reencode_branch(0x14000000, shim_va + 7 * 4, fen_handler),
+        reencode_branch(0x14000000, shim_va + 7 * 4, base_handler),
     ]
     shim = b"".join(struct.pack("<I", w) for w in shim_words)
 
@@ -213,14 +213,14 @@ def derive_chain(
 
     return ChainSpec(
         head_word=head_word,
-        fenestra_handler=fen_handler,
+        base_handler=base_handler,
         cardwav_entry=cw_entry,
         spaf_entry=spaf_entry,
         cardwav_miss=(cw_miss_off, cw_miss_word),
         spaf_miss=(rel + 0x28, spaf_miss_word),
         shim=shim,
         shim_va=shim_va,
-        fenestra_hook_word=fen_word,
+        base_hook_word=base_word,
     )
 
 
