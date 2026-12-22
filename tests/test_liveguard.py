@@ -10,7 +10,6 @@ import struct
 import pytest
 
 from z8aio import liveguard, tail
-from z8aio.compose import compose
 from z8aio.liveguard import (
     BASE_RUNTIME_VA,
     BASE_WANTED_VA,
@@ -34,10 +33,8 @@ ENGINE_PAGE_READER_VA = 0x401EDDF0
 
 
 @pytest.fixture(scope="module")
-def composed(tmp_path_factory):
-    out = tmp_path_factory.mktemp("aio-liveguard")
-    r = compose(out_dir=out)
-    return {"result": r, "main": r.main.read_bytes()}
+def composed(shared_compose):
+    return {"result": shared_compose["result"], "main": shared_compose["main"]}
 
 
 @pytest.fixture(scope="module")

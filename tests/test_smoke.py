@@ -61,11 +61,8 @@ EXPECTED_PROBE_SITES_HEX = {hex(va): name for va, name in EXPECTED_PROBE_SITES.i
 
 
 @pytest.fixture(scope="module")
-def composed_main(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    from z8aio.compose import compose
-
-    out_dir = tmp_path_factory.mktemp("aio-smoke")
-    return compose(out_dir=out_dir).main
+def composed_main(shared_compose) -> Path:
+    return shared_compose["result"].main
 
 
 def _load_build_r31_card():

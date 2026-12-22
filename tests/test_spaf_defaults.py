@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import struct
 
 import capstone
@@ -11,7 +10,6 @@ import unicorn
 from unicorn import arm64_const
 
 from z8aio import tail
-from z8aio.compose import compose
 from z8aio.spaf_defaults import (
     DEFAULT_PHOTO_MASK,
     DEFAULT_VIDEO_MASK,
@@ -419,10 +417,12 @@ def test_unicorn_all_six_scenarios_and_register_preservation():
 
 
 @pytest.fixture(scope="module")
-def composed(tmp_path_factory):
-    out = tmp_path_factory.mktemp("aio-spaf-defaults")
-    r = compose(out_dir=out)
-    return {"result": r, "main": r.main.read_bytes(), "report": json.loads(r.report.read_text())}
+def composed(shared_compose):
+    return {
+        "result": shared_compose["result"],
+        "main": shared_compose["main"],
+        "report": shared_compose["report"],
+    }
 
 
 def _emulate_composed_gate(main: bytes, *, mode: int, is_video: int, w10: int, words: tuple[int, int, int]):

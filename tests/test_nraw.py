@@ -5,7 +5,6 @@ import struct
 import pytest
 
 from z8aio import nraw, tail
-from z8aio.compose import compose
 from z8aio.nraw import BLOB_CONT_VA, NRAW_HANDLER, NRAW_HOOK_VA, NRAW_SHIM_VA
 from z8aio.relocate import reencode_branch
 from z8aio.z8ext_base import reproduce_z8ext_base
@@ -121,10 +120,8 @@ def test_nraw_shim_execution_mapping_on_synthetic_image():
 
 
 @pytest.fixture(scope="module")
-def composed(tmp_path_factory):
-    out = tmp_path_factory.mktemp("aio-nraw")
-    r = compose(out_dir=out)
-    return {"result": r, "main": r.main.read_bytes()}
+def composed(shared_compose):
+    return {"result": shared_compose["result"], "main": shared_compose["main"]}
 
 
 @pytest.fixture(scope="module")

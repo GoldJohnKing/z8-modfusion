@@ -933,11 +933,8 @@ def test_no_branch_into_stubs_decodes_backward_targets_and_skips_stub_sources():
 
 
 @pytest.fixture(scope="module")
-def composite(tmp_path_factory):
-    from z8aio.compose import compose
-
-    result = compose(out_dir=tmp_path_factory.mktemp("aio-audit"))
-    return result, result.main.read_bytes()
+def composite(shared_compose):
+    return shared_compose["result"], shared_compose["main"]
 
 
 @pytest.mark.slow

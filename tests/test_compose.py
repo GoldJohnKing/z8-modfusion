@@ -54,14 +54,8 @@ def _id_residue(main, writes, value):
 
 
 @pytest.fixture(scope="module")
-def composed(tmp_path_factory) -> dict:
-    out = tmp_path_factory.mktemp("aio-compose")
-    r = compose(out_dir=out)
-    return {
-        "result": r,
-        "main": r.main.read_bytes(),
-        "package": r.package.read_bytes(),
-    }
+def composed(shared_compose) -> dict:
+    return shared_compose
 
 
 @pytest.mark.release
@@ -74,6 +68,24 @@ def test_compose_deterministic(tmp_path_factory, composed):
     base = z8ext_base.reproduce_z8ext_base()
     assert len(composed["main"]) == base.main.stat().st_size + tail.GROWTH
     assert len(composed["package"]) == base.package.stat().st_size + tail.GROWTH
+
+
+@pytest.mark.release
+def test_compose_output_matches_the_release_manifest(composed):
+    """收尾更新清单的保险：源码改了而清单没重跑发布脚本更新时，这里失败。
+
+    这是全仓库唯一比对「当前合成」与 release-manifest.json 的检查。
+    """
+    import hashlib
+
+    from z8aio import release
+
+    m = release.load_manifest(Path(__file__).resolve().parents[1] / "release-manifest.json")
+    r = composed["result"]
+    assert r.main.stat().st_size == m.target_main.size
+    assert hashlib.sha256(r.main.read_bytes()).hexdigest() == m.target_main.sha256
+    assert r.package.stat().st_size == m.output.size
+    assert hashlib.sha256(r.package.read_bytes()).hexdigest() == m.output.sha256
 
 
 @pytest.mark.slow
