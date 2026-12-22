@@ -251,7 +251,7 @@ r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0
 
 复现命令在仓库根目录执行：`uv run python -c "from pathlib import Path; from z8aio import compose; r = compose.compose(out_dir=Path('build/aio-z8ext')); print(r)"`，本机用时 17 秒，产物与合成报告 `report.json` 写进 `build/aio-z8ext/`。产物文件在 gitignored 的 `build/` 下。计划乙的 worktree 里 `build/aio/` 没有动，里面仍是 2026-12-15 的 r32 底座合成（`main.main` 81,856,277 字节，Build ID `0xCB2B4F19`，SHA-256 `f2f3e1887779f61d372829dd31a641a2dbc1d4b5f970a18f094ab79c651097ea`），不是本版的产物。
 
-验证状态：z8-qemu 自动化冒烟（V1、V2、V3、V3b、V3c，V4 的 `FWEXT` 变体与 `FENESTRA` 对照）2026-12-21 在这份合成上通过。完整测试套件 2026-12-22 在提交 `34f3de9` 上通过（625 通过，4 跳过，0 失败），计划乙最终评审之后又在 `8a62f7e` 上完整跑过一次（637 通过，4 跳过，0 失败）。明细见 `docs/manual-verification.md` 第十一节。这份合成没有上真机，交互核验（V5 到 V10）也没有在它上面做。2026-12-22 计划丙在这份合成上重建了发布侧，记录见下一节。
+验证状态：z8-qemu 自动化冒烟（V1、V2、V3、V3b、V3c，V4 的 `FWEXT` 变体与 `FENESTRA` 对照）2026-12-21 在这份合成上通过。完整测试套件 2026-12-22 在提交 `34f3de9` 上通过（625 通过，4 跳过，0 失败），计划乙最终评审之后又在 `8a62f7e` 上完整跑过一次（637 通过，4 跳过，0 失败）。计划丙收尾时（Task 8）又在 `64ce193` 上完整跑过一次（713 通过，4 跳过，0 失败，用时 25 分 41 秒）。明细见 `docs/manual-verification.md` 第十一节。这份合成没有上真机，交互核验（V5 到 V10）也没有在它上面做。2026-12-22 计划丙在这份合成上重建了发布侧，记录见下一节。
 
 ## 发布冻结（2026-12-22：卡上模型文件方案，Build ID `0x5503F436`，没有上真机）
 
@@ -288,7 +288,7 @@ r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0
 | 检查 | 结果 |
 |---|---|
 | S7 卡上资源文件与手册 | `card-assets/` 的 18 个文件与 `rules/card-assets.json` 逐个相同（大小、SHA-256、IPU 文件的槽号），两份 PDF 的大小和 SHA-256 与 `companion_tools.py` 记的相同，两个目录都不在 Git 里。图形界面投放出的 `FWEXT` 只含清单里的文件，逐字节相同 |
-| S8 单元测试 | 计划丙 Task 6 在 `ab4099b` 上快速套件 625 通过，4 跳过（要 PySide6 或 Windows），0 失败。带模拟器的慢速冒烟测试 8 通过。完整套件在计划丙结束时另跑一次，结果记在 `docs/manual-verification.md` 第十一节 |
+| S8 单元测试 | 计划丙 Task 6 在 `ab4099b` 上快速套件 625 通过，4 跳过（要 PySide6 或 Windows），0 失败。带模拟器的慢速冒烟测试 8 通过。完整套件在计划丙结束时由 Task 8 在 `64ce193` 上运行一次：713 通过，4 跳过（3 项要 PySide6，1 项只在 Windows 执行），0 失败，用时 25 分 41 秒，明细在 `docs/manual-verification.md` 第十一节 |
 | S9 双跑一致性 | 计划丙的各任务都没有改动合成：Task 2 和 Task 4 各自调用 `compose()`，MAIN 与升级包的哈希等于上表。`build/aio-z8ext/` 现在的三个文件 2026-12-22 用 `sha256sum` 核对，等于上表 |
 | S10 用户侧流程 | 用补丁加原厂包重建（`python3 -I -S scripts/release_firmware.py build`），升级包 SHA-256 等于 `89e9f3dc…`，与 `compose()` 写出的那一份逐字节相同。`verification.json` 29 项检查，28 项 PASS，1 项 NOT_RUN（`independent.alternate_decoder`，用户侧不执行）。只有一份固件 |
 | S11 独立解封 | `nikon-fw-key-tool/decrypt_firmware.py` 解出 5 个模块（`ex2070_030000.bi`、`_tpj01_0210.bin`、`eg2070_0501p1.bi`、`vr2070_010100.bi`、`li2070_0311b0.bi`），各模块 CRC 与包 CRC 通过，解出的 MAIN 模块等于 `main.main` 加 2 字节 CRC16 尾，其余 4 个模块与原厂包逐字节相同 |
@@ -297,6 +297,8 @@ r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0
 验证状态：z8-qemu 自动化冒烟 2026-12-22 在这份合成上通过，项目是 V1、V2、V3、V3b（`SAFE.FLAG` 在 `FENESTRA/`、`FWEXT/` 和卡根三个位置）、V3c、V3d（空 `FWEXT` 卡激活）和 V4 的 `FWEXT` 变体，明细见 `docs/manual-verification.md` 第十一节。这份合成没有上真机，交互核验（V5 到 V10）也没有在它上面做，`release-manifest.json` 的 `device_verified` 是 `false`。真机验证从完整的 05.01.p1 开始，D3 最先做（D21），规程见 `docs/plan-device-stages.md`。
 
 复现命令在仓库根目录执行。`uv run python scripts/build_release_patch.py` 重新合成、归档旧文件、渲染补丁、生成 `card-models.json`，并把实测值写回 `release-manifest.json`。`uv run python scripts/build_gui_data.py` 生成数据目录，它要先备齐 `card-assets/`、`manuals/`、`build/inputs/lut/` 里的 F LUT 包 v0.5.2 和 `build/aio-z8ext/`。命令行套件由 `uv run python scripts/build_release_kit.py build/z8-modfusion-kit-v1.1.0` 组装，套件在根目录附带 `card-models.json`，不带模型文件。设计与实施计划见 `docs/superpowers/specs/2026-12-20-z8-extended-c471-nfp-v0.5.2-integration-design.md` 与 `docs/superpowers/plans/2026-12-22-z8-extended-integration-plan-c.md`。
+
+计划丙收尾（Task 8，2026-12-22）。最终代码是提交 `64ce193`，完整测试套件在它上面运行一次，命令是 `uv run pytest -q -rs -p no:cacheprovider`，14:44 到 15:10。结果是 713 通过，4 跳过，0 失败，用时 25 分 41 秒，退出码 0。跳过的 4 项里 3 项需要 PySide6，1 项只在 Windows 执行。套件跑完后把上面两条命令各运行一次。`uv run python scripts/build_release_patch.py` 用时 52.9 秒，重新合成之后 `main.main`、升级包、补丁和 `card-models.json` 的 SHA-256 与上表相同。补丁 `Z_8_AIO_0501p1.patch` 是 2,471,714 B，SHA-256 `6781275f303e2fdb68933d760ca828bb68a81dfcdbbc09e72721829b3570072b`。`release-manifest.json` 的内容没有变，仍是 4,196 B，SHA-256 `dad1dfa079996dfb2095dbf4522d276675f858566c46040c770268876de16e11`。`uv run python scripts/build_gui_data.py` 生成的数据目录仍是 47 个文件，逐个文件的 SHA-256 与运行前相同。只有 `build/aio-z8ext/report.json` 的 SHA-256 变了，原因记在 `docs/manual-verification.md` 第十一节第 6 小节。Windows 可执行文件没有在这里构建。它由用户在 Windows 主机上用 `scripts/build_gui_exe.ps1` 构建，该脚本第 116 行的 `--include-data-files` 三段式写法要到那时才能第一次得到验证。这个写法把 `models/` 下的 `.BIN` 文件递归带进程序。
 
 ## 合成产物冻结（2026-12-15：加入自动模式对象分类模型，Build ID `0xF9CAEA98`，2026-12-15 用户真机验证签收）
 
