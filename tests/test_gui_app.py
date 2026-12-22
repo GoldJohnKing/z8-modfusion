@@ -717,10 +717,10 @@ def test_generate_shows_steps_result_and_completion(tmp_path, qapp, monkeypatch)
     completion_text = box.info[0][1]
     assert "存储卡" in completion_text
     assert "FWEXT" in completion_text
-    # 第二行说明 FWEXT 文件夹里是模型文件，勾选时还有 ZF_GRAIN.BIN，以及它的用途
+    # 第二行说明 FWEXT 文件夹里是模型文件和 ZF_GRAIN.BIN，以及它们的用途
     assert completion_text.splitlines()[1] == (
-        "FWEXT 文件夹里是这次选定的对焦优化模型文件，勾选了「写入 ZF_GRAIN.BIN」时"
-        "还有 ZF_GRAIN.BIN，固件从卡上读取它们。"
+        "FWEXT 文件夹里是这次选定的对焦优化模型文件和 ZF_GRAIN.BIN，"
+        "固件从卡上读取它们。"
         "扩展功能也靠这个文件夹启用，固件会把一些功能的信息存成文件放在里面。"
     )
     # 第三行给从旧版升级的用户：FENESTRA 改名为 FWEXT，不并存
@@ -747,8 +747,8 @@ def test_completion_text_and_user_guide_explain_verification_json():
     assert gui_app.COMPLETION_TEXT.splitlines() == [
         "把 out 文件夹里的升级包 .bin 文件和 FWEXT 文件夹拷贝到存储卡根目录。",
         (
-            "FWEXT 文件夹里是这次选定的对焦优化模型文件，勾选了「写入 ZF_GRAIN.BIN」时"
-            "还有 ZF_GRAIN.BIN，固件从卡上读取它们。"
+            "FWEXT 文件夹里是这次选定的对焦优化模型文件和 ZF_GRAIN.BIN，"
+            "固件从卡上读取它们。"
             "扩展功能也靠这个文件夹启用，固件会把一些功能的信息存成文件放在里面。"
         ),
         "存储卡上已经有旧版的 FENESTRA 文件夹时，先把它改名为 FWEXT 再拷贝，两个文件夹不要并存。",
@@ -757,8 +757,9 @@ def test_completion_text_and_user_guide_explain_verification_json():
         "然后在相机上执行固件升级。",
     ]
     assert "FENESTRA 文件夹现在是空的" not in gui_app.COMPLETION_TEXT
-    # 取消勾选时 FWEXT 里没有 ZF_GRAIN.BIN，固定文字不能把它说成一定有
-    assert "勾选了「写入 ZF_GRAIN.BIN」时还有 ZF_GRAIN.BIN" in gui_app.COMPLETION_TEXT
+    # ZF_GRAIN.BIN 总是写进 FWEXT，固定文字直接说它在里面，不再提复选框
+    assert "复选框" not in gui_app.COMPLETION_TEXT
+    assert "勾选" not in gui_app.COMPLETION_TEXT
 
     guide = (REPO_ROOT / "docs" / "release-user-guide.md").read_text(encoding="utf-8")
     assert (
@@ -1236,19 +1237,18 @@ def test_help_pages_explain_fwext_and_old_card_migration(tmp_path, qapp):
     assert "取出生成的 .bin 升级包和 FWEXT 文件夹" in usage
     assert "这次选定的对焦优化模型文件" in usage
     assert "FENESTRA" not in usage
-    # 刷机步骤页第二步：FWEXT 里是模型文件，勾选时还有 ZF_GRAIN.BIN；旧版的 FENESTRA 先改名再合并
+    # 刷机步骤页第二步：FWEXT 里是模型文件和 ZF_GRAIN.BIN；旧版的 FENESTRA 先改名再合并
     manifest = json.loads((data / "release-manifest.json").read_text(encoding="utf-8"))
     stock_name = manifest["stock_package"]["filename"]
     assert (
         "把 out 文件夹里的升级包 .bin 文件和 FWEXT 文件夹复制到存储卡根目录。" in flash
     )
     assert (
-        "FWEXT 文件夹里是这次选定的对焦优化模型文件，勾选了「写入 ZF_GRAIN.BIN」时"
-        "还有 ZF_GRAIN.BIN，固件从卡上读取它们。"
+        "FWEXT 文件夹里是这次选定的对焦优化模型文件和 ZF_GRAIN.BIN，"
+        "固件从卡上读取它们。"
     ) in flash
     # 第 5 步说清旧卡上的 ZF_GRAIN.BIN 按这次的结果处理，不是一律保留
     assert "卡上原来的 ZF_GRAIN.BIN 按这次的结果处理" in flash
-    assert "请自己删掉" in flash
     assert "里面的文件保留" not in flash
     assert "先把它改名为 FWEXT" in flash
     assert "两个文件夹不要并存" in flash
@@ -2694,9 +2694,9 @@ def test_help_catalog_matches_spec_counts_and_licenses():
         "原生慢与快动作（S&Q）",
     ]
     grain = fenestra.items[1]
-    # ZF_GRAIN.BIN 由程序默认放进 FWEXT，第一步可以取消勾选（设计 D14）
-    assert "默认放进存储卡的 FWEXT" in grain.description
-    assert "写入 ZF_GRAIN.BIN" in grain.description
+    # ZF_GRAIN.BIN 由程序放进输出目录的 FWEXT，没有不放的选项（设计 D35）
+    assert "放进输出目录的 FWEXT 文件夹" in grain.description
+    assert "写入 ZF_GRAIN.BIN" not in grain.description
     assert "本项目不提供" not in grain.description
     assert "没有在真机上验证" in grain.description
     # 新底座（z8-extended 80f3a63）没有上游真机签收记录，正文不写「已修复」，
@@ -3487,12 +3487,11 @@ def test_model_selector_collapsed_by_default_and_passes_default_selection(
 
         captured = {}
 
-        # App.generate() 用关键字参数调用，其中 zf_grain 是复选框的状态
+        # App.generate() 用关键字参数调用，把模型选择交给控制器
         def fake_generate(
-            *, stock, resources, out_dir, on_step=None, model_selection=None, zf_grain=True
+            *, stock, resources, out_dir, on_step=None, model_selection=None
         ):
             captured["model_selection"] = model_selection
-            captured["zf_grain"] = zf_grain
             if on_step is not None:
                 for label in controller.STEP_LABELS.values():
                     on_step(label)
@@ -3520,8 +3519,6 @@ def test_model_selector_collapsed_by_default_and_passes_default_selection(
             time.sleep(0.01)
 
         assert captured["model_selection"] == dict(DEFAULT_SELECTION)
-        # 复选框默认勾选，控制器收到 True
-        assert captured["zf_grain"] is True
     finally:
         app.close()
 
@@ -4108,7 +4105,7 @@ def test_model_selector_disable_and_restore_controls(qapp, tmp_path):
     selector = app.model_selector
     selector.set_expanded(True)
     selector.set_controls_enabled(False)
-    controls = [selector._toggle_button, selector.reset_button, selector._grain_box, *selector._combos.values(), *selector._help_buttons.values()]
+    controls = [selector._toggle_button, selector.reset_button, *selector._combos.values(), *selector._help_buttons.values()]
     assert all(not w.isEnabled() for w in controls)
     assert selector._toggle_button.icon().availableSizes(QIcon.Mode.Disabled)
     selector.set_controls_enabled(True)
@@ -4123,7 +4120,7 @@ def test_generation_result_shows_model_summary(qapp, tmp_path, monkeypatch):
         app.model_selector.set_variant("744", "stock")
 
         def fake_generate(
-            *, stock, resources, out_dir, on_step=None, model_selection=None, zf_grain=True
+            *, stock, resources, out_dir, on_step=None, model_selection=None
         ):
             return controller.GenerationResult(
                 exit_code=0,
@@ -6537,80 +6534,7 @@ def test_model_card_rules_live_in_the_theme_stylesheet():
     assert f"QFrame#modelGroup {{ background: {theme.LIGHT.window}; border: none; border-radius: 6px; }}" in light
     assert f"QFrame#modelGroup {{ background: {theme.DARK.window}; border: none; border-radius: 6px; }}" in dark
 
-# ---------- FWEXT：ZF_GRAIN.BIN 复选框、完成框里的报告、使用手册分组（计划丙 Task 3） ----------
-
-
-def test_model_selector_zf_grain_checkbox_is_checked_by_default_and_reset_restores_it(
-    qapp, tmp_path
-):
-    """ZF_GRAIN.BIN 默认写进 FWEXT（D14）：复选框默认勾选，取消勾选算自定义，恢复默认重新勾上。"""
-    from PySide6.QtWidgets import QCheckBox
-
-    data, _stock = _fake_data(tmp_path)
-    app = gui_app.App(load_resources(data), tmp_path / "out")
-    app.show()
-    qapp.processEvents()
-    try:
-        selector = app.model_selector
-        box = selector.findChild(QCheckBox, "zfGrainCheck")
-        assert box is not None
-        assert box.text() == controller.ZF_GRAIN_CHECK_LABEL == "写入 ZF_GRAIN.BIN"
-        assert box.isChecked() is True
-        assert selector.zf_grain() is True
-        assert app.zf_grain() is True
-        assert selector.is_customized() is False
-        # 复选框在标题行里，卡片收起时也看得见
-        assert selector.is_expanded() is False
-        assert box.isVisible() is True
-
-        box.setChecked(False)
-        qapp.processEvents()
-        assert app.zf_grain() is False
-        assert selector.is_customized() is True
-        assert selector.badge_label.text() == "自定义"
-        assert selector.reset_button.isVisible() is True
-
-        selector.reset_button.click()
-        qapp.processEvents()
-        assert selector.zf_grain() is True
-        assert selector.is_customized() is False
-        assert selector.badge_label.text() == "默认"
-    finally:
-        app.close()
-
-
-def test_generate_passes_the_zf_grain_checkbox_to_the_controller(qapp, tmp_path, monkeypatch):
-    """取消勾选后 generate() 收到 zf_grain=False，结果卡片注明不放 ZF_GRAIN.BIN。"""
-    data, stock = _fake_data(tmp_path)
-    resources = load_resources(data)
-    box = _FakeMessageBox()
-    monkeypatch.setattr(gui_app, "QMessageBox", box)
-    seen = {}
-
-    # App.generate() 全部用关键字参数调用 controller.generate()
-    def fake_generate(stock, resources, out_dir, on_step=None, **extra):
-        seen.update(extra)
-        if on_step is not None:
-            for label in controller.STEP_LABELS.values():
-                on_step(label)
-        return dataclasses.replace(
-            _pass_result(resources.manifest),
-            model_selection=dict(gui_app.DEFAULT_SELECTION),
-            zf_grain=extra.get("zf_grain", True),
-        )
-
-    monkeypatch.setattr(gui_app.controller, "generate", fake_generate)
-    window = gui_app.App(resources, tmp_path / "out")
-    window.model_selector.set_zf_grain(False)
-    assert window.zf_grain() is False
-    _select(window, stock, monkeypatch)
-
-    window.generate()
-    _wait_until(lambda: bool(box.info) and not window.is_generating)
-
-    assert seen["zf_grain"] is False
-    assert "不放 ZF_GRAIN.BIN" in window.result_text()
-    window.close()
+# ---------- FWEXT：完成框里的报告、使用手册分组（计划丙 Task 3） ----------
 
 
 def test_generate_completion_box_lists_what_was_placed_in_fwext(qapp, tmp_path, monkeypatch):
@@ -6621,12 +6545,10 @@ def test_generate_completion_box_lists_what_was_placed_in_fwext(qapp, tmp_path, 
     monkeypatch.setattr(gui_app, "QMessageBox", box)
     lines = (
         "覆盖 PCNNP744.BIN（鸟类=鸟 Bird (FIELD1)）",
-        "删除 ZF_GRAIN.BIN（没有勾选「写入 ZF_GRAIN.BIN」）",
+        "覆盖 ZF_GRAIN.BIN（胶片颗粒）",
         "不是本程序管理的文件，没有改动：AFOPT0.CFG",
     )
-    result = dataclasses.replace(
-        _pass_result(resources.manifest), report_lines=lines, zf_grain=False
-    )
+    result = dataclasses.replace(_pass_result(resources.manifest), report_lines=lines)
     monkeypatch.setattr(gui_app.controller, "generate", _fake_generate(result))
     window = gui_app.App(resources, tmp_path / "out")
     _select(window, stock, monkeypatch)
@@ -6639,7 +6561,6 @@ def test_generate_completion_box_lists_what_was_placed_in_fwext(qapp, tmp_path, 
     assert box.info[0][1].startswith(gui_app.COMPLETION_TEXT + "\n\n")
     for line in lines:
         assert line in box.info[0][1]
-    assert "不放 ZF_GRAIN.BIN" in window.result_text()
     assert not window.is_generating
     window.close()
 

@@ -10,7 +10,7 @@
   card-models.json（schema z8-modfusion-card-models/v1），它不是图形界面写进输出目录的
   那份同名文件。
 - place_selection() 按用户的选择投放文件。非原厂版本写入或覆盖，原厂删除，
-  ZF_GRAIN.BIN 默认写入、复选框关掉时删除。其他文件一律不动，只列进报告。
+  ZF_GRAIN.BIN 总是写入。其他文件一律不动，只列进报告。
 
 写入之前先核对全部源文件的大小、SHA-256 和 IPU 文件的 Z8M1 槽号。任何一项不符
 就抛 RuntimeError，这时目录还没有创建，也没有删除或写入任何文件。
@@ -106,9 +106,8 @@ OWNED_NAMES: tuple[str, ...] = (
 )
 ZF_GRAIN_NAME = "ZF_GRAIN.BIN"
 STOCK_VERSION = "stock"  # 选原厂：卡上不放文件，固件用自带的模型
-# 报告里删除一个文件的原因：这个类别选了原厂，或者没有勾选写入 ZF_GRAIN.BIN。
+# 报告里删除一个文件的原因：这个类别选了原厂。
 STOCK_REASON = "stock"
-ZF_GRAIN_UNCHECKED_REASON = "zf_grain unchecked"
 
 # 每个固定文件名对应的模型类别（设计 4.6 的表）。源文件只在类别内改名。
 CATEGORY_BY_CARD_NAME: dict[str, str] = dict(
@@ -119,7 +118,7 @@ CATEGORY_BY_CARD_NAME: dict[str, str] = dict(
     )
 )
 
-# 由选择决定去留的 7 个类别。ZF_GRAIN.BIN 不在其中，它由 zf_grain 参数决定。
+# 由选择决定去留的 7 个类别。ZF_GRAIN.BIN 不在其中，它总是写入。
 MODEL_CATEGORIES: tuple[str, ...] = tuple(
     CATEGORY_BY_CARD_NAME[name] for name in OWNED_NAMES if name != ZF_GRAIN_NAME
 )
@@ -304,17 +303,16 @@ def selection_files(manifest: dict, selection: dict[str, str]) -> list[dict]:
     """选择里每个非原厂版本对应的清单条目，按 OWNED_NAMES 的顺序排列。
 
     selection 是 {类别: 版本}，版本是 stock 时这个类别不放文件。类别必须是清单里的
-    模型类别（filmsim 不算，ZF_GRAIN.BIN 由 place_selection() 的 zf_grain 决定），
-    版本必须是 stock 或清单里这个类别的版本，否则抛 ValueError。返回的是条目的副本，
-    清单不改动。
+    模型类别（filmsim 不算，ZF_GRAIN.BIN 总是写入，不归选择管），版本必须是 stock
+    或清单里这个类别的版本，否则抛 ValueError。返回的是条目的副本，清单不改动。
     """
     index = _index(manifest)
     chosen: dict[str, dict] = {}
     for category, version in selection.items():
         if category not in MODEL_CATEGORIES:
             raise ValueError(
-                f"category {category!r} is not a model category; {ZF_GRAIN_NAME} follows "
-                "the zf_grain argument of place_selection(), not the selection"
+                f"category {category!r} is not a model category; {ZF_GRAIN_NAME} is "
+                "always placed and does not follow the selection"
             )
         versions = sorted(v for c, v in index if c == category)
         if not versions:
@@ -484,19 +482,18 @@ def place_selection(
     fwext_dir: Path,
     manifest: dict,
     selection: dict[str, str],
-    zf_grain: bool = True,
     assets_dir: Path = CARD_ASSETS_DIR,
     progress: dict[str, list] | None = None,
 ) -> dict:
     """按选择把模型文件投放到 fwext_dir（输出目录里的 FWEXT，可以直接是存储卡）。
 
-    规则（设计 4.6、C12、D14、S7）：
+    规则（设计 4.6、C12、D14、S7、D35）：
     - 目录不存在就创建，已存在不报错。目录本身是符号链接时拒绝（RuntimeError），
       不顺着链接改别的目录。
     - 7 个模型固定文件名：选了非原厂版本就写入或覆盖，选原厂就删除，不存在时不做事。
       selection 必须给清单里的每个模型类别一个版本，漏掉类别是 ValueError，因为
       每个固定文件名的去留都要由选择明确决定。
-    - ZF_GRAIN.BIN：zf_grain 为真时写入或覆盖，为假时删除。清单里必须有它的条目。
+    - ZF_GRAIN.BIN：总是写入或覆盖。清单里必须有它的条目。
     - 其他文件和子目录一律不动，名字列在报告的 unowned 里。
     - 目录里上一次生成被中断时留下的临时文件（名字以 TMP_PREFIX 开头的普通文件）
       在写入之前删掉，不列进 unowned。这样的符号链接和目录不动，列进 unowned。
@@ -514,7 +511,7 @@ def place_selection(
     written 每项是 {card_name, source_version, sha256, overwritten}，sha256 是清单里
     源文件的哈希，overwritten 表示这个固定文件名原来有文件。deleted 每项是
     {card_name, reason, sha256}，sha256 是被删文件的哈希，reason 是促成这次删除的
-    选择：这个类别选了原厂是 "stock"，没有勾选 ZF_GRAIN.BIN 是 "zf_grain unchecked"。
+    选择：这个类别选了原厂是 "stock"。
 
     progress 给一个字典时，函数把 deleted 和 written 用的两个列表放进去（键同报告）。
     中途出错时调用方从中读到已经删掉和已经写入的文件，异常本身不改变类型。
@@ -537,16 +534,15 @@ def place_selection(
             f"selection names no version for model categories {silent}; pass "
             f"{STOCK_VERSION!r} to remove the card file"
         )
-    if zf_grain:
-        grain = next(
-            (entry for entry in manifest["files"] if entry["card_name"] == ZF_GRAIN_NAME),
-            None,
+    grain = next(
+        (entry for entry in manifest["files"] if entry["card_name"] == ZF_GRAIN_NAME),
+        None,
+    )
+    if grain is None:
+        raise RuntimeError(
+            f"card asset manifest lists no entry for {ZF_GRAIN_NAME}, cannot place it"
         )
-        if grain is None:
-            raise RuntimeError(
-                f"card asset manifest lists no entry for {ZF_GRAIN_NAME}, cannot place it"
-            )
-        selected[ZF_GRAIN_NAME] = grain
+    selected[ZF_GRAIN_NAME] = grain
 
     # 第一步：只核对，不动目录。
     present: dict[str, str] = {}
@@ -560,12 +556,7 @@ def place_selection(
         entry = selected.get(name)
         if entry is None:
             if name in present:
-                reason = (
-                    ZF_GRAIN_UNCHECKED_REASON
-                    if name == ZF_GRAIN_NAME
-                    else STOCK_REASON
-                )
-                deletes.append((name, present[name], reason))
+                deletes.append((name, present[name], STOCK_REASON))
             continue
         writes.append((name, entry, _verified_bytes(assets_dir, entry), present.get(name)))
 

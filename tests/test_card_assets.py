@@ -515,33 +515,33 @@ def test_place_selection_overwrites_and_deletes(synthetic, tmp_path):
     assert set(os.listdir(fwext)) == placed
     assert report["unowned"] == []
 
-    # 复选框关掉：ZF_GRAIN.BIN 删除，其余文件重写一遍，内容不变。
-    grain = (assets_dir / "filmsim/ZF_GRAIN.BIN").read_bytes()
-    report = card_assets.place_selection(
-        fwext, manifest, selection, zf_grain=False, assets_dir=assets_dir
-    )
-    # 删除 ZF_GRAIN.BIN 的原因写成复选框，不写成 stock
-    assert report["deleted"] == [
-        {"card_name": "ZF_GRAIN.BIN", "reason": "zf_grain unchecked", "sha256": _sha(grain)}
-    ]
-    assert [w["overwritten"] for w in report["written"]] == [True] * 5
-    assert not (fwext / "ZF_GRAIN.BIN").exists()
-    assert set(os.listdir(fwext)) == placed - {"ZF_GRAIN.BIN"}
-
 
 def test_place_selection_accepts_an_existing_fwext_directory(synthetic, tmp_path):
     manifest, assets_dir = synthetic
     fwext = tmp_path / "out" / "FWEXT"
     _write(fwext / "AFOPT0.CFG", b"\x01", old_time=True)
-    before = _snapshot(fwext)
 
     report = card_assets.place_selection(
-        fwext, manifest, _selection(), zf_grain=False, assets_dir=assets_dir
+        fwext, manifest, _selection(), assets_dir=assets_dir
     )
 
     assert fwext.is_dir()
-    assert _snapshot(fwext) == before
-    assert report == {"written": [], "deleted": [], "unowned": ["AFOPT0.CFG"]}
+    # 已有的目录原样接受，里面不是本程序管理的文件一个字节都不动
+    assert (fwext / "AFOPT0.CFG").read_bytes() == b"\x01"
+    grain = (assets_dir / "filmsim/ZF_GRAIN.BIN").read_bytes()
+    assert (fwext / "ZF_GRAIN.BIN").read_bytes() == grain
+    assert report == {
+        "written": [
+            {
+                "card_name": "ZF_GRAIN.BIN",
+                "source_version": "grain",
+                "sha256": _sha(grain),
+                "overwritten": False,
+            }
+        ],
+        "deleted": [],
+        "unowned": ["AFOPT0.CFG"],
+    }
 
 
 def test_place_selection_creates_a_missing_fwext_directory(synthetic, tmp_path):
@@ -549,16 +549,29 @@ def test_place_selection_creates_a_missing_fwext_directory(synthetic, tmp_path):
     fwext = tmp_path / "out" / "FWEXT"
 
     report = card_assets.place_selection(
-        fwext, manifest, _selection(), zf_grain=False, assets_dir=assets_dir
+        fwext, manifest, _selection(), assets_dir=assets_dir
     )
 
     assert fwext.is_dir()
-    assert os.listdir(fwext) == []
-    assert report == {"written": [], "deleted": [], "unowned": []}
+    assert os.listdir(fwext) == ["ZF_GRAIN.BIN"]
+    grain = (assets_dir / "filmsim/ZF_GRAIN.BIN").read_bytes()
+    assert (fwext / "ZF_GRAIN.BIN").read_bytes() == grain
+    assert report == {
+        "written": [
+            {
+                "card_name": "ZF_GRAIN.BIN",
+                "source_version": "grain",
+                "sha256": _sha(grain),
+                "overwritten": False,
+            }
+        ],
+        "deleted": [],
+        "unowned": [],
+    }
 
 
 def test_place_selection_writes_only_the_grain_for_an_all_stock_selection(synthetic, tmp_path):
-    """D14：全部选原厂时，默认只放 ZF_GRAIN.BIN。"""
+    """全部选原厂时，只放 ZF_GRAIN.BIN（它总是写入，不归选择管）。"""
     manifest, assets_dir = synthetic
     fwext = tmp_path / "out" / "FWEXT"
 
@@ -581,7 +594,7 @@ def test_place_selection_writes_only_the_grain_for_an_all_stock_selection(synthe
     }
 
 
-def test_place_selection_needs_the_grain_entry_when_the_box_is_checked(synthetic, tmp_path):
+def test_place_selection_needs_the_grain_entry(synthetic, tmp_path):
     manifest, assets_dir = synthetic
     manifest["files"] = [f for f in manifest["files"] if f["card_name"] != "ZF_GRAIN.BIN"]
     fwext = tmp_path / "out" / "FWEXT"
@@ -628,7 +641,7 @@ def test_selection_errors_name_the_culprit_and_place_nothing(synthetic, tmp_path
     cases = [
         (_selection(**{"744": "feild1"}), "feild1"),  # 版本拼错：不能当成原厂去删文件
         ({**_selection(), "745": "opt"}, "745"),  # 清单里没有的类别
-        ({**_selection(), "filmsim": "grain"}, "filmsim"),  # ZF_GRAIN.BIN 由 zf_grain 决定
+        ({**_selection(), "filmsim": "grain"}, "filmsim"),  # ZF_GRAIN.BIN 总是写入，不归选择管
         (missing_category, "744"),  # 漏掉一个类别
     ]
 
@@ -653,10 +666,12 @@ def test_place_selection_treats_a_case_variant_of_an_owned_name_as_the_owned_fil
     _write(fwext / "bird_c2.bin", b"user: bird stage 2", old_time=True)
 
     report = card_assets.place_selection(
-        fwext, manifest, _selection(**{"744": "field1"}), zf_grain=False, assets_dir=assets_dir
+        fwext, manifest, _selection(**{"744": "field1"}), assets_dir=assets_dir
     )
 
-    assert sorted(os.listdir(fwext)) == sorted(["PCNNP744.BIN", "bird_c2.bin"])
+    assert sorted(os.listdir(fwext)) == sorted(
+        ["PCNNP744.BIN", "ZF_GRAIN.BIN", "bird_c2.bin"]
+    )
     assert (fwext / "PCNNP744.BIN").read_bytes() == (
         assets_dir / "ipu/PCNNP744_FIELD1.BIN"
     ).read_bytes()
@@ -792,7 +807,7 @@ def test_place_selection_deletes_before_it_writes(synthetic, tmp_path, monkeypat
     fwext = tmp_path / "out" / "FWEXT"
     for name in OWNED_NAMES:
         _write(fwext / name, f"old: {name}".encode(), old_time=True)
-    # 车辆 750 和飞机 754 选原厂；写入顺序是 PCNNP700、PCNNP740、PCNNP744、两个 QDATA
+    # 车辆 750 和飞机 754 选原厂；写入顺序是 PCNNP700、PCNNP740、PCNNP744、两个 QDATA、ZF_GRAIN
     selection = _selection(
         **{"700": "opt", "740": "opt", "744": "field1", "qdata_ani": "v2", "qdata_veh": "v2"}
     )
@@ -806,19 +821,17 @@ def test_place_selection_deletes_before_it_writes(synthetic, tmp_path, monkeypat
     monkeypatch.setattr(card_assets.os, "replace", fail_second_write)
 
     with pytest.raises(OSError, match="No space left on device"):
-        card_assets.place_selection(
-            fwext, manifest, selection, zf_grain=False, assets_dir=assets_dir
-        )
+        card_assets.place_selection(fwext, manifest, selection, assets_dir=assets_dir)
 
-    # 选原厂的两个名字和没有勾选的 ZF_GRAIN.BIN 在第一次写入之前就已经删除
-    for name in ("PCNNP750.BIN", "PCNNP754.BIN", "ZF_GRAIN.BIN"):
+    # 选原厂的两个名字在第一次写入之前就已经删除
+    for name in ("PCNNP750.BIN", "PCNNP754.BIN"):
         assert not (fwext / name).exists()
     # 第一个写入已完成：PCNNP700.BIN 是 opt 的新内容
     assert (fwext / "PCNNP700.BIN").read_bytes() == _asset("700", "opt", "PCNNP700.BIN")
     # 第二个写入失败：旧文件已经删掉，没有留下用户没有选的旧版本，也没有留下临时文件
     assert not (fwext / "PCNNP740.BIN").exists()
     # 还没轮到的名字保持原样
-    for name in ("PCNNP744.BIN", "QDATA_ANI.BIN", "QDATA_VEH.BIN"):
+    for name in ("PCNNP744.BIN", "QDATA_ANI.BIN", "QDATA_VEH.BIN", "ZF_GRAIN.BIN"):
         assert (fwext / name).read_bytes() == f"old: {name}".encode()
     assert not [name for name in os.listdir(fwext) if name.endswith(".tmp")]
 

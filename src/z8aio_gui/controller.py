@@ -18,8 +18,7 @@ from .resources import Resources
 FWEXT_DIR_NAME = "FWEXT"
 CARD_MODELS_FILENAME = "card-models.json"
 CARD_MODELS_SCHEMA = "z8-modfusion-placed-card-models/v1"
-# 第一步「自定义对焦优化模型」卡片上的复选框文字。报告里删除 ZF_GRAIN.BIN 的原因也引用它。
-ZF_GRAIN_CHECK_LABEL = "写入 ZF_GRAIN.BIN"
+# 报告里 ZF_GRAIN.BIN 文件名后面的说明。
 ZF_GRAIN_CARD_LABEL = "胶片颗粒"
 
 # 前 6 项是 run_build 报的步骤；固件不写模型，模型在升级包生成之后按选择放进 FWEXT。
@@ -280,8 +279,6 @@ class GenerationResult:
     placement: dict | None = None
     # 给用户看的报告：每次写入、覆盖和删除各一行，最后是 FWEXT 里不是本程序管理的文件。
     report_lines: tuple[str, ...] = ()
-    # 这次生成有没有放 ZF_GRAIN.BIN（复选框的状态）。
-    zf_grain: bool = True
 
 
 def _read_report(out_dir: Path) -> dict | None:
@@ -431,10 +428,7 @@ def placement_report_lines(placement: dict) -> tuple[str, ...]:
         described = _describe_version(entry["card_name"], entry["source_version"])
         lines.append(f"{action} {entry['card_name']}（{described}）")
     for entry in placement.get("deleted", ()):
-        if entry.get("reason") == card_assets.ZF_GRAIN_UNCHECKED_REASON:
-            cause = f"没有勾选「{ZF_GRAIN_CHECK_LABEL}」"
-        else:
-            cause = f"选了原厂，输出目录的 {FWEXT_DIR_NAME} 里不放这个文件"
+        cause = f"选了原厂，输出目录的 {FWEXT_DIR_NAME} 里不放这个文件"
         lines.append(f"删除 {entry['card_name']}（{cause}）")
     unowned = placement.get("unowned") or ()
     if unowned:
@@ -515,12 +509,11 @@ def generate(
     out_dir: Path,
     on_step: Callable[[str], None] | None = None,
     model_selection: dict[str, str] | None = None,
-    zf_grain: bool = True,
 ) -> GenerationResult:
     """跑一次生成：run_build 生成不含模型的固件，再把所选的模型文件放进 FWEXT。
 
     固件通过 release.run_build 生成，不带模型。升级包通过校验后，按模型选择把 7 个
-    类别的文件和 ZF_GRAIN.BIN（zf_grain 为真时）放进输出目录的 FWEXT，规则见
+    类别的文件和 ZF_GRAIN.BIN（总是写入，设计 D35）放进输出目录的 FWEXT，规则见
     card_assets.place_selection()，并写出 card-models.json（用 release.atomic_write_bytes()
     原子写入，与 verification.json 的写法相同）。模型选择无效时不调用 run_build，直接
     返回 ERROR。FWEXT 这一步出错时清理半成品并给出提示。
@@ -539,7 +532,6 @@ def generate(
             output_sha256=None,
             expected_sha256=manifest.output.sha256,
             message=f"模型选择无效：{exc}",
-            zf_grain=zf_grain,
         )
     expected = manifest.output.sha256
     steps: list[str] = []
@@ -576,7 +568,6 @@ def generate(
             model_selection=normalized,
             placement=fields.get("placement"),
             report_lines=fields.get("report_lines", ()),
-            zf_grain=zf_grain,
         )
 
     if exit_code == 1:
@@ -622,7 +613,6 @@ def generate(
             fwext_dir,
             _load_card_manifest(resources),
             normalized,
-            zf_grain=zf_grain,
             assets_dir=_card_assets_dir(resources),
             progress=progress,
         )

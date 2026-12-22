@@ -579,6 +579,7 @@ Route B 在每次 Core 2 重新初始化前都会被调用，只有正在录像�
 | D32 | 卡模板预设：保留 `fen-empty`、`fen-safe`、`fen-legacy-r17`（z8-extended 仍读 `FENESTRA`，旧卡和旁路测试仍有效），新增 `fwext-empty`（已有）、`fwext-safe`（`FWEXT/SAFE.FLAG`）和 `root-safe`（卡根 `SAFE.FLAG`）。V3b 在三个位置各做一次，V3d（空 `FWEXT` 卡激活）自动化 |
 | D33 | `refs/fenestra-z8` 的移除只做 `git submodule deinit` 和 `git rm`；主仓库 `.git/modules` 里的条目留着，它属于主检出 |
 | D34 | 图形界面的自检、帮助和完成页把 `FENESTRA` 改为 `FWEXT`；滤镜槽管理工具改写后导出名改为 `Nikon-FWEXT-Slots.zip`。Windows 可执行文件由用户在 Windows 侧构建，不在计划丙的自动化里 |
+| D35 | 2026-12-22：用户决定移除图形界面的「写入 ZF_GRAIN.BIN」复选框。程序总是把该文件放进输出目录的 `FWEXT`，没有不放入的选项。D14 的复选框部分由本条取代 |
 
 ## 附录 A：证据与分析产物
 

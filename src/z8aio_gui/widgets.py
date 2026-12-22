@@ -26,7 +26,6 @@ from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
-    QCheckBox,
     QComboBox,
     QFrame,
     QHBoxLayout,
@@ -46,15 +45,8 @@ from PySide6.QtWidgets import (
 from z8aio.catalog import CATEGORIES, DEFAULT_SELECTION
 
 from .companion_tools import CompanionToolSpec
-from .controller import ZF_GRAIN_CHECK_LABEL
 from .model_catalog import VARIANT_ORDER, ordered_variants
 from .theme import LIGHT, Palette, font
-
-# 「写入 ZF_GRAIN.BIN」复选框的悬停说明（设计 D14）。
-ZF_GRAIN_CHECK_TOOLTIP = (
-    "勾选时把胶片颗粒数据文件 ZF_GRAIN.BIN 放进 FWEXT。"
-    "不勾选时 FWEXT 里不放这个文件，固件使用自带的默认颗粒数据。"
-)
 
 
 class Dot(QWidget):
@@ -973,7 +965,6 @@ class ModelSelectorCard(Card):
         self._help_buttons: dict[str, _ModelHelpButton] = {}
         self._row_labels: dict[str, QLabel] = {}
         self._panels: list[QFrame] = []
-        self._grain_box = QCheckBox(ZF_GRAIN_CHECK_LABEL)
         self._collapsed_icon = QIcon()
         self._expanded_icon = QIcon()
         self._hover_target: tuple[str, QWidget] | None = None
@@ -1027,14 +1018,6 @@ class ModelSelectorCard(Card):
         header_layout.addWidget(self.badge_label)
 
         header_layout.addStretch(1)
-
-        # ZF_GRAIN.BIN 默认写进 FWEXT（设计 D14），这个复选框可以不放。
-        # 放在标题行里，卡片收起时也看得见。
-        self._grain_box.setObjectName("zfGrainCheck")
-        self._grain_box.setChecked(True)
-        self._grain_box.setToolTip(ZF_GRAIN_CHECK_TOOLTIP)
-        self._grain_box.toggled.connect(self._on_grain_toggled)
-        header_layout.addWidget(self._grain_box)
 
         self.reset_button = QPushButton("恢复默认")
         self.reset_button.setObjectName("modelReset")
@@ -1199,16 +1182,8 @@ class ModelSelectorCard(Card):
             for key, combo in self._combos.items()
         }
 
-    def zf_grain(self) -> bool:
-        """「写入 ZF_GRAIN.BIN」复选框的状态：默认勾选。"""
-        return self._grain_box.isChecked()
-
-    def set_zf_grain(self, checked: bool) -> None:
-        """设置复选框；状态变了就和其他改动一样更新角标并发出 selection_changed。"""
-        self._grain_box.setChecked(bool(checked))
-
     def is_customized(self) -> bool:
-        return self.selection() != dict(DEFAULT_SELECTION) or not self.zf_grain()
+        return self.selection() != dict(DEFAULT_SELECTION)
 
     def set_variant(self, category_key: str, variant_key: str) -> None:
         combo = self._combos[category_key]
@@ -1228,10 +1203,6 @@ class ModelSelectorCard(Card):
                 combo.blockSignals(True)
                 combo.setCurrentIndex(idx)
                 combo.blockSignals(False)
-        # 复选框回到默认的勾选状态；角标和信号在下面统一处理，这里不重复发。
-        self._grain_box.blockSignals(True)
-        self._grain_box.setChecked(True)
-        self._grain_box.blockSignals(False)
         self._update_custom_badge()
         self.selection_changed.emit(self.selection())
 
@@ -1241,7 +1212,6 @@ class ModelSelectorCard(Card):
     def set_controls_enabled(self, enabled: bool) -> None:
         self._toggle_button.setEnabled(enabled)
         self.reset_button.setEnabled(enabled)
-        self._grain_box.setEnabled(enabled)
         for combo in self._combos.values():
             combo.setEnabled(enabled)
         for btn in self._help_buttons.values():
@@ -1295,11 +1265,6 @@ class ModelSelectorCard(Card):
         self.reset_button.setVisible(customized)
 
     def _on_combo_changed(self, _category_key: str) -> None:
-        self._update_custom_badge()
-        self.selection_changed.emit(self.selection())
-
-    def _on_grain_toggled(self, _checked: bool) -> None:
-        """取消勾选也算自定义：角标和「恢复默认」按钮跟着变。"""
         self._update_custom_badge()
         self.selection_changed.emit(self.selection())
 

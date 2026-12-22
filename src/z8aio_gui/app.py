@@ -95,8 +95,7 @@ PREPARING_TEXT = "准备生成…"
 COMPARE_HINT = "请与发布页公布的 SHA-256 核对。"
 COMPLETION_TEXT = (
     "把 out 文件夹里的升级包 .bin 文件和 FWEXT 文件夹拷贝到存储卡根目录。\n"
-    "FWEXT 文件夹里是这次选定的对焦优化模型文件，勾选了「写入 ZF_GRAIN.BIN」时"
-    "还有 ZF_GRAIN.BIN，固件从卡上读取它们。"
+    "FWEXT 文件夹里是这次选定的对焦优化模型文件和 ZF_GRAIN.BIN，固件从卡上读取它们。"
     "扩展功能也靠这个文件夹启用，固件会把一些功能的信息存成文件放在里面。\n"
     "存储卡上已经有旧版的 FENESTRA 文件夹时，先把它改名为 FWEXT 再拷贝，两个文件夹不要并存。\n"
     "卡上只保留这一个 .bin 文件，其它 .bin 文件先删掉。\n"
@@ -104,7 +103,6 @@ COMPLETION_TEXT = (
     "然后在相机上执行固件升级。"
 )
 CLOSE_CONFIRM_TEXT = "正在生成，确定现在关闭窗口？"
-MODELS_UNCHECKED_NOTE = "，不放 ZF_GRAIN.BIN"
 
 
 def completion_text(report_lines: tuple[str, ...]) -> str:
@@ -276,10 +274,6 @@ class App(QWidget):
 
     def model_selection(self) -> dict[str, str]:
         return self._model_selector.selection()
-
-    def zf_grain(self) -> bool:
-        """「写入 ZF_GRAIN.BIN」复选框的状态。"""
-        return self._model_selector.zf_grain()
 
     def step_titles(self) -> tuple[str, str]:
         return self._stepper.titles
@@ -904,7 +898,6 @@ class App(QWidget):
         self._enter_step_two()
         stock, resources, out_dir = self._selected_path, self._resources, self._out_dir
         selection = self.model_selection()
-        zf_grain = self.zf_grain()
         self._start_worker(
             lambda on_step: controller.generate(
                 stock=stock,
@@ -912,7 +905,6 @@ class App(QWidget):
                 out_dir=out_dir,
                 on_step=on_step,
                 model_selection=selection,
-                zf_grain=zf_grain,
             ),
             True,
             self._on_generated,
@@ -987,9 +979,7 @@ class App(QWidget):
                 payload.message,
                 "ok",
                 file_line=f"{payload.output_name} · {payload.output_size} 字节",
-                model_line=self._format_model_summary(
-                    payload.model_selection, zf_grain=payload.zf_grain
-                ),
+                model_line=self._format_model_summary(payload.model_selection),
                 actual=f"实际 {payload.output_sha256}",
                 expected=f"期望 {payload.expected_sha256}",
                 hint=COMPARE_HINT,
@@ -1001,25 +991,19 @@ class App(QWidget):
         self._show_failure(payload.message)
 
     @staticmethod
-    def _format_model_summary(selection: dict[str, str] | None, zf_grain: bool = True) -> str:
+    def _format_model_summary(selection: dict[str, str] | None) -> str:
         if not selection or selection == dict(DEFAULT_SELECTION):
-            summary = "对焦优化模型：默认推荐组合"
-        else:
-            parts = []
-            for key in sorted(CATEGORIES):
-                var = selection.get(key, DEFAULT_SELECTION[key])
-                if var != DEFAULT_SELECTION[key]:
-                    cat = CATEGORIES[key]
-                    var_label = cat.variants[var].label if var in cat.variants else var
-                    parts.append(f"{cat.label}={var_label}")
-            summary = (
-                "对焦优化模型：" + "、".join(parts)
-                if parts
-                else "对焦优化模型：默认推荐组合"
-            )
-        if not zf_grain:
-            summary += MODELS_UNCHECKED_NOTE
-        return summary
+            return "对焦优化模型：默认推荐组合"
+        parts = []
+        for key in sorted(CATEGORIES):
+            var = selection.get(key, DEFAULT_SELECTION[key])
+            if var != DEFAULT_SELECTION[key]:
+                cat = CATEGORIES[key]
+                var_label = cat.variants[var].label if var in cat.variants else var
+                parts.append(f"{cat.label}={var_label}")
+        if not parts:
+            return "对焦优化模型：默认推荐组合"
+        return "对焦优化模型：" + "、".join(parts)
 
     def _show_step(self, label: str) -> None:
         self._step_count += 1

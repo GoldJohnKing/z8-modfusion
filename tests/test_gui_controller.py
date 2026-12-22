@@ -657,8 +657,8 @@ def test_generate_pass_places_the_default_selection_and_reports(tmp_path, monkey
     assert result.output_size == res.manifest.output.size
     assert result.output_sha256 == result.expected_sha256 == res.manifest.output.sha256
     assert result.model_selection == dict(catalog.DEFAULT_SELECTION)
-    assert result.zf_grain is True
     assert not hasattr(result, "combination_key")
+    assert not hasattr(result, "zf_grain")
     assert result.steps == tuple(controller.STEP_LABELS.values())
     assert seen == list(controller.STEP_LABELS.values())
     assert res.manifest.version == "05.01.p1"
@@ -725,10 +725,10 @@ def test_generate_does_not_mutate_global_stdio(tmp_path, monkeypatch):
     assert sys.stderr is orig_err
 
 
-def test_generate_zf_grain_unchecked_deletes_the_grain_and_names_the_checkbox(
+def test_generate_always_writes_the_grain_and_reports_a_stock_deletion(
     tmp_path, monkeypatch
 ):
-    """复选框关掉：ZF_GRAIN.BIN 删除，报告里的原因是复选框，不是原厂。"""
+    """ZF_GRAIN.BIN 总是写入：某类选「原厂」时删除那个文件，颗粒照写，报告照实列出。"""
     res = _resources(tmp_path)
     out = tmp_path / "out"
     fwext = out / "FWEXT"
@@ -739,39 +739,37 @@ def test_generate_zf_grain_unchecked_deletes_the_grain_and_names_the_checkbox(
     selection = dict(catalog.DEFAULT_SELECTION, **{"744": "stock"})
 
     result = controller.generate(
-        tmp_path / "stock.bin", res, out, model_selection=selection, zf_grain=False
+        tmp_path / "stock.bin", res, out, model_selection=selection
     )
 
     assert result.result == "PASS"
     assert result.model_selection == selection
-    assert result.zf_grain is False
     assert result.placement["deleted"] == [
         {
             "card_name": "PCNNP744.BIN",
             "reason": "stock",
             "sha256": _sha(b"old: PCNNP744.BIN"),
-        },
-        {
-            "card_name": "ZF_GRAIN.BIN",
-            "reason": "zf_grain unchecked",
-            "sha256": _sha(b"old: ZF_GRAIN.BIN"),
-        },
+        }
     ]
     assert not (fwext / "PCNNP744.BIN").exists()
-    assert not (fwext / "ZF_GRAIN.BIN").exists()
-    assert sorted(p.name for p in fwext.iterdir()) == sorted(
-        n for n in OWNED_NAMES if n not in ("PCNNP744.BIN", "ZF_GRAIN.BIN")
-    )
-    assert [w["overwritten"] for w in result.placement["written"]] == [True] * 6
+    # ZF_GRAIN.BIN 是写入里的一个，旧文件被覆盖
+    written = result.placement["written"]
+    assert [w["card_name"] for w in written] == [
+        n for n in OWNED_NAMES if n != "PCNNP744.BIN"
+    ]
+    assert [w["overwritten"] for w in written] == [True] * 7
+    grain = next(w for w in written if w["card_name"] == "ZF_GRAIN.BIN")
+    assert grain["source_version"] == "grain"
+    assert (fwext / "ZF_GRAIN.BIN").read_bytes() == (
+        res.card_assets_dir / "filmsim" / "ZF_GRAIN.BIN"
+    ).read_bytes()
     lines = result.report_lines
     assert "覆盖 PCNNP700.BIN（人物=人 People）" in lines
     assert "删除 PCNNP744.BIN（选了原厂，输出目录的 FWEXT 里不放这个文件）" in lines
-    grain_line = "删除 ZF_GRAIN.BIN（没有勾选「写入 ZF_GRAIN.BIN」）"
-    assert grain_line in lines
-    assert "原厂" not in grain_line
-    assert all("原厂" not in line for line in lines if "ZF_GRAIN" in line)
+    assert "覆盖 ZF_GRAIN.BIN（胶片颗粒）" in lines
     payload = _card_models(out)
-    assert "ZF_GRAIN.BIN" not in {f["card_name"] for f in payload["files"]}
+    assert "PCNNP744.BIN" not in {f["card_name"] for f in payload["files"]}
+    assert "ZF_GRAIN.BIN" in {f["card_name"] for f in payload["files"]}
     assert payload["deleted"] == result.placement["deleted"]
     assert controller.check_fwext(out) == (True, "")
 
@@ -1041,13 +1039,13 @@ def test_generate_names_the_files_it_changed_when_placement_fails_midway(
     selection = dict(catalog.DEFAULT_SELECTION, **{"750": "stock", "754": "stock"})
 
     result = controller.generate(
-        tmp_path / "stock.bin", res, out, model_selection=selection, zf_grain=False
+        tmp_path / "stock.bin", res, out, model_selection=selection
     )
 
     assert result.result == "ERROR"
     assert "No space left on device" in result.message
     assert (
-        "输出目录的 FWEXT 里已经删除了 PCNNP750.BIN、PCNNP754.BIN、ZF_GRAIN.BIN，"
+        "输出目录的 FWEXT 里已经删除了 PCNNP750.BIN、PCNNP754.BIN，"
         "写入了 PCNNP700.BIN"
     ) in result.message
     assert "卡上" not in result.message
@@ -1246,14 +1244,15 @@ def test_check_fwext_reports_a_missing_file(tmp_path, monkeypatch):
 
 
 def test_check_fwext_reports_an_owned_name_that_was_not_placed(tmp_path, monkeypatch):
-    out = _generated(tmp_path, monkeypatch, zf_grain=False)
+    selection = dict(catalog.DEFAULT_SELECTION, **{"754": "stock"})
+    out = _generated(tmp_path, monkeypatch, model_selection=selection)
     assert controller.check_fwext(out) == (True, "")
-    (out / "FWEXT" / "ZF_GRAIN.BIN").write_bytes(b"stray")
+    (out / "FWEXT" / "PCNNP754.BIN").write_bytes(b"stray")
 
     ok, detail = controller.check_fwext(out)
 
     assert ok is False
-    assert "ZF_GRAIN.BIN" in detail and "没有投放" in detail
+    assert "PCNNP754.BIN" in detail and "没有投放" in detail
 
 
 def test_check_fwext_reports_missing_directory_and_missing_list(tmp_path):

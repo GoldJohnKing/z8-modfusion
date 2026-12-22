@@ -155,7 +155,7 @@ def test_every_model_file_in_the_manifest_is_a_catalog_variant():
     ]
     assert len(files) == MODEL_FILES
     assert sorted(files) == sorted(described)
-    assert "filmsim" not in catalog.CATEGORIES  # ZF_GRAIN.BIN 由 zf_grain 参数决定
+    assert "filmsim" not in catalog.CATEGORIES  # ZF_GRAIN.BIN 总是写入，不归选择管
 
 
 def test_stock_variants_carry_no_file():

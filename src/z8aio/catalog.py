@@ -139,8 +139,8 @@ def build_categories(manifest: dict) -> dict[str, Category]:
 
     清单里每个模型类别的文件都要在类别表里有对应的版本，类别表里每个非原厂版本都要在
     清单里有文件。对不上时抛 ValueError，消息里有对不上的类别和版本。filmsim
-    （ZF_GRAIN.BIN）不是模型类别，由 card_assets.place_selection() 的 zf_grain 参数
-    决定，不进目录。manifest 不改动。
+    （ZF_GRAIN.BIN）不是模型类别，它由 card_assets.place_selection() 总是写入，
+    不进目录。manifest 不改动。
     """
     entries = {
         (entry["category"], entry["version"]): entry

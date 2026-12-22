@@ -51,7 +51,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 - 自动模式的两类对象分类模型（QData）在打开「策略开关」后要重启一次相机才生效，因为固件读的是卡上保存的 `AFOPT0/1.CFG`，不是菜单的即时状态。
 - 模型的默认选择是 `700:opt|740:opt|744:field1|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2`，鸟类默认 FIELD1，车辆默认 CAL，自动模式动物和车辆默认 V2。鸟类新增的 FIELD1 和 TRUNK1 两个版本来自百度贴吧尼康吧吧友「残念ながら.」的项目 E7.5-preview，本项目没有它们的真机验证记录。在图形界面第一步展开「自定义对焦优化模型」，可以在「对象分类模型」和「主体识别模型」两组中按需切换版本或恢复原厂，选「原厂」的类别不放文件。详见 [功能清单](docs/feature-catalog.md)。
 - 「Wave2 眼部/防树枝」和副路高清加速要用到 `BIRDNP.BIN`、`M1U480.BIN` 这些本项目不分发的模型文件。卡上没有这些文件时，它们只是在设置上开着。
-- `ZF_GRAIN.BIN` 现在随图形界面程序分发，默认写进 `FWEXT`，在第一步取消勾选「写入 ZF_GRAIN.BIN」可以不放。这个文件是从尼康固件里提取的相机素材，z8-extended 不分发它，本项目同样没有它的分发许可。分发它的风险由本项目维护者承担。固件本身自带一份默认颗粒数据，不放这个文件时用固件自带的那一份。卡上这个文件的效果没有真机验证结论。
+- `ZF_GRAIN.BIN` 现在随图形界面程序分发，生成时总是写进 `out` 文件夹的 `FWEXT`。这个文件是从尼康固件里提取的相机素材，z8-extended 不分发它，本项目同样没有它的分发许可。分发它的风险由本项目维护者承担。固件本身也自带一份默认颗粒数据。卡上这个文件的效果没有真机验证结论。
 - 上游单点主体侦测（`z8-single-point-subject-detection`）在设置块初始全零时默认关闭所有对焦模式的主体识别开关。Z8 ModFusion 已额外处理这一问题，首次刷机默认开启照片全部 10 项与视频全部 7 项（r31 底座上已真机验证），同时保留旧版已有配置。如果重设清零该设置块，也会按同样逻辑重新全开，但“重设全部设置”是否清零该块尚未实测。详情见 [功能清单（ModFusion 自有适配与工具）](docs/feature-catalog.md#4-modfusion-自有适配与工具)。
 - A/B 设置银行切换后，单点主体侦测的勾选状态可能丢失。
 - “重设全部设置”对单点主体侦测选项的影响尚未测试。
@@ -125,7 +125,7 @@ This build passed the automated z8-qemu smoke checks (V1 to V4) and the fast tes
 
 The card models take effect only when you turn on “策略开关” (the strategy switch) under “对焦策略” in the Z8 extension menu. That switch also turns on the complete focus strategy of z8-extended. The QData models need one camera restart after you turn on the switch.
 
-`ZF_GRAIN.BIN` now ships with the GUI. It is a camera asset that comes from an extraction of Nikon firmware. z8-extended does not distribute it, and this project has no distribution license for it. The maintainer of this project carries that risk. The firmware contains a default grain table, so the file is optional.
+`ZF_GRAIN.BIN` now ships with the GUI. It is a camera asset that comes from an extraction of Nikon firmware. z8-extended does not distribute it, and this project has no distribution license for it. The maintainer of this project carries that risk. The GUI always places the file into the `FWEXT` folder that it creates. The firmware also contains a default grain table.
 
 Windows users generate the upgrade package with `z8-modfusion-gui-v1.1.0-win64.exe`. The GUI includes the precompiled patch. It also creates the `FWEXT` folder with the model files, which you copy to the memory card next to the upgrade package. Users provide their own official `Z_8_0311.bin`, and the program generates and checks the package locally. You do not need Python, a source checkout, or command-line steps. The exe name did not change with the base swap. This build is identified by the exe hash in `SHA256SUMS.txt` and by the package hash `89e9f3dc` that it generates. Earlier builds with the same exe name generate firmware on the r32 base (`1abff5b6…`) or the r31 base (`e58a94fc…`). Those packages are not this version. The exe for this version is not rebuilt at the time of this writing.
 
