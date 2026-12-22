@@ -76,7 +76,7 @@ NOTES_TEMPLATE = (
     "复制到存储卡根目录。r32 底座时期的同名发布"
     "文件已归档到 build/archive-0xF9CAEA98/，这个路径相对仓库根目录，只在维护者本机，"
     "不随套件分发。分发前按 Build ID 和 SHA-256 区分新旧文件。"
-    "device_verified 为 false：本版尚未完成真机验证。"
+    "真机验证状态见清单的 device_verified 字段。"
 )
 
 
@@ -383,7 +383,12 @@ def release_manifest(
             "source": "由本工具从上述输入生成并校验",
         },
         "references": previous.get(
-            "references", {"baseline": "BASELINE.md", "freeze_analysis": "docs/manual-verification.md"}
+            "references",
+            {
+                "development": "DEVELOPMENT.md",
+                "assets": "docs/release-assets.md",
+                "verification": "docs/manual-verification.md",
+            },
         ),
     }
 

@@ -50,7 +50,7 @@
   "stock_main": {
     "size": 81807709,
     "sha256": "2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853",
-    "role": "从原厂包 EG 模块提取的 stock MAIN（补丁的基底，按 BASELINE.md 基准）"
+    "role": "从原厂包 EG 模块提取的 stock MAIN（补丁的基底，哈希与 z8aio/fixtures.py 的固定值一致）"
   },
   "base_main": {
     "size": 81874944,
@@ -70,7 +70,8 @@
     "source": "由本工具从上述输入生成并校验"
   },
   "references": {
-    "baseline": "BASELINE.md",
-    "freeze_analysis": "docs/manual-verification.md"
+    "development": "DEVELOPMENT.md",
+    "assets": "docs/release-assets.md",
+    "verification": "docs/manual-verification.md"
   }
 }
