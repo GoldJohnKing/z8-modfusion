@@ -518,6 +518,16 @@ COMPONENTS: tuple[ComponentEntry, ...] = (
         licenses=(),
     ),
     ComponentEntry(
+        key="zf_grain",
+        name="ZF_GRAIN.bin",
+        description=(
+            "颗粒模拟功能所使用的颗粒定义文件，原作者未知。"
+            "程序生成时把它放进输出目录的 FWEXT 文件夹，固件自带一份默认颗粒数据。"
+        ),
+        links=(),
+        licenses=(),
+    ),
+    ComponentEntry(
         key="nikon_slot_manager",
         name="Nikon Slot Manager",
         description="存储卡 FWEXT 滤镜槽管理工具（YCX81）",

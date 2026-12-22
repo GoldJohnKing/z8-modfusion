@@ -580,6 +580,7 @@ Route B 在每次 Core 2 重新初始化前都会被调用，只有正在录像�
 | D33 | `refs/fenestra-z8` 的移除只做 `git submodule deinit` 和 `git rm`；主仓库 `.git/modules` 里的条目留着，它属于主检出 |
 | D34 | 图形界面的自检、帮助和完成页把 `FENESTRA` 改为 `FWEXT`；滤镜槽管理工具改写后导出名改为 `Nikon-FWEXT-Slots.zip`。Windows 可执行文件由用户在 Windows 侧构建，不在计划丙的自动化里 |
 | D35 | 2026-12-22：用户决定移除图形界面的「写入 ZF_GRAIN.BIN」复选框。程序总是把该文件放进输出目录的 `FWEXT`，没有不放入的选项。D14 的复选框部分由本条取代 |
+| D36 | 2026-12-22：帮助窗口「组件与许可」页新增 `ZF_GRAIN.bin` 条目，说明它是颗粒模拟功能所使用的颗粒定义文件，原作者未知 |
 
 ## 附录 A：证据与分析产物
 

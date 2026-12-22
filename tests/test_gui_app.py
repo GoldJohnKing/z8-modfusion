@@ -2735,7 +2735,7 @@ def test_help_catalog_matches_spec_counts_and_licenses():
         "models",
         "compat",
     ]
-    assert len(gui_help.COMPONENTS) == 14
+    assert len(gui_help.COMPONENTS) == 15
     assert [comp.key for comp in gui_help.COMPONENTS] == [
         "z8modfusion",
         "z8_extended",
@@ -2744,6 +2744,7 @@ def test_help_catalog_matches_spec_counts_and_licenses():
         "spaf",
         "cardwav",
         "models",
+        "zf_grain",
         "nikon_slot_manager",
         "lut_to_np3",
         "qt",
@@ -2764,6 +2765,15 @@ def test_help_catalog_matches_spec_counts_and_licenses():
     assert "E7.5-preview" in models.description
     assert "残念ながら." in models.description
     assert ("E7.5-preview", "https://tieba.baidu.com/p/11307392932") in models.links
+    # ZF_GRAIN.bin：颗粒定义文件，原作者未知，无外链也无许可原文（设计 D36）
+    grain_comp = _component("zf_grain")
+    assert grain_comp.name == "ZF_GRAIN.bin"
+    assert grain_comp.description == (
+        "颗粒模拟功能所使用的颗粒定义文件，原作者未知。"
+        "程序生成时把它放进输出目录的 FWEXT 文件夹，固件自带一份默认颗粒数据。"
+    )
+    assert grain_comp.links == ()
+    assert grain_comp.licenses == ()
     # 滤镜槽管理工具读写的是 FWEXT 目录
     assert "FWEXT" in _component("nikon_slot_manager").description
 
