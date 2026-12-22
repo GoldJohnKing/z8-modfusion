@@ -30,7 +30,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 4. 校验通过后，把 `out` 文件夹里的 `.bin` 升级包和 `FWEXT` 文件夹复制到存储卡根目录。`FWEXT` 里是这次选定的模型文件和 `ZF_GRAIN.BIN`。卡上只保留一个用于升级的 `.bin` 文件。
 5. 在相机中进入“设定菜单 → 固件版本 → 升级”，按屏幕提示完成升级，然后确认版本显示为 05.01（对应内部身份 05.01.p1）。
 
-存储卡上已有旧版的 `FENESTRA` 文件夹时（r32 或 r31 底座的 05.01.p1、05.00.p1），先把卡上的 `FENESTRA` 文件夹改名为 `FWEXT`，再把 `out` 文件夹里 `FWEXT` 里面的文件拷进去。卡上只留 `FWEXT` 一个文件夹，两个文件夹不要并存。固件从 `FWEXT` 读配置，旧的配置文件和 LUT 文件继续有效。
+存储卡上已有旧版的 `FENESTRA` 文件夹时（r32 或 r31 底座的 05.01.p1、05.00.p1），先把卡上的 `FENESTRA` 文件夹整个删掉，两个文件夹不要并存。需要保留里面的 `.CFG` 配置文件和 `LUTS` 里的 LUT 文件时，删掉之前先备份，之后把它们拷进新的 `FWEXT` 文件夹，固件会继续读取。然后把 `out` 文件夹里的 `FWEXT` 文件夹复制到存储卡根目录。
 
 版本号与 r32、r31 底座的 05.01.p1 都相同，相机“固件版本”页分不出新旧。按上游文档，诊断页第 1 行的固件字样是 `C 4.71r2 AI+S&Q EL1`，这行文字在合成 MAIN 的偏移 `0x6E1FD`，本项目没有改它。r32 底座的版本显示 `C 4.17 Pure EL1 +USB`，r31 底座的版本显示 `C 4.16`。要确认刷入的是本版，用 `out\verification.json` 里的 Build ID `0x5503F436` 和升级包的 SHA-256。
 
@@ -119,7 +119,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 ## English summary
 
-Z8 ModFusion integrates several public firmware modifications for the Nikon Z8 on top of official firmware C 3.11. Firmware 5.01 (internal identity 05.01.p1) uses the C 4.71 build of z8-extended (YCX81, commit `80f3a63`) as its base. NikonFirmwarePatch v0.5.2 is part of that base. The camera Firmware Version screen displays 05.01. The composite Build ID is `0x5503F436`. The upgrade package is 99,118,352 bytes with SHA-256 `89e9f3dcd04106bb2e5d6a42735af56e3f4cb1713f8026c4fd91eec8197142ba`. The firmware does not contain the focus optimization models. The GUI places the model files that you select into the `FWEXT` folder, and the firmware reads them from the memory card. The card folder is now `FWEXT`. Users who upgrade from an earlier 05.01.p1 rename the `FENESTRA` folder to `FWEXT` and do not keep both.
+Z8 ModFusion integrates several public firmware modifications for the Nikon Z8 on top of official firmware C 3.11. Firmware 5.01 (internal identity 05.01.p1) uses the C 4.71 build of z8-extended (YCX81, commit `80f3a63`) as its base. NikonFirmwarePatch v0.5.2 is part of that base. The camera Firmware Version screen displays 05.01. The composite Build ID is `0x5503F436`. The upgrade package is 99,118,352 bytes with SHA-256 `89e9f3dcd04106bb2e5d6a42735af56e3f4cb1713f8026c4fd91eec8197142ba`. The firmware does not contain the focus optimization models. The GUI places the model files that you select into the `FWEXT` folder, and the firmware reads them from the memory card. The card folder is now `FWEXT`. Users who upgrade from an earlier 05.01.p1 delete the old `FENESTRA` folder and copy the new `FWEXT` folder to the memory card. They do not keep both folders.
 
 This build passed the automated z8-qemu smoke checks (V1 to V4) and the fast test suite. It did not run on a camera, and the manual checks in the simulator are not done. `device_verified` is `false` in `release-manifest.json`.
 

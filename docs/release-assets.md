@@ -81,7 +81,7 @@
 
 r32 时期的记录（历史）：r32 冻结的补丁 `f17853cd…` 共 495,667 条记录，data 记录携带新字节合计 2,309,903 B，copy 指令合计 95,034 B，12 字节残留 3,701 段 / 49,827 B，8 字节残留 18,872 段 / 191,836 B，与 04.47/04.48 镜像的重合是 126,070 / 141,848 B。r31 时期对拆分前的合并补丁（含 5 段模型）实测过，12/8 字节残留与拆分后的基础补丁逐项相同。
 
-升级说明（设计 D7）：z8-extended 在卡上同时有 `FWEXT` 和 `FENESTRA` 两个目录时，配置从 `FWEXT` 读，只有一个例外：4 个人脸模型文件在 `FWEXT` 里凑不齐、`FENESTRA` 里齐全时，这 4 个文件转到 `FENESTRA` 读。从 05.01.p1（r32 底座）升级的用户要把卡上的 `FENESTRA` 文件夹改名为 `FWEXT`，不要两个并存。内嵌的滤镜槽管理工具已在打包时改成只认 `FWEXT`（见第三节）。
+升级说明（设计 D7）：z8-extended 在卡上同时有 `FWEXT` 和 `FENESTRA` 两个目录时，配置从 `FWEXT` 读，只有一个例外：4 个人脸模型文件在 `FWEXT` 里凑不齐、`FENESTRA` 里齐全时，这 4 个文件转到 `FENESTRA` 读。从 05.01.p1（r32 底座）升级的用户要把卡上的 `FENESTRA` 文件夹删掉，再把新的 `FWEXT` 文件夹复制到存储卡，不要两个并存。内嵌的滤镜槽管理工具已在打包时改成只认 `FWEXT`（见第三节）。
 
 ## 三、许可与分发注意
 
@@ -124,7 +124,7 @@ r32 时期的记录（历史）：r32 冻结的补丁 `f17853cd…` 共 495,667 
 
 1. 补丁分发的许可评估（2026-12-11 维护者已决定分发补丁，本项落实执行细节）。补丁对 C 3.11 的 ≥16 字节原厂子串为零，Nikon 版权问题已从设计上消除。剩余评估点：GPL 片段的源码对应（BASELINE.md 的固定提交加本仓库，建议 Release 说明中逐项列明来源与许可）。z8-extended NOTICE 的三项要求（版权声明、修改标注、GPL-3.0-only 源码）要在 Release 说明里写明。不提供 `main.main` 与最终升级包 `Z_8_AIO_0501p1.bin` 的直接下载。
 2. 项目 LICENSE：已选定 AGPL-3.0（2026-12-11，维护者确认）。根目录已放置 `LICENSE`（GNU Affero General Public License v3）。覆盖范围：仓库自有代码（`src/z8aio`、`src/z8aio_gui`、`scripts/`、`tests/`、`rules/`、`docs/`、`tools-src/`）。不覆盖各子模块（各自保留原许可：z8-extended GPL-3.0-only、z8-card-wav GPL-3.0-only、spaf GPL-3.0、NFP GPL-3.0-only、nikon-fw-key-tool GPL-3.0、z8-qemu GPL-2.0-or-later、nikon-slot-manager MIT）、原厂固件、构建产物。AGPLv3 第 13 条第二段允许把 AGPL 作品与 GPLv3 作品合并为单一组合作品并分发，因此与套件内 vendored z8cardwav 代码相容。
-3. Release 标签与一致性。标签为 `v1.1.0/05.01p1`（工具版本与固件身份的复合形式），命令行套件名跟 GUI 工具版本。发布说明、`release-manifest.json`、脚本内版本与产物文件名同源于固件冻结值（固件身份 05.01.p1），后者作为内嵌内容线在发布说明中单独写明。发布说明要写明新的 Build ID `0x5503F436` 和升级包 SHA-256 `89e9f3dc…`，并提醒从 r32 底座升级的用户把卡上的 `FENESTRA` 改名为 `FWEXT`。
+3. Release 标签与一致性。标签为 `v1.1.0/05.01p1`（工具版本与固件身份的复合形式），命令行套件名跟 GUI 工具版本。发布说明、`release-manifest.json`、脚本内版本与产物文件名同源于固件冻结值（固件身份 05.01.p1），后者作为内嵌内容线在发布说明中单独写明。发布说明要写明新的 Build ID `0x5503F436` 和升级包 SHA-256 `89e9f3dc…`，并提醒从 r32 底座升级的用户把卡上的旧 `FENESTRA` 文件夹删掉，再把新的 `FWEXT` 文件夹复制到存储卡，两个文件夹不要并存。
 4. z8-qemu 子模块。BASELINE.md 记录 `z8-qemu` 固定在分支 `feature/experimental-grown-main` 的 `ac94090`，本地的远端跟踪分支 `origin/feature/experimental-grown-main` 包含这个提交。推送状态由维护者在发布前再确认一次。用户套件不受影响，套件不含 z8-qemu。
 5. Nikon 官方下载途径，已裁决（2026-12-11，维护者）：接受现状。官方 C 3.11 页面已下线（NikonFirmwarePatch issue #11 记录 2026-10-29 起各语言版本 404，当前主推 C 3.12），用户自行通过可信渠道取得恰好的 C 3.11 原包。工具按 SHA-256 与包结构双重校验，只接受 C 3.11。发布说明如实写明官方页面下线事实与「必须恰好 C 3.11」的约束。本项不再是发布阻挡项。
 6. 卡上文件的再分发许可（待办）。图形界面程序携带 18 个模型文件、`ZF_GRAIN.BIN` 和两份使用手册：发布前须获得来源权利人明确许可，或由维护者显式接受再分发风险（见第三节维护者决策记录）。`ZF_GRAIN.BIN`、TRUNK1 和 FIELD1 是本版新增的风险项。
