@@ -16,6 +16,7 @@ import re
 import shutil
 import subprocess
 import sys
+import types
 import zlib
 from pathlib import Path
 
@@ -865,84 +866,80 @@ def real_patch_blob():
 
 
 @pytest.fixture(scope="module")
-def derived_main(manifest, real_patch_blob):
-    """从真实原厂包 + 真实补丁 + 默认模型组合推导的合成 MAIN（模块级共享）。"""
-    from z8aio.models import combination_key, normalize_selection
+def card_firmware(tmp_path_factory, manifest):
+    """卡上模型方案的固件：补丁后的 MAIN，不写模型。
+
+    仓库里的 release-manifest.json 记的还是写模型那版的冻结值，要到发布资产重冻结时
+    才改。这里用真实原厂包和真实补丁得到补丁后的 MAIN，把它重封成升级包，再按这两个
+    结果写一份清单。流程测试拿这份清单当输入。
+    """
+    from z8aio.envelope import repack_package
 
     log = release.CheckLog()
     _raw, package = release.load_stock(STOCK_PATH, manifest, log)
     stock_main = release.extract_stock_main(package, manifest, log)
     patch = release.load_patch(PATCH_PATH, manifest, log)
-    base_main = release.apply_patch(patch, stock_main, manifest, log)
-    assert hashlib.sha256(base_main).hexdigest() == FROZEN_BASE_MAIN_SHA
-    combos = release.load_combinations(
-        ROOT_MANIFEST.parent / manifest.combinations.filename,
-        manifest.combinations,
-        log=log,
+    main = release.apply_patch(patch, stock_main, manifest, log)
+    assert hashlib.sha256(main).hexdigest() == FROZEN_BASE_MAIN_SHA
+    pkg = repack_package(main, package, version=manifest.version)
+    payload = json.loads(ROOT_MANIFEST.read_text(encoding="utf-8"))
+    payload["build_id"] = f"0x{manifest.base_build_id:08X}"
+    payload["target_main"] = dict(payload["base_main"])
+    payload["output"].update(size=len(pkg), sha256=hashlib.sha256(pkg).hexdigest())
+    path = tmp_path_factory.mktemp("card-firmware") / "release-manifest.json"
+    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    return types.SimpleNamespace(
+        manifest_path=path,
+        manifest=release.load_manifest(path),
+        main=main,
+        package=pkg,
+        package_sha256=hashlib.sha256(pkg).hexdigest(),
     )
-    sel = normalize_selection(None)
-    combo = combos[combination_key(sel)]
-    main = release._apply_models(stock_main, base_main, sel, combo, None, log)
-    assert hashlib.sha256(main).hexdigest() == FROZEN_MAIN_SHA
-    return main
 
 
-def test_real_patch_applies_to_frozen_main(manifest, real_patch_blob, derived_main):
-    assert hashlib.sha256(derived_main).hexdigest() == FROZEN_MAIN_SHA
-    assert len(derived_main) == FROZEN_MAIN_SIZE
-
-
-@pytest.fixture(scope="module")
-def golden_package(manifest, derived_main):
-    log = release.CheckLog()
-    stock_raw = STOCK_PATH.read_bytes()
-    pkg = release.build_package(derived_main, stock_raw, manifest, log)
-    return pkg, log
-
-
-def test_golden_package_matches_frozen(golden_package):
-    pkg, log = golden_package
-    assert len(pkg) == FROZEN_PACKAGE_SIZE
-    assert hashlib.sha256(pkg).hexdigest() == FROZEN_PACKAGE_SHA
-    assert log.passed
-
-
-def test_repack_package_reuses_parsed_package(manifest, derived_main):
+def test_repack_package_reuses_parsed_package(manifest, card_firmware):
     """repack_package 复用已解析 Package；输出与 repack 逐字节一致（问题 7 前半）。"""
     from z8aio.envelope import repack, repack_package
 
     stock_raw, stock_pkg = release.load_stock(STOCK_PATH, manifest, release.CheckLog())
-    pkg_reused = repack_package(derived_main, stock_pkg)
-    assert len(pkg_reused) == FROZEN_PACKAGE_SIZE
-    assert hashlib.sha256(pkg_reused).hexdigest() == FROZEN_PACKAGE_SHA
-    assert pkg_reused == repack(derived_main, stock_raw)
+    pkg_reused = repack_package(card_firmware.main, stock_pkg)
+    assert pkg_reused == card_firmware.package
+    assert pkg_reused == repack(card_firmware.main, stock_raw)
     # 复用不改变 Package 状态：再次封包结果一致
-    assert repack_package(derived_main, stock_pkg) == pkg_reused
+    assert repack_package(card_firmware.main, stock_pkg) == pkg_reused
     # 不长于 stock MAIN 的合成 MAIN 拒绝封包
     with pytest.raises(ValueError, match="too short"):
         repack_package(b"\x00" * 64, stock_pkg)
 
 
 @pytest.fixture()
-def built_out_dir(tmp_path):
+def built_out_dir(tmp_path, card_firmware):
     out_dir = tmp_path / "out"
     rc = release.run_build(
-        stock=STOCK_PATH, patch=PATCH_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
+        stock=STOCK_PATH,
+        patch=PATCH_PATH,
+        output_dir=out_dir,
+        manifest=card_firmware.manifest_path,
     )
     assert rc == 0
     return out_dir
 
 
-def test_run_build_golden(built_out_dir):
+def test_run_build_matches_the_manifest_and_writes_a_pass_report(
+    built_out_dir, card_firmware
+):
     pkg_path = built_out_dir / "Z_8_AIO_0501p1.bin"
-    assert pkg_path.stat().st_size == FROZEN_PACKAGE_SIZE
-    assert release.sha256_file(pkg_path) == FROZEN_PACKAGE_SHA
+    assert pkg_path.stat().st_size == len(card_firmware.package)
+    assert release.sha256_file(pkg_path) == card_firmware.package_sha256
     report = json.loads((built_out_dir / "verification.json").read_text(encoding="utf-8"))
     assert report["schema"] == "z8-modfusion-verification/v2"
     assert report["result"] == "PASS"
     assert report["firmware_version"] == FROZEN_VERSION
-    assert report["build_id"] == f"0x{FROZEN_BUILD_ID:08X}"
+    assert report["build_id"] == f"0x{FROZEN_BASE_BUILD_ID:08X}"
     assert report["mode"] == "build"
+    # 不写模型：报告里没有模型选择，也没有组合键
+    assert "model_selection" not in report
+    assert "combination_key" not in report
     statuses = {c["id"]: c["status"] for c in report["checks"]}
     for check_id in (
         "input.stock_main.sha256",
@@ -951,6 +948,7 @@ def test_run_build_golden(built_out_dir):
         "patch.schema",
         "patch.apply",
         "main.result.sha256",
+        "main.target.sha256",
         "main.identity.runtime_id",
         "main.identity.build_id",
         "output.sha256",
@@ -958,18 +956,19 @@ def test_run_build_golden(built_out_dir):
         "container.eg_matches_main",
     ):
         assert statuses[check_id] == "PASS", check_id
+    assert not any(c.startswith(("models.", "combinations.")) for c in statuses)
     assert statuses["independent.alternate_decoder"] == "NOT_RUN"
     assert not any(p.name.endswith(".tmp") for p in built_out_dir.iterdir())
 
 
-def test_run_build_deterministic(tmp_path):
+def test_run_build_deterministic(tmp_path, card_firmware):
     out1 = tmp_path / "out1"
     out2 = tmp_path / "out2"
     rc1 = release.run_build(
-        stock=STOCK_PATH, patch=PATCH_PATH, output_dir=out1, manifest=ROOT_MANIFEST
+        stock=STOCK_PATH, patch=PATCH_PATH, output_dir=out1, manifest=card_firmware.manifest_path
     )
     rc2 = release.run_build(
-        stock=STOCK_PATH, patch=PATCH_PATH, output_dir=out2, manifest=ROOT_MANIFEST
+        stock=STOCK_PATH, patch=PATCH_PATH, output_dir=out2, manifest=card_firmware.manifest_path
     )
     assert rc1 == rc2 == 0
     assert (out1 / "Z_8_AIO_0501p1.bin").read_bytes() == (
@@ -977,29 +976,33 @@ def test_run_build_deterministic(tmp_path):
     ).read_bytes()
 
 
-def test_run_verify_golden(built_out_dir):
+def test_run_verify_passes_for_the_built_package(built_out_dir, card_firmware):
     pkg_path = built_out_dir / "Z_8_AIO_0501p1.bin"
     rc = release.run_verify(
-        package=pkg_path, stock=STOCK_PATH, patch=PATCH_PATH, manifest=ROOT_MANIFEST
+        package=pkg_path,
+        stock=STOCK_PATH,
+        patch=PATCH_PATH,
+        manifest=card_firmware.manifest_path,
     )
     assert rc == 0
     report = json.loads((built_out_dir / "verification.json").read_text(encoding="utf-8"))
     assert report["mode"] == "verify"
     assert report["result"] == "PASS"
     assert report["inputs"]["stock_package"]["sha256"] == STOCK_SHA
-    assert report["output"]["sha256"] == FROZEN_PACKAGE_SHA
+    assert report["output"]["sha256"] == card_firmware.package_sha256
+    assert "combination_key" not in report
     statuses = {c["id"]: c["status"] for c in report["checks"]}
     assert statuses["container.readback"] == "PASS"
     assert statuses["independent.alternate_decoder"] == "NOT_RUN"
 
 
-def test_run_verify_rejects_corrupted_package(built_out_dir):
+def test_run_verify_rejects_corrupted_package(built_out_dir, card_firmware):
     pkg_path = built_out_dir / "Z_8_AIO_0501p1.bin"
     data = bytearray(pkg_path.read_bytes())
     data[500_000] ^= 0xFF
     pkg_path.write_bytes(bytes(data))
     rc = release.run_verify(
-        package=pkg_path, stock=STOCK_PATH, patch=PATCH_PATH, manifest=ROOT_MANIFEST
+        package=pkg_path, stock=STOCK_PATH, patch=PATCH_PATH, manifest=card_firmware.manifest_path
     )
     assert rc == 1
     report = json.loads((built_out_dir / "verification.json").read_text(encoding="utf-8"))
@@ -1008,14 +1011,11 @@ def test_run_verify_rejects_corrupted_package(built_out_dir):
     assert statuses["output.sha256"] == "FAIL"
 
 
-def test_readback_catches_structural_corruption(
-    manifest, derived_main, golden_package, tmp_path
-):
+def test_readback_catches_structural_corruption(card_firmware, tmp_path):
     """manifest 哈希被伪造成与损坏包一致时，读回结构校验必须拦截。"""
-    pkg, _ = golden_package
-    corrupt = bytearray(pkg)
+    corrupt = bytearray(card_firmware.package)
     corrupt[0x20000] ^= 0xFF  # 加密体内 → 解码后结构与 CRC/SHA1 必然不符
-    payload = json.loads(ROOT_MANIFEST.read_text(encoding="utf-8"))
+    payload = json.loads(card_firmware.manifest_path.read_text(encoding="utf-8"))
     payload["output"]["sha256"] = hashlib.sha256(bytes(corrupt)).hexdigest()
     forged = tmp_path / "forged-manifest.json"
     forged.write_text(json.dumps(payload), encoding="utf-8")
@@ -1023,7 +1023,7 @@ def test_readback_catches_structural_corruption(
     log = release.CheckLog()
     _raw, package = release.load_stock(STOCK_PATH, m2, release.CheckLog())
     with pytest.raises(release.ReleaseError):
-        release.verify_package_bytes(bytes(corrupt), derived_main, package, m2, log)
+        release.verify_package_bytes(bytes(corrupt), card_firmware.main, package, m2, log)
     statuses = {c.id: c.status for c in log.checks}
     assert "FAIL" in statuses.values()
 
@@ -1048,13 +1048,6 @@ def test_run_build_rejects_foreign_version_patch(tmp_path):
     """哈希自洽（补丁与 manifest 均按篡改结果重算）但身份错：身份读校验拦截。"""
     blob = PATCH_PATH.read_bytes()
     patch = release.parse_patch(blob)
-    from z8aio.identity import BUILD_ID_OFF, compute_build_id
-    from z8aio.models import (
-        combination_key,
-        derive_models,
-        normalize_selection,
-    )
-
     # 先从原厂包 + 真实基础补丁得到 base_main，再篡改运行时身份位点
     m_real = release.load_manifest(ROOT_MANIFEST)
     log_tmp = release.CheckLog()
@@ -1084,30 +1077,13 @@ def test_run_build_rejects_foreign_version_patch(tmp_path):
     forged_patch = tmp_path / "Z_8_AIO_0501p1.patch"
     forged_patch.write_bytes(forged_blob)
 
-    # 同步伪造 combinations 映射表中的默认组合项，使流程走到 verify_main_identity
-    sel = normalize_selection(None)
-    ckey = combination_key(sel)
-    forged_main = bytearray(base_main)
-    for w in derive_models(stock_main, forged_main, selection=sel):
-        forged_main[w.offset : w.offset + len(w.new)] = w.new
-    forged_bid = compute_build_id(forged_main)
-    import struct as _struct
-    _struct.pack_into("<I", forged_main, BUILD_ID_OFF, forged_bid)
-    comb_payload = json.loads((REPO_ROOT / "model-combinations.json").read_text("utf-8"))
-    comb_payload["combinations"][ckey]["build_id"] = f"0x{forged_bid:08X}"
-    comb_payload["combinations"][ckey]["target_main_sha256"] = hashlib.sha256(
-        bytes(forged_main)
-    ).hexdigest()
-    forged_comb_bytes = (json.dumps(comb_payload, indent=2) + "\n").encode("utf-8")
-    forged_comb = tmp_path / "model-combinations.json"
-    forged_comb.write_bytes(forged_comb_bytes)
-
+    # 清单按篡改结果同步伪造（补丁、补丁后的 MAIN 和最终 MAIN），使流程走到
+    # verify_main_identity
     payload = json.loads(ROOT_MANIFEST.read_text(encoding="utf-8"))
     payload["patch"]["sha256"] = hashlib.sha256(forged_blob).hexdigest()
     payload["patch"]["size"] = len(forged_blob)
     payload["base_main"]["sha256"] = base_sha
-    payload["combinations"]["size"] = len(forged_comb_bytes)
-    payload["combinations"]["sha256"] = hashlib.sha256(forged_comb_bytes).hexdigest()
+    payload["target_main"] = {"size": len(base_main), "sha256": base_sha}
     forged_manifest = tmp_path / "release-manifest.json"
     forged_manifest.write_text(json.dumps(payload), encoding="utf-8")
     out_dir = tmp_path / "out"
@@ -1116,7 +1092,6 @@ def test_run_build_rejects_foreign_version_patch(tmp_path):
         patch=forged_patch,
         output_dir=out_dir,
         manifest=forged_manifest,
-        combinations_path=forged_comb,
     )
     assert rc == 1
     report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
@@ -1128,16 +1103,16 @@ def test_run_build_rejects_foreign_version_patch(tmp_path):
     assert not (out_dir / "Z_8_AIO_0501p1.bin").exists()
 
 
-def test_output_exists_correct_reused(tmp_path):
+def test_output_exists_correct_reused(tmp_path, card_firmware):
     out_dir = tmp_path / "out"
     rc = release.run_build(
-        stock=STOCK_PATH, patch=PATCH_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
+        stock=STOCK_PATH, patch=PATCH_PATH, output_dir=out_dir, manifest=card_firmware.manifest_path
     )
     assert rc == 0
     pkg_path = out_dir / "Z_8_AIO_0501p1.bin"
     before = pkg_path.read_bytes()
     rc2 = release.run_build(
-        stock=STOCK_PATH, patch=PATCH_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
+        stock=STOCK_PATH, patch=PATCH_PATH, output_dir=out_dir, manifest=card_firmware.manifest_path
     )
     assert rc2 == 0
     assert pkg_path.read_bytes() == before
@@ -1152,13 +1127,13 @@ def test_output_exists_correct_reused(tmp_path):
     assert statuses["independent.alternate_decoder"] == "NOT_RUN"
 
 
-def test_output_exists_wrong_fails_without_force(tmp_path):
+def test_output_exists_wrong_fails_without_force(tmp_path, card_firmware):
     out_dir = tmp_path / "out"
     out_dir.mkdir()
     wrong = out_dir / "Z_8_AIO_0501p1.bin"
     wrong.write_bytes(b"stale garbage")
     rc = release.run_build(
-        stock=STOCK_PATH, patch=PATCH_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
+        stock=STOCK_PATH, patch=PATCH_PATH, output_dir=out_dir, manifest=card_firmware.manifest_path
     )
     assert rc == 1
     assert wrong.read_bytes() == b"stale garbage"  # 不静默覆盖
@@ -1167,7 +1142,7 @@ def test_output_exists_wrong_fails_without_force(tmp_path):
     assert statuses["output.exists"] == "FAIL"
 
 
-def test_output_exists_wrong_force_rebuilds(tmp_path):
+def test_output_exists_wrong_force_rebuilds(tmp_path, card_firmware):
     out_dir = tmp_path / "out"
     out_dir.mkdir()
     wrong = out_dir / "Z_8_AIO_0501p1.bin"
@@ -1176,14 +1151,14 @@ def test_output_exists_wrong_force_rebuilds(tmp_path):
         stock=STOCK_PATH,
         patch=PATCH_PATH,
         output_dir=out_dir,
-        manifest=ROOT_MANIFEST,
+        manifest=card_firmware.manifest_path,
         force=True,
     )
     assert rc == 0
-    assert release.sha256_file(wrong) == FROZEN_PACKAGE_SHA
+    assert release.sha256_file(wrong) == card_firmware.package_sha256
 
 
-def test_failure_report_contains_fail_entry(tmp_path, monkeypatch):
+def test_failure_report_contains_fail_entry(tmp_path, monkeypatch, card_firmware):
     """写盘失败时报告必须含 FAIL 项（维护者可定位失败阶段）。"""
     out_dir = tmp_path / "out"
     real_sha256_file = release.sha256_file
@@ -1196,7 +1171,7 @@ def test_failure_report_contains_fail_entry(tmp_path, monkeypatch):
 
     monkeypatch.setattr(release, "sha256_file", flaky_sha256_file)
     rc = release.run_build(
-        stock=STOCK_PATH, patch=PATCH_PATH, output_dir=out_dir, manifest=ROOT_MANIFEST
+        stock=STOCK_PATH, patch=PATCH_PATH, output_dir=out_dir, manifest=card_firmware.manifest_path
     )
     assert rc == 1
     report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
@@ -1220,7 +1195,7 @@ def _run_cli(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess
     )
 
 
-def test_cli_build_and_verify(tmp_path):
+def test_cli_build_and_verify(tmp_path, card_firmware):
     work = tmp_path / "cli work dir"  # 路径含空格
     work.mkdir()
     out = work / "out"
@@ -1233,12 +1208,12 @@ def test_cli_build_and_verify(tmp_path):
         "--output-dir",
         str(out),
         "--manifest",
-        str(ROOT_MANIFEST),
+        str(card_firmware.manifest_path),
     )
     assert result.returncode == 0, result.stderr
     pkg_path = out / "Z_8_AIO_0501p1.bin"
     assert pkg_path.is_file()
-    assert release.sha256_file(pkg_path) == FROZEN_PACKAGE_SHA
+    assert release.sha256_file(pkg_path) == card_firmware.package_sha256
 
     verify = _run_cli(
         "verify",
@@ -1249,7 +1224,7 @@ def test_cli_build_and_verify(tmp_path):
         "--stock",
         str(STOCK_PATH),
         "--manifest",
-        str(ROOT_MANIFEST),
+        str(card_firmware.manifest_path),
     )
     assert verify.returncode == 0, verify.stderr
     report = json.loads((out / "verification.json").read_text(encoding="utf-8"))
@@ -1353,8 +1328,6 @@ def test_kit_builder(tmp_path):
         "src/z8aio/identity.py",
         "src/z8aio/envelope.py",
         "src/z8aio/release.py",
-        "src/z8aio/qdata.py",
-        "src/z8aio/models.py",
         "refs/z8-card-wav/LICENSE",
         "refs/z8-card-wav/NOTICE.md",
         "refs/z8-card-wav/resources/input.json",
@@ -1461,8 +1434,11 @@ def test_kit_builder_cli(tmp_path):
     assert (kit_dir / "release-manifest.json").is_file()
 
 
-def test_kit_builds_package(tmp_path):
-    """套件自包含验证：在套件内跑 build，产物等于冻结参考。"""
+def test_kit_builds_package(tmp_path, card_firmware):
+    """套件自包含验证：在套件内跑 build，产物等于卡上模型方案的固件。
+
+    套件里的清单还是写模型那版的冻结值，这里把卡上模型方案的清单传进去。
+    """
     kit_dir = tmp_path / "kit"
     release.build_kit(kit_dir)
     out_dir = tmp_path / "out with space"
@@ -1477,6 +1453,8 @@ def test_kit_builds_package(tmp_path):
             str(STOCK_PATH),
             "--output-dir",
             str(out_dir),
+            "--manifest",
+            str(card_firmware.manifest_path),
         ],
         capture_output=True,
         text=True,
@@ -1484,7 +1462,7 @@ def test_kit_builds_package(tmp_path):
         cwd=str(kit_dir),
     )
     assert result.returncode == 0, result.stderr
-    assert release.sha256_file(out_dir / "Z_8_AIO_0501p1.bin") == FROZEN_PACKAGE_SHA
+    assert release.sha256_file(out_dir / "Z_8_AIO_0501p1.bin") == card_firmware.package_sha256
 
 
 # ---------- 文档一致性（文档改写后同步更新断言） ----------
@@ -1620,26 +1598,13 @@ def test_doc_user_guide_rollback_section_agrees_with_flash_steps():
     assert "Z_8_0501.bin" in rollback
 
 
-def test_kit_readme_attributes_model_weights():
-    """套件 README 保留署名要素，真机验证表述只由 device_verified 决定。"""
+def test_kit_readme_states_that_the_kit_ships_no_model_weights():
+    """套件不带模型权重，README 如实说明，不再写套件含权重的署名。"""
     m = release.load_manifest(ROOT_MANIFEST)
     unverified = dataclasses.replace(m, device_verified=False)
-    text = release._kit_readme(unverified)
-    assert "YCX81" in text
-    assert "expeed7-models" in text
-    assert "https://github.com/YCX81/expeed7-models" in text
-    assert "派生自厂方固件数据" in text
-    assert "尚未完成真机验证" in text
-    assert "已通过真机验证" not in text
-
-    verified = dataclasses.replace(m, device_verified=True)
-    text = release._kit_readme(verified)
-    assert "YCX81" in text
-    assert "expeed7-models" in text
-    assert "https://github.com/YCX81/expeed7-models" in text
-    assert "派生自厂方固件数据" in text
-    assert "已通过真机验证" in text
-    assert "尚未完成真机验证" not in text
+    for readme in (release._kit_readme(m), release._kit_readme(unverified)):
+        assert "本套件不带模型权重" in readme
+        assert "本套件含 expeed7-models" not in readme
 
 
 def test_kit_readme_honest_when_unverified_and_verified():
@@ -1767,30 +1732,18 @@ def test_run_build_report_write_failure_does_not_emit_fail_report(tmp_path, monk
     m_dict = _manifest_dict()
     m_dict["output"]["size"] = len(pkg_bytes)
     m_dict["output"]["sha256"] = pkg_sha
+    m_dict["target_main"] = {"size": 2, "sha256": hashlib.sha256(b"tm").hexdigest()}
     m_path = _write_manifest(tmp_path, m_dict)
     stock = tmp_path / "Z_8_0311.bin"
     patch = tmp_path / "p.patch"
     stock.write_bytes(b"s")
     patch.write_bytes(b"p")
-    fake_combo = release.CombinationExpectation(
-        key="700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2",
-        build_id=FROZEN_BUILD_ID,
-        target_main_sha256="0" * 64,
-        output_size=len(pkg_bytes),
-        output_sha256=pkg_sha,
-    )
-    monkeypatch.setattr(
-        release, "load_combinations", lambda p, exp, *, log=None: {fake_combo.key: fake_combo}
-    )
     monkeypatch.setattr(release, "load_stock", lambda p, m, log: (b"s", object()))
     monkeypatch.setattr(release, "extract_stock_main", lambda pkg, m, log: b"sm")
     monkeypatch.setattr(
         release, "load_patch_stream", lambda p, m, log: release.PatchStream({}, b"", 0)
     )
     monkeypatch.setattr(release, "apply_patch_stream", lambda ps, sm, m, log: b"tm")
-    monkeypatch.setattr(
-        release, "_apply_models", lambda sm, bm, sel, combo, mdir, log: b"tm"
-    )
     monkeypatch.setattr(
         release, "verify_main_identity", lambda main, m, log, **kw: None
     )
@@ -1818,25 +1771,17 @@ def test_run_verify_report_write_failure_does_not_emit_fail_report(tmp_path, mon
     stock.write_bytes(b"s")
     patch.write_bytes(b"p")
     fake_sha = hashlib.sha256(b"fake-package").hexdigest()
-    fake_combo = release.CombinationExpectation(
-        key="700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2",
-        build_id=FROZEN_BUILD_ID,
-        target_main_sha256="0" * 64,
-        output_size=len(b"fake-package"),
-        output_sha256=fake_sha,
-    )
-    monkeypatch.setattr(
-        release, "load_combinations", lambda p, exp, *, log=None: {fake_combo.key: fake_combo}
-    )
+    m_dict = _manifest_dict()
+    m_dict["output"]["size"] = len(b"fake-package")
+    m_dict["output"]["sha256"] = fake_sha
+    m_dict["target_main"] = {"size": 2, "sha256": hashlib.sha256(b"tm").hexdigest()}
+    m_path = _write_manifest(tmp_path, m_dict)
     monkeypatch.setattr(release, "load_stock", lambda p, m, log: (b"s", object()))
     monkeypatch.setattr(release, "extract_stock_main", lambda pkg, m, log: b"sm")
     monkeypatch.setattr(
         release, "load_patch_stream", lambda p, m, log: release.PatchStream({}, b"", 0)
     )
     monkeypatch.setattr(release, "apply_patch_stream", lambda ps, sm, m, log: b"tm")
-    monkeypatch.setattr(
-        release, "_apply_models", lambda sm, bm, sel, combo, mdir, log: b"tm"
-    )
     monkeypatch.setattr(
         release, "verify_main_identity", lambda main, m, log, **kw: None
     )
@@ -1854,7 +1799,7 @@ def test_run_verify_report_write_failure_does_not_emit_fail_report(tmp_path, mon
         package=pkg_path,
         stock=stock,
         patch=patch,
-        manifest=ROOT_MANIFEST,
+        manifest=m_path,
         output_dir=out_dir,
     )
     assert rc == 2
@@ -1864,7 +1809,10 @@ def test_run_verify_report_write_failure_does_not_emit_fail_report(tmp_path, mon
 def test_run_build_refuses_output_colliding_with_stock_even_with_force(tmp_path, monkeypatch):
     out_dir = tmp_path / "out"
     out_dir.mkdir()
-    m = release.load_manifest(ROOT_MANIFEST)
+    m_dict = _manifest_dict()
+    m_dict["target_main"] = {"size": 2, "sha256": hashlib.sha256(b"tm").hexdigest()}
+    m_path = _write_manifest(tmp_path, m_dict)
+    m = release.load_manifest(m_path)
     colliding = out_dir / m.output.filename
     colliding.write_bytes(b"precious-stock")
     patch = tmp_path / "p.patch"
@@ -1876,14 +1824,11 @@ def test_run_build_refuses_output_colliding_with_stock_even_with_force(tmp_path,
     )
     monkeypatch.setattr(release, "apply_patch_stream", lambda ps, sm, m, log: b"tm")
     monkeypatch.setattr(
-        release, "_apply_models", lambda sm, bm, sel, combo, mdir, log: b"tm"
-    )
-    monkeypatch.setattr(
         release, "verify_main_identity", lambda main, m, log, **kw: None
     )
 
     rc = release.run_build(
-        stock=colliding, patch=patch, output_dir=out_dir, manifest=ROOT_MANIFEST, force=True
+        stock=colliding, patch=patch, output_dir=out_dir, manifest=m_path, force=True
     )
     assert rc == 1
     assert colliding.read_bytes() == b"precious-stock"
@@ -1895,13 +1840,13 @@ def test_run_build_refuses_output_colliding_with_stock_even_with_force(tmp_path,
     other_stock = tmp_path / "stock.bin"
     other_stock.write_bytes(b"s")
     rc_patch = release.run_build(
-        stock=other_stock, patch=colliding, output_dir=out_dir, manifest=ROOT_MANIFEST, force=True
+        stock=other_stock, patch=colliding, output_dir=out_dir, manifest=m_path, force=True
     )
     assert rc_patch == 1
     assert colliding.read_bytes() == b"precious-stock"
 
     man_colliding = out_dir / m.output.filename
-    man_text = ROOT_MANIFEST.read_text(encoding="utf-8")
+    man_text = m_path.read_text(encoding="utf-8")
     man_colliding.write_text(man_text, encoding="utf-8")
     rc_man = release.run_build(
         stock=other_stock, patch=patch, output_dir=out_dir, manifest=man_colliding, force=True
@@ -1941,10 +1886,10 @@ def test_atomic_write_bytes_uses_unique_temp_and_fsync(tmp_path, monkeypatch):
     assert not any(p.name.endswith(".tmp") for p in tmp_path.iterdir())
 
 
-def test_build_package_accepts_stock_pkg_without_reconstructing(
-    manifest, derived_main, monkeypatch
-):
-    stock_raw, stock_pkg = release.load_stock(STOCK_PATH, manifest, release.CheckLog())
+def test_build_package_accepts_stock_pkg_without_reconstructing(card_firmware, monkeypatch):
+    stock_raw, stock_pkg = release.load_stock(
+        STOCK_PATH, card_firmware.manifest, release.CheckLog()
+    )
     z8env, _, _ = release._z8cardwav()
     orig_init = z8env.Package.__init__
     pkg_inits = 0
@@ -1957,19 +1902,23 @@ def test_build_package_accepts_stock_pkg_without_reconstructing(
     monkeypatch.setattr(z8env.Package, "__init__", counting_init)
 
     log1 = release.CheckLog()
-    pkg1 = release.build_package(derived_main, b"", manifest, log1, stock_pkg=stock_pkg)
+    pkg1 = release.build_package(
+        card_firmware.main, b"", card_firmware.manifest, log1, stock_pkg=stock_pkg
+    )
     assert pkg_inits == 0
     assert log1.passed
-    assert hashlib.sha256(pkg1).hexdigest() == FROZEN_PACKAGE_SHA
+    assert pkg1 == card_firmware.package
 
     log2 = release.CheckLog()
-    pkg2 = release.build_package(derived_main, stock_raw, manifest, log2)
+    pkg2 = release.build_package(card_firmware.main, stock_raw, card_firmware.manifest, log2)
     assert pkg_inits == 1
     assert log2.passed
     assert pkg2 == pkg1
 
 
-def test_run_build_reuses_single_package_and_emits_on_step(tmp_path, monkeypatch):
+def test_run_build_reuses_single_package_and_emits_on_step(
+    tmp_path, monkeypatch, card_firmware
+):
     z8env, _, _ = release._z8cardwav()
     orig_init = z8env.Package.__init__
     pkg_inits = 0
@@ -1987,22 +1936,22 @@ def test_run_build_reuses_single_package_and_emits_on_step(tmp_path, monkeypatch
         stock=STOCK_PATH,
         patch=PATCH_PATH,
         output_dir=out_dir,
-        manifest=ROOT_MANIFEST,
+        manifest=card_firmware.manifest_path,
         on_step=lambda idx, total, key: steps.append((idx, total, key)),
     )
     assert rc == 0
     assert pkg_inits == 1
+    # 不写模型：六步，没有 models 这一步
     expected_steps = [
-        (1, 7, "manifest"),
-        (2, 7, "stock"),
-        (3, 7, "extract"),
-        (4, 7, "patch"),
-        (5, 7, "models"),
-        (6, 7, "repack"),
-        (7, 7, "verify"),
+        (1, 6, "manifest"),
+        (2, 6, "stock"),
+        (3, 6, "extract"),
+        (4, 6, "patch"),
+        (5, 6, "repack"),
+        (6, 6, "verify"),
     ]
     assert steps == expected_steps
-    assert release.sha256_file(out_dir / "Z_8_AIO_0501p1.bin") == FROZEN_PACKAGE_SHA
+    assert release.sha256_file(out_dir / "Z_8_AIO_0501p1.bin") == card_firmware.package_sha256
 
     # 复用已有正确输出路径同样触发 6 步回调且仅构造 1 次 Package
     pkg_inits = 0
@@ -2011,7 +1960,7 @@ def test_run_build_reuses_single_package_and_emits_on_step(tmp_path, monkeypatch
         stock=STOCK_PATH,
         patch=PATCH_PATH,
         output_dir=out_dir,
-        manifest=ROOT_MANIFEST,
+        manifest=card_firmware.manifest_path,
         on_step=lambda idx, total, key: steps.append((idx, total, key)),
     )
     assert rc2 == 0
@@ -2074,221 +2023,38 @@ def test_load_combinations_valid_and_rejects_tampered(tmp_path):
         release.load_combinations(bad_path, m.combinations)
 
 
-def test_run_build_custom_and_all_stock_combinations(tmp_path):
-    m = release.load_manifest(ROOT_MANIFEST)
-    combos = release.load_combinations(
-        ROOT_MANIFEST.parent / m.combinations.filename, m.combinations
-    )
-
-    # 自定义组合：744=v3_cal, 750=stock, 自动模式动物=v1, 自动模式车辆=stock
-    custom_sel = {
-        "744": "v3_cal",
-        "750": "stock",
-        "qdata_ani": "v1",
-        "qdata_veh": "stock",
+def test_run_build_and_verify_ignore_the_model_arguments(tmp_path, card_firmware):
+    """模型参数留在签名里但不使用：给错的版本、不存在的目录和映射表，产物不变。"""
+    ignored = {
+        "model_selection": {"744": "no_such_version", "999": "opt"},
+        "models_dir": tmp_path / "absent-models",
+        "combinations_path": tmp_path / "absent-combinations.json",
     }
-    custom_key = (
-        "700:opt|740:opt|744:v3_cal|750:stock|754:opt"
-        "|qdata_ani:v1|qdata_veh:stock"
-    )
-    out_custom = tmp_path / "custom"
-    rc = release.run_build(
-        stock=STOCK_PATH,
-        patch=PATCH_PATH,
-        output_dir=out_custom,
-        manifest=ROOT_MANIFEST,
-        model_selection=custom_sel,
-    )
-    assert rc == 0
-    assert (
-        release.sha256_file(out_custom / m.output.filename)
-        == combos[custom_key].output_sha256
-    )
-    rep_custom = json.loads((out_custom / "verification.json").read_text("utf-8"))
-    assert rep_custom["result"] == "PASS"
-    assert rep_custom["combination_key"] == custom_key
-    assert rep_custom["build_id"] == f"0x{combos[custom_key].build_id:08X}"
-
-    # 全原厂组合：全部 7 类均选 stock
-    all_stock_sel = {
-        "700": "stock",
-        "740": "stock",
-        "744": "stock",
-        "750": "stock",
-        "754": "stock",
-        "qdata_ani": "stock",
-        "qdata_veh": "stock",
-    }
-    all_stock_key = (
-        "700:stock|740:stock|744:stock|750:stock|754:stock"
-        "|qdata_ani:stock|qdata_veh:stock"
-    )
-    out_stock = tmp_path / "all_stock"
-    rc2 = release.run_build(
-        stock=STOCK_PATH,
-        patch=PATCH_PATH,
-        output_dir=out_stock,
-        manifest=ROOT_MANIFEST,
-        model_selection=all_stock_sel,
-    )
-    assert rc2 == 0
-    assert (
-        release.sha256_file(out_stock / m.output.filename)
-        == combos[all_stock_key].output_sha256
-    )
-    rep_stock = json.loads((out_stock / "verification.json").read_text("utf-8"))
-    assert rep_stock["result"] == "PASS"
-    assert rep_stock["combination_key"] == all_stock_key
-    assert rep_stock["build_id"] == f"0x{FROZEN_BASE_BUILD_ID:08X}"
-
-
-def test_run_build_rejects_bad_model_selection_and_tampered_model_before_write(
-    tmp_path,
-):
-    m = release.load_manifest(ROOT_MANIFEST)
-
-    # 未知版本键
-    out_bad_var = tmp_path / "bad_var"
-    rc = release.run_build(
-        stock=STOCK_PATH,
-        patch=PATCH_PATH,
-        output_dir=out_bad_var,
-        manifest=ROOT_MANIFEST,
-        model_selection={"744": "nonexistent_variant"},
-    )
-    assert rc == 1
-    assert not (out_bad_var / m.output.filename).exists()
-
-    # 未知类别键
-    out_bad_cat = tmp_path / "bad_cat"
-    rc2 = release.run_build(
-        stock=STOCK_PATH,
-        patch=PATCH_PATH,
-        output_dir=out_bad_cat,
-        manifest=ROOT_MANIFEST,
-        model_selection={"999": "opt"},
-    )
-    assert rc2 == 1
-    assert not (out_bad_cat / m.output.filename).exists()
-
-    # 篡改模型文件哈希：平面目录同时放入 PCNNP 与 QData 全部文件
-    from z8aio import pcnnp, qdata
-    from z8aio.models import CATEGORIES
-
-    models_copy = tmp_path / "models"
-    models_copy.mkdir()
-    for key, cat in CATEGORIES.items():
-        source_dir = pcnnp.MODELS_DIR if key in pcnnp.CATEGORIES else qdata.MODELS_DIR
-        for var in cat.variants.values():
-            if var.file is not None:
-                shutil.copy2(source_dir / var.file, models_copy / var.file)
-
-    target_model = models_copy / CATEGORIES["700"].variants["opt"].file
-    raw = bytearray(target_model.read_bytes())
-    raw[-1] ^= 0xFF
-    target_model.write_bytes(bytes(raw))
-
-    out_tampered = tmp_path / "tampered"
-    rc3 = release.run_build(
-        stock=STOCK_PATH,
-        patch=PATCH_PATH,
-        output_dir=out_tampered,
-        manifest=ROOT_MANIFEST,
-        models_dir=models_copy,
-    )
-    assert rc3 == 1
-    assert not (out_tampered / m.output.filename).exists()
-
-
-def test_run_verify_reverse_lookups_custom_combination(tmp_path):
-    m = release.load_manifest(ROOT_MANIFEST)
-    custom_sel = {
-        "744": "v3_cal",
-        "750": "stock",
-        "qdata_ani": "cal",
-        "qdata_veh": "v2",
-    }
-    custom_key = (
-        "700:opt|740:opt|744:v3_cal|750:stock|754:opt"
-        "|qdata_ani:cal|qdata_veh:v2"
-    )
-    out_dir = tmp_path / "build"
+    out_dir = tmp_path / "out"
     rc = release.run_build(
         stock=STOCK_PATH,
         patch=PATCH_PATH,
         output_dir=out_dir,
-        manifest=ROOT_MANIFEST,
-        model_selection=custom_sel,
+        manifest=card_firmware.manifest_path,
+        **ignored,
     )
     assert rc == 0
+    assert release.sha256_file(out_dir / "Z_8_AIO_0501p1.bin") == card_firmware.package_sha256
+    report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
+    assert report["result"] == "PASS"
+    assert "model_selection" not in report and "combination_key" not in report
 
-    verify_dir = tmp_path / "verify_report"
+    verify_dir = tmp_path / "verify"
     rc_v = release.run_verify(
-        package=out_dir / m.output.filename,
+        package=out_dir / "Z_8_AIO_0501p1.bin",
         stock=STOCK_PATH,
         patch=PATCH_PATH,
-        manifest=ROOT_MANIFEST,
+        manifest=card_firmware.manifest_path,
         output_dir=verify_dir,
+        models_dir=ignored["models_dir"],
+        combinations_path=ignored["combinations_path"],
     )
     assert rc_v == 0
-    rep = json.loads((verify_dir / "verification.json").read_text("utf-8"))
-    assert rep["result"] == "PASS"
-    assert rep["combination_key"] == custom_key
-    match_checks = [c for c in rep["checks"] if c["id"] == "combinations.match"]
-    assert match_checks and match_checks[0]["status"] == "PASS"
-    assert match_checks[0]["detail"] == custom_key
-
-
-@pytest.mark.slow
-def test_all_1920_combinations_table_complete_and_samples_verify():
-    """1920 组合映射表键齐全且唯一；对代表性组合做端到端升级包哈希校验。"""
-    from z8aio.models import combination_key, iter_all_selections
-
-    m = release.load_manifest(ROOT_MANIFEST)
-    log = release.CheckLog()
-    combos = release.load_combinations(
-        ROOT_MANIFEST.parent / m.combinations.filename, m.combinations
-    )
-    assert len(combos) == 1920
-    expected_keys = {
-        combination_key(sel) for sel in iter_all_selections()
-    }
-    assert set(combos) == expected_keys
-    assert {c.key for c in combos.values()} == expected_keys
-    assert len({c.output_sha256 for c in combos.values()}) == 1920
-    assert {c.output_size for c in combos.values()} == {m.output.size}
-
-    _, stock_pkg = release.load_stock(STOCK_PATH, m, log)
-    stock_main = release.extract_stock_main(stock_pkg, m, log)
-    patch = release.load_patch(PATCH_PATH, m, log)
-    base_main = release.apply_patch(patch, stock_main, m, log)
-
-    samples = [
-        None,
-        {key: "stock" for key in combination_key_all_keys()},
-        {"744": "v3", "qdata_ani": "v1", "qdata_veh": "cal"},
-    ]
-    for sample_sel in samples:
-        key = combination_key(sample_sel)
-        combo = combos[key]
-        combo_log = release.CheckLog()
-        target_main = release._apply_models(
-            stock_main, base_main, sample_sel, combo, None, combo_log
-        )
-        pkg_bytes = release.build_package(
-            target_main,
-            STOCK_PATH,
-            m,
-            combo_log,
-            stock_pkg=stock_pkg,
-            expected_output_size=combo.output_size,
-            expected_output_sha256=combo.output_sha256,
-        )
-        assert len(pkg_bytes) == combo.output_size
-        assert hashlib.sha256(pkg_bytes).hexdigest() == combo.output_sha256
-
-
-def combination_key_all_keys():
-    from z8aio.models import CATEGORIES
-
-    return list(CATEGORIES)
+    verify_report = json.loads((verify_dir / "verification.json").read_text("utf-8"))
+    assert verify_report["result"] == "PASS"
+    assert "combination_key" not in verify_report

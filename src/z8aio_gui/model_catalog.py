@@ -11,12 +11,12 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from z8aio.models import CATEGORIES
+from z8aio.catalog import CATEGORIES
 
 MODEL_INFO_SCHEMA = "z8-modfusion-model-info/v2"
 MODEL_INFO_FILENAME = "model-info.json"
 
-# 15 个修改版模型文件名与期望 SHA-256（来自 z8aio.models.CATEGORIES）。
+# 17 个模型文件名与期望 SHA-256（来自 z8aio.catalog.CATEGORIES）。
 MODEL_FILES: tuple[str, ...] = tuple(
     var.file
     for key in sorted(CATEGORIES)

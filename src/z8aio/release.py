@@ -1050,67 +1050,18 @@ def _report_path(output_dir: Path) -> Path:
     return Path(output_dir) / "verification.json"
 
 
-def _apply_models(
-    stock_main: bytes,
-    base_main: bytes,
-    selection: dict[str, str],
-    combo: CombinationExpectation,
-    models_dir: Path | None,
-    log: CheckLog,
-) -> bytes:
-    """将选中的 7 类模型叠加到 base_main，重算 Build ID 并按组合表校验。
-
-    全部类别均选 stock 时跳过所有模型写入，但仍重算 Build ID 并校验组合哈希。
-    """
-    from .identity import BUILD_ID_OFF, compute_build_id
-    from .models import derive_models
-
-    try:
-        writes = derive_models(
-            stock_main, base_main, models_dir=models_dir, selection=selection
-        )
-    except (RuntimeError, ValueError, OSError) as exc:
-        log.fail("models.apply", str(exc))
-        raise ReleaseError("models.apply") from exc
-
-    buf = bytearray(base_main)
-    for w in writes:
-        buf[w.offset : w.offset + len(w.new)] = w.new
-    bid = compute_build_id(buf)
-    struct.pack_into("<I", buf, BUILD_ID_OFF, bid)
-    result = bytes(buf)
-    del buf
-
-    if bid != combo.build_id:
+def _verify_target_main(main: bytes, manifest: Manifest, log: CheckLog) -> None:
+    """最终 MAIN 的大小和 SHA-256 必须等于清单的 target_main；不符时记 FAIL 并抛 ReleaseError。"""
+    sha = hashlib.sha256(main).hexdigest()
+    if sha != manifest.target_main.sha256 or len(main) != manifest.target_main.size:
         log.fail(
-            "models.build_id",
-            f"computed 0x{bid:08X} != expected 0x{combo.build_id:08X} ({combo.key})",
+            "main.target.sha256",
+            f"{len(main)} bytes with sha256 {sha} != expected "
+            f"{manifest.target_main.size} bytes with sha256 "
+            f"{manifest.target_main.sha256}",
         )
-        raise ReleaseError("models.build_id")
-    log.ok("models.build_id", f"0x{bid:08X}")
-
-    sha = hashlib.sha256(result).hexdigest()
-    if sha != combo.target_main_sha256:
-        log.fail(
-            "models.main.sha256",
-            f"{sha} != expected {combo.target_main_sha256} ({combo.key})",
-        )
-        raise ReleaseError("models.main.sha256")
-    log.ok("models.main.sha256", sha)
-    log.ok(
-        "models.apply",
-        f"{len(writes)} model(s) applied for combination {combo.key}",
-    )
-    return result
-
-
-def _selection_from_combination_key(key: str) -> dict[str, str]:
-    """将形如 '700:opt|740:opt|...' 的组合键解析为 selection 字典。"""
-    selection: dict[str, str] = {}
-    for part in key.split("|"):
-        cat, variant = part.split(":", 1)
-        selection[cat] = variant
-    return selection
+        raise ReleaseError("main.target.sha256")
+    log.ok("main.target.sha256", sha)
 
 
 def run_build(
@@ -1125,9 +1076,12 @@ def run_build(
     models_dir: Path | None = None,
     combinations_path: Path | None = None,
 ) -> int:
-    """build 子命令主体：验原厂包 → 提取 stock MAIN → 基础补丁 → 叠加模型 → 重封 → 报告。"""
-    from .models import combination_key, normalize_selection
+    """build 子命令主体：验原厂包 → 提取 stock MAIN → 应用补丁 → 重封 → 报告。
 
+    模型由存储卡上的文件提供（设计 4.6），补丁结果就是最终 MAIN，这里不写模型。
+    model_selection、models_dir 和 combinations_path 留在签名里但不使用。
+    """
+    del model_selection, models_dir, combinations_path
     output_dir = Path(output_dir)
     try:
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -1143,46 +1097,21 @@ def run_build(
 
     def _emit_step(index: int, key: str) -> None:
         if on_step is not None:
-            on_step(index, 7, key)
+            on_step(index, 6, key)
 
     print(f"z8aio-release {TOOL_VERSION} — firmware {m.version} (0x{m.build_id:08X})")
-    print(f"[1/7] load manifest: {m.path}", flush=True)
+    print(f"[1/6] load manifest: {m.path}", flush=True)
     _emit_step(1, "manifest")
     stock_path = Path(stock)
     patch_path = Path(patch)
-    resolved_models_dir = Path(models_dir) if models_dir is not None else None
-    resolved_comb_path = (
-        Path(combinations_path)
-        if combinations_path is not None
-        else m.path.parent / m.combinations.filename
-    )
     out_path = output_dir / m.output.filename
     inputs: dict[str, object] = {
         "manifest": str(m.path),
         "stock_package": None,
         "patch": None,
     }
-    selection: dict[str, str] | None = None
-    combo_key: str | None = None
-    combo: CombinationExpectation | None = None
     try:
-        try:
-            selection = normalize_selection(model_selection)
-        except ValueError as exc:
-            log.fail("models.selection", str(exc))
-            raise ReleaseError("models.selection") from exc
-        combo_key = combination_key(selection)
-        combos = load_combinations(resolved_comb_path, m.combinations, log=log)
-        combo = combos.get(combo_key)
-        if combo is None:
-            log.fail(
-                "combinations.lookup",
-                f"combination {combo_key!r} not found in {resolved_comb_path}",
-            )
-            raise ReleaseError("combinations.lookup")
-        log.ok("combinations.lookup", combo_key)
-
-        print(f"[2/7] verify stock package: {stock_path}", flush=True)
+        print(f"[2/6] verify stock package: {stock_path}", flush=True)
         _emit_step(2, "stock")
         stock_raw, stock_pkg = load_stock(stock_path, m, log)
         stock_sha = _logged_pass_detail(log, "input.stock.sha256")
@@ -1200,11 +1129,11 @@ def run_build(
         }
         del stock_raw
 
-        print("[3/7] extract stock main from stock package", flush=True)
+        print("[3/6] extract stock main from stock package", flush=True)
         _emit_step(3, "extract")
         stock_main = extract_stock_main(stock_pkg, m, log)
 
-        print(f"[4/7] apply precompiled patch: {patch_path}", flush=True)
+        print(f"[4/6] apply precompiled patch: {patch_path}", flush=True)
         _emit_step(4, "patch")
         patch_stream = load_patch_stream(patch_path, m, log)
         patch_sha = _logged_pass_detail(log, "input.patch.sha256")
@@ -1217,16 +1146,12 @@ def run_build(
             }
         else:
             inputs["patch"] = _observed(patch_path)
-        base_main = apply_patch_stream(patch_stream, stock_main, m, log)
-        del patch_stream
+        main_bytes = apply_patch_stream(patch_stream, stock_main, m, log)
+        del patch_stream, stock_main
 
-        print(f"[5/7] apply subject-detection models: {combo_key}", flush=True)
-        _emit_step(5, "models")
-        main_bytes = _apply_models(
-            stock_main, base_main, selection, combo, resolved_models_dir, log
-        )
-        del base_main, stock_main
-        verify_main_identity(main_bytes, m, log, expected_build_id=combo.build_id)
+        # 模型由存储卡上的文件提供：补丁结果就是最终 MAIN，不写模型。
+        _verify_target_main(main_bytes, m, log)
+        verify_main_identity(main_bytes, m, log, expected_build_id=m.build_id)
 
         try:
             resolved_out = out_path.resolve()
@@ -1262,53 +1187,37 @@ def run_build(
             except OSError as exc:
                 log.fail("output.exists", f"cannot read existing {out_path}: {exc}")
                 raise ReleaseError("output.exists") from exc
-            if existing_sha == combo.output_sha256:
+            if existing_sha == m.output.sha256:
                 reused = True
                 log.ok(
                     "output.reused",
-                    f"existing {out_path} matches combination {combo_key}; not rebuilt",
+                    f"existing {out_path} matches the manifest output; not rebuilt",
                 )
             else:
                 log.fail(
                     "output.exists",
                     f"{out_path} exists with sha256 {existing_sha},"
-                    f" expected {combo.output_sha256}; remove it or pass --force",
+                    f" expected {m.output.sha256}; remove it or pass --force",
                 )
                 raise ReleaseError("output.exists")
         if reused:
-            print(f"[6/7] existing output matches combination, reuse: {out_path}")
-            _emit_step(6, "repack")
+            print(f"[5/6] existing output matches the manifest, reuse: {out_path}")
+            _emit_step(5, "repack")
             # 复用同样执行完整读回校验，报告的检查集与新生成一致
             try:
                 existing_pkg = out_path.read_bytes()
             except OSError as exc:
                 log.fail("output.read", f"cannot read {out_path}: {exc}")
                 raise ReleaseError("output.read") from exc
-            verify_package_bytes(
-                existing_pkg,
-                main_bytes,
-                stock_pkg,
-                m,
-                log,
-                expected_output_size=combo.output_size,
-                expected_output_sha256=combo.output_sha256,
-            )
+            verify_package_bytes(existing_pkg, main_bytes, stock_pkg, m, log)
             del existing_pkg, main_bytes, stock_pkg
-            print(f"[7/7] readback verification: {'PASS' if log.passed else 'FAIL'}")
-            _emit_step(7, "verify")
+            print(f"[6/6] readback verification: {'PASS' if log.passed else 'FAIL'}")
+            _emit_step(6, "verify")
         else:
-            print("[6/7] repack upgrade package from patched main", flush=True)
-            _emit_step(6, "repack")
+            print("[5/6] repack upgrade package from patched main", flush=True)
+            _emit_step(5, "repack")
             try:
-                pkg = build_package(
-                    main_bytes,
-                    b"",
-                    m,
-                    log,
-                    stock_pkg=stock_pkg,
-                    expected_output_size=combo.output_size,
-                    expected_output_sha256=combo.output_sha256,
-                )
+                pkg = build_package(main_bytes, b"", m, log, stock_pkg=stock_pkg)
             except ReleaseError:
                 raise
             except (ValueError, RuntimeError) as exc:
@@ -1316,21 +1225,19 @@ def run_build(
                 raise ReleaseError("build.package") from exc
             del main_bytes, stock_pkg
             try:
-                _atomic_write_bytes(
-                    out_path, pkg, expected_sha256=combo.output_sha256
-                )
+                _atomic_write_bytes(out_path, pkg, expected_sha256=m.output.sha256)
             except ReleaseError as exc:
                 log.fail("output.write", f"atomic write of {out_path} failed: {exc}")
                 raise
             del pkg
-            print(f"[7/7] readback verification: {'PASS' if log.passed else 'FAIL'}")
-            _emit_step(7, "verify")
+            print(f"[6/6] readback verification: {'PASS' if log.passed else 'FAIL'}")
+            _emit_step(6, "verify")
         observed = _observed(out_path)
-        if observed["sha256"] != combo.output_sha256:
+        if observed["sha256"] != m.output.sha256:
             log.fail(
                 "output.ondisk",
                 f"{out_path} on-disk sha256 {observed['sha256']}"
-                f" != expected {combo.output_sha256}",
+                f" != expected {m.output.sha256}",
             )
             try:
                 out_path.unlink(missing_ok=True)  # 不留下看似有效实则错误的产物
@@ -1351,9 +1258,7 @@ def run_build(
                 checks=log.checks,
                 output=None,
                 result="FAIL",
-                build_id=combo.build_id if combo is not None else m.build_id,
-                model_selection=selection,
-                combination_key=combo_key,
+                build_id=m.build_id,
             )
         except (OSError, ReleaseError) as report_exc:
             print(f"ERROR: cannot write verification report: {report_exc}", file=sys.stderr)
@@ -1370,14 +1275,12 @@ def run_build(
             checks=log.checks,
             output=observed,
             result=result,
-            build_id=combo.build_id,
-            model_selection=selection,
-            combination_key=combo_key,
+            build_id=m.build_id,
         )
     except (OSError, ReleaseError) as report_exc:
         print(f"ERROR: cannot write verification report: {report_exc}", file=sys.stderr)
         return 2
-    if result == "PASS" and observed["sha256"] == combo.output_sha256:
+    if result == "PASS" and observed["sha256"] == m.output.sha256:
         print(f"wrote {out_path}")
     else:
         print(f"output NOT written or removed: {out_path} (see verification.json)")
@@ -1398,10 +1301,14 @@ def run_verify(
     combinations_path: Path | None = None,
     models_dir: Path | None = None,
 ) -> int:
-    """verify 子命令主体：按 output_sha256 自动反查全部模型组合映射表并全量读回校验。
+    """verify 子命令主体：重建补丁后的 MAIN，对待验证包做全量读回校验。
+
+    模型由存储卡上的文件提供（设计 4.6），补丁结果就是最终 MAIN，这里不写模型。
+    combinations_path 和 models_dir 留在签名里但不使用。
 
     报告默认写在被验证包所在目录（可用 output_dir 覆盖）。
     """
+    del combinations_path, models_dir
     log = CheckLog()
     try:
         m = load_manifest(Path(manifest))
@@ -1419,23 +1326,12 @@ def run_verify(
     print(f"[1/5] load manifest: {m.path}", flush=True)
     stock_path = Path(stock)
     patch_path = Path(patch)
-    resolved_models_dir = Path(models_dir) if models_dir is not None else None
-    resolved_comb_path = (
-        Path(combinations_path)
-        if combinations_path is not None
-        else m.path.parent / m.combinations.filename
-    )
     inputs: dict[str, object] = {
         "manifest": str(m.path),
         "stock_package": None,
         "patch": None,
     }
-    combo: CombinationExpectation | None = None
-    selection: dict[str, str] | None = None
     try:
-        combos = load_combinations(resolved_comb_path, m.combinations, log=log)
-        by_output_sha = {c.output_sha256: c for c in combos.values()}
-
         print(f"[2/5] verify stock package: {stock_path}", flush=True)
         stock_raw, stock_pkg = load_stock(stock_path, m, log)
         stock_sha = _logged_pass_detail(log, "input.stock.sha256")
@@ -1466,8 +1362,8 @@ def run_verify(
             }
         else:
             inputs["patch"] = _observed(patch_path)
-        base_main = apply_patch_stream(patch_stream, stock_main, m, log)
-        del patch_stream
+        main_bytes = apply_patch_stream(patch_stream, stock_main, m, log)
+        del patch_stream, stock_main
 
         print(f"[4/5] verify package: {package}", flush=True)
         try:
@@ -1486,31 +1382,15 @@ def run_verify(
             raise ReleaseError("output.read") from exc
 
         pkg_sha = hashlib.sha256(pkg).hexdigest()
-        combo = by_output_sha.get(pkg_sha)
-        if combo is None:
-            log.fail(
-                "output.sha256",
-                f"{pkg_sha} does not match any of the {len(combos)} expected combinations",
-            )
+        if pkg_sha != m.output.sha256:
+            log.fail("output.sha256", f"{pkg_sha} != expected {m.output.sha256}")
             raise ReleaseError("output.sha256")
-        log.ok("combinations.match", combo.key)
-        selection = _selection_from_combination_key(combo.key)
-        main_bytes = _apply_models(
-            stock_main, base_main, selection, combo, resolved_models_dir, log
-        )
-        del base_main, stock_main
-        verify_main_identity(main_bytes, m, log, expected_build_id=combo.build_id)
+        log.ok("output.sha256", pkg_sha)
+        _verify_target_main(main_bytes, m, log)
+        verify_main_identity(main_bytes, m, log, expected_build_id=m.build_id)
 
         print("[5/5] readback verification", flush=True)
-        verify_package_bytes(
-            pkg,
-            main_bytes,
-            stock_pkg,
-            m,
-            log,
-            expected_output_size=combo.output_size,
-            expected_output_sha256=combo.output_sha256,
-        )
+        verify_package_bytes(pkg, main_bytes, stock_pkg, m, log)
         observed = {
             "path": str(package),
             "size": len(pkg),
@@ -1536,9 +1416,7 @@ def run_verify(
                 checks=log.checks,
                 output=fail_output,
                 result="FAIL",
-                build_id=combo.build_id if combo is not None else m.build_id,
-                model_selection=selection,
-                combination_key=combo.key if combo is not None else None,
+                build_id=m.build_id,
             )
         except (OSError, ReleaseError) as report_exc:
             print(f"ERROR: cannot write verification report: {report_exc}", file=sys.stderr)
@@ -1555,9 +1433,7 @@ def run_verify(
             checks=log.checks,
             output=observed,
             result=result,
-            build_id=combo.build_id,
-            model_selection=selection,
-            combination_key=combo.key,
+            build_id=m.build_id,
         )
     except (OSError, ReleaseError) as report_exc:
         print(f"ERROR: cannot write verification report: {report_exc}", file=sys.stderr)
@@ -2110,9 +1986,6 @@ KIT_SRC_MODULES = (
     "identity.py",
     "envelope.py",
     "writeset.py",
-    "pcnnp.py",
-    "qdata.py",
-    "models.py",
     "release.py",
 )
 KIT_CARDWAV_FILES = (
@@ -2158,10 +2031,8 @@ def _kit_readme(m: Manifest) -> str:
         "工作方式：脚本从你自备的原厂包里提取原厂 MAIN，应用预编译补丁\n"
         "（补丁不携带原厂固件内容），再重封为升级包并逐项校验。\n"
         "\n"
-        "对焦优化模型权重说明：本套件含 expeed7-models 的五类主体识别\n"
-        "模型与两类自动模式对象分类模型权重（来源仓库\n"
-        "https://github.com/YCX81/expeed7-models；CAL 校准文件由贡献者\n"
-        "RdWing 提供），权重派生自厂方固件数据。"
+        "对焦优化模型权重说明：本套件不带模型权重。对焦优化模型由存储卡上的\n"
+        "模型文件提供，固件从卡上读取。"
         + verification
         + "\n"
         "存储卡上的 FENESTRA 目录：\n"
@@ -2258,23 +2129,9 @@ def _build_kit_inner(out_dir: Path, patch_source: Path | None) -> Path:
     """实际组装（由 build_kit 包裹失败清理）。"""
     m = load_manifest(REPO_ROOT / "release-manifest.json")
 
-    from . import pcnnp, qdata
     from .envelope import CARDWAV
-    from .models import CATEGORIES
 
     verify_cardwav_vendor(CARDWAV)
-    model_copies: list[tuple[Path, Path]] = []
-    for cat in CATEGORIES.values():
-        if cat.key in pcnnp.CATEGORIES:
-            source_dir = pcnnp.MODELS_DIR
-            rel_dir = Path("refs") / "expeed7-models" / "optimized_models" / "ipu"
-        else:
-            source_dir = qdata.MODELS_DIR
-            rel_dir = Path("refs") / "expeed7-models" / "optimized_models" / "neupro_s"
-        for var in cat.variants.values():
-            if var.file is not None:
-                model_copies.append((source_dir / var.file, out_dir / rel_dir / var.file))
-
     copies: list[tuple[Path, Path]] = [
         (
             REPO_ROOT / "scripts" / "release_firmware.py",
@@ -2304,7 +2161,6 @@ def _build_kit_inner(out_dir: Path, patch_source: Path | None) -> Path:
             REPO_ROOT / "docs" / "release-user-guide.md",
             out_dir / "docs" / "release-user-guide.md",
         ),
-        *model_copies,
     ]
     for src, dst in copies:
         if not src.is_file():

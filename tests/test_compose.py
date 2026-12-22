@@ -1087,9 +1087,9 @@ def test_compose_failure_preserves_existing_out_dir(tmp_path, monkeypatch):
     assert sentinel.read_text() == "do not delete"
 
 @pytest.mark.slow
-def test_compose_writes_no_model(composed, tmp_path_factory):
+def test_compose_writes_no_model(composed):
     """合成不写模型（裁定 R44，设计 4.6 的卡上文件方案）：QData 与 PCNNP 的七个区域和描述表
-    等于原厂（z8ext_facts.REGIONS），include_models 参数保留但不起作用，report.json 记下方案。"""
+    等于原厂（z8ext_facts.REGIONS），report.json 记下方案。"""
     from z8aio import fixtures, z8ext_facts
     from z8aio.identity import BUILD_ID_OFF, compute_build_id
 
@@ -1108,14 +1108,8 @@ def test_compose_writes_no_model(composed, tmp_path_factory):
         lo = va - VA_BASE
         assert main[lo : lo + length] == stock[lo : lo + length], f"model region {name} differs from stock"
     report = json.loads(r.report.read_text())
-    assert report["models"] == "card-file scheme (Plan C)"
+    assert report["models"] == "card-file scheme"
     assert "pcnnp" not in report and "qdata" not in report
-
-    # include_models=False 产出同一个镜像：参数被忽略
-    out = tmp_path_factory.mktemp("aio-compose-nomodels")
-    r2 = compose(out_dir=out, include_models=False)
-    assert r2.main.read_bytes() == main
-    assert r2.package.read_bytes() == composed["package"]
 
     expected_bid = compute_build_id(main)
     actual_bid = struct.unpack_from("<I", main, BUILD_ID_OFF)[0]

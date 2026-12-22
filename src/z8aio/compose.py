@@ -513,12 +513,10 @@ def _shim_write(
 def compose(
     out_dir: Path = DEFAULT_OUT,
     version: str = DEFAULT_VERSION,
-    include_models: bool = True,
 ) -> ComposeResult:
     """全流水线合成；任何前像/裁决不变式不符即抛错（不产半成品包）。
 
-    include_models 留在签名里但不起作用（裁定 R44）：模型由卡上文件提供（设计 4.6），
-    合成不写模型。Plan C 删除 release.py 时一并删除这个参数。
+    合成不写模型（裁定 R44）：模型由卡上文件提供（设计 4.6）。
     """
     out_dir = Path(out_dir)
 
@@ -805,7 +803,7 @@ def compose(
         cw_shims.append((shim_va, shim))
 
     # ---------- 5d) 模型 ----------
-    # 合成不写模型（裁定 R44）：模型由卡上文件提供（设计 4.6）。include_models 不起作用。
+    # 合成不写模型（裁定 R44）：模型由卡上文件提供（设计 4.6）。
 
     # ---------- 6) 身份终写（Build ID 最后盖）----------
     # 横幅在镜像末尾 13 字节，也就是尾部页 D 的末尾（tail.BANNER_VA）。
@@ -971,7 +969,7 @@ def compose(
                 for site in SPAF_DEFAULTS_HOOKS
             ],
         },
-        "models": "card-file scheme (Plan C)",
+        "models": "card-file scheme",
         "extbank": {
             "dropped_carriers": [
                 {"offset": hex(w.offset), "len": len(w.new), "tag": w.tag}

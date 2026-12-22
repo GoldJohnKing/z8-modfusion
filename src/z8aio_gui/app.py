@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from z8aio.models import CATEGORIES, DEFAULT_SELECTION
+from z8aio.catalog import CATEGORIES, DEFAULT_SELECTION
 
 from . import APP_AUTHOR, APP_NAME, APP_VERSION, REPO_URL, controller, theme
 from .companion_tools import (

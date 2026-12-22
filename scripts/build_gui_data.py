@@ -6,7 +6,7 @@
     python scripts/build_gui_data.py --repo-root . --data-dir build/gui-data \
                                      --prepare-stage <TEMP>/z8modfusion-gui-build
 
-逐项校验补丁、15 个修改版模型、三份内嵌字体、十六份许可文本、两份配套工具网页、
+逐项校验补丁、17 个模型文件、三份内嵌字体、十六份许可文本、两份配套工具网页、
 一个后期 LUT 压缩包和两个界面图标；
 使用 --prepare-stage 时额外核验数据目录与仓库根目录一致及 refs/z8-card-wav 上游哈希，
 按白名单复制到暂存目录并在标准输出打印单行 JSON 元数据。
@@ -25,7 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from z8aio import pcnnp, qdata
+from z8aio.catalog import CATEGORIES
 from z8aio.release import (
     KIT_CARDWAV_FILES,
     KIT_SRC_MODULES,
@@ -55,20 +55,13 @@ from z8aio_gui.model_catalog import (
 )
 
 FONT_REL = Path("build/inputs/fonts")
-MODELS_REL = Path("refs/expeed7-models/optimized_models")
-MODEL_SOURCE_SUBDIRS = {
-    **{
-        var.file: Path("ipu")
-        for cat in pcnnp.CATEGORIES.values()
-        for var in cat.variants.values()
-        if var.file is not None
-    },
-    **{
-        var.file: Path("neupro_s")
-        for cat in qdata.CATEGORIES.values()
-        for var in cat.variants.values()
-        if var.file is not None
-    },
+# 模型文件来自 card-assets/（本地目录，不入 Git），每个文件在目录下的相对路径取自模型目录。
+MODELS_REL = Path("card-assets")
+MODEL_SOURCE_PATHS = {
+    var.file: Path(var.path)
+    for key in sorted(CATEGORIES)
+    for var in CATEGORIES[key].variants.values()
+    if var.file is not None
 }
 # 上游 be5invis/Sarasa-Gothic v1.0.44（SarasaUiSC-TTF-1.0.44.7z）和
 # microsoft/cascadia-code v2407.24 的字体哈希。
@@ -83,6 +76,9 @@ FONT_HINTS = {
     "CascadiaMono-Regular.ttf": "请从 microsoft/cascadia-code v2407.24 的 ttf/static/CascadiaMono-Regular.ttf 复制到 build/inputs/fonts",
 }
 MODEL_EXPECTED = dict(_MODEL_EXPECTED)
+# Nuitka 暂存目录里 src/z8aio 的文件：用户侧套件的模块，加上图形界面用到的模型目录
+# 和它的清单模块。
+GUI_SRC_MODULES = (*KIT_SRC_MODULES, "catalog.py", "card_assets.py")
 TOOL_EXPECTED = {
     spec.staged_name: (spec.expected_size, spec.expected_sha256)
     for spec in EMBEDDED_TOOL_SPECS
@@ -136,7 +132,7 @@ def build_data(
     load_combinations(combos_src, manifest.combinations)
 
     for name in MODEL_FILES:
-        src = model_src / MODEL_SOURCE_SUBDIRS[name] / name
+        src = model_src / MODEL_SOURCE_PATHS[name]
         if not src.is_file():
             raise RuntimeError(f"对焦优化模型不存在：{src}")
         if sha256_file(src) != MODEL_EXPECTED[name]:
@@ -184,7 +180,7 @@ def build_data(
     models_dst = out_dir / "models"
     models_dst.mkdir()
     for name in MODEL_FILES:
-        shutil.copy2(model_src / MODEL_SOURCE_SUBDIRS[name] / name, models_dst / name)
+        shutil.copy2(model_src / MODEL_SOURCE_PATHS[name], models_dst / name)
     tools_dst = out_dir / "tools"
     tools_dst.mkdir()
     for spec in EMBEDDED_TOOL_SPECS:
@@ -357,7 +353,7 @@ def prepare_nuitka_stage(
 
     verify_cardwav_vendor(cardwav_dir)
 
-    for name in KIT_SRC_MODULES:
+    for name in GUI_SRC_MODULES:
         if not (aio_src / name).is_file():
             raise RuntimeError(f"用户侧模块缺失：src/z8aio/{name}")
 
@@ -375,7 +371,7 @@ def prepare_nuitka_stage(
 
     dst_aio = dst_src / "z8aio"
     dst_aio.mkdir(parents=True)
-    for name in KIT_SRC_MODULES:
+    for name in GUI_SRC_MODULES:
         shutil.copy2(aio_src / name, dst_aio / name)
 
     dst_gui = dst_src / "z8aio_gui"
@@ -391,8 +387,8 @@ def prepare_nuitka_stage(
     dst_assets.mkdir(parents=True)
     shutil.copy2(app_ico, dst_assets / "app.ico")
 
-    # 白名单一共 43 个文件：清单 1 个、补丁 1 个、组合映射表 1 个、模型说明 1 个、
-    # 修改版模型 15 个、配套工具 3 个（两份网页和一个压缩包）、字体 3 个、
+    # 白名单一共 45 个文件：清单 1 个、补丁 1 个、组合映射表 1 个、模型说明 1 个、
+    # 模型 17 个、配套工具 3 个（两份网页和一个压缩包）、字体 3 个、
     # 许可文本 16 个、图标 2 个。问号说明卡片只显示文字，不打包对比图。
     # 不含 FENESTRA 目录：r32 只要求卡上有这个空目录，程序生成成功后自己创建。
     staged_data_files = (

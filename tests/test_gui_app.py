@@ -3406,7 +3406,7 @@ def test_startup_failed_falls_back_to_win32_messagebox(monkeypatch):
 def test_model_selector_collapsed_by_default_and_passes_default_selection(
     qapp, tmp_path, monkeypatch
 ):
-    from z8aio.models import DEFAULT_SELECTION
+    from z8aio.catalog import DEFAULT_SELECTION
 
     data, stock = _fake_data(tmp_path)
     res = load_resources(data)
@@ -3455,7 +3455,7 @@ def test_model_selector_collapsed_by_default_and_passes_default_selection(
 
 
 def test_model_selector_expand_customize_and_reset(qapp, tmp_path):
-    from z8aio.models import DEFAULT_SELECTION
+    from z8aio.catalog import DEFAULT_SELECTION
 
     data, _stock = _fake_data(tmp_path)
     res = load_resources(data)
@@ -3489,7 +3489,7 @@ def test_model_selector_expand_customize_and_reset(qapp, tmp_path):
 
 
 def test_model_selector_new_title_and_two_groups_with_qdata_first(qapp, tmp_path):
-    from z8aio.models import DEFAULT_SELECTION
+    from z8aio.catalog import DEFAULT_SELECTION
 
     data, _stock = _fake_data(tmp_path)
     res = load_resources(data)

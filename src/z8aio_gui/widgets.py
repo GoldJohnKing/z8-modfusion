@@ -42,7 +42,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from z8aio.models import CATEGORIES, DEFAULT_SELECTION
+from z8aio.catalog import CATEGORIES, DEFAULT_SELECTION
 
 from .companion_tools import CompanionToolSpec
 from .model_catalog import VARIANT_ORDER, ordered_variants

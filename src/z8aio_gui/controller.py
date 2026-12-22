@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from z8aio.models import combination_key, normalize_selection
+from z8aio.catalog import combination_key, normalize_selection
 from z8aio.release import (
     Manifest,
     ReleaseError,

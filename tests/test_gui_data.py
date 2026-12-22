@@ -10,15 +10,14 @@ from pathlib import Path
 import pytest
 
 import z8aio_gui
-from z8aio import pcnnp, qdata
-from z8aio.models import CATEGORIES
+from z8aio.catalog import CATEGORIES
 from z8aio.release import (
     COMBINATIONS_SCHEMA,
     KIT_CARDWAV_FILES,
     KIT_SRC_MODULES,
     ReleaseError,
 )
-from z8aio_gui import APP_AUTHOR, APP_NAME, APP_VERSION, EXE_NAME
+from z8aio_gui import APP_AUTHOR, APP_NAME, APP_VERSION, EXE_NAME, model_catalog
 from z8aio_gui.companion_tools import EMBEDDED_TOOL_FILES, EMBEDDED_TOOL_SPECS
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -109,24 +108,17 @@ MODEL_NAMES = tuple(
     for var in CATEGORIES[key].variants.values()
     if var.file is not None
 )
-MODEL_SOURCE_SUBDIRS = {
-    **{
-        var.file: "ipu"
-        for cat in pcnnp.CATEGORIES.values()
-        for var in cat.variants.values()
-        if var.file is not None
-    },
-    **{
-        var.file: "neupro_s"
-        for cat in qdata.CATEGORIES.values()
-        for var in cat.variants.values()
-        if var.file is not None
-    },
+# 每个模型文件在 card-assets/ 下的相对路径，取自模型目录。
+MODEL_SOURCE_PATHS = {
+    var.file: Path(var.path)
+    for key in sorted(CATEGORIES)
+    for var in CATEGORIES[key].variants.values()
+    if var.file is not None
 }
 
 
 def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
-    """假仓库：合法 v4 清单、补丁、映射表、15 个模型、2 份配套工具网页、十六份许可文本和两个 SVG 图标。"""
+    """假仓库：合法 v4 清单、补丁、映射表、17 个模型文件、2 份配套工具网页、十六份许可文本和两个 SVG 图标。"""
     repo = tmp_path / "repo"
     repo.mkdir(parents=True)
     patch_bytes = b"fake patch bytes"
@@ -198,9 +190,9 @@ def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
         path = repo / "assets" / icon
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("<svg/>", encoding="utf-8")
-    models_root = repo / "refs" / "expeed7-models" / "optimized_models"
+    models_root = repo / "card-assets"
     for name in MODEL_NAMES:
-        target = models_root / MODEL_SOURCE_SUBDIRS[name] / name
+        target = models_root / MODEL_SOURCE_PATHS[name]
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(f"model {name}".encode())
     for spec in EMBEDDED_TOOL_SPECS:
@@ -218,7 +210,8 @@ def _fake_stage_repo(tmp_path: Path):
 
     aio_dir = repo / "src" / "z8aio"
     aio_dir.mkdir(parents=True)
-    for name in KIT_SRC_MODULES:
+    # 套件的模块，加上图形界面用到的模型目录和它的清单模块（脚本的 GUI_SRC_MODULES）
+    for name in (*KIT_SRC_MODULES, "catalog.py", "card_assets.py"):
         (aio_dir / name).write_text(f"# {name}\n", encoding="utf-8")
     # 故意放入开发侧模块与缓存，验证白名单暂存不会带进去
     (aio_dir / "compose.py").write_text("# dev only\n", encoding="utf-8")
@@ -367,7 +360,8 @@ def test_docs_describe_the_f_lut_package():
     assert "点击对应卡片右侧的“打开工具”" not in tools_block
     assert "选中固件" in readme_para
 
-    # 资产清单：图形界面一行列出压缩包、字体和 FFmpeg，白名单总数 43
+    # 资产清单：图形界面一行列出压缩包、字体和 FFmpeg。文档里的白名单总数（43）还没有
+    # 随两个新增鸟类模型改成 45。
     gui_rows = [
         line for line in assets.splitlines() if line.startswith("| 图形界面程序自带 |")
     ]
@@ -784,9 +778,11 @@ def test_prepare_nuitka_stage_copies_only_whitelist_and_returns_metadata(
         for p in (stage_dir / "src" / "z8aio").rglob("*")
         if p.is_file()
     )
-    assert staged_aio == sorted(KIT_SRC_MODULES)
+    # src/z8aio：套件的模块，加上图形界面用到的模型目录和它的清单模块；没有写模型的模块
+    assert staged_aio == sorted(script.GUI_SRC_MODULES)
     assert not (stage_dir / "src" / "z8aio" / "compose.py").exists()
-    assert (stage_dir / "src" / "z8aio" / "pcnnp.py").is_file()
+    assert (stage_dir / "src" / "z8aio" / "catalog.py").is_file()
+    assert not (stage_dir / "src" / "z8aio" / "models.py").exists()
     assert not (stage_dir / "src" / "z8aio" / "audit").exists()
     assert not stale.exists()
 
@@ -1017,9 +1013,9 @@ def test_prepare_nuitka_stage_copies_only_whitelisted_data_files(
             "help.svg",
         ]
     )
-    # 清单 1、补丁 1、组合映射表 1、模型说明 1、模型 15、
+    # 清单 1、补丁 1、组合映射表 1、模型说明 1、模型 17、
     # 配套工具 3（两份网页和一个压缩包）、字体 3、许可文本 16、图标 2
-    assert len(staged_data) == 43
+    assert len(staged_data) == 45
     assert staged_data == expected_data
     assert "tools/Nikon-Slot-Manager.html" in staged_data
     assert "tools/LUT-to-NP3.html" in staged_data
@@ -1093,7 +1089,7 @@ def test_build_data_stages_models_combinations_and_model_info(
     script.build_data(repo, out, patch)
 
     assert sorted(p.name for p in (out / "models").iterdir()) == sorted(MODEL_NAMES)
-    assert len(MODEL_NAMES) == 15
+    assert len(MODEL_NAMES) == 17
     assert (out / "model-combinations.json").is_file()
     assert (out / "model-info.json").is_file()
     # 问号说明卡片只显示文字，数据目录不再打包对比图
@@ -1105,7 +1101,9 @@ def test_build_data_stages_models_combinations_and_model_info(
     assert info["groups"][0]["categories"] == ["qdata_ani", "qdata_veh"]
     assert info["groups"][1]["categories"] == ["700", "740", "744", "750", "754"]
     assert "overview_image" not in info
-    for cat_key, cat in CATEGORIES.items():
+    # model-info.json 来自 model_catalog 的文字目录。鸟类 744 的 TRUNK1、FIELD1 文字和
+    # 默认版本在图形界面的任务里对齐到 z8aio.catalog，这里按文字目录比对。
+    for cat_key, cat in model_catalog.CATALOG.items():
         cat_info = info["categories"][cat_key]
         assert set(cat_info["variants"].keys()) == set(cat.variants.keys())
         for var_info in cat_info["variants"].values():
@@ -1139,7 +1137,7 @@ def test_build_data_stages_models_combinations_and_model_info(
         "车辆 V1 (QDATA_VEH)",
         "原厂车辆模型",
     ]
-    for cat_key in CATEGORIES:
+    for cat_key in model_catalog.CATALOG:
         assert list(info["categories"][cat_key]["variants"]) == list(ordered_variants(cat_key))
 
     res = resources_mod.load_resources(out)
@@ -1164,7 +1162,7 @@ def test_build_data_rejects_missing_or_mismatched_model_assets(
 ):
     repo, patch = _fake_repo(tmp_path)
     _expected_for(script, monkeypatch)
-    models_root = repo / "refs" / "expeed7-models" / "optimized_models"
+    models_root = repo / "card-assets"
     combos_file = patch.parent / "model-combinations.json"
 
     if mutator == "missing_model":
@@ -1486,7 +1484,9 @@ def test_model_catalog_variant_order_is_newest_first_with_default_on_top():
     assert VARIANT_ORDER["qdata_ani"] == ("v2", "cal", "v1", "stock")
     assert VARIANT_ORDER["qdata_veh"] == ("v2", "cal", "v1", "stock")
     assert VARIANT_ORDER["700"] == ("opt", "stock")
-    for key, cat in CATEGORIES.items():
+    # 显示顺序对着 model_catalog 的文字目录。鸟类 744 的 TRUNK1、FIELD1 和新的默认版本
+    # 在图形界面的任务里加进文字目录，届时再与 z8aio.catalog 对齐。
+    for key, cat in model_catalog.CATALOG.items():
         assert set(ordered_variants(key)) == set(cat.variants)
         assert ordered_variants(key)[0] == cat.default_variant
 

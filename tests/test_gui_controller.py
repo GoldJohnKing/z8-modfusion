@@ -1,12 +1,9 @@
 """GUI 控制器测试（z8aio_gui.controller）。
 
-慢测试需要真实冻结输入（仓库约定：缺文件即失败，不跳过）：
-- z8-qemu/.local/firmware/Z_8_0311.bin（原厂包）
-- build/aio/Z_8_AIO_0501p1.patch（预编译补丁）
+本文件用假文件和替换掉的 run_build，不依赖真实固件输入。
 """
 
 import hashlib
-import importlib.util
 import json
 import os
 import shutil
@@ -17,15 +14,9 @@ import pytest
 
 from z8aio import release
 from z8aio_gui import controller
-from z8aio_gui.resources import Resources, load_resources
+from z8aio_gui.resources import Resources
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-SCRIPT_PATH = REPO_ROOT / "scripts" / "build_gui_data.py"
-STOCK_PATH = REPO_ROOT / "z8-qemu" / ".local" / "firmware" / "Z_8_0311.bin"
-PATCH_PATH = REPO_ROOT / "build" / "aio" / "Z_8_AIO_0501p1.patch"
-FROZEN_PACKAGE_SHA = (
-    "1abff5b66a03859f07fe0a9ce0b9d37ad1e78d657f4f9ac52625adfe7a3ccb8e"
-)
 RUN_BUILD_STEP_KEYS = (
     "manifest",
     "stock",
@@ -778,24 +769,7 @@ def test_generate_rejects_bool_size_in_report(tmp_path, monkeypatch):
     assert not (out / "FENESTRA").exists()
 
 
-@pytest.mark.slow
-def test_generate_with_real_inputs(tmp_path):
-    spec = importlib.util.spec_from_file_location("build_gui_data", SCRIPT_PATH)
-    script = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(script)
-    data_dir = tmp_path / "data"
-    script.build_data(REPO_ROOT, data_dir, PATCH_PATH)
-    res = load_resources(data_dir)
-    out = tmp_path / "out"
 
-    result = controller.generate(STOCK_PATH, res, out)
-
-    assert result.result == "PASS"
-    assert result.steps == tuple(controller.STEP_LABELS.values())
-    assert result.output_sha256 == FROZEN_PACKAGE_SHA
-    assert (out / "Z_8_AIO_0501p1.bin").is_file()
-    assert (out / "FENESTRA").is_dir()
-    assert list((out / "FENESTRA").iterdir()) == []
 
 
 def test_write_fenestra_leaves_nothing_behind_when_mkdir_fails(tmp_path, monkeypatch):
