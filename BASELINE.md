@@ -302,7 +302,7 @@ r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0
 
 最终评审修正（计划丙 Task 7 的第 2 轮修正，2026-12-22）。`scripts/build_release_patch.py` 里进入 `release-manifest.json` 的三句文字改了，脚本在代码提交 `a60f90c` 的源码上又运行一次，用时 52.2 秒。`release-manifest.json` 现在是 4,353 B，SHA-256 `6cfee16e5744f4ab1d8c9561f65596f30d4ae7f7f2c54403fc44932cd129fbb3`，只有 `notes`、`card_models.source` 和 `card_assets.source` 三句与上一段不同。`main.main`、升级包、补丁和 `card-models.json` 的 SHA-256 与上表相同。随后 `scripts/build_gui_data.py` 运行一次，数据目录仍是 47 个文件，只有 `release-manifest.json` 的哈希换了。
 
-最终代码的提交和它上面的完整套件结果：<待填。Task 8 在最终评审的两个修正提交上重跑完整套件之后，在这里写提交哈希、通过数、跳过数和用时>。
+最终代码的提交是 `a60f90c`（计划丙最终评审的代码修正），其后的提交只改文档。完整套件在 `17edebd` 上运行一次（2026-12-22 18:57 到 19:24）：714 通过，4 失败，4 跳过，用时 26 分 39 秒。4 个失败都是模拟器引导窗口测试（`test_boot_smoke_final_package`、`test_boot_smoke_and_probe_with_empty_fenestra_card`、`test_boot_smoke_with_empty_fwext_card_is_active`、`test_base_boot_smoke_without_card`），症状相同：120 秒窗口内只有 57、57、2、57 项检查，没有失败的检查项，零 panic，固件 SHA-256 正确，模拟器干净退出。原因是主机负载：运行期间另一个会话在渲染视频并运行语音模型，模拟器用指令计数时钟，CPU 被抢时窗口内推进的虚拟时间变少。同样的测试在负载下单独重跑一次仍是 57 项；主机空闲后（负载 0.9）再单独重跑这 4 项：4 通过，用时 9 分 15 秒。冒烟代码、冒烟测试和合成流程自 `ab4099b` 起没有改动。完整的空闲主机上的整套运行没有再做。
 
 ## 合成产物冻结（2026-12-15：加入自动模式对象分类模型，Build ID `0xF9CAEA98`，2026-12-15 用户真机验证签收）
 

@@ -563,6 +563,28 @@ S7 到 S12 的结果记在 `BASELINE.md` 的「发布冻结（2026-12-22）」�
 - 快速套件：Task 6 在 `ab4099b` 上 625 通过，4 跳过，4 xfailed，1 xpassed，用时 187.74 秒。Task 7 重写文档并去掉四个 xfail 标记之后，`uv run pytest -q tests/test_release_tool.py tests/test_gui_data.py -m "not slow"` 的结果是 212 通过，3 项慢速测试未选，两次运行分别是 110.82 秒和 110.91 秒。
 - 完整套件（Task 8）：2026-12-22 14:44 到 15:10 在 `64ce193` 上运行，分支 `feat/z8-extended-integration`，运行时 `git status --short` 没有输出。命令是 `uv run pytest -q -rs -p no:cacheprovider`，只运行一次：713 通过，4 跳过，0 失败，用时 25 分 41 秒（pytest 计 1541.28 秒），退出码 0。收集到 715 项，收集时 `-m slow` 选中的 83 项慢速测试全部通过。另有 2 个模块在导入时跳过，各计 1 项，所以通过加跳过一共是 717 项。跳过的 4 项里 3 项需要 PySide6：`tests/test_gui_app.py:28` 和 `tests/test_gui_shutter_sound.py:21` 是模块级的 `importorskip`，`tests/test_gui_companion_tools.py:220` 是一个用例。另 1 项只在 Windows 执行，是 `tests/test_gui_shutter_audio.py:627` 的内嵌 FFmpeg 烟雾测试。运行后工作区仍然干净。完整日志在 `/tmp/opencode/task8/pytest.log`，不在 git 里。
 - 发布产物复现（Task 8）：完整套件跑完之后，15:10 到 15:11 把 `uv run python scripts/build_release_patch.py` 和 `uv run python scripts/build_gui_data.py` 各运行一次，退出码都是 0，发布脚本用时 52.9 秒。`main.main`、升级包、补丁和 `card-models.json` 的 SHA-256 与运行前相同。`release-manifest.json` 的内容没有变，SHA-256 仍是 `dad1dfa079996dfb2095dbf4522d276675f858566c46040c770268876de16e11`（4,196 字节）。数据目录仍是 47 个文件，逐个文件的 SHA-256 与运行前相同。归档步骤的输出是 `copied 0, already there 4, absent 1`，缺的那个文件是仓库根目录的 `model-combinations.json`，它已经不在 git 里。`build/aio-z8ext/report.json` 的 SHA-256 从 `32f915e0…` 变成 `69749580…`，大小仍是 25,912 字节。旧文件的哈希与 Task 4 报告记的相同，所以它生成于提交 `f10fc8a` 之前。`f10fc8a`（13:41）把报告的 `schema` 从 `z8aio-compose/v1` 改成 `z8aio-compose/v2`，两个字符串一样长。`compose()` 每次先删除输出目录，旧文件没有留下，所以没有做逐字节比较，也没有核实这是唯一的差别。
-- 最终评审修正（Task 7 的第 2 轮修正，2026-12-22）：代码提交是 `a60f90c`。`uv run pytest -q tests/test_card_assets.py tests/test_gui_controller.py tests/test_release_tool.py tests/test_gui_data.py -m "not slow"` 是 295 通过，4 项慢速测试未选，用时 114.89 秒。快速套件 `uv run pytest -q -p no:cacheprovider -m "not slow"` 是 635 通过，4 跳过，83 项未选，用时 217.98 秒。`scripts/build_release_patch.py` 运行一次，用时 52.2 秒，`release-manifest.json` 变为 4,353 字节，SHA-256 `6cfee16e5744f4ab1d8c9561f65596f30d4ae7f7f2c54403fc44932cd129fbb3`，补丁、升级包和 `card-models.json` 的 SHA-256 没变。上一条里的 `dad1dfa0…` 是 15:11 那次运行时的值。之后 `scripts/build_gui_data.py` 运行一次，数据目录 47 个文件里只有 `release-manifest.json` 的哈希变了。完整套件在最终代码上的结果待填，由 Task 8 重跑之后记在这里。
+- 最终评审修正（Task 7 的第 2 轮修正，2026-12-22）：代码提交是 `a60f90c`。`uv run pytest -q tests/test_card_assets.py tests/test_gui_controller.py tests/test_release_tool.py tests/test_gui_data.py -m "not slow"` 是 295 通过，4 项慢速测试未选，用时 114.89 秒。快速套件 `uv run pytest -q -p no:cacheprovider -m "not slow"` 是 635 通过，4 跳过，83 项未选，用时 217.98 秒。`scripts/build_release_patch.py` 运行一次，用时 52.2 秒，`release-manifest.json` 变为 4,353 字节，SHA-256 `6cfee16e5744f4ab1d8c9561f65596f30d4ae7f7f2c54403fc44932cd129fbb3`，补丁、升级包和 `card-models.json` 的 SHA-256 没变。上一条里的 `dad1dfa0…` 是 15:11 那次运行时的值。之后 `scripts/build_gui_data.py` 运行一次，数据目录 47 个文件里只有 `release-manifest.json` 的哈希变了。完整套件在最终代码上的结果见本节第 8 小节。
 - 模拟器纪律：Task 6 三次带模拟器的运行前后，`pgrep -fa qemu-system-aarch64` 都没有别人的进程。Task 7 没有运行模拟器。Task 8 的完整套件运行前后，以及两个构建脚本运行之前，`pgrep -fa qemu-system-aarch64` 也都没有别人的进程。
 
+
+### 7. z8-qemu 交互核验（2026-12-22，用户人工执行）
+
+会话：完整的 05.01.p1 合成（Build ID `0x5503F436`，MAIN SHA-256 `bae9968565c9869bba71d3580f7fc6ddb73dc62755422c2a407f7d112f8dc02f`，`build/aio-z8ext/main.main`，启动前按哈希核对）。卡是 `fwext-empty` 模板的稀疏副本 `/tmp/opencode/manual-fwext-run.raw`，卡上只有空的 `FWEXT` 目录，没有模型文件。命令同第三节会话甲，只是固件路径换成 `build/aio-z8ext/main.main`，`--port 8778 --native-controls --seconds 3600`，浏览器访问 `http://127.0.0.1:8778`。2026-12-22 约 20:00 由代理启动，核验结束后由代理结束进程。运行期间主机负载偏高（另一会话在渲染视频），画面响应偏慢。
+
+结果（用户 2026-12-22 确认）：
+
+| 项 | 内容 | 结果 |
+|---|---|---|
+| V5 | 扩展菜单入口、各子页与版本信息（第三节第 1 小节的按键步骤，按新底座的菜单结构调整） | 通过 |
+
+没有做的项：V6（主体检测勾选页）、V7（自定义快门音）、V8（照片 LUT 选择页）、V9（S&Q 入口与快捷键）、V10（N-RAW 画质标签）在 z8-extended 底座的合成上还没有做交互核验，仍由用户安排。真机分阶段验证没有开始，`release-manifest.json` 的 `device_verified` 仍是 false。
+
+### 8. 最终代码上的完整套件（2026-12-22）
+
+最终代码的提交是 `a60f90c`（计划丙最终评审的代码修正），其后的提交只改文档。
+
+- 完整套件在 `17edebd` 上运行一次（18:57 到 19:24），命令 `uv run pytest -q -rs -p no:cacheprovider`：714 通过，4 失败，4 跳过，用时 26 分 39 秒。跳过的 4 项同前（3 项要 PySide6，1 项只在 Windows 执行）。
+- 4 个失败都是模拟器引导窗口测试：`tests/test_smoke.py::test_boot_smoke_final_package`、`::test_boot_smoke_and_probe_with_empty_fenestra_card`、`::test_boot_smoke_with_empty_fwext_card_is_active`、`tests/test_smoke_z8ext_base.py::test_base_boot_smoke_without_card`。症状相同：120 秒窗口内只有 57、57、2、57 项检查（门槛 200），没有失败的检查项，零 panic，零 `Z8_UNKNOWN`，固件 SHA-256 `bae99685…c02f` 正确，`owned_qemu_stopped` 为真，串口只有 3 行输出。原因是主机负载：运行期间另一个会话在渲染视频并运行语音模型（20 核负载约 6），复审子代理同时跑了 295 个测试。模拟器用指令计数时钟（`icount0-sleep`，输入时钟是 `QEMU_CLOCK_VIRTUAL`）并受墙钟上限约束，CPU 被抢时窗口内推进的虚拟时间变少。
+- 负载更高时（渲染进行中，负载 9.5）单独重跑这 4 项（19:25 到 19:33）：4 失败，症状相同。
+- 主机空闲后（负载 0.9）单独重跑这 4 项（20:19 起）：4 通过，用时 9 分 15 秒。日志在 `/tmp/opencode/plan-c-rerun4b.log`，不在 git 里。
+- 判断：这 4 个测试对主机负载敏感，在空闲主机上通过；冒烟代码、冒烟测试和合成流程自 `ab4099b` 起没有改动，同样的测试在 `64ce193` 上随完整套件通过（713 通过，第 6 小节）。空闲主机上的整套运行没有再做，这是一条待办：下次冻结前在空闲主机上跑一次完整套件。
