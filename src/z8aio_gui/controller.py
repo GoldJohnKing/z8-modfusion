@@ -9,26 +9,29 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from z8aio.catalog import combination_key, normalize_selection
-from z8aio.release import (
-    Manifest,
-    ReleaseError,
-    load_combinations,
-    run_build,
-    sha256_file,
-)
+from z8aio import card_assets
+from z8aio.catalog import CATEGORIES, normalize_selection
+from z8aio.release import Manifest, run_build, sha256_file
 
 from .resources import Resources
 
+FWEXT_DIR_NAME = "FWEXT"
+CARD_MODELS_FILENAME = "card-models.json"
+CARD_MODELS_SCHEMA = "z8-modfusion-placed-card-models/v1"
+# 第一步「自定义对焦优化模型」卡片上的复选框文字。报告里删除 ZF_GRAIN.BIN 的原因也引用它。
+ZF_GRAIN_CHECK_LABEL = "写入 ZF_GRAIN.BIN"
+ZF_GRAIN_CARD_LABEL = "胶片颗粒"
+
+# 前 6 项是 run_build 报的步骤；固件不写模型，模型在升级包生成之后按选择放进 FWEXT。
 STEP_LABELS: dict[str, str] = {
     "manifest": "读取清单",
     "stock": "校验原厂包",
     "extract": "提取原厂 MAIN",
     "patch": "应用预编译补丁",
-    "models": "写入对焦优化模型",
     "repack": "重封升级包",
     "verify": "读回校验",
-    "fenestra": "创建 FENESTRA 目录",
+    "models": "选择卡上的对焦优化模型",
+    "fenestra": "创建 FWEXT 目录并放入模型文件",
 }
 
 _FAILURE_REASONS: dict[str, str] = {
@@ -53,6 +56,7 @@ _FAILURE_REASONS: dict[str, str] = {
     "patch.records": "补丁记录格式无效",
     "patch.apply": "应用补丁失败",
     "main.result.sha256": "合成固件 SHA-256 与清单不一致",
+    "main.target.sha256": "合成固件与清单的目标校验不一致",
     "output.collision": "输出路径与输入文件冲突",
     "output.exists": "输出文件已存在且内容不匹配",
     "output.read": "无法读取已有输出文件",
@@ -71,9 +75,6 @@ _FAILURE_PREFIX_REASONS: tuple[tuple[str, str], ...] = (
     ("input.stock.", "原厂固件校验失败"),
     ("input.stock_main.", "原厂 MAIN 提取校验失败"),
     ("input.patch.", "补丁文件校验失败"),
-    ("input.combinations.", "模型组合映射表校验失败"),
-    ("combinations.", "模型组合映射表校验失败"),
-    ("models.", "对焦优化模型校验或写入失败"),
     ("patch.", "补丁校验或应用失败"),
     ("output.", "输出文件写入或校验失败"),
     ("container.", "升级包容器校验失败"),
@@ -250,17 +251,17 @@ def delete_out(out_dir: Path) -> None:
         raise OutError(f"无法删除 {out_dir}：{exc}") from exc
 
 
-def write_fenestra(dest: Path) -> Path:
-    """在 dest 建一个空的 FENESTRA 目录并返回它；dest 已经存在时先报错。
+def write_fwext(dest: Path) -> Path:
+    """让 dest 这个 FWEXT 目录存在并返回它；目录已经存在时不报错。
 
-    r32 只要求存储卡上有这个目录，卡上的配置文件由固件第一次运行时自己写，
-    所以这里不复制任何文件。目录用一次 mkdir 建出来，失败时不会留下建到一半的状态。
-    目标位置上已经有目录、普通文件或符号链接时都不覆盖，交给调用方处理。
+    目录缺失就用一次 mkdir 建出来，失败时不会留下建到一半的状态。已有的目录原样返回，
+    里面放什么文件由 card_assets.place_selection() 决定，它拒绝符号链接的目录。
+    目标位置上是普通文件时抛 OSError（FileExistsError），不覆盖它。
     """
     dest = Path(dest)
-    if dest.exists() or dest.is_symlink():
-        raise FileExistsError(f"目标已存在：{dest}")
-    dest.mkdir(parents=True, exist_ok=False)
+    if dest.is_dir():
+        return dest
+    dest.mkdir(parents=True, exist_ok=True)
     return dest
 
 
@@ -275,7 +276,12 @@ class GenerationResult:
     expected_sha256: str
     message: str
     model_selection: dict[str, str] | None = None
-    combination_key: str | None = None
+    # card_assets.place_selection() 的返回值：written、deleted、unowned。没有走到这一步时是 None。
+    placement: dict | None = None
+    # 给用户看的报告：每次写入、覆盖和删除各一行，最后是 FWEXT 里不是本程序管理的文件。
+    report_lines: tuple[str, ...] = ()
+    # 这次生成有没有放 ZF_GRAIN.BIN（复选框的状态）。
+    zf_grain: bool = True
 
 
 def _read_report(out_dir: Path) -> dict | None:
@@ -317,38 +323,158 @@ def _format_failure_message(reason: str) -> str:
     return "生成失败，请查看 out/verification.json"
 
 
-def _cleanup_partial_out(out_dir: Path, output_filename: str) -> None:
-    """write_fenestra 失败时清理已写出的升级包与报告；若 out_dir 已空则一并删除。"""
-    for artifact in (out_dir / output_filename, out_dir / "verification.json"):
+def _remove_created_fwext(fwext_dir: Path) -> None:
+    """删掉这次生成建出来的 FWEXT 目录：只删 8 个固定文件名，目录空了才删目录。
+
+    目录是这次生成建的，里面的固定文件名只能是这次投放中途写出的。别的名字不动，
+    所以目录里还有别的文件时目录留下。
+    """
+    if fwext_dir.is_symlink() or not fwext_dir.is_dir():
+        return
+    try:
+        names = os.listdir(fwext_dir)
+    except OSError:
+        return
+    for name in names:
+        card_name = name.upper() if name.isascii() else name
+        path = fwext_dir / name
+        if card_name in card_assets.OWNED_NAMES and path.is_file() and not path.is_symlink():
+            try:
+                path.unlink()
+            except OSError:
+                pass
+    try:
+        fwext_dir.rmdir()
+    except OSError:
+        pass
+
+
+def _cleanup_partial_out(
+    out_dir: Path, output_filename: str, *, created_fwext: bool = False
+) -> None:
+    """FWEXT 这一步失败时清理半成品；若 out_dir 已空则一并删除。
+
+    只删程序自己写出的三个文件。created_fwext 为真表示 FWEXT 目录是这次生成建出来的，
+    它也一并清掉；原来就有的 FWEXT 目录和里面不是本程序管理的文件不动，输出目录直接是
+    存储卡根目录时也是这样。
+    """
+    for artifact in (
+        out_dir / output_filename,
+        out_dir / "verification.json",
+        out_dir / CARD_MODELS_FILENAME,
+    ):
         try:
             artifact.unlink(missing_ok=True)
         except OSError:
             pass
+    if created_fwext:
+        _remove_created_fwext(out_dir / FWEXT_DIR_NAME)
     try:
         out_dir.rmdir()
     except OSError:
         pass
 
 
-def _expected_output_sha256(
-    resources: Resources,
-    selection: dict[str, str] | None,
-) -> tuple[str, str | None]:
-    """根据当前模型组合查出期望输出 SHA-256；无法查表时回落到清单默认值。"""
-    manifest = resources.manifest
-    combo_key: str | None = None
-    if selection is not None:
+def _load_card_manifest(resources: Resources) -> dict:
+    path = resources.card_manifest_path
+    return card_assets.load_manifest() if path is None else card_assets.load_manifest(path)
+
+
+def _card_assets_dir(resources: Resources) -> Path:
+    if resources.card_assets_dir is not None:
+        return resources.card_assets_dir
+    return card_assets.CARD_ASSETS_DIR
+
+
+def _describe_version(card_name: str, source_version: str) -> str:
+    """报告里文件名后面的说明：模型写「类别=版本标签」，ZF_GRAIN.BIN 写「胶片颗粒」。"""
+    category = card_assets.CATEGORY_BY_CARD_NAME.get(card_name)
+    cat = CATEGORIES.get(category) if category is not None else None
+    if cat is None:
+        return ZF_GRAIN_CARD_LABEL
+    variant = cat.variants.get(source_version)
+    label = variant.label if variant is not None else source_version
+    return f"{cat.label}={label}"
+
+
+def placement_report_lines(placement: dict) -> tuple[str, ...]:
+    """把投放结果写成给用户看的几行话：每次写入、覆盖和删除各一行，最后是不属于本程序的文件。"""
+    lines: list[str] = []
+    for entry in placement.get("written", ()):
+        action = "覆盖" if entry.get("overwritten") else "写入"
+        described = _describe_version(entry["card_name"], entry["source_version"])
+        lines.append(f"{action} {entry['card_name']}（{described}）")
+    for entry in placement.get("deleted", ()):
+        if entry.get("reason") == card_assets.ZF_GRAIN_UNCHECKED_REASON:
+            cause = f"没有勾选「{ZF_GRAIN_CHECK_LABEL}」"
+        else:
+            cause = "选了原厂，卡上不放这个文件"
+        lines.append(f"删除 {entry['card_name']}（{cause}）")
+    unowned = placement.get("unowned") or ()
+    if unowned:
+        lines.append("不是本程序管理的文件，没有改动：" + "、".join(unowned))
+    return tuple(lines)
+
+
+def card_models_payload(placement: dict) -> dict:
+    """输出目录里 card-models.json 的内容：投放的文件、删除的文件和不是本程序管理的文件。"""
+    return {
+        "schema": CARD_MODELS_SCHEMA,
+        "directory": FWEXT_DIR_NAME,
+        "files": [dict(entry) for entry in placement["written"]],
+        "deleted": [dict(entry) for entry in placement["deleted"]],
+        "unowned": list(placement["unowned"]),
+    }
+
+
+def check_fwext(out_dir: Path) -> tuple[bool, str]:
+    """自检用：核对输出目录里的 FWEXT 与 card-models.json 是否一致，返回 (是否通过, 说明)。
+
+    通过的条件：FWEXT 是目录；card-models.json 能读出文件清单；清单里的每个文件在 FWEXT
+    里存在且 SHA-256 相同；清单里没有列出的固定文件名在 FWEXT 里不存在。不是本程序管理
+    的文件不核对。
+    """
+    out_dir = Path(out_dir)
+    fwext_dir = out_dir / FWEXT_DIR_NAME
+    models_path = out_dir / CARD_MODELS_FILENAME
+    if not fwext_dir.is_dir():
+        return False, "输出目录里没有 FWEXT 目录"
+    if not models_path.is_file():
+        return False, f"输出目录里没有 {CARD_MODELS_FILENAME}"
+    try:
+        payload = json.loads(models_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return False, f"{CARD_MODELS_FILENAME} 无法读取：{exc}"
+    files = payload.get("files") if isinstance(payload, dict) else None
+    if not isinstance(files, list):
+        return False, f"{CARD_MODELS_FILENAME} 里没有文件清单"
+    listed: set[str] = set()
+    for entry in files:
+        name = entry.get("card_name") if isinstance(entry, dict) else None
+        digest = entry.get("sha256") if isinstance(entry, dict) else None
+        if name not in card_assets.OWNED_NAMES or not isinstance(digest, str):
+            return False, f"{CARD_MODELS_FILENAME} 里有无效的条目：{entry!r}"
+        path = fwext_dir / name
+        if not path.is_file():
+            return False, f"FWEXT 里缺少 {name}"
         try:
-            combo_key = combination_key(selection)
-            combos = load_combinations(
-                resources.combinations_path, manifest.combinations
-            )
-            entry = combos.get(combo_key)
-            if entry is not None:
-                return entry.output_sha256, combo_key
-        except (OSError, ValueError, ReleaseError):
-            pass
-    return manifest.output.sha256, combo_key
+            if sha256_file(path) != digest:
+                return (
+                    False,
+                    f"FWEXT 里的 {name} 与 {CARD_MODELS_FILENAME} 的 SHA-256 不一致",
+                )
+        except OSError as exc:
+            return False, f"无法读取 FWEXT 里的 {name}：{exc}"
+        listed.add(name)
+    try:
+        on_disk = os.listdir(fwext_dir)
+    except OSError as exc:
+        return False, f"无法读取 FWEXT 目录：{exc}"
+    for name in on_disk:
+        card_name = name.upper() if name.isascii() else name
+        if card_name in card_assets.OWNED_NAMES and card_name not in listed:
+            return False, f"FWEXT 里有这次没有投放的 {name}"
+    return True, ""
 
 
 def generate(
@@ -357,16 +483,32 @@ def generate(
     out_dir: Path,
     on_step: Callable[[str], None] | None = None,
     model_selection: dict[str, str] | None = None,
+    zf_grain: bool = True,
 ) -> GenerationResult:
-    """跑一次生成：调用 run_build，转发进度回调，成功后建 FENESTRA 目录，失败时清理半成品并给出提示。"""
+    """跑一次生成：run_build 生成不含模型的固件，再把所选的模型文件放进 FWEXT。
+
+    固件通过 release.run_build 生成，不带模型。升级包通过校验后，按模型选择把 7 个
+    类别的文件和 ZF_GRAIN.BIN（zf_grain 为真时）放进输出目录的 FWEXT，规则见
+    card_assets.place_selection()，并写出 card-models.json。模型选择无效时不调用
+    run_build，直接返回 ERROR。FWEXT 这一步出错时清理半成品并给出提示。
+    """
     out_dir = Path(out_dir)
     manifest = resources.manifest
-    normalized: dict[str, str] | None = None
     try:
         normalized = normalize_selection(model_selection)
-    except ValueError:
-        normalized = None
-    expected, combo_key = _expected_output_sha256(resources, normalized)
+    except ValueError as exc:
+        return GenerationResult(
+            exit_code=2,
+            steps=(),
+            result="ERROR",
+            output_name=None,
+            output_size=None,
+            output_sha256=None,
+            expected_sha256=manifest.output.sha256,
+            message=f"模型选择无效：{exc}",
+            zf_grain=zf_grain,
+        )
+    expected = manifest.output.sha256
     steps: list[str] = []
 
     def _record_step(key: str) -> None:
@@ -386,37 +528,32 @@ def generate(
         output_dir=out_dir,
         manifest=manifest.path,
         on_step=_forward_step,
-        model_selection=model_selection,
-        models_dir=resources.models_dir,
-        combinations_path=resources.combinations_path,
     )
+
+    def _result(code: int, outcome: str, message: str, **fields) -> GenerationResult:
+        return GenerationResult(
+            exit_code=code,
+            steps=tuple(steps),
+            result=outcome,
+            output_name=fields.get("output_name"),
+            output_size=fields.get("output_size"),
+            output_sha256=fields.get("output_sha256"),
+            expected_sha256=expected,
+            message=message,
+            model_selection=normalized,
+            placement=fields.get("placement"),
+            report_lines=fields.get("report_lines", ()),
+            zf_grain=zf_grain,
+        )
 
     if exit_code == 1:
         reason = _failure_summary(_read_report(out_dir))
-        return GenerationResult(
-            exit_code=exit_code,
-            steps=tuple(steps),
-            result="FAIL",
-            output_name=None,
-            output_size=None,
-            output_sha256=None,
-            expected_sha256=expected,
-            message=_format_failure_message(reason),
-            model_selection=normalized,
-            combination_key=combo_key,
-        )
+        return _result(exit_code, "FAIL", _format_failure_message(reason))
     if exit_code != 0:
-        return GenerationResult(
-            exit_code=exit_code,
-            steps=tuple(steps),
-            result="ERROR",
-            output_name=None,
-            output_size=None,
-            output_sha256=None,
-            expected_sha256=expected,
-            message="输出目录不可用或清单无法读取，请把程序放到可写位置后重试",
-            model_selection=normalized,
-            combination_key=combo_key,
+        return _result(
+            exit_code,
+            "ERROR",
+            "输出目录不可用或清单无法读取，请把程序放到可写位置后重试",
         )
 
     report = _read_report(out_dir)
@@ -432,45 +569,46 @@ def generate(
         or report.get("result") != "PASS"
     ):
         reason = _failure_summary(report)
-        return GenerationResult(
-            exit_code=exit_code,
-            steps=tuple(steps),
-            result="FAIL",
-            output_name=None,
+        return _result(
+            exit_code,
+            "FAIL",
+            _format_failure_message(reason),
             output_size=size if valid_size else None,
             output_sha256=sha if isinstance(sha, str) else None,
-            expected_sha256=expected,
-            message=_format_failure_message(reason),
-            model_selection=normalized,
-            combination_key=combo_key,
         )
 
+    _record_step("models")
     _record_step("fenestra")
+    fwext_path = out_dir / FWEXT_DIR_NAME
+    fwext_existed = fwext_path.exists()
     try:
-        write_fenestra(out_dir / "FENESTRA")
-    except OSError as exc:
-        _cleanup_partial_out(out_dir, manifest.output.filename)
-        return GenerationResult(
-            exit_code=2,
-            steps=tuple(steps),
-            result="ERROR",
-            output_name=None,
-            output_size=None,
-            output_sha256=None,
-            expected_sha256=expected,
-            message=f"创建 FENESTRA 目录失败：{exc}",
-            model_selection=normalized,
-            combination_key=combo_key,
+        fwext_dir = write_fwext(fwext_path)
+        placement = card_assets.place_selection(
+            fwext_dir,
+            _load_card_manifest(resources),
+            normalized,
+            zf_grain=zf_grain,
+            assets_dir=_card_assets_dir(resources),
         )
-    return GenerationResult(
-        exit_code=exit_code,
-        steps=tuple(steps),
-        result="PASS",
+        (out_dir / CARD_MODELS_FILENAME).write_text(
+            json.dumps(card_models_payload(placement), ensure_ascii=False, indent=2)
+            + "\n",
+            encoding="utf-8",
+        )
+    except (OSError, RuntimeError, ValueError) as exc:
+        _cleanup_partial_out(
+            out_dir, manifest.output.filename, created_fwext=not fwext_existed
+        )
+        return _result(
+            2, "ERROR", f"创建 FWEXT 目录或放入模型文件失败：{exc}"
+        )
+    return _result(
+        exit_code,
+        "PASS",
+        "生成完成，全部校验通过",
         output_name=manifest.output.filename,
         output_size=size,
         output_sha256=sha,
-        expected_sha256=expected,
-        message="生成完成，全部校验通过",
-        model_selection=normalized,
-        combination_key=combo_key,
+        placement=placement,
+        report_lines=placement_report_lines(placement),
     )

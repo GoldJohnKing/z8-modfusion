@@ -18,12 +18,57 @@ from z8aio_gui.companion_tools import (
     COMPANION_TOOLS,
     EMBEDDED_TOOL_FILES,
     EMBEDDED_TOOL_SPECS,
+    MANUAL_KEYS,
+    MANUAL_SECTION_TITLE,
     CompanionToolError,
     CompanionToolSpec,
     default_tools_cache_dir,
     default_tools_cache_root,
     get_tool_spec,
     sync_tool_file,
+)
+
+# 三张原有的内嵌卡片（两份网页和一个压缩包），使用手册的两份 PDF 排在它们之后。
+TOOL_KEYS = ("slot_manager", "lut_to_np3", "nfp_f_lut", "chroma_atlas", "shutter_clipper")
+# 两份使用手册（设计 D19）：源文件在本地 manuals/ 下，不入 Git，暂存时改用 ASCII 文件名。
+MANUALS_DIR = REPO_ROOT / "manuals"
+MANUAL_BEGINNER = CompanionToolSpec(
+    key="manual_beginner",
+    title="入门指南（初级用户）",
+    kind="file",
+    badges=(("离线", "accent"), ("PDF · 初级用户", "neutral")),
+    description=(
+        "z8-extended 作者 YCX81 编写的入门指南，面向初级用户，"
+        "讲本固件的安装步骤和常用功能。"
+    ),
+    note="",
+    action_label="打开",
+    source_rel="manuals/Z8-Beginner-Guide.pdf",
+    staged_name="Z8-Beginner-Guide.pdf",
+    expected_size=4214057,
+    expected_sha256="76ead8275089f133a7580dd66807313757d48e49f6be1134d7dbb137ddf67d11",
+    url="https://github.com/YCX81/z8-extended",
+)
+MANUAL_FULL = CompanionToolSpec(
+    key="manual_full",
+    title="固件功能及使用说明（详细）",
+    kind="file",
+    badges=(("离线", "accent"), ("PDF · 详细", "neutral")),
+    description=(
+        "z8-extended 作者 YCX81 编写的固件功能及使用说明，"
+        "逐项说明固件的扩展功能和用法。"
+    ),
+    note="",
+    action_label="打开",
+    source_rel="manuals/YCXz8固件功能及使用说明.pdf",
+    staged_name="YCXz8-firmware-manual.pdf",
+    expected_size=4900649,
+    expected_sha256="2b67bd3260a509f6804daef07522968ddb2b03fa12b5df18f79ab59de695aa9e",
+    url="https://github.com/YCX81/z8-extended",
+)
+needs_manuals = pytest.mark.skipif(
+    not MANUALS_DIR.is_dir(),
+    reason="manuals/ 只在本地保留，不入 Git",
 )
 
 _POSIX_CHMOD_GUARD = pytest.mark.skipif(
@@ -51,23 +96,25 @@ def _tmp_leftovers(directory: Path) -> list[Path]:
 
 
 def test_companion_tools_catalog_and_sources_match_expected_hashes():
-    assert len(COMPANION_TOOLS) == 5
-    assert tuple(spec.key for spec in COMPANION_TOOLS) == (
-        "slot_manager",
-        "lut_to_np3",
-        "nfp_f_lut",
-        "chroma_atlas",
-        "shutter_clipper",
+    assert len(COMPANION_TOOLS) == 7
+    assert tuple(spec.key for spec in COMPANION_TOOLS) == (*TOOL_KEYS, *MANUAL_KEYS)
+    # 内嵌文件是五张卡片：两份网页、一个压缩包和两份使用手册。在线工具不在其中。
+    assert len(EMBEDDED_TOOL_SPECS) == 5
+    assert EMBEDDED_TOOL_SPECS == COMPANION_TOOLS[:3] + COMPANION_TOOLS[5:]
+    assert tuple(spec.kind for spec in EMBEDDED_TOOL_SPECS) == (
+        "html",
+        "html",
+        "file",
+        "file",
+        "file",
     )
-    # 内嵌文件是前三张卡片：两份网页和一个压缩包。在线工具不在其中。
-    assert len(EMBEDDED_TOOL_SPECS) == 3
-    assert EMBEDDED_TOOL_SPECS == COMPANION_TOOLS[:3]
-    assert tuple(spec.kind for spec in EMBEDDED_TOOL_SPECS) == ("html", "html", "file")
-    assert len(EMBEDDED_TOOL_FILES) == 3
+    assert len(EMBEDDED_TOOL_FILES) == 5
     assert EMBEDDED_TOOL_FILES == (
         "Nikon-Slot-Manager.html",
         "LUT-to-NP3.html",
         NFP_F_LUT_ZIP,
+        "Z8-Beginner-Guide.pdf",
+        "YCXz8-firmware-manual.pdf",
     )
 
     assert all(spec.action_label == "打开" for spec in COMPANION_TOOLS)
@@ -76,6 +123,9 @@ def test_companion_tools_catalog_and_sources_match_expected_hashes():
     assert slot_spec.kind == "html"
     assert slot_spec.action_label == "打开"
     assert slot_spec.badges == (("离线", "accent"), ("滤镜槽扩展", "neutral"))
+    # 扩展功能的目录改名了：说明文字写 FWEXT
+    assert "FWEXT" in slot_spec.description
+    assert "FENESTRA" not in slot_spec.description
 
     lut_spec = get_tool_spec("lut_to_np3")
     assert lut_spec.kind == "html"
@@ -92,6 +142,8 @@ def test_companion_tools_catalog_and_sources_match_expected_hashes():
         assert spec.staged_name is not None
         assert spec.expected_size is not None
         assert spec.expected_sha256 is not None
+        if spec.key in MANUAL_KEYS:
+            continue  # 使用手册的源文件只在本地，另有测试核对
         real_path = REPO_ROOT / spec.source_rel
         assert real_path.is_file(), f"缺少内嵌工具源文件：{real_path}"
         assert real_path.stat().st_size == spec.expected_size
@@ -173,6 +225,50 @@ def test_companion_tools_file_spec_is_the_nfp_f_lut_zip():
     assert spec in EMBEDDED_TOOL_SPECS
     assert spec.source_rel is not None
     assert NFP_F_LUT_ZIP in EMBEDDED_TOOL_FILES
+
+
+def test_manual_entries_carry_the_recorded_sizes_and_hashes():
+    """两份使用手册沿用 F LUT 包的做法：登记源路径、暂存名、大小和 SHA-256，类型是 file。"""
+    assert get_tool_spec("manual_beginner") == MANUAL_BEGINNER
+    assert get_tool_spec("manual_full") == MANUAL_FULL
+    for spec, staged in (
+        (MANUAL_BEGINNER, "Z8-Beginner-Guide.pdf"),
+        (MANUAL_FULL, "YCXz8-firmware-manual.pdf"),
+    ):
+        assert spec in COMPANION_TOOLS
+        assert spec in EMBEDDED_TOOL_SPECS
+        assert staged in EMBEDDED_TOOL_FILES
+        assert spec.kind == "file"
+        assert spec.staged_name == staged
+        assert staged.isascii()  # 数据目录里用 ASCII 文件名
+        assert spec.source_rel is not None and spec.source_rel.startswith("manuals/")
+        # 说明文字写明作者
+        assert "YCX81" in spec.description
+        assert spec.note == ""
+
+
+def test_manual_keys_form_the_manual_section_at_the_end_of_the_page():
+    """MANUAL_KEYS 把两份手册归成「使用手册」一组，排在配套工具页的最后。"""
+    assert MANUAL_SECTION_TITLE == "使用手册"
+    assert MANUAL_KEYS == ("manual_beginner", "manual_full")
+    keys = tuple(spec.key for spec in COMPANION_TOOLS)
+    assert keys[-len(MANUAL_KEYS):] == MANUAL_KEYS
+    assert set(MANUAL_KEYS).isdisjoint(TOOL_KEYS)
+    for key in MANUAL_KEYS:
+        spec = get_tool_spec(key)
+        assert spec.kind == "file"
+        assert spec.action_label == "打开"
+        assert spec.expected_size is not None and spec.expected_sha256 is not None
+
+
+@needs_manuals
+def test_manual_files_on_disk_match_the_recorded_sizes_and_hashes():
+    """本地 manuals/ 下的两份 PDF 与登记的大小和 SHA-256 一致。"""
+    for spec in (MANUAL_BEGINNER, MANUAL_FULL):
+        path = REPO_ROOT / spec.source_rel
+        assert path.is_file(), f"缺少使用手册：{path}"
+        assert path.stat().st_size == spec.expected_size
+        assert sha256_file(path) == spec.expected_sha256
 
 
 def test_default_tools_cache_dir_windows_and_posix(monkeypatch, tmp_path):

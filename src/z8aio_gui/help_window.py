@@ -2,9 +2,10 @@
 
 功能分组与组件许可映射集中在本模块，内容对照
 docs/superpowers/specs/2026-12-12-gui-help-redesign-design.md 的 5.1 与 5.2 节。
-r32 底座的功能目录（6 组 34 项，含新增的 2 项自动模式模型；第 0 组正文按
-docs/superpowers/specs/2026-12-15-fenestra-z8-V71.7-r32-integration-design.md 的 9.7 节更新）
-和老卡迁移说明（docs/superpowers/specs/2026-12-13-fenestra-r31-integration-design.md 的 9.6 节）。
+扩展功能的底座是 z8-extended：目录名是 FWEXT（原来的 FENESTRA 改名，不并存），对焦优化
+模型文件和 ZF_GRAIN.BIN 由程序放进 FWEXT，固件从卡上读取（设计
+docs/superpowers/specs/2026-12-20-z8-extended-c471-nfp-v0.5.2-integration-design.md 的 4.6 节、D7、D14）。
+第 0 组其余功能条目的正文还是 r32 时期的描述，按新底座重写另行安排。
 HelpWindow 是左侧导航加右侧滚动卡片页的四页结构（功能列表、使用步骤、
 刷机步骤、组件与许可），外链统一经 QDesktopServices 在系统浏览器打开。
 LicenseDialog 一次显示一个组件的内嵌许可原文，支持多文档切换、
@@ -90,11 +91,11 @@ class ComponentEntry:
 
 FEATURE_GROUPS: tuple[FeatureGroup, ...] = (
     FeatureGroup(
-        key="fenestra",
-        filter_label="FENESTRA",
-        title="FENESTRA 扩展",
-        source_label="fenestra-z8 V71.7-r32",
-        url="https://github.com/YCX81/fenestra-z8",
+        key="z8_extended",
+        filter_label="z8-extended",
+        title="z8-extended 扩展",
+        source_label="z8-extended（YCX81，提交 80f3a63）",
+        url="https://github.com/YCX81/z8-extended",
         items=(
             FeatureItem(
                 title="Z8 扩展菜单与只读诊断",
@@ -103,10 +104,11 @@ FEATURE_GROUPS: tuple[FeatureGroup, ...] = (
                     "「Z8 扩展设置」。所有扩展功能都直接做在固件里（上游称为 "
                     "Pure EL1），不再加载存储卡上的插件文件。入口内有实况照片、"
                     "胶片模拟与 HDF、3D LUT 调色、C64 滤镜槽、竖屏录像和慢与快动作 "
-                    "S&Q，另带只读的 USB 诊断。存储卡根目录存在 FENESTRA 目录"
-                    "（空目录即可）时，扩展功能启用。卡上放有 SAFE.FLAG，或者两张卡上都没有 "
-                    "FENESTRA 目录时，扩展功能进入安全旁路。诊断页的固件字样固定是 "
-                    "C 4.17 Pure EL1 +USB，这是上游写死的文字。这个字样和相机"
+                    "S&Q，另带只读的 USB 诊断。存储卡根目录存在 FWEXT 目录"
+                    "时，扩展功能启用，这个文件夹由本程序建出来并放入所选的模型文件。"
+                    "卡上放有 SAFE.FLAG，或者两张卡上都没有 "
+                    "FWEXT 目录时，扩展功能进入安全旁路。「Z8 扩展设置」里的运行状态"
+                    "显示 Pure EL1 (A:) 或 Pure EL1 (B:)，这是上游写死的文字。它和相机"
                     "「固件版本」页显示的版本号不同。"
                 ),
             ),
@@ -115,9 +117,10 @@ FEATURE_GROUPS: tuple[FeatureGroup, ...] = (
                 description=(
                     "提供 Zf 风格的动态银盐颗粒，有 6 档颗粒强度、3 档颗粒尺寸"
                     "（小、中、大），以及清晰和 Zf 原版两种颗粒锐度。颗粒参数可以关联"
-                    "不同的 Picture Control 配方。需要用户自行准备 ZF_GRAIN.BIN "
-                    "颗粒数据文件，本项目不提供这个文件。目前没有公开的获取方法和途径，"
-                    "因此这项功能没有在真机上验证。颗粒写入 JPEG 照片。对 10-bit "
+                    "不同的 Picture Control 配方。颗粒数据文件 ZF_GRAIN.BIN 由本程序"
+                    "默认放进存储卡的 FWEXT 文件夹，在第一步取消勾选「写入 ZF_GRAIN.BIN」"
+                    "可以不放，不放时固件使用自带的默认颗粒数据。这项功能还没有在真机上"
+                    "验证过。颗粒写入 JPEG 照片。对 10-bit "
                     ".HIF 照片，上游 r32 声称已修复不含颗粒与 HDF 的问题，本整合"
                     "版本待真机确认。"
                 ),
@@ -343,7 +346,7 @@ FEATURE_GROUPS: tuple[FeatureGroup, ...] = (
         key="models",
         filter_label="对焦优化模型",
         title="对焦优化模型",
-        source_label="expeed7-models，YCX81 / RdWing",
+        source_label="expeed7-models，YCX81 / RdWing；鸟类 TRUNK1、FIELD1 来自 E7.5-preview",
         url="https://github.com/YCX81/expeed7-models",
         items=(
             FeatureItem(
@@ -369,10 +372,12 @@ FEATURE_GROUPS: tuple[FeatureGroup, ...] = (
                 description="优化动物主体检测模型，覆盖动物身体、头部和眼部识别。",
             ),
             FeatureItem(
-                title="鸟类识别模型优化（默认 PCNNP744_V4）",
+                title="鸟类识别模型优化（默认 PCNNP744_FIELD1）",
                 description=(
-                    "默认采用 PCNNP744_V4 鸟类检测权重，全面提升鸟类身体、头部及眼部识别表现，"
-                    "并支持在主窗口第一步展开「自定义对焦优化模型」切换其它版本或恢复原厂。"
+                    "默认采用 PCNNP744_FIELD1 鸟类检测权重：来自贴吧用户 残念ながら. 的另一款"
+                    "鸟类对焦模型，在 TRUNK1 的基础上减少了误报。另一个社区版本 TRUNK1 是"
+                    "来自贴吧用户 残念ながら. 的鸟类对焦模型，据测试是目前效果最好的模型。"
+                    "可以在主窗口第一步展开「自定义对焦优化模型」切换其它版本或恢复原厂。"
                 ),
             ),
             FeatureItem(
@@ -387,8 +392,10 @@ FEATURE_GROUPS: tuple[FeatureGroup, ...] = (
             ),
         ),
         note=(
-            "以上模型的优化权重由 YCX81 与 RdWing 提供。可在第一步页面按类别"
-            "自定义模型版本或切回原厂，下拉按版本从新到旧排列，默认推荐在最上面。"
+            "以上模型的优化权重由 YCX81 与 RdWing 提供，鸟类的 TRUNK1 和 FIELD1 来自百度"
+            "贴吧尼康吧吧友「残念ながら.」的项目 E7.5-preview。模型文件由程序按选择放进"
+            "存储卡的 FWEXT 文件夹，固件从卡上读取，选原厂的类别不放文件。可在第一步页面"
+            "按类别自定义模型版本或切回原厂，默认推荐排在最上面，原厂在最后。"
             "问号说明卡片只显示文字说明。"
         ),
     ),
@@ -409,7 +416,7 @@ FEATURE_GROUPS: tuple[FeatureGroup, ...] = (
             FeatureItem(
                 title="Live Photo 与自定义快门音协调",
                 description=(
-                    "Live Photo 录制期间由 FENESTRA 接管快门声音请求，自定义 WAV "
+                    "Live Photo 录制期间由 z8-extended 接管快门声音请求，自定义 WAV "
                     "在 Live Photo 录制期间不播放。Live Photo 关闭时，自定义 WAV "
                     "快门音恢复正常。"
                 ),
@@ -436,15 +443,13 @@ COMPONENTS: tuple[ComponentEntry, ...] = (
         licenses=(LicenseDoc(label="AGPL-3.0", resource_key="LICENSE"),),
     ),
     ComponentEntry(
-        key="fenestra",
-        name="fenestra-z8",
-        description="FENESTRA 扩展（权利人 YCX81，仅限非商业使用，含商业摄影豁免）",
-        links=(("仓库", "https://github.com/YCX81/fenestra-z8"),),
+        key="z8_extended",
+        name="z8-extended",
+        description="FWEXT 扩展（权利人 YCX81，GPL-3.0-only；本项目按声明标注了修改）",
+        links=(("仓库", "https://github.com/YCX81/z8-extended"),),
         licenses=(
-            LicenseDoc(label="CC BY-NC-SA 4.0", resource_key="fenestra-LICENSE"),
-            LicenseDoc(label="LICENSE-Z8", resource_key="fenestra-LICENSE-Z8.md"),
-            LicenseDoc(label="商业摄影豁免", resource_key="fenestra-EXCEPTIONS.md"),
-            LicenseDoc(label="NOTICE", resource_key="fenestra-NOTICE"),
+            LicenseDoc(label="GPL-3.0-only", resource_key="z8-extended-LICENSE"),
+            LicenseDoc(label="NOTICE", resource_key="z8-extended-NOTICE.md"),
         ),
     ),
     ComponentEntry(
@@ -481,15 +486,21 @@ COMPONENTS: tuple[ComponentEntry, ...] = (
     ),
     ComponentEntry(
         key="models",
-        name="expeed7-models",
-        description="对焦优化模型（YCX81 / RdWing）",
-        links=(("仓库", "https://github.com/YCX81/expeed7-models"),),
+        name="expeed7-models / E7.5-preview",
+        description=(
+            "对焦优化模型（YCX81 / RdWing）；鸟类 TRUNK1、FIELD1 来自百度贴吧尼康吧吧友"
+            "「残念ながら.」的项目 E7.5-preview"
+        ),
+        links=(
+            ("仓库", "https://github.com/YCX81/expeed7-models"),
+            ("E7.5-preview", "https://tieba.baidu.com/p/11307392932"),
+        ),
         licenses=(),
     ),
     ComponentEntry(
         key="nikon_slot_manager",
         name="Nikon Slot Manager",
-        description="存储卡 FENESTRA 滤镜槽管理工具（YCX81）",
+        description="存储卡 FWEXT 滤镜槽管理工具（YCX81）",
         links=(("仓库", "https://github.com/YCX81/nikon-slot-manager"),),
         licenses=(
             LicenseDoc(label="MIT", resource_key="nikon-slot-manager-LICENSE"),
@@ -608,7 +619,7 @@ HOME_LABEL_TEXT = "项目主页"
 REPO_LINK_TEXT = "GitHub 仓库"
 NO_LICENSE_BADGE_TEXT = "上游无 LICENSE"
 FEATURES_SUBTITLE = "基于 Nikon Z8 官方固件 C 3.11，整合以下六类共 34 项功能。"
-USAGE_SUBTITLE = "按以下三步生成升级包和 FENESTRA 目录。"
+USAGE_SUBTITLE = "按以下三步生成升级包和 FWEXT 目录。"
 FLASH_SUBTITLE = "操作相机前请先完整阅读以下步骤。"
 LICENSES_SUBTITLE = "各组件与对应许可证如下，点击右侧按钮可查看内嵌许可原文。"
 
@@ -1205,7 +1216,8 @@ class HelpWindow(QDialog):
                 "核对并取出文件",
                 (
                     "生成完成后，可对照发布页公布的 SHA-256 核对结果，并点击"
-                    "「打开输出文件夹」取出生成的 .bin 升级包和 FENESTRA 文件夹。"
+                    "「打开输出文件夹」取出生成的 .bin 升级包和 FWEXT 文件夹。"
+                    "FWEXT 文件夹里是这次选定的对焦优化模型文件。"
                 ),
             ),
         )
@@ -1247,14 +1259,15 @@ class HelpWindow(QDialog):
             (
                 "2. 拷贝文件到存储卡根目录",
                 (
-                    "把 out 文件夹里的升级包 .bin 文件和 FENESTRA 文件夹复制到存储卡根目录。"
-                    "FENESTRA 文件夹现在是空的，也要一起复制。扩展功能靠这个文件夹启用，"
-                    "固件会把一些功能的信息存成文件放在里面。"
-                    "在存储卡根目录新建一个空的 FENESTRA 文件夹也可以。"
+                    "把 out 文件夹里的升级包 .bin 文件和 FWEXT 文件夹复制到存储卡根目录。"
+                    "FWEXT 文件夹里是这次选定的对焦优化模型文件和 ZF_GRAIN.BIN，固件从"
+                    "卡上读取它们。扩展功能靠这个文件夹启用，固件会把一些功能的信息存成"
+                    "文件放在里面。存储卡上已经有旧版的 FENESTRA 文件夹时，先把它改名为"
+                    " FWEXT，再把 out 里的 FWEXT 文件夹合并进去，两个文件夹不要并存。"
                     "卡上只保留这一个 .bin 文件，其它 .bin 文件（例如 "
                     f"{stock_name}）请先移走或删掉。"
                 ),
-                f"<存储卡根目录>/\n├── {output_name}\n└── FENESTRA/",
+                f"<存储卡根目录>/\n├── {output_name}\n└── FWEXT/",
             ),
             (
                 "3. 在相机上执行升级",
@@ -1274,25 +1287,27 @@ class HelpWindow(QDialog):
                 "",
             ),
             (
-                "5. 从 05.00.p1 升级的存储卡",
+                "5. 用过旧版本的存储卡",
                 (
-                    "存储卡之前用过 05.00.p1 时，按下面的做法处理。保留卡上的 "
-                    "FENESTRA 文件夹和里面的全部文件，包括 .CFG 配置文件、LUTS "
-                    "文件夹里的 LUT 文件和 ZF_GRAIN.BIN。固件会继续读取这些文件。"
-                    "旧的 STARTUP-Z8.0 和 5 个 .wlm 文件不再加载。这些文件可以删除，"
-                    "留着也不影响使用。旧的安全旁路标志文件 BOOT-Z8.FLAG 已经失效，"
-                    "放在卡上不起作用。安全旁路标志文件已经改名为 SAFE.FLAG。在存储卡"
-                    "根目录或 FENESTRA 文件夹里放一个名为 SAFE.FLAG 的文件，FENESTRA "
-                    "扩展功能就全部关闭。单点主体侦测和自定义快门音不受影响。排查问题"
-                    "时可以用它，用完删除这个文件并重启相机。"
+                    "存储卡之前用过本固件的旧版本时，按下面的做法处理。把卡上的 "
+                    "FENESTRA 文件夹改名为 FWEXT，两个文件夹不要并存。里面的文件保留，"
+                    "包括 .CFG 配置文件、LUTS 文件夹里的 LUT 文件和 ZF_GRAIN.BIN，"
+                    "固件会继续读取这些文件。然后按第 2 步把 out 里的 FWEXT 文件夹"
+                    "合并进去。旧的 STARTUP-Z8.0 和 5 个 .wlm 文件不再加载。这些文件"
+                    "可以删除，留着也不影响使用。旧的安全旁路标志文件 BOOT-Z8.FLAG "
+                    "已经失效，放在卡上不起作用。安全旁路标志文件是 SAFE.FLAG。在存储卡"
+                    "根目录或 FWEXT 文件夹里放一个名为 SAFE.FLAG 的文件，扩展功能就全部"
+                    "关闭。单点主体侦测和自定义快门音不受影响。排查问题时可以用它，"
+                    "用完删除这个文件并重启相机。"
                 ),
                 (
-                    "保留：FENESTRA/ 文件夹及其中的文件\n"
+                    "改名：FENESTRA/ → FWEXT/（不要并存）\n"
+                    "保留：FWEXT/ 文件夹及其中的文件\n"
                     "可删除：STARTUP-Z8.0、*.wlm\n"
                     "已失效：BOOT-Z8.FLAG\n"
                     "安全旁路标志：\n"
-                    "  A:\\SAFE.FLAG、A:\\FENESTRA\\SAFE.FLAG\n"
-                    "  B:\\SAFE.FLAG、B:\\FENESTRA\\SAFE.FLAG"
+                    "  A:\\SAFE.FLAG、A:\\FWEXT\\SAFE.FLAG\n"
+                    "  B:\\SAFE.FLAG、B:\\FWEXT\\SAFE.FLAG"
                 ),
             ),
         )

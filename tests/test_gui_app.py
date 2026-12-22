@@ -717,12 +717,16 @@ def test_generate_shows_steps_result_and_completion(tmp_path, qapp, monkeypatch)
     assert len(box.info) == 1
     completion_text = box.info[0][1]
     assert "存储卡" in completion_text
-    assert "FENESTRA" in completion_text
-    # 第二行说明 FENESTRA 文件夹现在是空的也要拷贝，以及它的用途
+    assert "FWEXT" in completion_text
+    # 第二行说明 FWEXT 文件夹里是模型文件和 ZF_GRAIN.BIN，以及它的用途
     assert completion_text.splitlines()[1] == (
-        "FENESTRA 文件夹现在是空的，也要一起拷贝。"
-        "扩展功能靠这个文件夹启用，固件会把一些功能的信息存成文件放在里面。"
+        "FWEXT 文件夹里是这次选定的对焦优化模型文件和 ZF_GRAIN.BIN，固件从卡上读取它们。"
+        "扩展功能也靠这个文件夹启用，固件会把一些功能的信息存成文件放在里面。"
     )
+    # 第三行给从旧版升级的用户：FENESTRA 改名为 FWEXT，不并存
+    assert "FENESTRA" in completion_text.splitlines()[2]
+    assert "改名为 FWEXT" in completion_text.splitlines()[2]
+    assert "不要并存" in completion_text.splitlines()[2]
     assert ".bin" in completion_text
     assert completion_text == gui_app.COMPLETION_TEXT
     assert (
@@ -736,17 +740,22 @@ def test_generate_shows_steps_result_and_completion(tmp_path, qapp, monkeypatch)
 
 def test_completion_text_and_user_guide_explain_verification_json():
     """完成框和用户指南对 verification.json 的说法一致：它是校验报告，不用拷到存储卡。"""
-    report_line = "verification.json 为校验报告，无需复制到存储卡，留存备查即可。"
+    report_line = (
+        "verification.json 和 card-models.json 是校验报告和文件清单，"
+        "无需复制到存储卡，留存备查即可。"
+    )
     assert gui_app.COMPLETION_TEXT.splitlines() == [
-        "把 out 文件夹里的升级包 .bin 文件和 FENESTRA 文件夹拷贝到存储卡根目录。",
+        "把 out 文件夹里的升级包 .bin 文件和 FWEXT 文件夹拷贝到存储卡根目录。",
         (
-            "FENESTRA 文件夹现在是空的，也要一起拷贝。"
-            "扩展功能靠这个文件夹启用，固件会把一些功能的信息存成文件放在里面。"
+            "FWEXT 文件夹里是这次选定的对焦优化模型文件和 ZF_GRAIN.BIN，固件从卡上读取它们。"
+            "扩展功能也靠这个文件夹启用，固件会把一些功能的信息存成文件放在里面。"
         ),
+        "存储卡上已经有旧版的 FENESTRA 文件夹时，先把它改名为 FWEXT 再拷贝，两个文件夹不要并存。",
         "卡上只保留这一个 .bin 文件，其它 .bin 文件先删掉。",
         report_line,
         "然后在相机上执行固件升级。",
     ]
+    assert "FENESTRA 文件夹现在是空的" not in gui_app.COMPLETION_TEXT
 
     guide = (REPO_ROOT / "docs" / "release-user-guide.md").read_text(encoding="utf-8")
     assert (
@@ -1213,38 +1222,34 @@ def test_help_usage_and_flash_pages_use_manifest_names_and_omit_excluded_jargon(
     help_window.close()
 
 
-def test_help_pages_explain_empty_fenestra_and_old_card_migration(tmp_path, qapp):
-    """刷机步骤页要说清三件事：FENESTRA 文件夹现在是空的也要复制、05.00.p1 的旧卡怎么处理、安全旁路标志改了名。"""
+def test_help_pages_explain_fwext_and_old_card_migration(tmp_path, qapp):
+    """刷机步骤页要说清三件事：FWEXT 文件夹连同里面的模型文件一起复制、旧版的 FENESTRA 文件夹改名且不并存、安全旁路标志的位置。"""
     data, _stock = _fake_data(tmp_path)
     help_window = gui_help.HelpWindow(load_resources(data), theme.LIGHT)
     usage = help_window.page_text("usage")
     flash = help_window.page_text("flash")
 
-    assert gui_help.USAGE_SUBTITLE == "按以下三步生成升级包和 FENESTRA 目录。"
-    # 使用步骤页只说取出文件夹，「文件夹是空的」这一点只在刷机步骤页讲
-    assert (
-        "生成完成后，可对照发布页公布的 SHA-256 核对结果，并点击「打开输出文件夹」"
-        "取出生成的 .bin 升级包和 FENESTRA 文件夹。"
-    ) in usage.splitlines()
-    assert "FENESTRA 文件夹是空的" not in usage
-    assert "里面没有文件" not in usage
-    # 刷机步骤页第二步：空的也要复制并说明原因，自己新建一个也可以
+    assert gui_help.USAGE_SUBTITLE == "按以下三步生成升级包和 FWEXT 目录。"
+    assert "取出生成的 .bin 升级包和 FWEXT 文件夹" in usage
+    assert "这次选定的对焦优化模型文件" in usage
+    assert "FENESTRA" not in usage
+    # 刷机步骤页第二步：FWEXT 里是模型文件和 ZF_GRAIN.BIN；旧版的 FENESTRA 先改名再合并
     manifest = json.loads((data / "release-manifest.json").read_text(encoding="utf-8"))
     stock_name = manifest["stock_package"]["filename"]
     assert (
-        "把 out 文件夹里的升级包 .bin 文件和 FENESTRA 文件夹复制到存储卡根目录。"
-        "FENESTRA 文件夹现在是空的，也要一起复制。扩展功能靠这个文件夹启用，"
-        "固件会把一些功能的信息存成文件放在里面。"
-        "在存储卡根目录新建一个空的 FENESTRA 文件夹也可以。"
-        "卡上只保留这一个 .bin 文件，"
-        f"其它 .bin 文件（例如 {stock_name}）请先移走或删掉。"
-    ) in flash.splitlines()
-    assert "FENESTRA 文件夹是空的" not in flash
-    # 目录示意不变
+        "把 out 文件夹里的升级包 .bin 文件和 FWEXT 文件夹复制到存储卡根目录。" in flash
+    )
+    assert "FWEXT 文件夹里是这次选定的对焦优化模型文件和 ZF_GRAIN.BIN" in flash
+    assert "先把它改名为 FWEXT" in flash
+    assert "两个文件夹不要并存" in flash
+    assert f"其它 .bin 文件（例如 {stock_name}）请先移走或删掉。" in flash
+    assert "FENESTRA 文件夹现在是空的" not in flash
+    # 目录示意写 FWEXT
     output_name = manifest["output"]["filename"]
-    assert f"<存储卡根目录>/\n├── {output_name}\n└── FENESTRA/" in flash
-    # 老卡迁移：保留目录和配置，旧插件文件可删，旧的安全旁路标志已失效，新标志是 SAFE.FLAG
-    assert "05.00.p1" in flash
+    assert f"<存储卡根目录>/\n├── {output_name}\n└── FWEXT/" in flash
+    assert "FENESTRA/" not in flash.replace("FENESTRA/ → FWEXT/", "")
+    # 老卡迁移：FENESTRA 改名为 FWEXT，里面的文件保留，旧插件文件可删，旧的安全旁路标志已失效
+    assert "FENESTRA/ → FWEXT/" in flash
     for expected in ("STARTUP-Z8.0", ".wlm", ".CFG", "LUTS", "ZF_GRAIN.BIN"):
         assert expected in flash
     assert "BOOT-Z8.FLAG 已经失效" in flash
@@ -1252,14 +1257,17 @@ def test_help_pages_explain_empty_fenestra_and_old_card_migration(tmp_path, qapp
     assert "重启相机" in flash
     for location in (
         "A:\\SAFE.FLAG",
-        "A:\\FENESTRA\\SAFE.FLAG",
+        "A:\\FWEXT\\SAFE.FLAG",
         "B:\\SAFE.FLAG",
-        "B:\\FENESTRA\\SAFE.FLAG",
+        "B:\\FWEXT\\SAFE.FLAG",
     ):
         assert location in flash
-    # 「组件与许可」页的 fenestra-z8 一行不再说程序带存储卡文件
-    fenestra = next(c for c in gui_help.COMPONENTS if c.key == "fenestra")
-    assert "存储卡文件" not in fenestra.description
+    assert "FENESTRA\\SAFE.FLAG" not in flash
+    # 「组件与许可」页的 z8-extended 一行：GPL-3.0-only，权利人 YCX81
+    z8_extended = next(c for c in gui_help.COMPONENTS if c.key == "z8_extended")
+    assert "GPL-3.0-only" in z8_extended.description
+    assert "YCX81" in z8_extended.description
+    assert "存储卡文件" not in z8_extended.description
     help_window.close()
 
 
@@ -1397,7 +1405,7 @@ def test_theme_change_and_app_close_propagate_to_help_and_license_dialog(
     data, _stock = _fake_data(tmp_path)
     window = gui_app.App(load_resources(data), tmp_path / "out")
     help_window = window.show_help()
-    license_dialog = help_window.open_license("fenestra")
+    license_dialog = help_window.open_license("z8_extended")
 
     assert help_window.isVisible()
     assert license_dialog.isVisible()
@@ -2287,23 +2295,47 @@ def test_verify_bundle_reads_the_packers_input_json(tmp_path, qapp, monkeypatch)
 
 
 def test_verify_bundle_can_run_a_generation(tmp_path, qapp, monkeypatch):
-    """给自检一个原厂包，它就把生成流程真跑一遍，并校验输出目录里有一个空的 FENESTRA 目录。"""
+    """给自检一个原厂包，它就把生成流程真跑一遍，并校验输出目录里的 FWEXT 与 card-models.json 一致。"""
+    from z8aio import card_assets
+
     data, stock = _fake_data(tmp_path)
     monkeypatch.setenv("Z8AIO_GUI_DATA", str(data))
     manifest = load_resources(data).manifest
 
-    def make_generate(fenestra: str):
-        """fenestra 说明假生成在输出目录里留下什么样的 FENESTRA：空目录、没有目录，或目录里多了东西。"""
+    def make_generate(state: str):
+        """state 说明假生成在输出目录里留下什么：齐全、没有目录、没有清单、文件被改、多出一个没投放的固定文件名。"""
         seen = {}
 
         def fake_generate(stock_path, resources, out_dir, on_step=None, **_extra):
             seen["out_dir"] = out_dir
-            if fenestra != "missing":
-                (out_dir / "FENESTRA").mkdir(parents=True, exist_ok=True)
-            if fenestra == "extra_file":
-                (out_dir / "FENESTRA" / "extra.wlm").write_bytes(b"extra")
-            elif fenestra == "extra_dir":
-                (out_dir / "FENESTRA" / "LUTS").mkdir()
+            fwext = out_dir / "FWEXT"
+            listed = []
+            if state != "missing":
+                fwext.mkdir(parents=True, exist_ok=True)
+                for name in card_assets.OWNED_NAMES:
+                    if state == "extra" and name == "ZF_GRAIN.BIN":
+                        continue
+                    payload = f"model {name}".encode()
+                    (fwext / name).write_bytes(payload)
+                    listed.append(
+                        {
+                            "card_name": name,
+                            "source_version": "x",
+                            "sha256": hashlib.sha256(payload).hexdigest(),
+                            "overwritten": False,
+                        }
+                    )
+                if state == "extra":
+                    (fwext / "zf_grain.bin").write_bytes(b"stray")
+                if state != "no_list":
+                    (out_dir / controller.CARD_MODELS_FILENAME).write_text(
+                        json.dumps(
+                            {"schema": controller.CARD_MODELS_SCHEMA, "files": listed}
+                        ),
+                        encoding="utf-8",
+                    )
+            if state == "changed":
+                (fwext / "PCNNP700.BIN").write_bytes(b"tampered")
             return controller.GenerationResult(
                 exit_code=0,
                 steps=(),
@@ -2317,7 +2349,7 @@ def test_verify_bundle_can_run_a_generation(tmp_path, qapp, monkeypatch):
 
         return fake_generate, seen
 
-    gen_ok, seen_ok = make_generate("empty")
+    gen_ok, seen_ok = make_generate("ok")
     monkeypatch.setattr(gui_main.controller, "generate", gen_ok)
     report = tmp_path / "report-ok.txt"
     code = gui_main.main(["--verify-bundle", str(report), "--stock", str(stock)])
@@ -2327,8 +2359,13 @@ def test_verify_bundle_can_run_a_generation(tmp_path, qapp, monkeypatch):
     assert "生成: PASS" in text
     assert not Path(seen_ok["out_dir"]).exists(), "自检用的输出目录用完要删掉"
 
-    # r32 只要求卡上有一个空的 FENESTRA 目录：目录缺失，或目录里多了文件、子目录，都算失败
-    for broken in ("missing", "extra_file", "extra_dir"):
+    # FWEXT 目录缺失、清单缺失、文件被改、目录里多出没投放的固定文件名，都算失败
+    for broken, detail in (
+        ("missing", "FWEXT 目录"),
+        ("no_list", "card-models.json"),
+        ("changed", "SHA-256"),
+        ("extra", "没有投放"),
+    ):
         gen_bad, seen_bad = make_generate(broken)
         monkeypatch.setattr(gui_main.controller, "generate", gen_bad)
         fail_report = tmp_path / f"report-{broken}.txt"
@@ -2338,7 +2375,7 @@ def test_verify_bundle_can_run_a_generation(tmp_path, qapp, monkeypatch):
         fail_text = fail_report.read_text(encoding="utf-8")
         assert fail_code == 1
         assert "生成: FAIL" in fail_text
-        assert "FENESTRA" in fail_text
+        assert detail in fail_text
         assert not Path(seen_bad["out_dir"]).exists()
 
 
@@ -2626,9 +2663,10 @@ def test_help_catalog_matches_spec_counts_and_licenses():
     assert gui_help.FEATURES_SUBTITLE == (
         "基于 Nikon Z8 官方固件 C 3.11，整合以下六类共 34 项功能。"
     )
-    # 第 0 组按 r32 整合设计 9.7 节更新正文：来源是 r32，9 项的标题和顺序固定
+    # 第 0 组是 z8-extended 扩展：9 项的标题和顺序固定，目录名是 FWEXT
     fenestra = gui_help.FEATURE_GROUPS[0]
-    assert fenestra.source_label == "fenestra-z8 V71.7-r32"
+    assert fenestra.source_label == "z8-extended（YCX81，提交 80f3a63）"
+    assert fenestra.url == "https://github.com/YCX81/z8-extended"
     assert [item.title for item in fenestra.items] == [
         "Z8 扩展菜单与只读诊断",
         "Nikon Zf 动态胶片颗粒模拟",
@@ -2641,13 +2679,19 @@ def test_help_catalog_matches_spec_counts_and_licenses():
         "原生慢与快动作（S&Q）",
     ]
     grain = fenestra.items[1]
-    assert "没有公开" in grain.description
+    # ZF_GRAIN.BIN 由程序默认放进 FWEXT，第一步可以取消勾选（设计 D14）
+    assert "默认放进存储卡的 FWEXT" in grain.description
+    assert "写入 ZF_GRAIN.BIN" in grain.description
+    assert "本项目不提供" not in grain.description
     assert "没有在真机上验证" in grain.description
     # r32 功能事实（r32 整合设计 9.7 与 3.9 节）：正文按 r32 更新，
     # 上游声称的修复一律写成「待真机确认」，不写成已修复
     catalog_text = _catalog_text()
-    assert "C 4.17 Pure EL1 +USB" in fenestra.items[0].description
+    assert "存储卡根目录存在 FWEXT 目录" in fenestra.items[0].description
+    assert "Pure EL1 (A:)" in fenestra.items[0].description
     assert "C 4.16" not in catalog_text
+    assert "C 4.17" not in catalog_text
+    assert "FENESTRA" not in fenestra.items[0].description
     hdf = fenestra.items[2].description
     assert "RAW 预览应用" in hdf
     assert "仅 HDF" in hdf and "HDF 加颗粒" in hdf
@@ -2665,7 +2709,7 @@ def test_help_catalog_matches_spec_counts_and_licenses():
     assert "对 .HIF 不生效" not in catalog_text
     assert "需手动按回放键查看" not in catalog_text
     assert [group.key for group in gui_help.FEATURE_GROUPS] == [
-        "fenestra",
+        "z8_extended",
         "nfp",
         "spaf",
         "wav",
@@ -2675,7 +2719,7 @@ def test_help_catalog_matches_spec_counts_and_licenses():
     assert len(gui_help.COMPONENTS) == 13
     assert [comp.key for comp in gui_help.COMPONENTS] == [
         "z8modfusion",
-        "fenestra",
+        "z8_extended",
         "nfp",
         "spaf",
         "cardwav",
@@ -2692,6 +2736,16 @@ def test_help_catalog_matches_spec_counts_and_licenses():
         doc.resource_key for comp in gui_help.COMPONENTS for doc in comp.licenses
     }
     assert resource_keys == set(LICENSE_NAMES)
+    # 组件表里没有 fenestra-z8 的许可了：扩展功能的来源是 z8-extended（GPL-3.0-only）
+    assert not any("fenestra" in key for key in resource_keys)
+    assert "z8-extended-LICENSE" in resource_keys
+    # 模型组件给鸟类 TRUNK1、FIELD1 的作者署名（设计 D18）
+    models = _component("models")
+    assert "E7.5-preview" in models.description
+    assert "残念ながら." in models.description
+    assert ("E7.5-preview", "https://tieba.baidu.com/p/11307392932") in models.links
+    # 滤镜槽管理工具读写的是 FWEXT 目录
+    assert "FWEXT" in _component("nikon_slot_manager").description
 
     catalog = _catalog_text()
     for banned in (
@@ -2755,39 +2809,32 @@ def test_help_ffmpeg_component_documents_license_and_sources():
 def test_license_dialog_displays_all_bundled_docs_and_switches_tabs(tmp_path, qapp):
     data, _stock = _fake_data(tmp_path)
     resources = load_resources(data)
-    dialog = gui_help.LicenseDialog(resources, theme.LIGHT, _component("fenestra"))
+    dialog = gui_help.LicenseDialog(resources, theme.LIGHT, _component("z8_extended"))
     assert dialog.minimumSize() == dialog.maximumSize() == QSize(700, 520)
 
-    assert dialog.current_component_key == "fenestra"
-    assert dialog.current_doc_label == "CC BY-NC-SA 4.0"
-    assert dialog.current_resource_key == "fenestra-LICENSE"
-    assert dialog.body_text() == "fenestra-LICENSE 许可全文"
-    assert dialog.windowTitle() == "fenestra-z8 · CC BY-NC-SA 4.0"
-    assert "fenestra-z8" in dialog.header_texts()
-    assert "CC BY-NC-SA 4.0" in dialog.header_texts()
+    assert dialog.current_component_key == "z8_extended"
+    assert dialog.current_doc_label == "GPL-3.0-only"
+    assert dialog.current_resource_key == "z8-extended-LICENSE"
+    assert dialog.body_text() == "z8-extended-LICENSE 许可全文"
+    assert dialog.windowTitle() == "z8-extended · GPL-3.0-only"
+    assert "z8-extended" in dialog.header_texts()
+    assert "GPL-3.0-only" in dialog.header_texts()
 
     pills = [b for b in _buttons(dialog) if b.objectName() == "licenseBtn"]
-    assert [b.text() for b in pills] == [
-        "CC BY-NC-SA 4.0",
-        "LICENSE-Z8",
-        "商业摄影豁免",
-        "NOTICE",
-    ]
+    assert [b.text() for b in pills] == ["GPL-3.0-only", "NOTICE"]
     pills[1].click()
-    assert dialog.current_resource_key == "fenestra-LICENSE-Z8.md"
-    assert dialog.body_text() == "fenestra-LICENSE-Z8.md 许可全文"
-    pills[3].click()
     assert dialog.current_doc_label == "NOTICE"
-    assert dialog.body_text() == "fenestra-NOTICE 许可全文"
-    dialog.select_doc(2)
-    assert dialog.current_resource_key == "fenestra-EXCEPTIONS.md"
-    assert dialog.windowTitle() == "fenestra-z8 · 商业摄影豁免"
+    assert dialog.current_resource_key == "z8-extended-NOTICE.md"
+    assert dialog.body_text() == "z8-extended-NOTICE.md 许可全文"
+    assert dialog.windowTitle() == "z8-extended · NOTICE"
+    dialog.select_doc(0)
+    assert dialog.current_resource_key == "z8-extended-LICENSE"
+    assert dialog.windowTitle() == "z8-extended · GPL-3.0-only"
 
     # 头部与窗口标题都不暴露内部暂存文件名
     shown = dialog.header_texts() + "\n" + dialog.windowTitle()
     for raw_name in (
-        "fenestra-LICENSE-Z8.md",
-        "fenestra-EXCEPTIONS.md",
+        "z8-extended-NOTICE.md",
         "nfp-NOTICE.md",
         "z8-card-wav-LICENSE",
         "LGPL-3.0.txt",
@@ -2941,7 +2988,7 @@ def test_all_dialog_pushbuttons_have_no_enter_default(tmp_path, qapp):
     """两个 QDialog 里的每个按钮都摘掉回车默认态，搜索框回车才不会误触发。"""
     data, _stock = _fake_data(tmp_path)
     resources = load_resources(data)
-    dialog = gui_help.LicenseDialog(resources, theme.LIGHT, _component("fenestra"))
+    dialog = gui_help.LicenseDialog(resources, theme.LIGHT, _component("z8_extended"))
     help_window = gui_help.HelpWindow(resources, theme.LIGHT)
 
     for widget in (dialog, help_window):
@@ -3027,7 +3074,7 @@ def test_help_window_reject_closes_open_license_dialog(tmp_path, qapp):
     data, _stock = _fake_data(tmp_path)
     window = gui_app.App(load_resources(data), tmp_path / "out")
     help_window = window.show_help()
-    dialog = help_window.open_license("fenestra")
+    dialog = help_window.open_license("z8_extended")
     qapp.processEvents()
     assert dialog.isVisible()
 
@@ -3043,7 +3090,7 @@ def test_license_dialog_at_fixed_size_keeps_pills_and_status_visible(tmp_path, q
     """700x520 固定尺寸下文档胶囊可折行、查找状态不裁切、布局最小宽不超标。"""
     data, _stock = _fake_data(tmp_path)
     resources = load_resources(data)
-    dialog = gui_help.LicenseDialog(resources, theme.LIGHT, _component("fenestra"))
+    dialog = gui_help.LicenseDialog(resources, theme.LIGHT, _component("z8_extended"))
     dialog.show()
     qapp.processEvents()
 
@@ -3163,7 +3210,7 @@ def test_help_component_descriptions_align_to_top(tmp_path, qapp):
     hw.show_page("licenses")
     qapp.processEvents()
 
-    fenestra = next(c for c in gui_help.COMPONENTS if c.key == "fenestra")
+    fenestra = next(c for c in gui_help.COMPONENTS if c.key == "z8_extended")
     desc_label = next(
         lbl for lbl in hw.findChildren(QLabel) if lbl.text() == fenestra.description
     )
@@ -3435,7 +3482,6 @@ def test_model_selector_collapsed_by_default_and_passes_default_selection(
                 expected_sha256="d" * 64,
                 message="生成完成，全部校验通过",
                 model_selection=model_selection,
-                combination_key="700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2",
             )
 
         monkeypatch.setattr(controller, "generate", fake_generate)
@@ -3557,10 +3603,15 @@ def test_model_selector_popover_shows_all_category_variants_and_closes_on_esc(qa
         assert popover.title_text() == "主体识别模型 · 鸟类模型说明"
         body = popover.body_text()
         assert "原厂" in body
+        # 两个社区版本（默认 FIELD1）排在前面，署名是 D18 的四项
+        assert "PCNNP744_FIELD1" in body
+        assert "PCNNP744_TRUNK1" in body
         assert "PCNNP744_V4" in body
         assert "PCNNP744_V3_CAL" in body
         assert "PCNNP744_V3" in body
         assert "PCNNP744_V2" in body
+        assert "来源：百度贴吧尼康吧 吧友 残念ながら.，项目 E7.5-preview" in body
+        assert "https://tieba.baidu.com/p/11307392932" in body
 
         # 切换下拉选项后，问号卡片内容保持该类全部模型说明，不随当前选择切换
         selector.set_variant("744", "stock")
@@ -4045,7 +4096,6 @@ def test_generation_result_shows_model_summary(qapp, tmp_path, monkeypatch):
                 expected_sha256="d" * 64,
                 message="生成完成，全部校验通过",
                 model_selection=model_selection,
-                combination_key="700:opt|740:opt|744:stock|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2",
             )
 
         monkeypatch.setattr(controller, "generate", fake_generate)
@@ -4207,9 +4257,11 @@ def test_companion_tools_view_renders_cards_emits_key_and_tracks_busy_state(qapp
             "nfp_f_lut",
             "chroma_atlas",
             "shutter_clipper",
+            "manual_beginner",
+            "manual_full",
         )
 
-        # 页面里只有五张卡片，按注册表顺序排列，没有底部提示条
+        # 视图自己不加分组标题：页面里只有七张卡片，按注册表顺序排列，没有底部提示条
         root = view.layout()
         assert root is not None
         assert [root.itemAt(i).widget() for i in range(root.count())] == [
@@ -6381,7 +6433,7 @@ def test_verify_ffmpeg_frozen_requires_data_directory_binary(
 def test_license_dialog_search_nav_buttons_match_search_height(tmp_path, qapp):
     data, _stock = _fake_data(tmp_path)
     resources = load_resources(data)
-    dialog = gui_help.LicenseDialog(resources, theme.LIGHT, _component("fenestra"))
+    dialog = gui_help.LicenseDialog(resources, theme.LIGHT, _component("z8_extended"))
     dialog.show()
     qapp.processEvents()
     try:
@@ -6420,3 +6472,131 @@ def test_model_card_rules_live_in_the_theme_stylesheet():
     assert f'QLabel#modelStateBadge[state="custom"] {{ background-color: {theme.LIGHT.accent_soft}; color: {theme.LIGHT.accent};' in light
     assert f"QFrame#modelGroup {{ background: {theme.LIGHT.window}; border: none; border-radius: 6px; }}" in light
     assert f"QFrame#modelGroup {{ background: {theme.DARK.window}; border: none; border-radius: 6px; }}" in dark
+
+# ---------- FWEXT：ZF_GRAIN.BIN 复选框、完成框里的报告、使用手册分组（计划丙 Task 3） ----------
+
+
+def test_model_selector_zf_grain_checkbox_is_checked_by_default_and_reset_restores_it(
+    qapp, tmp_path
+):
+    """ZF_GRAIN.BIN 默认写进 FWEXT（D14）：复选框默认勾选，取消勾选算自定义，恢复默认重新勾上。"""
+    from PySide6.QtWidgets import QCheckBox
+
+    data, _stock = _fake_data(tmp_path)
+    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app.show()
+    qapp.processEvents()
+    try:
+        selector = app.model_selector
+        box = selector.findChild(QCheckBox, "zfGrainCheck")
+        assert box is not None
+        assert box.text() == controller.ZF_GRAIN_CHECK_LABEL == "写入 ZF_GRAIN.BIN"
+        assert box.isChecked() is True
+        assert selector.zf_grain() is True
+        assert app.zf_grain() is True
+        assert selector.is_customized() is False
+        # 复选框在标题行里，卡片收起时也看得见
+        assert selector.is_expanded() is False
+        assert box.isVisible() is True
+
+        box.setChecked(False)
+        qapp.processEvents()
+        assert app.zf_grain() is False
+        assert selector.is_customized() is True
+        assert selector.badge_label.text() == "自定义"
+        assert selector.reset_button.isVisible() is True
+
+        selector.reset_button.click()
+        qapp.processEvents()
+        assert selector.zf_grain() is True
+        assert selector.is_customized() is False
+        assert selector.badge_label.text() == "默认"
+    finally:
+        app.close()
+
+
+def test_generate_passes_the_zf_grain_checkbox_to_the_controller(qapp, tmp_path, monkeypatch):
+    """取消勾选后 generate() 收到 zf_grain=False，结果卡片注明不放 ZF_GRAIN.BIN。"""
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    box = _FakeMessageBox()
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+    seen = {}
+
+    def fake_generate(stock_path, resources_arg, out_dir, on_step=None, **extra):
+        seen.update(extra)
+        if on_step is not None:
+            for label in controller.STEP_LABELS.values():
+                on_step(label)
+        return dataclasses.replace(
+            _pass_result(resources_arg.manifest),
+            model_selection=dict(gui_app.DEFAULT_SELECTION),
+            zf_grain=extra.get("zf_grain", True),
+        )
+
+    monkeypatch.setattr(gui_app.controller, "generate", fake_generate)
+    window = gui_app.App(resources, tmp_path / "out")
+    window.model_selector.set_zf_grain(False)
+    assert window.zf_grain() is False
+    _select(window, stock, monkeypatch)
+
+    window.generate()
+    _wait_until(lambda: bool(box.info) and not window.is_generating)
+
+    assert seen["zf_grain"] is False
+    assert "不放 ZF_GRAIN.BIN" in window.result_text()
+    window.close()
+
+
+def test_generate_completion_box_lists_what_was_placed_in_fwext(qapp, tmp_path, monkeypatch):
+    """完成框在拷卡说明后面列出这次的写入、覆盖、删除和不是本程序管理的文件。"""
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    box = _FakeMessageBox()
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+    lines = (
+        "覆盖 PCNNP744.BIN（鸟类=鸟 Bird (FIELD1)）",
+        "删除 ZF_GRAIN.BIN（没有勾选「写入 ZF_GRAIN.BIN」）",
+        "不是本程序管理的文件，没有改动：AFOPT0.CFG",
+    )
+    result = dataclasses.replace(
+        _pass_result(resources.manifest), report_lines=lines, zf_grain=False
+    )
+    monkeypatch.setattr(gui_app.controller, "generate", _fake_generate(result))
+    window = gui_app.App(resources, tmp_path / "out")
+    _select(window, stock, monkeypatch)
+
+    window.generate()
+    _wait_until(lambda: bool(box.info))
+
+    assert gui_app.completion_text(()) == gui_app.COMPLETION_TEXT
+    assert box.info[0] == ("生成完成", gui_app.completion_text(lines))
+    assert box.info[0][1].startswith(gui_app.COMPLETION_TEXT + "\n\n")
+    for line in lines:
+        assert line in box.info[0][1]
+    assert "不放 ZF_GRAIN.BIN" in window.result_text()
+    assert not window.is_generating
+    window.close()
+
+
+def test_companion_tools_page_has_a_manual_section_before_the_manuals(qapp, tmp_path):
+    """配套工具页在两份使用手册前面有一行「使用手册」，每份手册一个「打开」按钮。"""
+    data, _stock = _fake_data(tmp_path)
+    app = gui_app.App(load_resources(data), tmp_path / "out")
+    try:
+        view = app._companion_view
+        root = view.layout()
+        assert root is not None
+        items = [root.itemAt(i).widget() for i in range(root.count())]
+        titles = [w for w in items if isinstance(w, QLabel)]
+        assert [t.text() for t in titles] == [gui_companion_tools.MANUAL_SECTION_TITLE]
+        first_manual = view.button_for("manual_beginner").parentWidget()
+        assert root.indexOf(titles[0]) == root.indexOf(first_manual) - 1
+        assert root.indexOf(view.button_for("manual_full").parentWidget()) == root.count() - 1
+        assert view.card_keys() == tuple(spec.key for spec in COMPANION_TOOLS)
+        assert view.card_keys()[-2:] == gui_companion_tools.MANUAL_KEYS
+        for key in gui_companion_tools.MANUAL_KEYS:
+            assert view.button_for(key).text() == "打开"
+    finally:
+        app.close()
+

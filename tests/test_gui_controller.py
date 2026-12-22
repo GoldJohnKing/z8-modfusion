@@ -1,77 +1,64 @@
 """GUI 控制器测试（z8aio_gui.controller）。
 
-本文件用假文件和替换掉的 run_build，不依赖真实固件输入。
+本文件用假文件和替换掉的 run_build，不依赖真实固件输入。卡上资源也用合成文件：
+按入库的 rules/card-assets.json 在 tmp_path 里现做一份资源目录和清单。
+唯一的慢测试用真实的原厂包、仓库的 card-assets/ 和新底座的补丁。
 """
 
 import hashlib
 import json
 import os
 import shutil
+import struct
 import sys
 from pathlib import Path
 
 import pytest
 
-from z8aio import release
+from z8aio import card_assets, catalog, release
 from z8aio_gui import controller
 from z8aio_gui.resources import Resources
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-RUN_BUILD_STEP_KEYS = (
-    "manifest",
-    "stock",
-    "extract",
-    "patch",
-    "models",
-    "repack",
-    "verify",
-)
+# run_build 报 6 步；控制器在它之后自己报两步：选卡上的模型，建 FWEXT 目录并放入文件。
+RUN_BUILD_STEP_KEYS = ("manifest", "stock", "extract", "patch", "repack", "verify")
+CONTROLLER_STEP_KEYS = ("models", "fenestra")
+ALL_STEP_KEYS = (*RUN_BUILD_STEP_KEYS, *CONTROLLER_STEP_KEYS)
+OWNED_NAMES = card_assets.OWNED_NAMES
+STOCK_PATH = REPO_ROOT / "z8-qemu" / ".local" / "firmware" / "Z_8_0311.bin"
+RELEASE_DIR = REPO_ROOT / "build" / "aio-z8ext"
 _POSIX_CHMOD_GUARD = pytest.mark.skipif(
     sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
     reason="POSIX chmod 权限测试需要非 root POSIX 环境",
 )
+# 裁定 R57：新底座的补丁和清单由 Task 4 生成，在那之前慢测试按 xfail 处理。
+xfail_until_task_4 = pytest.mark.xfail(
+    strict=False, reason="release patch on the new base arrives in Task 4"
+)
 
 
-def _fake_combinations_bytes(
-    *,
-    default_output_sha="d" * 64,
-    custom_key=(
-        "700:stock|740:stock|744:stock|750:stock|754:stock"
-        "|qdata_ani:stock|qdata_veh:stock"
-    ),
-    custom_output_sha="9" * 64,
-):
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _fake_combinations_bytes(*, output_sha: str = "d" * 64) -> bytes:
     payload = {
         "schema": "z8-modfusion-model-combinations/v2",
         "base_main_sha256": "f" * 64,
         "combinations": {
-            "700:opt|740:opt|744:v4|750:cal|754:opt|qdata_ani:v2|qdata_veh:v2": {
+            catalog.combination_key(): {
                 "build_id": "0x35236C7C",
                 "target_main_sha256": "c" * 64,
                 "output_size": 20,
-                "output_sha256": default_output_sha,
-            },
-            custom_key: {
-                "build_id": "0x01000002",
-                "target_main_sha256": "8" * 64,
-                "output_size": 20,
-                "output_sha256": custom_output_sha,
-            },
+                "output_sha256": output_sha,
+            }
         },
     }
     return json.dumps(payload).encode("utf-8")
 
 
-def _manifest(
-    tmp_path,
-    *,
-    stock_sha,
-    stock_size,
-    output_sha="d" * 64,
-    comb_bytes=None,
-):
-    if comb_bytes is None:
-        comb_bytes = _fake_combinations_bytes(default_output_sha=output_sha)
+def _manifest(tmp_path, *, stock_sha, stock_size, output_sha="d" * 64):
+    comb_bytes = _fake_combinations_bytes(output_sha=output_sha)
     payload = {
         "schema": "z8-modfusion-release/v4",
         "firmware_version": "05.01.p1",
@@ -88,7 +75,7 @@ def _manifest(
         "combinations": {
             "filename": "model-combinations.json",
             "size": len(comb_bytes),
-            "sha256": hashlib.sha256(comb_bytes).hexdigest(),
+            "sha256": _sha(comb_bytes),
             "role": "combinations",
         },
         "stock_package": {
@@ -114,11 +101,56 @@ def _manifest(
     return release.load_manifest(path)
 
 
-def _resources(tmp_path):
-    comb_bytes = _fake_combinations_bytes()
-    manifest = _manifest(
-        tmp_path, stock_sha="a" * 64, stock_size=10, comb_bytes=comb_bytes
+def _asset(card_name: str, category: str, version: str) -> bytes:
+    """合成文件：IPU 文件带 64 字节 Z8M1 头（只填魔数和 +0x08 的槽号），其余是裸载荷。"""
+    body = hashlib.sha256(f"{category}:{version}".encode()).digest() * 8
+    if card_name not in card_assets.SLOT_BY_CARD_NAME:
+        return body
+    header = bytearray(card_assets.Z8M1_HEADER_BYTES)
+    header[0:4] = card_assets.Z8M1_MAGIC
+    struct.pack_into("<I", header, 0x08, card_assets.SLOT_BY_CARD_NAME[card_name])
+    return bytes(header) + body
+
+
+def _fake_card_assets(tmp_path: Path) -> tuple[Path, Path]:
+    """按入库清单的 18 个条目合成卡上资源文件和清单，返回 (清单路径, 资源目录)。
+
+    条目的路径、类别、版本和固定文件名取自 rules/card-assets.json，大小和哈希按合成内容算。
+    """
+    assets_dir = tmp_path / "card-assets"
+    files = []
+    for entry in card_assets.load_manifest()["files"]:
+        data = _asset(entry["card_name"], entry["category"], entry["version"])
+        path = assets_dir / entry["path"]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        files.append(
+            {**entry, "size": len(data), "sha256": _sha(data), "source": "synthetic"}
+        )
+    manifest_path = tmp_path / "card-assets.json"
+    manifest_path.write_text(
+        json.dumps({"schema": card_assets.MANIFEST_SCHEMA, "files": files}),
+        encoding="utf-8",
     )
+    return manifest_path, assets_dir
+
+
+def _card_entries(res: Resources) -> list[dict]:
+    return json.loads(res.card_manifest_path.read_text(encoding="utf-8"))["files"]
+
+
+def _source_bytes(res: Resources, category: str, version: str) -> bytes:
+    """合成资源目录里 (类别, 版本) 这个源文件的内容。"""
+    entry = next(
+        e
+        for e in _card_entries(res)
+        if e["category"] == category and e["version"] == version
+    )
+    return (res.card_assets_dir / entry["path"]).read_bytes()
+
+
+def _resources(tmp_path):
+    manifest = _manifest(tmp_path, stock_sha="a" * 64, stock_size=10)
     data = tmp_path / "data"
     data.mkdir()
     patch = data / "fake.patch"
@@ -126,11 +158,12 @@ def _resources(tmp_path):
     models_dir = data / "models"
     models_dir.mkdir()
     comb_path = data / "model-combinations.json"
-    comb_path.write_bytes(comb_bytes)
+    comb_path.write_bytes(_fake_combinations_bytes())
     model_info_path = data / "model-info.json"
     model_info_path.write_text("{}", encoding="utf-8")
     tools_dir = data / "tools"
     tools_dir.mkdir()
+    card_manifest_path, assets_dir = _fake_card_assets(tmp_path)
     return Resources(
         root=data,
         manifest=manifest,
@@ -140,6 +173,8 @@ def _resources(tmp_path):
         combinations_path=comb_path,
         model_info_path=model_info_path,
         tools_dir=tools_dir,
+        card_manifest_path=card_manifest_path,
+        card_assets_dir=assets_dir,
     )
 
 
@@ -204,11 +239,35 @@ def _write_report(
 
 
 def _emit_build_steps(on_step):
+    """像真的 run_build 一样报 6 步。"""
     if on_step is None:
         return
     total = len(RUN_BUILD_STEP_KEYS)
     for index, key in enumerate(RUN_BUILD_STEP_KEYS, start=1):
         on_step(index, total, key)
+
+
+def _fake_run_build(res, calls, *, result="PASS", sha=None, size=None, checks=None):
+    """替换 run_build：记下收到的关键字参数，报 6 步，写出升级包和报告，返回 0 或 1。"""
+
+    def fake_run_build(**kwargs):
+        calls.append(kwargs)
+        _emit_build_steps(kwargs.get("on_step"))
+        output_dir = kwargs["output_dir"]
+        output_dir.mkdir(parents=True, exist_ok=True)
+        (output_dir / res.manifest.output.filename).write_bytes(b"fake package")
+        _write_report(
+            output_dir, res.manifest, result=result, sha=sha, size=size, checks=checks
+        )
+        return 0 if result == "PASS" else 1
+
+    return fake_run_build
+
+
+def _card_models(out_dir: Path) -> dict:
+    return json.loads(
+        (Path(out_dir) / controller.CARD_MODELS_FILENAME).read_text(encoding="utf-8")
+    )
 
 
 # ---------- 输入校验 ----------
@@ -477,74 +536,179 @@ def test_check_input_reports_directory_distinctly(tmp_path):
     assert "不存在" not in status.message
 
 
-def test_write_fenestra_creates_an_empty_directory(tmp_path):
-    dest = tmp_path / "out" / "FENESTRA"
+# ---------- FWEXT 目录 ----------
 
-    result = controller.write_fenestra(dest)
+
+def test_write_fwext_creates_a_missing_directory(tmp_path):
+    dest = tmp_path / "out" / "FWEXT"
+
+    result = controller.write_fwext(dest)
 
     assert result == dest
     assert dest.is_dir()
     assert list(dest.iterdir()) == []
 
 
-@pytest.mark.parametrize("obstacle", ["dir", "file", "symlink", "broken_symlink"])
-def test_write_fenestra_rejects_existing_destination(tmp_path, obstacle):
-    """目标位置已经有目录、普通文件或符号链接时一律拒绝，原有内容原样保留。"""
-    dest = tmp_path / "out" / "FENESTRA"
-    if obstacle == "broken_symlink":
-        dest.parent.mkdir()
-        _symlink_or_skip(dest, tmp_path / "missing-target")
-        marker = None
-    else:
-        marker = _plant_obstacle(dest, obstacle)
+def test_write_fwext_returns_an_existing_directory_and_keeps_its_files(tmp_path):
+    dest = tmp_path / "out" / "FWEXT"
+    marker = _plant_obstacle(dest, "dir")
 
-    with pytest.raises(FileExistsError, match="已存在"):
-        controller.write_fenestra(dest)
+    assert controller.write_fwext(dest) == dest
+    assert controller.write_fwext(dest) == dest
+    assert dest.is_dir()
+    assert [p.name for p in dest.iterdir()] == ["existing.txt"]
+    assert marker.read_text(encoding="utf-8") == "keep"
 
+
+def test_write_fwext_refuses_a_regular_file_at_the_path(tmp_path):
+    dest = tmp_path / "out" / "FWEXT"
+    marker = _plant_obstacle(dest, "file")
+
+    with pytest.raises(FileExistsError):
+        controller.write_fwext(dest)
+
+    assert marker.read_text(encoding="utf-8") == "keep"
+    assert [p.name for p in dest.parent.iterdir()] == ["FWEXT"]
+
+
+def test_write_fwext_passes_a_symlinked_directory_and_placement_refuses_it(tmp_path):
+    """已有的目录一律放行，符号链接的目录也一样；拒绝它的是 card_assets.place_selection()。"""
+    dest = tmp_path / "out" / "FWEXT"
+    marker = _plant_obstacle(dest, "symlink")
+    manifest_path, assets_dir = _fake_card_assets(tmp_path)
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+    assert controller.write_fwext(dest) == dest
+
+    assert dest.is_symlink()
+    assert marker.read_text(encoding="utf-8") == "keep"
+    with pytest.raises(RuntimeError, match="symbolic link"):
+        card_assets.place_selection(
+            dest, manifest, catalog.DEFAULT_SELECTION, assets_dir=assets_dir
+        )
+    assert dest.is_symlink()
+    assert [p.name for p in dest.iterdir()] == ["existing.txt"]
+
+
+def test_write_fwext_refuses_a_broken_symlink(tmp_path):
+    dest = tmp_path / "out" / "FWEXT"
+    dest.parent.mkdir()
+    _symlink_or_skip(dest, tmp_path / "missing-target")
+
+    with pytest.raises(OSError):
+        controller.write_fwext(dest)
+
+    assert dest.is_symlink()
+    assert not dest.exists()
     assert list(dest.parent.iterdir()) == [dest]
-    if marker is not None:
-        assert marker.read_text(encoding="utf-8") == "keep"
-    assert dest.is_symlink() == obstacle.endswith("symlink")
-    assert dest.is_dir() == (obstacle in ("dir", "symlink"))
+
+
+def test_write_fwext_leaves_nothing_behind_when_mkdir_fails(tmp_path, monkeypatch):
+    dest = tmp_path / "out" / "FWEXT"
+    dest.parent.mkdir()
+    real_mkdir = Path.mkdir
+    calls = []
+
+    def failing_mkdir(self, *args, **kwargs):
+        if self == dest:
+            calls.append(kwargs)
+            raise OSError(28, "磁盘空间不足")
+        return real_mkdir(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "mkdir", failing_mkdir)
+
+    with pytest.raises(OSError, match="磁盘空间不足"):
+        controller.write_fwext(dest)
+
+    # 目录一次 mkdir 建出来，已有的目录不报错，失败时 out 里不留任何东西
+    assert len(calls) == 1
+    assert calls[0].get("parents") is True and calls[0].get("exist_ok") is True
+    assert not dest.exists()
+    assert not dest.is_symlink()
+    assert list(dest.parent.iterdir()) == []
 
 
 # ---------- 生成流程 ----------
 
 
-def test_generate_pass_writes_fenestra_and_reports(tmp_path, monkeypatch):
+def test_step_labels_say_card_models_and_fwext():
+    """模型不再写进固件：这一步的文字说模型去存储卡，FWEXT 这一步的文字带目录名。"""
+    assert list(controller.STEP_LABELS) == list(ALL_STEP_KEYS)
+    assert controller.STEP_LABELS["models"] == "选择卡上的对焦优化模型"
+    assert "卡" in controller.STEP_LABELS["models"]
+    assert "写入" not in controller.STEP_LABELS["models"]
+    assert "FWEXT" in controller.STEP_LABELS["fenestra"]
+    assert "FENESTRA" not in "".join(controller.STEP_LABELS.values())
+    # 步骤文字里不写版本号
+    assert all(
+        v not in label for label in controller.STEP_LABELS.values() for v in ("05.00", "05.01")
+    )
+
+
+def test_generate_pass_places_the_default_selection_and_reports(tmp_path, monkeypatch):
     res = _resources(tmp_path)
     out = tmp_path / "out"
-    seen = []
-
-    def fake_run_build(
-        *, stock, patch, output_dir, manifest, force=False, on_step=None, **_extra
-    ):
-        _emit_build_steps(on_step)
-        assert manifest == res.manifest.path
-        _write_report(output_dir, res.manifest)
-        return 0
-
-    monkeypatch.setattr(controller, "run_build", fake_run_build)
+    seen, calls = [], []
+    monkeypatch.setattr(controller, "run_build", _fake_run_build(res, calls))
 
     result = controller.generate(tmp_path / "stock.bin", res, out, on_step=seen.append)
 
+    # run_build 只收到固件这一路的参数，不再收到模型选择、模型目录和组合表
+    assert len(calls) == 1
+    assert set(calls[0]) == {"stock", "patch", "output_dir", "manifest", "on_step"}
+    assert calls[0]["patch"] == res.patch
+    assert calls[0]["manifest"] == res.manifest.path
     assert result.result == "PASS"
     assert result.exit_code == 0
     assert result.message == "生成完成，全部校验通过"
-    assert tuple(controller.STEP_LABELS) == (*RUN_BUILD_STEP_KEYS, "fenestra")
-    assert controller.STEP_LABELS["fenestra"] == "创建 FENESTRA 目录"
-    assert result.steps == tuple(controller.STEP_LABELS.values())
-    assert seen == list(controller.STEP_LABELS.values())
-    # 步骤文字里不写版本号，旧版本的 05.00 和新版本的 05.01 都不该出现
-    assert all(v not in label for label in seen for v in ("05.00", "05.01"))
-    assert res.manifest.version == "05.01.p1"
     assert result.output_name == "Z_8_AIO_0501p1.bin"
     assert result.output_size == res.manifest.output.size
-    assert result.output_sha256 == res.manifest.output.sha256
-    assert result.expected_sha256 == res.manifest.output.sha256
-    # r32 只要一个空的 FENESTRA 目录，里面不再有卡文件
-    assert (out / "FENESTRA").is_dir()
-    assert list((out / "FENESTRA").iterdir()) == []
+    assert result.output_sha256 == result.expected_sha256 == res.manifest.output.sha256
+    assert result.model_selection == dict(catalog.DEFAULT_SELECTION)
+    assert result.zf_grain is True
+    assert not hasattr(result, "combination_key")
+    assert result.steps == tuple(controller.STEP_LABELS.values())
+    assert seen == list(controller.STEP_LABELS.values())
+    assert res.manifest.version == "05.01.p1"
+
+    # FWEXT 里正好是 8 个固定文件名，每个与所选版本的源文件逐字节相同
+    fwext = out / "FWEXT"
+    assert fwext.is_dir()
+    assert sorted(p.name for p in fwext.iterdir()) == sorted(OWNED_NAMES)
+    written = result.placement["written"]
+    assert [w["card_name"] for w in written] == list(OWNED_NAMES)
+    assert [w["overwritten"] for w in written] == [False] * 8
+    for entry in written:
+        category = card_assets.CATEGORY_BY_CARD_NAME[entry["card_name"]]
+        source = _source_bytes(res, category, entry["source_version"])
+        assert (fwext / entry["card_name"]).read_bytes() == source
+        assert entry["sha256"] == _sha(source)
+    assert result.placement["deleted"] == []
+    assert result.placement["unowned"] == []
+
+    # card-models.json：每个投放文件的固定文件名、来源版本和 SHA-256，含 ZF_GRAIN.BIN
+    payload = _card_models(out)
+    assert payload["schema"] == controller.CARD_MODELS_SCHEMA
+    assert payload["directory"] == "FWEXT"
+    assert payload["files"] == written
+    assert payload["deleted"] == []
+    assert payload["unowned"] == []
+    grain = next(f for f in payload["files"] if f["card_name"] == "ZF_GRAIN.BIN")
+    assert grain["source_version"] == "grain"
+    assert grain["sha256"] == _sha((fwext / "ZF_GRAIN.BIN").read_bytes())
+
+    # 报告逐个列出写入
+    assert result.report_lines == (
+        "写入 PCNNP700.BIN（人物=人 People）",
+        "写入 PCNNP740.BIN（动物=动物 Animal）",
+        "写入 PCNNP744.BIN（鸟类=鸟 Bird (FIELD1)）",
+        "写入 PCNNP750.BIN（车辆=车辆 Vehicle (CAL)）",
+        "写入 PCNNP754.BIN（飞机=飞机 Airplane）",
+        "写入 QDATA_ANI.BIN（自动模式动物=自动模式动物 Animal (V2)）",
+        "写入 QDATA_VEH.BIN（自动模式车辆=自动模式车辆 Vehicle (V2)）",
+        "写入 ZF_GRAIN.BIN（胶片颗粒）",
+    )
+    assert controller.check_fwext(out) == (True, "")
 
 
 def test_generate_does_not_mutate_global_stdio(tmp_path, monkeypatch):
@@ -553,12 +717,10 @@ def test_generate_does_not_mutate_global_stdio(tmp_path, monkeypatch):
     orig_out, orig_err = sys.stdout, sys.stderr
     observed = []
 
-    def fake_run_build(
-        *, stock, patch, output_dir, manifest, force=False, on_step=None, **_extra
-    ):
+    def fake_run_build(**kwargs):
         observed.append((sys.stdout is orig_out, sys.stderr is orig_err))
-        _emit_build_steps(on_step)
-        _write_report(output_dir, res.manifest)
+        _emit_build_steps(kwargs.get("on_step"))
+        _write_report(kwargs["output_dir"], res.manifest)
         return 0
 
     monkeypatch.setattr(controller, "run_build", fake_run_build)
@@ -571,18 +733,119 @@ def test_generate_does_not_mutate_global_stdio(tmp_path, monkeypatch):
     assert sys.stderr is orig_err
 
 
-def test_generate_fail_leaves_no_fenestra(tmp_path, monkeypatch):
+def test_generate_zf_grain_unchecked_deletes_the_grain_and_names_the_checkbox(
+    tmp_path, monkeypatch
+):
+    """复选框关掉：ZF_GRAIN.BIN 删除，报告里的原因是复选框，不是原厂。"""
     res = _resources(tmp_path)
     out = tmp_path / "out"
+    fwext = out / "FWEXT"
+    fwext.mkdir(parents=True)
+    for name in OWNED_NAMES:
+        (fwext / name).write_bytes(f"old: {name}".encode())
+    monkeypatch.setattr(controller, "run_build", _fake_run_build(res, []))
+    selection = dict(catalog.DEFAULT_SELECTION, **{"744": "stock"})
 
-    def fake_run_build(
-        *, stock, patch, output_dir, manifest, force=False, on_step=None, **_extra
-    ):
-        output_dir.mkdir(parents=True, exist_ok=True)
-        _write_report(output_dir, res.manifest, result="FAIL")
-        return 1
+    result = controller.generate(
+        tmp_path / "stock.bin", res, out, model_selection=selection, zf_grain=False
+    )
 
-    monkeypatch.setattr(controller, "run_build", fake_run_build)
+    assert result.result == "PASS"
+    assert result.model_selection == selection
+    assert result.zf_grain is False
+    assert result.placement["deleted"] == [
+        {
+            "card_name": "PCNNP744.BIN",
+            "reason": "stock",
+            "sha256": _sha(b"old: PCNNP744.BIN"),
+        },
+        {
+            "card_name": "ZF_GRAIN.BIN",
+            "reason": "zf_grain unchecked",
+            "sha256": _sha(b"old: ZF_GRAIN.BIN"),
+        },
+    ]
+    assert not (fwext / "PCNNP744.BIN").exists()
+    assert not (fwext / "ZF_GRAIN.BIN").exists()
+    assert sorted(p.name for p in fwext.iterdir()) == sorted(
+        n for n in OWNED_NAMES if n not in ("PCNNP744.BIN", "ZF_GRAIN.BIN")
+    )
+    assert [w["overwritten"] for w in result.placement["written"]] == [True] * 6
+    lines = result.report_lines
+    assert "覆盖 PCNNP700.BIN（人物=人 People）" in lines
+    assert "删除 PCNNP744.BIN（选了原厂，卡上不放这个文件）" in lines
+    grain_line = "删除 ZF_GRAIN.BIN（没有勾选「写入 ZF_GRAIN.BIN」）"
+    assert grain_line in lines
+    assert "原厂" not in grain_line
+    assert all("原厂" not in line for line in lines if "ZF_GRAIN" in line)
+    payload = _card_models(out)
+    assert "ZF_GRAIN.BIN" not in {f["card_name"] for f in payload["files"]}
+    assert payload["deleted"] == result.placement["deleted"]
+    assert controller.check_fwext(out) == (True, "")
+
+
+def test_generate_lists_unowned_files_and_leaves_them_alone(tmp_path, monkeypatch):
+    """FWEXT 里不是本程序管理的文件和子目录一律不动，名字列进报告。"""
+    res = _resources(tmp_path)
+    out = tmp_path / "out"
+    fwext = out / "FWEXT"
+    keep = {
+        "AFOPT0.CFG": b"user: af options",
+        "BIRD_C2.BIN": b"user: bird stage 2",
+        "LUTS/my.cube": b"user: lut",
+        "PCNNP744.BIN": b"old: bird",
+    }
+    for rel, data in keep.items():
+        path = fwext / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        os.utime(path, (1_600_000_000, 1_600_000_000))
+    monkeypatch.setattr(controller, "run_build", _fake_run_build(res, []))
+
+    result = controller.generate(tmp_path / "stock.bin", res, out)
+
+    assert result.result == "PASS"
+    assert result.placement["unowned"] == ["AFOPT0.CFG", "BIRD_C2.BIN", "LUTS"]
+    assert result.report_lines[-1] == (
+        "不是本程序管理的文件，没有改动：AFOPT0.CFG、BIRD_C2.BIN、LUTS"
+    )
+    for rel in ("AFOPT0.CFG", "BIRD_C2.BIN", "LUTS/my.cube"):
+        path = fwext / rel
+        assert path.read_bytes() == keep[rel]
+        assert path.stat().st_mtime == 1_600_000_000
+    # 固定文件名 PCNNP744.BIN 换成所选版本
+    assert (fwext / "PCNNP744.BIN").read_bytes() == _source_bytes(res, "744", "field1")
+    bird = next(w for w in result.placement["written"] if w["card_name"] == "PCNNP744.BIN")
+    assert bird["overwritten"] is True
+    assert _card_models(out)["unowned"] == ["AFOPT0.CFG", "BIRD_C2.BIN", "LUTS"]
+
+
+def test_generate_rejects_an_invalid_selection_before_building(tmp_path, monkeypatch):
+    res = _resources(tmp_path)
+    calls = []
+    monkeypatch.setattr(controller, "run_build", _fake_run_build(res, calls))
+    out = tmp_path / "out"
+
+    result = controller.generate(
+        tmp_path / "stock.bin", res, out, model_selection={"744": "feild1"}
+    )
+
+    assert result.result == "ERROR"
+    assert result.exit_code == 2
+    assert "模型选择无效" in result.message
+    assert "feild1" in result.message
+    assert result.steps == ()
+    assert result.placement is None
+    assert calls == []
+    assert not out.exists()
+
+
+def test_generate_fail_leaves_no_fwext(tmp_path, monkeypatch):
+    res = _resources(tmp_path)
+    out = tmp_path / "out"
+    monkeypatch.setattr(
+        controller, "run_build", _fake_run_build(res, [], result="FAIL")
+    )
 
     result = controller.generate(tmp_path / "stock.bin", res, out)
 
@@ -590,7 +853,9 @@ def test_generate_fail_leaves_no_fenestra(tmp_path, monkeypatch):
     assert result.exit_code == 1
     assert result.message == "生成失败，请查看 out/verification.json"
     assert result.output_name is None
-    assert not (out / "FENESTRA").exists()
+    assert result.placement is None
+    assert not (out / "FWEXT").exists()
+    assert not (out / controller.CARD_MODELS_FILENAME).exists()
 
 
 @pytest.mark.parametrize(
@@ -601,6 +866,7 @@ def test_generate_fail_leaves_no_fenestra(tmp_path, monkeypatch):
         ("output.collision", "冲突"),
         ("patch.apply", "补丁"),
         ("main.identity.build_id", "身份校验失败"),
+        ("main.target.sha256", "合成固件与清单的目标校验不一致"),
         ("custom.unknown.check", "custom.unknown.check"),
     ],
 )
@@ -609,23 +875,20 @@ def test_generate_surfaces_first_failed_check_reason(
 ):
     res = _resources(tmp_path)
     out = tmp_path / "out"
-
-    def fake_run_build(
-        *, stock, patch, output_dir, manifest, force=False, on_step=None, **_extra
-    ):
-        _write_report(
-            output_dir,
-            res.manifest,
+    monkeypatch.setattr(
+        controller,
+        "run_build",
+        _fake_run_build(
+            res,
+            [],
             result="FAIL",
             checks=[
                 {"id": "input.stock.exists", "status": "PASS", "detail": "ok"},
                 {"id": check_id, "status": "FAIL", "detail": "mismatch detail"},
                 {"id": "container.readback", "status": "FAIL", "detail": "later"},
             ],
-        )
-        return 1
-
-    monkeypatch.setattr(controller, "run_build", fake_run_build)
+        ),
+    )
 
     result = controller.generate(tmp_path / "stock.bin", res, out)
 
@@ -633,30 +896,21 @@ def test_generate_surfaces_first_failed_check_reason(
     assert result.exit_code == 1
     assert expected_snippet in result.message
     assert "verification.json" in result.message
-    assert not (out / "FENESTRA").exists()
+    assert not (out / "FWEXT").exists()
 
 
-def test_generate_cleans_up_partial_out_when_write_fenestra_fails(
+def test_generate_cleans_up_partial_out_when_the_fwext_step_fails(
     tmp_path, monkeypatch
 ):
     res = _resources(tmp_path)
     out = tmp_path / "out"
     seen = []
+    monkeypatch.setattr(controller, "run_build", _fake_run_build(res, []))
 
-    def fake_run_build(
-        *, stock, patch, output_dir, manifest, force=False, on_step=None, **_extra
-    ):
-        _emit_build_steps(on_step)
-        output_dir.mkdir(parents=True, exist_ok=True)
-        (output_dir / res.manifest.output.filename).write_bytes(b"fake package")
-        _write_report(output_dir, res.manifest, result="PASS")
-        return 0
-
-    def fail_fenestra(_dest):
+    def fail_fwext(_dest):
         raise OSError(28, "No space left on device")
 
-    monkeypatch.setattr(controller, "run_build", fake_run_build)
-    monkeypatch.setattr(controller, "write_fenestra", fail_fenestra)
+    monkeypatch.setattr(controller, "write_fwext", fail_fwext)
 
     result = controller.generate(tmp_path / "stock.bin", res, out, on_step=seen.append)
 
@@ -665,7 +919,7 @@ def test_generate_cleans_up_partial_out_when_write_fenestra_fails(
     assert result.output_name is None
     assert result.output_size is None
     assert result.output_sha256 is None
-    assert "FENESTRA" in result.message
+    assert "FWEXT" in result.message
     assert "No space left on device" in result.message
     assert seen == list(controller.STEP_LABELS.values())
     assert not (out / res.manifest.output.filename).exists()
@@ -673,41 +927,114 @@ def test_generate_cleans_up_partial_out_when_write_fenestra_fails(
     assert not out.exists()
 
 
-@pytest.mark.parametrize("obstacle", ["dir", "file", "symlink"])
-def test_generate_cleans_up_partial_out_when_fenestra_already_exists(
+@pytest.mark.parametrize("obstacle", ["file", "symlink"])
+def test_generate_cleans_up_partial_out_when_fwext_is_not_a_directory(
     tmp_path, monkeypatch, obstacle
 ):
-    """out 里已经有同名的 FENESTRA 目录、文件或链接时不覆盖它，半成品升级包照样清掉。"""
+    """out 里同名的 FWEXT 是文件或指向目录的符号链接时不碰它，半成品升级包照样清掉。"""
     res = _resources(tmp_path)
     out = tmp_path / "out"
-    marker = _plant_obstacle(out / "FENESTRA", obstacle)
-
-    def fake_run_build(
-        *, stock, patch, output_dir, manifest, force=False, on_step=None, **_extra
-    ):
-        _emit_build_steps(on_step)
-        (output_dir / res.manifest.output.filename).write_bytes(b"fake package")
-        _write_report(output_dir, res.manifest, result="PASS")
-        return 0
-
-    monkeypatch.setattr(controller, "run_build", fake_run_build)
+    marker = _plant_obstacle(out / "FWEXT", obstacle)
+    monkeypatch.setattr(controller, "run_build", _fake_run_build(res, []))
 
     result = controller.generate(tmp_path / "stock.bin", res, out)
 
     assert result.result == "ERROR"
     assert result.exit_code == 2
-    assert "FENESTRA" in result.message
-    assert result.steps[-1] == "创建 FENESTRA 目录"
+    assert "FWEXT" in result.message
+    assert result.steps[-1] == controller.STEP_LABELS["fenestra"]
     assert not (out / res.manifest.output.filename).exists()
     assert not (out / "verification.json").exists()
     assert marker.read_text(encoding="utf-8") == "keep"
+    assert out.is_dir()
+    assert (out / "FWEXT").is_symlink() == (obstacle == "symlink")
+
+
+def test_generate_cleans_up_when_a_card_asset_does_not_match_the_manifest(
+    tmp_path, monkeypatch
+):
+    """源文件与清单不符时什么都不投放：核对在创建目录之前，半成品升级包清掉。"""
+    res = _resources(tmp_path)
+    out = tmp_path / "out"
+    grain = res.card_assets_dir / "filmsim" / "ZF_GRAIN.BIN"
+    grain.write_bytes(grain.read_bytes() + b"\x00")
+    monkeypatch.setattr(controller, "run_build", _fake_run_build(res, []))
+
+    result = controller.generate(tmp_path / "stock.bin", res, out)
+
+    assert result.result == "ERROR"
+    assert result.exit_code == 2
+    assert "FWEXT" in result.message
+    assert "ZF_GRAIN.BIN" in result.message
+    assert not (out / res.manifest.output.filename).exists()
+    assert not out.exists()
+
+
+def _fail_second_write(monkeypatch):
+    """让第二个文件的写入失败（磁盘满之类的错误），返回写过的文件名。"""
+    real_write = card_assets._write_replaced
+    written: list[str] = []
+
+    def fail_second(target, data):
+        written.append(target.name)
+        if len(written) == 2:
+            raise OSError(28, "No space left on device")
+        return real_write(target, data)
+
+    monkeypatch.setattr(card_assets, "_write_replaced", fail_second)
+    return written
+
+
+def test_generate_removes_the_fwext_it_created_when_placement_fails_midway(
+    tmp_path, monkeypatch
+):
+    """投放中途出错：这次建出来的 FWEXT 连同里面已写出的固定文件名一起清掉，out 不留。"""
+    res = _resources(tmp_path)
+    out = tmp_path / "out"
+    monkeypatch.setattr(controller, "run_build", _fake_run_build(res, []))
+    written = _fail_second_write(monkeypatch)
+
+    result = controller.generate(tmp_path / "stock.bin", res, out)
+
+    assert result.result == "ERROR"
+    assert result.exit_code == 2
+    assert "No space left on device" in result.message
+    assert written == ["PCNNP700.BIN", "PCNNP740.BIN"]
+    assert not out.exists()
+
+
+def test_generate_keeps_an_existing_fwext_when_placement_fails_midway(
+    tmp_path, monkeypatch
+):
+    """原来就有的 FWEXT 出错后留着：里面不是本程序管理的文件不动，半成品升级包清掉。"""
+    res = _resources(tmp_path)
+    out = tmp_path / "out"
+    fwext = out / "FWEXT"
+    fwext.mkdir(parents=True)
+    (fwext / "AFOPT0.CFG").write_bytes(b"user: config")
+    (fwext / "QDATA_VEH.BIN").write_bytes(b"old: vehicle")
+    monkeypatch.setattr(controller, "run_build", _fake_run_build(res, []))
+    _fail_second_write(monkeypatch)
+
+    result = controller.generate(tmp_path / "stock.bin", res, out)
+
+    assert result.result == "ERROR"
+    assert result.exit_code == 2
+    assert (fwext / "AFOPT0.CFG").read_bytes() == b"user: config"
+    assert (fwext / "QDATA_VEH.BIN").read_bytes() == b"old: vehicle"
+    assert (fwext / "PCNNP700.BIN").read_bytes() == _source_bytes(res, "700", "opt")
+    assert not (fwext / "PCNNP740.BIN").exists()
+    assert not (out / res.manifest.output.filename).exists()
+    assert not (out / "verification.json").exists()
     assert out.is_dir()
 
 
 def test_generate_error_code_two(tmp_path, monkeypatch):
     res = _resources(tmp_path)
+    calls = []
 
     def fake_run_build(**kwargs):
+        calls.append(kwargs)
         return 2
 
     monkeypatch.setattr(controller, "run_build", fake_run_build)
@@ -717,6 +1044,7 @@ def test_generate_error_code_two(tmp_path, monkeypatch):
     assert result.result == "ERROR"
     assert result.exit_code == 2
     assert "verification.json" not in result.message
+    assert calls[0].keys() == {"stock", "patch", "output_dir", "manifest", "on_step"}
 
 
 def test_generate_real_run_build_rejects_unwritable_out(tmp_path):
@@ -734,67 +1062,25 @@ def test_generate_real_run_build_rejects_unwritable_out(tmp_path):
 def test_generate_rejects_report_hash_mismatch(tmp_path, monkeypatch):
     res = _resources(tmp_path)
     out = tmp_path / "out"
-
-    def fake_run_build(
-        *, stock, patch, output_dir, manifest, force=False, on_step=None, **_extra
-    ):
-        _write_report(output_dir, res.manifest, sha="f" * 64)
-        return 0
-
-    monkeypatch.setattr(controller, "run_build", fake_run_build)
+    monkeypatch.setattr(controller, "run_build", _fake_run_build(res, [], sha="f" * 64))
 
     result = controller.generate(tmp_path / "stock.bin", res, out)
 
     assert result.result == "FAIL"
     assert result.output_sha256 == "f" * 64
-    assert not (out / "FENESTRA").exists()
+    assert not (out / "FWEXT").exists()
 
 
 def test_generate_rejects_bool_size_in_report(tmp_path, monkeypatch):
     res = _resources(tmp_path)
     out = tmp_path / "out"
-
-    def fake_run_build(
-        *, stock, patch, output_dir, manifest, force=False, on_step=None, **_extra
-    ):
-        _write_report(output_dir, res.manifest, size=True)
-        return 0
-
-    monkeypatch.setattr(controller, "run_build", fake_run_build)
+    monkeypatch.setattr(controller, "run_build", _fake_run_build(res, [], size=True))
 
     result = controller.generate(tmp_path / "stock.bin", res, out)
 
     assert result.result == "FAIL"
     assert result.output_size is None
-    assert not (out / "FENESTRA").exists()
-
-
-
-
-
-def test_write_fenestra_leaves_nothing_behind_when_mkdir_fails(tmp_path, monkeypatch):
-    dest = tmp_path / "out" / "FENESTRA"
-    dest.parent.mkdir()
-    real_mkdir = Path.mkdir
-    calls = []
-
-    def failing_mkdir(self, *args, **kwargs):
-        if self == dest:
-            calls.append(kwargs)
-            raise OSError(28, "磁盘空间不足")
-        return real_mkdir(self, *args, **kwargs)
-
-    monkeypatch.setattr(Path, "mkdir", failing_mkdir)
-
-    with pytest.raises(OSError, match="磁盘空间不足"):
-        controller.write_fenestra(dest)
-
-    # 目录一次 mkdir 建出来，失败时 out 里不留任何东西，也不会接受一个已存在的目录
-    assert len(calls) == 1
-    assert calls[0].get("parents") is True and calls[0].get("exist_ok") is False
-    assert not dest.exists()
-    assert not dest.is_symlink()
-    assert list(dest.parent.iterdir()) == []
+    assert not (out / "FWEXT").exists()
 
 
 def test_generate_handles_malformed_or_null_output_report(tmp_path, monkeypatch):
@@ -818,91 +1104,124 @@ def test_generate_handles_malformed_or_null_output_report(tmp_path, monkeypatch)
 
         assert result.result == "FAIL"
         assert "verification.json" in result.message
-        assert not (out / "FENESTRA").exists()
+        assert not (out / "FWEXT").exists()
 
 
-def test_step_labels_include_models_step():
-    keys = list(controller.STEP_LABELS.keys())
-    assert keys == [
-        "manifest",
-        "stock",
-        "extract",
-        "patch",
-        "models",
-        "repack",
-        "verify",
-        "fenestra",
-    ]
-    assert controller.STEP_LABELS["models"] == "写入对焦优化模型"
+# ---------- 自检：FWEXT 与 card-models.json ----------
 
 
-def test_generate_forwards_model_selection_and_paths(tmp_path, monkeypatch):
+def _generated(tmp_path, monkeypatch, **generate_kwargs):
     res = _resources(tmp_path)
-    stock = tmp_path / "Z_8_0311.bin"
-    stock.write_bytes(b"1234")
     out = tmp_path / "out"
-    custom_sel = {
-        "700": "stock",
-        "740": "stock",
-        "744": "stock",
-        "750": "stock",
-        "754": "stock",
-        "qdata_ani": "stock",
-        "qdata_veh": "stock",
-    }
-    captured = {}
-
-    def fake_build(
-        *,
-        stock,
-        patch,
-        output_dir,
-        manifest,
-        on_step=None,
-        model_selection=None,
-        models_dir=None,
-        combinations_path=None,
-    ):
-        captured["model_selection"] = model_selection
-        captured["models_dir"] = models_dir
-        captured["combinations_path"] = combinations_path
-        for i, key in enumerate(RUN_BUILD_STEP_KEYS, 1):
-            if on_step is not None:
-                on_step(i, len(RUN_BUILD_STEP_KEYS), key)
-        output_dir.mkdir(parents=True, exist_ok=True)
-        (output_dir / "verification.json").write_text(
-            json.dumps(
-                {
-                    "result": "PASS",
-                    "combination": (
-                        "700:stock|740:stock|744:stock|750:stock|754:stock"
-                        "|qdata_ani:stock|qdata_veh:stock"
-                    ),
-                    "output": {"size": 20, "sha256": "9" * 64},
-                }
-            ),
-            encoding="utf-8",
-        )
-        return 0
-
-    monkeypatch.setattr(controller, "run_build", fake_build)
-    seen = []
+    monkeypatch.setattr(controller, "run_build", _fake_run_build(res, []))
     result = controller.generate(
-        stock=stock,
-        resources=res,
-        out_dir=out,
-        on_step=seen.append,
-        model_selection=custom_sel,
+        tmp_path / "stock.bin", res, out, **generate_kwargs
     )
-
-    assert captured["model_selection"] == custom_sel
-    assert captured["models_dir"] == res.models_dir
-    assert captured["combinations_path"] == res.combinations_path
     assert result.result == "PASS"
-    assert result.expected_sha256 == "9" * 64
-    assert result.output_sha256 == "9" * 64
-    assert result.combination_key == (
-        "700:stock|740:stock|744:stock|750:stock|754:stock"
-        "|qdata_ani:stock|qdata_veh:stock"
+    return out
+
+
+def test_check_fwext_passes_for_a_fresh_output_directory(tmp_path, monkeypatch):
+    out = _generated(tmp_path, monkeypatch)
+
+    assert controller.check_fwext(out) == (True, "")
+
+
+def test_check_fwext_reports_a_changed_file(tmp_path, monkeypatch):
+    out = _generated(tmp_path, monkeypatch)
+    (out / "FWEXT" / "PCNNP700.BIN").write_bytes(b"tampered")
+
+    ok, detail = controller.check_fwext(out)
+
+    assert ok is False
+    assert "PCNNP700.BIN" in detail and "SHA-256" in detail
+
+
+def test_check_fwext_reports_a_missing_file(tmp_path, monkeypatch):
+    out = _generated(tmp_path, monkeypatch)
+    (out / "FWEXT" / "QDATA_VEH.BIN").unlink()
+
+    ok, detail = controller.check_fwext(out)
+
+    assert ok is False
+    assert "QDATA_VEH.BIN" in detail and "缺少" in detail
+
+
+def test_check_fwext_reports_an_owned_name_that_was_not_placed(tmp_path, monkeypatch):
+    out = _generated(tmp_path, monkeypatch, zf_grain=False)
+    assert controller.check_fwext(out) == (True, "")
+    (out / "FWEXT" / "ZF_GRAIN.BIN").write_bytes(b"stray")
+
+    ok, detail = controller.check_fwext(out)
+
+    assert ok is False
+    assert "ZF_GRAIN.BIN" in detail and "没有投放" in detail
+
+
+def test_check_fwext_reports_missing_directory_and_missing_list(tmp_path):
+    assert controller.check_fwext(tmp_path / "nothing") == (
+        False,
+        "输出目录里没有 FWEXT 目录",
     )
-    assert seen == [controller.STEP_LABELS[k] for k in (*RUN_BUILD_STEP_KEYS, "fenestra")]
+    (tmp_path / "nothing" / "FWEXT").mkdir(parents=True)
+    ok, detail = controller.check_fwext(tmp_path / "nothing")
+    assert ok is False
+    assert "card-models.json" in detail
+
+
+def test_check_fwext_reports_an_unreadable_list(tmp_path):
+    out = tmp_path / "out"
+    (out / "FWEXT").mkdir(parents=True)
+    (out / controller.CARD_MODELS_FILENAME).write_text("{not-json", encoding="utf-8")
+
+    ok, detail = controller.check_fwext(out)
+
+    assert ok is False
+    assert "card-models.json" in detail
+
+
+# ---------- 真实输入（慢） ----------
+
+
+@xfail_until_task_4
+@pytest.mark.slow
+def test_generate_with_real_inputs(tmp_path):
+    """端到端：真实原厂包、真实 run_build、仓库的 card-assets/。
+
+    补丁按仓库的 release-manifest.json 取自 build/aio-z8ext/。Task 4 生成新底座的补丁和
+    清单之前，这个测试按 xfail 处理；Task 4 去掉标记（裁定 R57）。
+    """
+    manifest = release.load_manifest(REPO_ROOT / "release-manifest.json")
+    res = Resources(
+        root=REPO_ROOT,
+        manifest=manifest,
+        patch=RELEASE_DIR / manifest.patch.filename,
+        licenses={},
+        models_dir=REPO_ROOT / "build" / "gui-data" / "models",
+        combinations_path=REPO_ROOT / manifest.combinations.filename,
+        model_info_path=REPO_ROOT / "model-info.json",
+        tools_dir=REPO_ROOT / "build" / "gui-data" / "tools",
+        card_manifest_path=card_assets.MANIFEST,
+        card_assets_dir=card_assets.CARD_ASSETS_DIR,
+    )
+    out = tmp_path / "out"
+
+    result = controller.generate(STOCK_PATH, res, out)
+
+    assert result.result == "PASS", result.message
+    assert result.steps == tuple(controller.STEP_LABELS.values())
+    assert result.output_sha256 == manifest.output.sha256
+    assert (out / manifest.output.filename).is_file()
+    assert controller.check_fwext(out) == (True, "")
+    placed = {w["card_name"]: w for w in result.placement["written"]}
+    assert set(placed) == set(OWNED_NAMES)
+    entries = card_assets.load_manifest()["files"]
+    for name, written in placed.items():
+        entry = next(
+            e
+            for e in entries
+            if e["card_name"] == name and e["version"] == written["source_version"]
+        )
+        placed_bytes = (out / "FWEXT" / name).read_bytes()
+        assert placed_bytes == (card_assets.CARD_ASSETS_DIR / entry["path"]).read_bytes()
+        assert written["sha256"] == _sha(placed_bytes)

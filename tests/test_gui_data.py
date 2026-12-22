@@ -31,10 +31,8 @@ LICENSE_SOURCES = {
     "LICENSE": "project license",
     "refs/z8-card-wav/LICENSE": "cardwav license",
     "refs/z8-card-wav/NOTICE.md": "cardwav notice",
-    "refs/fenestra-z8/LICENSE": "fenestra license",
-    "refs/fenestra-z8/LICENSE-Z8.md": "fenestra license z8",
-    "refs/fenestra-z8/EXCEPTIONS.md": "fenestra exceptions",
-    "refs/fenestra-z8/NOTICE": "fenestra notice",
+    "refs/z8-extended/LICENSE": "z8-extended license",
+    "refs/z8-extended/NOTICE.md": "z8-extended notice",
     "refs/NikonFirmwarePatch/NOTICE.md": "nfp notice",
     "assets/LICENSE-LGPL-3.0.txt": "lgpl text",
     "assets/LICENSE-GPL-3.0.txt": "gpl text",
@@ -54,14 +52,12 @@ STAGED_LICENSES = [
     "LICENSE",
     "Octicons-MIT.txt",
     "Sarasa-OFL-1.1.txt",
-    "fenestra-EXCEPTIONS.md",
-    "fenestra-LICENSE",
-    "fenestra-LICENSE-Z8.md",
-    "fenestra-NOTICE",
     "nfp-NOTICE.md",
     "nikon-slot-manager-LICENSE",
     "z8-card-wav-LICENSE",
     "z8-card-wav-NOTICE",
+    "z8-extended-LICENSE",
+    "z8-extended-NOTICE.md",
 ]
 
 
@@ -118,7 +114,7 @@ MODEL_SOURCE_PATHS = {
 
 
 def _fake_repo(tmp_path: Path, *, manifest_patch_sha: str | None = None):
-    """假仓库：合法 v4 清单、补丁、映射表、17 个模型文件、2 份配套工具网页、十六份许可文本和两个 SVG 图标。"""
+    """假仓库：合法 v4 清单、补丁、映射表、17 个模型文件、5 个内嵌配套工具文件（两份网页、一个压缩包和两份使用手册）、十四份许可文本和两个 SVG 图标。"""
     repo = tmp_path / "repo"
     repo.mkdir(parents=True)
     patch_bytes = b"fake patch bytes"
@@ -418,7 +414,12 @@ def test_bundled_license_texts_are_the_real_ones():
     assert "MIT License" in octicons and "GitHub" in octicons
     sarasa = (REPO_ROOT / "assets" / "LICENSE-Sarasa-OFL-1.1.txt").read_text(encoding="utf-8")
     assert "SIL Open Font License" in sarasa and "Belleve Invis" in sarasa
-    assert (REPO_ROOT / "refs" / "fenestra-z8" / "EXCEPTIONS.md").is_file()
+    # 扩展功能的来源是 z8-extended（GPL-3.0-only，YCX81）：许可正文和 NOTICE 都随程序分发
+    z8ext_license = (REPO_ROOT / "refs" / "z8-extended" / "LICENSE").read_text(encoding="utf-8")
+    assert z8ext_license.lstrip().startswith("GNU GENERAL PUBLIC LICENSE")
+    assert "Version 3, 29 June 2007" in z8ext_license
+    z8ext_notice = (REPO_ROOT / "refs" / "z8-extended" / "NOTICE.md").read_text(encoding="utf-8")
+    assert "GPL-3.0-only" in z8ext_notice and "YCX81" in z8ext_notice
     assert (REPO_ROOT / "refs" / "NikonFirmwarePatch" / "NOTICE.md").is_file()
     slot_lic = (REPO_ROOT / "refs" / "nikon-slot-manager" / "LICENSE").read_text(
         encoding="utf-8"
@@ -447,7 +448,7 @@ def test_bundled_license_texts_are_the_real_ones():
 
 
 def test_license_manifest_is_single_sourced(script, resources_mod):
-    assert len(z8aio_gui.LICENSE_SOURCES) == 16
+    assert len(z8aio_gui.LICENSE_SOURCES) == 14
     assert z8aio_gui.LICENSE_NAMES == tuple(
         staged for _rel, staged in z8aio_gui.LICENSE_SOURCES
     )
@@ -467,8 +468,9 @@ def test_license_manifest_is_single_sourced(script, resources_mod):
         for spec in EMBEDDED_TOOL_SPECS
     }
     for name in (
-        "fenestra-EXCEPTIONS.md",
         "nfp-NOTICE.md",
+        "z8-extended-LICENSE",
+        "z8-extended-NOTICE.md",
         "nikon-slot-manager-LICENSE",
         "Octicons-MIT.txt",
         "Sarasa-OFL-1.1.txt",
@@ -1014,7 +1016,7 @@ def test_prepare_nuitka_stage_copies_only_whitelisted_data_files(
         ]
     )
     # 清单 1、补丁 1、组合映射表 1、模型说明 1、模型 17、
-    # 配套工具 3（两份网页和一个压缩包）、字体 3、许可文本 16、图标 2
+    # 配套工具 5（两份网页、一个压缩包和两份使用手册）、字体 3、许可文本 14、图标 2
     assert len(staged_data) == 45
     assert staged_data == expected_data
     assert "tools/Nikon-Slot-Manager.html" in staged_data
@@ -1101,11 +1103,26 @@ def test_build_data_stages_models_combinations_and_model_info(
     assert info["groups"][0]["categories"] == ["qdata_ani", "qdata_veh"]
     assert info["groups"][1]["categories"] == ["700", "740", "744", "750", "754"]
     assert "overview_image" not in info
-    # model-info.json 来自 model_catalog 的文字目录。鸟类 744 的 TRUNK1、FIELD1 文字和
-    # 默认版本在图形界面的任务里对齐到 z8aio.catalog，这里按文字目录比对。
-    for cat_key, cat in model_catalog.CATALOG.items():
+    # model-info.json 来自 model_catalog 的文字目录，与 z8aio.catalog 的目录逐类交叉比对：
+    # 类别、版本集合、默认版本和显示顺序都一致（鸟类 744 含 TRUNK1 和 FIELD1，默认 FIELD1）。
+    for cat_key, cat in CATEGORIES.items():
         cat_info = info["categories"][cat_key]
         assert set(cat_info["variants"].keys()) == set(cat.variants.keys())
+        assert cat_info["default_variant"] == cat.default_variant
+        assert list(cat_info["variants"]) == list(cat.variants)
+        for var_key, var in cat.variants.items():
+            var_info = cat_info["variants"][var_key]
+            if var.attribution is None:
+                assert "attribution" not in var_info or var_info["attribution"] is None
+            else:
+                assert var_info["attribution"] == {
+                    "author": var.attribution.author,
+                    "community": var.attribution.community,
+                    "project": var.attribution.project,
+                    "url": var.attribution.url,
+                }
+            if var.description is not None:
+                assert var_info["summary"] == var.description
         for var_info in cat_info["variants"].values():
             assert "image" not in var_info
             for field in ("name", "summary", "scenarios"):
@@ -1479,16 +1496,24 @@ def test_load_resources_requires_ffmpeg_only_when_compiled(
 def test_model_catalog_variant_order_is_newest_first_with_default_on_top():
     from z8aio_gui.model_catalog import VARIANT_ORDER, ordered_variants
 
-    assert VARIANT_ORDER["744"] == ("v4", "v3_cal", "v3", "v2", "stock")
+    assert VARIANT_ORDER["744"] == ("field1", "trunk1", "v4", "v3_cal", "v3", "v2", "stock")
     assert VARIANT_ORDER["750"] == ("cal", "opt", "stock")
     assert VARIANT_ORDER["qdata_ani"] == ("v2", "cal", "v1", "stock")
     assert VARIANT_ORDER["qdata_veh"] == ("v2", "cal", "v1", "stock")
     assert VARIANT_ORDER["700"] == ("opt", "stock")
-    # 显示顺序对着 model_catalog 的文字目录。鸟类 744 的 TRUNK1、FIELD1 和新的默认版本
-    # 在图形界面的任务里加进文字目录，届时再与 z8aio.catalog 对齐。
-    for key, cat in model_catalog.CATALOG.items():
+    # 显示顺序、默认版本和文字目录都与 z8aio.catalog 对齐：顺序就是目录里的显示顺序。
+    for key, cat in CATEGORIES.items():
         assert set(ordered_variants(key)) == set(cat.variants)
+        assert ordered_variants(key) == tuple(cat.variants)
         assert ordered_variants(key)[0] == cat.default_variant
+        text_cat = model_catalog.CATALOG[key]
+        assert text_cat.default_variant == cat.default_variant
+        assert set(text_cat.variants) == set(cat.variants)
+    # 两个社区版本的说明文字（D17）和署名（D18）取自目录，不另写一遍
+    bird_text = model_catalog.CATALOG["744"].variants
+    for var_key in ("field1", "trunk1"):
+        assert bird_text[var_key].summary == CATEGORIES["744"].variants[var_key].description
+        assert bird_text[var_key].attribution == CATEGORIES["744"].variants[var_key].attribution
 
 
 def test_model_catalog_rejects_a_duplicate_in_the_variant_order(tmp_path, monkeypatch):

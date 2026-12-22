@@ -73,7 +73,7 @@ def _make_application() -> QApplication:
 
 
 def _verify_companion_tools(resources: Resources, *, strict_hashes: bool) -> None:
-    """校验内嵌配套工具文件，并在独立临时目录试跑一次缓存同步。"""
+    """校验内嵌配套工具文件（含两份使用手册），并在独立临时目录试跑一次缓存同步。"""
     if not companion_tools.EMBEDDED_TOOL_SPECS:
         raise RuntimeError("配套工具清单为空")
     scratch = Path(tempfile.mkdtemp(prefix="z8modfusion-tools-verify-"))
@@ -235,17 +235,17 @@ def _verify_bundle(report_path: Path, stock: Path | None = None) -> int:
         scratch = Path(tempfile.mkdtemp(prefix="z8modfusion-verify-"))
         try:
             result = controller.generate(stock, resources, scratch)
-            # r32 只要求卡上有一个空的 FENESTRA 目录：目录要在，而且里面不能有文件。
-            fenestra_dir = scratch / "FENESTRA"
-            fenestra_ready = fenestra_dir.is_dir() and not any(fenestra_dir.iterdir())
+            # 输出目录里要有 FWEXT 目录，里面投放的模型文件与 card-models.json 一致
+            # （固定文件名和 SHA-256）。
+            fwext_ok, fwext_detail = controller.check_fwext(scratch)
             package_ok = (
                 result.result == "PASS"
                 and result.output_sha256 == resources.manifest.output.sha256
             )
-            if package_ok and fenestra_ready:
+            if package_ok and fwext_ok:
                 lines.append(f"生成: PASS ({result.output_sha256})")
             elif package_ok:
-                lines.append("生成: FAIL (输出目录里没有一个空的 FENESTRA 目录)")
+                lines.append(f"生成: FAIL ({fwext_detail})")
                 failed = True
             else:
                 lines.append(f"生成: FAIL ({result.message})")

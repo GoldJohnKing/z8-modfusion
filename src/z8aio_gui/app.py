@@ -37,6 +37,8 @@ from . import APP_AUTHOR, APP_NAME, APP_VERSION, REPO_URL, controller, theme
 from .companion_tools import (
     COMPANION_TOOLS,
     EMBEDDED_TOOL_KINDS,
+    MANUAL_KEYS,
+    MANUAL_SECTION_TITLE,
     CompanionToolError,
     default_tools_cache_dir,
     default_tools_cache_root,
@@ -91,13 +93,23 @@ CHECKING_TEXT = "正在校验…"
 PREPARING_TEXT = "准备生成…"
 COMPARE_HINT = "请与发布页公布的 SHA-256 核对。"
 COMPLETION_TEXT = (
-    "把 out 文件夹里的升级包 .bin 文件和 FENESTRA 文件夹拷贝到存储卡根目录。\n"
-    "FENESTRA 文件夹现在是空的，也要一起拷贝。扩展功能靠这个文件夹启用，固件会把一些功能的信息存成文件放在里面。\n"
+    "把 out 文件夹里的升级包 .bin 文件和 FWEXT 文件夹拷贝到存储卡根目录。\n"
+    "FWEXT 文件夹里是这次选定的对焦优化模型文件和 ZF_GRAIN.BIN，固件从卡上读取它们。"
+    "扩展功能也靠这个文件夹启用，固件会把一些功能的信息存成文件放在里面。\n"
+    "存储卡上已经有旧版的 FENESTRA 文件夹时，先把它改名为 FWEXT 再拷贝，两个文件夹不要并存。\n"
     "卡上只保留这一个 .bin 文件，其它 .bin 文件先删掉。\n"
-    "verification.json 为校验报告，无需复制到存储卡，留存备查即可。\n"
+    "verification.json 和 card-models.json 是校验报告和文件清单，无需复制到存储卡，留存备查即可。\n"
     "然后在相机上执行固件升级。"
 )
 CLOSE_CONFIRM_TEXT = "正在生成，确定现在关闭窗口？"
+MODELS_UNCHECKED_NOTE = "，不放 ZF_GRAIN.BIN"
+
+
+def completion_text(report_lines: tuple[str, ...]) -> str:
+    """完成框的文字：固定的拷卡说明，后面跟上这次往 FWEXT 放了什么、删了什么。"""
+    if not report_lines:
+        return COMPLETION_TEXT
+    return COMPLETION_TEXT + "\n\n" + "\n".join(report_lines)
 # 配套工具按钮忙碌状态的最短显示时间。同步比它快结束时，按钮再转一会儿才恢复。
 TOOL_BUSY_MIN_MS = 300
 WINDOW_WIDTH = 648
@@ -262,6 +274,10 @@ class App(QWidget):
 
     def model_selection(self) -> dict[str, str]:
         return self._model_selector.selection()
+
+    def zf_grain(self) -> bool:
+        """「写入 ZF_GRAIN.BIN」复选框的状态。"""
+        return self._model_selector.zf_grain()
 
     def step_titles(self) -> tuple[str, str]:
         return self._stepper.titles
@@ -468,6 +484,8 @@ class App(QWidget):
 
         self._companion_view = CompanionToolsView(COMPANION_TOOLS, self.palette)
         self._companion_view.tool_requested.connect(self.open_companion_tool)
+        # 两份使用手册排在配套工具之后，前面加一行「使用手册」分组标题（设计 D19）。
+        self._companion_view.add_section_title(MANUAL_SECTION_TITLE, MANUAL_KEYS[0])
         self._tools_scroll = _ToolsScrollArea(self)
         self._tools_scroll.setObjectName("toolsScroll")
         self._tools_scroll.setWidgetResizable(True)
@@ -881,6 +899,7 @@ class App(QWidget):
         self._enter_step_two()
         stock, resources, out_dir = self._selected_path, self._resources, self._out_dir
         selection = self.model_selection()
+        zf_grain = self.zf_grain()
         self._start_worker(
             lambda on_step: controller.generate(
                 stock=stock,
@@ -888,6 +907,7 @@ class App(QWidget):
                 out_dir=out_dir,
                 on_step=on_step,
                 model_selection=selection,
+                zf_grain=zf_grain,
             ),
             True,
             self._on_generated,
@@ -962,29 +982,39 @@ class App(QWidget):
                 payload.message,
                 "ok",
                 file_line=f"{payload.output_name} · {payload.output_size} 字节",
-                model_line=self._format_model_summary(payload.model_selection),
+                model_line=self._format_model_summary(
+                    payload.model_selection, zf_grain=payload.zf_grain
+                ),
                 actual=f"实际 {payload.output_sha256}",
                 expected=f"期望 {payload.expected_sha256}",
                 hint=COMPARE_HINT,
             )
-            QMessageBox.information(self, "生成完成", COMPLETION_TEXT)
+            QMessageBox.information(
+                self, "生成完成", completion_text(payload.report_lines)
+            )
             return
         self._show_failure(payload.message)
 
     @staticmethod
-    def _format_model_summary(selection: dict[str, str] | None) -> str:
+    def _format_model_summary(selection: dict[str, str] | None, zf_grain: bool = True) -> str:
         if not selection or selection == dict(DEFAULT_SELECTION):
-            return "对焦优化模型：默认推荐组合"
-        parts = []
-        for key in sorted(CATEGORIES):
-            var = selection.get(key, DEFAULT_SELECTION[key])
-            if var != DEFAULT_SELECTION[key]:
-                cat = CATEGORIES[key]
-                var_label = cat.variants[var].label if var in cat.variants else var
-                parts.append(f"{cat.label}={var_label}")
-        if not parts:
-            return "对焦优化模型：默认推荐组合"
-        return "对焦优化模型：" + "、".join(parts)
+            summary = "对焦优化模型：默认推荐组合"
+        else:
+            parts = []
+            for key in sorted(CATEGORIES):
+                var = selection.get(key, DEFAULT_SELECTION[key])
+                if var != DEFAULT_SELECTION[key]:
+                    cat = CATEGORIES[key]
+                    var_label = cat.variants[var].label if var in cat.variants else var
+                    parts.append(f"{cat.label}={var_label}")
+            summary = (
+                "对焦优化模型：" + "、".join(parts)
+                if parts
+                else "对焦优化模型：默认推荐组合"
+            )
+        if not zf_grain:
+            summary += MODELS_UNCHECKED_NOTE
+        return summary
 
     def _show_step(self, label: str) -> None:
         self._step_count += 1

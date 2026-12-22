@@ -27,6 +27,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import secrets
 import stat
 import struct
 from pathlib import Path, PurePosixPath
@@ -49,6 +50,9 @@ OWNED_NAMES: tuple[str, ...] = (
 )
 ZF_GRAIN_NAME = "ZF_GRAIN.BIN"
 STOCK_VERSION = "stock"  # 选原厂：卡上不放文件，固件用自带的模型
+# 报告里删除一个文件的原因：这个类别选了原厂，或者没有勾选写入 ZF_GRAIN.BIN。
+STOCK_REASON = "stock"
+ZF_GRAIN_UNCHECKED_REASON = "zf_grain unchecked"
 
 # 每个固定文件名对应的模型类别（设计 4.6 的表）。源文件只在类别内改名。
 CATEGORY_BY_CARD_NAME: dict[str, str] = dict(
@@ -274,6 +278,28 @@ def selection_files(manifest: dict, selection: dict[str, str]) -> list[dict]:
     return [chosen[name] for name in OWNED_NAMES if name in chosen]
 
 
+def _write_replaced(target: Path, data: bytes) -> None:
+    """把 data 写成 target：先写同目录的临时文件，再 os.replace 到固定文件名。
+
+    固定文件名上不会出现写到一半的短文件：写入途中出错时固定文件名不存在，
+    临时文件删掉。临时文件名以点开头、以 .tmp 结尾，不是固定文件名。
+    """
+    tmp = target.parent / f".{target.name}.{os.getpid()}.{secrets.token_hex(4)}.tmp"
+    try:
+        fd = os.open(
+            tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o644
+        )
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+        os.replace(tmp, target)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
 def _scan_fwext(fwext_dir: Path) -> tuple[dict[str, str], list[str]]:
     """列出目录里的固定文件名和其他名字。
 
@@ -317,7 +343,8 @@ def place_selection(
     """按选择把模型文件投放到 fwext_dir（输出目录里的 FWEXT，可以直接是存储卡）。
 
     规则（设计 4.6、C12、D14、S7）：
-    - 目录不存在就创建，已存在不报错。
+    - 目录不存在就创建，已存在不报错。目录本身是符号链接时拒绝（RuntimeError），
+      不顺着链接改别的目录。
     - 7 个模型固定文件名：选了非原厂版本就写入或覆盖，选原厂就删除，不存在时不做事。
       selection 必须给清单里的每个模型类别一个版本，漏掉类别是 ValueError，因为
       每个固定文件名的去留都要由选择明确决定。
@@ -329,13 +356,22 @@ def place_selection(
     所以核对失败时目录没有创建，也没有删除或写入任何文件。然后先删除后写入：中途
     出错时卡上少一个模型文件（相机用原厂），不会留下用户没有选的旧文件。
 
+    写入的每个文件先写进同目录的临时文件，再 os.replace 到固定文件名；固定文件名上
+    原来的文件（包括硬链接到的文件）先删掉再放新文件，所以别的目录里通过硬链接
+    连到同一个文件的文件不会被改写。
+
     返回 {"written": [...], "deleted": [...], "unowned": [名字，已排序]}。
     written 每项是 {card_name, source_version, sha256, overwritten}，sha256 是清单里
     源文件的哈希，overwritten 表示这个固定文件名原来有文件。deleted 每项是
-    {card_name, source_version, sha256}，sha256 是被删文件的哈希，source_version 是
-    促成这次删除的选择（stock，即卡上不放文件）。
+    {card_name, reason, sha256}，sha256 是被删文件的哈希，reason 是促成这次删除的
+    选择：这个类别选了原厂是 "stock"，没有勾选 ZF_GRAIN.BIN 是 "zf_grain unchecked"。
     """
     fwext_dir = Path(fwext_dir)
+    if fwext_dir.is_symlink():
+        raise RuntimeError(
+            f"{fwext_dir} is a symbolic link; the GUI places files only in a real directory "
+            "and does not write through links"
+        )
     index = _index(manifest)
     selected = {entry["card_name"]: entry for entry in selection_files(manifest, selection)}
     silent = sorted(
@@ -364,31 +400,35 @@ def place_selection(
     unowned: list[str] = []
     if fwext_dir.is_dir():
         present, unowned = _scan_fwext(fwext_dir)
-    deletes: list[tuple[str, str]] = []
+    deletes: list[tuple[str, str, str]] = []
     writes: list[tuple[str, dict, bytes, str | None]] = []
     for name in OWNED_NAMES:
         entry = selected.get(name)
         if entry is None:
             if name in present:
-                deletes.append((name, present[name]))
+                reason = (
+                    ZF_GRAIN_UNCHECKED_REASON
+                    if name == ZF_GRAIN_NAME
+                    else STOCK_REASON
+                )
+                deletes.append((name, present[name], reason))
             continue
         writes.append((name, entry, _verified_bytes(assets_dir, entry), present.get(name)))
 
     # 第二步：先删除，后写入。
     fwext_dir.mkdir(parents=True, exist_ok=True)
     deleted = []
-    for name, on_disk in deletes:
+    for name, on_disk, reason in deletes:
         target = fwext_dir / on_disk
         digest = _sha256_file(target)
         target.unlink()
-        deleted.append(
-            {"card_name": name, "source_version": STOCK_VERSION, "sha256": digest}
-        )
+        deleted.append({"card_name": name, "reason": reason, "sha256": digest})
     written = []
     for name, entry, data, on_disk in writes:
-        if on_disk is not None and on_disk != name:
-            (fwext_dir / on_disk).unlink()  # 大小写不同的同一个名字，换成大写
-        (fwext_dir / name).write_bytes(data)
+        if on_disk is not None:
+            # 原来的文件先删掉再放新版本，大小写不同的同一个名字在这里换成大写。
+            (fwext_dir / on_disk).unlink()
+        _write_replaced(fwext_dir / name, data)
         written.append(
             {
                 "card_name": name,

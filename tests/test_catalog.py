@@ -230,6 +230,27 @@ def test_build_categories_refuses_a_declaration_that_breaks_the_order_rule(
         catalog.build_categories(_manifest())
 
 
+def test_build_categories_refuses_a_declaration_that_lists_a_version_twice(monkeypatch):
+    """手写的类别表里同一个版本写两次时拒绝。
+
+    variants 以版本为键，重复的版本会被后一项覆盖，比较键的集合发现不了；
+    所以拿顺序表的长度和声明的条数比。
+    """
+    bird = catalog._DECLARATIONS[2]
+    assert bird.key == "744"
+    duplicated = (*bird.versions[:-1], bird.versions[2], bird.versions[-1])
+    assert len(duplicated) == len(bird.versions) + 1
+    declarations = (
+        *catalog._DECLARATIONS[:2],
+        dataclasses.replace(bird, versions=duplicated),
+        *catalog._DECLARATIONS[3:],
+    )
+    monkeypatch.setattr(catalog, "_DECLARATIONS", declarations)
+
+    with pytest.raises(ValueError, match="lists version 'v4' twice"):
+        catalog.build_categories(_manifest())
+
+
 def test_build_categories_leaves_the_manifest_untouched():
     manifest = copy.deepcopy(_manifest())
     before = copy.deepcopy(manifest)

@@ -2,7 +2,8 @@
 
 本模块仅依赖 Python 标准库与 z8aio.release.sha256_file，不依赖 Qt，
 供构建脚本 scripts/build_gui_data.py、资源装载器 z8aio_gui.resources
-以及图形界面主窗口共用。
+以及图形界面主窗口共用。注册表里的七项是五个配套工具和两份使用手册
+（MANUAL_KEYS，设计 D19）。
 """
 
 from __future__ import annotations
@@ -51,7 +52,7 @@ COMPANION_TOOLS: tuple[CompanionToolSpec, ...] = (
         kind="html",
         badges=(("离线", "accent"), ("滤镜槽扩展", "neutral")),
         description=(
-            "直接读写存储卡 FENESTRA 目录中的 C-10 到 C-64 扩展优化校准槽，"
+            "直接读写存储卡 FWEXT 目录中的 C-10 到 C-64 扩展优化校准槽，"
             "内置 39 套胶片预设，支持批量导入 .NP3 与 .cube。"
         ),
         note="直写存储卡建议使用 Edge 或 Chrome，Firefox 下自动转为导出 ZIP。",
@@ -132,9 +133,50 @@ COMPANION_TOOLS: tuple[CompanionToolSpec, ...] = (
         ),
         action_label="打开",
     ),
+    # 使用手册（设计 D19）：z8-extended 作者的两份 PDF。源文件在本地 manuals/ 下，
+    # 不入 Git；数据构建核对大小和 SHA-256 后改用 ASCII 文件名放进数据目录。
+    CompanionToolSpec(
+        key="manual_beginner",
+        title="入门指南（初级用户）",
+        kind="file",
+        badges=(("离线", "accent"), ("PDF · 初级用户", "neutral")),
+        description=(
+            "z8-extended 作者 YCX81 编写的入门指南，面向初级用户，"
+            "讲本固件的安装步骤和常用功能。"
+        ),
+        note="",
+        action_label="打开",
+        source_rel="manuals/Z8-Beginner-Guide.pdf",
+        staged_name="Z8-Beginner-Guide.pdf",
+        expected_size=4214057,
+        expected_sha256="76ead8275089f133a7580dd66807313757d48e49f6be1134d7dbb137ddf67d11",
+        url="https://github.com/YCX81/z8-extended",
+    ),
+    CompanionToolSpec(
+        key="manual_full",
+        title="固件功能及使用说明（详细）",
+        kind="file",
+        badges=(("离线", "accent"), ("PDF · 详细", "neutral")),
+        description=(
+            "z8-extended 作者 YCX81 编写的固件功能及使用说明，"
+            "逐项说明固件的扩展功能和用法。"
+        ),
+        note="",
+        action_label="打开",
+        source_rel="manuals/YCXz8固件功能及使用说明.pdf",
+        staged_name="YCXz8-firmware-manual.pdf",
+        expected_size=4900649,
+        expected_sha256="2b67bd3260a509f6804daef07522968ddb2b03fa12b5df18f79ab59de695aa9e",
+        url="https://github.com/YCX81/z8-extended",
+    ),
 )
 
-# 内嵌文件的两种类型：网页和压缩包都先同步到缓存目录，再交给系统默认程序打开。
+# 配套工具页上「使用手册」一组的条目，排在页面最后。打开方式和 F LUT 包相同：
+# 释放到工具缓存目录后交给系统默认程序。
+MANUAL_SECTION_TITLE = "使用手册"
+MANUAL_KEYS: tuple[str, ...] = ("manual_beginner", "manual_full")
+
+# 内嵌文件的两种类型：网页、压缩包和 PDF 都先同步到缓存目录，再交给系统默认程序打开。
 EMBEDDED_TOOL_KINDS = ("html", "file")
 
 EMBEDDED_TOOL_SPECS: tuple[CompanionToolSpec, ...] = tuple(

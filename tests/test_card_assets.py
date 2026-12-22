@@ -472,8 +472,9 @@ def test_place_selection_overwrites_and_deletes(synthetic, tmp_path):
     )
     report = card_assets.place_selection(fwext, manifest, selection, assets_dir=assets_dir)
 
+    # 选原厂的类别：报告里的原因是 stock，sha256 是被删文件的哈希
     assert report["deleted"] == [
-        {"card_name": "PCNNP700.BIN", "source_version": "stock", "sha256": _sha(b"old: people")}
+        {"card_name": "PCNNP700.BIN", "reason": "stock", "sha256": _sha(b"old: people")}
     ]
     assert not (fwext / "PCNNP700.BIN").exists()
     assert not (fwext / "PCNNP754.BIN").exists()
@@ -519,8 +520,9 @@ def test_place_selection_overwrites_and_deletes(synthetic, tmp_path):
     report = card_assets.place_selection(
         fwext, manifest, selection, zf_grain=False, assets_dir=assets_dir
     )
+    # 删除 ZF_GRAIN.BIN 的原因写成复选框，不写成 stock
     assert report["deleted"] == [
-        {"card_name": "ZF_GRAIN.BIN", "source_version": "stock", "sha256": _sha(grain)}
+        {"card_name": "ZF_GRAIN.BIN", "reason": "zf_grain unchecked", "sha256": _sha(grain)}
     ]
     assert [w["overwritten"] for w in report["written"]] == [True] * 5
     assert not (fwext / "ZF_GRAIN.BIN").exists()
@@ -659,7 +661,7 @@ def test_place_selection_treats_a_case_variant_of_an_owned_name_as_the_owned_fil
         assets_dir / "ipu/PCNNP744_FIELD1.BIN"
     ).read_bytes()
     assert report["deleted"] == [
-        {"card_name": "PCNNP700.BIN", "source_version": "stock", "sha256": _sha(b"old: people")}
+        {"card_name": "PCNNP700.BIN", "reason": "stock", "sha256": _sha(b"old: people")}
     ]
     assert report["unowned"] == ["bird_c2.bin"]
     assert next(w for w in report["written"] if w["card_name"] == "PCNNP744.BIN")["overwritten"]
@@ -710,3 +712,113 @@ def test_place_selection_refuses_a_link_or_a_directory_at_an_owned_name(syntheti
             fwext, manifest, _selection(**{"744": "field1"}), assets_dir=assets_dir
         )
     assert _snapshot(fwext) == {k: v for k, v in before.items() if k != "PCNNP744.BIN"}
+
+# ---------------------------------------------------------------------------
+# 写入方式与顺序（裁定 R59）
+# ---------------------------------------------------------------------------
+
+
+def test_place_selection_refuses_a_symlinked_fwext_directory(synthetic, tmp_path):
+    """目录本身是符号链接时拒绝（裁定 R59）：不顺着链接改别的目录，目标目录原样。"""
+    manifest, assets_dir = synthetic
+    real = tmp_path / "elsewhere"
+    _write(real / "AFOPT0.CFG", b"user: config", old_time=True)
+    fwext = tmp_path / "out" / "FWEXT"
+    fwext.parent.mkdir()
+    try:
+        fwext.symlink_to(real, target_is_directory=True)
+    except (OSError, NotImplementedError) as exc:
+        pytest.skip(f"无法建符号链接：{exc}")
+    before = _snapshot(real)
+
+    with pytest.raises(RuntimeError, match="symbolic link"):
+        card_assets.place_selection(
+            fwext, manifest, DEFAULT_SELECTION, assets_dir=assets_dir
+        )
+
+    assert fwext.is_symlink()
+    assert _snapshot(real) == before
+
+
+def test_place_selection_writes_through_a_temporary_file_and_replaces_the_name(
+    synthetic, tmp_path, monkeypatch
+):
+    """每个文件先写进同目录的临时文件，再 os.replace 到固定文件名。
+
+    固定文件名上有硬链接时，换掉的是这个目录项，别的目录里的那个文件不被顺着链接改写。
+    """
+    manifest, assets_dir = synthetic
+    fwext = tmp_path / "out" / "FWEXT"
+    fwext.mkdir(parents=True)
+    keep = tmp_path / "elsewhere" / "keep.BIN"
+    _write(keep, b"old: bird", old_time=True)
+    try:
+        os.link(keep, fwext / "PCNNP744.BIN")
+    except (OSError, NotImplementedError) as exc:
+        pytest.skip(f"无法建硬链接：{exc}")
+    replaced = []
+    real_replace = os.replace
+
+    def spy_replace(src, dst, *args, **kwargs):
+        replaced.append((Path(src), Path(dst)))
+        return real_replace(src, dst, *args, **kwargs)
+
+    monkeypatch.setattr(card_assets.os, "replace", spy_replace)
+
+    report = card_assets.place_selection(
+        fwext, manifest, DEFAULT_SELECTION, assets_dir=assets_dir
+    )
+
+    written = {w["card_name"] for w in report["written"]}
+    assert written == set(OWNED_NAMES)
+    # 每个写入都经过 os.replace，临时文件在同一目录，名字不是固定文件名
+    assert {dst.name for _src, dst in replaced} == written
+    for src, dst in replaced:
+        assert src.parent == fwext and src != dst
+        assert src.name.endswith(".tmp") and src.name.upper() not in OWNED_NAMES
+    # 结束后目录里只有 8 个固定文件名，没有临时文件
+    assert set(os.listdir(fwext)) == set(OWNED_NAMES)
+    assert (fwext / "PCNNP744.BIN").read_bytes() == (
+        assets_dir / "ipu/PCNNP744_FIELD1.BIN"
+    ).read_bytes()
+    assert keep.read_bytes() == b"old: bird"
+    assert os.lstat(keep).st_mtime_ns == OLD_TIME * 10**9
+    assert os.stat(keep).st_nlink == 1
+
+
+def test_place_selection_deletes_before_it_writes(synthetic, tmp_path, monkeypatch):
+    """先删除后写入（裁定 R59）：第二个写入失败时，该删的已经删掉，第一个名字已是新内容。"""
+    manifest, assets_dir = synthetic
+    fwext = tmp_path / "out" / "FWEXT"
+    for name in OWNED_NAMES:
+        _write(fwext / name, f"old: {name}".encode(), old_time=True)
+    # 车辆 750 和飞机 754 选原厂；写入顺序是 PCNNP700、PCNNP740、PCNNP744、两个 QDATA
+    selection = _selection(
+        **{"700": "opt", "740": "opt", "744": "field1", "qdata_ani": "v2", "qdata_veh": "v2"}
+    )
+    real_replace = os.replace
+
+    def fail_second_write(src, dst, *args, **kwargs):
+        if Path(dst).name == "PCNNP740.BIN":
+            raise OSError(28, "No space left on device")
+        return real_replace(src, dst, *args, **kwargs)
+
+    monkeypatch.setattr(card_assets.os, "replace", fail_second_write)
+
+    with pytest.raises(OSError, match="No space left on device"):
+        card_assets.place_selection(
+            fwext, manifest, selection, zf_grain=False, assets_dir=assets_dir
+        )
+
+    # 选原厂的两个名字和没有勾选的 ZF_GRAIN.BIN 在第一次写入之前就已经删除
+    for name in ("PCNNP750.BIN", "PCNNP754.BIN", "ZF_GRAIN.BIN"):
+        assert not (fwext / name).exists()
+    # 第一个写入已完成：PCNNP700.BIN 是 opt 的新内容
+    assert (fwext / "PCNNP700.BIN").read_bytes() == _asset("700", "opt", "PCNNP700.BIN")
+    # 第二个写入失败：旧文件已经删掉，没有留下用户没有选的旧版本，也没有留下临时文件
+    assert not (fwext / "PCNNP740.BIN").exists()
+    # 还没轮到的名字保持原样
+    for name in ("PCNNP744.BIN", "QDATA_ANI.BIN", "QDATA_VEH.BIN"):
+        assert (fwext / name).read_bytes() == f"old: {name}".encode()
+    assert not [name for name in os.listdir(fwext) if name.endswith(".tmp")]
+

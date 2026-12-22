@@ -33,6 +33,11 @@ class Resources:
     model_info_path: Path
     tools_dir: Path
     fonts: tuple[Path, ...] = ()
+    # 卡上资源：清单（rules/card-assets.json 的暂存副本）和 18 个源文件所在的目录。
+    # None 表示用 card_assets 模块里的仓库路径（开发布局）。冻结布局的数据目录
+    # 带上这两个目录后由 load_resources() 填上。
+    card_manifest_path: Path | None = None
+    card_assets_dir: Path | None = None
 
 
 def data_root() -> Path:
@@ -99,8 +104,8 @@ def device_verified_status(device_verified: bool) -> str:
 def load_resources(root: Path | None = None) -> Resources:
     """加载数据目录并校验必需文件齐全。
 
-    r32 只要求存储卡上有一个空的 FENESTRA 目录，这个目录由程序在生成成功后建出来，
-    所以数据目录里不再有卡文件，这里也不再检查它们。
+    对焦优化模型和 ZF_GRAIN.BIN 放在存储卡的 FWEXT 目录里，由 controller 在生成成功后
+    从卡上资源目录投放；数据目录里的模型文件这里照旧检查。
     """
     root = Path(root) if root is not None else data_root()
     manifest_path = root / "release-manifest.json"

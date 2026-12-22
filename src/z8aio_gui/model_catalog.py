@@ -3,15 +3,20 @@
 数据来源于上游仓库 YCX81/expeed7-models（提交 ba7270a）的 README.zh-CN.md。
 供 scripts/build_gui_data.py 生成 model-info.json，并供 GUI 第一步页面的
 模型选择器与问号文字说明卡片读取。说明卡片只显示文字，不包含图片。
+
+类别、版本、默认版本和文件事实以 z8aio.catalog 为准（它读 rules/card-assets.json），
+这里只写说明文字。鸟类 744 的 TRUNK1 和 FIELD1 来自百度贴吧尼康吧吧友「残念ながら.」
+的项目 E7.5-preview：说明文字（D17）和署名（D18）直接取自 z8aio.catalog，不在这里
+再写一遍。tests/test_gui_data.py 把这张表与 z8aio.catalog 逐类交叉比对。
 """
 
 from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
-from z8aio.catalog import CATEGORIES
+from z8aio.catalog import CATEGORIES, Variant
 
 MODEL_INFO_SCHEMA = "z8-modfusion-model-info/v2"
 MODEL_INFO_FILENAME = "model-info.json"
@@ -38,6 +43,8 @@ class VariantInfo:
     summary: str
     scenarios: str
     metrics: tuple[str, ...]
+    # 社区作者版本的署名（D18）：z8aio.catalog 的 Attribution，其余版本是 None。
+    attribution: object | None = None
 
 
 @dataclass(frozen=True)
@@ -70,6 +77,28 @@ MODEL_GROUPS: tuple[CategoryGroup, ...] = (
         categories=("700", "740", "744", "750", "754"),
     ),
 )
+
+def _community_variant(variant_key: str, scenarios: str, *, recommended: bool) -> VariantInfo:
+    """鸟类 744 的社区版本（TRUNK1、FIELD1）：文字和署名取自 z8aio.catalog。
+
+    summary 是 D17 的原文，attribution 是 D18 的署名，名称里的文件名取自清单。
+    这两个版本没有 expeed7-models 那样的测试数据，metrics 里如实说明。
+    """
+    data: Variant = CATEGORIES["744"].variants[variant_key]
+    assert data.description is not None and data.attribution is not None
+    assert data.file is not None
+    file_stem = PurePosixPath(data.file).stem
+    tag = variant_key.upper()
+    name = f"鸟类 {tag} ({file_stem}，推荐)" if recommended else f"鸟类 {tag} ({file_stem})"
+    return VariantInfo(
+        variant=variant_key,
+        name=name,
+        summary=data.description,
+        scenarios=scenarios,
+        metrics=("本项目没有这个版本的测试数据，以上说明来自作者。",),
+        attribution=data.attribution,
+    )
+
 
 CATALOG: dict[str, CategoryInfo] = {
     "700": CategoryInfo(
@@ -133,7 +162,8 @@ CATALOG: dict[str, CategoryInfo] = {
     "744": CategoryInfo(
         key="744",
         label="鸟类",
-        default_variant="v4",
+        # 默认版本是 FIELD1（D16），与 z8aio.catalog 的默认版本一致。
+        default_variant="field1",
         variants={
             "stock": VariantInfo(
                 variant="stock",
@@ -146,10 +176,16 @@ CATALOG: dict[str, CategoryInfo] = {
                     "非鸟零误报净帧率 59.0%，负样本每帧误报 0.940",
                 ),
             ),
+            "field1": _community_variant(
+                "field1", "鸟类主体检测，拍鸟时选用。", recommended=True
+            ),
+            "trunk1": _community_variant(
+                "trunk1", "鸟类主体检测，拍鸟时选用。", recommended=False
+            ),
             "v4": VariantInfo(
                 variant="v4",
-                name="鸟类 V4 姿态均衡 (PCNNP744_V4，推荐)",
-                summary="默认全能首选，兼顾难姿态鸟眼锁焦、小鸟起锁与取景纯净度。",
+                name="鸟类 V4 姿态均衡 (PCNNP744_V4)",
+                summary="全能均衡版本，兼顾难姿态鸟眼锁焦、小鸟起锁与取景纯净度。",
                 scenarios="日常综合拍鸟、正面直视、缩颈停栖、暗羽鸟类与林地混合场景。",
                 metrics=(
                     "总眼部 Eye30 全场第一 (0.5934)，正面双目 44.0%、缩颈鸟头 59.1%、暗羽眼部 79.7%",
@@ -366,11 +402,12 @@ CATALOG: dict[str, CategoryInfo] = {
 }
 
 
-# 每个类别在下拉和说明卡片里的显示顺序：版本新的在前，同一版本的校准版在普通版之前，原厂最后。
+# 每个类别在下拉和说明卡片里的显示顺序：默认版本在前，版本新的在前，同一版本的校准版在
+# 普通版之前，原厂最后。与 z8aio.catalog 里各类别的版本顺序相同，tests/test_gui_data.py 比对。
 VARIANT_ORDER: dict[str, tuple[str, ...]] = {
     "700": ("opt", "stock"),
     "740": ("opt", "stock"),
-    "744": ("v4", "v3_cal", "v3", "v2", "stock"),
+    "744": ("field1", "trunk1", "v4", "v3_cal", "v3", "v2", "stock"),
     "750": ("cal", "opt", "stock"),
     "754": ("opt", "stock"),
     "qdata_ani": ("v2", "cal", "v1", "stock"),
@@ -414,6 +451,16 @@ def build_model_info_payload() -> dict:
                 "summary": info.summary,
                 "scenarios": info.scenarios,
                 "metrics": list(info.metrics),
+                "attribution": (
+                    None
+                    if info.attribution is None
+                    else {
+                        "author": info.attribution.author,
+                        "community": info.attribution.community,
+                        "project": info.attribution.project,
+                        "url": info.attribution.url,
+                    }
+                ),
             }
         categories_out[key] = {
             "key": cat.key,

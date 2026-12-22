@@ -179,12 +179,18 @@ def build_categories(manifest: dict) -> dict[str, Category]:
                 attribution=attribution,
             )
         order = list(variants)
-        if (
-            not order
-            or order[0] != decl.default
-            or order[-1] != STOCK_VERSION
-            or len(set(order)) != len(order)
-        ):
+        # variants 以版本为键，声明里重复的版本被后一项覆盖，键的集合里看不出来。
+        # 所以拿顺序表的长度和声明的条数比。
+        if len(order) != len(decl.versions):
+            listed = [version for version, *_rest in decl.versions]
+            repeated = sorted(
+                {version for version in listed if listed.count(version) > 1}
+            )
+            raise ValueError(
+                f"category {decl.key!r} lists version {repeated[0]!r} twice: "
+                f"{listed}"
+            )
+        if not order or order[0] != decl.default or order[-1] != STOCK_VERSION:
             raise ValueError(
                 f"category {decl.key!r} must list its default version {decl.default!r} "
                 f"first and {STOCK_VERSION!r} last, found {order}"
