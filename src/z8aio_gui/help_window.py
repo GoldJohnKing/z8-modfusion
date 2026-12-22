@@ -1,7 +1,6 @@
 """四页帮助窗口与独立许可查看弹窗。
 
-功能分组与组件许可映射集中在本模块，内容对照
-docs/superpowers/specs/2026-12-12-gui-help-redesign-design.md 的 5.1 与 5.2 节。
+功能分组与组件许可映射集中在本模块。
 扩展功能的底座是 z8-extended：目录名是 FWEXT（原来的 FENESTRA 改名，不并存），对焦优化
 模型文件和 ZF_GRAIN.BIN 由程序放进 FWEXT，固件从卡上读取（设计
 docs/superpowers/specs/2026-12-20-z8-extended-c471-nfp-v0.5.2-integration-design.md 的 4.6 节、D7、D14）。

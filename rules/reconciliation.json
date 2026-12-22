@@ -258,7 +258,7 @@
     "cardwav"
    ],
    "rule": "R5",
-   "action": "菜单行表实测为直落，无需重建合成（见 docs/superpowers/specs/2026-12-13-fenestra-r31-integration-design.md 第 6.4 节与第 9.3 节）：spaf 两张大菜单表（range:0x43279498-0x4327AA64 勾选页数据、range:0x43A99DD8-0x43A9AE58 custom96 行表、range:0x43A9AE58-0x43A9B158 事件指针表）与四条 custom state 指针（0x44D69D08/D30/F48/F70）在 z8-extended 底座上与原厂逐字节相同，所以与 spaf 的写入零交叠、逐字节直落。z8-extended 的菜单写入在别的位置（照片菜单父指针 0x44D60670，f2 页的三个指针 0x43D66B58、0x43D66BD0、0x43D63810，新页 0x5D5 与 0x5D6），与 spaf 菜单表和 card-wav 快门音类型行没有字节重叠（兼容性分析 2.16）。两边菜单在界面上的并存要由真机验证。",
+   "action": "菜单行表实测为直落，无需重建合成：spaf 两张大菜单表（range:0x43279498-0x4327AA64 勾选页数据、range:0x43A99DD8-0x43A9AE58 custom96 行表、range:0x43A9AE58-0x43A9B158 事件指针表）与四条 custom state 指针（0x44D69D08/D30/F48/F70）在 z8-extended 底座上与原厂逐字节相同，所以与 spaf 的写入零交叠、逐字节直落。z8-extended 的菜单写入在别的位置（照片菜单父指针 0x44D60670，f2 页的三个指针 0x43D66B58、0x43D66BD0、0x43D63810，新页 0x5D5 与 0x5D6），与 spaf 菜单表和 card-wav 快门音类型行没有字节重叠（兼容性分析 2.16）。两边菜单在界面上的并存要由真机验证。",
    "expected": {
     "row_table": "0x43A99DD8",
     "event_ptrs": "0x43A9AE58",
@@ -318,7 +318,7 @@
     "z8ext"
    ],
    "rule": "R4",
-   "action": "Language35 目录项：跳过 spaf 的指针，保 z8-extended 底座的指针 0x40A80000（NFP v0.5.2 的语言表，在 NFP 的应用窗口和回退窗口之内）。spaf 的前像是原厂指针 0x43279498，它要写 0x4320E10C；底座在这里已经不同，所以这条写入进入对账并按 R4 跳过。spaf 字符串走链式处理器，不依赖该目录。依据 docs/superpowers/specs/2026-12-13-fenestra-r31-integration-design.md 与兼容性分析 2.12、决策 D23。",
+   "action": "Language35 目录项：跳过 spaf 的指针，保 z8-extended 底座的指针 0x40A80000（NFP v0.5.2 的语言表，在 NFP 的应用窗口和回退窗口之内）。spaf 的前像是原厂指针 0x43279498，它要写 0x4320E10C；底座在这里已经不同，所以这条写入进入对账并按 R4 跳过。spaf 字符串走链式处理器，不依赖该目录。依据兼容性分析 2.12 与决策 D23。",
    "expected": {
     "stock_pointer": "0x43279498",
     "spaf_pointer": "0x4320E10C",
@@ -333,7 +333,7 @@
     "z8ext"
    ],
    "rule": "R7",
-   "action": "NFP opengate-nraw 的 Q3 derived_update（捕获能力快照 0x05001261 单项更新值归一化，映射 {0:0,1:1,2:1,3:0}，拍摄端把 Fine 当 High、Basic 当 Normal）：z8-extended 底座（内含 NFP v0.5.2）在 0x40F3E78C 的钩字是 b 0x40951510（底座字 17e84b61），处于 spaf 41,680 B AF blob（R7 直落）内部，原落点不复存在；处置 = blob 直落 + 等价存储点 0x40F3D814 跳板恢复重映射（z8aio/nraw，见 va:0x40F3D814 条目）。blob 写入的前像只在这 4 字节与底座不同。批量路径 0x40F38EA8 在 blob 外原样保留（底座在此是 bl 0x409514D8）。依据 NFP quality.py DERIVED 与 docs/superpowers/specs/2026-12-13-fenestra-r31-integration-design.md 第 5.4 节。",
+   "action": "NFP opengate-nraw 的 Q3 derived_update（捕获能力快照 0x05001261 单项更新值归一化，映射 {0:0,1:1,2:1,3:0}，拍摄端把 Fine 当 High、Basic 当 Normal）：z8-extended 底座（内含 NFP v0.5.2）在 0x40F3E78C 的钩字是 b 0x40951510（底座字 17e84b61），处于 spaf 41,680 B AF blob（R7 直落）内部，原落点不复存在；处置 = blob 直落 + 等价存储点 0x40F3D814 跳板恢复重映射（z8aio/nraw，见 va:0x40F3D814 条目）。blob 写入的前像只在这 4 字节与底座不同。批量路径 0x40F38EA8 在 blob 外原样保留（底座在此是 bl 0x409514D8）。依据 NFP quality.py DERIVED。",
    "expected": {
     "mapping": {
      "0": 0,
