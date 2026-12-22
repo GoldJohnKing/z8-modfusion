@@ -15,6 +15,14 @@
 写入之前先核对全部源文件的大小、SHA-256 和 IPU 文件的 Z8M1 槽号。任何一项不符
 就抛 RuntimeError，这时目录还没有创建，也没有删除或写入任何文件。
 
+清单和源文件的位置按布局解析（裁定 R60）：
+- 开发布局（源码运行）：仓库里的 rules/card-assets.json 和 card-assets/。
+- 冻结布局（Nuitka 编译进 exe）：数据目录 z8aio_gui_data/ 里的 card-assets.json 和
+  models/，18 个源文件在 models/ 下用与 card-assets/ 相同的相对路径。数据构建
+  scripts/build_gui_data.py 按这个布局写，图形界面的资源定位 z8aio_gui.resources
+  从这里取目录名。z8aio.catalog 在导入时读 MANIFEST，所以冻结程序没有这一份清单
+  就启动不了。
+
 Z8M1 头（z8-extended modules/ai-af/z8_ai_hub_abi.h 的 Z8AiManifestHdr，64 字节）：
 +0x00 魔数 Z8M1，+0x04 版本，+0x08 slot_id，+0x0C flags，+0x10 payload_bytes，
 +0x14 payload_crc32，+0x18 payload_magic，+0x1C target_offset，+0x20 model_version，
@@ -37,9 +45,48 @@ from pathlib import Path, PurePosixPath
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CARD_ASSETS_DIRNAME = Path("card-assets")
-CARD_ASSETS_DIR = REPO_ROOT / CARD_ASSETS_DIRNAME
-MANIFEST = REPO_ROOT / "rules" / "card-assets.json"
+CARD_MANIFEST_REL = Path("rules") / "card-assets.json"
 MANIFEST_SCHEMA = "z8aio-card-assets/v1"
+# 冻结布局的数据目录：与编译后的包目录并列，图形界面的资源定位用同一个名字。
+DATA_DIR_NAME = "z8aio_gui_data"
+DATA_MANIFEST_NAME = "card-assets.json"  # 数据目录根
+DATA_ASSETS_DIRNAME = "models"  # 数据目录里放 18 个源文件的子目录
+
+
+def is_frozen() -> bool:
+    """本模块是否编译进了 exe。Nuitka 在每个编译模块的全局名字里放 __compiled__。"""
+    return "__compiled__" in globals()
+
+
+def frozen_data_root() -> Path | None:
+    """冻结布局的数据目录 z8aio_gui_data/；开发布局返回 None。
+
+    z8aio/card_assets.py 编译后位于 <根>/z8aio/ 下，数据目录是 <根>/z8aio_gui_data/，
+    与 z8aio_gui.resources.data_root() 在冻结布局下的规则相同。
+    """
+    if not is_frozen():
+        return None
+    return Path(__file__).resolve().parents[1] / DATA_DIR_NAME
+
+
+def manifest_path() -> Path:
+    """卡上资源清单的位置：冻结布局在数据目录根，开发布局在仓库的 rules/ 下。"""
+    frozen = frozen_data_root()
+    if frozen is not None:
+        return frozen / DATA_MANIFEST_NAME
+    return REPO_ROOT / CARD_MANIFEST_REL
+
+
+def card_assets_dir() -> Path:
+    """18 个源文件所在的目录：冻结布局是数据目录的 models/，开发布局是仓库的 card-assets/。"""
+    frozen = frozen_data_root()
+    if frozen is not None:
+        return frozen / DATA_ASSETS_DIRNAME
+    return REPO_ROOT / CARD_ASSETS_DIRNAME
+
+
+CARD_ASSETS_DIR = card_assets_dir()
+MANIFEST = manifest_path()
 
 # 发布侧的卡上模型文件清单 card-models.json：schema、文件名和它描述的存储卡目录。
 CARD_MODELS_SCHEMA = "z8-modfusion-card-models/v1"

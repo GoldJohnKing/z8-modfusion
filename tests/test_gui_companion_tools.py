@@ -18,14 +18,18 @@ from z8aio.release import sha256_file
 from z8aio_gui.companion_tools import (
     COMPANION_TOOLS,
     EMBEDDED_TOOL_FILES,
+    EMBEDDED_TOOL_PATHS,
     EMBEDDED_TOOL_SPECS,
     MANUAL_KEYS,
     MANUAL_SECTION_TITLE,
+    MANUALS_DIRNAME,
+    TOOLS_DIRNAME,
     CompanionToolError,
     CompanionToolSpec,
     default_tools_cache_dir,
     default_tools_cache_root,
     get_tool_spec,
+    staged_rel_path,
     sync_tool_file,
 )
 
@@ -80,14 +84,26 @@ SLOT_MANAGER_LICENSE_SIZE = 1062
 SLOT_MANAGER_LICENSE_SHA256 = (
     "e8266762d2086fede045ec781dd827f4d9f0ff7c7cd3e819613a8bb673275518"
 )
-NFP_F_LUT_ZIP = "NikonFirmwarePatch-v0.5.1-F-LUT.zip"
+# 滤镜槽管理工具的源文件（子模块 c4753af）和它的改写结果：数据构建把大写 FENESTRA 换成 FWEXT
+# （设计 D7），登记表里记的是改写结果的大小和 SHA-256。
+SLOT_MANAGER_SOURCE_REL = "refs/nikon-slot-manager/Nikon-Slot-Manager.html"
+SLOT_MANAGER_SOURCE_SHA256 = (
+    "5101b1be78f524ca42c6d77fbddd0f7e41d8f3afcf6c7b09fa4817915cb3bf07"
+)
+SLOT_MANAGER_REWRITTEN_SIZE = 507080
+SLOT_MANAGER_REWRITTEN_SHA256 = (
+    "90d8612c9ffdcee3c3c6b8cd9b38b2fa7ade5c035a71805d1e4938c9e49fc53b"
+)
+# 后期 F LUT 包 v0.5.2（NikonFirmwarePatch v0.5.2 发布的资产）。
+NFP_F_LUT_ZIP = "NikonFirmwarePatch-v0.5.2-F-LUT.zip"
 NFP_F_LUT_URL = (
     "https://github.com/XinmiaoZhao/NikonFirmwarePatch/releases/download/"
-    "v0.5.1/NikonFirmwarePatch-v0.5.1-F-LUT.zip"
+    "v0.5.2/NikonFirmwarePatch-v0.5.2-F-LUT.zip"
 )
 NFP_F_LUT_SHA256 = (
-    "a88ecb13365f6c16b777d755e80a4ce7e1dcd8ee0de2351329a5afdb005eed92"
+    "ab59a1f3259f54bd5f649607abf30a366cec85ec2823a81e2033d5fe25ab4b53"
 )
+NFP_F_LUT_SIZE = 1588621
 
 
 def _tmp_leftovers(directory: Path) -> list[Path]:
@@ -145,10 +161,20 @@ def test_companion_tools_catalog_and_sources_match_expected_hashes():
         assert spec.expected_sha256 is not None
         if spec.key in MANUAL_KEYS:
             continue  # 使用手册的源文件只在本地，另有测试核对
+        if spec.key == "slot_manager":
+            continue  # 滤镜槽管理工具登记的是改写结果，下面单独核对
         real_path = REPO_ROOT / spec.source_rel
         assert real_path.is_file(), f"缺少内嵌工具源文件：{real_path}"
         assert real_path.stat().st_size == spec.expected_size
         assert sha256_file(real_path) == spec.expected_sha256
+    # 滤镜槽管理工具：源文件的哈希固定在子模块的版本上，登记表记的是改写结果
+    slot_source = REPO_ROOT / SLOT_MANAGER_SOURCE_REL
+    assert slot_source.is_file(), f"缺少内嵌工具源文件：{slot_source}"
+    assert sha256_file(slot_source) == SLOT_MANAGER_SOURCE_SHA256
+    assert slot_source.stat().st_size == 507419
+    assert slot_spec.expected_size == SLOT_MANAGER_REWRITTEN_SIZE
+    assert slot_spec.expected_sha256 == SLOT_MANAGER_REWRITTEN_SHA256
+    assert slot_spec.source_rel == SLOT_MANAGER_SOURCE_REL
 
     license_path = REPO_ROOT / "refs" / "nikon-slot-manager" / "LICENSE"
     assert license_path.is_file()
@@ -219,13 +245,37 @@ def test_companion_tools_file_spec_is_the_nfp_f_lut_zip():
         action_label="打开",
         source_rel=f"build/inputs/lut/{NFP_F_LUT_ZIP}",
         staged_name=NFP_F_LUT_ZIP,
-        expected_size=1586899,
+        expected_size=NFP_F_LUT_SIZE,
         expected_sha256=NFP_F_LUT_SHA256,
         url=NFP_F_LUT_URL,
     )
     assert spec in EMBEDDED_TOOL_SPECS
     assert spec.source_rel is not None
     assert NFP_F_LUT_ZIP in EMBEDDED_TOOL_FILES
+    # v0.5.2 的压缩包在本地，与登记的大小和 SHA-256 一致
+    zip_path = REPO_ROOT / "build" / "inputs" / "lut" / NFP_F_LUT_ZIP
+    assert zip_path.is_file(), f"缺少后期 F LUT 包：{zip_path}（请从 {NFP_F_LUT_URL} 下载）"
+    assert zip_path.stat().st_size == NFP_F_LUT_SIZE
+    assert sha256_file(zip_path) == NFP_F_LUT_SHA256
+
+
+def test_embedded_files_are_staged_under_tools_and_manuals():
+    """内嵌文件在数据目录里的位置：配套工具在 tools/ 下，两份使用手册在 manuals/ 下，都用自己的暂存名。"""
+    assert TOOLS_DIRNAME == "tools"
+    assert MANUALS_DIRNAME == "manuals"
+    paths = {spec.key: staged_rel_path(spec).as_posix() for spec in EMBEDDED_TOOL_SPECS}
+    assert paths == {
+        "slot_manager": "tools/Nikon-Slot-Manager.html",
+        "lut_to_np3": "tools/LUT-to-NP3.html",
+        "nfp_f_lut": f"tools/{NFP_F_LUT_ZIP}",
+        "manual_beginner": "manuals/Z8-Beginner-Guide.pdf",
+        "manual_full": "manuals/YCXz8-firmware-manual.pdf",
+    }
+    assert tuple(path.name for path in EMBEDDED_TOOL_PATHS) == EMBEDDED_TOOL_FILES
+    for path in EMBEDDED_TOOL_PATHS:
+        spec = next(s for s in EMBEDDED_TOOL_SPECS if s.staged_name == path.name)
+        assert path.parent.name == (MANUALS_DIRNAME if spec.key in MANUAL_KEYS else TOOLS_DIRNAME)
+        assert len(path.parts) == 2
 
 
 def test_manual_entries_carry_the_recorded_sizes_and_hashes():

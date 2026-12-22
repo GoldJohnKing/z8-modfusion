@@ -2210,6 +2210,10 @@ def _fake_previous_release(root: Path) -> dict[str, bytes]:
         "model-combinations.json": b'{"schema": "z8-modfusion-model-combinations/v2"}',
         f"{ARCHIVE_AS_POSIX}/Z_8_AIO_0501p1.bin": VERIFIED_PACKAGE,
     }
+    # build/aio/report.json 记着合成产物的 Build ID，归档子目录 compose-r32-<Build ID> 按它取名。
+    files["build/aio/report.json"] = json.dumps(
+        {"build_id": "0xCB2B4F19", "schema": "z8aio-compose/v1"}
+    ).encode("utf-8")
     for rel, data in files.items():
         target = root / rel
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -2367,6 +2371,127 @@ def test_build_release_stops_when_the_archive_holds_a_different_hash(
     assert hashlib.sha256(other).hexdigest() in err
     assert hashlib.sha256(files["release-manifest.json"]).hexdigest() in err
     assert _snapshot(root) == before
+    # 裁定 R66：「什么都没写」只说一次
+    assert err.count("nothing was written") == 1
+
+
+def test_archive_readme_is_rewritten_when_the_files_were_already_archived(
+    build_script, tmp_path
+):
+    """裁定 R66：这次一个文件都没有复制、归档目录里都已经在时，README.txt 缺了或旧了也要重写。"""
+    root = tmp_path / "repo"
+    _fake_previous_release(root)
+    archive = root / ARCHIVE
+    build_script.archive_previous(root)
+    already = sorted(
+        [
+            *(f"{PREVIOUS_COMPOSE_DIR}/{name}" for name in PREVIOUS_PRODUCTS),
+            *PREVIOUS_RECORDS,
+        ]
+    )
+
+    # 1. README.txt 缺了：这次一个文件都没有复制（都已经在），README 也要重新写出来
+    (archive / "README.txt").unlink()
+    result = build_script.archive_previous(root)
+    assert result["copied"] == [] and result["absent"] == []
+    assert sorted(result["already_archived"]) == already
+    assert (archive / "README.txt").is_file()
+
+    # 2. README.txt 旧了：重写成按目录里的文件生成的当前内容
+    (archive / "README.txt").write_text("stale", encoding="utf-8")
+    result = build_script.archive_previous(root)
+    assert result["copied"] == []
+    readme = (archive / "README.txt").read_text(encoding="utf-8")
+    assert "stale" not in readme
+    assert "model-combinations.json" in readme
+
+    # 3. 归档目录和仓库里的组合表都没有了：README 如实写「本目录里没有这个文件」
+    (archive / "model-combinations.json").unlink()
+    (root / "model-combinations.json").unlink()
+    result = build_script.archive_previous(root)
+    assert result["copied"] == []
+    assert [path.name for path in result["absent"]] == ["model-combinations.json"]
+    readme = (archive / "README.txt").read_text(encoding="utf-8")
+    assert "model-combinations.json  本目录里没有这个文件" in readme
+
+
+def test_archive_readme_names_the_build_ids_of_the_three_groups(build_script, tmp_path):
+    """裁定 R66：三组文件的 Build ID 写对。第 1 组和第 3 组是 0xF9CAEA98，第 2 组是 0xCB2B4F19。"""
+    root = tmp_path / "repo"
+    _fake_previous_release(root)
+    build_script.archive_previous(root)
+    readme = (root / ARCHIVE / "README.txt").read_text(encoding="utf-8")
+
+    assert "Build ID 各不相同" not in readme
+    assert (
+        f"第 1 组和第 3 组的 Build ID 是 {build_script.ARCHIVED_BUILD_ID}，"
+        f"第 2 组是 {build_script.ARCHIVED_COMPOSE_BUILD_ID}"
+    ) in readme
+    assert build_script.ARCHIVED_BUILD_ID == "0xF9CAEA98"
+    assert build_script.ARCHIVED_COMPOSE_BUILD_ID == "0xCB2B4F19"
+    for text in readme.splitlines():
+        assert ";" not in text
+        assert "；" not in text
+        assert "—" not in text
+        assert "**" not in text
+    assert readme.endswith("\n")
+
+
+def test_archive_compose_subdirectory_follows_the_report_build_id(build_script, tmp_path):
+    """裁定 R66：compose-r32-<Build ID> 的 Build ID 取自 build/aio/report.json 的 build_id。"""
+    root = tmp_path / "repo"
+    _fake_previous_release(root)
+    # compose() 写的 report.json 里 build_id 是小写的 0x1234abcd；目录名和说明文字用大写，
+    # 与发布清单里的写法相同
+    (root / "build" / "aio" / "report.json").write_text(
+        json.dumps({"build_id": "0x1234abcd", "schema": "z8aio-compose/v1"})
+    )
+
+    result = build_script.archive_previous(root)
+
+    assert sorted(result["copied"]) == sorted(
+        [
+            *(f"compose-r32-0x1234ABCD/{name}" for name in PREVIOUS_PRODUCTS),
+            *PREVIOUS_RECORDS,
+        ]
+    )
+    for name in PREVIOUS_PRODUCTS:
+        assert (root / ARCHIVE / "compose-r32-0x1234ABCD" / name).is_file()
+    assert not (root / ARCHIVE / "compose-r32-0xCB2B4F19").exists()
+    readme = (root / ARCHIVE / "README.txt").read_text(encoding="utf-8")
+    assert "2. r32 底座的合成产物，Build ID 0x1234ABCD，在 compose-r32-0x1234ABCD/ 里" in readme
+
+    # report.json 读不出 build_id（不是 JSON、没有这个字段、格式不对、文件缺失）时用固定的 0xCB2B4F19
+    bad_reports = (
+        b"not json",
+        json.dumps({"schema": "x"}).encode(),
+        json.dumps({"build_id": "../elsewhere"}).encode(),
+        json.dumps({"build_id": 0xCB2B4F19}).encode(),
+        None,
+    )
+    for index, content in enumerate(bad_reports):
+        fallback = tmp_path / f"fallback-{index}"
+        _fake_previous_release(fallback)
+        report = fallback / "build" / "aio" / "report.json"
+        if content is None:
+            report.unlink()
+        else:
+            report.write_bytes(content)
+        build_script.archive_previous(fallback)
+        compose_dir = fallback / ARCHIVE / "compose-r32-0xCB2B4F19"
+        assert (compose_dir / "main.main").is_file()
+        assert not (fallback / ARCHIVE / "compose-r32-0x1234ABCD").exists()
+        assert (
+            "2. r32 底座的合成产物，Build ID 0xCB2B4F19，在 compose-r32-0xCB2B4F19/ 里"
+            in (fallback / ARCHIVE / "README.txt").read_text(encoding="utf-8")
+        )
+
+
+def test_release_build_script_ends_with_a_single_final_newline():
+    """裁定 R66：文件以一个换行结束。"""
+    data = BUILD_SCRIPT_PATH.read_bytes()
+    assert data.endswith(b"\n")
+    assert not data.endswith(b"\n\n")
 
 
 def test_card_models_json_lists_the_owned_names_versions_and_hashes():

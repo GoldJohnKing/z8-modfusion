@@ -4,6 +4,12 @@
 供构建脚本 scripts/build_gui_data.py、资源装载器 z8aio_gui.resources
 以及图形界面主窗口共用。注册表里的七项是五个配套工具和两份使用手册
 （MANUAL_KEYS，设计 D19）。
+
+内嵌文件在数据目录里分两处：配套工具在 tools/ 下，使用手册在 manuals/ 下，
+每个文件用自己的暂存名（staged_rel_path()）。expected_size 和 expected_sha256
+是数据目录里那个文件的大小和 SHA-256，冻结程序的自检按它们严格核对。
+滤镜槽管理工具例外：数据构建先把源文件里的大写 FENESTRA 改成 FWEXT（设计 D7），
+这里登记的是改写结果的大小和哈希，源文件的哈希记在 scripts/build_gui_data.py。
 """
 
 from __future__ import annotations
@@ -59,9 +65,11 @@ COMPANION_TOOLS: tuple[CompanionToolSpec, ...] = (
         action_label="打开",
         source_rel="refs/nikon-slot-manager/Nikon-Slot-Manager.html",
         staged_name="Nikon-Slot-Manager.html",
-        expected_size=507419,
+        # 改写结果的值（源文件 507,419 字节，SHA-256 5101b1be…bf07，113 处 FENESTRA 换成
+        # FWEXT 后少 339 字节）。不是源文件的值。
+        expected_size=507080,
         expected_sha256=(
-            "5101b1be78f524ca42c6d77fbddd0f7e41d8f3afcf6c7b09fa4817915cb3bf07"
+            "90d8612c9ffdcee3c3c6b8cd9b38b2fa7ade5c035a71805d1e4938c9e49fc53b"
         ),
     ),
     CompanionToolSpec(
@@ -94,15 +102,15 @@ COMPANION_TOOLS: tuple[CompanionToolSpec, ...] = (
         ),
         note="",
         action_label="打开",
-        source_rel="build/inputs/lut/NikonFirmwarePatch-v0.5.1-F-LUT.zip",
-        staged_name="NikonFirmwarePatch-v0.5.1-F-LUT.zip",
-        expected_size=1586899,
+        source_rel="build/inputs/lut/NikonFirmwarePatch-v0.5.2-F-LUT.zip",
+        staged_name="NikonFirmwarePatch-v0.5.2-F-LUT.zip",
+        expected_size=1588621,
         expected_sha256=(
-            "a88ecb13365f6c16b777d755e80a4ce7e1dcd8ee0de2351329a5afdb005eed92"
+            "ab59a1f3259f54bd5f649607abf30a366cec85ec2823a81e2033d5fe25ab4b53"
         ),
         url=(
             "https://github.com/XinmiaoZhao/NikonFirmwarePatch/releases/download/"
-            "v0.5.1/NikonFirmwarePatch-v0.5.1-F-LUT.zip"
+            "v0.5.2/NikonFirmwarePatch-v0.5.2-F-LUT.zip"
         ),
     ),
     CompanionToolSpec(
@@ -184,6 +192,27 @@ EMBEDDED_TOOL_SPECS: tuple[CompanionToolSpec, ...] = tuple(
 )
 EMBEDDED_TOOL_FILES: tuple[str, ...] = tuple(
     spec.staged_name for spec in EMBEDDED_TOOL_SPECS if spec.staged_name is not None
+)
+
+# 数据目录里放内嵌文件的两个子目录：配套工具在 tools/ 下，使用手册在 manuals/ 下。
+TOOLS_DIRNAME = "tools"
+MANUALS_DIRNAME = "manuals"
+
+
+def staged_rel_path(spec: CompanionToolSpec) -> Path:
+    """内嵌文件在数据目录里的相对路径：manuals/<暂存名> 或 tools/<暂存名>。
+
+    spec 必须是内嵌文件（staged_name 不为空），否则抛 ValueError。
+    构建脚本、资源装载器、打包自检和主窗口打开文件时都按这里的位置找。
+    """
+    if spec.staged_name is None:
+        raise ValueError(f"companion tool {spec.key!r} has no staged file")
+    directory = MANUALS_DIRNAME if spec.key in MANUAL_KEYS else TOOLS_DIRNAME
+    return Path(directory) / spec.staged_name
+
+
+EMBEDDED_TOOL_PATHS: tuple[Path, ...] = tuple(
+    staged_rel_path(spec) for spec in EMBEDDED_TOOL_SPECS
 )
 
 _TOOLS_BY_KEY: dict[str, CompanionToolSpec] = {

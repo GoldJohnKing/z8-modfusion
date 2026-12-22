@@ -31,6 +31,7 @@ import binascii
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 from datetime import datetime
@@ -55,9 +56,12 @@ CARD_ASSETS_REL = Path("rules") / "card-assets.json"
 # 归档步骤（裁定 R63）只针对 r32 底座这一冻结，下面几个名字都是它的常量。
 ARCHIVE_DIRNAME = Path("build") / "archive-0xF9CAEA98"
 ARCHIVED_BUILD_ID = "0xF9CAEA98"  # r32 底座的 05.01.p1：入库记录和顶层升级包的 Build ID
-ARCHIVED_COMPOSE_BUILD_ID = "0xCB2B4F19"  # build/aio/ 里合成产物的 Build ID
+# build/aio/ 里合成产物的 Build ID。子目录名按 build/aio/report.json 的 build_id 取，
+# report.json 读不出时用这个值。
+ARCHIVED_COMPOSE_BUILD_ID = "0xCB2B4F19"
 PREVIOUS_PRODUCTS_DIRNAME = Path("build") / "aio"
-PREVIOUS_COMPOSE_DIRNAME = "compose-r32-0xCB2B4F19"
+PREVIOUS_COMPOSE_DIRNAME_PREFIX = "compose-r32-"
+_BUILD_ID_RE = re.compile(r"0x[0-9A-Fa-f]{8}")
 PREVIOUS_PRODUCTS = (OUTPUT_FILENAME, PATCH_FILENAME, "main.main", "report.json")
 PREVIOUS_RECORDS = (MANIFEST_NAME, "model-combinations.json")
 ARCHIVE_README = "README.txt"
@@ -101,6 +105,20 @@ def _read_json(path: Path) -> dict | None:
     return payload if isinstance(payload, dict) else None
 
 
+def compose_archive_dirname(root: Path) -> str:
+    """build/aio/ 的四个产物在归档目录里的子目录名 compose-r32-<Build ID>。
+
+    Build ID 取自 build/aio/report.json 的 build_id，写成大写（与发布清单里的写法相同；
+    compose() 写的 report.json 里是小写）。report.json 读不出、没有 build_id 或它不是
+    0x 加 8 位十六进制时，用 ARCHIVED_COMPOSE_BUILD_ID。
+    """
+    report = _read_json(Path(root) / PREVIOUS_PRODUCTS_DIRNAME / "report.json") or {}
+    build_id = report.get("build_id")
+    if not (isinstance(build_id, str) and _BUILD_ID_RE.fullmatch(build_id)):
+        build_id = ARCHIVED_COMPOSE_BUILD_ID
+    return f"{PREVIOUS_COMPOSE_DIRNAME_PREFIX}0x{build_id[2:].upper()}"
+
+
 def _write_bytes(path: Path, data: bytes) -> None:
     """先写同目录的临时文件，再 os.replace 到目标名字。"""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -126,8 +144,12 @@ def plan_archive(root: Path) -> tuple[list[_Archived], list[_Archived], list[Pat
     """
     root = Path(root)
     archive_dir = root / ARCHIVE_DIRNAME
+    compose_dirname = compose_archive_dirname(root)
     planned = [
-        (root / PREVIOUS_PRODUCTS_DIRNAME / name, archive_dir / PREVIOUS_COMPOSE_DIRNAME / name)
+        (
+            root / PREVIOUS_PRODUCTS_DIRNAME / name,
+            archive_dir / compose_dirname / name,
+        )
         for name in PREVIOUS_PRODUCTS
     ]
     manifest_source = root / MANIFEST_NAME
@@ -174,15 +196,19 @@ def _describe(path: Path) -> str:
 
 def archive_readme(root: Path) -> str:
     """归档目录里 README.txt 的内容：按目录里实际有的文件写三组，每组带 Build ID。"""
-    archive_dir = Path(root) / ARCHIVE_DIRNAME
-    compose_dir = archive_dir / PREVIOUS_COMPOSE_DIRNAME
+    root = Path(root)
+    archive_dir = root / ARCHIVE_DIRNAME
+    compose_dirname = compose_archive_dirname(root)
+    compose_build_id = compose_dirname[len(PREVIOUS_COMPOSE_DIRNAME_PREFIX) :]
+    compose_dir = archive_dir / compose_dirname
     archived_manifest = _read_json(archive_dir / MANIFEST_NAME) or {}
     archived_report = _read_json(compose_dir / "report.json") or {}
     lines = [
-        f"Z8 ModFusion 发布产物存档：Build ID {ARCHIVED_BUILD_ID}（r32 底座的 05.01.p1）",
+        "Z8 ModFusion 发布产物存档：r32 底座时期的 05.01.p1",
         "",
         "本目录由 scripts/build_release_patch.py 的归档步骤生成（计划丙 Task 4，裁定 R63），",
-        "只在本地保留：build/ 在 .gitignore 里。目录里有三组文件，Build ID 各不相同。",
+        "只在本地保留：build/ 在 .gitignore 里。目录里有三组文件。",
+        f"第 1 组和第 3 组的 Build ID 是 {ARCHIVED_BUILD_ID}，第 2 组是 {compose_build_id}。",
         "",
         f"1. 升级包 Z_8_AIO_0501p1.bin，Build ID {ARCHIVED_BUILD_ID}",
         "   归档步骤之前它就在顶层。归档步骤不写它，也不改它。",
@@ -201,7 +227,7 @@ def archive_readme(root: Path) -> str:
         lines.append("   本目录里没有这个文件。")
     lines += [
         "",
-        f"2. r32 底座的合成产物，Build ID {ARCHIVED_COMPOSE_BUILD_ID}，在 {PREVIOUS_COMPOSE_DIRNAME}/ 里",
+        f"2. r32 底座的合成产物，Build ID {compose_build_id}，在 {compose_dirname}/ 里",
         "   build/aio/ 的四个文件，compose() 的输出，不写模型。它与第 1 组的升级包同名，",
         "   内容不同：这一组没有写入模型，也不是发布过的那一包。",
     ]
@@ -239,7 +265,8 @@ def archive_previous(root: Path) -> dict:
         if _sha256(entry.target) != entry.sha256:
             raise RuntimeError(f"archive copy diverged from its source: {entry.source}")
     readme = archive_dir / ARCHIVE_README
-    if copies or readme.is_file():
+    # 这次复制了文件，或者归档目录里有已经在的文件（README 可能缺了或旧了），都重写 README。
+    if copies or kept or readme.is_file():
         text = archive_readme(root)
         if not readme.is_file() or readme.read_text(encoding="utf-8") != text:
             readme.write_text(text, encoding="utf-8")
@@ -524,7 +551,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         run(args.root, args.out)
     except ArchiveConflict as exc:
-        print(f"ERROR: archive conflict, nothing was written. {exc}", file=sys.stderr)
+        # 异常消息里已经写了 nothing was written，这里不再重复
+        print(f"ERROR: archive conflict: {exc}", file=sys.stderr)
         return 1
     except (OSError, RuntimeError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

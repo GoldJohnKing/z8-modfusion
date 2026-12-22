@@ -72,9 +72,12 @@ from z8aio_gui import app as gui_app
 from z8aio_gui import companion_tools as gui_companion_tools
 from z8aio_gui import help_window as gui_help
 from z8aio_gui import resources as gui_resources
-from z8aio_gui.companion_tools import COMPANION_TOOLS, EMBEDDED_TOOL_FILES
+from z8aio_gui.companion_tools import (
+    COMPANION_TOOLS,
+    EMBEDDED_TOOL_FILES,
+    staged_rel_path,
+)
 from z8aio_gui.model_catalog import (
-    MODEL_FILES,
     MODEL_INFO_FILENAME,
     render_model_info_json,
 )
@@ -104,7 +107,7 @@ def _cleanup_qt_widgets():
     app.processEvents()
 
 
-NFP_F_LUT_ZIP = "NikonFirmwarePatch-v0.5.1-F-LUT.zip"
+NFP_F_LUT_ZIP = "NikonFirmwarePatch-v0.5.2-F-LUT.zip"
 FAKE_ZIP_BYTES = b"PK\x03\x04fake NikonFirmwarePatch F LUT zip payload"
 
 
@@ -120,7 +123,7 @@ def _fake_data(tmp_path, version="05.01.p1", *, device_verified=False):
     data.mkdir()
     (data / "fonts").mkdir()
     (data / "licenses").mkdir()
-    (data / "models").mkdir()
+    (data / "manuals").mkdir()
     (data / "tools").mkdir()
     stock_bytes = b"stock bytes"
     card_models_bytes = json.dumps(
@@ -175,15 +178,14 @@ def _fake_data(tmp_path, version="05.01.p1", *, device_verified=False):
     (data / "fake.patch").write_bytes(b"patch")
     (data / "card-models.json").write_bytes(card_models_bytes)
     (data / MODEL_INFO_FILENAME).write_text(render_model_info_json(), encoding="utf-8")
-    for name in MODEL_FILES:
-        (data / "models" / name).write_bytes(b"fake-model")
-    for name in EMBEDDED_TOOL_FILES:
-        target = data / "tools" / name
-        if name.endswith(".zip"):
+    # 配套工具在 tools/ 下，使用手册在 manuals/ 下
+    for spec in gui_companion_tools.EMBEDDED_TOOL_SPECS:
+        target = data / staged_rel_path(spec)
+        if target.suffix == ".zip":
             target.write_bytes(FAKE_ZIP_BYTES)
         else:
             target.write_text(
-                f"<!doctype html><title>{name}</title>", encoding="utf-8"
+                f"<!doctype html><title>{target.name}</title>", encoding="utf-8"
             )
     for name in FONT_FILES:
         (data / "fonts" / name).write_bytes(b"fake-ttf")
@@ -5766,7 +5768,7 @@ def test_verify_bundle_checks_companion_tools_and_strict_hash_mode(
     bad_hash_specs = []
     for spec in gui_companion_tools.EMBEDDED_TOOL_SPECS:
         assert spec.staged_name is not None
-        raw = (resources.tools_dir / spec.staged_name).read_bytes()
+        raw = (resources.root / gui_companion_tools.staged_rel_path(spec)).read_bytes()
         digest = hashlib.sha256(raw).hexdigest()
         matching_specs.append(
             gui_companion_tools.CompanionToolSpec(
@@ -5841,8 +5843,8 @@ def test_verify_companion_tools_covers_the_f_lut_zip(tmp_path, qapp, monkeypatch
     # 1. 源码态：假压缩包通过，并和两份网页一起被同步到自检用的缓存目录
     gui_main._verify_companion_tools(resources, strict_hashes=False)
     assert synced == [
-        (resources.tools_dir / name, name)
-        for name in gui_companion_tools.EMBEDDED_TOOL_FILES
+        (resources.root / staged_rel_path(spec), spec.staged_name)
+        for spec in gui_companion_tools.EMBEDDED_TOOL_SPECS
     ]
 
     # 编译态只看压缩包：两份假网页本来就和期望哈希不符，先把它们从清单里拿掉

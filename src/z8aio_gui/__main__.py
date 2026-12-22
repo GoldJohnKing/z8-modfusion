@@ -82,7 +82,8 @@ def _verify_companion_tools(resources: Resources, *, strict_hashes: bool) -> Non
         for spec in companion_tools.EMBEDDED_TOOL_SPECS:
             if spec.staged_name is None:
                 raise RuntimeError(f"配套工具缺少内嵌文件名：{spec.key}")
-            src_path = resources.tools_dir / spec.staged_name
+            # 配套工具在数据目录的 tools/ 下，使用手册在 manuals/ 下
+            src_path = resources.root / companion_tools.staged_rel_path(spec)
             if not src_path.is_file():
                 raise RuntimeError(f"配套工具文件缺失：{src_path}")
             size = src_path.stat().st_size

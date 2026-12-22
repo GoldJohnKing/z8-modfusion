@@ -21,20 +21,6 @@ from z8aio.catalog import CATEGORIES, Variant
 MODEL_INFO_SCHEMA = "z8-modfusion-model-info/v2"
 MODEL_INFO_FILENAME = "model-info.json"
 
-# 17 个模型文件名与期望 SHA-256（来自 z8aio.catalog.CATEGORIES）。
-MODEL_FILES: tuple[str, ...] = tuple(
-    var.file
-    for key in sorted(CATEGORIES)
-    for var in CATEGORIES[key].variants.values()
-    if var.file is not None
-)
-MODEL_EXPECTED: dict[str, str] = {
-    var.file: var.file_sha256
-    for key in sorted(CATEGORIES)
-    for var in CATEGORIES[key].variants.values()
-    if var.file is not None and var.file_sha256 is not None
-}
-
 
 @dataclass(frozen=True)
 class VariantInfo:

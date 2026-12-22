@@ -8,14 +8,20 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from z8aio.release import Manifest, load_manifest
+from z8aio import card_assets
+from z8aio.release import Manifest, check_file_against_spec, load_manifest
 
 from . import FONT_FILES, ICON_FILES, LICENSE_NAMES
-from .companion_tools import EMBEDDED_TOOL_FILES
-from .model_catalog import MODEL_FILES, MODEL_INFO_FILENAME
+from .companion_tools import (
+    EMBEDDED_TOOL_PATHS,
+    MANUALS_DIRNAME,
+    TOOLS_DIRNAME,
+)
+from .model_catalog import MODEL_INFO_FILENAME
 
 DATA_ENV = "Z8AIO_GUI_DATA"
-DATA_DIR_NAME = "z8aio_gui_data"
+# 数据目录的名字只有一处定义（z8aio.card_assets），冻结程序按它找到卡上资源清单。
+DATA_DIR_NAME = card_assets.DATA_DIR_NAME
 
 
 class ResourceError(RuntimeError):
@@ -33,11 +39,13 @@ class Resources:
     model_info_path: Path
     tools_dir: Path
     fonts: tuple[Path, ...] = ()
-    # 卡上资源：清单（rules/card-assets.json 的暂存副本）和 18 个源文件所在的目录。
-    # None 表示用 card_assets 模块里的仓库路径（开发布局）。冻结布局的数据目录
-    # 带上这两个目录后由 load_resources() 填上。
+    # 卡上资源：清单（rules/card-assets.json 的暂存副本 card-assets.json）和 18 个源文件
+    # 所在的目录（数据目录的 models/，冻结布局）。None 表示用 card_assets 模块里的
+    # 仓库路径（开发布局）。load_resources() 只在冻结布局下填这两个值（裁定 R60）。
     card_manifest_path: Path | None = None
     card_assets_dir: Path | None = None
+    # 数据目录的 manuals/，两份使用手册在这里；手工构造的 Resources 可以不给。
+    manuals_dir: Path | None = None
 
 
 def data_root() -> Path:
@@ -105,7 +113,10 @@ def load_resources(root: Path | None = None) -> Resources:
     """加载数据目录并校验必需文件齐全。
 
     对焦优化模型和 ZF_GRAIN.BIN 放在存储卡的 FWEXT 目录里，由 controller 在生成成功后
-    从卡上资源目录投放；数据目录里的模型文件这里照旧检查。
+    从卡上资源目录投放。冻结程序（编译进 exe）的卡上资源在数据目录里：根下的
+    card-assets.json 和 models/ 下的 18 个文件，这里核对清单与发布清单一致、文件齐全，
+    再由 Resources 的 card_manifest_path 和 card_assets_dir 带给 controller。
+    源码运行时用仓库里的那一份。
     """
     root = Path(root) if root is not None else data_root()
     manifest_path = root / "release-manifest.json"
@@ -117,25 +128,41 @@ def load_resources(root: Path | None = None) -> Resources:
         raise ResourceError(f"清单无法读取：{exc}") from exc
 
     patch = root / manifest.patch.filename
-    models_dir = root / "models"
+    models_dir = root / card_assets.DATA_ASSETS_DIRNAME
     card_models_path = root / manifest.card_models.filename
     model_info_path = root / MODEL_INFO_FILENAME
-    tools_dir = root / "tools"
+    tools_dir = root / TOOLS_DIRNAME
+    manuals_dir = root / MANUALS_DIRNAME
     licenses = {name: root / "licenses" / name for name in LICENSE_NAMES}
     fonts = tuple(root / "fonts" / name for name in FONT_FILES)
     required = [
         patch,
         card_models_path,
         model_info_path,
-        *(models_dir / name for name in MODEL_FILES),
-        *(tools_dir / name for name in EMBEDDED_TOOL_FILES),
+        *(root / rel for rel in EMBEDDED_TOOL_PATHS),
         *(root / name for name in ICON_FILES),
     ]
     required.extend(licenses.values())
     required.extend(fonts)
+    card_manifest_path: Path | None = None
+    card_assets_dir: Path | None = None
+    frozen = "__compiled__" in globals()
     # 冻结程序只能使用数据目录内的精简 FFmpeg，缺失时不能回落到系统 PATH。
-    if "__compiled__" in globals():
+    if frozen:
         required.append(root / "ffmpeg.exe")
+        # 冻结程序也只能使用数据目录内的卡上资源（裁定 R60）：清单在根，18 个源文件在 models/ 下。
+        # 开发布局用仓库里的 rules/card-assets.json 和 card-assets/，这两项是 None。
+        card_manifest_path = root / card_assets.DATA_MANIFEST_NAME
+        card_assets_dir = models_dir
+        required.append(card_manifest_path)
+        try:
+            check_file_against_spec(
+                card_manifest_path, manifest.card_assets, label="card_assets"
+            )
+            card_manifest = card_assets.load_manifest(card_manifest_path)
+        except (OSError, ValueError, RuntimeError) as exc:
+            raise ResourceError(f"卡上资源清单无法使用：{exc}") from exc
+        required.extend(card_assets_dir / entry["path"] for entry in card_manifest["files"])
     missing = [path for path in required if not path.is_file()]
     if missing:
         raise ResourceError("内嵌数据缺失：" + "、".join(str(p) for p in missing))
@@ -149,4 +176,7 @@ def load_resources(root: Path | None = None) -> Resources:
         model_info_path=model_info_path,
         tools_dir=tools_dir,
         fonts=fonts,
+        card_manifest_path=card_manifest_path,
+        card_assets_dir=card_assets_dir,
+        manuals_dir=manuals_dir,
     )

@@ -43,6 +43,7 @@ from .companion_tools import (
     default_tools_cache_dir,
     default_tools_cache_root,
     get_tool_spec,
+    staged_rel_path,
     sync_tool_file,
 )
 from .model_catalog import load_model_info
@@ -1272,7 +1273,8 @@ class App(QWidget):
         self._syncing_tools.add(key)
         self._tool_busy_since[key] = time.monotonic()
         self._companion_view.set_tool_busy(key, True)
-        src_path = self._resources.tools_dir / spec.staged_name
+        # 配套工具在数据目录的 tools/ 下，使用手册在 manuals/ 下
+        src_path = self._resources.root / staged_rel_path(spec)
         cache_dir = self._tools_cache_dir
         cache_root = self._tools_cache_root
         staged_name = spec.staged_name
