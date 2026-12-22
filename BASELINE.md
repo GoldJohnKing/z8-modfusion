@@ -265,7 +265,7 @@ r32 底座相对 r31 的变化：文本链处理器从 `0x401EC470` 平移到 `0
 | 预编译补丁 `Z_8_AIO_0501p1.patch`（`build/aio-z8ext/`，不入库） | 2,471,714 B | `6781275f303e2fdb68933d760ca828bb68a81dfcdbbc09e72721829b3570072b` |
 | 卡上模型文件清单 `card-models.json`（`build/aio-z8ext/`，不入库） | 8,397 B | `af5f42892013591819948b238b1da2aeb53c6bfcb0ee60734596cf14e14a0dea` |
 | 卡上资源清单 `rules/card-assets.json`（入库） | 6,194 B | `bed122f9ce91c34670e2fc38c2619de8bd8352ddbf325e22f847cea0515debb5` |
-| 发布清单 `release-manifest.json`（入库） | 4,353 B | `6cfee16e5744f4ab1d8c9561f65596f30d4ae7f7f2c54403fc44932cd129fbb3` |
+| 发布清单 `release-manifest.json`（入库） | 4,525 B | `2d71e97890712209424788b88b566b0956b652ea79af2aba151e8444fd003e71` |
 | 滤镜槽管理工具（改写后，数据目录的 `tools/Nikon-Slot-Manager.html`） | 507,080 B | `90d8612c9ffdcee3c3c6b8cd9b38b2fa7ade5c035a71805d1e4938c9e49fc53b` |
 | 滤镜槽管理工具的源文件 `refs/nikon-slot-manager/Nikon-Slot-Manager.html`（`c4753af`，不改） | 507,419 B | `5101b1be78f524ca42c6d77fbddd0f7e41d8f3afcf6c7b09fa4817915cb3bf07` |
 | NikonFirmwarePatch 后期 F LUT 包 v0.5.2（`build/inputs/lut/NikonFirmwarePatch-v0.5.2-F-LUT.zip`，不入库） | 1,588,621 B | `ab59a1f3259f54bd5f649607abf30a366cec85ec2823a81e2033d5fe25ab4b53` |
