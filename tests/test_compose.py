@@ -1100,7 +1100,7 @@ def test_compose_writes_no_model(composed):
     r = composed["result"]
 
     assert len(main) == EXPECTED_MAIN_LEN
-    model_owners = {"z8aio/other", "z8aio/qdata"}
+    model_owners = {"z8aio/pcnnp", "z8aio/qdata"}
     assert not model_owners & (set(r.applied) | set(r.skipped) | set(r.idempotent))
     model_regions = {
         name: span for name, span in z8ext_facts.REGIONS.items() if name.startswith(("qdata-", "pcnnp-"))
