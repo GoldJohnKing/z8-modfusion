@@ -1680,11 +1680,16 @@ def test_build_gui_exe_ps1_includes_model_bins_and_verifies_packed_data():
     assert ps1_path.read_bytes().startswith(b"\xef\xbb\xbf")
     ps1 = ps1_path.read_text("utf-8-sig")
     # Nuitka 的 --include-data-dir 把 .BIN 当作代码文件忽略。18 个卡上资源文件在 models/ 的三个子目录
-    # （filmsim、ipu、neupro_s）里，用三段式「源目录=目标目录=模式」递归带进去，只带 .BIN 的那个旧写法
+    # （filmsim、ipu、neupro_s）里，a6a90c0 起逐个子目录用通配带进去，只带 .BIN 的那个旧写法
     # 匹配不到它们。
+    for sub in ("ipu", "neupro_s", "filmsim"):
+        assert (
+            f"--include-data-files=$stage\\z8aio_gui_data\\models\\{sub}\\*.BIN"
+            f"=z8aio_gui_data/models/{sub}/" in ps1
+        )
     assert (
         "--include-data-files=$stage\\z8aio_gui_data\\models=z8aio_gui_data/models=**/*.BIN"
-        in ps1
+        not in ps1
     )
     assert "z8aio_gui_data\\models\\*.BIN=z8aio_gui_data/models/" not in ps1
     # tools 目录里既有网页也有 .zip 压缩包，通配整个目录，不能只带 .html
