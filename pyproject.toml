@@ -21,7 +21,7 @@ z8aio = "z8aio:main"
 [tool.pytest.ini_options]
 markers = [
     "slow: 分钟级真实构建/解密测试",
-    "release: 发布门禁测试，比对固定值与本地产物，需要先跑发布脚本",
+    "release: 发布门禁测试（产物对账、可复现性双跑、QEMU 引导冒烟；对账类先跑 scripts/build_release_patch.py）",
 ]
 testpaths = ["tests"]
 addopts = ["-m", "not slow and not release"]

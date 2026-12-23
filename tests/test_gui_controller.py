@@ -1280,6 +1280,7 @@ def test_check_fwext_reports_an_unreadable_list(tmp_path):
 # ---------- 真实输入（慢） ----------
 
 
+@pytest.mark.release
 @pytest.mark.slow
 def test_generate_with_real_inputs(tmp_path):
     """端到端：真实原厂包、真实 run_build、仓库的 card-assets/ 和新底座的补丁。

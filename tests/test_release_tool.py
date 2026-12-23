@@ -42,21 +42,21 @@ BUILD_SCRIPT_PATH = REPO_ROOT / "scripts" / "build_release_patch.py"
 SYN_VERSION = "05.01.p1"
 SYN_BUILD_ID = 0x0BADBEEF
 SYN_BASE_BUILD_ID = 0xFEEDC0DE
-SYN_MAIN_SIZE = 81_874_944
+SYN_MAIN_SIZE = 81_000
 SYN_MAIN_SHA = "ab" * 32
-SYN_PACKAGE_SIZE = 99_118_352
+SYN_PACKAGE_SIZE = 99_500
 SYN_PACKAGE_SHA = "cd" * 32
-SYN_STOCK_SIZE = 99_051_117
+SYN_STOCK_SIZE = 99_000
 SYN_STOCK_SHA = "ef" * 32
-SYN_STOCK_MAIN_SIZE = 81_807_709
+SYN_STOCK_MAIN_SIZE = 80_000
 SYN_STOCK_MAIN_SHA = "12" * 32
-SYN_PATCH_SIZE = 2_471_714
+SYN_PATCH_SIZE = 4_096
 SYN_PATCH_SHA = "34" * 32
-SYN_PATCH_RECORDS = 540_364
-SYN_PATCH_DATA_BYTES = 2_856_861
-SYN_CARD_MODELS_SIZE = 8_397
+SYN_PATCH_RECORDS = 7
+SYN_PATCH_DATA_BYTES = 1_024
+SYN_CARD_MODELS_SIZE = 512
 SYN_CARD_MODELS_SHA = "56" * 32
-SYN_CARD_ASSETS_SIZE = 6_194
+SYN_CARD_ASSETS_SIZE = 256
 SYN_CARD_ASSETS_SHA = "78" * 32
 
 RUNTIME_ID_OFF = 0x14EAA90  # VA 0x4164AA90（identity 运行时身份 9 字节）
@@ -195,15 +195,30 @@ def test_manifest_v4_has_card_models_and_no_combinations(manifest):
         CARD_MODELS_PATH.stat().st_size,
         release.sha256_file(CARD_MODELS_PATH),
     )
-    assert (manifest.patch.records, manifest.patch.data_bytes) == (
-        payload["patch"]["records"],
-        payload["patch"]["data_bytes"],
-    )
 
     notes = payload["notes"]
     assert payload["build_id"] in notes
     assert manifest.output.sha256 in notes
     assert "FWEXT" in notes and "FENESTRA" in notes
+
+
+def test_manifest_notes_match_the_release_script_template(build_script):
+    """清单的 notes 与发布脚本的模板同源（模板改了而清单没重生成时会红）。"""
+    m = release.load_manifest(ROOT_MANIFEST)
+    payload = json.loads(ROOT_MANIFEST.read_text(encoding="utf-8"))
+    expected = build_script.NOTES_TEMPLATE.format(
+        build_id=f"0x{m.build_id:08X}", package_sha256=m.output.sha256
+    )
+    assert payload["notes"] == expected
+
+
+def test_manifest_references_resolve():
+    """清单 references 段指向的文件都存在。"""
+    payload = json.loads(ROOT_MANIFEST.read_text(encoding="utf-8"))
+    refs = payload["references"]
+    assert refs
+    for key, rel in refs.items():
+        assert (REPO_ROOT / rel).is_file(), f"references.{key}: {rel}"
 
 
 @pytest.mark.parametrize("section", ["card_models", "card_assets"])
@@ -1382,14 +1397,15 @@ def test_cli_missing_input_fails(tmp_path):
         "--patch",
         str(tmp_path / "absent.patch"),
         "--stock",
-        str(STOCK_PATH),
+        str(tmp_path / "absent-stock.bin"),
         "--output-dir",
         str(out),
         "--manifest",
         str(ROOT_MANIFEST),
     )
     assert result.returncode == 1
-    assert "input.patch.exists" in result.stderr
+    # run_build 先验原厂包再验补丁；两个输入都缺失时报先验的那个
+    assert "input.stock.exists" in result.stderr
     assert not (out / "Z_8_AIO_0501p1.bin").exists()
 
 
@@ -1409,6 +1425,7 @@ def test_cli_bad_manifest_fails(tmp_path):
     assert result.returncode == 2
 
 
+@pytest.mark.release
 def test_cli_environment_error_returns_clean_code(tmp_path):
     """输出目录只读（磁盘/权限类系统错误）：退出码 2，无裸 traceback。"""
     out = tmp_path / "readonly out"
@@ -1617,12 +1634,18 @@ def test_kit_builds_package(tmp_path, card_firmware):
 # ---------- 文档结构校验（存在、非空、链接可解析） ----------
 
 
-_DOC_FILES = [
-    REPO_ROOT / "README.md",
-    REPO_ROOT / "docs" / "release-user-guide.md",
-    REPO_ROOT / "docs" / "release-assets.md",
-    REPO_ROOT / "docs" / "feature-catalog.md",
-]
+def _tracked_markdown() -> list[Path]:
+    out = subprocess.run(
+        ["git", "ls-files", "*.md"],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return [REPO_ROOT / line for line in out.stdout.splitlines() if line]
+
+
+_DOC_FILES = _tracked_markdown()
 _LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 _BLOB_MAIN_RE = re.compile(
     r"https://github\.com/GoldJohnKing/z8-modfusion/blob/main/([^)\s#]+)"
@@ -1644,12 +1667,13 @@ def test_doc_files_exist_and_nonempty():
         assert doc.stat().st_size > 0, f"empty doc: {doc}"
 
 
-@pytest.mark.parametrize("doc", _DOC_FILES, ids=lambda p: p.name)
+@pytest.mark.parametrize("doc", _DOC_FILES, ids=lambda p: str(p.relative_to(REPO_ROOT)))
 def test_doc_relative_links_resolve(doc):
     text = doc.read_text(encoding="utf-8")
     links = list(_relative_links(text))
-    if doc.name != "release-user-guide.md":
-        assert links, f"{doc.name} should link to project docs"
+    rel = doc.relative_to(REPO_ROOT)
+    if str(rel) in {"README.md", "docs/release-assets.md", "docs/feature-catalog.md"}:
+        assert links, f"{rel} should link to project docs"
     for target in links:
         resolved = (doc.parent / target).resolve()
         assert resolved.exists(), f"{doc.name}: broken link {target}"

@@ -2039,6 +2039,7 @@ def test_frozen_layout_finds_the_card_asset_manifest(
         resources_mod.load_resources(data.resolve())
 
 
+@pytest.mark.release
 @pytest.mark.slow
 def test_build_gui_data_on_the_real_inputs(tmp_path, script):
     """真实输入端到端：仓库的卡上资源和手册、v0.5.2 的 F LUT 包、子模块里的滤镜槽管理工具、build/aio-z8ext/ 的补丁。"""

@@ -939,7 +939,7 @@ def composite(shared_compose):
 
 @pytest.mark.slow
 def test_compose_reports_the_three_audits(composite):
-    """真实合成：三项审计的计数写进 report.json，测试按镜像独立复算出同样的结果。"""
+    """确认 report.json 写入的是三个审计函数对这份镜像的返回值（写入与回读一致）。"""
     from z8aio import tail, z8ext_base
     from z8aio.compose import REPO_ROOT
 
@@ -961,6 +961,78 @@ def test_compose_reports_the_three_audits(composite):
         units[name] = UnitPlacement(name, va - VA_BASE, va, image[va - VA_BASE : va - VA_BASE + length])
     units_report = report["units_readonly"]
     assert units_report == assert_units_readonly(units, STUB_ALLOWANCE, PINNED_SELF_REFERENCES)
+
+
+@pytest.mark.release
+def test_audit_counts_match_the_pinned_facts(composite):
+    """发布档对账：三项审计的计数等于当前底座的钉定事实（换底座时随 report.json 重算并更新本表）。"""
+    from z8aio import tail, z8ext_base
+    from z8aio.compose import REPO_ROOT
+
+    result, image = composite
+    report = json.loads(result.report.read_text())
+    base = z8ext_base.reproduce_z8ext_base().main.read_bytes()
+    entries = load_rules(REPO_ROOT / "rules" / "reconciliation.json")
+    registered = [w for writes in result.applied.values() for w in writes]
+    assert len(registered) == 102
+    reconciled = reconciled_ranges(image, base, entries, registered)
+    assert len(reconciled) == 19
+    assert report["base_integrity"] == {
+        "bytes_compared": 81_874_944,
+        "base_len": 81_807_709,
+        "bytes_beyond_base": 67_235,
+        "bytes_differing": 69_820,
+        "bytes_differing_in_base": 45_268,
+        "bytes_differing_beyond_base": 24_552,
+        "writes": 102,
+        "reconciled_ranges": 19,
+        "stray_bytes": 0,
+        "first_stray_va": None,
+    }
+    nfp = report["nfp_windows"]
+    assert nfp["windows_checked"] == 2027
+    assert nfp["bytes_compared"] == 2_225_932
+    assert nfp["apply_windows"] == 1576
+    assert nfp["revert_windows"] == 451
+    assert nfp["flagged_windows"] == 0
+    assert nfp["sanctioned_overlap_windows"] == 2
+    assert nfp["sanctioned"] == [
+        {
+            "va": "0x40f3e78c",
+            "size": 4,
+            "group": group,
+            "purpose": (
+                "opengate-nraw: Q3: hook derived_update: str w0,[x19,#0x378]: normalize the capture "
+                "snapshot single-item update for 05001261h"
+            ),
+            "differing_bytes": 4,
+            "reconciled_ranges": [["0x40f3e78c", "0x40f3e790"]],
+        }
+        for group in ("apply", "revert")
+    ]
+    # 自有单元只读（裁定 R50）：合成镜像里 spaf core 指向单元内部的 adrp、adr 共六条，五条在被剔除的
+    # 直通桩组里（放行从签名表推出），core+0x4EC 在可达代码里（逐字节钉定）。arena 一条也没有。
+    units = {}
+    for name, key in (("core", "spaf-core"), ("arena", "spaf-arena")):
+        va, length = tail.UNITS[key]
+        units[name] = UnitPlacement(name, va - VA_BASE, va, image[va - VA_BASE : va - VA_BASE + length])
+    units_report = report["units_readonly"]
+    assert units_report["units"] == 2
+    assert units_report["instructions_scanned"] == 2_270
+    assert units_report["stores_scanned"] == 193
+    assert units_report["adrp_adr_outside"] == 0
+    assert units_report["self_referential_count"] == 6
+    assert [
+        (ref["unit"], ref["offset"], ref["instruction"], ref["target"], ref["allowed_by"])
+        for ref in units_report["self_referential"]
+    ] == [
+        ("core", "0xd0", "adrp x8, #0x44f71000", "0x44f71000", "dropped stub"),
+        ("core", "0xdc", "adrp x8, #0x44f71000", "0x44f71000", "dropped stub"),
+        ("core", "0xec", "adr x1, #0x44f71578", "0x44f71578", "dropped stub"),
+        ("core", "0x104", "adr x1, #0x44f71578", "0x44f71578", "dropped stub"),
+        ("core", "0x11c", "adr x1, #0x44f71578", "0x44f71578", "dropped stub"),
+        ("core", "0x4ec", "adr x9, #0x44f715d4", "0x44f715d4", "pin reviewed 2026-12-21"),
+    ]
 
 
 @pytest.mark.slow
