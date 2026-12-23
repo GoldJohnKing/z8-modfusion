@@ -24,7 +24,7 @@
 | gdb-multiarch 17.1 | `tools/bin/gdb-multiarch` | 包装脚本，自带解包好的依赖。用于 QEMU 联调 |
 | LLDB 19.1.7 | `tools/bin/lldb-z8` | QEMU gdb-remote 客户端，A53 侧静态取证。用法与禁令见下 |
 | QEMU 11.1.1 | `z8-qemu/`（git 子模块） | Z8 全系统仿真。可执行文件在 `z8-qemu/.local/build/qemu-system-aarch64` |
-| YCX81/z8-qemu | `refs/z8-qemu-ycx81`（git 子模块） | fenestra from-stock 构建器的伴生仓（`--qemu-root` 指向它），提供 experiments 辅助脚本 |
+| YCX81/z8-qemu | `refs/z8-qemu-ycx81`（git 子模块） | fenestra from-stock 构建器的伴生仓，提供 experiments 辅助脚本；已退出当前构建路径，仅保留待迁移 |
 | exfat-inject | `tools/exfat-inject/exfat-inject` | 向 exFAT 分区镜像注入目录与文件（纯用户态 .NET，免挂载），用法见第四节 |
 | preadlog.so | `tools/preadlog.so` | LD_PRELOAD 的 pread/pwrite 偏移记录器（读卡证据），用法见第四节 |
 | ExifTool 13.67 | `tools/exiftool/exiftool` | NEF 元数据与线性化表读取（纯 Perl 免安装） |
@@ -38,13 +38,42 @@ lldb 进程。也不要通过 M4 线程读 A53 地址，那会把仿真停住。
 原厂输入与夹具（都不入库）：
 
 - `z8-qemu/.local/firmware/Z_8_0311.bin`：原厂 C 3.11 更新包（用户自备）。
-- 原厂包解包得到的 stock MAIN 等中间产物在 `build/inputs/`。
+- 原厂包解包得到的 stock MAIN 等中间产物在 `build/inputs/`；NFP 重定位包在
+  `build/inputs/nfp-bundles/`，字体在 `build/inputs/fonts/`。
 - NFP Release 的工具包压缩包与后期 F LUT 压缩包放在 `build/inputs/nfp-v0.5.2/`
   与 `build/inputs/lut/`（构建前从对应 Release 下载）。
 - `card-assets/` 与 `manuals/` 是图形界面数据构建的输入，同样不入库。
+- QEMU 冒烟（release 档）另需要：`z8-qemu/.local/venv/`、
+  `z8-qemu/.local/firmware/EX.bi`、`z8-qemu/.local/sensor-14bit.raw`、
+  `z8-qemu/.local/build/qemu-system-aarch64` 与 `build/cards/` 下的模板卡。
+- 交互核验会话的启动命令模板见本节末尾。
 
 新 worktree 第一次跑测试时，底座复现（`reproduce_z8ext_base()`）没有缓存
 会做一次真实构建（分钟级），之后带缓存只核对哈希（秒级）。
+
+### z8-qemu 会话启动命令模板
+
+先用稀疏复制把模板卡复制到 `/tmp/opencode/` 临时路径，再把临时副本传给
+`--card`；`<MAIN_SHA256>` 替换为 `sha256sum build/aio-z8ext/main.main` 的
+输出。在仓库根目录执行：
+
+```sh
+cp --sparse=always build/cards/<模板卡> /tmp/opencode/<会话名>.raw
+rm -rf /tmp/opencode/<会话名>-ui-out
+z8-qemu/.local/venv/bin/python z8-qemu/tools/run_native.py \
+  --firmware build/aio-z8ext/main.main \
+  --experimental-main-sha256 <MAIN_SHA256> \
+  --mcu z8-qemu/.local/firmware/EX.bi \
+  --qemu z8-qemu/.local/build/qemu-system-aarch64 \
+  --raw z8-qemu/.local/sensor-14bit.raw \
+  --card /tmp/opencode/<会话名>.raw \
+  --output /tmp/opencode/<会话名>-ui-out \
+  --port 8778 --native-controls --seconds 1800
+```
+
+需要读卡证据时，在命令前加
+`PREAD_LOG=<日志> LD_PRELOAD="$(pwd)/tools/preadlog.so"`。打开浏览器访问
+`http://127.0.0.1:8778`，等页面进入拍摄就绪后再开始核验。
 
 ## 二、固定值位置地图
 
@@ -95,9 +124,10 @@ tag `v71.7-r17`，重建该卡时用 `--r17-legacy-dir` 指向这六个文件所
   `tools/exfat-inject/exfat-inject <分区镜像> <源目录> [目录名]`，向 exFAT
   分区镜像根写入目录与文件，逐文件回读 SHA256 校验。已知缺陷：目录流项的
   DataLength 库写为实际用字节数，而 fsck/Windows/内核要求簇链全长——嵌入
-  卡前须补齐到簇链全长并重算条目集校验和。嵌入与三路验证流程（写入 → 修
-  正 DataLength → 嵌回 MBR 卡 → `fsck.exfat`、`inspect_virtual_exfat.py`
-  与逐文件哈希回读）见脚本 `tools-src/exfat-inject/embed_fen_card.py`。
+  卡前须补齐到簇链全长并重算条目集校验和。嵌入与三路验证流程：写入 exFAT
+  分区镜像 → 修正 DataLength → 嵌回 MBR 卡 → `fsck.exfat`、
+  `inspect_virtual_exfat.py` 与逐文件哈希回读（完整流程的历史记录见 Git
+  历史里已删除的 docs/analysis/smoke-r17.md 第四节）。
   重建二进制：Windows 侧 `dotnet publish -c Release -r linux-x64
   --self-contained`（包 LTRData.DiscUtils.ExFat 1.0.90，`NUGET_PACKAGES`
   指向临时目录）。

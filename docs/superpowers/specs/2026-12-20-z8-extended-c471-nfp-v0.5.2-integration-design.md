@@ -1,4 +1,4 @@
-> 本文件是 2026-12 冻结的设计记录。文中提到的 BASELINE.md 与部分 docs/analysis 文档已按 2026-12-23 的文档精简删除，相关事实现以 release-manifest.json、rules/ 下的清单与 DEVELOPMENT.md 为准。
+> 本文件是 2026-12 冻结的设计记录。文中提到的 BASELINE.md、docs/review 与 docs/superpowers 下的计划/评审文档及部分 docs/analysis 文档已按 2026-12-23 的文档精简删除，相关事实现以 release-manifest.json、rules/ 下的清单与 DEVELOPMENT.md 为准；引用的完整原文见 Git 历史。
 
 # z8-extended C 4.71 × NFP v0.5.2 整合设计方案
 

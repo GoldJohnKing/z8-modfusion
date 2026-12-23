@@ -24,7 +24,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 普通用户使用 Windows 图形界面程序生成固件，不需要安装 Python，不需要克隆本仓库，也不需要执行命令行。
 
-1. 打开本仓库的 GitHub Releases 页面，下载 `z8-modfusion-gui-v1.1.0-win64.exe` 和 `SHA256SUMS.txt`，并核对下载文件的 SHA-256。程序文件名跨版本不变，靠 `SHA256SUMS.txt` 里的程序哈希识别本次下载的构建；它生成的升级包哈希写在 `out\verification.json` 里，与 `SHA256SUMS.txt` 同源。
+1. 打开本仓库的 GitHub Releases 页面，下载 `z8-modfusion-gui-v1.1.0-win64.exe` 和 `SHA256SUMS.txt`，并核对下载文件的 SHA-256。程序文件名跟程序版本走（换底座不变、换程序版本会变），靠 `SHA256SUMS.txt` 里的程序哈希识别本次下载的构建；它生成的升级包哈希写在 `out\verification.json` 里，与 `SHA256SUMS.txt` 同源。
 2. 自行取得官方 `Z_8_0311.bin`。文件必须恰好是 C 3.11，其他版本会被程序拒绝。
 3. 双击运行图形界面程序，选择官方 `Z_8_0311.bin`，按需在「自定义对焦优化模型」卡片里选各类模型的版本，然后点击“生成并校验”。
 4. 校验通过后，把 `out` 文件夹里的 `.bin` 升级包和 `FWEXT` 文件夹复制到存储卡根目录。`FWEXT` 里是这次选定的模型文件和 `ZF_GRAIN.BIN`。卡上只保留一个用于升级的 `.bin` 文件。
@@ -69,8 +69,6 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 - 仿真和真机验证只代表本项目完成的测试，不构成对任何设备状态的承诺。
 - 本项目不提供保修、官方支持或任何形式的安全承诺。使用即表示你已理解并接受这些风险。
 
-
-
 ## 发布方式与许可证
 
 图形界面程序内嵌预编译基础补丁、卡上资源文件（清单是入库的 `rules/card-assets.json`）、卡上模型文件清单 `card-models.json`、两份离线配套工具网页、NikonFirmwarePatch 的 F LUT 压缩包、z8-extended 作者的两份使用手册，以及本项目用 LLVM-MinGW 精简构建的 FFmpeg 可执行文件。用户提供官方 C 3.11 固件后，程序在本地应用补丁、生成升级包并校验结果，固件里不含任何模型。补丁只有一份，生成的升级包也只有一份，不再有模型组合表。补丁格式和冻结哈希见 [release-manifest.json](release-manifest.json) 与 [Release 资产清单](docs/release-assets.md)。
@@ -81,12 +79,12 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 | 文档 | 内容 |
 |---|---|
-| [普通用户使用说明](docs/release-user-guide.md) | GUI 下载、生成、刷写、限制、回退和命令行备用方式 |
+| [普通用户使用说明](docs/release-user-guide.md) | GUI 下载、生成、刷写、限制、风险和命令行备用方式 |
 | [功能清单](docs/feature-catalog.md) | 完整功能、截图和上游来源 |
 | [release-manifest.json](release-manifest.json) | 当前发布版本的文件大小和 SHA-256 |
 | [Release 资产清单](docs/release-assets.md) | 发布文件、许可和分发注意事项 |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | 开发环境、工具链与固定值位置 |
-| [真机分阶段刷写方案](docs/plan-device-stages.md) | 真机验证的阶段、步骤和回退顺序 |
+| [真机分阶段刷写方案](docs/plan-device-stages.md) | 真机验证的阶段、步骤与收尾流程 |
 | [扩展拍摄菜单库持久化分析](docs/analysis/extbank-persistence.md) | 开关跨重启回 OFF 的根因（spaf 层劫持 DS 条目表字段）、修复与验证状态 |
 | [自定义快门声连拍修复分析](docs/analysis/cardwav-burst.md) | 连拍 kind 集合与尾段释放点的独立验证、实现与验证状态 |
 | [图形界面程序构建方法](docs/analysis/gui-exe-build.md) | Windows 程序的构建与自检方法 |

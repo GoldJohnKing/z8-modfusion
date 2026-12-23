@@ -12,7 +12,7 @@
 2. 叠加层：本项目自己的三层写入，在底座之上合成。它们是 card-wav（存储卡自定义 WAV 快门音）、spaf（单点 AF 主体侦测）和连接它们的胶水层（三方文本链、N-RAW 跳板、Live 录音保护、单点主体侦测默认全开、连拍修复）。第 3 节的 3.1、3.2 两项和第 4 节的适配在这一层。card-wav 的代码单元在 MAIN 尾部的追加区里（`0x44F6C000` 到 `0x44F70708`），spaf 的两个单元和连接它们的跳板在追加区之后的四页里（`0x44F71000` 到 `0x44F75000`）。合成 MAIN 因此比原厂长 67,235 字节：card-wav 追加区 48,555 字节，补零到页边界 2,296 字节，四页 16,384 字节（设计 4.4）。
 3. 卡上文件层：对焦优化模型和 `ZF_GRAIN.BIN`。固件里不写任何模型，图形界面程序把用户选的文件放进存储卡的 `FWEXT` 目录，固件从卡上读取（第 3 节的 3.3）。这一层可以不改固件就换文件。
 
-三层的固定值和合成记录见 [release-manifest.json](../release-manifest.json)。
+三层的固定值与合成记录见 [DEVELOPMENT.md](../DEVELOPMENT.md) 的第二节与 [release-manifest.json](../release-manifest.json)。
 
 ### 1. z8-extended 扩展
 
@@ -128,6 +128,6 @@ z8-extended 还能从 `FWEXT` 读下面这些模型文件，本项目不分发�
 |---|---|---|
 | N-RAW 画质行为恢复：恢复整合后 N-RAW 画质选择的快照归一化行为，使 Fine 对应 High、Basic 对应 Normal，避免与原有拍摄设置的画质记录行为不一致。 | 无截图 | [整合设计](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/superpowers/specs/2026-12-20-z8-extended-c471-nfp-v0.5.2-integration-design.md) |
 | Live Photo 与自定义快门音协调：Live Photo 录制期间由 z8-extended 接管快门声音请求，自定义 WAV 在 Live Photo 录制期间不播放。Live Photo 关闭时，自定义 WAV 快门音恢复正常。 | 无截图 | [整合设计](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/superpowers/specs/2026-12-20-z8-extended-c471-nfp-v0.5.2-integration-design.md) |
-| 单点主体侦测默认全开：上游单点主体侦测在设置块初始全零（例如首次刷机）时默认关闭全部对焦模式的主体识别。本项目在不修改上游子模块的前提下通过合成期初始化逻辑改为首次刷机默认开启照片全部 10 项与视频全部 7 项（r31 底座上已真机验证），旧版已有非 0 勾选配置升级后原样保留，用户手动关闭后掉电重启仍保持关闭。如果重设清零该设置块，也会按同样逻辑重新全开，但「重设全部设置」是否清零该块尚未实测。 | 无截图 | Z8 ModFusion 自有实现 |
+| 单点主体侦测默认全开：上游单点主体侦测在设置块初始全零（例如首次刷机）时默认关闭全部对焦模式的主体识别。本项目在不修改上游子模块的前提下通过合成期初始化逻辑改为首次刷机默认开启照片全部 10 项与视频全部 7 项（历史版本上真机验证过），旧版已有非 0 勾选配置升级后原样保留，用户手动关闭后掉电重启仍保持关闭。如果重设清零该设置块，也会按同样逻辑重新全开，但「重设全部设置」是否清零该块尚未实测。 | 无截图 | Z8 ModFusion 自有实现 |
 | GUI 一键固件生成与验证工具：提供 Windows 图形界面，用户选择自备的官方 Z8 C 3.11 固件、按需选好模型版本后，即可执行输入校验、预编译补丁应用、升级包生成和最终结果验证，并在输出目录里建好 `FWEXT` 文件夹、放入所选的模型文件和 `ZF_GRAIN.BIN`，写出 `card-models.json`。普通用户无需克隆源码仓库，也无需安装 Python、LLVM 或 QEMU。 | 无截图 | [Z8 ModFusion：GUI 实现](https://github.com/GoldJohnKing/z8-modfusion/tree/main/src/z8aio_gui) · [用户使用说明](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/release-user-guide.md) |
 | 配套工具与使用手册：图形界面的「配套工具」页内嵌滤镜槽管理（Nikon Slot Manager）、LUT 转 NP3 工具、NikonFirmwarePatch 的视频后期 F LUT 包和内置的快门声剪辑工具，另有在线的色彩图鉴。「使用手册」区内嵌 z8-extended 作者 YCX81 编写的两份 PDF：入门指南（初级用户）和固件功能及使用说明（详细）。滤镜槽管理工具在打包时把目录名从 `FENESTRA` 改成 `FWEXT`，改动不进上游仓库。 | 无截图 | [用户使用说明](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/release-user-guide.md) |

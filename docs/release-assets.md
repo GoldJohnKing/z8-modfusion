@@ -108,12 +108,12 @@ expeed7-models 的权重、TRUNK1 与 FIELD1，并同样承担 `ZF_GRAIN.BIN` �
 
 1. 补丁分发的许可评估（维护者已决定分发补丁，本项落实执行细节）。补丁对 C 3.11 的 ≥16 字节原厂子串为零，Nikon 版权问题已从设计上消除。剩余评估点：GPL 片段的源码对应（本仓库的子模块固定，建议 Release 说明中逐项列明来源与许可）。z8-extended NOTICE 的三项要求（版权声明、修改标注、GPL-3.0-only 源码）要在 Release 说明里写明。不提供 `main.main` 与最终升级包的直接下载。
 2. 项目 LICENSE：AGPL-3.0（维护者确认），根目录 `LICENSE`。覆盖范围：仓库自有代码（`src/z8aio`、`src/z8aio_gui/`、`scripts/`、`tests/`、`rules/`、`docs/`、`tools-src/`）。不覆盖各子模块（各自保留原许可：z8-extended GPL-3.0-only、z8-card-wav GPL-3.0-only、spaf GPL-3.0、NFP GPL-3.0-only、nikon-fw-key-tool GPL-3.0、z8-qemu GPL-2.0-or-later、nikon-slot-manager MIT）、原厂固件、构建产物。
-3. Release 标签与一致性。标签为 GUI 工具版本与固件身份的复合形式，命令行套件名跟 GUI 工具版本。发布说明、`release-manifest.json`、脚本内版本与产物文件名同源于固件冻结值（固件身份以清单为准，后者作为内嵌内容线在发布说明中单独写明）。发布说明要写明本版 Build ID 与升级包 SHA-256（以 `SHA256SUMS.txt` 为准），并提醒存储卡上有旧 `FENESTRA` 文件夹的用户按「卡上目录的升级说明」处理。
+3. Release 标签与一致性。标签为 GUI 工具版本与固件身份的复合形式（模板：`v<GUI 工具版本>/<固件身份去掉分隔点>`，例如 `v1.1.0/05.01p1`），命令行套件名跟 GUI 工具版本。发布说明、`release-manifest.json`、脚本内版本与产物文件名同源于固件冻结值（固件身份以清单为准，后者作为内嵌内容线在发布说明中单独写明）。发布说明要写明本版 Build ID 与升级包 SHA-256（以 `SHA256SUMS.txt` 为准），并提醒存储卡上有旧 `FENESTRA` 文件夹的用户按「卡上目录的升级说明」处理。
 4. z8-qemu 子模块。子模块索引固定 `z8-qemu` 在分支 `feature/experimental-grown-main` 上的提交，本地的远端跟踪分支包含这个提交。推送状态由维护者在发布前再确认一次。用户套件不受影响，套件不含 z8-qemu。
 5. Nikon 官方下载途径（已裁决，维护者接受现状）：官方 C 3.11 页面已下线，用户自行通过可信渠道取得恰好的 C 3.11 原包。工具按 SHA-256 与包结构双重校验，只接受 C 3.11。发布说明如实写明官方页面下线事实与「必须恰好 C 3.11」的约束。
 6. 卡上文件的再分发许可（待办）。图形界面程序携带模型文件、`ZF_GRAIN.BIN` 和两份使用手册：发布前须获得来源权利人明确许可，或由维护者显式接受再分发风险（见第三节维护者决策）。
 7. 真机验证声明。按 `release-manifest.json` 的 `device_verified` 如实声明。用户按 [真机分阶段刷写方案](plan-device-stages.md) 执行并签收后，才把它改为 `true`，签收结果写进发布提交说明。
-8. 12/8 字节级 gram 残留重测。随本版补丁实测（数值进发布提交说明与补丁头的 `stock_leak_check` 字段）。本项不属于发布待办。
+8. 12/8 字节级 gram 残留重测。方法：按 `z8aio.release.stock_leak_stats` 的连续窗口合并规则实测（相邻命中位置差 1 且同属一条 data 记录时并为一段）。对照物只算 C 3.11 的 stock MAIN；`z8-qemu/.local/firmware/` 下 04.xx 编号的镜像是作者实验构建，不是 Nikon 原厂，不计入泄漏判定。结果进发布提交说明与补丁头的 `stock_leak_check` 字段。本项不属于发布待办。
 9. 全量测试。发布前跑 `uv run pytest -o addopts=`，全部通过才继续。
 10. 套件组装（待做）。`_kit_readme` 的真机验证表述由清单的 `device_verified` 控制。按第五节步骤用新补丁和 `card-models.json` 组装并校验。
 11. GUI 程序重新构建与验收。按 [gui-exe-build.md](analysis/gui-exe-build.md) 的方法构建并跑 `--verify-bundle` 与 `--verify-bundle --stock` 自检。构建前要备齐 F LUT 压缩包、`card-assets/`、`manuals/` 和 `build/aio-z8ext/`。
