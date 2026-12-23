@@ -75,50 +75,56 @@ WAV 格式要求：48 kHz、双声道、16-bit PCM，时长不超过 1.5 秒。
 
 #### 3.3 卡上文件提供的对焦优化模型
 
-模型文件的来源有两个。15 个文件来自 [YCX81/expeed7-models](https://github.com/YCX81/expeed7-models)（提交 `ba7270a`），鸟类的 TRUNK1 和 FIELD1 两个文件来自百度贴吧尼康吧吧友「残念ながら.」的项目 E7.5-preview（https://tieba.baidu.com/p/11307392932）。18 个文件的大小、SHA-256 和来源记在 `rules/card-assets.json`，文件本身不入 Git，只在本地 `card-assets/` 目录和图形界面程序里。
+模型文件来自 [YCX81/expeed7-models](https://github.com/YCX81/expeed7-models)（固定提交见子模块索引，CC BY-NC-SA 4.0 加摄影商用例外，其中 CAL 档含贡献者 RdWing 的校准），鸟类的 TRUNK1 与百度贴吧尼康吧吧友「残念ながら.」的项目 E7.5-preview（https://tieba.baidu.com/p/11307392932）发布的同名文件逐字节相同。全部文件的大小、SHA-256 和来源记在 `rules/card-assets.json`，文件本身不入 Git，只在本地 `card-assets/` 目录和图形界面程序里。`ZF_GRAIN.BIN` 例外，它是从尼康固件提取的素材，见 [Release 资产清单](release-assets.md)。
 
-固件里不写模型。图形界面第一步的「自定义对焦优化模型」卡片展开后先显示「对象分类模型」，再显示「主体识别模型」。前者包含自动模式动物、自动模式车辆两类，后者包含人物、动物、鸟类、车辆、飞机五类。每个类别都可以选一个版本或选「原厂」，下拉按版本从新到旧排列，默认推荐在最上面。选了某个版本，程序把对应的文件按固定文件名放进 `FWEXT`，同一时间一个文件名只能放一个版本，所以带后缀的文件（例如 `PCNNP744_FIELD1.BIN`）投放时改名（成为 `PCNNP744.BIN`）。选「原厂」的类别不放文件，卡上已有的同名文件被删除。程序只管下面 7 个模型文件名加 `ZF_GRAIN.BIN` 这 8 个名字，其他文件不动，列在报告里。
+固件里不写模型。图形界面第一步的「自定义对焦优化模型」卡片展开后有四组：主体识别模型、对象分类模型、AI 对焦增强模型、VIP 人脸优先模型。类别分两种，选择语义不同：
+
+- 替换权重类（前两组，固件里有原厂权重）：每个类别选一个版本或「原厂」，下拉按版本从新到旧排列，默认推荐在最上面。选了版本，程序把文件按这个版本自己的固定文件名放进 `FWEXT`，同一时间一个文件名只有一个版本，所以带后缀的源文件（例如 `PCNNP744_V4.BIN`）投放时改名（成为 `PCNNP744.BIN`）；选「原厂」不放文件，卡上已有的同名文件被删除。
+- 增强类（后两组，固件里没有原厂对应）：只有版本可选，程序总是放置所选版本，没有「原厂」一档。这类模型服务的功能在相机里有自己的开关：副路高清加速、飞鸟主路模型、Wave2 眼部/防树枝在「对焦策略」菜单，人脸优先在「人脸优先与注册 → 优先模式」（默认关闭）。文件在卡上时开关才有模型可用，功能启停由菜单决定。
+
+自动主体高清副 NPU 的三个规格是同一功能位的二选一：m1u384 投放为 `M1U384.BIN`，另外两个投放为 `M1U480.BIN`；固件加载器先找 `M1U384.BIN`，没有它才用 `M1U480.BIN`。换版本导致某个固定文件名不再投放时，程序把卡上的旧文件删掉（换自动主体高清的规格就是这样删掉另一个 M1U 文件）。程序只管下面这些固定文件名加 `ZF_GRAIN.BIN`，`FWEXT` 里其他文件（相机写回的状态文件、LUT 等）一律不动，列在报告里。
 
 | 类别 | `FWEXT` 里的文件名 | 可选版本（第一个是默认） | 来源 |
 |---|---|---|---|
 | 人物 700 | `PCNNP700.BIN` | opt（「人 People」）、原厂 | expeed7-models |
 | 动物 740 | `PCNNP740.BIN` | opt（「动物 Animal」）、原厂 | expeed7-models |
-| 鸟类 744 | `PCNNP744.BIN` | field1、trunk1、v4、v3_cal、v3、v2、原厂 | field1 和 trunk1 来自 E7.5-preview，其余来自 expeed7-models |
+| 鸟类 744 | `PCNNP744.BIN` | v4、v5_1、v5_384、trunk1、v3_cal、v3、v2、原厂 | expeed7-models（trunk1 与 E7.5-preview 同文件） |
+| 飞鸟主路雷达 | `PCNNP74R.BIN` | radar1 | expeed7-models |
 | 车辆 750 | `PCNNP750.BIN` | cal、opt、原厂 | expeed7-models |
 | 飞机 754 | `PCNNP754.BIN` | opt（「飞机 Airplane」）、原厂 | expeed7-models |
 | 自动模式动物 | `QDATA_ANI.BIN` | v2、cal、v1、原厂 | expeed7-models |
 | 自动模式车辆 | `QDATA_VEH.BIN` | v2、cal、v1、原厂 | expeed7-models |
+| 飞鸟高清 | `BIRD_C2.BIN` | v5、v6、v4l_576 | expeed7-models |
+| 自动主体高清 | `M1U480.BIN` 或 `M1U384.BIN` | m1u480_v3、m1u384、v4l_auto_576 | expeed7-models |
+| 人物高清 | `FACE_C2.BIN` | v2 | expeed7-models |
+| 鸟眼精修 | `BIRDNP.BIN` | v2 | expeed7-models |
+| VIP 人脸识别 | `FACENP.BIN` | v4、v3_pcs16 | expeed7-models |
+| 人脸 CPU 兜底 | `FACEMDL_A1A.BIN` | v2 | expeed7-models |
+| 人脸关键点 | `LAND5MDL.BIN` | v2 | expeed7-models |
+| 人体续追 | `BODYNP.BIN` | compact89k | expeed7-models |
 
 | 功能 | 截图 | 项目来源 |
 |---|---|---|
-| 自动模式动物模型优化（默认 QDATA_ANI_V2）：优化 Auto 模式动物与鸟类检测，默认 V2 降低天空小飞机误判为鸟。可选原厂、V1、CAL、V2。 | 无截图 | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/ba7270a658793eb3cb0d1136e5aa2241d54ccb0c) |
-| 自动模式车辆模型优化（默认 QDATA_VEH_V2）：优化 Auto 模式车辆与飞机检测，默认 V2 减少飞机误判为汽车。可选原厂、V1、CAL、V2。 | 无截图 | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/ba7270a658793eb3cb0d1136e5aa2241d54ccb0c) |
-| 人物识别模型优化（PCNNP700）：优化 EXPEED 7 人物主体检测模型，针对人物身体、头部和面部识别。 | ![人物检测对比](https://raw.githubusercontent.com/YCX81/expeed7-models/ba7270a658793eb3cb0d1136e5aa2241d54ccb0c/benchmarks/visuals/cmp_03_people_700.png) | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/ba7270a658793eb3cb0d1136e5aa2241d54ccb0c) |
-| 动物识别模型优化（PCNNP740）：优化动物主体检测模型，覆盖动物身体、头部和眼部识别。 | ![动物检测对比](https://raw.githubusercontent.com/YCX81/expeed7-models/ba7270a658793eb3cb0d1136e5aa2241d54ccb0c/benchmarks/visuals/cmp_04_animal_740.png) | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/ba7270a658793eb3cb0d1136e5aa2241d54ccb0c) |
-| 鸟类识别模型优化（默认 FIELD1）：默认 FIELD1，「来自贴吧用户 残念ながら. 的另一款鸟类对焦模型，在 TRUNK1 的基础上减少了误报」。可选 TRUNK1（「来自贴吧用户 残念ながら. 的鸟类对焦模型，据测试是目前效果最好的模型」）、V4、V3_CAL、V3、V2 或原厂。FIELD1 和 TRUNK1 投放时都改名为 `PCNNP744.BIN`。 | 无截图 | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/ba7270a658793eb3cb0d1136e5aa2241d54ccb0c)、E7.5-preview |
-| 车辆识别模型优化（默认 PCNNP750_CAL）：默认采用经过阈值校准的车辆检测权重，可选未校准的原版或原厂。 | 无截图 | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/ba7270a658793eb3cb0d1136e5aa2241d54ccb0c) |
-| 飞机识别模型优化（PCNNP754）：优化飞机主体检测模型，覆盖机身、机头及驾驶舱等目标区域。 | ![飞机检测对比](https://raw.githubusercontent.com/YCX81/expeed7-models/ba7270a658793eb3cb0d1136e5aa2241d54ccb0c/benchmarks/visuals/cmp_02_airplane_754.png) | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/ba7270a658793eb3cb0d1136e5aa2241d54ccb0c) |
+| 自动模式动物模型优化（默认 QDATA_ANI_V2）：优化 Auto 模式动物与鸟类检测，默认 V2 降低天空小飞机误判为鸟。可选原厂、V1、CAL、V2。 | 无截图 | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/2b7dc266132937907f5a06af336dff962288f45e) |
+| 自动模式车辆模型优化（默认 QDATA_VEH_V2）：优化 Auto 模式车辆与飞机检测，默认 V2 减少飞机误判为汽车。可选原厂、V1、CAL、V2。 | 无截图 | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/2b7dc266132937907f5a06af336dff962288f45e) |
+| 人物识别模型优化（PCNNP700）：优化 EXPEED 7 人物主体检测模型，针对人物身体、头部和面部识别。 | ![人物检测对比](https://raw.githubusercontent.com/YCX81/expeed7-models/2b7dc266132937907f5a06af336dff962288f45e/benchmarks/visuals/cmp_03_people_700.png) | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/2b7dc266132937907f5a06af336dff962288f45e) |
+| 动物识别模型优化（PCNNP740）：优化动物主体检测模型，覆盖动物身体、头部和眼部识别。 | ![动物检测对比](https://raw.githubusercontent.com/YCX81/expeed7-models/2b7dc266132937907f5a06af336dff962288f45e/benchmarks/visuals/cmp_04_animal_740.png) | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/2b7dc266132937907f5a06af336dff962288f45e) |
+| 鸟类识别模型优化（默认 PCNNP744_V4）：默认 V4 姿态均衡档，上游选型指引的默认全能档。可选 V5_1（硬负样本强化，上游新增未实机验证）、V5_384（高清蒸馏，同上）、TRUNK1（上游的原始高召回雷达骨干，与贴吧 E7.5-preview 发布的同名文件相同）、V3_CAL、V3、V2 或原厂。全部版本投放时改名为 `PCNNP744.BIN`。 | 无截图 | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/2b7dc266132937907f5a06af336dff962288f45e)、E7.5-preview |
+| 飞鸟主路雷达（PCNNP744_RADAR1）：TRUNK1 的 BA2 安全校准版，小鸟召回高、枯枝单眼误报为零。文件放在卡上后，相机内「飞鸟主路模型」菜单可以在「稳健单路」与「高召回雷达」之间切换。 | 无截图 | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/2b7dc266132937907f5a06af336dff962288f45e) |
+| 车辆识别模型优化（默认 PCNNP750_CAL）：默认采用经过阈值校准的车辆检测权重，可选未校准的原版或原厂。 | 无截图 | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/2b7dc266132937907f5a06af336dff962288f45e) |
+| 飞机识别模型优化（PCNNP754）：优化飞机主体检测模型，覆盖机身、机头及驾驶舱等目标区域。 | ![飞机检测对比](https://raw.githubusercontent.com/YCX81/expeed7-models/2b7dc266132937907f5a06af336dff962288f45e/benchmarks/visuals/cmp_02_airplane_754.png) | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/2b7dc266132937907f5a06af336dff962288f45e) |
+| 副路高清与鸟眼精修（BIRD_C2、M1U480/M1U384、FACE_C2、BIRDNP）：Core 2 副路的高清放大与复核模型，加 Wave 2 鸟眼亚像素精修与防树枝过滤。功能启停在「对焦策略 → 副路高清加速」和「Wave2 眼部/防树枝」。 | 无截图 | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/2b7dc266132937907f5a06af336dff962288f45e) |
+| VIP 人脸优先模型（FACENP、FACEMDL_A1A、LAND5MDL、BODYNP）：指定人脸识别（96×96 128-D）、CPU 兜底与双模型交叉复核、5 点关键点对齐、人体躯干 Re-ID 续追。功能启停在「人脸优先与注册 → 优先模式」。 | 无截图 | [expeed7-models](https://github.com/YCX81/expeed7-models/tree/2b7dc266132937907f5a06af336dff962288f45e) |
 
 模型生效的条件（按 z8-extended 的源码 `modules/ai-af/z8_allinone_probe.c` 和 `z8_route_b_loader.c`）：
 
-- 五类主体识别模型（PCNNP）在下面四个条件里任一成立时从卡上加载：「策略开关」打开，「飞鸟主路模型」选「高召回雷达」，卡上有 `SNAP*.REQ`，卡上有 `PCNNP_FORCE.REQ`。
+- 替换权重类的五类主体识别模型（PCNNP）在下面四个条件里任一成立时从卡上加载：「策略开关」打开，「飞鸟主路模型」选「高召回雷达」，卡上有 `SNAP*.REQ`，卡上有 `PCNNP_FORCE.REQ`。
 - 两类对象分类模型（QData）在「策略开关」打开（读的是卡上保存的 `AFOPT0/1.CFG`，所以打开后要重启一次相机）或卡上有 `ROUTEB_FORCE.REQ` 时加载。
+- 增强类模型不经过「策略开关」：文件在卡上时固件按各自功能的菜单开关加载（副路高清加速、飞鸟主路模型、Wave2、人脸优先与注册）。
 - 「策略开关」默认关闭。打开它不只换权重，还会打开 z8-extended 的整套对焦策略，详见 [普通用户使用说明](release-user-guide.md) 第四节。
 - 两条通路都先在缓冲区里校验文件，校验不过就不碰正在使用的权重。
 
-z8-extended 还能从 `FWEXT` 读下面这些模型文件，本项目不分发它们，图形界面程序也不投放它们。用户自己把它们放进 `FWEXT` 时，程序不动它们，只在报告里列为不是本程序管理的文件。
-
-| 文件 | 用途（按 z8-extended 文档） |
-|---|---|
-| `BIRD_C2.BIN` | 照片模式下飞鸟的局部高清放大与双 NPU 复核，与「高召回雷达」联动 |
-| `M1U480.BIN` | 照片模式下自动模式的 480p 30 Hz 全幅高清检测器（副路高清加速） |
-| `FACE_C2.BIN` | 照片和视频模式下人物远景、小脸的高清放大 |
-| `FACEMDL_A1A.BIN` | ARM64 INT8 人脸复核模型，与 `FACENP` 交叉核对 |
-| `BODYNP.BIN` | 人体 Re-ID 续追模型 |
-| `PCNNP74R.BIN` | 飞鸟主路的「高召回雷达」检测器 |
-| `FACENP_V3_PCS16.BIN` | VIP 人脸优先的 96×96 模型（投放时改名为 `FACENP.BIN`） |
-
-注：表格中的对比图是上游项目文档的测试素材，不是图形界面说明卡片的内容，也不是 ModFusion 独立测试报告。上游离线测量里的检出与误报取舍见上游仓库文档，这些数字不是本版的真机测量结果。
+注：表格中的对比图是上游项目文档的测试素材，不是图形界面说明卡片的内容，也不是 ModFusion 独立测试报告。上游离线测量里的检出与误报取舍见上游仓库文档，这些数字不是本版的真机测量结果。增强类模型的实际识别效果同样没有本项目的真机验证结论。
 
 ### 4. ModFusion 自有适配与工具
 
@@ -129,5 +135,5 @@ z8-extended 还能从 `FWEXT` 读下面这些模型文件，本项目不分发�
 | N-RAW 画质行为恢复：恢复整合后 N-RAW 画质选择的快照归一化行为，使 Fine 对应 High、Basic 对应 Normal，避免与原有拍摄设置的画质记录行为不一致。 | 无截图 | [整合设计](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/superpowers/specs/2026-12-20-z8-extended-c471-nfp-v0.5.2-integration-design.md) |
 | Live Photo 与自定义快门音协调：Live Photo 录制期间由 z8-extended 接管快门声音请求，自定义 WAV 在 Live Photo 录制期间不播放。Live Photo 关闭时，自定义 WAV 快门音恢复正常。 | 无截图 | [整合设计](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/superpowers/specs/2026-12-20-z8-extended-c471-nfp-v0.5.2-integration-design.md) |
 | 单点主体侦测默认全开：上游单点主体侦测在设置块初始全零（例如首次刷机）时默认关闭全部对焦模式的主体识别。本项目在不修改上游子模块的前提下通过合成期初始化逻辑改为首次刷机默认开启照片全部 10 项与视频全部 7 项（历史版本上真机验证过），旧版已有非 0 勾选配置升级后原样保留，用户手动关闭后掉电重启仍保持关闭。如果重设清零该设置块，也会按同样逻辑重新全开，但「重设全部设置」是否清零该块尚未实测。 | 无截图 | Z8 ModFusion 自有实现 |
-| GUI 一键固件生成与验证工具：提供 Windows 图形界面，用户选择自备的官方 Z8 C 3.11 固件、按需选好模型版本后，即可执行输入校验、预编译补丁应用、升级包生成和最终结果验证，并在输出目录里建好 `FWEXT` 文件夹、放入所选的模型文件和 `ZF_GRAIN.BIN`，写出 `card-models.json`。普通用户无需克隆源码仓库，也无需安装 Python、LLVM 或 QEMU。 | 无截图 | [Z8 ModFusion：GUI 实现](https://github.com/GoldJohnKing/z8-modfusion/tree/main/src/z8aio_gui) · [用户使用说明](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/release-user-guide.md) |
+| GUI 一键固件生成与写卡工具：提供 Windows 图形界面，用户选择自备的官方 Z8 C 3.11 固件、按需选好模型版本，点击「生成并校验」并选择存储卡根目录后，程序执行输入校验、预编译补丁应用、升级包生成和结果验证，把固件和所选模型文件直接写进存储卡并逐个读回校验；中间产物留在系统临时目录的构建留档里。另有「更新对焦优化模型」按钮，不重新生成固件、不扫删卡根的 .bin，只按当前选择更新卡上的 `FWEXT`。写入前自动把旧版 `FENESTRA` 文件夹改名为 `FWEXT`（并存时警告），删除确认过的卡根 .bin 文件。普通用户无需克隆源码仓库，也无需安装 Python、LLVM 或 QEMU。 | 无截图 | [Z8 ModFusion：GUI 实现](https://github.com/GoldJohnKing/z8-modfusion/tree/main/src/z8aio_gui) · [用户使用说明](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/release-user-guide.md) |
 | 配套工具与使用手册：图形界面的「配套工具」页内嵌滤镜槽管理（Nikon Slot Manager）、LUT 转 NP3 工具、NikonFirmwarePatch 的视频后期 F LUT 包和内置的快门声剪辑工具，另有在线的色彩图鉴。「使用手册」区内嵌 z8-extended 作者 YCX81 编写的两份 PDF：入门指南（初级用户）和固件功能及使用说明（详细）。滤镜槽管理工具在打包时把目录名从 `FENESTRA` 改成 `FWEXT`，改动不进上游仓库。 | 无截图 | [用户使用说明](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/release-user-guide.md) |

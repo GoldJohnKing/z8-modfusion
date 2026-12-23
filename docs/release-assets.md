@@ -47,11 +47,14 @@
 
 ### 卡上资源文件（`rules/card-assets.json`）
 
-`card-assets/` 下的文件分三个子目录：`ipu/`（主体识别模型）、`neupro_s/`
-（QData 文件）、`filmsim/`（`ZF_GRAIN.BIN`）。清单 `rules/card-assets.json`
-入库，文件本身不入库。清单逐文件记录路径、大小、SHA-256、来源、投放名、
-类别和版本。IPU 文件的 64 字节 `Z8M1` 头里 `+0x08` 是槽号，图形界面投放
-前核对槽号与目标文件名一致。逐文件的哈希不抄进本文，以清单为准。
+`card-assets/` 下的文件分五个子目录：`ipu/`（主体识别主路模型）、
+`neupro_s/`（QData 文件、鸟眼精修与 VIP 人脸识别）、`core2_hd/`（Core 2
+副路高清模型）、`arm64/`（CPU 辅助与人体续追模型）、`filmsim/`
+（`ZF_GRAIN.BIN`）。清单 `rules/card-assets.json` 入库，文件本身不入库。
+清单逐文件记录路径、大小、SHA-256、来源、投放名、类别和版本。文件头按
+魔数分派校验：`Z8M1` 头的按槽号核对（槽号在 +0x08），`BC2U`、`M1U3`、
+`Z8BD`、`Z8FA`、`Z8L5` 的只核对魔数；`M1U480.BIN` 有两种魔数（M1U3 与
+BC2U，对应两个规格）。逐文件的哈希不抄进本文，以清单为准。
 
 ### 内嵌的使用手册
 
@@ -65,12 +68,13 @@ SHA-256（期望值记在 `src/z8aio_gui/companion_tools.py`）。源文件在
 
 z8-extended 在卡上同时有 `FWEXT` 和 `FENESTRA` 两个目录时，配置从
 `FWEXT` 读，只有一个例外：4 个人脸模型文件在 `FWEXT` 里凑不齐、
-`FENESTRA` 里齐全时，这 4 个文件转到 `FENESTRA` 读。存储卡上已有旧版的
-`FENESTRA` 文件夹时，先把卡上的 `FENESTRA` 文件夹整个删掉，再把新的
-`FWEXT` 文件夹复制到存储卡，不要两个并存；要保留里面的 `.CFG` 配置文件
-和 `LUTS` 里的 LUT 文件时，删掉之前先备份，之后把它们拷进新的 `FWEXT`
-文件夹，固件会继续读取。内嵌的滤镜槽管理工具在打包时改成只认 `FWEXT`
-（见第三节）。
+`FENESTRA` 里齐全时，这 4 个文件转到 `FENESTRA` 读。存储卡上只有旧版
+`FENESTRA` 文件夹而没有 `FWEXT` 时，图形界面程序在生成或更新模型写入前
+自动把 `FENESTRA` 改名为 `FWEXT`，里面的 `.CFG` 配置文件和 `LUTS` 里的
+LUT 文件保留，固件继续读取；两个文件夹并存时程序警告并保留 `FENESTRA`
+不动（相机只读 `FWEXT`），建议自行删除闲置的 `FENESTRA`。手动管理文件的
+用户把 `FENESTRA` 目录整个改名为 `FWEXT` 即可。内嵌的滤镜槽管理工具在
+打包时改成只认 `FWEXT`（见第三节）。
 
 ## 三、许可与分发注意
 
@@ -85,22 +89,24 @@ z8-extended 在卡上同时有 `FWEXT` 和 `FENESTRA` 两个目录时，配置�
 | 内嵌正文界面字体（Sarasa UI SC，来自 `be5invis/Sarasa-Gothic`） | SIL OFL 1.1 | 随单文件 exe 分发并附带许可正文，在帮助窗口「组件与许可」中展示。未加载时回退微软雅黑 UI |
 | 内嵌等宽字体（Cascadia Mono，来自 `microsoft/cascadia-code`，字体二进制存放在 gitignored 的 `build/inputs/fonts/`） | SIL OFL 1.1 | 随单文件 exe 分发并附带许可正文，在帮助窗口「组件与许可」中展示。帮助页代码和许可正文始终使用该字体，不声明系统回退 |
 | 配套工具 Nikon Slot Manager（`refs/nikon-slot-manager`，内嵌为 `tools/Nikon-Slot-Manager.html`） | MIT（版权归 YCX81。文件内另含第三方 MIT 许可区块） | 打包时有改动：`scripts/build_gui_data.py` 先核对源文件，再把目录名相关的 `FENESTRA` 字样换成 `FWEXT`（目录名、正则和导出文件名），变量名和界面文字里的其他写法不动。改写结果的哈希记在 `src/z8aio_gui/companion_tools.py`，冻结程序的自检按它核对。改动不进上游仓库。改写后工具只认 `FWEXT`。随程序内嵌 `nikon-slot-manager-LICENSE`，并在帮助窗口「组件与许可」中展示。与项目 AGPL-3.0 相容 |
-| 配套工具 LUT → NP3（`refs/lut-to-np3`，内嵌 `tools/LUT-to-NP3.html`） | 无许可授予（来源仓库没有 LICENSE 文件） | 随图形界面程序原样离线分发，采用与 `expeed7-models` 一致的无许可嵌入方式。帮助窗口保留署名、说明和仓库链接，不提供许可按钮。发布前须获得来源仓库权利人明确许可，或由维护者显式接受再分发风险 |
+| 配套工具 LUT → NP3（`refs/lut-to-np3`，内嵌 `tools/LUT-to-NP3.html`） | 无许可授予（来源仓库没有 LICENSE 文件） | 随图形界面程序原样离线分发。帮助窗口保留署名、说明和仓库链接，不提供许可按钮。发布前须获得来源仓库权利人明确许可，或由维护者显式接受再分发风险 |
 | 配套工具视频后期 F LUT 包（NikonFirmwarePatch 的 Release 资产，内嵌为 `tools/` 下的压缩包） | GPL-3.0-only | 随图形界面程序原样再分发，不修改。压缩包自带 LICENSE 与 NOTICE.md。构建期校验大小与 SHA-256。与项目 AGPL-3.0 相容 |
 | 使用手册（z8-extended 作者的两份 PDF，内嵌为 `manuals/` 下的两个文件） | 版权归 YCX81。本项目不改动 PDF 的内容 | 随图形界面程序分发。数据构建核对大小和 SHA-256。帮助窗口「组件与许可」页有一行「z8-extended 使用手册」，列出作者和上游仓库 |
 | 在线工具色彩图鉴（Chroma Atlas） | 不适用（程序只内嵌它的网址，不内嵌它的任何内容） | 点击「打开」后由系统默认浏览器打开在线网页，需要联网。程序不分发该工具的页面、数据或文件 |
 | 本项目自有代码（`src/z8aio`、`src/z8aio_gui/`、`scripts/`、`tests/` 等） | AGPL-3.0（见根目录 LICENSE） | 不覆盖子模块（各自保留原许可）与固件产物。AGPLv3 第 13 条第二段允许把 AGPL 作品与 GPLv3 作品合并为单一组合作品并分发，因此与套件内 vendored z8cardwav 代码相容 |
-| 对焦优化模型权重（expeed7-models 的文件加 E7.5-preview 的 TRUNK1、FIELD1，作为独立文件随图形界面程序分发） | 无许可授予（expeed7-models 仓库无 LICENSE，权重派生自 Nikon 固件数据；TRUNK1 和 FIELD1 由用户提供，本项目没有记录它们的许可条款） | 固件不含模型，分发模型文件就是再分发这些派生数据。发布前须获得来源权利人明确许可或由维护者显式接受风险（见下方维护者决策） |
+| 对焦优化模型权重（expeed7-models 的全部文件，作为独立文件随图形界面程序分发） | CC BY-NC-SA 4.0 加摄影商用例外（LICENSE、EXCEPTIONS.md、NOTICE.md，权利人 YCX81，CAL 档含贡献者 RdWing 的校准） | 固件不含模型，分发模型文件即再分发该仓库的权重。再分发须署名指向 YCX81/expeed7-models、保留三份许可文件、标明修改、保持非商用（装进相机拍商业作品获例外）、衍生权重同许可。三份许可文件随图形界面数据目录分发并在帮助窗口「组件与许可」展示，满足署名要求。其中 TRUNK1 与贴吧 E7.5-preview 发布的同名文件相同 |
 | `ZF_GRAIN.BIN`（`card-assets/filmsim/`，随图形界面程序分发） | Nikon 版权。它是从尼康固件提取的相机素材 | z8-extended 不分发它（它的 NOTICE 写明不分发从相机提取的素材）。本项目把它随图形界面程序分发，没有它的分发许可，分发风险由维护者承担（见下方维护者决策） |
 | `Z_8_0311.bin` | Nikon 版权 | 不分发，用户自备 |
 | spaf 子模块 `data/` | 上游 NOTICE 警告含 Nikon 衍生短字节序列 | 本发布不包含该目录。spaf 进入补丁的字节若为原厂子串会被 copy 指令化 |
 
-维护者决策（主体识别模型权重与相关素材）：主线曾采用固件内烘焙模型权重的
-方案，后改为卡上文件方案，模型不再进固件与补丁。分发模型文件即再分发派生
-自厂方固件数据的权重，维护者已知悉并接受再分发风险，据此继续分发
-expeed7-models 的权重、TRUNK1 与 FIELD1，并同样承担 `ZF_GRAIN.BIN` 的
-分发风险。发布前仍须逐项确认：权利人条目入档、真机验证状态声明、12/8
-字节级 gram 残留重测（该项随每次补丁实测，结果进发布提交说明）。
+维护者决策（主体识别模型权重与相关素材）：模型不进固件与补丁，作为独立
+文件随图形界面程序分发。expeed7-models 的权重按 CC BY-NC-SA 4.0 加摄影
+商用例外的再分发要求处理：署名指向 YCX81/expeed7-models、随程序保留
+LICENSE、EXCEPTIONS.md 与 NOTICE.md、保持非商用、衍生权重同许可；其中
+TRUNK1 与贴吧 E7.5-preview 发布的同名文件相同。剩余的无许可分发风险项为
+`ZF_GRAIN.BIN` 与 LUT → NP3，由维护者承担。发布前仍须逐项确认：权利人
+条目入档、真机验证状态声明、12/8 字节级 gram 残留重测（该项随每次补丁
+实测，结果进发布提交说明）。
 
 ## 四、发布前人工确认清单
 
@@ -111,7 +117,7 @@ expeed7-models 的权重、TRUNK1 与 FIELD1，并同样承担 `ZF_GRAIN.BIN` �
 3. Release 标签与一致性。标签为 GUI 工具版本与固件身份的复合形式（模板：`v<GUI 工具版本>/<固件身份去掉分隔点>`，例如 `v1.1.0/05.01p1`），命令行套件名跟 GUI 工具版本。发布说明、`release-manifest.json`、脚本内版本与产物文件名同源于固件冻结值（固件身份以清单为准，后者作为内嵌内容线在发布说明中单独写明）。发布说明要写明本版 Build ID 与升级包 SHA-256（以 `SHA256SUMS.txt` 为准），并提醒存储卡上有旧 `FENESTRA` 文件夹的用户按「卡上目录的升级说明」处理。
 4. z8-qemu 子模块。子模块索引固定 `z8-qemu` 在分支 `feature/experimental-grown-main` 上的提交，本地的远端跟踪分支包含这个提交。推送状态由维护者在发布前再确认一次。用户套件不受影响，套件不含 z8-qemu。
 5. Nikon 官方下载途径（已裁决，维护者接受现状）：官方 C 3.11 页面已下线，用户自行通过可信渠道取得恰好的 C 3.11 原包。工具按 SHA-256 与包结构双重校验，只接受 C 3.11。发布说明如实写明官方页面下线事实与「必须恰好 C 3.11」的约束。
-6. 卡上文件的再分发许可（待办）。图形界面程序携带模型文件、`ZF_GRAIN.BIN` 和两份使用手册：发布前须获得来源权利人明确许可，或由维护者显式接受再分发风险（见第三节维护者决策）。
+6. 卡上文件的再分发许可。图形界面程序携带模型文件、`ZF_GRAIN.BIN` 和两份使用手册：expeed7-models 的模型文件已有明确许可（CC BY-NC-SA 4.0 加摄影商用例外，三份许可文件随数据目录分发）；`ZF_GRAIN.BIN` 与 LUT → NP3 是剩余的无许可风险项，发布前由维护者确认接受（见第三节维护者决策）。
 7. 真机验证声明。按 `release-manifest.json` 的 `device_verified` 如实声明。用户按 [真机分阶段刷写方案](plan-device-stages.md) 执行并签收后，才把它改为 `true`，签收结果写进发布提交说明。
 8. 12/8 字节级 gram 残留重测。方法：按 `z8aio.release.stock_leak_stats` 的连续窗口合并规则实测（相邻命中位置差 1 且同属一条 data 记录时并为一段）。对照物只算 C 3.11 的 stock MAIN；`z8-qemu/.local/firmware/` 下 04.xx 编号的镜像是作者实验构建，不是 Nikon 原厂，不计入泄漏判定。结果进发布提交说明与补丁头的 `stock_leak_check` 字段。本项不属于发布待办。
 9. 全量测试。发布前跑 `uv run pytest -o addopts=`，全部通过才继续。

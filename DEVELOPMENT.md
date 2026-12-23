@@ -107,7 +107,7 @@ z8-qemu/.local/venv/bin/python z8-qemu/tools/run_native.py \
 | z8-single-point-subject-detection | `refs/z8-single-point-subject-detection` | tag v36-lite | spaf，GPL-3.0 |
 | z8-card-wav | `refs/z8-card-wav` | tag v0.1.1 | 自定义快门音，GPL-3.0-only |
 | z8-qemu-ycx81 | `refs/z8-qemu-ycx81` | main 的固定提交 | 已退出任何构建路径，保留待迁移（fenestra 构建器伴生仓） |
-| expeed7-models | `refs/expeed7-models` | main 的固定提交 | 对焦优化模型权重来源。无许可授予，派生自厂方固件数据，分发约束见 docs/release-assets.md |
+| expeed7-models | `refs/expeed7-models` | main 的固定提交 | 对焦优化模型权重来源。CC BY-NC-SA 4.0 加摄影商用例外（LICENSE、EXCEPTIONS.md、NOTICE.md 随 GUI 数据目录分发），分发约束见 docs/release-assets.md |
 | z8-qemu | `z8-qemu` | 分支 `feature/experimental-grown-main` | 变长 MAIN 支持的硬前提。分支已推送到 origin；推送状态由维护者在发布前再确认一次 |
 | nikon-fw-key-tool | `nikon-fw-key-tool` | main 的固定提交 | MAIN 解密。密钥恢复需要 Z6/Z7II/Z50 三机型原厂包 |
 | nikon-slot-manager | `refs/nikon-slot-manager` | main 的固定提交 | MIT。打包时把文件里的 `FENESTRA` 字样改写为 `FWEXT`（改写结果哈希记在 companion_tools.py），源文件不改 |
