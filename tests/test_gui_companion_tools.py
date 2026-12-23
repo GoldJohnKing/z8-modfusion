@@ -339,18 +339,20 @@ def _help_window_string_constants() -> list[str]:
 
 
 def test_help_window_bird_texts_tie_to_the_catalog_by_ast():
-    """帮助窗口里鸟类 TRUNK1、FIELD1 的两句说明（D17）和署名（D18）与 z8aio.catalog 相同。"""
+    """帮助窗口里的模型说明与 z8aio.catalog 相连：上游署名的四项（D18）、TRUNK1 与
+    E7.5-preview 的对应关系和贴吧地址都取自目录。"""
     from z8aio.catalog import CATEGORIES
 
     bird = CATEGORIES["744"].variants
+    assert "trunk1" in bird
     constants = _help_window_string_constants()
-    assert any("PCNNP744_FIELD1" in text for text in constants)
-    for key in ("field1", "trunk1"):
-        description = bird[key].description
-        assert description is not None
-        assert any(description in text for text in constants), key
-    attribution = bird["field1"].attribution
-    assert attribution is not None and bird["trunk1"].attribution == attribution
+    joined = "\n".join(constants)
+    # TRUNK1 的说明取自上游：与贴吧 E7.5-preview 发布的同名文件相同
+    assert "TRUNK1" in joined
+    assert "E7.5-preview" in joined
+    assert "https://tieba.baidu.com/p/11307392932" in joined
+    attribution = bird["trunk1"].attribution
+    assert attribution is not None and attribution == CATEGORIES["74r"].variants["radar1"].attribution
     for field in ("author", "community", "project", "url"):
         value = getattr(attribution, field)
         assert any(value in text for text in constants), field

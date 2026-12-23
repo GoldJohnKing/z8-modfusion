@@ -20,7 +20,7 @@
 4. S11：用 nikon-fw-key-tool 独立解封升级包，核对 5 个模块和两级 CRC。
 5. release-manifest.json v4（没有组合表一段），device_verified 为 false。
 
-图形界面写进输出目录的 card-models.json（schema z8-modfusion-placed-card-models/v1）
+图形界面写进临时构建目录的 card-models.json（schema z8-modfusion-placed-card-models/v2）
 记的是一次投放放了什么，与本脚本写的发布侧清单同名，内容不同。
 """
 
@@ -328,6 +328,7 @@ def release_manifest(
 ) -> dict:
     """v4 清单（没有组合表一段）。原厂包和 stock MAIN 两段沿用上一版清单，其余按本次结果写。"""
     card_assets_blob = Path(card_assets_path).read_bytes()
+    card_assets_files = len(card_assets.load_manifest(card_assets_path)["files"])
     return {
         "schema": MANIFEST_SCHEMA,
         "firmware_version": version,
@@ -352,7 +353,10 @@ def release_manifest(
             "sha256": hashlib.sha256(card_models_blob).hexdigest(),
             "schema": card_assets.CARD_MODELS_SCHEMA,
             "owned_names": list(card_assets.OWNED_NAMES),
-            "role": "卡上模型文件清单：存储卡 FWEXT 目录里的 8 个固定文件名、每个类别的可选版本和默认选择、每个模型文件的大小和 SHA-256。固件不内置模型，模型由卡上文件提供",
+            "role": (
+                f"卡上模型文件清单：存储卡 FWEXT 目录里的 {len(card_assets.OWNED_NAMES)} 个固定文件名、"
+                "每个类别的可选版本和默认选择、每个模型文件的大小和 SHA-256。固件不内置模型，模型由卡上文件提供"
+            ),
             "source": "由 rules/card-assets.json 和模型目录（z8aio.catalog）生成，随命令行套件（套件根目录）和图形界面数据目录分发",
         },
         "card_assets": {
@@ -360,7 +364,10 @@ def release_manifest(
             "size": len(card_assets_blob),
             "sha256": hashlib.sha256(card_assets_blob).hexdigest(),
             "schema": card_assets.MANIFEST_SCHEMA,
-            "role": "卡上资源清单：card-assets/ 下 18 个源文件的路径、大小、SHA-256 和来源。源文件只在本地保留，不入库",
+            "role": (
+                f"卡上资源清单：card-assets/ 下 {card_assets_files} 个源文件的路径、"
+                "大小、SHA-256 和来源。源文件只在本地保留，不入库"
+            ),
             "source": "rules/card-assets.json（已入库），按本地 card-assets/ 目录的磁盘事实生成（设计 D15、D28）",
         },
         "stock_package": previous["stock_package"],

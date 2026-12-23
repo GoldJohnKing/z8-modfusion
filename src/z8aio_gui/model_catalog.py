@@ -1,25 +1,31 @@
 """对焦优化模型文字说明目录。
 
-数据来源于上游仓库 YCX81/expeed7-models（提交 ba7270a）的 README.zh-CN.md。
+数据来源于上游仓库 YCX81/expeed7-models（提交 2b7dc26）的 README.zh-CN.md。
 供 scripts/build_gui_data.py 生成 model-info.json，并供 GUI 第一步页面的
 模型选择器与问号文字说明卡片读取。说明卡片只显示文字，不包含图片。
 
 类别、版本、默认版本和文件事实以 z8aio.catalog 为准（它读 rules/card-assets.json），
-这里只写说明文字。鸟类 744 的 TRUNK1 和 FIELD1 来自百度贴吧尼康吧吧友「残念ながら.」
-的项目 E7.5-preview：说明文字（D17）和署名（D18）直接取自 z8aio.catalog，不在这里
-再写一遍。tests/test_gui_data.py 把这张表与 z8aio.catalog 逐类交叉比对。
+这里只写说明文字。TRUNK1 的说明和署名直接取自 z8aio.catalog，不在这里再写一遍。
+tests/test_gui_data.py 把这张表与 z8aio.catalog 逐类交叉比对。
 """
 
 from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
-from z8aio.catalog import CATEGORIES, Variant
+from z8aio.catalog import CATEGORIES, Attribution, Variant
 
-MODEL_INFO_SCHEMA = "z8-modfusion-model-info/v2"
+MODEL_INFO_SCHEMA = "z8-modfusion-model-info/v3"
 MODEL_INFO_FILENAME = "model-info.json"
+
+_UPSTREAM_AUTHOR = Attribution(
+    author="YCX81",
+    community="GitHub",
+    project="expeed7-models",
+    url="https://github.com/YCX81/expeed7-models",
+)
 
 
 @dataclass(frozen=True)
@@ -51,37 +57,51 @@ class CategoryGroup:
 
 MODEL_GROUPS: tuple[CategoryGroup, ...] = (
     CategoryGroup(
+        key="subject",
+        title="主体识别模型",
+        description="各类对焦主体的识别模型，替换固件里的原厂权重",
+        categories=("700", "740", "744", "74r", "750", "754"),
+    ),
+    CategoryGroup(
         key="object",
         title="对象分类模型",
-        description="自动模式下的对象类型检测模型",
+        description="自动模式下的对象类型检测模型，替换固件里的原厂权重",
         categories=("qdata_ani", "qdata_veh"),
     ),
     CategoryGroup(
-        key="subject",
-        title="主体识别模型",
-        description="各类对焦主体的识别模型",
-        categories=("700", "740", "744", "750", "754"),
+        key="focus",
+        title="AI 对焦增强模型",
+        description=(
+            "副路高清与眼部精修模型，固件里没有原厂对应，功能启停在相机的"
+            " Z8 扩展设置 → 对焦策略里（副路高清加速、飞鸟主路模型、Wave2 眼部/防树枝）"
+        ),
+        categories=("bird_c2", "m1u", "face_c2", "birdnp"),
+    ),
+    CategoryGroup(
+        key="face",
+        title="VIP 人脸优先模型",
+        description=(
+            "指定人脸识别与人体续追模型，功能启停在相机的 Z8 扩展设置 →"
+            " 人脸优先与注册里（优先模式，默认关闭）"
+        ),
+        categories=("facenp", "a1a", "land5", "bodynp"),
     ),
 )
 
-def _community_variant(variant_key: str, scenarios: str, *, recommended: bool) -> VariantInfo:
-    """鸟类 744 的社区版本（TRUNK1、FIELD1）：文字和署名取自 z8aio.catalog。
 
-    summary 是 D17 的原文，attribution 是 D18 的署名，名称里的文件名取自清单。
-    这两个版本没有 expeed7-models 那样的测试数据，metrics 里如实说明。
-    """
+def _upstream_variant(variant_key: str) -> VariantInfo:
+    """说明和署名取自 z8aio.catalog 的版本（TRUNK1）：文字不再写第二遍。"""
     data: Variant = CATEGORIES["744"].variants[variant_key]
     assert data.description is not None and data.attribution is not None
     assert data.file is not None
-    file_stem = PurePosixPath(data.file).stem
+    file_stem = data.file.split("/")[-1].rsplit(".", 1)[0]
     tag = variant_key.upper()
-    name = f"鸟类 {tag} ({file_stem}，推荐)" if recommended else f"鸟类 {tag} ({file_stem})"
     return VariantInfo(
         variant=variant_key,
-        name=name,
+        name=f"鸟类 {tag} ({file_stem})",
         summary=data.description,
-        scenarios=scenarios,
-        metrics=("本项目没有这个版本的测试数据，以上说明来自作者。",),
+        scenarios="鸟类主体检测，拍鸟时选用。",
+        metrics=("上游仓库没有单独列出这个版本的完整测试数据。",),
         attribution=data.attribution,
     )
 
@@ -148,8 +168,8 @@ CATALOG: dict[str, CategoryInfo] = {
     "744": CategoryInfo(
         key="744",
         label="鸟类",
-        # 默认版本是 FIELD1（D16），与 z8aio.catalog 的默认版本一致。
-        default_variant="field1",
+        # 默认版本是 V4（上游选型指引的默认全能档），与 z8aio.catalog 的默认版本一致。
+        default_variant="v4",
         variants={
             "stock": VariantInfo(
                 variant="stock",
@@ -162,15 +182,9 @@ CATALOG: dict[str, CategoryInfo] = {
                     "非鸟零误报净帧率 59.0%，负样本每帧误报 0.940",
                 ),
             ),
-            "field1": _community_variant(
-                "field1", "鸟类主体检测，拍鸟时选用。", recommended=True
-            ),
-            "trunk1": _community_variant(
-                "trunk1", "鸟类主体检测，拍鸟时选用。", recommended=False
-            ),
             "v4": VariantInfo(
                 variant="v4",
-                name="鸟类 V4 姿态均衡 (PCNNP744_V4)",
+                name="鸟类 V4 姿态均衡 (PCNNP744_V4，推荐)",
                 summary="全能均衡版本，兼顾难姿态鸟眼锁焦、小鸟起锁与取景纯净度。",
                 scenarios="日常综合拍鸟、正面直视、缩颈停栖、暗羽鸟类与林地混合场景。",
                 metrics=(
@@ -179,6 +193,29 @@ CATALOG: dict[str, CategoryInfo] = {
                     "2000 帧五工况负样本待机净帧 96.9%，AF-ON 零框净帧 90.0%，误报较原厂降 11.1 倍",
                 ),
             ),
+            "v5_1": VariantInfo(
+                variant="v5_1",
+                name="鸟类 V5_1 硬负样本强化 (PCNNP744_V5_1)",
+                summary="硬负样本强化档，负样本净帧与野外召回强。上游新增，未实机验证。",
+                scenarios="野外杂乱背景的拍鸟场景，想要更干净的待机画面时试用。",
+                metrics=(
+                    "Neg800 负样本待机净帧 94.9%，AF-ON 净帧 89.4%",
+                    "野外召回 2,510/2,963",
+                    "上游新增档位，没有本项目或真机的验证记录",
+                ),
+            ),
+            "v5_384": VariantInfo(
+                variant="v5_384",
+                name="鸟类 V5_384 高清蒸馏 (PCNNP744_V5_384)",
+                summary="高清蒸馏档，林鸟与小鸟召回增强，上游建议配合眼部确认。未实机验证。",
+                scenarios="林鸟、小鸟为主的场景，可配合 BIRDNP 眼部精修试用。",
+                metrics=(
+                    "林鸟子集 B6 召回 80.2%，小鸟 B5 48.11",
+                    "RawIpuExecutor 逐位一致 (0-bit 差异)",
+                    "上游新增档位，没有本项目或真机的验证记录",
+                ),
+            ),
+            "trunk1": _upstream_variant("trunk1"),
             "v3_cal": VariantInfo(
                 variant="v3_cal",
                 name="鸟类 V3_CAL 极限锁眼 (PCNNP744_V3_CAL)",
@@ -210,6 +247,27 @@ CATALOG: dict[str, CategoryInfo] = {
                     "极远小鸟 (<64px) AF 起锁 63.0%，远景难姿态起锁 54.7%，暗光鸟体 97.0%",
                     "常规 CUB Body AP 0.869，Head AP 0.640，Eye30 0.593",
                     "枯枝杂乱环境下误报较多 (AF-ON 零框净帧 74.5%，低于 V4 的 90.0%)",
+                ),
+            ),
+        },
+    ),
+    "74r": CategoryInfo(
+        key="74r",
+        label="飞鸟主路雷达",
+        default_variant="radar1",
+        variants={
+            "radar1": VariantInfo(
+                variant="radar1",
+                name="飞鸟主路雷达 RADAR1 (PCNNP744_RADAR1)",
+                summary=(
+                    "TRUNK1 的 BA2 安全校准版。文件放在卡上后，相机内可在"
+                    "「稳健单路」与「高召回雷达」间切换。"
+                ),
+                scenarios="飞版小鸟、极小鸟与远距搜索，配合 BIRD_C2 双 NPU 复核。",
+                metrics=(
+                    "9,749 帧 1.132 亿个 FP16 头输出 0 个危险越界，RawIpuExecutor 逐位一致",
+                    "小鸟 Top-1 235/355，极小鸟 (12-32px) Top-1 50/103",
+                    "枯枝单眼误报 0",
                 ),
             ),
         },
@@ -285,7 +343,7 @@ CATALOG: dict[str, CategoryInfo] = {
     ),
     "qdata_ani": CategoryInfo(
         key="qdata_ani",
-        label="动物",
+        label="自动模式动物",
         default_variant="v2",
         variants={
             "stock": VariantInfo(
@@ -336,7 +394,7 @@ CATALOG: dict[str, CategoryInfo] = {
     ),
     "qdata_veh": CategoryInfo(
         key="qdata_veh",
-        label="车辆",
+        label="自动模式车辆",
         default_variant="v2",
         variants={
             "stock": VariantInfo(
@@ -346,7 +404,7 @@ CATALOG: dict[str, CategoryInfo] = {
                 scenarios="需要与原厂 Auto 模式车辆检测行为完全一致，或排查优化模型差异时选用。",
                 metrics=(
                     "常规 Clean F1 19.0%（检出率 35.6%），小目标 (<64px) F1 1.7%",
-                    "暗光 F1 0.5%，INT16 溢出回绕 2,529",
+                    "暗光 F1 0.7%，INT16 溢出回绕 2,529",
                     "零误报净帧率 96.7%，负样本每帧误报 0.033",
                 ),
             ),
@@ -385,19 +443,228 @@ CATALOG: dict[str, CategoryInfo] = {
             ),
         },
     ),
+    "bird_c2": CategoryInfo(
+        key="bird_c2",
+        label="飞鸟高清",
+        default_variant="v5",
+        variants={
+            "v5": VariantInfo(
+                variant="v5",
+                name="飞鸟高清 V5 (BIRD_C2_V5_BC2U，推荐)",
+                summary="生产主力鸟类 Core 2 复核器与自适应裁切，上游的实机验证生产配对。",
+                scenarios="飞鸟双路高清放大与双 NPU 复核，配雷达或稳健主路（仅照片模式）。",
+                metrics=(
+                    "上游标注为实机验证的生产配对（搭配 RADAR1 / V4）",
+                    "384×256 输入，BC2U 头",
+                    "功能启停：Z8 扩展设置 → 对焦策略 → 副路高清加速",
+                ),
+            ),
+            "v6": VariantInfo(
+                variant="v6",
+                name="飞鸟高清 V6 (BIRD_C2_V6_BC2U)",
+                summary="更新版本的鸟类 Core 2 复核器。",
+                scenarios="同 V5，想要上游更新的复核器时选用（仅照片模式）。",
+                metrics=(
+                    "上游实机数据：15.5 ms / 每秒 27.9 帧",
+                    "负样本净帧 85.1% / 85.0%，五重门禁 0-LSB",
+                    "功能启停：Z8 扩展设置 → 对焦策略 → 副路高清加速",
+                ),
+            ),
+            "v4l_576": VariantInfo(
+                variant="v4l_576",
+                name="飞鸟高清轻量版 (BIRD_V4L_576_V1)",
+                summary="1.10 MiB 轻量 576×384 规格，速度与体积的折中。",
+                scenarios="在意卡上空间或想要更轻量复核器时选用（仅照片模式）。",
+                metrics=(
+                    "上游实机数据：27.6 ms / 每秒 22.9 帧，实机 GT 眼部领先 25.7% / 26.0%",
+                    "1.10 MiB 文件，五重门禁 0-LSB",
+                    "功能启停：Z8 扩展设置 → 对焦策略 → 副路高清加速",
+                ),
+            ),
+        },
+    ),
+    "m1u": CategoryInfo(
+        key="m1u",
+        label="自动主体高清",
+        default_variant="m1u480_v3",
+        variants={
+            "m1u480_v3": VariantInfo(
+                variant="m1u480_v3",
+                name="自动主体高清 M1U480_V3 (M1U480_V3.BIN，推荐)",
+                summary="480×320 高清统一自动主体副 NPU，56 通道覆盖动物、车辆与飞机。",
+                scenarios="照片模式自动主体侦测的高清副路（自动/动物/车辆）。",
+                metrics=(
+                    "上游标注实机验证：C 4.71 的 30 Hz 主动流水线，五重门禁 0-LSB",
+                    "固件加载器先找 M1U384.BIN，没有它才用 M1U480.BIN",
+                    "功能启停：Z8 扩展设置 → 对焦策略 → 副路高清加速",
+                ),
+            ),
+            "m1u384": VariantInfo(
+                variant="m1u384",
+                name="自动主体高清 M1U384 (M1U384.BIN)",
+                summary="384×256 标准规格的统一自动主体副 NPU。固件优先加载这个卡名。",
+                scenarios="同 M1U480_V3，想要标准分辨率规格时选用。",
+                metrics=(
+                    "384×256 输入，56 通道，M1U3 头",
+                    "与 M1U480.BIN 是同一功能位的二选一：两个文件都在卡上时只用这个",
+                    "功能启停：Z8 扩展设置 → 对焦策略 → 副路高清加速",
+                ),
+            ),
+            "v4l_auto_576": VariantInfo(
+                variant="v4l_auto_576",
+                name="自动主体高清轻量版 (V4L_AUTO_576_V1)",
+                summary="1.10 MiB 轻量 576×384 规格，投放为 M1U480.BIN。",
+                scenarios="在意卡上空间的自动主体副路。",
+                metrics=(
+                    "1.10 MiB 文件，上游标注 0 硬件违规、五重门禁 0-LSB",
+                    "BC2U 头，运行期文件名是 M1U480.BIN",
+                    "功能启停：Z8 扩展设置 → 对焦策略 → 副路高清加速",
+                ),
+            ),
+        },
+    ),
+    "face_c2": CategoryInfo(
+        key="face_c2",
+        label="人物高清",
+        default_variant="v2",
+        variants={
+            "v2": VariantInfo(
+                variant="v2",
+                name="人物高清 V2 (FACE_C2_384_V2)",
+                summary="照片与视频的人物远景、小脸、交错场景高清变焦副 NPU。",
+                scenarios="人像模式的远景与小脸高清放大（照片与视频）。",
+                metrics=(
+                    "3,345 张负样本：待机净帧 99.4%，AF-ON 净帧 98.3%",
+                    "退化强化版，五重门禁 0-LSB",
+                    "功能启停：Z8 扩展设置 → 对焦策略 → 副路高清加速",
+                ),
+            ),
+        },
+    ),
+    "birdnp": CategoryInfo(
+        key="birdnp",
+        label="鸟眼精修",
+        default_variant="v2",
+        variants={
+            "v2": VariantInfo(
+                variant="v2",
+                name="鸟眼精修 V2 (BIRDNP_V2)",
+                summary="Wave 2 鸟眼亚像素精修与树枝误报过滤，96×96 双尺度。",
+                scenarios="飞鸟眼部的二级精修与防树枝误报（Wave 2）。",
+                metrics=(
+                    "全 736/736 通道 pcs≤16，0 回绕",
+                    "级联 744 V2 时小鸟眼中位误差 6.50 px 到 2.40 px；级联 V3 时非鸟净帧 94.5% 到 96.0%",
+                    "功能启停：Z8 扩展设置 → 对焦策略 → Wave2 眼部/防树枝",
+                ),
+            ),
+        },
+    ),
+    "facenp": CategoryInfo(
+        key="facenp",
+        label="VIP 人脸识别",
+        default_variant="v4",
+        variants={
+            "v4": VariantInfo(
+                variant="v4",
+                name="VIP 人脸识别 V4 (FACENP_V4)",
+                summary="96×96 128-D 指定人脸识别加 5 点眼部精定位，退化强化版。",
+                scenarios="VIP 人脸优先的注册人脸识别与眼部精定位（照片与视频）。",
+                metrics=(
+                    "全 736/736 通道 pcs≤16，NEON 0-LSB 一致",
+                    "升级时上游建议核验旧人脸库迁移（本项目首次分发，无旧库）",
+                    "功能启停：Z8 扩展设置 → 人脸优先与注册 → 优先模式",
+                ),
+            ),
+            "v3_pcs16": VariantInfo(
+                variant="v3_pcs16",
+                name="VIP 人脸识别 V3_PCS16 (FACENP_V3_PCS16)",
+                summary="上游文档的默认档：96×96 128-D 指定人脸识别加 5 点精定位。",
+                scenarios="同 V4，偏好上游文档默认档时选用。",
+                metrics=(
+                    "全 736/736 通道 pcs≤16，Q7 与浮点余弦 0.99965",
+                    "Rank-1 100%（上游测试集）",
+                    "功能启停：Z8 扩展设置 → 人脸优先与注册 → 优先模式",
+                ),
+            ),
+        },
+    ),
+    "a1a": CategoryInfo(
+        key="a1a",
+        label="人脸 CPU 兜底",
+        default_variant="v2",
+        variants={
+            "v2": VariantInfo(
+                variant="v2",
+                name="人脸 CPU 兜底 V2 (FACEMDL_A1A_V2)",
+                summary="全模式 CPU 人脸识别兜底与双模型交叉复核，退化强化版。",
+                scenarios="无 NPU 辅路场景的人脸识别兜底，灰区候选二次复核。",
+                metrics=(
+                    "2,048 个输出 0-LSB，C 与 NEON 一致",
+                    "退化强化版",
+                    "功能启停：随人脸优先与人物模式启用",
+                ),
+            ),
+        },
+    ),
+    "land5": CategoryInfo(
+        key="land5",
+        label="人脸关键点",
+        default_variant="v2",
+        variants={
+            "v2": VariantInfo(
+                variant="v2",
+                name="人脸关键点 V2 (LAND5MDL_V2)",
+                summary="5 点人脸关键点对齐（VIP 人脸注册流程用），退化强化版。",
+                scenarios="人脸注册与识别的关键点对齐。",
+                metrics=(
+                    "15 项退化工况全部获胜，0-LSB",
+                    "48×48 输入，超轻量（0.32 MMACs）",
+                    "功能启停：随人脸优先与注册启用",
+                ),
+            ),
+        },
+    ),
+    "bodynp": CategoryInfo(
+        key="bodynp",
+        label="人体续追",
+        default_variant="compact89k",
+        variants={
+            "compact89k": VariantInfo(
+                variant="compact89k",
+                name="人体续追 COMPACT89K (BODYMDL_V1_COMPACT89K)",
+                summary="Slot 3 常驻人体躯干 Re-ID 续追（实机验证），照片与视频人物模式用。",
+                scenarios="人物主体的躯体续追与多人场景的 VIP 提权。",
+                metrics=(
+                    "89.6 KiB、3.04 MMACs、NEON 约 6.7 ms，实机余弦 0.9954",
+                    "固件给这个模型只预留 124 KiB，标准 142 KiB 档装不下",
+                    "功能启停：随人脸优先与人物模式启用",
+                ),
+            ),
+        },
+    ),
 }
 
 
 # 每个类别在下拉和说明卡片里的显示顺序：默认版本在前，版本新的在前，同一版本的校准版在
-# 普通版之前，原厂最后。与 z8aio.catalog 里各类别的版本顺序相同，tests/test_gui_data.py 比对。
+# 普通版之前，原厂最后（仅 replacement 类别）。与 z8aio.catalog 里各类别的版本顺序相同，
+# tests/test_gui_data.py 比对。
 VARIANT_ORDER: dict[str, tuple[str, ...]] = {
     "700": ("opt", "stock"),
     "740": ("opt", "stock"),
-    "744": ("field1", "trunk1", "v4", "v3_cal", "v3", "v2", "stock"),
+    "744": ("v4", "v5_1", "v5_384", "trunk1", "v3_cal", "v3", "v2", "stock"),
+    "74r": ("radar1",),
     "750": ("cal", "opt", "stock"),
     "754": ("opt", "stock"),
     "qdata_ani": ("v2", "cal", "v1", "stock"),
     "qdata_veh": ("v2", "cal", "v1", "stock"),
+    "bird_c2": ("v5", "v6", "v4l_576"),
+    "m1u": ("m1u480_v3", "m1u384", "v4l_auto_576"),
+    "face_c2": ("v2",),
+    "birdnp": ("v2",),
+    "facenp": ("v4", "v3_pcs16"),
+    "a1a": ("v2",),
+    "land5": ("v2",),
+    "bodynp": ("compact89k",),
 }
 
 

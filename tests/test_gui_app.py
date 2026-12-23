@@ -12,6 +12,7 @@ import gc
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -533,6 +534,13 @@ def _select(window, path, monkeypatch):
     )
 
 
+def _select_target(window, monkeypatch, target):
+    """绕过 QFileDialog 和 QSettings：生成/更新流程的目标文件夹直接给固定值。"""
+    target = Path(target)
+    monkeypatch.setattr(window, "_select_target", lambda: target)
+    return target
+
+
 def _pass_result(manifest):
     return controller.GenerationResult(
         exit_code=0,
@@ -547,9 +555,17 @@ def _pass_result(manifest):
 
 
 def _fake_generate(result, *, steps=True, on_call=None, block=None):
-    def generate(stock, resources, out_dir, on_step=None, **_extra):
+    def generate(
+        *,
+        stock,
+        resources,
+        target,
+        on_step=None,
+        model_selection=None,
+        bin_names=None,
+    ):
         if on_call is not None:
-            on_call(out_dir)
+            on_call(target)
         if block is not None:
             block.wait(timeout=5)
         if steps and on_step is not None:
@@ -562,7 +578,7 @@ def _fake_generate(result, *, steps=True, on_call=None, block=None):
 
 def test_window_builds_without_being_shown(tmp_path, qapp):
     data, _stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
 
     texts = _labels(window)
     assert window.minimumWidth() == window.maximumWidth() == 648
@@ -579,7 +595,7 @@ def test_window_builds_without_being_shown(tmp_path, qapp):
 def test_embedded_firmware_line_follows_manifest_version(tmp_path, qapp):
     """内嵌固件补丁版本行随清单版本动态派生，不硬编码任何版本号。"""
     data, _stock = _fake_data(tmp_path, version="06.12.p9")
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
 
     texts = " ".join(_labels(window))
     assert "内嵌 6.12 版本固件补丁" in texts
@@ -600,7 +616,7 @@ def test_device_verified_status_label_removed_from_main_window_and_help_rail(
 ):
     """主窗口和帮助页左侧栏不再显示「真机验证状态」段落。"""
     data, _stock = _fake_data(tmp_path, device_verified=device_verified)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     window.show()
     qapp.processEvents()
 
@@ -615,7 +631,7 @@ def test_device_verified_status_label_removed_from_main_window_and_help_rail(
 
 def test_select_firmware_accepts_the_stock_package(tmp_path, qapp, monkeypatch):
     data, stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
 
     _select(window, stock, monkeypatch)
 
@@ -626,7 +642,7 @@ def test_select_firmware_accepts_the_stock_package(tmp_path, qapp, monkeypatch):
 
 def test_select_firmware_rejects_a_wrong_file(tmp_path, qapp, monkeypatch):
     data, stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     wrong = tmp_path / "wrong.bin"
     wrong.write_bytes(b"x" * len(stock.read_bytes()))
 
@@ -640,7 +656,7 @@ def test_select_firmware_rejects_a_wrong_file(tmp_path, qapp, monkeypatch):
 
 def test_select_firmware_rejects_wrong_size_file(tmp_path, qapp, monkeypatch):
     data, _stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     wrong = tmp_path / "wrong-size.bin"
     wrong.write_bytes(b"not the stock package")
 
@@ -654,7 +670,7 @@ def test_select_firmware_rejects_wrong_size_file(tmp_path, qapp, monkeypatch):
 
 def test_drop_takes_the_first_local_file(tmp_path, qapp):
     data, stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     other = tmp_path / "other.bin"
     other.write_bytes(b"other")
 
@@ -667,7 +683,7 @@ def test_drop_takes_the_first_local_file(tmp_path, qapp):
 
 def test_drop_ignores_non_local_urls(tmp_path, qapp, monkeypatch):
     data, _stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     box = _FakeMessageBox()
     monkeypatch.setattr(gui_app, "QMessageBox", box)
 
@@ -679,7 +695,7 @@ def test_drop_ignores_non_local_urls(tmp_path, qapp, monkeypatch):
 
 def test_drop_of_a_folder_is_rejected(tmp_path, qapp):
     data, _stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     folder = tmp_path / "某个文件夹"
     folder.mkdir()
 
@@ -700,7 +716,9 @@ def test_generate_shows_steps_result_and_completion(tmp_path, qapp, monkeypatch)
     monkeypatch.setattr(
         gui_app.controller, "generate", _fake_generate(_pass_result(resources.manifest))
     )
-    window = gui_app.App(resources, tmp_path / "out")
+    window = gui_app.App(resources)
+    target = _select_target(window, monkeypatch, tmp_path / "target")
+    target.mkdir()
     _select(window, stock, monkeypatch)
 
     window.generate()
@@ -708,74 +726,82 @@ def test_generate_shows_steps_result_and_completion(tmp_path, qapp, monkeypatch)
 
     assert window.current_step == 2 and window.step_one_done
     assert window.progress_fraction == 1.0
-    assert window.step_text() == controller.STEP_LABELS["fenestra"]
+    assert window.step_text() == controller.STEP_LABELS["card"]
     result_text = window.result_text()
     assert "Z_8_AIO_0501p1.bin" in result_text
     assert resources.manifest.output.sha256 in result_text
     assert "实际" in result_text and "期望" in result_text
     assert len(box.info) == 1
+    assert box.info[0][0] == "生成完成"
     completion_text = box.info[0][1]
-    assert "存储卡" in completion_text
-    assert "FWEXT" in completion_text
-    # 第二行说明 FWEXT 文件夹里是模型文件，以及它的用途；完成框不提 ZF_GRAIN.BIN
-    assert completion_text.splitlines()[1] == (
-        "FWEXT 文件夹里是这次选定的对焦优化模型文件，固件从卡上读取它们。"
-        "扩展功能也靠这个文件夹启用，固件会把一些功能的信息存成文件放在里面。"
-    )
-    # 第三行给从旧版升级的用户：旧 FENESTRA 文件夹删掉，不并存
-    assert "FENESTRA" in completion_text.splitlines()[2]
-    assert "删掉" in completion_text.splitlines()[2]
-    assert "改名" not in completion_text
-    assert "不要并存" in completion_text.splitlines()[2]
-    # 只保留一个 .bin 那句写的是这次生成的文件名
-    assert completion_text.splitlines()[3] == (
-        "卡上只保留 Z_8_AIO_0501p1.bin 这一个 .bin 文件，其它 .bin 文件先删掉。"
-    )
-    assert ".bin" in completion_text
-    assert completion_text == gui_app.completion_text("Z_8_AIO_0501p1.bin")
+    # 固件和模型已经写进卡，之后在相机上升级，升级完成后删掉卡根的 .bin
+    assert completion_text.splitlines()[0] == "固件和模型文件已经写入存储卡。"
     assert (
-        "verification.json 和 card-models.json 是校验报告和文件清单，"
-        "无需复制到存储卡，留存备查即可。"
+        "之后在相机上执行固件升级，升级完成后删除卡根的 Z_8_AIO_0501p1.bin，"
+        "保留 FWEXT 文件夹。"
     ) in completion_text
+    assert "卡上只保留这一个 .bin 文件。" in completion_text
+    assert (
+        "FWEXT 里是这次选定的对焦优化模型文件，固件从卡上读取它们；"
+        "扩展功能的启停在相机的 Z8 扩展设置里。"
+    ) in completion_text
+    assert "这次写入的明细见结果区" in completion_text
+    # 完成框不提报告文件，报告留在临时构建目录里
+    assert "verification.json" not in completion_text
+    assert completion_text == gui_app.completion_text("Z_8_AIO_0501p1.bin", None)
     assert "风险" not in completion_text
     assert not window.is_generating
     window.close()
 
 
-def test_completion_text_explains_verification_json():
-    """完成框对 verification.json 的说法：它是校验报告，不用拷到存储卡。"""
-    report_line = (
-        "verification.json 和 card-models.json 是校验报告和文件清单，"
-        "无需复制到存储卡，留存备查即可。"
-    )
-    text = gui_app.completion_text("Z_8_AIO_0501p1.bin")
+def test_completion_text_names_the_package_and_archive_dir():
+    """完成框文字：写清卡根只留这一个升级包文件，报告留档在临时构建目录。"""
+    text = gui_app.completion_text("Z_8_AIO_0501p1.bin", "/tmp/z8-modfusion/build-1")
     assert text.splitlines() == [
-        "把 out 文件夹里的升级包 .bin 文件和 FWEXT 文件夹拷贝到存储卡根目录。",
+        "固件和模型文件已经写入存储卡。",
         (
-            "FWEXT 文件夹里是这次选定的对焦优化模型文件，固件从卡上读取它们。"
-            "扩展功能也靠这个文件夹启用，固件会把一些功能的信息存成文件放在里面。"
+            "之后在相机上执行固件升级，升级完成后删除卡根的 Z_8_AIO_0501p1.bin，"
+            "保留 FWEXT 文件夹。"
         ),
-        "存储卡上已经有旧版的 FENESTRA 文件夹时，先把它删掉再拷贝，两个文件夹不要并存。",
-        "卡上只保留 Z_8_AIO_0501p1.bin 这一个 .bin 文件，其它 .bin 文件先删掉。",
-        report_line,
-        "然后在相机上执行固件升级。",
+        "卡上只保留这一个 .bin 文件。",
+        (
+            "FWEXT 里是这次选定的对焦优化模型文件，固件从卡上读取它们；"
+            "扩展功能的启停在相机的 Z8 扩展设置里。"
+        ),
+        "这次写入的明细见结果区，构建留档在 /tmp/z8-modfusion/build-1。",
     ]
-    # 文件名缺失时也成句
-    assert "卡上只保留 升级包 这一个 .bin 文件" in gui_app.completion_text(None)
-    assert "FENESTRA 文件夹现在是空的" not in text
-    # 完成框的固定文字一个字都不提 ZF_GRAIN.BIN
+    # 文件名或构建目录缺失时也成句
+    fallback = gui_app.completion_text(None, None)
+    assert "卡根的 升级包，保留 FWEXT 文件夹" in fallback
+    assert "构建留档在 临时目录。" in fallback
+    # 完成框的固定文字一个字都不提 ZF_GRAIN.BIN，也不再提 FENESTRA 迁移
     assert "ZF_GRAIN" not in text
+    assert "FENESTRA" not in text
     assert "复选框" not in text
     assert "勾选" not in text
-    assert "改名" not in text
 
 
-def test_generate_deletes_out_after_confirm(tmp_path, qapp, monkeypatch):
+def test_update_completion_text_says_no_flash_needed():
+    """更新模型完成框：只写模型进 FWEXT、固件没动、不用刷机。"""
+    text = gui_app.update_completion_text("/tmp/z8-modfusion/build-2")
+    assert text.splitlines() == [
+        "模型文件已经写入存储卡的 FWEXT 文件夹，固件没有改动，不需要刷机。",
+        "在相机上重启后生效；扩展功能的启停在相机的 Z8 扩展设置里。",
+        "这次写入的明细见结果区，构建留档在 /tmp/z8-modfusion/build-2。",
+    ]
+    assert "构建留档在 临时目录。" in gui_app.update_completion_text(None)
+
+
+def test_generate_confirms_bin_deletion_before_writing_the_card(
+    tmp_path, qapp, monkeypatch
+):
+    """目标文件夹里有 .bin 时弹确认框：确认后才生成，删除清单交给控制器。"""
     data, stock = _fake_data(tmp_path)
     resources = load_resources(data)
-    out = tmp_path / "out"
-    out.mkdir()
-    (out / "old.bin").write_bytes(b"old")
+    target = tmp_path / "target"
+    target.mkdir()
+    (target / "old.bin").write_bytes(b"old")
+    (target / "keep.txt").write_bytes(b"keep")
     box = _FakeMessageBox(yes=True)
     monkeypatch.setattr(gui_app, "QMessageBox", box)
     seen = {}
@@ -784,139 +810,171 @@ def test_generate_deletes_out_after_confirm(tmp_path, qapp, monkeypatch):
         "generate",
         _fake_generate(
             _pass_result(resources.manifest),
-            on_call=lambda out_dir: seen.setdefault("exists", out_dir.exists()),
+            on_call=lambda _target: seen.setdefault("called", True),
         ),
     )
-    window = gui_app.App(resources, out)
+    window = gui_app.App(resources)
+    _select_target(window, monkeypatch, target)
     _select(window, stock, monkeypatch)
 
     window.generate()
     _wait_until(lambda: bool(box.info))
 
-    assert box.questions and str(out) in box.questions[0][1]
-    assert "1" in box.questions[0][1]
-    assert seen["exists"] is False
+    assert box.questions and box.questions[0][0] == gui_app.BIN_CONFIRM_TITLE
+    prompt = box.questions[0][1]
+    assert "下列文件将从存储卡上删除，请确认" in prompt
+    assert "old.bin" in prompt
+    assert "keep.txt" not in prompt
+    assert "回退用的固件" in prompt
+    assert seen.get("called") is True
 
 
 def test_generate_keeps_out_when_declined(tmp_path, qapp, monkeypatch):
     data, stock = _fake_data(tmp_path)
     resources = load_resources(data)
-    out = tmp_path / "out"
-    out.mkdir()
-    (out / "old.bin").write_bytes(b"old")
+    target = tmp_path / "target"
+    target.mkdir()
+    (target / "old.bin").write_bytes(b"old")
     box = _FakeMessageBox(yes=False)
     monkeypatch.setattr(gui_app, "QMessageBox", box)
     called = []
     monkeypatch.setattr(
         gui_app.controller, "generate", lambda *a, **k: called.append(1)
     )
-    window = gui_app.App(resources, out)
+    window = gui_app.App(resources)
+    _select_target(window, monkeypatch, target)
     _select(window, stock, monkeypatch)
 
     window.generate()
     qapp.processEvents()
 
     assert box.questions and not called
-    assert (out / "old.bin").is_file()
+    assert (target / "old.bin").is_file()
     assert window.current_step == 1
 
 
-def test_generate_shows_error_when_out_is_file(tmp_path, qapp, monkeypatch):
-    data, stock = _fake_data(tmp_path)
+def _update_result(manifest):
+    """更新模型流程的 PASS 结果：没有固件字段，报告行来自落卡报告。"""
+    return controller.GenerationResult(
+        exit_code=0,
+        steps=(
+            controller.STEP_LABELS["models"],
+            controller.STEP_LABELS["fenestra"],
+            controller.STEP_LABELS["card"],
+        ),
+        result="PASS",
+        output_name=None,
+        output_size=None,
+        output_sha256=None,
+        expected_sha256=manifest.output.sha256,
+        message="模型更新完成，读回校验通过",
+    )
+
+
+def test_update_models_button_is_available_without_firmware_selection(qapp, tmp_path):
+    """「更新对焦优化模型」在第一步左侧，空闲即可用，不依赖固件选择。"""
+    data, _stock = _fake_data(tmp_path)
+    window = gui_app.App(load_resources(data))
+    try:
+        button = _button(window, gui_app.UPDATE_MODELS_LABEL)
+        footer = button.parentWidget()
+        generate_button = _button(window, "生成并校验")
+        assert button.isEnabled() is True
+        assert button.isEnabled() and not generate_button.isEnabled()
+        assert button.x() < generate_button.x(), "更新按钮在底栏左侧"
+        assert footer.layout().indexOf(button) == 0
+    finally:
+        window.close()
+
+
+def test_update_models_flow_selects_target_and_shows_update_completion(
+    qapp, tmp_path, monkeypatch
+):
+    """更新流程：选目标文件夹后只跑 controller.update_models，完成弹窗用更新文案。"""
+    data, _stock = _fake_data(tmp_path)
     resources = load_resources(data)
-    out = tmp_path / "out"
-    out.write_text("x", encoding="utf-8")
     box = _FakeMessageBox()
     monkeypatch.setattr(gui_app, "QMessageBox", box)
-    called = []
-    monkeypatch.setattr(
-        gui_app.controller, "generate", lambda *a, **k: called.append(1)
-    )
-    window = gui_app.App(resources, out)
-    _select(window, stock, monkeypatch)
+    seen = {}
 
-    window.generate()
+    def fake_update_models(*, resources, target, model_selection=None):
+        seen["target"] = target
+        seen["model_selection"] = model_selection
+        return dataclasses.replace(
+            _update_result(resources.manifest),
+            model_selection=model_selection,
+            build_dir="/tmp/build-update",
+            report_lines=(
+                "写入 PCNNP700.BIN（人物=人 People）",
+                f"目标文件夹：{target}",
+                "写入 17 个文件，校验通过 17 个",
+            ),
+        )
 
-    assert box.errors and "是文件" in box.errors[0][1] and not called
-    assert out.is_file()
+    monkeypatch.setattr(gui_app.controller, "update_models", fake_update_models)
+    window = gui_app.App(resources)
+    target = _select_target(window, monkeypatch, tmp_path / "target")
+    target.mkdir()
+    window.show()
 
+    window.update_models()
+    _wait_until(lambda: bool(box.info))
 
-def test_generate_shows_error_when_out_is_symlink(tmp_path, qapp, monkeypatch):
-    data, stock = _fake_data(tmp_path)
-    resources = load_resources(data)
-    out = tmp_path / "out"
-    box = _FakeMessageBox(yes=True)
-    monkeypatch.setattr(gui_app, "QMessageBox", box)
-    monkeypatch.setattr(
-        gui_app.controller,
-        "inspect_out",
-        lambda path: controller.OutState(
-            path=Path(path), exists=True, is_dir=False, file_count=0
-        ),
-    )
-    real_is_symlink = Path.is_symlink
-    monkeypatch.setattr(
-        Path,
-        "is_symlink",
-        lambda self: True if self == out else real_is_symlink(self),
-    )
-    deleted = []
-    called = []
-    monkeypatch.setattr(
-        gui_app.controller, "delete_out", lambda *a, **k: deleted.append(1)
-    )
-    monkeypatch.setattr(
-        gui_app.controller, "generate", lambda *a, **k: called.append(1)
-    )
-    window = gui_app.App(resources, out)
-    _select(window, stock, monkeypatch)
-
-    window.generate()
-
-    assert box.errors and "符号链接" in box.errors[0][1]
-    assert not box.questions and not deleted and not called
+    assert seen["target"] == target
+    assert seen["model_selection"] == window.model_selection()
+    assert window.is_generating is False
+    assert window.current_step == 2
+    assert window.step_text() == gui_app.PREPARING_UPDATE_TEXT
+    assert window.progress_fraction == 0.0
+    # 结果卡片：模型摘要行来自选择，没有固件文件行和哈希行
+    result_text = window.result_text()
+    assert "对焦优化模型" in result_text
+    assert "Z_8_AIO_0501p1.bin" not in result_text
+    assert "实际" not in result_text and "期望" not in result_text
+    assert not _button(window, "复制哈希").isEnabled()
+    assert _button(window, "打开目标文件夹").isEnabled()
+    # 完成弹窗是「模型更新完成」，文案说明固件没动、不需要刷机
+    assert len(box.info) == 1
+    assert box.info[0][0] == "模型更新完成"
+    completion = box.info[0][1]
+    assert completion == gui_app.update_completion_text("/tmp/build-update")
+    assert "固件没有改动，不需要刷机" in completion
+    assert "在相机上重启后生效" in completion
+    assert not box.questions, "更新流程不弹 .bin 删除确认框"
     window.close()
 
 
-def test_generate_warns_about_unreadable_dirs_in_out(tmp_path, qapp, monkeypatch):
-    data, stock = _fake_data(tmp_path)
+def test_update_models_failure_shows_the_error(qapp, tmp_path, monkeypatch):
+    data, _stock = _fake_data(tmp_path)
     resources = load_resources(data)
-    out = tmp_path / "out"
-    out.mkdir()
-    box = _FakeMessageBox(yes=False)
+    box = _FakeMessageBox()
     monkeypatch.setattr(gui_app, "QMessageBox", box)
-    monkeypatch.setattr(
-        gui_app.controller,
-        "inspect_out",
-        lambda path: controller.OutState(
-            path=Path(path),
-            exists=True,
-            is_dir=True,
-            file_count=0,
-            unreadable_dirs=2,
-        ),
+    failed = controller.GenerationResult(
+        exit_code=2,
+        steps=(),
+        result="ERROR",
+        output_name=None,
+        output_size=None,
+        output_sha256=None,
+        expected_sha256=resources.manifest.output.sha256,
+        message="目标文件夹不存在或不是文件夹：/no/such/dir",
     )
-    deleted = []
-    called = []
-    monkeypatch.setattr(
-        gui_app.controller, "delete_out", lambda *a, **k: deleted.append(1)
-    )
-    monkeypatch.setattr(
-        gui_app.controller, "generate", lambda *a, **k: called.append(1)
-    )
-    window = gui_app.App(resources, out)
-    _select(window, stock, monkeypatch)
 
-    window.generate()
+    def fake_update_models(*, resources, target, model_selection=None):
+        return failed
 
-    assert box.questions
-    prompt = box.questions[0][1]
-    assert str(out) in prompt
-    assert "至少 0 个文件" in prompt
-    assert "2 个目录无法读取" in prompt
-    assert "无法读取" in prompt
-    assert not deleted and not called
-    assert window.current_step == 1
+    monkeypatch.setattr(gui_app.controller, "update_models", fake_update_models)
+    window = gui_app.App(resources)
+    _select_target(window, monkeypatch, tmp_path / "target")
+    window.show()
+
+    window.update_models()
+    _wait_until(lambda: bool(window.result_text()))
+
+    assert window.result_text() == "目标文件夹不存在或不是文件夹：/no/such/dir"
+    assert not box.info
+    assert window.progress_fraction == 0.0
+    assert not window.is_generating
     window.close()
 
 
@@ -925,7 +983,7 @@ def test_on_generated_while_closing_does_not_touch_controls(
 ):
     data, _stock = _fake_data(tmp_path)
     resources = load_resources(data)
-    window = gui_app.App(resources, tmp_path / "out")
+    window = gui_app.App(resources)
     window._generating = True
     window._closing = True
     busy_calls = []
@@ -958,7 +1016,8 @@ def test_generate_failure_shows_only_the_error(tmp_path, qapp, monkeypatch):
     monkeypatch.setattr(
         gui_app.controller, "generate", _fake_generate(failed, steps=False)
     )
-    window = gui_app.App(resources, tmp_path / "out")
+    window = gui_app.App(resources)
+    _select_target(window, monkeypatch, tmp_path / "target")
     _select(window, stock, monkeypatch)
 
     window.generate()
@@ -987,7 +1046,8 @@ def test_generate_error_code_two_does_not_point_at_a_report(tmp_path, qapp, monk
     monkeypatch.setattr(
         gui_app.controller, "generate", _fake_generate(blocked, steps=False)
     )
-    window = gui_app.App(resources, tmp_path / "out")
+    window = gui_app.App(resources)
+    _select_target(window, monkeypatch, tmp_path / "target")
     _select(window, stock, monkeypatch)
 
     window.generate()
@@ -1007,7 +1067,8 @@ def test_generate_reports_worker_exceptions(tmp_path, qapp, monkeypatch):
         raise RuntimeError("磁盘读不出来")
 
     monkeypatch.setattr(gui_app.controller, "generate", boom)
-    window = gui_app.App(resources, tmp_path / "out")
+    window = gui_app.App(resources)
+    _select_target(window, monkeypatch, tmp_path / "target")
     _select(window, stock, monkeypatch)
 
     window.generate()
@@ -1027,7 +1088,8 @@ def test_reselect_returns_to_first_step(tmp_path, qapp, monkeypatch):
     monkeypatch.setattr(
         gui_app.controller, "generate", _fake_generate(_pass_result(resources.manifest))
     )
-    window = gui_app.App(resources, tmp_path / "out")
+    window = gui_app.App(resources)
+    _select_target(window, monkeypatch, tmp_path / "target")
     _select(window, stock, monkeypatch)
     window.generate()
     _wait_until(lambda: bool(box.info))
@@ -1051,7 +1113,8 @@ def test_result_buttons_copy_hash_and_open_folder(tmp_path, qapp, monkeypatch):
     )
     desktop = _FakeDesktop()
     monkeypatch.setattr(gui_app, "QDesktopServices", desktop)
-    window = gui_app.App(resources, tmp_path / "out")
+    window = gui_app.App(resources)
+    _select_target(window, monkeypatch, tmp_path / "target")
     _select(window, stock, monkeypatch)
     window.generate()
     _wait_until(lambda: bool(box.info))
@@ -1060,12 +1123,12 @@ def test_result_buttons_copy_hash_and_open_folder(tmp_path, qapp, monkeypatch):
     window.open_out_dir()
 
     assert qapp.clipboard().text() == resources.manifest.output.sha256
-    assert [Path(url.toLocalFile()) for url in desktop.urls] == [tmp_path / "out"]
+    assert [Path(url.toLocalFile()) for url in desktop.urls] == [tmp_path / "target"]
 
 
 def test_help_window_navigation_and_scroll_reset(tmp_path, qapp):
     data, _stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
 
     help_window = window.show_help()
 
@@ -1093,25 +1156,25 @@ def test_help_feature_note_mentions_the_newest_first_order():
     notes = [
         group.note
         for group in gui_help.FEATURE_GROUPS
-        if group.note and group.note.startswith("以上模型的优化权重")
+        if group.note and group.note.startswith("全部模型的优化权重")
     ]
     assert len(notes) == 1
-    assert "下拉按版本从新到旧排列，默认推荐在最上面" in notes[0]
-    assert "问号说明卡片只显示文字说明" in notes[0]
+    assert "替换权重类" in notes[0] and "增强类" in notes[0]
+    assert "选原厂时不放文件" in notes[0]
+    assert "「更新对焦优化模型」" in notes[0]
+    assert "程序会删掉不再投放的旧文件" in notes[0]
 
 
 def test_help_features_page_filter_and_search(tmp_path, qapp):
     data, _stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     help_window = window.show_help()
     help_window.show()
     qapp.processEvents()
 
     text = help_window.page_text("features")
-    assert len(help_window.visible_feature_titles()) == 34
+    assert len(help_window.visible_feature_titles()) == 37
     assert "WAV 格式要求为 48 kHz、双声道、16-bit PCM" in text
-    assert "以上模型的优化权重由 YCX81 与 RdWing 提供。" in text
-    assert "问号说明卡片只显示文字说明" in text
     for banned in (
         "menus-r17.md",
         "pcnnp-r17.md",
@@ -1133,7 +1196,7 @@ def test_help_features_page_filter_and_search(tmp_path, qapp):
     assert bar.value() == 0
 
     # 关键词搜索：前后空格忽略、大小写不敏感，与分类同时生效
-    assert help_window.filter_features(category=gui_help.ALL_FILTER_KEY) == 34
+    assert help_window.filter_features(category=gui_help.ALL_FILTER_KEY) == 37
     # 新底座的第 1 项正文提到 3D LUT 调色，所以搜 lut 命中第 1 项和「实时 3D LUT 调色」
     assert help_window.filter_features(query="  lut  ") == 2
     assert help_window.visible_feature_titles() == [
@@ -1143,7 +1206,7 @@ def test_help_features_page_filter_and_search(tmp_path, qapp):
 
     # 关键词变化同样把滚动条拉回顶部：命中整个分组时内容仍比视口高，
     # 滚动条还有行程，断言因此不是「行程被清零」的假通过
-    assert help_window.filter_features(query="") == 34
+    assert help_window.filter_features(query="") == 37
     bar.setValue(80)
     assert help_window.filter_features(query="NikonFirmwarePatch") == 10
     assert bar.maximum() > 0, "选中分组名要留下能滚动的内容量"
@@ -1165,9 +1228,9 @@ def test_help_features_page_filter_and_search(tmp_path, qapp):
     ]
     assert group_titles and not any(label.isVisible() for label in group_titles)
 
-    # 清空筛选恢复全部 34 项
-    assert help_window.filter_features(category=gui_help.ALL_FILTER_KEY, query="") == 34
-    assert len(help_window.visible_feature_titles()) == 34
+    # 清空筛选恢复全部 37 项
+    assert help_window.filter_features(category=gui_help.ALL_FILTER_KEY, query="") == 37
+    assert len(help_window.visible_feature_titles()) == 37
     help_window.close()
     window.close()
 
@@ -1194,7 +1257,7 @@ def test_help_usage_and_flash_pages_use_manifest_names_and_omit_excluded_jargon(
     assert [label.text() for label in badges] == ["1", "2", "3"]
     usage_cards = help_window._pages["usage"].findChildren(QFrame, "helpCard")
     assert len(usage_cards) == 3
-    for step_title in ("选择官方原厂固件", "生成并校验", "核对并取出文件"):
+    for step_title in ("选择官方原厂固件", "生成并校验", "自动写入存储卡"):
         assert step_title in usage
     assert "CUSTOM_STOCK_NAME.bin" in usage
     assert "Z_8_0311.bin" not in usage
@@ -1202,7 +1265,7 @@ def test_help_usage_and_flash_pages_use_manifest_names_and_omit_excluded_jargon(
     # 刷机步骤：风险提醒、卡上单 .bin、动态文件名与目录示意
     flash = help_window.page_text("flash")
     assert "本固件为第三方修改固件，刷写存在风险" in flash
-    assert "卡上只保留这一个 .bin 文件" in flash
+    assert "卡上只保留这一个升级包 .bin 文件" in flash
     assert "CUSTOM_OUTPUT_NAME.bin" in flash
     assert "CUSTOM_STOCK_NAME.bin" in flash
     assert "Z_8_0311.bin" not in flash
@@ -1229,44 +1292,36 @@ def test_help_usage_and_flash_pages_use_manifest_names_and_omit_excluded_jargon(
 
 
 def test_help_pages_explain_fwext_and_old_card_migration(tmp_path, qapp):
-    """刷机步骤页要说清三件事：FWEXT 文件夹连同里面的模型文件一起复制、旧版的 FENESTRA 文件夹删掉且不并存、安全旁路标志的位置。"""
+    """刷机步骤页要说清三件事：固件和 FWEXT 已写进存储卡、旧版的 FENESTRA 自动改名为
+    FWEXT 且配置保留、安全旁路标志的位置。"""
     data, _stock = _fake_data(tmp_path)
     help_window = gui_help.HelpWindow(load_resources(data), theme.LIGHT)
     usage = help_window.page_text("usage")
     flash = help_window.page_text("flash")
 
     assert gui_help.USAGE_SUBTITLE == "按以下三步生成升级包和 FWEXT 目录。"
-    assert "取出生成的 .bin 升级包和 FWEXT 文件夹" in usage
-    assert "这次选定的对焦优化模型文件" in usage
+    assert "自动写入存储卡" in usage
+    assert "固件与模型文件自动写入存储卡" in usage
     assert "FENESTRA" not in usage
-    # 刷机步骤页第二步：FWEXT 里是模型文件和 ZF_GRAIN.BIN；旧版的 FENESTRA 删掉，不再改名
+    # 刷机步骤页第二步：生成流程结束时固件和 FWEXT 已经写进存储卡根目录
     manifest = json.loads((data / "release-manifest.json").read_text(encoding="utf-8"))
-    stock_name = manifest["stock_package"]["filename"]
-    assert (
-        "把 out 文件夹里的升级包 .bin 文件和 FWEXT 文件夹复制到存储卡根目录。" in flash
-    )
+    assert "固件升级包和 FWEXT 文件夹已经写进存储卡根目录" in flash
     assert (
         "FWEXT 文件夹里是这次选定的对焦优化模型文件和 ZF_GRAIN.BIN，"
-        "固件从卡上读取它们。"
+        "固件从卡上读取它们；"
     ) in flash
-    # 第 5 步说清旧卡上的 ZF_GRAIN.BIN 随旧文件夹一起删掉，新的在 out 里
-    assert "卡上原来的 ZF_GRAIN.BIN 随旧文件夹一起删掉" in flash
-    assert "里面的文件保留" not in flash
-    assert "先把它删掉" in flash
-    assert "改名" not in flash
-    assert "两个文件夹不要并存" in flash
-    assert f"其它 .bin 文件（例如 {stock_name}）请先移走或删掉。" in flash
-    assert "FENESTRA 文件夹现在是空的" not in flash
+    assert "卡上只保留这一个升级包 .bin 文件" in flash
+    # 第 5 步说清旧卡迁移：FENESTRA 自动改名为 FWEXT，配置与 LUT 保留；两者并存时警告
+    assert "自动改名为 FWEXT" in flash
+    assert ".CFG 配置文件和 LUTS 文件夹里的 LUT 文件都保留" in flash
+    assert "两者并存时程序警告并保留 FENESTRA 不动" in flash
+    assert "删掉卡上不再投放的旧模型文件" in flash
     # 目录示意写 FWEXT
     output_name = manifest["output"]["filename"]
     assert f"<存储卡根目录>/\n├── {output_name}\n└── FWEXT/" in flash
-    # 老卡迁移：FENESTRA 整个删掉，out 里的 FWEXT 拷到卡上；.CFG 和 LUTS 要留先备份，旧插件文件可删
-    assert "删除：FENESTRA/ 整个文件夹（不要并存）" in flash
-    assert "拷贝到卡上：out 里的 FWEXT/ 文件夹" in flash
-    assert "FENESTRA/" not in flash.replace("删除：FENESTRA/ 整个文件夹（不要并存）", "")
     for expected in ("STARTUP-Z8.0", ".wlm", ".CFG", "LUTS", "ZF_GRAIN.BIN"):
         assert expected in flash
-    assert "BOOT-Z8.FLAG 已经失效" in flash
+    assert "BOOT-Z8.FLAG 已失效" in flash
     assert "SAFE.FLAG" in flash
     assert "重启相机" in flash
     for location in (
@@ -1277,6 +1332,9 @@ def test_help_pages_explain_fwext_and_old_card_migration(tmp_path, qapp):
     ):
         assert location in flash
     assert "FENESTRA\\SAFE.FLAG" not in flash
+    # 代码块汇总迁移动作
+    assert "自动改名：FENESTRA/ → FWEXT/（配置与 LUT 保留）" in flash
+    assert "自动清理：不再投放的旧模型文件" in flash
     # 「组件与许可」页的 z8-extended 一行：GPL-3.0-only，权利人 YCX81
     z8_extended = next(c for c in gui_help.COMPONENTS if c.key == "z8_extended")
     assert "GPL-3.0-only" in z8_extended.description
@@ -1291,11 +1349,12 @@ def test_gui_text_never_claims_a_fixed_device_verification_result(tmp_path, qapp
     真机验证状态只由清单的 device_verified 决定，界面上只出现 9.6 节约定的两句状态文字。
     """
     data, _stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     help_window = window.show_help()
     texts = [" ".join(_labels(window)), " ".join(_labels(help_window))]
     texts.extend(help_window.page_text(page) for page in gui_help.HelpWindow.PAGE_KEYS)
-    texts.append(gui_app.completion_text("Z_8_AIO_0501p1.bin"))
+    texts.append(gui_app.completion_text("Z_8_AIO_0501p1.bin", "/tmp/build"))
+    texts.append(gui_app.update_completion_text("/tmp/build"))
     texts.append(gui_app.CLOSE_CONFIRM_TEXT)
     texts.append(_catalog_text())
     joined = "\n".join(texts)
@@ -1309,7 +1368,7 @@ def test_help_licenses_page_maps_components_and_reuses_single_license_dialog(
     tmp_path, qapp
 ):
     data, _stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     help_window = window.show_help()
     help_window.show_page("licenses")
 
@@ -1361,14 +1420,15 @@ def test_help_licenses_page_maps_components_and_reuses_single_license_dialog(
     ]
 
     # 遍历全部许可按钮：单一弹窗实例复用。按钮数来自组件表（每份内嵌许可一个按钮），
-    # 现在是 16 个按钮；正文数来自 z8aio_gui.LICENSE_NAMES，现在是 14 份。
+    # 现在是 19 个按钮（expeed7-models 组件带三份许可）；正文数来自
+    # z8aio_gui.LICENSE_NAMES，现在是 17 份。
     buttons = [
         button
         for button in help_window.findChildren(QPushButton)
         if button.objectName() == "licenseBtn"
     ]
-    assert len(buttons) == sum(len(comp.licenses) for comp in gui_help.COMPONENTS) == 16
-    assert len(LICENSE_NAMES) == 14
+    assert len(buttons) == sum(len(comp.licenses) for comp in gui_help.COMPONENTS) == 19
+    assert len(LICENSE_NAMES) == 17
     expected = [(comp, doc) for comp in gui_help.COMPONENTS for doc in comp.licenses]
     dialog = None
     bodies = set()
@@ -1391,7 +1451,7 @@ def test_help_licenses_page_maps_components_and_reuses_single_license_dialog(
 
 def test_help_external_links_open_via_desktop_services(tmp_path, qapp, monkeypatch):
     data, _stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     help_window = window.show_help()
     desktop = _FakeDesktop()
     monkeypatch.setattr(gui_help, "QDesktopServices", desktop)
@@ -1422,7 +1482,7 @@ def test_theme_change_and_app_close_propagate_to_help_and_license_dialog(
     tmp_path, qapp
 ):
     data, _stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     help_window = window.show_help()
     license_dialog = help_window.open_license("z8_extended")
 
@@ -1449,7 +1509,7 @@ def test_github_button_opens_the_repo(tmp_path, qapp, monkeypatch):
     data, _stock = _fake_data(tmp_path)
     desktop = _FakeDesktop()
     monkeypatch.setattr(gui_app, "QDesktopServices", desktop)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
 
     window.open_github()
 
@@ -1458,14 +1518,14 @@ def test_github_button_opens_the_repo(tmp_path, qapp, monkeypatch):
 
 def test_github_icon_is_rendered_from_svg(tmp_path, qapp):
     data, _stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
 
     assert not window.github_button_icon().isNull()
 
 
 def test_theme_change_recolors_window_and_help(tmp_path, qapp):
     data, _stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     help_window = window.show_help()
 
     window.on_color_scheme_changed(Qt.ColorScheme.Dark)
@@ -1492,7 +1552,8 @@ def test_close_during_generation_asks_for_confirmation(tmp_path, qapp, monkeypat
     )
     box = _FakeMessageBox(yes=False)
     monkeypatch.setattr(gui_app, "QMessageBox", box)
-    window = gui_app.App(resources, tmp_path / "out")
+    window = gui_app.App(resources)
+    _select_target(window, monkeypatch, tmp_path / "target")
     _select(window, stock, monkeypatch)
 
     window.generate()
@@ -1539,15 +1600,15 @@ class _FakeApplication:
         return 0
 
 
-def test_main_starts_the_window_with_out_next_to_exe(tmp_path, qapp, monkeypatch):
+def test_main_starts_the_window_and_cleans_the_temp_root(tmp_path, qapp, monkeypatch):
     data, _stock = _fake_data(tmp_path)
     monkeypatch.setenv("Z8AIO_GUI_DATA", str(data))
     started = {}
     fake_app = _FakeApplication()
+    cleanup_calls = []
 
     class _FakeWindow:
-        def __init__(self, resources, out_dir):
-            started["out_dir"] = out_dir
+        def __init__(self, resources):
             started["resources"] = resources
 
         def show(self):
@@ -1565,16 +1626,20 @@ def test_main_starts_the_window_with_out_next_to_exe(tmp_path, qapp, monkeypatch
     )
     monkeypatch.setattr(gui_main.app, "App", _FakeWindow)
     monkeypatch.setattr(gui_main, "_make_application", lambda: fake_app)
-    monkeypatch.setattr(gui_main, "exe_dir", lambda: tmp_path / "apps")
+    # 启动清理是异步删整个临时根目录，测试里换成记录调用，避免和别的用例竞态
+    monkeypatch.setattr(
+        "z8aio_gui.card_io.start_startup_cleanup",
+        lambda: cleanup_calls.append(1),
+    )
 
     assert gui_main.main([]) == 0
 
-    assert started["out_dir"] == tmp_path / "apps" / "out"
     assert started["resources"].root == data
     assert started["shown"] is True
     assert fake_app.exec_calls == 1
     assert font_calls == [started["resources"].fonts]
     assert palette_calls == [], "主题应由 App.__init__ 统一套用，main() 不再重复调用"
+    assert cleanup_calls == [1], "启动时异步清理临时构建根目录"
 
 
 def test_main_reports_missing_resources(tmp_path, monkeypatch):
@@ -1608,10 +1673,11 @@ def test_verify_bundle_writes_report(tmp_path, qapp, monkeypatch):
     assert "界面: PASS" in text
     assert "z8cardwav: PASS" in text
     assert "ffmpeg: PASS" in text
-    assert f"out: {Path(sys.argv[0]).resolve().parent / 'out'}" in text
+    assert not text.startswith("out: ")
+    assert "out:" not in text
     assert "build_id: 0x35236C7C" in text
     assert "device_verified: False" in text
-    assert "features: 34" in text
+    assert "features: 37" in text
     assert "tkdnd" not in text
 
 
@@ -1727,7 +1793,9 @@ def _done_window(tmp_path, qapp, monkeypatch):
     monkeypatch.setattr(
         gui_app.controller, "generate", _fake_generate(_pass_result(resources.manifest))
     )
-    window = gui_app.App(resources, tmp_path / "out")
+    window = gui_app.App(resources)
+    _select_target(window, monkeypatch, tmp_path / "target")
+    (tmp_path / "target").mkdir(exist_ok=True)
     # 版面只有在窗口显示过之后才真正排好。测试用 offscreen 平台，show() 不会弹窗口。
     window.show()
     qapp.processEvents()
@@ -1773,7 +1841,7 @@ def test_card_buttons_keep_their_natural_width(tmp_path, qapp, monkeypatch):
     _wait_until(lambda: bool(window.result_text()))
     qapp.processEvents()
 
-    open_button = _button(window, "打开输出文件夹")
+    open_button = _button(window, "打开目标文件夹")
     copy_button = _button(window, "复制哈希")
     assert open_button.width() <= open_button.sizeHint().width() + 4
     assert copy_button.width() <= copy_button.sizeHint().width() + 4
@@ -1892,7 +1960,8 @@ def test_confirmed_close_during_generation_quits_once_the_worker_ends(
     )
     box = _FakeMessageBox(yes=True)
     monkeypatch.setattr(gui_app, "QMessageBox", box)
-    window = gui_app.App(resources, tmp_path / "out")
+    window = gui_app.App(resources)
+    _select_target(window, monkeypatch, tmp_path / "target")
     window.show()
     _select(window, stock, monkeypatch)
     assert qapp.quitOnLastWindowClosed() is True
@@ -1934,7 +2003,8 @@ def test_declined_close_during_generation_keeps_generating(tmp_path, qapp, monke
     )
     box = _FakeMessageBox(yes=False)
     monkeypatch.setattr(gui_app, "QMessageBox", box)
-    window = gui_app.App(resources, tmp_path / "out")
+    window = gui_app.App(resources)
+    _select_target(window, monkeypatch, tmp_path / "target")
     window.show()
     _select(window, stock, monkeypatch)
 
@@ -1970,7 +2040,7 @@ def test_close_during_input_check_waits_for_the_worker(tmp_path, qapp, monkeypat
     monkeypatch.setattr(gui_app.controller, "check_input", slow_check)
     box = _FakeMessageBox()
     monkeypatch.setattr(gui_app, "QMessageBox", box)
-    window = gui_app.App(resources, tmp_path / "out")
+    window = gui_app.App(resources)
     window.show()
 
     class _Dialog:
@@ -2028,7 +2098,8 @@ def test_controls_are_locked_while_a_background_task_runs(tmp_path, qapp, monkey
             _pass_result(resources.manifest), steps=False, block=generation_release
         ),
     )
-    window = gui_app.App(resources, tmp_path / "out")
+    window = gui_app.App(resources)
+    _select_target(window, monkeypatch, tmp_path / "target")
     window.show()
 
     class _Dialog:
@@ -2040,14 +2111,18 @@ def test_controls_are_locked_while_a_background_task_runs(tmp_path, qapp, monkey
     window.select_firmware()
     _wait_until(lambda: window.is_checking)
     assert not _button(window, "选择原厂固件…").isEnabled()
+    update_button = _button(window, "更新对焦优化模型")
+    assert not update_button.isEnabled(), "后台任务运行期间更新按钮也不响应"
     check_release.set()
     _wait_until(lambda: not window.is_checking)
     assert _button(window, "选择原厂固件…").isEnabled()
+    assert update_button.isEnabled()
 
     window.generate()
     _wait_until(lambda: window.is_generating)
     assert not _button(window, "选择原厂固件…").isEnabled()
     assert not _button(window, "重新选择固件").isEnabled()
+    assert not update_button.isEnabled()
     window.reselect()  # 生成期间等于没点
     assert window.current_step == 2 and window.is_generating
 
@@ -2055,6 +2130,7 @@ def test_controls_are_locked_while_a_background_task_runs(tmp_path, qapp, monkey
     _wait_until(lambda: bool(window.result_text()))
     assert _button(window, "重新选择固件").isEnabled()
     assert _button(window, "选择原厂固件…").isEnabled()
+    assert update_button.isEnabled()
     window.close()
 
 
@@ -2077,7 +2153,7 @@ def test_source_run_still_honours_the_data_env_var(tmp_path, monkeypatch):
 
 def test_status_colors_follow_a_theme_change(tmp_path, qapp, monkeypatch):
     data, stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     _select(window, stock, monkeypatch)
     assert window.status_message_color() == theme.LIGHT.ok
 
@@ -2099,7 +2175,7 @@ def test_failed_check_clears_the_previous_selection(tmp_path, qapp, monkeypatch)
     monkeypatch.setattr(
         gui_app.controller, "generate", lambda *a, **k: generate_calls.append(1)
     )
-    window = gui_app.App(resources, tmp_path / "out")
+    window = gui_app.App(resources)
     _select(window, stock, monkeypatch)
     generate_button = _button(window, "生成并校验")
     assert generate_button.isEnabled()
@@ -2146,7 +2222,7 @@ def _drop(window, urls):
 
 def test_real_drop_events_reach_the_window(tmp_path, qapp):
     data, stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     window.show()
 
     accepted, dropped = _drop(window, [QUrl.fromLocalFile(str(stock))])
@@ -2159,7 +2235,7 @@ def test_real_drop_events_reach_the_window(tmp_path, qapp):
 
 def test_dropping_several_files_says_so(tmp_path, qapp):
     data, stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     window.show()
     others = [tmp_path / f"other{i}.bin" for i in range(2)]
 
@@ -2203,7 +2279,8 @@ def test_drop_is_ignored_while_a_task_runs(tmp_path, qapp, monkeypatch):
             _pass_result(resources.manifest), steps=False, block=release
         ),
     )
-    window = gui_app.App(resources, tmp_path / "out")
+    window = gui_app.App(resources)
+    _select_target(window, monkeypatch, tmp_path / "target")
     window.show()
     _select(window, stock, monkeypatch)
     window.generate()
@@ -2221,7 +2298,7 @@ def test_drop_is_ignored_while_a_task_runs(tmp_path, qapp, monkeypatch):
 
 def test_non_local_drop_events_are_ignored(tmp_path, qapp):
     data, _stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     window.show()
 
     accepted, dropped = _drop(window, [QUrl("https://example.com/a.bin")])
@@ -2231,31 +2308,9 @@ def test_non_local_drop_events_are_ignored(tmp_path, qapp):
     window.close()
 
 
-def test_refuses_to_delete_out_when_the_stock_file_is_inside_it(tmp_path, qapp, monkeypatch):
-    data, stock = _fake_data(tmp_path)
-    resources = load_resources(data)
-    out = tmp_path / "out"
-    out.mkdir()
-    inside = out / "Z_8_0311.bin"
-    inside.write_bytes(stock.read_bytes())
-    box = _FakeMessageBox(yes=True)
-    monkeypatch.setattr(gui_app, "QMessageBox", box)
-    called = []
-    monkeypatch.setattr(
-        gui_app.controller, "generate", lambda *a, **k: called.append(1)
-    )
-    window = gui_app.App(resources, out)
-    _select(window, inside, monkeypatch)
-
-    window.generate()
-
-    assert box.errors and not box.questions and not called
-    assert inside.is_file(), "用户的原厂固件不能跟着 out 一起被删"
-
-
 def test_window_stays_where_the_user_moved_it(tmp_path, qapp, monkeypatch):
     data, stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     window.show()
     qapp.processEvents()
     window.move(40, 60)
@@ -2279,7 +2334,7 @@ def test_finished_workers_are_released(tmp_path, qapp, monkeypatch):
 
     monkeypatch.setattr(gui_app, "_Worker", Tracked)
     data, stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     _select(window, stock, monkeypatch)
     _wait_until(lambda: not window.is_checking and not window._workers)
     for _ in range(3):
@@ -2314,56 +2369,40 @@ def test_verify_bundle_reads_the_packers_input_json(tmp_path, qapp, monkeypatch)
 
 
 def test_verify_bundle_can_run_a_generation(tmp_path, qapp, monkeypatch):
-    """给自检一个原厂包，它就把生成流程真跑一遍，并校验输出目录里的 FWEXT 与 card-models.json 一致。"""
-    from z8aio import card_assets
+    """给自检一个原厂包，它就把生成流程真跑一遍：目标临时目录里要有固件，
+    结果带 card_report 且读回校验通过。"""
+    from z8aio_gui.card_io import CardReport
 
     data, stock = _fake_data(tmp_path)
     monkeypatch.setenv("Z8AIO_GUI_DATA", str(data))
     manifest = load_resources(data).manifest
 
     def make_generate(state: str):
-        """state 说明假生成在输出目录里留下什么：齐全、没有目录、没有清单、文件被改、多出一个没投放的固定文件名。"""
+        """state 说明假生成哪里不对：齐全、没有固件、读回校验有差异、结果不是 PASS。"""
         seen = {}
 
-        def fake_generate(stock_path, resources, out_dir, on_step=None, **_extra):
-            seen["out_dir"] = out_dir
-            fwext = out_dir / "FWEXT"
-            listed = []
-            if state != "missing":
-                fwext.mkdir(parents=True, exist_ok=True)
-                for name in card_assets.OWNED_NAMES:
-                    if state == "extra" and name == "ZF_GRAIN.BIN":
-                        continue
-                    payload = f"model {name}".encode()
-                    (fwext / name).write_bytes(payload)
-                    listed.append(
-                        {
-                            "card_name": name,
-                            "source_version": "x",
-                            "sha256": hashlib.sha256(payload).hexdigest(),
-                            "overwritten": False,
-                        }
-                    )
-                if state == "extra":
-                    (fwext / "zf_grain.bin").write_bytes(b"stray")
-                if state != "no_list":
-                    (out_dir / controller.CARD_MODELS_FILENAME).write_text(
-                        json.dumps(
-                            {"schema": controller.CARD_MODELS_SCHEMA, "files": listed}
-                        ),
-                        encoding="utf-8",
-                    )
-            if state == "changed":
-                (fwext / "PCNNP700.BIN").write_bytes(b"tampered")
+        def fake_generate(stock_path, resources, target, on_step=None, **_extra):
+            seen["target"] = target
+            package = Path(target) / manifest.output.filename
+            if state != "no_package":
+                package.write_bytes(b"fake package")
+            verify_errors = ()
+            message = "ok"
+            if state == "verify_failed":
+                verify_errors = (f"{package} 读回校验失败：期望 x，实际 y",)
+                message = "读回校验失败：" + verify_errors[0]
+            elif state == "not_pass":
+                message = "生成失败（boom）"
             return controller.GenerationResult(
                 exit_code=0,
                 steps=(),
-                result="PASS",
+                result="ERROR" if state == "not_pass" else "PASS",
                 output_name=manifest.output.filename,
                 output_size=manifest.output.size,
                 output_sha256=manifest.output.sha256,
                 expected_sha256=manifest.output.sha256,
-                message="ok",
+                message=message,
+                card_report=CardReport(target=str(target), verify_errors=verify_errors),
             )
 
         return fake_generate, seen
@@ -2376,14 +2415,14 @@ def test_verify_bundle_can_run_a_generation(tmp_path, qapp, monkeypatch):
 
     assert code == 0
     assert "生成: PASS" in text
-    assert not Path(seen_ok["out_dir"]).exists(), "自检用的输出目录用完要删掉"
+    assert manifest.output.sha256 in text
+    assert not Path(seen_ok["target"]).exists(), "自检用的临时目标目录用完要删掉"
 
-    # FWEXT 目录缺失、清单缺失、文件被改、目录里多出没投放的固定文件名，都算失败
+    # 结果不是 PASS、读回校验有差异、固件文件缺失，都算失败
     for broken, detail in (
-        ("missing", "FWEXT 目录"),
-        ("no_list", "card-models.json"),
-        ("changed", "SHA-256"),
-        ("extra", "没有投放"),
+        ("not_pass", "生成失败（boom）"),
+        ("verify_failed", "读回校验失败"),
+        ("no_package", "生成: FAIL"),
     ):
         gen_bad, seen_bad = make_generate(broken)
         monkeypatch.setattr(gui_main.controller, "generate", gen_bad)
@@ -2395,7 +2434,28 @@ def test_verify_bundle_can_run_a_generation(tmp_path, qapp, monkeypatch):
         assert fail_code == 1
         assert "生成: FAIL" in fail_text
         assert detail in fail_text
-        assert not Path(seen_bad["out_dir"]).exists()
+        assert not Path(seen_bad["target"]).exists()
+
+    # 没有 card_report 的 PASS 结果同样算失败
+    def generate_without_report(stock_path, resources, target, on_step=None, **_extra):
+        return controller.GenerationResult(
+            exit_code=0,
+            steps=(),
+            result="PASS",
+            output_name=manifest.output.filename,
+            output_size=manifest.output.size,
+            output_sha256=manifest.output.sha256,
+            expected_sha256=manifest.output.sha256,
+            message="ok",
+        )
+
+    monkeypatch.setattr(gui_main.controller, "generate", generate_without_report)
+    fail_report = tmp_path / "report-no-report.txt"
+    fail_code = gui_main.main(
+        ["--verify-bundle", str(fail_report), "--stock", str(stock)]
+    )
+    assert fail_code == 1
+    assert "生成: FAIL" in fail_report.read_text(encoding="utf-8")
 
 
 # ---------- 右上角两个图标按钮 ----------
@@ -2498,7 +2558,7 @@ def test_verify_bundle_records_skip_generation_when_resources_missing(
 
 def test_failed_multi_file_drop_does_not_leak_extra_count(tmp_path, qapp, monkeypatch):
     data, stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     monkeypatch.setattr(gui_app, "QMessageBox", _FakeMessageBox())
     other = tmp_path / "other.bin"
     other.write_bytes(b"other")
@@ -2525,7 +2585,7 @@ def test_failed_multi_file_drop_does_not_leak_extra_count(tmp_path, qapp, monkey
 
 def test_main_window_size_is_fixed_and_follows_content(qapp, tmp_path):
     data, _stock = _fake_data(tmp_path)
-    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app = gui_app.App(load_resources(data))
     app.show()
     for _ in range(3):
         qapp.processEvents()
@@ -2548,7 +2608,7 @@ def test_main_window_size_is_fixed_and_follows_content(qapp, tmp_path):
 
 def test_help_window_has_a_fixed_size(tmp_path, qapp):
     data, _stock = _fake_data(tmp_path)
-    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app = gui_app.App(load_resources(data))
     app.show()
     window = app.show_help()
     qapp.processEvents()
@@ -2558,7 +2618,7 @@ def test_help_window_has_a_fixed_size(tmp_path, qapp):
 
 def test_help_window_deletes_on_close_and_closes_with_main_window(tmp_path, qapp):
     data, _stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     window.show()
 
     for _ in range(3):
@@ -2579,24 +2639,36 @@ def test_help_window_deletes_on_close_and_closes_with_main_window(tmp_path, qapp
     assert not window.findChildren(gui_app.HelpWindow), "主窗口关闭时帮助窗口也要跟着关"
 
 
-def test_open_out_button_disabled_when_out_dir_missing(tmp_path, qapp, monkeypatch):
-    window, resources = _done_window(tmp_path, qapp, monkeypatch)
-    fail_result = controller.GenerationResult(
-        exit_code=2,
-        steps=(),
-        result="FAIL",
-        output_name=None,
-        output_size=None,
-        output_sha256=None,
-        expected_sha256=resources.manifest.output.sha256,
-        message="无法创建 out 目录",
+def test_open_target_button_disabled_when_target_dir_missing(
+    tmp_path, qapp, monkeypatch
+):
+    """生成成功但目标文件夹已经不在（例如卡被拔走）：打开目标文件夹按钮禁用。"""
+    data, stock = _fake_data(tmp_path)
+    resources = load_resources(data)
+    box = _FakeMessageBox()
+    monkeypatch.setattr(gui_app, "QMessageBox", box)
+    monkeypatch.setattr(
+        gui_app.controller, "generate", _fake_generate(_pass_result(resources.manifest))
     )
-    monkeypatch.setattr(gui_app.controller, "generate", _fake_generate(fail_result))
+    window = gui_app.App(resources)
+    _select_target(window, monkeypatch, tmp_path / "target")
+    target = tmp_path / "target"
+    target.mkdir()
+    window.show()
+    _select(window, stock, monkeypatch)
 
     window.generate()
-    _wait_until(lambda: bool(window.result_text()))
+    _wait_until(lambda: bool(box.info))
+    assert _button(window, "打开目标文件夹").isEnabled()
+    shutil.rmtree(target)
 
-    assert not _button(window, "打开输出文件夹").isEnabled()
+    window.reselect()
+    qapp.processEvents()
+    _select(window, stock, monkeypatch)
+    window.generate()
+    _wait_until(lambda: len(box.info) == 2)
+
+    assert not _button(window, "打开目标文件夹").isEnabled()
     assert not _button(window, "重新选择固件").isHidden()
     assert _button(window, "重新选择固件").isVisible()
     window.close()
@@ -2629,7 +2701,7 @@ def test_disabled_primary_button_has_readable_contrast():
 
 def test_help_window_keeps_scroll_position_on_theme_change(tmp_path, qapp):
     data, _stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     hw = window.show_help()
     assert hw.size() == QSize(*gui_help.HELP_WINDOW_SIZE)
     qapp.processEvents()
@@ -2677,8 +2749,8 @@ def _catalog_text():
 
 def test_help_catalog_matches_spec_counts_and_licenses():
     assert len(gui_help.FEATURE_GROUPS) == 6
-    assert [len(group.items) for group in gui_help.FEATURE_GROUPS] == [9, 10, 3, 2, 7, 3]
-    assert sum(len(group.items) for group in gui_help.FEATURE_GROUPS) == 34
+    assert [len(group.items) for group in gui_help.FEATURE_GROUPS] == [9, 10, 3, 2, 10, 3]
+    assert sum(len(group.items) for group in gui_help.FEATURE_GROUPS) == 37
     assert gui_help.FEATURES_SUBTITLE == (
         "基于 Nikon Z8 官方固件 C 3.11，整合以下六类共 34 项功能。"
     )
@@ -2764,11 +2836,21 @@ def test_help_catalog_matches_spec_counts_and_licenses():
     # 组件表里没有 r32 时期旧底座的许可了：扩展功能的来源是 z8-extended（GPL-3.0-only）
     assert not any("fenestra" in key for key in resource_keys)
     assert "z8-extended-LICENSE" in resource_keys
-    # 模型组件给鸟类 TRUNK1、FIELD1 的作者署名（设计 D18）
+    # 模型组件带 expeed7-models 的三份许可文件，说明写明商用边界与 E7.5-preview
     models = _component("models")
     assert "E7.5-preview" in models.description
-    assert "残念ながら." in models.description
+    assert "RdWing" in models.description
+    assert "CC BY-NC-SA 4.0" in models.description
     assert ("E7.5-preview", "https://tieba.baidu.com/p/11307392932") in models.links
+    assert models.licenses == (
+        gui_help.LicenseDoc(
+            label="CC BY-NC-SA 4.0", resource_key="expeed7-models-LICENSE.txt"
+        ),
+        gui_help.LicenseDoc(
+            label="摄影商用例外", resource_key="expeed7-models-EXCEPTIONS.md"
+        ),
+        gui_help.LicenseDoc(label="NOTICE", resource_key="expeed7-models-NOTICE.md"),
+    )
     # ZF_GRAIN.bin：颗粒定义文件，原作者未知，无外链也无许可原文（设计 D36）
     grain_comp = _component("zf_grain")
     assert grain_comp.name == "ZF_GRAIN.bin"
@@ -3062,7 +3144,7 @@ def test_license_dialog_enter_in_search_does_not_click_copy_button(tmp_path, qap
 def test_help_window_enter_in_search_keeps_current_page(tmp_path, qapp):
     """功能搜索框里按回车不许误触发第一个导航按钮去切页。"""
     data, _stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     help_window = window.show_help()
     help_window.show()
     qapp.processEvents()
@@ -3106,7 +3188,7 @@ def test_license_dialog_reject_stops_copy_timer(tmp_path, qapp):
 def test_help_window_reject_closes_open_license_dialog(tmp_path, qapp):
     """Esc 关掉帮助窗时，打开中的许可弹窗要一并关闭并清引用。"""
     data, _stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     help_window = window.show_help()
     dialog = help_window.open_license("z8_extended")
     qapp.processEvents()
@@ -3183,7 +3265,7 @@ def test_license_dialog_follows_palette_changes(tmp_path, qapp):
 
 def test_help_window_open_license_rejects_unknown_component(tmp_path, qapp):
     data, _stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     hw = window.show_help()
 
     with pytest.raises(ValueError, match="未知组件"):
@@ -3191,7 +3273,9 @@ def test_help_window_open_license_rejects_unknown_component(tmp_path, qapp):
     assert hw.license_dialog() is None
 
     models_group = next(g for g in gui_help.FEATURE_GROUPS if g.key == "models")
-    assert models_group.source_label == "expeed7-models，YCX81 / RdWing；鸟类 TRUNK1、FIELD1 来自 E7.5-preview"
+    assert models_group.source_label == (
+        "expeed7-models（YCX81 等，CC BY-NC-SA 4.0 加摄影商用例外）"
+    )
     window.close()
 
 
@@ -3215,7 +3299,7 @@ def test_body_font_prefers_sarasa_then_yahei_and_keeps_code_mono(tmp_path, qapp)
 
 def test_help_rail_repo_link_is_left_aligned(tmp_path, qapp):
     data, _stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     hw = window.show_help()
     qapp.processEvents()
 
@@ -3239,7 +3323,7 @@ def test_help_rail_repo_link_is_left_aligned(tmp_path, qapp):
 
 def test_help_component_descriptions_align_to_top(tmp_path, qapp):
     data, _stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     hw = window.show_help()
     hw.show_page("licenses")
     qapp.processEvents()
@@ -3265,7 +3349,7 @@ def test_help_features_header_has_details_button_on_right(tmp_path, qapp, monkey
     data, _stock = _fake_data(tmp_path)
     desktop = _FakeDesktop()
     monkeypatch.setattr(gui_help, "QDesktopServices", desktop)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     hw = window.show_help()
     hw.show_page("features")
     qapp.processEvents()
@@ -3315,7 +3399,7 @@ def test_drop_hint_follows_manifest_stock_filename(tmp_path, qapp):
     payload["stock_package"]["filename"] = "CUSTOM.bin"
     manifest_path.write_text(json.dumps(payload), encoding="utf-8")
 
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     texts = _labels(window)
 
     assert "或把 CUSTOM.bin 拖进窗口" in texts
@@ -3334,16 +3418,15 @@ def test_close_confirm_race_does_not_stack_completion_dialog(
         release = threading.Event()
         started = threading.Event()
 
-        def slow_generate(stock, resources, out_dir, on_step=None, **_extra):
+        def slow_generate(stock, resources, target, on_step=None, **_extra):
             started.set()
             release.wait(timeout=5)
             if fail_exc is not None:
                 raise fail_exc
             return _pass_result(resources.manifest)
 
-        window = gui_app.App(
-            resources, tmp_path / f"out-{confirm_yes}-{fail_exc is not None}"
-        )
+        window = gui_app.App(resources)
+        _select_target(window, monkeypatch, tmp_path / "target")
         window.show()
 
         class _RacingMessageBox(_FakeMessageBox):
@@ -3413,7 +3496,7 @@ def test_close_confirm_race_does_not_stack_completion_dialog(
 
 def test_close_disconnects_color_scheme_signal(tmp_path, qapp, monkeypatch):
     data, _stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     calls = []
     orig_apply = window._apply_theme
     monkeypatch.setattr(
@@ -3491,7 +3574,7 @@ def test_model_selector_collapsed_by_default_and_passes_default_selection(
 
     data, stock = _fake_data(tmp_path)
     res = load_resources(data)
-    app = gui_app.App(res, tmp_path / "out")
+    app = gui_app.App(res)
     try:
         selector = app.model_selector
         assert selector.is_expanded() is False
@@ -3503,7 +3586,13 @@ def test_model_selector_collapsed_by_default_and_passes_default_selection(
 
         # App.generate() 用关键字参数调用，把模型选择交给控制器
         def fake_generate(
-            *, stock, resources, out_dir, on_step=None, model_selection=None
+            *,
+            stock,
+            resources,
+            target,
+            on_step=None,
+            model_selection=None,
+            bin_names=None,
         ):
             captured["model_selection"] = model_selection
             if on_step is not None:
@@ -3523,6 +3612,8 @@ def test_model_selector_collapsed_by_default_and_passes_default_selection(
 
         monkeypatch.setattr(controller, "generate", fake_generate)
         monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: QMessageBox.StandardButton.Ok)
+        monkeypatch.setattr(QMessageBox, "critical", lambda *a, **k: QMessageBox.StandardButton.Ok)
+        _select_target(app, monkeypatch, tmp_path / "target")
 
         app._selected_path = stock
         app._generate_button.setEnabled(True)
@@ -3542,7 +3633,7 @@ def test_model_selector_expand_customize_and_reset(qapp, tmp_path):
 
     data, _stock = _fake_data(tmp_path)
     res = load_resources(data)
-    app = gui_app.App(res, tmp_path / "out")
+    app = gui_app.App(res)
     app.show()
     try:
         selector = app.model_selector
@@ -3571,12 +3662,12 @@ def test_model_selector_expand_customize_and_reset(qapp, tmp_path):
         app.close()
 
 
-def test_model_selector_new_title_and_two_groups_with_qdata_first(qapp, tmp_path):
+def test_model_selector_new_title_and_four_groups(qapp, tmp_path):
     from z8aio.catalog import DEFAULT_SELECTION
 
     data, _stock = _fake_data(tmp_path)
     res = load_resources(data)
-    app = gui_app.App(res, tmp_path / "out")
+    app = gui_app.App(res)
     app.show()
     try:
         selector = app.model_selector
@@ -3590,13 +3681,18 @@ def test_model_selector_new_title_and_two_groups_with_qdata_first(qapp, tmp_path
         assert "自定义对焦优化模型" == selector._toggle_button.text()
         assert selector._toggle_button.icon().cacheKey() != collapsed_icon
         labels = [label.text() for label in selector.findChildren(QLabel)]
-        assert "自动模式下的对象类型检测模型" in labels
-        assert "各类对焦主体的识别模型" in labels
-        assert "自动模式动物" not in labels
-        assert labels.count("动物") == 2 and labels.count("车辆") == 2
-        assert labels.index("对象分类模型") < labels.index("主体识别模型")
+        # 四个组：主体识别、对象分类、AI 对焦增强、VIP 人脸优先，16 个类别全部有行
+        for group_title in ("主体识别模型", "对象分类模型", "AI 对焦增强模型", "VIP 人脸优先模型"):
+            assert group_title in labels
+        assert "各类对焦主体的识别模型，替换固件里的原厂权重" in labels
+        assert "自动模式下的对象类型检测模型，替换固件里的原厂权重" in labels
+        assert labels.count("动物") == 1 and labels.count("车辆") == 1
+        assert labels.index("主体识别模型") < labels.index("对象分类模型")
+        assert labels.index("对象分类模型") < labels.index("AI 对焦增强模型")
+        assert labels.index("AI 对焦增强模型") < labels.index("VIP 人脸优先模型")
         assert set(selector.selection()) == set(DEFAULT_SELECTION)
-        assert len(DEFAULT_SELECTION) == 7
+        assert len(DEFAULT_SELECTION) == 16
+        assert len(selector._panels) == 4
 
         selector.set_variant("qdata_ani", "stock")
         qapp.processEvents()
@@ -3608,7 +3704,7 @@ def test_model_selector_new_title_and_two_groups_with_qdata_first(qapp, tmp_path
         selector.help_button("qdata_ani").click()
         qapp.processEvents()
         popover = selector.popover
-        assert popover.title_text() == "对象分类模型 · 动物模型说明"
+        assert popover.title_text() == "对象分类模型 · 自动模式动物模型说明"
         body = popover.body_text()
         assert "QDATA_ANI_V2" in body
         assert "QDATA_ANI_CAL" in body
@@ -3624,7 +3720,7 @@ def test_model_selector_new_title_and_two_groups_with_qdata_first(qapp, tmp_path
 def test_model_selector_popover_shows_all_category_variants_and_closes_on_esc(qapp, tmp_path):
     data, _stock = _fake_data(tmp_path)
     res = load_resources(data)
-    app = gui_app.App(res, tmp_path / "out")
+    app = gui_app.App(res)
     app.show()
     try:
         selector = app.model_selector
@@ -3640,15 +3736,16 @@ def test_model_selector_popover_shows_all_category_variants_and_closes_on_esc(qa
         assert popover.title_text() == "主体识别模型 · 鸟类模型说明"
         body = popover.body_text()
         assert "原厂" in body
-        # 两个社区版本（默认 FIELD1）排在前面，署名是 D18 的四项
-        assert "PCNNP744_FIELD1" in body
-        assert "PCNNP744_TRUNK1" in body
+        # 默认 V4 在最上面，社区版 TRUNK1 带署名（D18 的四项）
         assert "PCNNP744_V4" in body
+        assert "PCNNP744_V5_1" in body
+        assert "PCNNP744_V5_384" in body
+        assert "PCNNP744_TRUNK1" in body
         assert "PCNNP744_V3_CAL" in body
         assert "PCNNP744_V3" in body
         assert "PCNNP744_V2" in body
-        assert "来源：百度贴吧尼康吧 吧友 残念ながら.，项目 E7.5-preview" in body
-        assert "https://tieba.baidu.com/p/11307392932" in body
+        assert "来源：GitHub 吧友 YCX81，项目 expeed7-models" in body
+        assert "https://github.com/YCX81/expeed7-models" in body
 
         # 切换下拉选项后，问号卡片内容保持该类全部模型说明，不随当前选择切换
         selector.set_variant("744", "stock")
@@ -3678,7 +3775,7 @@ def _labels_fit(popover) -> bool:
 
 def test_popover_reshown_while_visible_keeps_full_height(qapp, tmp_path, monkeypatch):
     data, _stock = _fake_data(tmp_path)
-    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app = gui_app.App(load_resources(data))
     app.show()
     selector = app.model_selector
     selector.set_expanded(True)
@@ -3728,7 +3825,7 @@ def test_popover_reshown_while_visible_keeps_full_height(qapp, tmp_path, monkeyp
 
 def test_popover_height_is_capped_to_screen_and_scrolls(qapp, tmp_path, monkeypatch):
     data, _stock = _fake_data(tmp_path)
-    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app = gui_app.App(load_resources(data))
     app.show()
     selector = app.model_selector
     selector.set_expanded(True)
@@ -3757,7 +3854,7 @@ def test_popover_height_is_capped_to_screen_and_scrolls(qapp, tmp_path, monkeypa
 
 def test_popover_title_and_order_follow_the_group_and_variant_order(qapp, tmp_path):
     data, _stock = _fake_data(tmp_path)
-    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app = gui_app.App(load_resources(data))
     app.show()
     selector = app.model_selector
     selector.set_expanded(True)
@@ -3765,7 +3862,7 @@ def test_popover_title_and_order_follow_the_group_and_variant_order(qapp, tmp_pa
     popover = selector.popover
     popover.show_category(selector._category_info("qdata_ani"), selector.help_button("qdata_ani"))
     QTest.qWait(30)
-    assert popover.title_text() == "对象分类模型 · 动物模型说明"
+    assert popover.title_text() == "对象分类模型 · 自动模式动物模型说明"
     assert popover.variant_names() == [
         "动物 V2 (QDATA_ANI_V2，推荐)",
         "动物 CAL (QDATA_ANI_CAL)",
@@ -3776,7 +3873,7 @@ def test_popover_title_and_order_follow_the_group_and_variant_order(qapp, tmp_pa
     popover.show_category(selector._category_info("744"), selector.help_button("744"))
     QTest.qWait(30)
     assert popover.title_text() == "主体识别模型 · 鸟类模型说明"
-    # 名称按文字目录的显示顺序排列：默认版本 FIELD1 在最上面，然后是 TRUNK1
+    # 名称按文字目录的显示顺序排列：默认版本 V4 在最上面，然后是 V5_1、V5_384、TRUNK1
     from z8aio_gui import model_catalog as gui_model_catalog
 
     bird = gui_model_catalog.CATALOG["744"]
@@ -3785,16 +3882,16 @@ def test_popover_title_and_order_follow_the_group_and_variant_order(qapp, tmp_pa
         bird.variants[key].name
         for key in gui_model_catalog.ordered_variants("744")
     ]
-    assert names[0] == "鸟类 FIELD1 (PCNNP744_FIELD1，推荐)"
-    assert names[0].startswith("鸟类 FIELD1")
-    assert names[1].startswith("鸟类 TRUNK1")
+    assert names[0] == "鸟类 V4 姿态均衡 (PCNNP744_V4，推荐)"
+    assert names[0].startswith("鸟类 V4")
+    assert names[3].startswith("鸟类 TRUNK1")
     assert names[-1] == "原厂鸟类模型"
     assert [tag.text() for tag in popover.default_tags()] == ["默认"]
 
 
 def test_popover_falls_back_to_the_primary_screen(qapp, tmp_path, monkeypatch):
     data, _stock = _fake_data(tmp_path)
-    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app = gui_app.App(load_resources(data))
     app.show()
     selector = app.model_selector
     selector.set_expanded(True)
@@ -3810,7 +3907,7 @@ def test_popover_falls_back_to_the_primary_screen(qapp, tmp_path, monkeypatch):
 
 def test_popover_closes_when_the_card_collapses_and_survives_theme_change(qapp, tmp_path):
     data, _stock = _fake_data(tmp_path)
-    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app = gui_app.App(load_resources(data))
     app.show()
     selector = app.model_selector
     selector.set_expanded(True)
@@ -3836,7 +3933,7 @@ def test_popover_closes_when_the_card_collapses_and_survives_theme_change(qapp, 
 
 def test_popover_stays_inside_the_screen(qapp, tmp_path):
     data, _stock = _fake_data(tmp_path)
-    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app = gui_app.App(load_resources(data))
     app.show()
     screen = app.screen().availableGeometry()
     app.move(screen.right() - app.width() + 200, screen.bottom() - 120)
@@ -3854,7 +3951,7 @@ def test_popover_stays_inside_the_screen(qapp, tmp_path):
 
 def test_popover_name_rows_stay_on_one_line_and_tag_follows_the_name(qapp, tmp_path, monkeypatch):
     data, _stock = _fake_data(tmp_path)
-    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app = gui_app.App(load_resources(data))
     app.show()
     selector = app.model_selector
     selector.set_expanded(True)
@@ -3881,7 +3978,7 @@ def test_popover_long_name_wraps_inside_the_row(qapp, tmp_path):
     info = json.loads((data / "model-info.json").read_text(encoding="utf-8"))
     info["categories"]["700"]["variants"]["opt"]["name"] = "人物优化版" * 12
     (data / "model-info.json").write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
-    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app = gui_app.App(load_resources(data))
     app.show()
     selector = app.model_selector
     selector.set_expanded(True)
@@ -3898,7 +3995,7 @@ def test_popover_long_name_wraps_inside_the_row(qapp, tmp_path):
 
 def test_popover_click_shows_at_once_and_leaving_hides(qapp, tmp_path):
     data, _stock = _fake_data(tmp_path)
-    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app = gui_app.App(load_resources(data))
     app.show()
     selector = app.model_selector
     selector.set_expanded(True)
@@ -3936,30 +4033,38 @@ def test_popover_click_shows_at_once_and_leaving_hides(qapp, tmp_path):
     assert not hasattr(popover, "is_pinned")
 
 
-def test_popover_hover_and_leave_delays(qapp, tmp_path):
+def test_popover_hover_and_leave_delays(qapp, tmp_path, monkeypatch):
     data, _stock = _fake_data(tmp_path)
-    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app = gui_app.App(load_resources(data))
     app.show()
     selector = app.model_selector
     selector.set_expanded(True)
     qapp.processEvents()
     popover = selector.popover
+    # offscreen 平台没有真实鼠标，QCursor 的位置取决于之前测试留下的合成鼠标
+    # 事件：全量运行时它可能恰好落在这个弹层的几何范围内，_on_hide_timeout 的
+    # underMouse 守卫会拦住隐藏，断言随测试顺序摇摆。本测试的对象是悬停与隐藏
+    # 的延迟，固定住这个实例的 underMouse 返回值。
+    monkeypatch.setattr(popover, "underMouse", lambda: False)
     btn = selector.help_button("700")
     QApplication.sendEvent(btn, QEvent(QEvent.Type.Enter))
-    QTest.qWait(150)
+    # 悬停 250ms 才显示、离开 180ms 才隐藏。中间的「还没到时间」断言只处理事件
+    # 不等待墙钟：全量测试负载下 qWait 的实际耗时会超出名义时长，把 60ms 等成
+    # 250ms 以上，弹层提前出现；processEvents 不推进时间，断言才是确定的。
+    qapp.processEvents()
     assert popover.isVisible() is False
-    QTest.qWait(300)
+    QTest.qWait(400)
     assert popover.isVisible() is True
     QApplication.sendEvent(btn, QEvent(QEvent.Type.Leave))
-    QTest.qWait(120)
+    qapp.processEvents()
     assert popover.isVisible() is True
-    QTest.qWait(180)
+    QTest.qWait(300)
     assert popover.isVisible() is False
 
 
 def test_popover_esc_closes_hovered_popover_without_focus(qapp, tmp_path):
     data, _stock = _fake_data(tmp_path)
-    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app = gui_app.App(load_resources(data))
     app.show()
     selector = app.model_selector
     selector.set_expanded(True)
@@ -3977,7 +4082,7 @@ def test_popover_esc_closes_hovered_popover_without_focus(qapp, tmp_path):
 
 def test_popover_uncapped_categories_do_not_show_scrollbar(qapp, tmp_path, monkeypatch):
     data, _stock = _fake_data(tmp_path)
-    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app = gui_app.App(load_resources(data))
     app.show()
     selector = app.model_selector
     selector.set_expanded(True)
@@ -3994,7 +4099,7 @@ def test_popover_uncapped_categories_do_not_show_scrollbar(qapp, tmp_path, monke
 def test_model_selector_collapse_after_change_restores_height(qapp, tmp_path):
     data, _stock = _fake_data(tmp_path)
     res = load_resources(data)
-    app = gui_app.App(res, tmp_path / "out")
+    app = gui_app.App(res)
     app.show()
     try:
         qapp.processEvents()
@@ -4020,7 +4125,7 @@ def test_model_selector_collapse_after_change_restores_height(qapp, tmp_path):
 
 def test_model_selector_header_geometry_is_stable_across_states(qapp, tmp_path):
     data, _stock = _fake_data(tmp_path)
-    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app = gui_app.App(load_resources(data))
     app.show()
     qapp.processEvents()
     selector = app.model_selector
@@ -4054,12 +4159,12 @@ def test_model_selector_header_geometry_is_stable_across_states(qapp, tmp_path):
 
 def test_model_selector_rows_are_left_aligned_and_fill_width(qapp, tmp_path):
     data, _stock = _fake_data(tmp_path)
-    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app = gui_app.App(load_resources(data))
     app.show()
     selector = app.model_selector
     selector.set_expanded(True)
     qapp.processEvents()
-    assert len(selector._panels) == 2
+    assert len(selector._panels) == 4
     widths = set()
     for key, combo in selector._combos.items():
         label = selector._row_labels[key]
@@ -4073,7 +4178,11 @@ def test_model_selector_rows_are_left_aligned_and_fill_width(qapp, tmp_path):
         assert combo.height() == 32
         widths.add(label.width())
     assert len(widths) == 1
-    assert widths.pop() <= label.fontMetrics().horizontalAdvance("动物") + 8
+    widest_text = max(
+        (label.text() for label in selector._row_labels.values()),
+        key=lambda text: label.fontMetrics().horizontalAdvance(text),
+    )
+    assert widths.pop() <= label.fontMetrics().horizontalAdvance(widest_text) + 8
     assert all(label.width() >= label.sizeHint().width() for label in selector._row_labels.values())
 
 
@@ -4082,7 +4191,7 @@ def test_model_selector_aligns_labels_to_the_widest_name(qapp, tmp_path):
     info = json.loads((data / "model-info.json").read_text(encoding="utf-8"))
     info["categories"]["754"]["label"] = "飞机飞机"
     (data / "model-info.json").write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
-    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app = gui_app.App(load_resources(data))
     app.show()
     selector = app.model_selector
     selector.set_expanded(True)
@@ -4094,14 +4203,16 @@ def test_model_selector_aligns_labels_to_the_widest_name(qapp, tmp_path):
 
 def test_model_selector_combo_lists_newest_first(qapp, tmp_path):
     data, _stock = _fake_data(tmp_path)
-    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app = gui_app.App(load_resources(data))
     app.show()
     selector = app.model_selector
     from z8aio_gui.model_catalog import ordered_variants
     for key, combo in selector._combos.items():
         assert [combo.itemData(i) for i in range(combo.count())] == list(ordered_variants(key))
         assert combo.currentIndex() == 0
-        assert "推荐" in combo.itemText(0)
+    # 多版本的类别默认项标「推荐」；只有单版本的类别（如 74r 雷达）没有这个字样
+    for key in ("700", "740", "744", "750", "754", "qdata_ani", "qdata_veh", "m1u"):
+        assert "推荐" in selector._combos[key].itemText(0), key
     ani = selector._combos["qdata_ani"]
     assert [ani.itemText(i) for i in range(ani.count())] == [
         "动物 V2 (QDATA_ANI_V2，推荐)",
@@ -4109,12 +4220,14 @@ def test_model_selector_combo_lists_newest_first(qapp, tmp_path):
         "动物 V1 (QDATA_ANI)",
         "原厂动物模型",
     ]
-    assert selector._row_labels["qdata_ani"].text() == "动物"
+    assert selector._row_labels["qdata_ani"].text() == "自动模式动物"
+    assert selector._combos["74r"].count() == 1
+    assert selector._combos["74r"].itemText(0) == "飞鸟主路雷达 RADAR1 (PCNNP744_RADAR1)"
 
 
 def test_model_selector_disable_and_restore_controls(qapp, tmp_path):
     data, _stock = _fake_data(tmp_path)
-    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app = gui_app.App(load_resources(data))
     app.show()
     selector = app.model_selector
     selector.set_expanded(True)
@@ -4129,12 +4242,19 @@ def test_model_selector_disable_and_restore_controls(qapp, tmp_path):
 def test_generation_result_shows_model_summary(qapp, tmp_path, monkeypatch):
     data, stock = _fake_data(tmp_path)
     res = load_resources(data)
-    app = gui_app.App(res, tmp_path / "out")
+    app = gui_app.App(res)
+    _select_target(app, monkeypatch, tmp_path / "target")
     try:
         app.model_selector.set_variant("744", "stock")
 
         def fake_generate(
-            *, stock, resources, out_dir, on_step=None, model_selection=None
+            *,
+            stock,
+            resources,
+            target,
+            on_step=None,
+            model_selection=None,
+            bin_names=None,
         ):
             return controller.GenerationResult(
                 exit_code=0,
@@ -4165,8 +4285,8 @@ def test_generation_result_shows_model_summary(qapp, tmp_path, monkeypatch):
         app.close()
 
 
-def test_help_window_mentions_pcnnp744_field1_and_custom_models():
-    """帮助窗口的模型组：鸟类默认 PCNNP744_FIELD1（D16），两句说明取自 D17，署名是 D18。"""
+def test_help_window_mentions_pcnnp744_v4_and_custom_models():
+    """帮助窗口的模型组：鸟类默认 PCNNP744_V4，说明提到可切换的版本、自定义入口和新分组。"""
     from z8aio.catalog import CATEGORIES
 
     bird = CATEGORIES["744"].variants
@@ -4175,21 +4295,22 @@ def test_help_window_mentions_pcnnp744_field1_and_custom_models():
         [models_group.title, models_group.source_label, models_group.note, *(f"{i.title}\n{i.description}" for i in models_group.items)]
     )
     assert "自定义对焦优化模型" in joined
-    # 帮助窗口只点出默认版本 FIELD1 的文件名，不再写 V4
-    assert "默认 PCNNP744_FIELD1" in joined
-    assert "PCNNP744_V4" not in joined
+    # 帮助窗口只点出默认版本的文件名，不再写 V3_CAL
+    assert "默认 PCNNP744_V4" in joined
     assert "PCNNP744_V3_CAL" not in joined
     assert "TRUNK1" in joined
-    # D17 的两句说明和 D18 的署名与 z8aio.catalog 相同
-    for key in ("field1", "trunk1"):
-        assert bird[key].description in joined
-    attribution = bird["field1"].attribution
+    # TRUNK1 的署名（D18）与 z8aio.catalog 相同：作者与项目取自目录
+    attribution = bird["trunk1"].attribution
     assert attribution is not None
-    for value in (attribution.author, attribution.community, attribution.project):
+    for value in (attribution.author, attribution.project):
         assert value in joined
     assert "QDATA_ANI_V2" in joined
     assert "QDATA_VEH_V2" in joined
-    assert "问号说明卡片只显示文字说明" in joined
+    # 模型组有 10 个条目：飞鸟主路雷达、副路高清与鸟眼精修、VIP 人脸优先都在
+    assert len(models_group.items) == 10
+    assert "飞鸟主路雷达（PCNNP74R_RADAR1）" in joined
+    assert "副路高清与鸟眼精修模型" in joined
+    assert "VIP 人脸优先模型" in joined
 
 
 def test_theme_stylesheet_includes_companion_mode_and_tool_selectors():
@@ -4666,7 +4787,7 @@ def test_app_mode_switcher_toggles_pages_relayouts_and_blocks_drop_in_tools_mode
     data, stock = _fake_data(tmp_path)
     lut_file = tmp_path / "film.cube"
     lut_file.write_text("LUT_3D_SIZE 2\n", encoding="utf-8")
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     window.show()
     try:
         qapp.processEvents()
@@ -4784,7 +4905,8 @@ def test_app_generation_in_background_auto_returns_from_tools_mode_on_completion
         "generate",
         _fake_generate(_pass_result(resources.manifest), steps=False, block=block),
     )
-    window = gui_app.App(resources, tmp_path / "out")
+    window = gui_app.App(resources)
+    _select_target(window, monkeypatch, tmp_path / "target")
     window.show()
     try:
         _select(window, stock, monkeypatch)
@@ -4822,7 +4944,8 @@ def test_step_two_goto_tools_button_visible_only_on_pass_and_switches_mode(
     monkeypatch.setattr(
         gui_app.controller, "generate", _fake_generate(_pass_result(resources.manifest))
     )
-    window = gui_app.App(resources, tmp_path / "out")
+    window = gui_app.App(resources)
+    _select_target(window, monkeypatch, tmp_path / "target")
     window.show()
     try:
         _select(window, stock, monkeypatch)
@@ -4909,7 +5032,6 @@ def test_open_companion_tool_syncs_in_worker_opens_browser_and_debounces_repeat_
     # 这条用例只看同步与防连点，忙碌状态一结束就恢复
     window = gui_app.App(
         resources,
-        tmp_path / "out",
         tools_cache_dir=cache_dir,
         tools_cache_root=cache_root,
         tool_busy_min_ms=0,
@@ -5010,7 +5132,6 @@ def _tool_window(tmp_path, monkeypatch, *, tool_busy_min_ms):
     cache_dir = cache_root / "Z8ModFusion" / "tools"
     window = gui_app.App(
         load_resources(data),
-        tmp_path / "out",
         tools_cache_dir=cache_dir,
         tools_cache_root=cache_root,
         tool_busy_min_ms=tool_busy_min_ms,
@@ -5050,7 +5171,7 @@ def test_app_resolves_the_default_tool_busy_minimum(tmp_path, qapp):
     """不传 tool_busy_min_ms 时用模块常量 TOOL_BUSY_MIN_MS。"""
     assert gui_app.TOOL_BUSY_MIN_MS == 300
     data, _stock = _fake_data(tmp_path)
-    window = gui_app.App(load_resources(data), tmp_path / "out")
+    window = gui_app.App(load_resources(data))
     try:
         assert window._tool_busy_min_ms == gui_app.TOOL_BUSY_MIN_MS
         assert window._tool_hold_timers == {}
@@ -5259,7 +5380,6 @@ def test_open_companion_tool_shows_warning_on_sync_or_open_failure(
     # 这条用例只看失败时的警告框，忙碌状态一结束就恢复
     window = gui_app.App(
         resources,
-        tmp_path / "out",
         tools_cache_dir=cache_dir,
         tools_cache_root=cache_root,
         tool_busy_min_ms=0,
@@ -5328,7 +5448,6 @@ def test_open_companion_tool_file_kind_syncs_the_zip_and_opens_it_with_system_de
     started, release, calls = _control_tool_sync(monkeypatch)
     window = gui_app.App(
         resources,
-        tmp_path / "out",
         tools_cache_dir=cache_dir,
         tools_cache_root=cache_root,
         tool_busy_min_ms=300,
@@ -5403,7 +5522,6 @@ def test_open_companion_tool_link_opens_url_in_browser_without_cache_or_busy_sta
     monkeypatch.setattr(gui_app, "QMessageBox", box)
     window = gui_app.App(
         resources,
-        tmp_path / "out",
         tools_cache_dir=cache_dir,
         tools_cache_root=cache_root,
     )
@@ -5459,7 +5577,6 @@ def test_open_companion_tool_link_shows_warning_with_url_when_browser_fails(
     monkeypatch.setattr(gui_app, "QMessageBox", box)
     window = gui_app.App(
         resources,
-        tmp_path / "out",
         tools_cache_dir=cache_dir,
         tools_cache_root=cache_root,
     )
@@ -5511,7 +5628,6 @@ def test_closing_window_during_tool_sync_does_not_confirm_or_open_browser(
 
     window = gui_app.App(
         resources,
-        tmp_path / "out",
         tools_cache_dir=cache_dir,
         tools_cache_root=cache_root,
     )
@@ -5563,7 +5679,6 @@ def test_closing_window_during_tool_sync_does_not_confirm_or_open_browser(
         monkeypatch.setattr(gui_app, "sync_tool_file", slow_failing_sync)
         window2 = gui_app.App(
             resources,
-            tmp_path / "out2",
             tools_cache_dir=cache_dir,
         )
         assert window2._tools_cache_root is None
@@ -5631,7 +5746,7 @@ def test_native_tool_registration_hooks_theme_and_close_lifecycle(tmp_path, qapp
             self.closed = True
             super().closeEvent(event)
 
-    window = gui_app.App(resources, tmp_path / "out")
+    window = gui_app.App(resources)
     created: list[_DummyNativeTool] = []
 
     def factory() -> _DummyNativeTool:
@@ -5699,7 +5814,7 @@ def test_builtin_shutter_clipper_card_opens_native_dialog_follows_theme_and_clos
     data, _stock = _fake_data(tmp_path)
     resources = load_resources(data)
     monkeypatch.setattr(gui_app, "exe_dir", lambda: tmp_path / "exe_root")
-    window = gui_app.App(resources, tmp_path / "out")
+    window = gui_app.App(resources)
     window.show()
     window.set_mode(gui_app.MODE_TOOLS)
     qapp.processEvents()
@@ -5933,7 +6048,7 @@ def test_close_confirm_race_with_concurrent_tool_sync(tmp_path, qapp, monkeypatc
         tool_started = {k: threading.Event() for k in tool_modes}
         tool_release = {k: threading.Event() for k in tool_modes}
 
-        def slow_generate(stock, resources, out_dir, on_step=None, **_extra):
+        def slow_generate(stock, resources, target, on_step=None, **_extra):
             gen_started.set()
             gen_release.wait(timeout=5)
             return _pass_result(resources.manifest)
@@ -5959,10 +6074,10 @@ def test_close_confirm_race_with_concurrent_tool_sync(tmp_path, qapp, monkeypatc
 
         window = gui_app.App(
             resources,
-            tmp_path / f"out-{name}",
             tools_cache_dir=cache_dir,
             tools_cache_root=cache_root,
         )
+        _select_target(window, monkeypatch, tmp_path / f"target-{name}")
         window.show()
 
         def fake_open_local_url(path: Path) -> bool:
@@ -6275,7 +6390,8 @@ def test_tools_mode_height_is_not_stretched_by_hidden_firmware_page(
     monkeypatch.setattr(
         gui_app.controller, "generate", _fake_generate(_pass_result(resources.manifest))
     )
-    window = gui_app.App(resources, tmp_path / "out")
+    window = gui_app.App(resources)
+    _select_target(window, monkeypatch, tmp_path / "target")
     window.show()
     assert window.companion_tool_keys() == ("slot_manager", "lut_to_np3")
 
@@ -6358,7 +6474,7 @@ def test_tools_mode_height_follows_the_visible_page_with_four_cards(
     monkeypatch.setattr(
         gui_app.controller, "generate", _fake_generate(_pass_result(resources.manifest))
     )
-    window = gui_app.App(resources, tmp_path / "out")
+    window = gui_app.App(resources)
     window.show()
 
     def _settle() -> None:
@@ -6415,7 +6531,7 @@ def test_tools_page_is_capped_to_expanded_firmware_height_and_scrolls_by_wheel(
     """配套工具页最大高度与固件页展开自定义模型区域时一致，内容超出时用滚轮滚动。"""
     data, stock = _fake_data(tmp_path)
     resources = load_resources(data)
-    window = gui_app.App(resources, tmp_path / "out")
+    window = gui_app.App(resources)
     window.show()
 
     def _settle() -> None:
@@ -6432,12 +6548,16 @@ def test_tools_page_is_capped_to_expanded_firmware_height_and_scrolls_by_wheel(
         expanded_page_height = window._mode_pages.height()
         assert window._firmware_expanded_max_height == expanded_page_height
 
+        # 16 个类别后固件展开页比配套工具页的内容高：把上限压到内容以下，
+        # 验证配套工具页按上限封顶并出现滚动条
+        capped_height = expanded_page_height - 160
+        window._firmware_expanded_max_height = capped_height
         window.set_mode(gui_app.MODE_TOOLS)
         _settle()
         assert window._mode_pages.currentWidget() is window._tools_scroll
-        assert window._mode_pages.height() == expanded_page_height
-        assert window.height() == expanded_height
-        assert window._tools_scroll.height() == expanded_page_height
+        assert window._tools_scroll.height() == capped_height
+        assert window._mode_pages.height() == capped_height
+        assert window.height() < expanded_height
 
         scrollbar = window._tools_scroll.verticalScrollBar()
         assert scrollbar.maximum() > 0
@@ -6465,6 +6585,7 @@ def test_tools_page_is_capped_to_expanded_firmware_height_and_scrolls_by_wheel(
         _wheel(120)
         assert scrollbar.value() < down
 
+        # 切回固件页不受封顶影响，高度还原
         window.set_mode(gui_app.MODE_FIRMWARE)
         _settle()
         assert window.height() == expanded_height
@@ -6552,30 +6673,36 @@ def test_model_card_rules_live_in_the_theme_stylesheet():
 
 
 def test_generate_completion_box_omits_the_model_report(qapp, tmp_path, monkeypatch):
-    """完成框只给拷卡说明：写出这次生成的升级包文件名，不列投放明细，明细在 card-models.json 里。"""
+    """完成框只给写卡说明：写出这次生成的升级包文件名，不列投放明细，明细在结果区。"""
     data, stock = _fake_data(tmp_path)
     resources = load_resources(data)
     box = _FakeMessageBox()
     monkeypatch.setattr(gui_app, "QMessageBox", box)
     lines = (
-        "覆盖 PCNNP744.BIN（鸟类=鸟 Bird (FIELD1)）",
-        "覆盖 ZF_GRAIN.BIN（胶片颗粒）",
+        "写入 PCNNP700.BIN（人物=人 People）",
+        "写入 ZF_GRAIN.BIN（胶片颗粒）",
         "不是本程序管理的文件，没有改动：AFOPT0.CFG",
     )
-    result = dataclasses.replace(_pass_result(resources.manifest), report_lines=lines)
+    result = dataclasses.replace(
+        _pass_result(resources.manifest), report_lines=lines, build_dir="/tmp/build-x"
+    )
     monkeypatch.setattr(gui_app.controller, "generate", _fake_generate(result))
-    window = gui_app.App(resources, tmp_path / "out")
+    window = gui_app.App(resources)
+    _select_target(window, monkeypatch, tmp_path / "target")
     _select(window, stock, monkeypatch)
 
     window.generate()
     _wait_until(lambda: bool(box.info))
 
-    expected = gui_app.completion_text(resources.manifest.output.filename)
+    expected = gui_app.completion_text(
+        resources.manifest.output.filename, "/tmp/build-x"
+    )
     assert box.info[0] == ("生成完成", expected)
     assert resources.manifest.output.filename in box.info[0][1]
     for line in lines:
         assert line not in box.info[0][1]
     assert "PCNNP" not in box.info[0][1]
+    assert "构建留档在 /tmp/build-x" in box.info[0][1]
     assert not window.is_generating
     window.close()
 
@@ -6583,7 +6710,7 @@ def test_generate_completion_box_omits_the_model_report(qapp, tmp_path, monkeypa
 def test_companion_tools_page_has_a_manual_section_before_the_manuals(qapp, tmp_path):
     """配套工具页在两份使用手册前面有一行「使用手册」，每份手册一个「打开」按钮。"""
     data, _stock = _fake_data(tmp_path)
-    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app = gui_app.App(load_resources(data))
     try:
         view = app._companion_view
         root = view.layout()
@@ -6610,7 +6737,7 @@ def test_app_omits_the_manual_section_title_when_a_manual_card_is_missing(
     tools = gui_companion_tools.COMPANION_TOOLS
     assert set(gui_companion_tools.MANUAL_KEYS) <= {spec.key for spec in tools}
     monkeypatch.setattr(gui_app, "COMPANION_TOOLS", tools[:2])
-    app = gui_app.App(load_resources(data), tmp_path / "out")
+    app = gui_app.App(load_resources(data))
     try:
         view = app._companion_view
         assert view.card_keys() == tuple(spec.key for spec in tools[:2])

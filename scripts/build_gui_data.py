@@ -10,22 +10,23 @@
 - 发布清单 release-manifest.json 和补丁（大小、SHA-256 与清单相同）；
 - 卡上模型文件清单 card-models.json（与清单相同）；
 - 卡上资源清单 rules/card-assets.json（与清单的 card_assets 一段相同）和 card-assets/ 下的
-  18 个文件（大小、SHA-256 和 IPU 文件的 Z8M1 槽号，card_assets.verify_card_assets，S7）；
+  33 个文件（大小、SHA-256 和按魔数分派的文件头校验，card_assets.verify_card_assets，S7）；
 - 两份配套工具网页、一个后期 LUT 压缩包和两份使用手册（大小和 SHA-256 与登记表相同）；
   滤镜槽管理工具的网页先把里面的大写 FENESTRA 全部改成 FWEXT 再放进数据目录（设计 D7）；
-- 三份内嵌字体（SHA-256）、十四份许可文本和两个界面图标。
+- 三份内嵌字体（SHA-256）、十七份许可文本和两个界面图标。
 
-数据目录一共 47 个文件（Nuitka 暂存目录的 z8aio_gui_data/ 与它相同）：
+数据目录一共 65 个文件（Nuitka 暂存目录的 z8aio_gui_data/ 与它相同）：
 - release-manifest.json、Z_8_AIO_0501p1.patch、card-models.json、card-assets.json、
   model-info.json 在根下；
-- models/ 是 card-assets/ 的副本：18 个文件，相对路径相同（filmsim/、ipu/、neupro_s/）；
+- models/ 是 card-assets/ 的副本：33 个文件，相对路径相同（filmsim/、ipu/、
+  neupro_s/、core2_hd/、arm64/）；
 - tools/ 是 Nikon-Slot-Manager.html（改写后）、LUT-to-NP3.html 和
   NikonFirmwarePatch-v0.5.2-F-LUT.zip；
 - manuals/ 是 Z8-Beginner-Guide.pdf 和 YCXz8-firmware-manual.pdf（ASCII 文件名）；
-- fonts/ 三份、licenses/ 十四份，以及 github.svg 和 help.svg。
+- fonts/ 三份、licenses/ 十七份，以及 github.svg 和 help.svg。
 
-数据目录里没有存储卡上的目录。程序生成成功后创建 FWEXT，再从 models/ 下把选定的
-模型文件投放到卡上（card_assets.place_selection）。
+数据目录里没有存储卡上的目录。程序把选定的模型文件投放到目标文件夹的 FWEXT
+（card_assets.place_selection 在临时构建目录里放好，card_io 再同步到目标）。
 
 使用 --prepare-stage 时额外核验数据目录与仓库根目录一致及 refs/z8-card-wav 上游哈希，
 按白名单复制到暂存目录并在标准输出打印单行 JSON 元数据。
@@ -75,7 +76,7 @@ from z8aio_gui.model_catalog import MODEL_INFO_FILENAME, render_model_info_json
 FONT_REL = Path("build/inputs/fonts")
 # 卡上资源文件来自 card-assets/（本地目录，不入 Git），相对路径取自清单。
 ASSETS_REL = card_assets.CARD_ASSETS_DIRNAME
-# 数据目录里的名字与冻结布局一致（z8aio.card_assets）：清单在根下，18 个文件在 models/ 下。
+# 数据目录里的名字与冻结布局一致（z8aio.card_assets）：清单在根下，33 个文件在 models/ 下。
 CARD_MANIFEST_NAME = card_assets.DATA_MANIFEST_NAME
 MODELS_DIRNAME = card_assets.DATA_ASSETS_DIRNAME
 # 上游 be5invis/Sarasa-Gothic v1.0.44（SarasaUiSC-TTF-1.0.44.7z）和
@@ -93,7 +94,7 @@ FONT_HINTS = {
 # Nuitka 暂存目录里 src/z8aio 的文件：用户侧套件的模块，加上图形界面用到的模型目录
 # 和它的清单模块。
 GUI_SRC_MODULES = (*KIT_SRC_MODULES, "catalog.py", "card_assets.py")
-# 十四份许可文本的来源与暂存名，与 resources.py 共用 z8aio_gui 里的同一份清单。
+# 十七份许可文本的来源与暂存名，与 resources.py 共用 z8aio_gui 里的同一份清单。
 LICENSE_SOURCES = dict(_LICENSE_SOURCES)
 
 # 滤镜槽管理工具（设计 D7）：源文件是子模块 refs/nikon-slot-manager（c4753af）的网页，固件的
@@ -244,7 +245,7 @@ def build_data(
 
     check_file_against_spec(card_models_src, manifest.card_models, label="card_models")
     card_manifest, card_manifest_src = _verified_card_manifest(repo_root, manifest)
-    # 18 个文件：存在、大小、SHA-256 和 IPU 文件的 Z8M1 槽号，任何一项不符都停下。
+    # 33 个文件：存在、大小、SHA-256 和按魔数分派的文件头，任何一项不符都停下。
     card_assets.verify_card_assets(card_manifest, asset_src)
 
     embedded = _checked_embedded_tools(repo_root)
@@ -384,7 +385,7 @@ def prepare_nuitka_stage(
     card_models_path = data_dir / manifest.card_models.filename
     check_file_against_spec(card_models_path, manifest.card_models, label="card_models")
 
-    # 卡上资源：仓库里的清单与发布清单一致，数据目录里的清单与仓库的相同，18 个文件按清单核对。
+    # 卡上资源：仓库里的清单与发布清单一致，数据目录里的清单与仓库的相同，33 个文件按清单核对。
     card_manifest, card_manifest_repo = _verified_card_manifest(repo_root, manifest)
     card_manifest_data = data_dir / CARD_MANIFEST_NAME
     if not card_manifest_data.is_file():
@@ -491,12 +492,12 @@ def prepare_nuitka_stage(
     dst_assets.mkdir(parents=True)
     shutil.copy2(app_ico, dst_assets / "app.ico")
 
-    # 白名单一共 47 个文件：清单 1 个、补丁 1 个、卡上模型文件清单 1 个、卡上资源清单 1 个、
-    # 模型说明 1 个、卡上资源文件 18 个（models/ 下按 card-assets/ 的相对路径）、
-    # 配套工具 3 个（两份网页和一个压缩包）、使用手册 2 个、字体 3 个、许可文本 14 个、
+    # 白名单一共 65 个文件：清单 1 个、补丁 1 个、卡上模型文件清单 1 个、卡上资源清单 1 个、
+    # 模型说明 1 个、卡上资源文件 33 个（models/ 下按 card-assets/ 的相对路径）、
+    # 配套工具 3 个（两份网页和一个压缩包）、使用手册 2 个、字体 3 个、许可文本 17 个、
     # 图标 2 个。问号说明卡片只显示文字，不打包对比图。
-    # 数据目录里没有存储卡上的 FWEXT 目录：程序生成成功后在卡上创建它，再从 models/ 下
-    # 投放选定的模型文件。
+    # 数据目录里没有存储卡上的 FWEXT 目录：程序把选定的模型文件先放进临时构建目录的
+    # FWEXT，再同步到用户选择的目标文件夹。
     staged_data_files = (
         Path("release-manifest.json"),
         Path(manifest.patch.filename),

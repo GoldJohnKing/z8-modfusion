@@ -40,6 +40,11 @@ LICENSE_SOURCES = (
     ("refs/nikon-slot-manager/LICENSE", "nikon-slot-manager-LICENSE"),
     ("assets/FFmpeg-NOTICE.md", "FFmpeg-NOTICE.md"),
     ("assets/LICENSE-LGPL-2.1.txt", "LGPL-2.1.txt"),
+    # expeed7-models 的三份许可文件（CC BY-NC-SA 4.0 加摄影商用例外），
+    # 随图形界面数据目录分发，帮助窗口「组件与许可」页展示。
+    ("refs/expeed7-models/LICENSE", "expeed7-models-LICENSE.txt"),
+    ("refs/expeed7-models/EXCEPTIONS.md", "expeed7-models-EXCEPTIONS.md"),
+    ("refs/expeed7-models/NOTICE.md", "expeed7-models-NOTICE.md"),
 )
 LICENSE_NAMES = tuple(staged for _rel, staged in LICENSE_SOURCES)
 

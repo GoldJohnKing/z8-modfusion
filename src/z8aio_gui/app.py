@@ -33,7 +33,7 @@ from PySide6.QtWidgets import (
 
 from z8aio.catalog import CATEGORIES, DEFAULT_SELECTION
 
-from . import APP_AUTHOR, APP_NAME, APP_VERSION, REPO_URL, controller, theme
+from . import APP_AUTHOR, APP_NAME, APP_VERSION, REPO_URL, card_io, controller, theme
 from .companion_tools import (
     COMPANION_TOOLS,
     EMBEDDED_TOOL_KINDS,
@@ -85,33 +85,51 @@ STEP_TITLES = (STEP_ONE, STEP_TWO)
 SELECT_LABEL = "选择原厂固件…"
 DROP_HINT_TEMPLATE = "或把 {filename} 拖进窗口"
 GENERATE_LABEL = "生成并校验"
+UPDATE_MODELS_LABEL = "更新对焦优化模型"
 HELP_LABEL = "帮助"
 GITHUB_FALLBACK_LABEL = "GitHub"
-OPEN_LABEL = "打开输出文件夹"
+OPEN_LABEL = "打开目标文件夹"
 COPY_LABEL = "复制哈希"
 RESELECT_LABEL = "重新选择固件"
 CHECKING_TEXT = "正在校验…"
 PREPARING_TEXT = "准备生成…"
+PREPARING_UPDATE_TEXT = "准备更新模型…"
 COMPARE_HINT = "请与发布页公布的 SHA-256 核对。"
+SELECT_TARGET_TITLE = "选择存储卡根目录"
+SELECT_TARGET_HINT = "请选择存储卡根目录（不要选 DCIM 或 FWEXT 子目录）。"
+BIN_CONFIRM_TITLE = "确认删除固件文件"
+BIN_CONFIRM_TEMPLATE = (
+    "下列文件将从存储卡上删除，请确认：\n\n{names}\n\n"
+    "如果你把回退用的固件放在卡上，它也会被删除，请先备份。"
+)
 COMPLETION_TEXT_TEMPLATE = (
-    "把 out 文件夹里的升级包 .bin 文件和 FWEXT 文件夹拷贝到存储卡根目录。\n"
-    "FWEXT 文件夹里是这次选定的对焦优化模型文件，固件从卡上读取它们。"
-    "扩展功能也靠这个文件夹启用，固件会把一些功能的信息存成文件放在里面。\n"
-    "存储卡上已经有旧版的 FENESTRA 文件夹时，先把它删掉再拷贝，两个文件夹不要并存。\n"
-    "卡上只保留 {output_name} 这一个 .bin 文件，其它 .bin 文件先删掉。\n"
-    "verification.json 和 card-models.json 是校验报告和文件清单，无需复制到存储卡，留存备查即可。\n"
-    "然后在相机上执行固件升级。"
+    "固件和模型文件已经写入存储卡。\n"
+    "之后在相机上执行固件升级，升级完成后删除卡根的 {output_name}，保留 FWEXT 文件夹。\n"
+    "卡上只保留这一个 .bin 文件。\n"
+    "FWEXT 里是这次选定的对焦优化模型文件，固件从卡上读取它们；"
+    "扩展功能的启停在相机的 Z8 扩展设置里。\n"
+    "这次写入的明细见结果区，构建留档在 {build_dir}。"
+)
+UPDATE_COMPLETION_TEXT_TEMPLATE = (
+    "模型文件已经写入存储卡的 FWEXT 文件夹，固件没有改动，不需要刷机。\n"
+    "在相机上重启后生效；扩展功能的启停在相机的 Z8 扩展设置里。\n"
+    "这次写入的明细见结果区，构建留档在 {build_dir}。"
 )
 CLOSE_CONFIRM_TEXT = "正在生成，确定现在关闭窗口？"
+# 目标文件夹选择记住上次路径用的键。
+_LAST_TARGET_KEY = "last_target"
 
 
-def completion_text(output_name: str | None) -> str:
-    """完成框的文字：固定的拷卡说明，升级包文件名写进只保留一个 .bin 的那句。
+def completion_text(output_name: str | None, build_dir: str | None) -> str:
+    """生成完成框的文字：写入卡里的说明加构建留档路径。"""
+    return COMPLETION_TEXT_TEMPLATE.format(
+        output_name=output_name or "升级包", build_dir=build_dir or "临时目录"
+    )
 
-    投放的明细不在完成框里重复：报告逐行在 GenerationResult.report_lines，文件级明细
-    在输出目录的 card-models.json。
-    """
-    return COMPLETION_TEXT_TEMPLATE.format(output_name=output_name or "升级包")
+
+def update_completion_text(build_dir: str | None) -> str:
+    """更新模型完成框的文字。"""
+    return UPDATE_COMPLETION_TEXT_TEMPLATE.format(build_dir=build_dir or "临时目录")
 # 配套工具按钮忙碌状态的最短显示时间。同步比它快结束时，按钮再转一会儿才恢复。
 TOOL_BUSY_MIN_MS = 300
 WINDOW_WIDTH = 648
@@ -170,7 +188,6 @@ class App(QWidget):
     def __init__(
         self,
         resources: Resources,
-        out_dir: Path,
         parent: QWidget | None = None,
         *,
         tools_cache_dir: Path | None = None,
@@ -179,7 +196,9 @@ class App(QWidget):
     ) -> None:
         super().__init__(parent)
         self._resources = resources
-        self._out_dir = Path(out_dir)
+        self._result_target: Path | None = None
+        self._last_target: Path | None = None
+        self._step_total = STEP_TOTAL
         if tools_cache_dir is None:
             self._tools_cache_dir = default_tools_cache_dir()
             self._tools_cache_root = (
@@ -431,6 +450,9 @@ class App(QWidget):
         footer = self._row()
         footer_layout = QHBoxLayout(footer)
         footer_layout.setContentsMargins(0, 18, 0, 0)
+        self._update_models_button = QPushButton(UPDATE_MODELS_LABEL)
+        self._update_models_button.clicked.connect(self.update_models)
+        footer_layout.addWidget(self._update_models_button)
         footer_layout.addStretch(1)
         self._generate_button = QPushButton(GENERATE_LABEL)
         self._generate_button.setObjectName("primary")
@@ -791,6 +813,8 @@ class App(QWidget):
         self._reselect_button.setEnabled(idle)
         self._reselect_button.setVisible(idle)
         self._reselect_row.setVisible(idle)
+        # 「更新对焦优化模型」不依赖固件选择，空闲即可用，忙碌时禁用。
+        self._update_models_button.setEnabled(idle)
 
     def _start_check(self, path: Path, extra: int = 0) -> None:
         if self._generating or self._checking:
@@ -854,69 +878,86 @@ class App(QWidget):
     def generate(self) -> None:
         if self._generating or self._checking or self._selected_path is None:
             return
-        if self._is_inside_out(self._selected_path):
-            QMessageBox.critical(
-                self,
-                "无法生成",
-                f"原厂固件在 out 文件夹里：\n{self._selected_path}\n"
-                "开始生成会删除整个 out 文件夹。请先把原厂固件移到别的位置。",
-            )
+        target = self._select_target()
+        if target is None:
             return
-        state = controller.inspect_out(self._out_dir)
-        if state.exists and not state.is_dir:
-            if self._out_dir.is_symlink():
-                detail = f"{self._out_dir} 是符号链接，不是普通文件夹。"
-            else:
-                detail = f"{self._out_dir} 是文件，不是文件夹。"
-            QMessageBox.critical(self, "无法生成", detail)
-            return
-        if state.exists:
-            if state.unreadable_dirs > 0:
-                prompt = (
-                    f"{self._out_dir} 已存在，里面有至少 {state.file_count} 个文件"
-                    f"（另有 {state.unreadable_dirs} 个目录无法读取，实际文件数可能更多）。\n"
-                    "开始生成会删除整个文件夹。"
-                )
-            else:
-                prompt = (
-                    f"{self._out_dir} 已存在，里面有 {state.file_count} 个文件。\n"
-                    "开始生成会删除整个文件夹。"
-                )
+        bin_names = card_io.scan_bin_files(target)
+        if bin_names:
+            listed = "\n".join(bin_names)
             answer = QMessageBox.question(
                 self,
-                "确认删除 out 文件夹",
-                prompt,
+                BIN_CONFIRM_TITLE,
+                BIN_CONFIRM_TEMPLATE.format(names=listed),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
             )
             if answer != QMessageBox.StandardButton.Yes:
                 return
-            try:
-                controller.delete_out(self._out_dir)
-            except controller.OutError as exc:
-                QMessageBox.critical(self, "无法删除 out 文件夹", str(exc))
-                return
         self._generating = True
+        self._step_total = STEP_TOTAL
+        self._result_target = target
         self._enter_step_two()
-        stock, resources, out_dir = self._selected_path, self._resources, self._out_dir
+        stock, resources = self._selected_path, self._resources
         selection = self.model_selection()
         self._start_worker(
             lambda on_step: controller.generate(
                 stock=stock,
                 resources=resources,
-                out_dir=out_dir,
+                target=target,
                 on_step=on_step,
+                model_selection=selection,
+                bin_names=bin_names,
+            ),
+            True,
+            self._on_generated,
+        )
+
+    def update_models(self) -> None:
+        """只更新模型，不重新生成固件；与生成共用忙碌状态和结果页。"""
+        if self._generating or self._checking:
+            return
+        target = self._select_target()
+        if target is None:
+            return
+        self._generating = True
+        self._step_total = controller.UPDATE_STEP_TOTAL
+        self._result_target = target
+        self._enter_step_two(PREPARING_UPDATE_TEXT)
+        resources = self._resources
+        selection = self.model_selection()
+        self._start_worker(
+            lambda on_step: controller.update_models(
+                resources=resources,
+                target=target,
                 model_selection=selection,
             ),
             True,
             self._on_generated,
         )
 
-    def _is_inside_out(self, path: Path) -> bool:
-        try:
-            return path.resolve().is_relative_to(self._out_dir.resolve())
-        except OSError:
-            return False
+    def _select_target(self) -> Path | None:
+        """选目标文件夹（存储卡根目录），记住上次的选择。取消返回 None。"""
+        from PySide6.QtCore import QSettings
+
+        settings = QSettings("Z8ModFusion", "Z8ModFusion")
+        last = self._last_target
+        if last is None:
+            stored = settings.value(_LAST_TARGET_KEY, "")
+            if isinstance(stored, str) and stored:
+                candidate = Path(stored)
+                if candidate.is_dir():
+                    last = candidate
+        start = str(last) if last is not None else ""
+        chosen = QFileDialog.getExistingDirectory(
+            self, f"{SELECT_TARGET_TITLE}\n{SELECT_TARGET_HINT}", start
+        )
+        if not chosen:
+            return None
+        target = Path(chosen)
+        self._last_target = target
+        settings.setValue(_LAST_TARGET_KEY, str(target))
+        settings.sync()
+        return target
 
     def _start_worker(self, function, with_progress: bool, on_done) -> None:
         worker = _Worker(function, with_progress)
@@ -976,19 +1017,32 @@ class App(QWidget):
             return
         if payload.result == "PASS":
             self._result_sha256 = payload.output_sha256
-            self._copy_button.setEnabled(True)
+            self._copy_button.setEnabled(payload.output_sha256 is not None)
             self._fill_card(
                 payload.message,
                 "ok",
-                file_line=f"{payload.output_name} · {payload.output_size} 字节",
+                file_line=(
+                    f"{payload.output_name} · {payload.output_size} 字节"
+                    if payload.output_name
+                    else ""
+                ),
                 model_line=self._format_model_summary(payload.model_selection),
-                actual=f"实际 {payload.output_sha256}",
-                expected=f"期望 {payload.expected_sha256}",
-                hint=COMPARE_HINT,
+                actual=f"实际 {payload.output_sha256}" if payload.output_sha256 else "",
+                expected=(
+                    f"期望 {payload.expected_sha256}" if payload.output_sha256 else ""
+                ),
+                hint=COMPARE_HINT if payload.output_sha256 else "",
             )
-            QMessageBox.information(
-                self, "生成完成", completion_text(payload.output_name)
-            )
+            if payload.output_name:
+                QMessageBox.information(
+                    self,
+                    "生成完成",
+                    completion_text(payload.output_name, payload.build_dir),
+                )
+            else:
+                QMessageBox.information(
+                    self, "模型更新完成", update_completion_text(payload.build_dir)
+                )
             return
         self._show_failure(payload.message)
 
@@ -1010,18 +1064,19 @@ class App(QWidget):
     def _show_step(self, label: str) -> None:
         self._step_count += 1
         self._step_label.setText(label)
-        self._progress.set_fraction(self._step_count / STEP_TOTAL)
+        self._progress.set_fraction(self._step_count / self._step_total)
 
-    def _enter_step_two(self) -> None:
+    def _enter_step_two(self, preparing: str = PREPARING_TEXT) -> None:
         self._model_selector.popover.dismiss()
         self._step_count = 0
         self._result_sha256 = None
         self._pending_generated = None
         self._update_busy_controls()
         self._progress.set_fraction(0.0)
-        self._step_label.setText(PREPARING_TEXT)
+        self._step_label.setText(preparing)
         self._clear_card()
         self._generate_button.setEnabled(False)
+        self._update_models_button.setEnabled(False)
         self._stepper.set_state(2, True)
         self._pages.setCurrentIndex(1)
         self._relayout()
@@ -1057,7 +1112,9 @@ class App(QWidget):
             label.setText(text)
             label.setVisible(bool(text))
         self._recolor_card()
-        self._open_button.setEnabled(self._out_dir.is_dir())
+        self._open_button.setEnabled(
+            self._result_target is not None and self._result_target.is_dir()
+        )
         show_tools = kind == "ok"
         self._goto_tools_button.setEnabled(show_tools)
         self._goto_tools_button.setVisible(show_tools)
@@ -1096,7 +1153,9 @@ class App(QWidget):
         self._relayout()
 
     def open_out_dir(self) -> None:
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(self._out_dir)))
+        """打开这次流程写入的目标文件夹（存储卡根目录）。"""
+        if self._result_target is not None:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(self._result_target)))
 
     def copy_hash(self) -> None:
         if self._result_sha256:

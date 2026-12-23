@@ -58,7 +58,7 @@ try:
         controller,
         theme,
     )
-    from z8aio_gui.resources import ResourceError, Resources, exe_dir, load_resources
+    from z8aio_gui.resources import ResourceError, Resources, load_resources
 except BaseException as exc:
     _startup_failed(exc)
     raise
@@ -168,7 +168,7 @@ def _verify_bundle(report_path: Path, stock: Path | None = None) -> int:
         try:
             # 字体文件完整性已在 build_gui_data.py 按 SHA-256 校验，
             # 且 Windows offscreen 平台无字体数据库，此处只通过 App 初始化验证界面装配。
-            window = app.App(resources, exe_dir() / "out")
+            window = app.App(resources)
             if window.github_button_icon().isNull():
                 raise RuntimeError("GitHub 图标没有加载")
             if window.help_button_icon().isNull():
@@ -235,19 +235,17 @@ def _verify_bundle(report_path: Path, stock: Path | None = None) -> int:
     elif stock is not None and resources is not None:
         scratch = Path(tempfile.mkdtemp(prefix="z8modfusion-verify-"))
         try:
+            # 自检把临时目录当目标文件夹：固件和模型都应该写进去并通过读回校验。
             result = controller.generate(stock, resources, scratch)
-            # 输出目录里要有 FWEXT 目录，里面投放的模型文件与 card-models.json 一致
-            # （固定文件名和 SHA-256）。
-            fwext_ok, fwext_detail = controller.check_fwext(scratch)
             package_ok = (
                 result.result == "PASS"
                 and result.output_sha256 == resources.manifest.output.sha256
+                and result.card_report is not None
+                and not result.card_report.verify_errors
+                and (scratch / resources.manifest.output.filename).is_file()
             )
-            if package_ok and fwext_ok:
+            if package_ok:
                 lines.append(f"生成: PASS ({result.output_sha256})")
-            elif package_ok:
-                lines.append(f"生成: FAIL ({fwext_detail})")
-                failed = True
             else:
                 lines.append(f"生成: FAIL ({result.message})")
                 failed = True
@@ -258,7 +256,6 @@ def _verify_bundle(report_path: Path, stock: Path | None = None) -> int:
             shutil.rmtree(scratch, ignore_errors=True)
 
     lines.append(f"argv0: {sys.argv[0]}")
-    lines.append(f"out: {exe_dir() / 'out'}")
     if resources is not None:
         lines.append(f"build_id: 0x{resources.manifest.build_id:08X}")
         lines.append(f"device_verified: {resources.manifest.device_verified}")
@@ -289,8 +286,12 @@ def main(argv: list[str] | None = None) -> int:
         QMessageBox.critical(None, "程序数据缺失", f"程序数据缺失：{exc}")
         return 2
     application = _make_application()
+    # 启动时异步清理临时构建根目录（上次崩溃可能留下整个构建目录），不阻塞启动。
+    from z8aio_gui import card_io
+
+    card_io.start_startup_cleanup()
     theme.load_embedded_fonts(resources.fonts)
-    window = app.App(resources, exe_dir() / "out")
+    window = app.App(resources)
     window.show()
     return application.exec()
 

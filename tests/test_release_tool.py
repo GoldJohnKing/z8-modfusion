@@ -1720,11 +1720,12 @@ def test_kit_readme_explains_fwext_and_the_card_models():
     text = release._kit_readme(release.load_manifest(ROOT_MANIFEST))
     assert "FWEXT" in text
     assert "card-models.json" in text
-    # 8 个固定文件名都在
-    for name in ("PCNNP744.BIN", "QDATA_VEH.BIN", "ZF_GRAIN.BIN"):
+    # 固定文件名都在（含新增的增强类卡名）
+    for name in ("PCNNP744.BIN", "PCNNP74R.BIN", "QDATA_VEH.BIN", "ZF_GRAIN.BIN"):
         assert name in text
-    # 目录改名：旧的 FENESTRA 改名为 FWEXT，两个目录不并存
-    assert "FENESTRA" in text and "改名为" in text and "不要并存" in text
+    # 目录改名：图形界面程序把旧的 FENESTRA 自动改名为 FWEXT；并存时警告
+    assert "FENESTRA" in text and "自动改名为" in text
+    assert "并存时" in text and "相机只读 FWEXT" in text
     # 安全旁路标志
     assert "SAFE.FLAG" in text
     # r32 时期的做法不再出现
@@ -2415,7 +2416,7 @@ def test_release_build_script_ends_with_a_single_final_newline():
 
 @pytest.mark.release
 def test_card_models_json_lists_the_owned_names_versions_and_hashes():
-    """发布侧的 card-models.json：8 个固定文件名、每个类别的版本和默认选择、每个清单文件的哈希。
+    """发布侧的 card-models.json：18 个固定文件名、每个类别的版本和默认选择、每个清单文件的哈希。
 
     文件由 card_assets.card_models_document() 按 rules/card-assets.json 渲染，逐字节相同，
     大小和哈希等于 release-manifest.json 的 card_models 一段。
@@ -2430,17 +2431,18 @@ def test_card_models_json_lists_the_owned_names_versions_and_hashes():
     assert blob == card_assets.render_card_models(manifest)
 
     doc = json.loads(blob)
-    assert doc["schema"] == "z8-modfusion-card-models/v1"
+    assert doc["schema"] == "z8-modfusion-card-models/v2"
     assert doc["card_dir"] == "FWEXT"
     assert doc["owned_names"] == list(card_assets.OWNED_NAMES)
     assert doc["default_selection"] == catalog.DEFAULT_SELECTION
-    assert doc["default_selection"]["744"] == "field1"
+    assert doc["default_selection"]["744"] == "v4"
     # 类别、版本顺序和默认版本来自目录
     assert list(doc["categories"]) == list(catalog.CATEGORIES)
     for key, category in catalog.CATEGORIES.items():
         entry = doc["categories"][key]
         assert entry["label"] == category.label
-        assert entry["card_name"] == category.card_name
+        assert entry["kind"] == category.kind
+        assert entry["card_names"] == list(category.card_names)
         assert entry["default"] == category.default_variant
         assert list(entry["versions"]) == list(category.variants)
         for version, variant in category.variants.items():
@@ -2451,7 +2453,7 @@ def test_card_models_json_lists_the_owned_names_versions_and_hashes():
             else:
                 assert listed["path"] == variant.path
                 assert (listed["size"], listed["sha256"]) == (variant.size, variant.file_sha256)
-    # 清单里的 18 个文件各出现一次，大小和 SHA-256 与清单相同
+    # 清单里的 33 个文件各出现一次，大小和 SHA-256 与清单相同
     listed = {}
     for entry in doc["categories"].values():
         for version, listed_file in entry["versions"].items():
@@ -2463,7 +2465,7 @@ def test_card_models_json_lists_the_owned_names_versions_and_hashes():
     listed[grain["path"]] = (grain["size"], grain["sha256"])
     expected = {f["path"]: (f["size"], f["sha256"]) for f in manifest["files"]}
     assert listed == expected
-    assert len(listed) == 18
+    assert len(listed) == 33
 
 
 @pytest.mark.release

@@ -55,6 +55,9 @@ LICENSE_SOURCES = {
     "refs/nikon-slot-manager/LICENSE": "nikon slot manager mit license",
     "assets/FFmpeg-NOTICE.md": "ffmpeg notice",
     "assets/LICENSE-LGPL-2.1.txt": "lgpl 2.1 text",
+    "refs/expeed7-models/LICENSE": "expeed7-models license",
+    "refs/expeed7-models/EXCEPTIONS.md": "expeed7-models exceptions",
+    "refs/expeed7-models/NOTICE.md": "expeed7-models notice",
 }
 STAGED_LICENSES = [
     "CascadiaMono-OFL-1.1.txt",
@@ -65,6 +68,9 @@ STAGED_LICENSES = [
     "LICENSE",
     "Octicons-MIT.txt",
     "Sarasa-OFL-1.1.txt",
+    "expeed7-models-EXCEPTIONS.md",
+    "expeed7-models-LICENSE.txt",
+    "expeed7-models-NOTICE.md",
     "nfp-NOTICE.md",
     "nikon-slot-manager-LICENSE",
     "z8-card-wav-LICENSE",
@@ -146,7 +152,7 @@ def resources_mod():
     return module
 
 
-# 18 个卡上资源文件在 card-assets/ 下的相对路径，取自入库清单；数据目录的 models/ 下用同样的相对路径。
+# 33 个卡上资源文件在 card-assets/ 下的相对路径，取自入库清单；数据目录的 models/ 下用同样的相对路径。
 CARD_ASSET_PATHS = tuple(entry["path"] for entry in card_assets.load_manifest()["files"])
 
 
@@ -157,15 +163,22 @@ def _staged_asset(entry_or_path) -> Path:
 
 
 def _fake_card_asset_bytes(entry: dict) -> bytes:
-    """假的卡上资源文件：PCNNP 文件带 64 字节 Z8M1 头，槽号按固定文件名；其余是裸内容。"""
+    """假的卡上资源文件：按卡名写期望的文件头，槽号按固定文件名；其余是裸内容。
+
+    Z8M1 的写 64 字节头（槽号在 +0x08）；BC2U、M1U3、Z8BD、Z8FA、Z8L5 的写 4 字节
+    魔数；QDATA 与 ZF_GRAIN.BIN 没有固定魔数，写裸内容。
+    """
     body = f"card asset {entry['path']}".encode()
     slot = card_assets.SLOT_BY_CARD_NAME.get(entry["card_name"])
-    if slot is None:
-        return body
-    header = bytearray(card_assets.Z8M1_HEADER_BYTES)
-    header[0:4] = card_assets.Z8M1_MAGIC
-    struct.pack_into("<I", header, 0x08, slot)
-    return bytes(header) + body
+    if slot is not None:
+        header = bytearray(card_assets.Z8M1_HEADER_BYTES)
+        header[0:4] = card_assets.Z8M1_MAGIC
+        struct.pack_into("<I", header, 0x08, slot)
+        return bytes(header) + body
+    magics = card_assets.MAGIC_BY_CARD_NAME.get(entry["card_name"])
+    if magics:
+        return bytes(magics[0]) + body
+    return body
 
 
 def _write_fake_card_assets(repo: Path) -> bytes:
@@ -457,10 +470,28 @@ def test_bundled_license_texts_are_the_real_ones():
     assert "LLVM-MinGW 20261202" in ffmpeg_notice
     assert "imageio-ffmpeg" not in ffmpeg_notice
     assert "build/ffmpeg-slim/manifest.json" in ffmpeg_notice
+    # 对焦优化模型权重来自 expeed7-models（CC BY-NC-SA 4.0 加摄影商用例外），
+    # 三份许可文件随图形界面数据目录分发
+    models_license = (REPO_ROOT / "refs" / "expeed7-models" / "LICENSE").read_text(
+        encoding="utf-8"
+    )
+    assert models_license.lstrip().startswith(
+        "Attribution-NonCommercial-ShareAlike 4.0 International"
+    )
+    models_exceptions = (
+        REPO_ROOT / "refs" / "expeed7-models" / "EXCEPTIONS.md"
+    ).read_text(encoding="utf-8")
+    assert "CC BY-NC-SA 4.0" in models_exceptions
+    assert "YCX81" in models_exceptions
+    models_notice = (REPO_ROOT / "refs" / "expeed7-models" / "NOTICE.md").read_text(
+        encoding="utf-8"
+    )
+    assert "not affiliated with" in models_notice
+    assert "Nikon Corporation" in models_notice
 
 
 def test_license_manifest_is_single_sourced(script, resources_mod):
-    assert len(z8aio_gui.LICENSE_SOURCES) == 14
+    assert len(z8aio_gui.LICENSE_SOURCES) == 17
     assert z8aio_gui.LICENSE_NAMES == tuple(
         staged for _rel, staged in z8aio_gui.LICENSE_SOURCES
     )
@@ -489,6 +520,9 @@ def test_license_manifest_is_single_sourced(script, resources_mod):
         "FFmpeg-NOTICE.md",
         "CascadiaMono-OFL-1.1.txt",
         "LGPL-2.1.txt",
+        "expeed7-models-LICENSE.txt",
+        "expeed7-models-EXCEPTIONS.md",
+        "expeed7-models-NOTICE.md",
     ):
         assert name in z8aio_gui.LICENSE_NAMES
 
@@ -1038,9 +1072,9 @@ def test_prepare_nuitka_stage_copies_only_whitelisted_data_files(
             "help.svg",
         ]
     )
-    # 清单 1、补丁 1、卡上模型文件清单 1、卡上资源清单 1、模型说明 1、卡上资源文件 18、
-    # 配套工具 3（两份网页和一个压缩包）、使用手册 2、字体 3、许可文本 14、图标 2
-    assert len(staged_data) == 47
+    # 清单 1、补丁 1、卡上模型文件清单 1、卡上资源清单 1、模型说明 1、卡上资源文件 33、
+    # 配套工具 3（两份网页和一个压缩包）、使用手册 2、字体 3、许可文本 17、图标 2
+    assert len(staged_data) == 65
     assert staged_data == expected_data
     assert "tools/Nikon-Slot-Manager.html" in staged_data
     assert "tools/LUT-to-NP3.html" in staged_data
@@ -1124,14 +1158,14 @@ def test_build_data_stages_models_card_models_and_model_info(
 
     script.build_data(repo, out, patch)
 
-    # 18 个卡上资源文件按 card-assets/ 下的相对路径进入 models/（17 个模型加 ZF_GRAIN.BIN）
+    # 33 个卡上资源文件按 card-assets/ 下的相对路径进入 models/（32 个模型加 ZF_GRAIN.BIN）
     staged_models = sorted(
         p.relative_to(out / "models").as_posix()
         for p in (out / "models").rglob("*")
         if p.is_file()
     )
     assert staged_models == sorted(CARD_ASSET_PATHS)
-    assert len(staged_models) == 18
+    assert len(staged_models) == 33
     assert "filmsim/ZF_GRAIN.BIN" in staged_models
     assert (out / "card-models.json").is_file()
     # 清单原样进入数据目录：与补丁旁边的那一份逐字节相同
@@ -1142,12 +1176,20 @@ def test_build_data_stages_models_card_models_and_model_info(
 
     info = json.loads((out / "model-info.json").read_text(encoding="utf-8"))
     assert set(info["categories"].keys()) == set(CATEGORIES.keys())
-    assert [g["title"] for g in info["groups"]] == ["对象分类模型", "主体识别模型"]
-    assert info["groups"][0]["categories"] == ["qdata_ani", "qdata_veh"]
-    assert info["groups"][1]["categories"] == ["700", "740", "744", "750", "754"]
+    # 四个组：主体识别 6 类、对象分类 2 类、AI 对焦增强 4 类、VIP 人脸优先 4 类
+    assert [g["title"] for g in info["groups"]] == [
+        "主体识别模型",
+        "对象分类模型",
+        "AI 对焦增强模型",
+        "VIP 人脸优先模型",
+    ]
+    assert info["groups"][0]["categories"] == ["700", "740", "744", "74r", "750", "754"]
+    assert info["groups"][1]["categories"] == ["qdata_ani", "qdata_veh"]
+    assert info["groups"][2]["categories"] == ["bird_c2", "m1u", "face_c2", "birdnp"]
+    assert info["groups"][3]["categories"] == ["facenp", "a1a", "land5", "bodynp"]
     assert "overview_image" not in info
     # model-info.json 来自 model_catalog 的文字目录，与 z8aio.catalog 的目录逐类交叉比对：
-    # 类别、版本集合、默认版本和显示顺序都一致（鸟类 744 含 TRUNK1 和 FIELD1，默认 FIELD1）。
+    # 类别、版本集合、默认版本和显示顺序都一致（鸟类 744 含 TRUNK1，默认 V4）。
     for cat_key, cat in CATEGORIES.items():
         cat_info = info["categories"][cat_key]
         assert set(cat_info["variants"].keys()) == set(cat.variants.keys())
@@ -1157,14 +1199,20 @@ def test_build_data_stages_models_card_models_and_model_info(
             var_info = cat_info["variants"][var_key]
             if var.attribution is None:
                 assert "attribution" not in var_info or var_info["attribution"] is None
-            else:
+            elif (cat.key, var_key) == ("744", "trunk1"):
+                # 署名（D18）只在 model_catalog 的 TRUNK1 上对齐目录；RADAR1 的署名
+                # model_catalog 不再重复（attribution 是 None）。
                 assert var_info["attribution"] == {
                     "author": var.attribution.author,
                     "community": var.attribution.community,
                     "project": var.attribution.project,
                     "url": var.attribution.url,
                 }
-            if var.description is not None:
+            else:
+                assert var_info["attribution"] is None
+            # 说明文字只在 z8aio.catalog 里写一遍的版本是 TRUNK1（上游署名版），
+            # 其余版本的说明文字 model_catalog 另写，不要求与 catalog 逐字相同。
+            if var.description is not None and (cat.key, var_key) == ("744", "trunk1"):
                 assert var_info["summary"] == var.description
         for var_info in cat_info["variants"].values():
             assert "image" not in var_info
@@ -1179,10 +1227,10 @@ def test_build_data_stages_models_card_models_and_model_info(
 
     from z8aio_gui.model_catalog import ordered_variants
 
-    assert info["groups"][0]["description"] == "自动模式下的对象类型检测模型"
-    assert info["groups"][1]["description"] == "各类对焦主体的识别模型"
-    assert info["categories"]["qdata_ani"]["label"] == "动物"
-    assert info["categories"]["qdata_veh"]["label"] == "车辆"
+    assert info["groups"][0]["description"] == "各类对焦主体的识别模型，替换固件里的原厂权重"
+    assert info["groups"][1]["description"] == "自动模式下的对象类型检测模型，替换固件里的原厂权重"
+    assert info["categories"]["qdata_ani"]["label"] == "自动模式动物"
+    assert info["categories"]["qdata_veh"]["label"] == "自动模式车辆"
     qdata = info["categories"]["qdata_ani"]["variants"]
     assert [qdata[k]["name"] for k in qdata] == [
         "动物 V2 (QDATA_ANI_V2，推荐)",
@@ -1680,11 +1728,15 @@ def test_load_resources_requires_ffmpeg_only_when_compiled(
 def test_model_catalog_variant_order_is_newest_first_with_default_on_top():
     from z8aio_gui.model_catalog import VARIANT_ORDER, ordered_variants
 
-    assert VARIANT_ORDER["744"] == ("field1", "trunk1", "v4", "v3_cal", "v3", "v2", "stock")
+    assert VARIANT_ORDER["744"] == (
+        "v4", "v5_1", "v5_384", "trunk1", "v3_cal", "v3", "v2", "stock",
+    )
     assert VARIANT_ORDER["750"] == ("cal", "opt", "stock")
     assert VARIANT_ORDER["qdata_ani"] == ("v2", "cal", "v1", "stock")
     assert VARIANT_ORDER["qdata_veh"] == ("v2", "cal", "v1", "stock")
     assert VARIANT_ORDER["700"] == ("opt", "stock")
+    assert VARIANT_ORDER["m1u"] == ("m1u480_v3", "m1u384", "v4l_auto_576")
+    assert VARIANT_ORDER["facenp"] == ("v4", "v3_pcs16")
     # 显示顺序、默认版本和文字目录都与 z8aio.catalog 对齐：顺序就是目录里的显示顺序。
     for key, cat in CATEGORIES.items():
         assert set(ordered_variants(key)) == set(cat.variants)
@@ -1693,11 +1745,12 @@ def test_model_catalog_variant_order_is_newest_first_with_default_on_top():
         text_cat = model_catalog.CATALOG[key]
         assert text_cat.default_variant == cat.default_variant
         assert set(text_cat.variants) == set(cat.variants)
-    # 两个社区版本的说明文字（D17）和署名（D18）取自目录，不另写一遍
+    # TRUNK1 的说明文字（D17）和署名（D18）取自目录，不另写一遍
     bird_text = model_catalog.CATALOG["744"].variants
-    for var_key in ("field1", "trunk1"):
-        assert bird_text[var_key].summary == CATEGORIES["744"].variants[var_key].description
-        assert bird_text[var_key].attribution == CATEGORIES["744"].variants[var_key].attribution
+    assert bird_text["trunk1"].summary == CATEGORIES["744"].variants["trunk1"].description
+    assert bird_text["trunk1"].attribution == CATEGORIES["744"].variants["trunk1"].attribution
+    # 其余版本（含 RADAR1）的说明文字 model_catalog 另写，署名只在 TRUNK1 上对齐
+    assert model_catalog.CATALOG["74r"].variants["radar1"].attribution is None
 
 
 def test_model_catalog_rejects_a_duplicate_in_the_variant_order(tmp_path, monkeypatch):
@@ -1926,7 +1979,7 @@ def test_gui_data_layout_has_manuals_and_assets(tmp_path, script, monkeypatch):
     assert rewritten == script.rewrite_slot_manager(repo / SLOT_MANAGER_SOURCE_REL)
     assert b"FENESTRA" not in rewritten
     assert NFP_F_LUT_ZIP not in MANUAL_NAMES
-    # 卡上资源：清单在根，18 个文件在 models/ 下按 card-assets/ 的相对路径
+    # 卡上资源：清单在根，33 个文件在 models/ 下按 card-assets/ 的相对路径
     assert (out / CARD_MANIFEST_NAME).read_bytes() == (repo / CARD_MANIFEST_REL).read_bytes()
     staged = sorted(
         p.relative_to(out / "models").as_posix()
@@ -1934,22 +1987,24 @@ def test_gui_data_layout_has_manuals_and_assets(tmp_path, script, monkeypatch):
         if p.is_file()
     )
     assert staged == sorted(CARD_ASSET_PATHS)
-    assert len(staged) == 18
-    assert sorted({rel.split("/")[0] for rel in staged}) == ["filmsim", "ipu", "neupro_s"]
+    assert len(staged) == 33
+    assert sorted({rel.split("/")[0] for rel in staged}) == [
+        "arm64", "core2_hd", "filmsim", "ipu", "neupro_s",
+    ]
     assert "filmsim/ZF_GRAIN.BIN" in staged
     for rel in CARD_ASSET_PATHS:
         assert (out / "models" / rel).read_bytes() == (repo / "card-assets" / rel).read_bytes()
     assert not (out / "models" / "filmsim" / "ZF_GRAIN_OTHER.BIN").exists()
     manifest = card_assets.load_manifest(out / CARD_MANIFEST_NAME)
     counts = card_assets.verify_card_assets(manifest, out / "models")
-    assert counts["files"] == 18
+    assert counts["files"] == 33
     assert counts["bytes"] == sum(entry["size"] for entry in manifest["files"])
     assert counts["unlisted_files"] == 0
-    # 数据目录里的文件正好是 Nuitka 白名单的那 47 个
+    # 数据目录里的文件正好是 Nuitka 白名单的那 65 个
     everything = sorted(
         p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()
     )
-    assert len(everything) == 47
+    assert len(everything) == 65
     assert sorted(
         [
             "release-manifest.json",
@@ -1970,7 +2025,7 @@ def test_gui_data_layout_has_manuals_and_assets(tmp_path, script, monkeypatch):
 def test_frozen_layout_finds_the_card_asset_manifest(
     tmp_path, script, resources_mod, monkeypatch
 ):
-    """裁定 R60：冻结程序里 catalog.py 在导入时读的清单是数据目录里的那一份，18 个源文件也在数据目录里。"""
+    """裁定 R60：冻结程序里 catalog.py 在导入时读的清单是数据目录里的那一份，33 个源文件也在数据目录里。"""
     repo, patch = _fake_repo(tmp_path)
     _expected_for(script, monkeypatch)
     frozen_root = tmp_path / "frozen"
@@ -1997,8 +2052,9 @@ def test_frozen_layout_finds_the_card_asset_manifest(
     monkeypatch.setitem(sys.modules, "z8aio.card_assets", frozen)
     monkeypatch.setattr(z8aio, "card_assets", frozen)
     frozen_catalog = _load_frozen_catalog()
-    assert len(frozen_catalog.CATEGORIES) == 7
-    assert frozen_catalog.CATEGORIES["744"].default_variant == "field1"
+    assert len(frozen_catalog.CATEGORIES) == 16
+    assert frozen_catalog.CATEGORIES["744"].default_variant == "v4"
+    assert frozen_catalog.CATEGORIES["m1u"].card_names == ("M1U384.BIN", "M1U480.BIN")
     staged_facts = {
         variant.path: variant.file_sha256
         for category in frozen_catalog.CATEGORIES.values()
@@ -2064,17 +2120,26 @@ def test_build_gui_data_on_the_real_inputs(tmp_path, script):
     assert (out / manifest.card_models.filename).read_bytes() == (
         products / manifest.card_models.filename
     ).read_bytes()
-    # 卡上资源：清单与入库的那一份相同，18 个文件按清单核对通过
+    # 发布侧 card-models.json 的 schema 升到 v2
+    card_models_payload = json.loads(
+        (out / manifest.card_models.filename).read_text(encoding="utf-8")
+    )
+    assert card_models_payload["schema"] == card_assets.CARD_MODELS_SCHEMA
+    assert card_models_payload["schema"] == "z8-modfusion-card-models/v2"
+    # 卡上资源：清单与入库的那一份相同，33 个文件按清单核对通过
     assert (out / CARD_MANIFEST_NAME).read_bytes() == (REPO_ROOT / CARD_MANIFEST_REL).read_bytes()
     card_manifest = card_assets.load_manifest(REPO_ROOT / CARD_MANIFEST_REL)
     counts = card_assets.verify_card_assets(card_manifest, out / "models")
-    assert counts["files"] == 18
-    assert counts["bytes"] == 21936362
+    assert counts["files"] == 33
+    assert counts["bytes"] == 46_786_854
     assert counts["unlisted_files"] == 0
     for entry in card_manifest["files"]:
         assert (out / "models" / entry["path"]).read_bytes() == (
             REPO_ROOT / "card-assets" / entry["path"]
         ).read_bytes()
+    assert sorted(
+        {entry["path"].split("/")[0] for entry in card_manifest["files"]}
+    ) == ["arm64", "core2_hd", "filmsim", "ipu", "neupro_s"]
     # 手册：ASCII 文件名，大小和 SHA-256 与登记表相同
     assert sorted(p.name for p in (out / "manuals").iterdir()) == sorted(MANUAL_NAMES)
     for key in MANUAL_KEYS:
@@ -2096,19 +2161,29 @@ def test_build_gui_data_on_the_real_inputs(tmp_path, script):
     assert rewritten == script.rewrite_slot_manager(SLOT_MANAGER_SOURCE)
     assert rewritten == SLOT_MANAGER_SOURCE.read_bytes().replace(b"FENESTRA", b"FWEXT")
     assert b"FENESTRA" not in rewritten
-    # 许可文本：z8-extended 的许可正文和声明在内
+    # 许可文本：z8-extended 的许可正文和声明在内，expeed7-models 的三份在内
     assert (out / "licenses" / "z8-extended-LICENSE").read_bytes() == (
         REPO_ROOT / "refs" / "z8-extended" / "LICENSE"
     ).read_bytes()
     assert (out / "licenses" / "z8-extended-NOTICE.md").read_bytes() == (
         REPO_ROOT / "refs" / "z8-extended" / "NOTICE.md"
     ).read_bytes()
+    for staged, source in (
+        ("expeed7-models-LICENSE.txt", "LICENSE"),
+        ("expeed7-models-EXCEPTIONS.md", "EXCEPTIONS.md"),
+        ("expeed7-models-NOTICE.md", "NOTICE.md"),
+    ):
+        assert (out / "licenses" / staged).read_bytes() == (
+            REPO_ROOT / "refs" / "expeed7-models" / source
+        ).read_bytes()
+    assert len(z8aio_gui.LICENSE_NAMES) == 17
+    assert sorted(p.name for p in (out / "licenses").iterdir()) == STAGED_LICENSES
     everything = sorted(
         p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()
     )
-    assert len(everything) == 47
+    assert len(everything) == 65
 
-    # Nuitka 暂存：白名单里的 47 个文件逐字节相同
+    # Nuitka 暂存：白名单里的 65 个文件逐字节相同
     stage = tmp_path / "stage"
     meta = script.prepare_nuitka_stage(REPO_ROOT, out, stage)
     assert meta["exe_name"] == EXE_NAME
