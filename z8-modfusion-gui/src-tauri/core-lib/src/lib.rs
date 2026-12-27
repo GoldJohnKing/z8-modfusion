@@ -1,5 +1,6 @@
 pub mod bundle;
 pub mod cards;
+pub mod fwext_bridge;
 pub mod hash;
 pub mod patcher;
 pub mod recipe;

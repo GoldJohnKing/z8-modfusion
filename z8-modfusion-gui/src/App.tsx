@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Loader2 } from "lucide-preact";
 import { NavRail } from "./components/NavRail";
 import { ToastContainer } from "./components/Toast";
@@ -19,9 +20,10 @@ import type {
   WriteResult,
 } from "./lib/types";
 import { AboutView } from "./views/AboutView";
+import { EmbeddedToolView } from "./views/EmbeddedToolView";
 import { FlashView } from "./views/FlashView";
+import { ManualsView } from "./views/ManualsView";
 import { ShutterView } from "./views/ShutterView";
-import { ToolsView } from "./views/ToolsView";
 
 function getInitialDarkMode(): boolean {
   const saved = localStorage.getItem("z8-modfusion-theme");
@@ -39,15 +41,17 @@ export function App() {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastSeq = useRef(1);
 
+  // Global synced target card / directory state (shared across FlashView, ShutterView, SlotManager)
+  const [cards, setCards] = useState<CardInfo[]>([]);
+  const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
+  const [scanningCards, setScanningCards] = useState(false);
+
   // FlashView state
   const [mode, setMode] = useState<WriteMode>("full");
   const [fwState, setFwState] = useState<
     "empty" | "validating" | "valid" | "wrong_version" | "corrupt"
   >("empty");
   const [fwResult, setFwResult] = useState<FirmwareValidationResult | null>(null);
-  const [cards, setCards] = useState<CardInfo[]>([]);
-  const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
-  const [scanningCards, setScanningCards] = useState(false);
   const [selectedRecipeId, setSelectedRecipeId] = useState("");
   const [writePhase, setWritePhase] = useState<
     "idle" | "running" | "success" | "error"
@@ -75,11 +79,23 @@ export function App() {
     [],
   );
 
-  // Sync dark class on <html>
+  // Show hidden Tauri window only after first themed frame paints (eliminates white flash)
+  useEffect(() => {
+    requestAnimationFrame(() => {
+      getCurrentWindow().show().catch(() => {});
+    });
+  }, []);
+
+  // Sync dark class & root background color
   useEffect(() => {
     const root = document.documentElement;
-    if (darkMode) root.classList.add("dark");
-    else root.classList.remove("dark");
+    if (darkMode) {
+      root.classList.add("dark");
+      root.style.backgroundColor = "#141416";
+    } else {
+      root.classList.remove("dark");
+      root.style.backgroundColor = "#F5F6F8";
+    }
     localStorage.setItem("z8-modfusion-theme", darkMode ? "dark" : "light");
   }, [darkMode]);
 
@@ -105,7 +121,6 @@ export function App() {
       try {
         const scanned = await ipc.scanCards(reqBytes);
         setCards((prev) => {
-          // Keep any manually chosen non-removable directory in the list
           const manual = prev.filter((c) => !c.is_removable);
           const merged = [...scanned, ...manual];
           if (
@@ -124,6 +139,25 @@ export function App() {
     },
     [meta, selectedRecipeId, mode, selectedCardId, computeRequiredBytes, showToast],
   );
+
+  const handlePickGlobalManualDir = useCallback(async (): Promise<string | null> => {
+    const dir = await ipc.pickCardDirectory();
+    if (!dir) return null;
+    try {
+      const reqBytes = computeRequiredBytes(meta, selectedRecipeId, mode);
+      const info = await ipc.inspectCardDir(dir, reqBytes);
+      setCards((prev) => {
+        const filtered = prev.filter((c) => c.id !== info.id);
+        return [info, ...filtered];
+      });
+      setSelectedCardId(info.id);
+      showToast(`已同步目标目录：${info.path}`, "success");
+      return info.path;
+    } catch (e) {
+      showToast(`无法检查目录：${String(e)}`, "error");
+      return null;
+    }
+  }, [meta, selectedRecipeId, mode, computeRequiredBytes, showToast]);
 
   // Initial load: metadata + card scan + lazy app SHA-256
   useEffect(() => {
@@ -196,7 +230,6 @@ export function App() {
     [showToast],
   );
 
-  // Native Tauri drag-and-drop for FlashView (.bin) and ShutterView (audio/video)
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     getCurrentWebview()
@@ -230,23 +263,6 @@ export function App() {
     const path = await ipc.pickFirmwareFile();
     if (path) {
       await handleValidateFirmwarePath(path);
-    }
-  };
-
-  const handlePickManualDir = async () => {
-    const dir = await ipc.pickCardDirectory();
-    if (!dir) return;
-    try {
-      const reqBytes = computeRequiredBytes(meta, selectedRecipeId, mode);
-      const info = await ipc.inspectCardDir(dir, reqBytes);
-      setCards((prev) => {
-        const filtered = prev.filter((c) => c.id !== info.id);
-        return [info, ...filtered];
-      });
-      setSelectedCardId(info.id);
-      showToast(`已选择目标目录：${info.path}`, "success");
-    } catch (e) {
-      showToast(`无法检查目录：${String(e)}`, "error");
     }
   };
 
@@ -314,7 +330,7 @@ export function App() {
 
   if (!meta) {
     return (
-      <div class="h-full w-full flex items-center justify-center gap-2 text-[13px] text-zinc-500">
+      <div class="h-full w-full flex items-center justify-center gap-2 text-[13px] text-zinc-500 bg-[#F5F6F8] dark:bg-[#141416]">
         <Loader2 class="w-5 h-5 animate-spin-slow text-amber-500" />
         正在加载 Z8 ModFusion…
       </div>
@@ -322,6 +338,13 @@ export function App() {
   }
 
   const selectedCard = cards.find((c) => c.id === selectedCardId) ?? null;
+  const toolsById = Object.fromEntries(
+    meta.companion_tools.map((t) => [t.id, t]),
+  );
+  const isFullBleed =
+    activeView === "slot_manager" ||
+    activeView === "lut_to_np3" ||
+    activeView === "chroma_atlas";
 
   return (
     <div class="flex flex-col md:flex-row h-full w-full">
@@ -333,96 +356,165 @@ export function App() {
         onToggleTheme={() => setDarkMode((d) => !d)}
       />
 
-      <main class="flex-1 min-w-0 h-full overflow-y-auto scrollbar-thin">
-        <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 fade-in">
-          {activeView === "flash" && (
-            <FlashView
-              meta={meta}
-              mode={mode}
-              onModeChange={setMode}
-              fwState={fwState}
-              fwResult={fwResult}
-              onPickFirmware={handlePickFirmware}
-              cards={cards}
-              selectedCardId={selectedCardId}
-              scanningCards={scanningCards}
-              onSelectCard={setSelectedCardId}
-              onRefreshCards={() => refreshCards()}
-              onPickManualDir={handlePickManualDir}
-              selectedRecipeId={selectedRecipeId}
-              onSelectRecipe={setSelectedRecipeId}
-              writePhase={writePhase}
-              writeProgress={writeProgress}
-              writeResult={writeResult}
-              writeError={writeError}
-              onStartWrite={handleStartWrite}
-              onCancelWrite={() => ipc.cancelWrite()}
-              onResetWrite={() => {
-                setWritePhase("idle");
-                setWriteError(null);
-              }}
-              onCopyText={handleCopyText}
-              onOpenArchiveDir={(p) =>
-                ipc.openFolderPath(p).catch((e) => showToast(String(e), "error"))
-              }
-            />
-          )}
-
-          {activeView === "shutter" && (
-            <ShutterView
-              session={shutterSession}
-              importing={shutterImporting}
-              importProgress={shutterProgress}
-              selectedCard={selectedCard}
-              darkMode={darkMode}
-              onPickMedia={async () => {
-                const p = await ipc.pickMediaFile();
-                if (p) await handleImportShutterPath(p);
-              }}
-              onCancelImport={() => ipc.cancelShutterImport()}
-              onPreviewClip={ipc.previewShutterClip}
-              onExportClip={async (params) => {
-                try {
-                  const res = await ipc.exportShutterWav(params);
-                  showToast(`已导出至 ${res.output_path}`, "success");
-                } catch (e) {
-                  showToast(String(e), "error");
+      <main class="flex-1 min-w-0 h-full overflow-hidden relative">
+        {/* Scrollable centered views */}
+        <div
+          class={`h-full w-full overflow-y-auto scrollbar-thin ${
+            isFullBleed ? "hidden" : ""
+          }`}
+        >
+          <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 fade-in">
+            {activeView === "flash" && (
+              <FlashView
+                meta={meta}
+                mode={mode}
+                onModeChange={setMode}
+                fwState={fwState}
+                fwResult={fwResult}
+                onPickFirmware={handlePickFirmware}
+                cards={cards}
+                selectedCardId={selectedCardId}
+                scanningCards={scanningCards}
+                onSelectCard={setSelectedCardId}
+                onRefreshCards={() => refreshCards()}
+                onPickManualDir={() => {
+                  handlePickGlobalManualDir();
+                }}
+                selectedRecipeId={selectedRecipeId}
+                onSelectRecipe={setSelectedRecipeId}
+                writePhase={writePhase}
+                writeProgress={writeProgress}
+                writeResult={writeResult}
+                writeError={writeError}
+                onStartWrite={handleStartWrite}
+                onCancelWrite={() => ipc.cancelWrite()}
+                onResetWrite={() => {
+                  setWritePhase("idle");
+                  setWriteError(null);
+                }}
+                onCopyText={handleCopyText}
+                onOpenArchiveDir={(p) =>
+                  ipc
+                    .openFolderPath(p)
+                    .catch((e) => showToast(String(e), "error"))
                 }
-              }}
-            />
-          )}
+              />
+            )}
 
-          {activeView === "tools" && (
-            <ToolsView
-              meta={meta}
-              onLoadHtml={ipc.getCompanionToolHtml}
-              onOpenResource={(rel) =>
-                ipc
-                  .openResourceFile(rel)
-                  .catch((e) => showToast(String(e), "error"))
-              }
-              onOpenExternal={(url) =>
-                ipc
-                  .openExternalUrl(url)
-                  .catch((e) => showToast(String(e), "error"))
-              }
-            />
-          )}
+            {activeView === "shutter" && (
+              <ShutterView
+                session={shutterSession}
+                importing={shutterImporting}
+                importProgress={shutterProgress}
+                cards={cards}
+                selectedCardId={selectedCardId}
+                scanningCards={scanningCards}
+                darkMode={darkMode}
+                onSelectCard={setSelectedCardId}
+                onRefreshCards={() => refreshCards()}
+                onPickManualDir={() => {
+                  handlePickGlobalManualDir();
+                }}
+                onPickMedia={async () => {
+                  const p = await ipc.pickMediaFile();
+                  if (p) await handleImportShutterPath(p);
+                }}
+                onCancelImport={() => ipc.cancelShutterImport()}
+                onPreviewClip={ipc.previewShutterClip}
+                onExportClip={async (params) => {
+                  try {
+                    const res = await ipc.exportShutterWav(params);
+                    showToast(`已导出至 ${res.output_path}`, "success");
+                  } catch (e) {
+                    showToast(String(e), "error");
+                  }
+                }}
+              />
+            )}
 
-          {activeView === "about" && (
-            <AboutView
-              meta={meta}
-              appSha256={appSha256}
-              onCopyText={handleCopyText}
-              onReadLicense={ipc.readLicenseText}
-              onOpenExternal={(url) =>
-                ipc
-                  .openExternalUrl(url)
-                  .catch((e) => showToast(String(e), "error"))
-              }
-            />
-          )}
+            {activeView === "manuals" && (
+              <ManualsView
+                meta={meta}
+                onOpenResource={(rel) =>
+                  ipc
+                    .openResourceFile(rel)
+                    .catch((e) => showToast(String(e), "error"))
+                }
+                onOpenExternal={(url) =>
+                  ipc
+                    .openExternalUrl(url)
+                    .catch((e) => showToast(String(e), "error"))
+                }
+              />
+            )}
+
+            {activeView === "about" && (
+              <AboutView
+                meta={meta}
+                appSha256={appSha256}
+                onCopyText={handleCopyText}
+                onReadLicense={ipc.readLicenseText}
+                onOpenExternal={(url) =>
+                  ipc
+                    .openExternalUrl(url)
+                    .catch((e) => showToast(String(e), "error"))
+                }
+              />
+            )}
+          </div>
         </div>
+
+        {/* Full-bleed lazy-mounted embedded tools (keep state across tab switches) */}
+        <EmbeddedToolView
+          toolId="slot_manager"
+          title="滤镜槽管理"
+          relPath={toolsById["slot_manager"]?.rel_path ?? null}
+          externalUrl={null}
+          active={activeView === "slot_manager"}
+          darkMode={darkMode}
+          selectedCard={selectedCard}
+          onPickGlobalCardDir={handlePickGlobalManualDir}
+          onOpenResource={(rel) =>
+            ipc.openResourceFile(rel).catch((e) => showToast(String(e), "error"))
+          }
+          onOpenExternal={(url) =>
+            ipc.openExternalUrl(url).catch((e) => showToast(String(e), "error"))
+          }
+        />
+
+        <EmbeddedToolView
+          toolId="lut_to_np3"
+          title="LUT 转 NP3"
+          relPath={toolsById["lut_to_np3"]?.rel_path ?? null}
+          externalUrl={null}
+          active={activeView === "lut_to_np3"}
+          darkMode={darkMode}
+          selectedCard={selectedCard}
+          onPickGlobalCardDir={handlePickGlobalManualDir}
+          onOpenResource={(rel) =>
+            ipc.openResourceFile(rel).catch((e) => showToast(String(e), "error"))
+          }
+          onOpenExternal={(url) =>
+            ipc.openExternalUrl(url).catch((e) => showToast(String(e), "error"))
+          }
+        />
+
+        <EmbeddedToolView
+          toolId="chroma_atlas"
+          title="色彩图鉴"
+          relPath={null}
+          externalUrl={toolsById["chroma_atlas"]?.external_url ?? null}
+          active={activeView === "chroma_atlas"}
+          darkMode={darkMode}
+          selectedCard={selectedCard}
+          onPickGlobalCardDir={handlePickGlobalManualDir}
+          onOpenResource={(rel) =>
+            ipc.openResourceFile(rel).catch((e) => showToast(String(e), "error"))
+          }
+          onOpenExternal={(url) =>
+            ipc.openExternalUrl(url).catch((e) => showToast(String(e), "error"))
+          }
+        />
       </main>
 
       <ToastContainer items={toasts} />

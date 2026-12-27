@@ -462,12 +462,7 @@ export function FlashView(props: FlashViewProps) {
               </h2>
             </div>
 
-            {!shouldRenderRecipeSelector(recipes) && selectedRecipe && (
-              <span class="text-[12px] text-zinc-500 dark:text-zinc-400 font-mono">
-                唯一预设：{selectedRecipe.name}（{selectedRecipe.files.length} 个模型 ·{" "}
-                {formatBytes(recipeBytes)}）
-              </span>
-            )}
+
           </div>
 
           <RecipeSelector

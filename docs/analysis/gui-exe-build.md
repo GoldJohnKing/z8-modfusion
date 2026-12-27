@@ -16,7 +16,7 @@
 uv run python scripts/build_gui_data.py --require-ffmpeg
 ```
 
-脚本核对 `release-manifest.json`、预编译补丁、`rules/card-assets.json`、`card-assets/`、配套工具网页（将 `Nikon-Slot-Manager.html` 中的 `FENESTRA` 改写为 `FWEXT`）、F LUT 压缩包、使用手册 PDF、许可文本与精简 FFmpeg，生成 `z8-modfusion-gui/src-tauri/resources/recipes.json`，并调用 `scripts/validate_and_prune_recipes.py --verify-hashes --apply` 自动裁剪未引用模型。
+脚本核对 `release-manifest.json`、预编译补丁、`rules/card-assets.json`、`card-assets/`、配套工具网页（`Nikon-Slot-Manager.html` 与 `LUT-to-NP3.html`）、F LUT 压缩包、使用手册 PDF、许可文本与精简 FFmpeg，生成 `z8-modfusion-gui/src-tauri/resources/recipes.json`，并调用 `scripts/validate_and_prune_recipes.py --verify-hashes --apply` 自动裁剪未引用模型。
 
 2. 在 Windows 侧执行一键构建脚本：
 

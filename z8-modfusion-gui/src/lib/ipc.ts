@@ -2,6 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import type {
   AppMetadata,
+  BridgeDirEntry,
   CardInfo,
   FirmwareValidationResult,
   ShutterExportResult,
@@ -61,6 +62,42 @@ export async function inspectCardDir(
   return invoke<CardInfo>("inspect_card_dir", { path, requiredBytes });
 }
 
+export async function fwextListDir(
+  cardRoot: string,
+  subRel: string,
+): Promise<BridgeDirEntry[]> {
+  return invoke<BridgeDirEntry[]>("fwext_list_dir", { cardRoot, subRel });
+}
+
+export async function fwextEnsureDir(
+  cardRoot: string,
+  subRel: string,
+): Promise<void> {
+  return invoke<void>("fwext_ensure_dir", { cardRoot, subRel });
+}
+
+export async function fwextReadFile(
+  cardRoot: string,
+  relPath: string,
+): Promise<number[]> {
+  return invoke<number[]>("fwext_read_file", { cardRoot, relPath });
+}
+
+export async function fwextWriteFile(
+  cardRoot: string,
+  relPath: string,
+  data: number[],
+): Promise<void> {
+  return invoke<void>("fwext_write_file", { cardRoot, relPath, data });
+}
+
+export async function fwextDeleteFile(
+  cardRoot: string,
+  relPath: string,
+): Promise<void> {
+  return invoke<void>("fwext_delete_file", { cardRoot, relPath });
+}
+
 export async function executeWrite(
   request: WriteRequest,
   onProgress: (p: WriteProgress) => void,
@@ -111,15 +148,13 @@ export async function exportShutterWav(params: {
   startSec: number;
   endSec: number;
   filename: string;
-  targetMode: "card" | "app";
-  cardRoot: string | null;
+  cardRoot: string;
 }): Promise<ShutterExportResult> {
   return invoke<ShutterExportResult>("export_shutter_wav", {
     sessionId: params.sessionId,
     startSec: params.startSec,
     endSec: params.endSec,
     filename: params.filename,
-    targetMode: params.targetMode,
     cardRoot: params.cardRoot,
   });
 }

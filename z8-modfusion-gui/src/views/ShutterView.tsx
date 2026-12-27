@@ -3,17 +3,22 @@ import {
   Download,
   FileAudio,
   Film,
+  FolderOpen,
+  HardDrive,
   Loader2,
   Maximize2,
   Play,
+  RefreshCw,
   Square,
   ZoomIn,
   ZoomOut,
 } from "lucide-preact";
 import {
   clampShutterSelection,
+  formatBytes,
   MAX_SHUTTER_SEC,
   MIN_SHUTTER_SEC,
+  zoomAroundAnchor,
 } from "../lib/logic";
 import type {
   CardInfo,
@@ -25,8 +30,13 @@ interface ShutterViewProps {
   session: ShutterImportResult | null;
   importing: boolean;
   importProgress: ShutterImportProgress | null;
-  selectedCard: CardInfo | null;
+  cards: CardInfo[];
+  selectedCardId: string | null;
+  scanningCards: boolean;
   darkMode: boolean;
+  onSelectCard: (id: string) => void;
+  onRefreshCards: () => void;
+  onPickManualDir: () => void;
   onPickMedia: () => void;
   onCancelImport: () => void;
   onPreviewClip: (
@@ -39,19 +49,24 @@ interface ShutterViewProps {
     startSec: number;
     endSec: number;
     filename: string;
-    targetMode: "card" | "app";
-    cardRoot: string | null;
+    cardRoot: string;
   }) => Promise<void>;
 }
 
 type DragKind = "none" | "move" | "left" | "right" | "pan";
+type HoverZone = "none" | "left" | "right" | "body";
 
 export function ShutterView({
   session,
   importing,
   importProgress,
-  selectedCard,
+  cards,
+  selectedCardId,
+  scanningCards,
   darkMode,
+  onSelectCard,
+  onRefreshCards,
+  onPickManualDir,
   onPickMedia,
   onCancelImport,
   onPreviewClip,
@@ -65,12 +80,11 @@ export function ShutterView({
   const [selEnd, setSelEnd] = useState(1.0);
   const [zoom, setZoom] = useState(1);
   const [panOffset, setPanOffset] = useState(0);
-  const [exportName, setExportName] = useState("shutter.wav");
-  const [exportTarget, setExportTarget] = useState<"card" | "app">(
-    selectedCard ? "card" : "app",
-  );
+  const [exportStem, setExportStem] = useState("shutter");
   const [playing, setPlaying] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [hoverZone, setHoverZone] = useState<HoverZone>("none");
+  const [activeDrag, setActiveDrag] = useState<DragKind>("none");
 
   const dragRef = useRef<{
     kind: DragKind;
@@ -80,7 +94,8 @@ export function ShutterView({
     origPan: number;
   }>({ kind: "none", startX: 0, origStart: 0, origEnd: 0, origPan: 0 });
 
-  // Reset selection whenever a new media file is imported
+  const selectedCard = cards.find((c) => c.id === selectedCardId) ?? null;
+
   useEffect(() => {
     if (!session) return;
     const end = Math.min(session.duration_sec, MAX_SHUTTER_SEC);
@@ -88,10 +103,11 @@ export function ShutterView({
     setSelEnd(Math.max(Math.min(MIN_SHUTTER_SEC, session.duration_sec), end));
     setZoom(1);
     setPanOffset(0);
-    setExportName(session.suggested_export_name || "shutter.wav");
+    setExportStem(
+      (session.suggested_export_name || "shutter.wav").replace(/\.wav$/i, ""),
+    );
   }, [session?.session_id]);
 
-  // Stop playback on unmount
   useEffect(() => {
     return () => {
       try {
@@ -113,6 +129,15 @@ export function ShutterView({
     ((sec - viewStart) / Math.max(1e-6, viewSpan)) * width;
   const xToSec = (x: number, width: number) =>
     viewStart + (x / Math.max(1, width)) * viewSpan;
+
+  const hitZone = (x: number, width: number): HoverZone => {
+    const sx1 = secToX(selStart, width);
+    const sx2 = secToX(selEnd, width);
+    if (Math.abs(x - sx1) <= 10) return "left";
+    if (Math.abs(x - sx2) <= 10) return "right";
+    if (x > sx1 && x < sx2) return "body";
+    return "none";
+  };
 
   // High-DPI Canvas Waveform Renderer
   useEffect(() => {
@@ -137,7 +162,6 @@ export function ShutterView({
       ctx.fillStyle = darkMode ? "#141417" : "#F8FAFC";
       ctx.fillRect(0, 0, w, h);
 
-      // Center baseline
       ctx.strokeStyle = darkMode ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.08)";
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -145,7 +169,6 @@ export function ShutterView({
       ctx.lineTo(w, midY);
       ctx.stroke();
 
-      // Waveform bars
       const peaks = session.peaks;
       const n = peaks.length;
       if (n > 0 && totalSec > 0) {
@@ -173,29 +196,38 @@ export function ShutterView({
         }
       }
 
-      // Selection highlight & handles
       const sx1 = secToX(selStart, w);
       const sx2 = secToX(selEnd, w);
       const selW = Math.max(2, sx2 - sx1);
 
-      ctx.fillStyle = "rgba(234, 179, 8, 0.16)";
+      ctx.fillStyle =
+        hoverZone === "body" || activeDrag === "move"
+          ? "rgba(234, 179, 8, 0.24)"
+          : "rgba(234, 179, 8, 0.14)";
       ctx.fillRect(sx1, 0, selW, h);
 
-      ctx.fillStyle = "#EAB308";
+      const leftHot = hoverZone === "left" || activeDrag === "left";
+      ctx.fillStyle = leftHot ? "#FEF08A" : "#EAB308";
       ctx.fillRect(sx1 - 2, 0, 4, h);
-      ctx.fillRect(sx2 - 2, 0, 4, h);
+      ctx.fillRect(sx1 - (leftHot ? 6 : 4), midY - 16, leftHot ? 12 : 8, 32);
 
-      // Handle pills
-      ctx.fillStyle = "#FACC15";
-      ctx.fillRect(sx1 - 4, midY - 14, 8, 28);
-      ctx.fillRect(sx2 - 4, midY - 14, 8, 28);
+      const rightHot = hoverZone === "right" || activeDrag === "right";
+      ctx.fillStyle = rightHot ? "#FEF08A" : "#EAB308";
+      ctx.fillRect(sx2 - 2, 0, 4, h);
+      ctx.fillRect(sx2 - (rightHot ? 6 : 4), midY - 16, rightHot ? 12 : 8, 32);
     };
 
     renderCanvas();
     const ro = new ResizeObserver(renderCanvas);
     ro.observe(canvas);
     return () => ro.disconnect();
-  }, [session, selStart, selEnd, zoom, panOffset, darkMode]);
+  }, [session, selStart, selEnd, zoom, panOffset, darkMode, hoverZone, activeDrag]);
+
+  const applyAnchoredZoom = (targetZoom: number, anchorFraction: number) => {
+    const next = zoomAroundAnchor(zoom, panOffset, totalSec, targetZoom, anchorFraction);
+    setZoom(next.zoom);
+    setPanOffset(next.pan);
+  };
 
   const handlePointerDown = (e: PointerEvent) => {
     const canvas = canvasRef.current;
@@ -212,23 +244,35 @@ export function ShutterView({
         origEnd: selEnd,
         origPan: panOffset,
       };
+      setActiveDrag("pan");
       return;
     }
 
-    const sx1 = secToX(selStart, rect.width);
-    const sx2 = secToX(selEnd, rect.width);
-    let kind: DragKind = "none";
-
-    if (Math.abs(x - sx1) <= 10) {
-      kind = "left";
-    } else if (Math.abs(x - sx2) <= 10) {
-      kind = "right";
-    } else if (x > sx1 && x < sx2) {
-      kind = "move";
+    const z = hitZone(x, rect.width);
+    if (z === "left" || z === "right") {
+      dragRef.current = {
+        kind: z,
+        startX: x,
+        origStart: selStart,
+        origEnd: selEnd,
+        origPan: panOffset,
+      };
+      setActiveDrag(z);
+    } else if (z === "body") {
+      dragRef.current = {
+        kind: "move",
+        startX: x,
+        origStart: selStart,
+        origEnd: selEnd,
+        origPan: panOffset,
+      };
+      setActiveDrag("move");
     } else {
-      // Click outside selection: center current duration around click
       const clickedSec = xToSec(x, rect.width);
-      const dur = Math.min(MAX_SHUTTER_SEC, Math.max(MIN_SHUTTER_SEC, selEnd - selStart));
+      const dur = Math.min(
+        MAX_SHUTTER_SEC,
+        Math.max(MIN_SHUTTER_SEC, selEnd - selStart),
+      );
       const clamped = clampShutterSelection(
         clickedSec - dur / 2,
         clickedSec + dur / 2,
@@ -244,24 +288,23 @@ export function ShutterView({
         origEnd: clamped.end,
         origPan: panOffset,
       };
-      return;
+      setActiveDrag("move");
     }
-
-    dragRef.current = {
-      kind,
-      startX: x,
-      origStart: selStart,
-      origEnd: selEnd,
-      origPan: panOffset,
-    };
   };
 
   const handlePointerMove = (e: PointerEvent) => {
-    const drag = dragRef.current;
     const canvas = canvasRef.current;
-    if (drag.kind === "none" || !canvas || totalSec <= 0) return;
+    if (!canvas || totalSec <= 0) return;
     const rect = canvas.getBoundingClientRect();
     const x = e.clientX - rect.left;
+    const drag = dragRef.current;
+
+    if (drag.kind === "none") {
+      const z = hitZone(x, rect.width);
+      if (z !== hoverZone) setHoverZone(z);
+      return;
+    }
+
     const dx = x - drag.startX;
     const dSec = (dx / Math.max(1, rect.width)) * viewSpan;
 
@@ -303,12 +346,25 @@ export function ShutterView({
     }
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (e: PointerEvent) => {
     dragRef.current.kind = "none";
+    setActiveDrag("none");
+    const canvas = canvasRef.current;
+    if (canvas && totalSec > 0) {
+      const rect = canvas.getBoundingClientRect();
+      setHoverZone(hitZone(e.clientX - rect.left, rect.width));
+    }
+  };
+
+  const handlePointerLeave = () => {
+    if (dragRef.current.kind === "none") {
+      setHoverZone("none");
+    }
   };
 
   const handleWheel = (e: WheelEvent) => {
-    if (!session || totalSec <= 0) return;
+    const canvas = canvasRef.current;
+    if (!canvas || !session || totalSec <= 0) return;
     e.preventDefault();
     if (e.shiftKey) {
       if (maxPan > 0) {
@@ -317,8 +373,13 @@ export function ShutterView({
       }
       return;
     }
+    const rect = canvas.getBoundingClientRect();
+    const anchorFraction = Math.max(
+      0,
+      Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)),
+    );
     const factor = e.deltaY < 0 ? 1.25 : 0.8;
-    setZoom((z) => Math.max(1, Math.min(20, Number((z * factor).toFixed(2)))));
+    applyAnchoredZoom(zoom * factor, anchorFraction);
   };
 
   const handleTogglePlay = async () => {
@@ -358,46 +419,64 @@ export function ShutterView({
     }
   };
 
+  const cleanedName =
+    (exportStem.trim() || "shutter").replace(/\.wav$/i, "") + ".wav";
+
   const handleExport = async () => {
-    if (!session || exporting) return;
+    if (!session || exporting || !selectedCard) return;
     setExporting(true);
     try {
       await onExportClip({
         sessionId: session.session_id,
         startSec: selStart,
         endSec: selEnd,
-        filename: exportName,
-        targetMode: exportTarget,
-        cardRoot: selectedCard?.path ?? null,
+        filename: cleanedName,
+        cardRoot: selectedCard.path,
       });
     } finally {
       setExporting(false);
     }
   };
 
+  const cursorClass =
+    activeDrag === "move" || activeDrag === "pan"
+      ? "cursor-hand-grab"
+      : activeDrag === "left" ||
+          activeDrag === "right" ||
+          hoverZone === "left" ||
+          hoverZone === "right"
+        ? "cursor-trim"
+        : hoverZone === "body"
+          ? "cursor-hand-open"
+          : "cursor-seek";
+
   const selDur = Math.max(0, selEnd - selStart);
+  const sep = selectedCard?.path.endsWith("\\") || selectedCard?.path.endsWith("/")
+    ? ""
+    : "\\";
 
   return (
     <div class="space-y-4">
       <header class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div>
+        <div class="min-w-0">
           <h1 class="text-[22px] font-bold tracking-tight">快门声工作台</h1>
           <p class="text-[13px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-            拖入音频或视频提取音轨，截取最长 1.50 秒 · 自动 48 kHz / 16-bit 立体声 WAV、2 ms 淡入淡出与 -0.3 dBFS 归一化
+            截取最长 1.50 秒片段，自动转为 48 kHz / 16-bit 立体声 WAV（2 ms 淡入淡出 · -0.3 dBFS）
           </p>
         </div>
         <button
           type="button"
           onClick={onPickMedia}
           disabled={importing}
-          class="text-[12.5px] px-3.5 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors inline-flex items-center gap-1.5 self-start sm:self-auto"
+          class="whitespace-nowrap shrink-0 text-[12.5px] font-medium px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#1E1E22] hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors inline-flex items-center gap-2 self-start sm:self-auto"
         >
-          <Film class="w-4 h-4" />
-          导入音频 / 视频
+          <Film class="w-4 h-4 text-amber-500 shrink-0" />
+          <span>导入音频 / 视频</span>
         </button>
       </header>
 
-      <section class="relative rounded-2xl bg-white dark:bg-[#1E1E22] border border-zinc-200/80 dark:border-zinc-800 p-4 sm:p-5 shadow-sm space-y-4 overflow-hidden">
+      {/* Card 1: Waveform Trim & Preview */}
+      <section class="relative rounded-2xl bg-white dark:bg-[#1E1E22] border border-zinc-200/80 dark:border-zinc-800 p-4 sm:p-5 shadow-sm space-y-3.5 overflow-hidden">
         {importing && (
           <div class="absolute inset-0 z-20 bg-white/85 dark:bg-[#141416]/85 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center space-y-3">
             <Loader2 class="w-7 h-7 text-amber-500 animate-spin-slow" />
@@ -441,7 +520,7 @@ export function ShutterView({
                   <FileAudio class="w-4 h-4" />
                 </div>
                 <div class="min-w-0">
-                  <div class="text-[13px] font-semibold truncate">
+                  <div class="text-[13.5px] font-semibold truncate">
                     {session.file_name}
                   </div>
                   <div class="text-[11.5px] font-mono text-zinc-500 dark:text-zinc-400">
@@ -450,16 +529,16 @@ export function ShutterView({
                     <span class="text-amber-600 dark:text-amber-400 font-semibold">
                       {selDur.toFixed(2)}s
                     </span>{" "}
-                    / 1.50s 上限）
+                    / 1.50s）
                   </div>
                 </div>
               </div>
 
-              <div class="flex items-center gap-1">
+              <div class="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
-                  title="缩小"
-                  onClick={() => setZoom((z) => Math.max(1, Number((z / 1.4).toFixed(2))))}
+                  title="缩小（以当前视图中心为锚点）"
+                  onClick={() => applyAnchoredZoom(zoom / 1.4, 0.5)}
                   class="p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                 >
                   <ZoomOut class="w-3.5 h-3.5" />
@@ -469,8 +548,8 @@ export function ShutterView({
                 </span>
                 <button
                   type="button"
-                  title="放大"
-                  onClick={() => setZoom((z) => Math.min(20, Number((z * 1.4).toFixed(2))))}
+                  title="放大（以当前视图中心为锚点）"
+                  onClick={() => applyAnchoredZoom(zoom * 1.4, 0.5)}
                   class="p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                 >
                   <ZoomIn class="w-3.5 h-3.5" />
@@ -495,70 +574,146 @@ export function ShutterView({
                 onPointerDown={handlePointerDown}
                 onPointerMove={handlePointerMove}
                 onPointerUp={handlePointerUp}
+                onPointerLeave={handlePointerLeave}
                 onWheel={handleWheel}
-                class="w-full h-full block cursor-ew-resize"
+                class={`w-full h-full block ${cursorClass}`}
               />
             </div>
 
-            <p class="text-[11.5px] text-zinc-400">
-              操作提示：拖动高亮选区平移 · 拖动左右手柄调时长（0.15s–1.50s） · 滚轮缩放 · Shift + 滚轮或中键平移
-            </p>
-
-            <div class="flex items-center justify-between gap-3 flex-wrap pt-1 border-t border-zinc-200/70 dark:border-zinc-800">
+            <div class="flex items-center gap-2.5 flex-wrap pt-0.5">
               <button
                 type="button"
                 onClick={handleTogglePlay}
-                class="px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-colors"
+                class="whitespace-nowrap px-4 py-2 rounded-xl bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950 hover:opacity-90 text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-opacity"
               >
                 {playing ? (
                   <>
-                    <Square class="w-3.5 h-3.5 text-amber-500" /> 停止试听
+                    <Square class="w-3.5 h-3.5" /> 停止试听
                   </>
                 ) : (
                   <>
-                    <Play class="w-3.5 h-3.5 text-amber-500" /> 试听选区
+                    <Play class="w-3.5 h-3.5" /> 试听选区
                   </>
                 )}
               </button>
-
-              <div class="flex items-center gap-2 flex-wrap">
-                <input
-                  type="text"
-                  value={exportName}
-                  onInput={(e) =>
-                    setExportName((e.target as HTMLInputElement).value)
-                  }
-                  placeholder="输出文件名.wav"
-                  class="w-40 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 px-3 py-2 text-[12.5px] font-mono focus:outline-none focus:ring-1 focus:ring-amber-400"
-                />
-                <select
-                  value={exportTarget}
-                  onChange={(e) =>
-                    setExportTarget(
-                      (e.target as HTMLSelectElement).value as "card" | "app",
-                    )
-                  }
-                  class="rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 px-3 py-2 text-[12.5px] focus:outline-none"
-                >
-                  <option value="card">
-                    直接导出到卡 CUSTOM_SOUND
-                    {selectedCard ? ` (${selectedCard.volume_name})` : " (未选卡)"}
-                  </option>
-                  <option value="app">导出到程序目录 CUSTOM_SOUND</option>
-                </select>
-                <button
-                  type="button"
-                  disabled={exporting || (exportTarget === "card" && !selectedCard)}
-                  onClick={handleExport}
-                  class="px-4 py-2 rounded-xl bg-amber-400 text-zinc-950 text-[12.5px] font-semibold hover:bg-amber-300 disabled:opacity-40 transition-colors inline-flex items-center gap-1.5"
-                >
-                  <Download class="w-3.5 h-3.5" />
-                  {exporting ? "正在导出…" : "导出 WAV"}
-                </button>
+              <div class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 text-[11.5px] font-mono text-zinc-600 dark:text-zinc-300">
+                <span>起 <strong>{selStart.toFixed(2)}s</strong></span>
+                <span class="text-zinc-400">·</span>
+                <span>止 <strong>{selEnd.toFixed(2)}s</strong></span>
+                <span class="text-zinc-400">·</span>
+                <span class="text-amber-600 dark:text-amber-400">
+                  时长 <strong>{selDur.toFixed(2)}s</strong>
+                </span>
               </div>
             </div>
           </>
         )}
+      </section>
+
+      {/* Card 2: Unified Export Panel (Globally synced target + pixel-aligned input & CTA) */}
+      <section class="rounded-2xl bg-white dark:bg-[#1E1E22] border border-zinc-200/80 dark:border-zinc-800 p-4 sm:p-5 shadow-sm space-y-4">
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-2 flex-wrap">
+              <HardDrive class="w-4 h-4 text-amber-500 shrink-0" />
+              <h2 class="text-[14px] font-semibold">目标存储卡 / 导出目录</h2>
+              <span class="text-[11px] px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
+                与固件写卡、滤镜槽管理全局同步
+              </span>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                disabled={scanningCards}
+                onClick={onRefreshCards}
+                class="whitespace-nowrap text-[12px] px-2.5 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors inline-flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <RefreshCw class={`w-3.5 h-3.5 ${scanningCards ? "animate-spin-slow" : ""}`} />
+                刷新
+              </button>
+              <button
+                type="button"
+                onClick={onPickManualDir}
+                class="whitespace-nowrap text-[12px] px-2.5 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors inline-flex items-center gap-1.5"
+              >
+                <FolderOpen class="w-3.5 h-3.5" />
+                手动选目录
+              </button>
+            </div>
+          </div>
+
+          {cards.length === 0 ? (
+            <div class="rounded-xl border-2 border-dashed border-zinc-200 dark:border-zinc-800 px-4 py-4 text-[12.5px] text-zinc-500 dark:text-zinc-400">
+              未检测到存储卡。插入读卡器后点击「刷新」，或点击「手动选目录」指定任意导出文件夹。
+            </div>
+          ) : (
+            <div class="grid sm:grid-cols-2 gap-2.5">
+              {cards.map((c) => {
+                const active = c.id === selectedCardId;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => onSelectCard(c.id)}
+                    class={`text-left rounded-xl px-3.5 py-2.5 border transition-all ${
+                      active
+                        ? "border-amber-400 bg-amber-400/5 shadow-[0_0_0_1px_rgba(234,179,8,0.22)]"
+                        : "border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 opacity-80 hover:opacity-100"
+                    }`}
+                  >
+                    <div class="text-[13px] font-semibold truncate">{c.label}</div>
+                    <div class="text-[11.5px] font-mono text-zinc-500 dark:text-zinc-400 mt-0.5">
+                      {c.fs_type} · 剩余 {formatBytes(c.free_bytes)}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div class="pt-3.5 border-t border-zinc-200/70 dark:border-zinc-800 space-y-2">
+          <label
+            for="shutter-filename-input"
+            class="block text-[12px] font-medium text-zinc-600 dark:text-zinc-300"
+          >
+            输出文件名
+          </label>
+
+          <div class="flex flex-col sm:flex-row items-stretch gap-3">
+            <div class="flex-1 min-w-0 h-10 flex items-center rounded-xl bg-zinc-100 dark:bg-zinc-800/90 border border-zinc-200 dark:border-zinc-700 focus-within:ring-2 focus-within:ring-amber-400/60 overflow-hidden">
+              <input
+                id="shutter-filename-input"
+                type="text"
+                value={exportStem}
+                onInput={(e) =>
+                  setExportStem((e.target as HTMLInputElement).value)
+                }
+                placeholder="输入快门声名称"
+                class="flex-1 min-w-0 h-full bg-transparent px-3.5 text-[13px] font-mono focus:outline-none"
+              />
+              <span class="h-full px-3 flex items-center text-[12px] font-mono text-zinc-400 border-l border-zinc-200 dark:border-zinc-700 bg-zinc-200/50 dark:bg-zinc-900/50 shrink-0">
+                .wav
+              </span>
+            </div>
+
+            <button
+              type="button"
+              disabled={!session || exporting || !selectedCard}
+              onClick={handleExport}
+              class="h-10 whitespace-nowrap shrink-0 px-6 rounded-xl bg-amber-400 text-zinc-950 text-[13px] font-semibold hover:bg-amber-300 disabled:opacity-40 disabled:cursor-not-allowed transition-colors inline-flex items-center justify-center gap-2 shadow-sm"
+            >
+              <Download class="w-4 h-4" />
+              <span>{exporting ? "正在导出…" : "导出 WAV"}</span>
+            </button>
+          </div>
+
+          <div class="text-[11.5px] font-mono text-zinc-400 truncate">
+            {selectedCard
+              ? `导出位置：${selectedCard.path}${sep}CUSTOM_SOUND\\${cleanedName}`
+              : "请先在上方点击「刷新」检测存储卡，或点击「手动选目录」选择导出位置"}
+          </div>
+        </div>
       </section>
     </div>
   );

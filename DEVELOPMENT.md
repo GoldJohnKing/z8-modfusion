@@ -103,8 +103,8 @@ uv run python refs/z8-qemu-ycx81/lab/z8_lab.py --main build/aio-z8ext/main.main 
 | z8-qemu-ycx81 | `refs/z8-qemu-ycx81` | main 的固定提交 | Z8 全系统仿真与 lab，引导冒烟与探针都跑在它上面 |
 | expeed7-models | `refs/expeed7-models` | main 的固定提交 | 对焦优化模型权重来源。CC BY-NC-SA 4.0 加摄影商用例外（LICENSE、EXCEPTIONS.md、NOTICE.md 随 GUI 数据目录分发），分发约束见 docs/release-assets.md |
 | nikon-fw-key-tool | `nikon-fw-key-tool` | main 的固定提交 | MAIN 解密。密钥恢复需要 Z6/Z7II/Z50 三机型原厂包 |
-| nikon-slot-manager | `refs/nikon-slot-manager` | main 的固定提交 | MIT。打包时把文件里的 `FENESTRA` 字样改写为 `FWEXT`（改写结果哈希记在 companion_tools.py），源文件不改 |
-| lut-to-np3 | `refs/lut-to-np3` | main 的固定提交 | 离线 LUT 转 NP3。上游无许可授予 |
+| nikon-slot-manager | `refs/nikon-slot-manager` | main 的固定提交 | MIT。上游原生优先支持 `FWEXT` 并兼容旧版 `FENESTRA`，原样内嵌 |
+| lut-to-np3 | `refs/lut-to-np3` | main 的固定提交 | 离线 LUT 转 NP3，AGPL-3.0-only（附带 LICENSE 与 NOTICE.md） |
 
 `build/cards/fen-legacy-r17.raw` 的 r17 六个文件来自 fenestra-z8 的 tag
 `v71.7-r17`，该仓库不在 `.gitmodules` 里（本地未跟踪目录 `refs/fenestra-z8/`），

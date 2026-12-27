@@ -279,19 +279,21 @@ def test_build_gui_data_assembles_pruned_tauri_resources(tmp_path: Path):
     assert (out_resources / "release-manifest.json").is_file()
     assert (out_resources / "patch" / "Z_8_AIO_0501p1.patch").is_file()
 
-    # Companion HTML tools rewritten & verified
+    # Companion HTML tools verified (upstream natively prioritizes FWEXT)
     slot_html = (out_resources / "tools" / "Nikon-Slot-Manager.html").read_bytes()
-    assert b"FENESTRA" not in slot_html
     assert b"FWEXT" in slot_html
     assert (out_resources / "tools" / "LUT-to-NP3.html").is_file()
     assert (out_resources / "docs" / "NikonFirmwarePatch-v0.5.2-F-LUT.zip").is_file()
 
-    # No Qt/PySide6/Sarasa font licenses bundled
+    # No Qt/PySide6/Sarasa font licenses bundled; includes lut-to-np3 & spaf
     license_names = {p.name for p in (out_resources / "licenses").iterdir()}
     assert "LICENSE" in license_names
     assert "z8-extended-NOTICE.md" in license_names
     assert "expeed7-models-LICENSE.txt" in license_names
     assert "LGPL-2.1.txt" in license_names
+    assert "lut-to-np3-LICENSE" in license_names
+    assert "lut-to-np3-NOTICE.md" in license_names
+    assert "spaf-LICENSE" in license_names
     assert "Sarasa-OFL-1.1.txt" not in license_names
     assert "LGPL-3.0.txt" not in license_names
     assert not (out_resources / "fonts").exists()

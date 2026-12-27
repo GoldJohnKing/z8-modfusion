@@ -16,6 +16,9 @@ use z8_modfusion_core::{
 use commands::{
     cards::{inspect_card_dir, scan_cards},
     firmware::{cancel_validate_firmware, validate_firmware, FirmwareState},
+    fwext::{
+        fwext_delete_file, fwext_ensure_dir, fwext_list_dir, fwext_read_file, fwext_write_file,
+    },
     shutter::{
         cancel_shutter_import, export_shutter_wav, import_shutter_media, preview_shutter_clip,
     },
@@ -132,9 +135,11 @@ pub fn resolve_ffmpeg_bin() -> PathBuf {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // Warm up single-file bundle extraction early in parallel with startup temp cleanup
-    std::thread::spawn(cleanup_old_build_archives);
-    let _ = embedded_bundle();
+    // Warm up single-file bundle extraction and temp cleanup strictly off the main UI thread
+    std::thread::spawn(|| {
+        let _ = embedded_bundle();
+        cleanup_old_build_archives();
+    });
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -147,6 +152,11 @@ pub fn run() {
             cancel_validate_firmware,
             scan_cards,
             inspect_card_dir,
+            fwext_list_dir,
+            fwext_ensure_dir,
+            fwext_read_file,
+            fwext_write_file,
+            fwext_delete_file,
             execute_write,
             cancel_write,
             import_shutter_media,

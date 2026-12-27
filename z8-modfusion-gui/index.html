@@ -4,6 +4,19 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Z8 ModFusion</title>
+    <script>
+      (function () {
+        var saved = localStorage.getItem("z8-modfusion-theme");
+        var dark = saved === "dark" || (saved !== "light" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        if (dark) {
+          document.documentElement.classList.add("dark");
+          document.documentElement.style.backgroundColor = "#141416";
+        } else {
+          document.documentElement.classList.remove("dark");
+          document.documentElement.style.backgroundColor = "#F5F6F8";
+        }
+      })();
+    </script>
   </head>
   <body class="bg-[#F5F6F8] text-zinc-900 dark:bg-[#141416] dark:text-zinc-100 transition-colors duration-200 overflow-hidden">
     <div id="app" class="h-full w-full"></div>

@@ -52,21 +52,13 @@ pub async fn export_shutter_wav(
     start_sec: f64,
     end_sec: f64,
     filename: String,
-    target_mode: String,
-    card_root: Option<String>,
+    card_root: String,
 ) -> Result<ShutterExportResult, String> {
-    let target_root = if target_mode == "card" {
-        let root = card_root
-            .filter(|s| !s.trim().is_empty())
-            .ok_or_else(|| "请先在首页选择有效的存储卡或目标目录。".to_string())?;
-        PathBuf::from(root)
-    } else {
-        std::env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(PathBuf::from))
-            .unwrap_or_else(|| PathBuf::from("."))
-    };
-
+    let trimmed = card_root.trim();
+    if trimmed.is_empty() {
+        return Err("请先选择有效的目标存储卡或导出目录。".to_string());
+    }
+    let target_root = PathBuf::from(trimmed);
     let mgr = Arc::clone(state.inner());
     tauri::async_runtime::spawn_blocking(move || {
         mgr.export_session_clip(&session_id, start_sec, end_sec, &filename, &target_root)

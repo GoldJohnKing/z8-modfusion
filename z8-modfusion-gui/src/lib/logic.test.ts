@@ -6,6 +6,7 @@ import {
   formatBytes,
   recipeTotalBytes,
   shouldRenderRecipeSelector,
+  zoomAroundAnchor,
 } from "./logic";
 import type { CardInfo, CommonAsset, RecipeEntry } from "./types";
 
@@ -130,5 +131,25 @@ describe("GUI v2 logic", () => {
     expect(formatBytes(512)).toBe("512 B");
     expect(formatBytes(2048)).toBe("2.0 KB");
     expect(formatBytes(10 * 1024 * 1024)).toBe("10.0 MB");
+  });
+
+  test("zooms around mouse cursor anchor and viewport center anchor accurately", () => {
+    // Total 10s, zoom 1x -> 2x around cursor at 75% (anchorSec = 7.5s)
+    // New span = 5s, newViewStart = 7.5 - 0.75 * 5 = 3.75s, maxPan = 5s -> pan = 0.75
+    const r1 = zoomAroundAnchor(1, 0, 10, 2, 0.75);
+    expect(r1.zoom).toBe(2);
+    expect(r1.pan).toBeCloseTo(0.75, 4);
+
+    // Zoom 2x -> 4x around viewport center (anchorFraction = 0.5)
+    // Old viewStart = 3.75, oldSpan = 5 -> center = 6.25s
+    // New span = 2.5, newViewStart = 6.25 - 1.25 = 5.0, maxPan = 7.5 -> pan = 5.0/7.5 = 0.6667
+    const r2 = zoomAroundAnchor(r1.zoom, r1.pan, 10, 4, 0.5);
+    expect(r2.zoom).toBe(4);
+    expect(r2.pan).toBeCloseTo(5.0 / 7.5, 4);
+
+    // Zooming back to 1x resets pan to 0
+    const r3 = zoomAroundAnchor(4, r2.pan, 10, 0.8, 0.5);
+    expect(r3.zoom).toBe(1);
+    expect(r3.pan).toBe(0);
   });
 });

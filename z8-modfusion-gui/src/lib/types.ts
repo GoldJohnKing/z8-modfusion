@@ -1,4 +1,12 @@
-export type ViewId = "flash" | "shutter" | "tools" | "about";
+export type ViewId =
+  | "flash"
+  | "shutter"
+  | "slot_manager"
+  | "lut_to_np3"
+  | "chroma_atlas"
+  | "manuals"
+  | "about";
+
 export type WriteMode = "full" | "models_only";
 export type FirmwareValidationStatus = "valid" | "wrong_version" | "corrupt";
 export type CardStatus =
@@ -130,6 +138,11 @@ export interface CardInfo {
   has_fenestra: boolean;
   has_fwext: boolean;
   is_removable: boolean;
+}
+
+export interface BridgeDirEntry {
+  name: string;
+  kind: "file" | "directory";
 }
 
 export interface WriteRequest {

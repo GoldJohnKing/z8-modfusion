@@ -43,13 +43,6 @@ FFMPEG_SLIM_REL = Path("build/ffmpeg-slim/win64/ffmpeg.exe")
 FFMPEG_MANIFEST_REL = Path("build/ffmpeg-slim/manifest.json")
 FFMPEG_MAX_BYTES = 8 * 1024 * 1024
 
-SLOT_MANAGER_SOURCE_SHA256 = (
-    "5101b1be78f524ca42c6d77fbddd0f7e41d8f3afcf6c7b09fa4817915cb3bf07"
-)
-SLOT_MANAGER_TOKEN = b"FENESTRA"
-SLOT_MANAGER_REPLACEMENT = b"FWEXT"
-
-
 @dataclass(frozen=True)
 class BundledFileSpec:
     key: str
@@ -57,7 +50,6 @@ class BundledFileSpec:
     dest_rel: str
     expected_size: int
     expected_sha256: str
-    rewrite_fenestra: bool = False
     optional_manual: bool = False
     hint_url: str | None = None
 
@@ -67,16 +59,15 @@ COMPANION_FILES: tuple[BundledFileSpec, ...] = (
         key="slot_manager",
         source_rel="refs/nikon-slot-manager/Nikon-Slot-Manager.html",
         dest_rel="tools/Nikon-Slot-Manager.html",
-        expected_size=507080,
-        expected_sha256="90d8612c9ffdcee3c3c6b8cd9b38b2fa7ade5c035a71805d1e4938c9e49fc53b",
-        rewrite_fenestra=True,
+        expected_size=523901,
+        expected_sha256="b20415c8ea9c569257cd068091d4badb73906067a3ccfbc593c49dcaf5fedaf4",
     ),
     BundledFileSpec(
         key="lut_to_np3",
         source_rel="refs/lut-to-np3/LUT-to-NP3.html",
         dest_rel="tools/LUT-to-NP3.html",
-        expected_size=11938038,
-        expected_sha256="09366200cd875f633b4f447ce10196eb3838c644c093adef179a53723c74822b",
+        expected_size=11952280,
+        expected_sha256="95453932f2199da79a5bc2ff8dc55b1a90222c31d69e440f1e5895b40d93a1f1",
     ),
     BundledFileSpec(
         key="nfp_f_lut",
@@ -112,6 +103,8 @@ LICENSE_SOURCES: tuple[tuple[str, str], ...] = (
     ("refs/z8-extended/LICENSE", "z8-extended-LICENSE"),
     ("refs/z8-extended/NOTICE.md", "z8-extended-NOTICE.md"),
     ("refs/NikonFirmwarePatch/NOTICE.md", "nfp-NOTICE.md"),
+    ("refs/z8-single-point-subject-detection/LICENSE", "spaf-LICENSE"),
+    ("refs/z8-single-point-subject-detection/NOTICE", "spaf-NOTICE"),
     ("refs/z8-card-wav/LICENSE", "z8-card-wav-LICENSE"),
     ("refs/z8-card-wav/NOTICE.md", "z8-card-wav-NOTICE"),
     ("refs/expeed7-models/LICENSE", "expeed7-models-LICENSE.txt"),
@@ -120,19 +113,9 @@ LICENSE_SOURCES: tuple[tuple[str, str], ...] = (
     ("assets/LICENSE-LGPL-2.1.txt", "LGPL-2.1.txt"),
     ("assets/FFmpeg-NOTICE.md", "FFmpeg-NOTICE.md"),
     ("refs/nikon-slot-manager/LICENSE", "nikon-slot-manager-LICENSE"),
+    ("refs/lut-to-np3/LICENSE", "lut-to-np3-LICENSE"),
+    ("refs/lut-to-np3/NOTICE.md", "lut-to-np3-NOTICE.md"),
 )
-
-
-def _rewrite_slot_manager(src: Path) -> bytes:
-    if not src.is_file():
-        raise RuntimeError(f"missing companion tool source: {src}")
-    raw = src.read_bytes()
-    actual = hashlib.sha256(raw).hexdigest()
-    if actual != SLOT_MANAGER_SOURCE_SHA256:
-        raise RuntimeError(
-            f"slot manager source SHA-256 mismatch: expected {SLOT_MANAGER_SOURCE_SHA256}, got {actual}"
-        )
-    return raw.replace(SLOT_MANAGER_TOKEN, SLOT_MANAGER_REPLACEMENT)
 
 
 def _build_recipes_payload(
@@ -296,14 +279,9 @@ def assemble_resources(
                 continue
             hint = f" (download from {spec.hint_url})" if spec.hint_url else ""
             raise RuntimeError(f"missing companion file: {src}{hint}")
-        if spec.rewrite_fenestra:
-            content = _rewrite_slot_manager(src)
-            size = len(content)
-            digest = hashlib.sha256(content).hexdigest()
-        else:
-            content = None
-            size = src.stat().st_size
-            digest = sha256_file(src)
+        content = None
+        size = src.stat().st_size
+        digest = sha256_file(src)
         if size != spec.expected_size:
             raise RuntimeError(
                 f"companion file size mismatch for {spec.key}: expected {spec.expected_size}, got {size}"

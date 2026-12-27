@@ -118,7 +118,7 @@ pub fn build_app_metadata(resource_dir: &Path, app_version: &str) -> Result<AppM
         },
         ComponentLicenseEntry {
             id: "z8-extended".into(),
-            name: "z8-extended (YCX81)".into(),
+            name: "z8-extended".into(),
             license: "GPL-3.0-only".into(),
             summary: "固件扩展底座（纯 EL1 菜单、胶片模拟、3D LUT、C64 滤镜槽、AI 对焦策略）。".into(),
             url: Some("https://github.com/YCX81/z8-extended".into()),
@@ -138,11 +138,23 @@ pub fn build_app_metadata(resource_dir: &Path, app_version: &str) -> Result<AppM
             docs: vec![LicenseDocMeta { label: "NOTICE".into(), file: "nfp-NOTICE.md".into() }],
         },
         ComponentLicenseEntry {
+            id: "spaf".into(),
+            name: "z8-single-point-subject-detection".into(),
+            license: "GPL-3.0".into(),
+            summary: "单点 AF 主体侦测功能。".into(),
+            url: Some("https://github.com/South-Bridge/z8-single-point-subject-detection".into()),
+            warning: None,
+            docs: vec![
+                LicenseDocMeta { label: "GPL-3.0".into(), file: "spaf-LICENSE".into() },
+                LicenseDocMeta { label: "NOTICE".into(), file: "spaf-NOTICE".into() },
+            ],
+        },
+        ComponentLicenseEntry {
             id: "z8-card-wav".into(),
             name: "z8-card-wav".into(),
             license: "GPL-3.0-only".into(),
             summary: "存储卡自定义快门音与升级包容器规范。".into(),
-            url: None,
+            url: Some("https://github.com/PIPA12344/z8-card-wav".into()),
             warning: None,
             docs: vec![
                 LicenseDocMeta { label: "GPL-3.0".into(), file: "z8-card-wav-LICENSE".into() },
@@ -151,7 +163,7 @@ pub fn build_app_metadata(resource_dir: &Path, app_version: &str) -> Result<AppM
         },
         ComponentLicenseEntry {
             id: "expeed7-models".into(),
-            name: "expeed7-models (YCX81)".into(),
+            name: "expeed7-models".into(),
             license: "CC BY-NC-SA 4.0 + 摄影商用例外".into(),
             summary: "卡上主体识别与对焦优化权重模型。".into(),
             url: Some("https://github.com/YCX81/expeed7-models".into()),
@@ -164,9 +176,9 @@ pub fn build_app_metadata(resource_dir: &Path, app_version: &str) -> Result<AppM
         },
         ComponentLicenseEntry {
             id: "ffmpeg-slim".into(),
-            name: "FFmpeg (精简音频解码构建)".into(),
+            name: "FFmpeg".into(),
             license: "LGPL-2.1-or-later".into(),
-            summary: "离线提取音视频音轨，未启用 GPL 或外部编码库。".into(),
+            summary: "离线提取音视频音轨（精简音频解码构建，未启用 GPL 或外部编码库）。".into(),
             url: Some("https://ffmpeg.org".into()),
             warning: None,
             docs: vec![
@@ -178,8 +190,8 @@ pub fn build_app_metadata(resource_dir: &Path, app_version: &str) -> Result<AppM
             id: "nikon-slot-manager".into(),
             name: "nikon-slot-manager".into(),
             license: "MIT".into(),
-            summary: "离线 C-10 至 C-64 滤镜槽管理工具（已将目录名适配为 FWEXT）。".into(),
-            url: None,
+            summary: "离线 C-10 至 C-64 滤镜槽管理工具。".into(),
+            url: Some("https://github.com/YCX81/nikon-slot-manager".into()),
             warning: None,
             docs: vec![LicenseDocMeta {
                 label: "MIT".into(),
@@ -187,16 +199,16 @@ pub fn build_app_metadata(resource_dir: &Path, app_version: &str) -> Result<AppM
             }],
         },
         ComponentLicenseEntry {
-            id: "zf-grain".into(),
-            name: "ZF_GRAIN.BIN".into(),
-            license: "Nikon 版权素材（无再分发许可）".into(),
-            summary: "动态胶片颗粒素材，源自 Nikon 固件。".into(),
-            url: None,
-            warning: Some(
-                "ZF_GRAIN.BIN 版权归 Nikon 所有，上游不随源码分发；随本程序附带仅作个人研究用途，分发风险由维护者自担。"
-                    .into(),
-            ),
-            docs: vec![],
+            id: "lut-to-np3".into(),
+            name: "lut-to-np3".into(),
+            license: "AGPL-3.0-only".into(),
+            summary: "离线 .cube 3D LUT 转 Nikon .NP3 配方工具。".into(),
+            url: Some("https://github.com/YCX81/lut-to-np3".into()),
+            warning: None,
+            docs: vec![
+                LicenseDocMeta { label: "AGPL-3.0".into(), file: "lut-to-np3-LICENSE".into() },
+                LicenseDocMeta { label: "NOTICE".into(), file: "lut-to-np3-NOTICE.md".into() },
+            ],
         },
     ];
 
