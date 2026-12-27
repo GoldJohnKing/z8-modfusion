@@ -43,7 +43,10 @@ lldb 进程。也不要通过 M4 线程读 A53 地址，那会把仿真停住。
   与 `build/inputs/lut/`（构建前从对应 Release 下载）。
 - `card-assets/` 与 `manuals/` 是图形界面数据构建的输入，同样不入库。
 - QEMU 冒烟（release 档）另需要 `refs/z8-qemu-ycx81/.build/build/qemu-system-aarch64`、
-  `refs/z8-qemu-ycx81/.local/input.raw` 与 `build/cards/` 下的模板卡。
+  `refs/z8-qemu-ycx81/.local/input.raw` 与 `build/cards/` 下的模板卡。QEMU 二进制由
+  `refs/z8-qemu-ycx81/tools/build.py` 生成，`input.raw` 由
+  `refs/z8-qemu-ycx81/tools/make_cmos.py` 生成。缺哪一个，
+  `refs/z8-qemu-ycx81/lab/start_lab.sh` 启动时都先自动运行对应的脚本。
 - 交互核验会话的启动命令模板见本节末尾。
 
 新 worktree 第一次跑测试时，底座复现（`reproduce_z8ext_base()`）没有缓存
@@ -52,12 +55,12 @@ lldb 进程。也不要通过 M4 线程读 A53 地址，那会把仿真停住。
 ### z8-qemu 会话启动命令模板
 
 先用稀疏复制把模板卡复制到 `/tmp/opencode/` 临时路径，再把临时副本传给
-`--card`。lab 不需要单独的 MCU 文件、控制令牌和 MAIN 的 SHA-256 固定值。在
+`--card`。运行目录用 `--output /tmp/opencode/<会话名>-lab` 指定，不写进子模块。在
 仓库根目录执行：
 
 ```sh
 cp --sparse=always build/cards/<模板卡> /tmp/opencode/<会话名>.raw
-uv run python refs/z8-qemu-ycx81/lab/z8_lab.py --main build/aio-z8ext/main.main --card /tmp/opencode/<会话名>.raw --reuse-card --port 8778
+uv run python refs/z8-qemu-ycx81/lab/z8_lab.py --main build/aio-z8ext/main.main --card /tmp/opencode/<会话名>.raw --reuse-card --output /tmp/opencode/<会话名>-lab --port 8778
 ```
 
 需要读卡证据时，在命令前加

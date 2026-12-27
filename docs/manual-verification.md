@@ -31,7 +31,7 @@
 - 发布前：`uv run pytest -o addopts=`（含产物对账与引导冒烟）。
 
 模板卡均由 `tools-src/exfat-inject/build_r31_card.py` 生成，并经
-`fsck.exfat -v` 与 `tools-src/exfat-inject/build_r31_card.py` 的 `verify_card_catalog` 双重验收。
+`fsck.exfat -v` 与其 `verify_card_catalog` 双重验收。
 本地缺失时执行 `uv run python tools-src/exfat-inject/build_r31_card.py
 --preset all` 重建；`fen-legacy` 预设要加 `--r17-legacy-dir DIR`，指向
 旧版六个插件文件（`STARTUP-Z8.0` 与五个 `.wlm`）所在目录，主检出的
