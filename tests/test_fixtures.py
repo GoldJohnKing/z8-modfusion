@@ -5,6 +5,7 @@
 
 import hashlib
 import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -47,8 +48,6 @@ def test_ensure_stock_main_decrypts_and_is_idempotent():
 
 def test_ensure_stock_dec_runs_the_tool_once(tmp_path, monkeypatch):
     """解密文件不存在时调用一次 decrypt_firmware.py；文件已在时不再调用，也不改它。"""
-    import subprocess
-
     dec = tmp_path / "Z_8_0311.dec"
     monkeypatch.setattr(fixtures, "STOCK_DEC", dec)
     monkeypatch.setattr(fixtures, "BUILD_INPUTS", tmp_path)
@@ -81,8 +80,6 @@ def test_ensure_stock_dec_runs_the_tool_once(tmp_path, monkeypatch):
 def test_ensure_key_relinks_a_dangling_symlink_and_keeps_an_existing_key(tmp_path, monkeypatch):
     """key-firmware/ 里的链接悬空（目标已不存在）时 ensure_key 照样把链接改指原厂包位置，不抛
     FileExistsError；key.json 已在时不重建、不碰链接。"""
-    import subprocess
-
     build_inputs = tmp_path / "inputs"
     firmware_dir = build_inputs / "firmware"
     firmware_dir.mkdir(parents=True)
@@ -123,6 +120,37 @@ def test_ensure_key_relinks_a_dangling_symlink_and_keeps_an_existing_key(tmp_pat
     assert fixtures.ensure_key() == key_json
     assert len(calls) == 1
     assert os.lstat(first_link).st_ino == inode
+
+
+def test_ensure_key_leaves_a_regular_file_in_key_firmware_alone(tmp_path, monkeypatch):
+    """key-firmware/ 里是普通文件（不是链接）时 ensure_key 不删它也不改它，内容原样；其余名字照常建链接。"""
+    build_inputs = tmp_path / "inputs"
+    firmware_dir = build_inputs / "firmware"
+    firmware_dir.mkdir(parents=True)
+    for name in fixtures.KEY_AUX_IMAGES:
+        (firmware_dir / name).write_bytes(b"fw-" + name.encode())
+    monkeypatch.setattr(fixtures, "BUILD_INPUTS", build_inputs)
+    monkeypatch.setattr(fixtures, "FIRMWARE_DIR", firmware_dir)
+    key_dir = build_inputs / "key-firmware"
+    key_dir.mkdir()
+    kept = key_dir / fixtures.KEY_AUX_IMAGES[0]
+    kept.write_bytes(b"user copy")
+    inode = os.lstat(kept).st_ino
+    calls = []
+
+    def fake_run_tool(cmd, cwd=None, check=True):
+        calls.append(cmd)
+        Path(cmd[cmd.index("--out") + 1]).write_text("{}", encoding="utf-8")
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(env, "run_tool", fake_run_tool)
+
+    assert fixtures.ensure_key() == build_inputs / "key.json"
+    assert len(calls) == 1
+    assert not kept.is_symlink() and kept.read_bytes() == b"user copy"
+    assert os.lstat(kept).st_ino == inode
+    for name in fixtures.KEY_AUX_IMAGES[1:]:
+        assert os.readlink(key_dir / name) == str(firmware_dir / name)
 
 
 def test_firmware_dir_is_build_inputs_firmware():

@@ -20,6 +20,7 @@ from pathlib import Path
 import pytest
 from fake_lab import (
     FAKE_LAB,
+    FAKE_LAB_EXIT_AFTER_TWO_SAMPLES,
     _install_fake_lab,
     _install_fake_probe_guest,
     _install_probe_lab,
@@ -683,39 +684,6 @@ def test_boot_smoke_reports_a_lab_that_exits_early(tmp_path, monkeypatch):
     assert result["lab_stopped"] is False
 
 
-FAKE_LAB_EXIT_AFTER_TWO_SAMPLES = r'''
-import json
-import os
-import sys
-from http.server import BaseHTTPRequestHandler, HTTPServer
-
-state = {"calls": 0}
-
-
-class Handler(BaseHTTPRequestHandler):
-    def log_message(self, *a):
-        pass
-
-    def do_GET(self):
-        state["calls"] += 1
-        body = json.dumps({
-            "booted": False, "ready": False, "phase": "启动中...", "wall_s": 0.0,
-            "call": state["calls"],
-        }).encode()
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-        self.wfile.flush()
-        if state["calls"] == 2:
-            os._exit(7)  # 采集到两拍后退出
-
-
-HTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port") + 1])), Handler).serve_forever()
-'''
-
-
 def test_boot_smoke_keeps_the_samples_of_a_lab_that_exits_during_polling(tmp_path, monkeypatch):
     """lab 在轮询期间自己退出：已采集的快照写进 result.json（lab_stopped 为 False，exit_code 是实际
     退出码，键与正常路径相同），boot_smoke 仍抛 RuntimeError。"""
@@ -966,6 +934,49 @@ def test_import_lab_puts_tools_dir_on_path_even_when_z8_lab_is_cached(tmp_path, 
             sys.modules.pop(name, None)
             if module is not None:
                 sys.modules[name] = module
+
+
+def test_execution_probe_reports_the_first_register_read_error_when_gates_time_out(tmp_path, monkeypatch):
+    """某核 info registers 一直抛错、停机又被对端处理过：循环跑到时限不抛意外停机，门禁没命中时
+    execution_probe 的报错里带上那条异常文本，不然只剩一句「sites not hit」。"""
+    import z8aio.smoke as smoke_mod
+
+    dummy_main = tmp_path / "main.main"
+    dummy_main.write_bytes(b"\x00" * 16)
+    fake_qemu = tmp_path / "qemu"
+    fake_qemu.write_bytes(b"q")
+    fake_sensor = tmp_path / "sensor.raw"
+    fake_sensor.write_bytes(b"s")
+    lab_script = tmp_path / "z8_lab.py"
+    lab_script.write_text("# placeholder\n", encoding="utf-8")
+    monkeypatch.setattr(smoke_mod, "QEMU_BIN", fake_qemu)
+    monkeypatch.setattr(smoke_mod, "SENSOR_RAW", fake_sensor)
+    monkeypatch.setattr(smoke_mod, "LAB", lab_script)
+    serial_state = json.dumps([{"channel": ch} for ch in range(10)])
+    state = _new_probe_state()
+    _install_probe_lab(monkeypatch, state, serial_state, stop_pcs=[0x41234560])
+    # 对端处理这次停机（循环不抛意外停机），cpu2 的 info registers 一直抛错
+    monkeypatch.setattr(state["fake_service"].Peer, "handle", lambda self: True)
+    guest_cls = state["fake_lab"].Z8LabGuest
+
+    class _GuestWithBadCore(guest_cls):
+        def __init__(self, **kwargs):
+            super().__init__(**kwargs)
+            read_hmp = self.qmp.hmp
+
+            def hmp(cmd, cpu):
+                if cpu == 2:
+                    raise RuntimeError("hmp always down on cpu2")
+                return read_hmp(cmd, cpu)
+
+            self.qmp.hmp = hmp
+
+    monkeypatch.setattr(state["fake_lab"], "Z8LabGuest", _GuestWithBadCore)
+
+    with pytest.raises(RuntimeError, match="chain execution sites not hit") as excinfo:
+        smoke_mod.execution_probe(dummy_main, tmp_path / "probe-timeout", seconds=4)
+
+    assert "RuntimeError('hmp always down on cpu2')" in str(excinfo.value)
 
 
 def test_execution_probe_stops_on_unknown_pc_checks_stderr_and_nf_ctrl(tmp_path, monkeypatch):

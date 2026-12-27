@@ -447,7 +447,8 @@ def _stop_lab(
     lab 的 QEMU 子进程与 lab 同组且不随 lab 退出，所以信号发给整个进程组
     （`start_new_session=True` 让 lab 成为组长）。组长已退出时 lab 的 HTTP 服务
     已不在，只对进程组补发一次 SIGTERM 收掉它留下的 QEMU，不等；组已空时
-    killpg 抛 ProcessLookupError，忽略。
+    killpg 抛 ProcessLookupError，忽略。组长已退出时的这次 killpg 要在本进程刚回收
+    组长之后调用，因为 pgid 之后可能被别的进程组复用。
     """
     if proc.poll() is not None:
         with contextlib.suppress(ProcessLookupError, PermissionError):
@@ -756,7 +757,16 @@ Z8EXT_BASE_GATES: frozenset[str] = frozenset({"chain-head", "chain-base-handler"
 
 
 def _probe_run_loop(
-    g, peer, sites, gate_vas, seconds, *, clock, spi8, spi9
+    g,
+    peer,
+    sites,
+    gate_vas,
+    seconds,
+    *,
+    clock,
+    spi8,
+    spi9,
+    read_errors: list[str] | None = None,
 ) -> tuple[dict[int, int], set[int]]:
     """带 lab 的对端运行客体，直到 gate_vas 全部命中或 seconds 用完。
 
@@ -770,11 +780,16 @@ def _probe_run_loop(
     不报错也不停机，所以循环只能靠时限结束。gate_vas 为空时没有要等的断点，只按时限
     运行（带卡轮询控制块用）。
 
+    对端处理过或命中断点的停机不抛错，读 PC 的异常也就不出声；read_errors 给了列表时，
+    正常返回前把循环里第一次读 PC 失败的异常文本记进去（只记第一条），execution_probe
+    用它给「门禁没命中」的报错补上原因。
+
     返回 hits（位址到次数）与仍未命中、断点还装着的位址集合。
     """
     installed = set(sites)
     hits: dict[int, int] = {}
     peer_stopped = False
+    first_read_error: str | None = None
     deadline = time.monotonic() + seconds
 
     def gates_pending() -> bool:
@@ -793,7 +808,10 @@ def _probe_run_loop(
                 try:
                     m = re.search(r"\bPC=([0-9a-fA-F]+)", g.qmp.hmp("info registers", cpu))
                 except (OSError, EOFError, RuntimeError, ValueError) as exc:
-                    unreadable.append(f"cpu{cpu}: {exc!r}")
+                    text = f"cpu{cpu}: {exc!r}"
+                    if first_read_error is None:
+                        first_read_error = text
+                    unreadable.append(text)
                     continue
                 if m:
                     pcs[cpu] = int(m.group(1), 16)
@@ -826,6 +844,8 @@ def _probe_run_loop(
             continue
         if not spi_worked:
             time.sleep(0.002)
+    if read_errors is not None and first_read_error is not None:
+        read_errors.append(first_read_error)
     return hits, installed
 
 
@@ -969,8 +989,17 @@ def execution_probe(
             g.rsp(f"Z1,{va:x},4")
 
         t0 = time.monotonic()
+        read_errors: list[str] = []
         hits, unhit = _probe_run_loop(
-            g, peer, sites, gate_vas, seconds, clock=clock, spi8=spi8, spi9=spi9
+            g,
+            peer,
+            sites,
+            gate_vas,
+            seconds,
+            clock=clock,
+            spi8=spi8,
+            spi9=spi9,
+            read_errors=read_errors,
         )
         g.qmp.command("stop")
         # 先记下仍未命中的位点，再摘断点
@@ -981,9 +1010,10 @@ def execution_probe(
         names_hit = {sites[va]: n for va, n in hits.items()}
         missing = required - set(names_hit)
         if missing:
-            raise RuntimeError(
-                f"chain execution sites not hit in firmware flow: {sorted(missing)}"
-            )
+            lines = [f"chain execution sites not hit in firmware flow: {sorted(missing)}"]
+            if read_errors:
+                lines.append(f"first error reading a core's PC: {read_errors[0]}")
+            raise RuntimeError("\n".join(lines))
 
         if card_path is not None:
             def _nf_ctrl_ready(ctrl: dict) -> bool:

@@ -57,9 +57,12 @@ def ensure_key() -> Path:
     key_dir.mkdir(parents=True, exist_ok=True)
     for name in KEY_AUX_IMAGES:
         link = key_dir / name
-        # exists() 对悬空链接返回 False，随后的 symlink_to 会抛 FileExistsError：先删再建
-        link.unlink(missing_ok=True)
-        link.symlink_to(FIRMWARE_DIR / name)
+        if link.is_symlink():
+            # exists() 对悬空链接返回 False，随后的 symlink_to 会抛 FileExistsError：链接先删再建，
+            # 指向旧位置的链接也顺带改指现在的原厂包目录。普通文件不是链接，不动。
+            link.unlink()
+        if not link.exists():
+            link.symlink_to(FIRMWARE_DIR / name)
     env.run_tool(
         [
             sys.executable,

@@ -1,6 +1,7 @@
 """test_smoke.py 用的假 lab，三组：
 
-- 子进程 HTTP 假 lab：源码字符串 FAKE_LAB 与把脚本装成 lab 的 _install_fake_lab；
+- 子进程 HTTP 假 lab：源码字符串 FAKE_LAB 与 FAKE_LAB_EXIT_AFTER_TWO_SAMPLES（采集到两拍后
+  退出），以及把脚本装成 lab 的 _install_fake_lab；
 - 给 _probe_run_loop 用的最小假客体：_install_fake_probe_guest 与 _run_probe；
 - 给 execution_probe 用的假 lab 模块（z8_lab、MCU 对端、时钟对端）：_new_probe_state 与
   _install_probe_lab。
@@ -83,6 +84,39 @@ HTTPServer(("127.0.0.1", args.port), Handler).serve_forever()
 '''
 
 
+FAKE_LAB_EXIT_AFTER_TWO_SAMPLES = r'''
+import json
+import os
+import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+state = {"calls": 0}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        state["calls"] += 1
+        body = json.dumps({
+            "booted": False, "ready": False, "phase": "启动中...", "wall_s": 0.0,
+            "call": state["calls"],
+        }).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+        self.wfile.flush()
+        if state["calls"] == 2:
+            os._exit(7)  # 采集到两拍后退出
+
+
+HTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port") + 1])), Handler).serve_forever()
+'''
+
+
 def _install_fake_lab(tmp_path, monkeypatch, script: str) -> None:
     """把 script 装成 lab 脚本，QEMU 与传感器 RAW 换成占位文件。"""
     import z8aio.smoke as smoke_mod
@@ -95,7 +129,6 @@ def _install_fake_lab(tmp_path, monkeypatch, script: str) -> None:
         tool = tmp_path / f"tool-{attr.lower()}"
         tool.write_bytes(b"x")
         monkeypatch.setattr(smoke_mod, attr, tool)
-
 
 
 def _install_fake_probe_guest(
