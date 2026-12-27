@@ -1032,6 +1032,51 @@ def test_build_r31_card_verify_catalog_case_insensitive_and_dirty_template(tmp_p
         mod.verify_card_catalog(card, {"FENESTRA"}, {})
 
 
+def test_build_r31_card_reports_missing_exfat_card_module(tmp_path, monkeypatch):
+    """refs/z8-qemu-ycx81 未检出时报带 git submodule update --init 提示的 RuntimeError，不是 AttributeError。"""
+    mod = _load_build_r31_card()
+    monkeypatch.setattr(mod, "Z8Q_LAB", tmp_path / "no-lab")
+    with pytest.raises(RuntimeError, match="exfat_card.py.*git submodule update --init"):
+        mod.verify_card_catalog(tmp_path / "x.raw", set(), {})
+
+
+def test_build_r31_card_verify_catalog_rejects_missing_card(tmp_path):
+    """卡文件不存在时核对直接报错，不因为目录表为空而通过。"""
+    mod = _load_build_r31_card()
+    with pytest.raises(ValueError, match="regular card file required"):
+        mod.verify_card_catalog(tmp_path / "absent.raw", set(), {})
+
+
+def test_build_r31_card_verify_catalog_zero_byte_rule(tmp_path):
+    """0 字节文件要求 cluster 为 0 且 NoFatChain 没有置位；盘上标志不对时核对拦下。"""
+    mod = _load_build_r31_card()
+    card = _make_minimal_exfat_card(tmp_path / "zero.raw")
+    mod.exfat_put_tree(card, "FENESTRA", {"EMPTY.BIN": b"", "SAFE.FLAG": b"SAFE\n"})
+    expected = {"FENESTRA/EMPTY.BIN": b"", "FENESTRA/SAFE.FLAG": b"SAFE\n"}
+
+    rows = mod.verify_card_catalog(card, {"FENESTRA"}, expected)
+    row = next(r for r in rows if r["path"] == "FENESTRA/EMPTY.BIN")
+    assert row["cluster"] == 0 and row["no_fat_chain"] is False
+
+    # 把 EMPTY.BIN 的 Stream Extension flags 改成 0x03（NoFatChain 置位），核对必须报错
+    img = card.read_bytes()
+    ss = 1 << img[512 + 108]
+    sc = ss << img[512 + 109]
+    heap, _count, root = struct.unpack_from("<III", img, 512 + 88)
+
+    def cluster_off(c: int) -> int:
+        return 512 + heap * ss + (c - 2) * sc
+
+    root_entries, _ = mod._scan_dir_entries(img[cluster_off(root) : cluster_off(root) + sc])
+    fen_off = cluster_off(root_entries["FENESTRA"]["first_cluster"])
+    inner, _ = mod._scan_dir_entries(img[fen_off : fen_off + sc])
+    with card.open("r+b") as f:
+        f.seek(fen_off + inner["EMPTY.BIN"]["offset"] + 33)
+        f.write(b"\x03")
+    with pytest.raises(RuntimeError, match="invalid cluster/flags"):
+        mod.verify_card_catalog(card, {"FENESTRA"}, expected)
+
+
 def test_build_r31_card_cli_mutex_and_generator_limits():
     """CLI --preset 与自定义参数互斥；LUT/WAV 生成器按上游规格限制参数范围。"""
     mod = _load_build_r31_card()

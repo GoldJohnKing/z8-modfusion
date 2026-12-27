@@ -14,8 +14,7 @@ exfat_put_tree 的算法移植自 YCX81 的上游仓库在提交 ee81d180 里的
 
 每张生成的虚拟卡均经两项硬门禁验收：
 - 提取 MBR 首分区执行 fsck.exfat -n -v，必须返回退出码 0；
-- 调用 z8-qemu/tools/inspect_virtual_exfat.py 与 VirtualExfatFile 核对目录结构、
-  文件大小与逐文件 SHA-256。
+- 调用 refs/z8-qemu-ycx81/lab/exfat_card.py 核对目录结构、文件大小与逐文件 SHA-256。
 
 目录树的键是顶层目录名。键是空串时，条目直接写进卡根目录（预设 root-safe 的 SAFE.FLAG）。
 """
@@ -26,6 +25,7 @@ import argparse
 import contextlib
 import errno
 import hashlib
+import importlib.util
 import io
 import json
 import math
@@ -34,15 +34,14 @@ import shutil
 import stat
 import struct
 import subprocess
-import sys
 import tempfile
 import wave
 import zlib
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-Z8Q_TOOLS = REPO_ROOT / "z8-qemu" / "tools"
-DEFAULT_TEMPLATE = REPO_ROOT / "z8-qemu" / ".local" / "blank-card.raw"
+Z8Q_LAB = REPO_ROOT / "refs" / "z8-qemu-ycx81" / "lab"
+DEFAULT_TEMPLATE = REPO_ROOT / "build" / "cards" / "blank-card.raw"
 DEFAULT_OUT_DIR = REPO_ROOT / "build" / "cards"
 # fen-legacy-r17 预设的六个 r17 文件（R17_LEGACY_FILES）随 2026-12-22 离开本仓库的上游子模块一起来，
 # 仓库里不再有它们（计划丙，设计 D33）。预设从调用方指定的目录读这六个文件：命令行的 --r17-legacy-dir，
@@ -602,67 +601,66 @@ def verify_card_catalog(
     expected_dirs: set[str],
     expected_files: dict[str, bytes],
 ) -> list[dict]:
-    """用 z8-qemu inspect_virtual_exfat 与 VirtualExfatFile 核对目录与逐文件哈希。"""
-    sys.path.insert(0, str(Z8Q_TOOLS))
-    try:
-        from inspect_virtual_exfat import catalog
-        from virtual_exfat_file import VirtualExfatFile
+    """用 refs/z8-qemu-ycx81/lab/exfat_card.py 的 catalog 与 extract_file 核对目录与逐文件哈希。"""
+    reader = Z8Q_LAB / "exfat_card.py"
+    if not reader.is_file():
+        raise RuntimeError(
+            f"missing {reader}: the refs/z8-qemu-ycx81 submodule is not checked out, "
+            f"run `git submodule update --init` first"
+        )
+    card_path = Path(card_path)
+    # lab 的 catalog 对不存在的卡返回空表，先要求卡是普通文件，核对才不会静默通过。
+    if not card_path.is_file():
+        raise ValueError(f"regular card file required: {card_path}")
+    spec = importlib.util.spec_from_file_location("exfat_card", reader)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"missing exfat reader: {reader}")
+    exfat_card = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(exfat_card)
 
-        cat = catalog(card_path)
-        rows = cat["files"]
-        by_path = {r["path"].upper(): r for r in rows}
+    rows = exfat_card.catalog(card_path)
+    by_path = {r["path"].upper(): r for r in rows}
 
-        for d in sorted(expected_dirs):
-            key = d.upper()
-            if key not in by_path or not by_path[key]["directory"]:
-                raise RuntimeError(f"missing expected directory {d!r} in {card_path}")
-        for rel, want_bytes in sorted(expected_files.items()):
-            key = rel.upper()
-            if key not in by_path or by_path[key]["directory"]:
-                raise RuntimeError(f"missing expected file {rel!r} in {card_path}")
-            row = by_path[key]
-            if row["bytes"] != len(want_bytes):
-                raise RuntimeError(
-                    f"size mismatch for {rel!r}: got {row['bytes']}, want {len(want_bytes)}"
-                )
-            if len(want_bytes) == 0:
-                if row["first_cluster"] != 0 or row["contiguous"]:
-                    raise RuntimeError(
-                        f"zero-byte file {rel!r} has invalid cluster/flags: {row}"
-                    )
-                continue
-            vf = VirtualExfatFile(card_path, row["path"])
-            try:
-                got = bytearray()
-                while len(got) < vf.size:
-                    blk = vf.read_at(len(got), min(1 << 20, vf.size - len(got)))
-                    if not blk:
-                        break
-                    got.extend(blk)
-            finally:
-                vf.close()
-            if hashlib.sha256(bytes(got)).hexdigest() != hashlib.sha256(want_bytes).hexdigest():
-                raise RuntimeError(f"SHA-256 mismatch reading back {rel!r} from {card_path}")
-
-        injected_tops = {d.split("/", 1)[0].upper() for d in expected_dirs if d}
-        expected_upper = {p.upper() for p in expected_dirs} | {
-            p.upper() for p in expected_files
-        }
-        unexpected = [
-            r["path"]
-            for r in rows
-            if r["path"].split("/", 1)[0].upper() in injected_tops
-            and r["path"].upper() not in expected_upper
-        ]
-        if unexpected:
+    for d in sorted(expected_dirs):
+        key = d.upper()
+        if key not in by_path or not by_path[key]["directory"]:
+            raise RuntimeError(f"missing expected directory {d!r} in {card_path}")
+    for rel, want_bytes in sorted(expected_files.items()):
+        key = rel.upper()
+        if key not in by_path or by_path[key]["directory"]:
+            raise RuntimeError(f"missing expected file {rel!r} in {card_path}")
+        row = by_path[key]
+        if row["size"] != len(want_bytes):
             raise RuntimeError(
-                f"unexpected entries under injected directories {sorted(injected_tops)} "
-                f"in {card_path}: {sorted(unexpected)}"
+                f"size mismatch for {rel!r}: got {row['size']}, want {len(want_bytes)}"
             )
-        return rows
-    finally:
-        if sys.path and sys.path[0] == str(Z8Q_TOOLS):
-            sys.path.remove(str(Z8Q_TOOLS))
+        if len(want_bytes) == 0:
+            # 0 字节文件不分配簇：cluster 为 0 且 NoFatChain 没有置位
+            if row["cluster"] != 0 or row["no_fat_chain"]:
+                raise RuntimeError(
+                    f"zero-byte file {rel!r} has invalid cluster/flags: {row}"
+                )
+            continue
+        got = exfat_card.extract_file(card_path, row["path"])
+        if hashlib.sha256(got).hexdigest() != hashlib.sha256(want_bytes).hexdigest():
+            raise RuntimeError(f"SHA-256 mismatch reading back {rel!r} from {card_path}")
+
+    injected_tops = {d.split("/", 1)[0].upper() for d in expected_dirs if d}
+    expected_upper = {p.upper() for p in expected_dirs} | {
+        p.upper() for p in expected_files
+    }
+    unexpected = [
+        r["path"]
+        for r in rows
+        if r["path"].split("/", 1)[0].upper() in injected_tops
+        and r["path"].upper() not in expected_upper
+    ]
+    if unexpected:
+        raise RuntimeError(
+            f"unexpected entries under injected directories {sorted(injected_tops)} "
+            f"in {card_path}: {sorted(unexpected)}"
+        )
+    return rows
 
 
 # ---- 样本文件生成（LUT / 测试 WAV / r17 既有 CFG）----
