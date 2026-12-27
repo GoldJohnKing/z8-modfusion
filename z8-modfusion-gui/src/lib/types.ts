@@ -3,7 +3,6 @@ export type ViewId =
   | "shutter"
   | "slot_manager"
   | "lut_to_np3"
-  | "chroma_atlas"
   | "manuals"
   | "about";
 

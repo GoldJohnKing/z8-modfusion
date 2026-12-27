@@ -343,8 +343,7 @@ export function App() {
   );
   const isFullBleed =
     activeView === "slot_manager" ||
-    activeView === "lut_to_np3" ||
-    activeView === "chroma_atlas";
+    activeView === "lut_to_np3";
 
   return (
     <div class="flex flex-col md:flex-row h-full w-full">
@@ -499,22 +498,7 @@ export function App() {
           }
         />
 
-        <EmbeddedToolView
-          toolId="chroma_atlas"
-          title="色彩图鉴"
-          relPath={null}
-          externalUrl={toolsById["chroma_atlas"]?.external_url ?? null}
-          active={activeView === "chroma_atlas"}
-          darkMode={darkMode}
-          selectedCard={selectedCard}
-          onPickGlobalCardDir={handlePickGlobalManualDir}
-          onOpenResource={(rel) =>
-            ipc.openResourceFile(rel).catch((e) => showToast(String(e), "error"))
-          }
-          onOpenExternal={(url) =>
-            ipc.openExternalUrl(url).catch((e) => showToast(String(e), "error"))
-          }
-        />
+
       </main>
 
       <ToastContainer items={toasts} />

@@ -5,7 +5,6 @@ import {
   Info,
   Layers,
   Moon,
-  Palette,
   Sparkles,
   Sun,
 } from "lucide-preact";
@@ -28,7 +27,6 @@ const NAV_ITEMS: Array<{
   { id: "shutter", label: "快门声工作台", Icon: AudioWaveform },
   { id: "slot_manager", label: "滤镜槽管理", Icon: Layers },
   { id: "lut_to_np3", label: "LUT 转 NP3", Icon: Sparkles },
-  { id: "chroma_atlas", label: "色彩图鉴", Icon: Palette },
   { id: "manuals", label: "手册与资源", Icon: BookOpen },
   { id: "about", label: "帮助与关于", Icon: Info },
 ];

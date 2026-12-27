@@ -10,7 +10,7 @@ import * as ipc from "../lib/ipc";
 import type { CardInfo } from "../lib/types";
 
 interface EmbeddedToolViewProps {
-  toolId: "slot_manager" | "lut_to_np3" | "chroma_atlas";
+  toolId: "slot_manager" | "lut_to_np3";
   title: string;
   relPath: string | null;
   externalUrl: string | null;
@@ -172,11 +172,7 @@ export function EmbeddedToolView({
               </span>
             </div>
           )}
-          {toolId === "chroma_atlas" && (
-            <span class="text-[11px] px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
-              在线图鉴
-            </span>
-          )}
+
         </div>
 
         <div class="flex items-center gap-2 shrink-0">
