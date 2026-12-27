@@ -1,0 +1,290 @@
+//! App metadata, bundled resource inspection, concise license registry, and safe file reading.
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+use serde::Serialize;
+
+use crate::recipe::{load_recipes, load_release_manifest, RecipesManifest};
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LicenseDocMeta {
+    pub label: String,
+    pub file: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ComponentLicenseEntry {
+    pub id: String,
+    pub name: String,
+    pub license: String,
+    pub summary: String,
+    pub url: Option<String>,
+    pub warning: Option<String>,
+    pub docs: Vec<LicenseDocMeta>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CompanionToolStatus {
+    pub id: String,
+    pub title: String,
+    pub available: bool,
+    pub rel_path: Option<String>,
+    pub external_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AppMetadata {
+    pub app_name: String,
+    pub app_version: String,
+    pub firmware_version: String,
+    pub build_id: String,
+    pub device_verified: bool,
+    pub output_filename: String,
+    pub recipes_manifest: RecipesManifest,
+    pub companion_tools: Vec<CompanionToolStatus>,
+    pub components: Vec<ComponentLicenseEntry>,
+}
+
+pub fn build_app_metadata(resource_dir: &Path, app_version: &str) -> Result<AppMetadata, String> {
+    let recipes_manifest = load_recipes(resource_dir)?;
+    let release_manifest = load_release_manifest(resource_dir)?;
+
+    let check = |rel: &str| resource_dir.join(rel).is_file();
+
+    let companion_tools = vec![
+        CompanionToolStatus {
+            id: "slot_manager".into(),
+            title: "滤镜槽管理（Nikon Slot Manager）".into(),
+            available: check("tools/Nikon-Slot-Manager.html"),
+            rel_path: Some("tools/Nikon-Slot-Manager.html".into()),
+            external_url: None,
+        },
+        CompanionToolStatus {
+            id: "lut_to_np3".into(),
+            title: "LUT 转 NP3 工具".into(),
+            available: check("tools/LUT-to-NP3.html"),
+            rel_path: Some("tools/LUT-to-NP3.html".into()),
+            external_url: None,
+        },
+        CompanionToolStatus {
+            id: "nfp_f_lut".into(),
+            title: "F LUT 视频后期调色包".into(),
+            available: check("docs/NikonFirmwarePatch-v0.5.2-F-LUT.zip"),
+            rel_path: Some("docs/NikonFirmwarePatch-v0.5.2-F-LUT.zip".into()),
+            external_url: Some(
+                "https://github.com/XinmiaoZhao/NikonFirmwarePatch/releases/tag/v0.5.2".into(),
+            ),
+        },
+        CompanionToolStatus {
+            id: "manual_beginner".into(),
+            title: "入门指南（初级用户）".into(),
+            available: check("docs/Z8-Beginner-Guide.pdf"),
+            rel_path: Some("docs/Z8-Beginner-Guide.pdf".into()),
+            external_url: Some("https://github.com/YCX81/z8-extended".into()),
+        },
+        CompanionToolStatus {
+            id: "manual_full".into(),
+            title: "固件功能及使用说明（详细）".into(),
+            available: check("docs/YCXz8-firmware-manual.pdf"),
+            rel_path: Some("docs/YCXz8-firmware-manual.pdf".into()),
+            external_url: Some("https://github.com/YCX81/z8-extended".into()),
+        },
+        CompanionToolStatus {
+            id: "chroma_atlas".into(),
+            title: "色彩图鉴（Chroma Atlas）".into(),
+            available: true,
+            rel_path: None,
+            external_url: Some(
+                "https://legend-authentication-phoenix-assess.trycloudflare.com".into(),
+            ),
+        },
+    ];
+
+    let components = vec![
+        ComponentLicenseEntry {
+            id: "z8-modfusion".into(),
+            name: "z8-modfusion".into(),
+            license: "AGPL-3.0-only".into(),
+            summary: "本程序与整合补丁生成工具。".into(),
+            url: Some("https://github.com/GoldJohnKing/z8-modfusion".into()),
+            warning: None,
+            docs: vec![LicenseDocMeta {
+                label: "AGPL-3.0".into(),
+                file: "LICENSE".into(),
+            }],
+        },
+        ComponentLicenseEntry {
+            id: "z8-extended".into(),
+            name: "z8-extended (YCX81)".into(),
+            license: "GPL-3.0-only".into(),
+            summary: "固件扩展底座（纯 EL1 菜单、胶片模拟、3D LUT、C64 滤镜槽、AI 对焦策略）。".into(),
+            url: Some("https://github.com/YCX81/z8-extended".into()),
+            warning: None,
+            docs: vec![
+                LicenseDocMeta { label: "GPL-3.0".into(), file: "z8-extended-LICENSE".into() },
+                LicenseDocMeta { label: "NOTICE".into(), file: "z8-extended-NOTICE.md".into() },
+            ],
+        },
+        ComponentLicenseEntry {
+            id: "nfp".into(),
+            name: "NikonFirmwarePatch".into(),
+            license: "GPL-3.0-only".into(),
+            summary: "视频增强与 Log3G10 后期 F LUT 包。".into(),
+            url: Some("https://github.com/XinmiaoZhao/NikonFirmwarePatch".into()),
+            warning: None,
+            docs: vec![LicenseDocMeta { label: "NOTICE".into(), file: "nfp-NOTICE.md".into() }],
+        },
+        ComponentLicenseEntry {
+            id: "z8-card-wav".into(),
+            name: "z8-card-wav".into(),
+            license: "GPL-3.0-only".into(),
+            summary: "存储卡自定义快门音与升级包容器规范。".into(),
+            url: None,
+            warning: None,
+            docs: vec![
+                LicenseDocMeta { label: "GPL-3.0".into(), file: "z8-card-wav-LICENSE".into() },
+                LicenseDocMeta { label: "NOTICE".into(), file: "z8-card-wav-NOTICE".into() },
+            ],
+        },
+        ComponentLicenseEntry {
+            id: "expeed7-models".into(),
+            name: "expeed7-models (YCX81)".into(),
+            license: "CC BY-NC-SA 4.0 + 摄影商用例外".into(),
+            summary: "卡上主体识别与对焦优化权重模型。".into(),
+            url: Some("https://github.com/YCX81/expeed7-models".into()),
+            warning: None,
+            docs: vec![
+                LicenseDocMeta { label: "LICENSE".into(), file: "expeed7-models-LICENSE.txt".into() },
+                LicenseDocMeta { label: "EXCEPTIONS".into(), file: "expeed7-models-EXCEPTIONS.md".into() },
+                LicenseDocMeta { label: "NOTICE".into(), file: "expeed7-models-NOTICE.md".into() },
+            ],
+        },
+        ComponentLicenseEntry {
+            id: "ffmpeg-slim".into(),
+            name: "FFmpeg (精简音频解码构建)".into(),
+            license: "LGPL-2.1-or-later".into(),
+            summary: "离线提取音视频音轨，未启用 GPL 或外部编码库。".into(),
+            url: Some("https://ffmpeg.org".into()),
+            warning: None,
+            docs: vec![
+                LicenseDocMeta { label: "LGPL-2.1".into(), file: "LGPL-2.1.txt".into() },
+                LicenseDocMeta { label: "NOTICE".into(), file: "FFmpeg-NOTICE.md".into() },
+            ],
+        },
+        ComponentLicenseEntry {
+            id: "nikon-slot-manager".into(),
+            name: "nikon-slot-manager".into(),
+            license: "MIT".into(),
+            summary: "离线 C-10 至 C-64 滤镜槽管理工具（已将目录名适配为 FWEXT）。".into(),
+            url: None,
+            warning: None,
+            docs: vec![LicenseDocMeta {
+                label: "MIT".into(),
+                file: "nikon-slot-manager-LICENSE".into(),
+            }],
+        },
+        ComponentLicenseEntry {
+            id: "zf-grain".into(),
+            name: "ZF_GRAIN.BIN".into(),
+            license: "Nikon 版权素材（无再分发许可）".into(),
+            summary: "动态胶片颗粒素材，源自 Nikon 固件。".into(),
+            url: None,
+            warning: Some(
+                "ZF_GRAIN.BIN 版权归 Nikon 所有，上游不随源码分发；随本程序附带仅作个人研究用途，分发风险由维护者自担。"
+                    .into(),
+            ),
+            docs: vec![],
+        },
+    ];
+
+    Ok(AppMetadata {
+        app_name: "Z8 ModFusion".into(),
+        app_version: app_version.to_string(),
+        firmware_version: release_manifest.firmware_version,
+        build_id: release_manifest.build_id,
+        device_verified: release_manifest.device_verified,
+        output_filename: release_manifest.output.filename,
+        recipes_manifest,
+        companion_tools,
+        components,
+    })
+}
+
+/// Safely read a bundled license text file from resources/licenses/.
+pub fn read_license_file(resource_dir: &Path, filename: &str) -> Result<String, String> {
+    if filename.is_empty()
+        || filename.contains(['/', '\\'])
+        || filename == "."
+        || filename == ".."
+    {
+        return Err("非法许可文件名。".into());
+    }
+    let path = resource_dir.join("licenses").join(filename);
+    fs::read_to_string(&path).map_err(|e| format!("无法读取许可文件 {filename}: {e}"))
+}
+
+/// Safely resolve a bundled resource relative path under allowed prefixes (tools/, docs/).
+pub fn resolve_safe_resource(resource_dir: &Path, rel_path: &str) -> Result<PathBuf, String> {
+    if rel_path.is_empty() || rel_path.starts_with('/') || rel_path.contains('\\') {
+        return Err("非法资源路径。".into());
+    }
+    if !(rel_path.starts_with("tools/") || rel_path.starts_with("docs/")) {
+        return Err("仅允许访问 tools/ 或 docs/ 下的内置资源。".into());
+    }
+    let mut out = resource_dir.to_path_buf();
+    for part in rel_path.split('/') {
+        if part.is_empty() || part == "." || part == ".." {
+            return Err("资源路径包含非法片段。".into());
+        }
+        out.push(part);
+    }
+    if !out.is_file() {
+        return Err(format!("内置资源不存在: {rel_path}"));
+    }
+    Ok(out)
+}
+
+/// Stage a bundled resource file into a user-writable cache directory so external apps/browsers can open it cleanly.
+pub fn stage_resource_to_cache(resource_dir: &Path, rel_path: &str) -> Result<PathBuf, String> {
+    let src = resolve_safe_resource(resource_dir, rel_path)?;
+    let file_name = src
+        .file_name()
+        .ok_or_else(|| "无法获取资源文件名。".to_string())?;
+    let base = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    let cache_dir = base.join("Z8ModFusion").join("resources-cache");
+    fs::create_dir_all(&cache_dir).map_err(|e| format!("创建工具缓存目录失败: {e}"))?;
+    let dest = cache_dir.join(file_name);
+
+    let need_copy = match (fs::metadata(&src), fs::metadata(&dest)) {
+        (Ok(sm), Ok(dm)) => sm.len() != dm.len(),
+        _ => true,
+    };
+    if need_copy {
+        fs::copy(&src, &dest).map_err(|e| format!("同步工具缓存失败: {e}"))?;
+    }
+    Ok(dest)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    #[test]
+    fn blocks_path_traversal_on_licenses_and_resources() {
+        let dir = TempDir::new().unwrap();
+        fs::create_dir_all(dir.path().join("licenses")).unwrap();
+        fs::write(dir.path().join("licenses/LICENSE"), "AGPL").unwrap();
+        fs::write(dir.path().join("secret.txt"), "nope").unwrap();
+
+        assert_eq!(read_license_file(dir.path(), "LICENSE").unwrap(), "AGPL");
+        assert!(read_license_file(dir.path(), "../secret.txt").is_err());
+        assert!(resolve_safe_resource(dir.path(), "../secret.txt").is_err());
+        assert!(resolve_safe_resource(dir.path(), "licenses/LICENSE").is_err());
+    }
+}
