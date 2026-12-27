@@ -1,6 +1,6 @@
 """固件夹具：原厂包路径、期望哈希、懒解密产出的 stock MAIN。
 
-原厂包与三机型辅助包位于 z8-qemu/.local/firmware/（用户自备，不入 git）。
+原厂包与三机型辅助包位于 build/inputs/firmware/（用户自备，不入 git）。
 解密经 nikon-fw-key-tool 子模块（只调用，不修改）。
 """
 
@@ -14,7 +14,7 @@ from . import env
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-FIRMWARE_DIR = REPO_ROOT / "z8-qemu" / ".local" / "firmware"
+FIRMWARE_DIR = REPO_ROOT / "build" / "inputs" / "firmware"
 BUILD_INPUTS = REPO_ROOT / "build" / "inputs"
 
 STOCK_PACKAGE: Path = FIRMWARE_DIR / "Z_8_0311.bin"

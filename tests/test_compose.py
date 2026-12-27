@@ -376,7 +376,7 @@ def test_compose_independent_envelope_decode(composed, tmp_path):
     repo = Path(__file__).resolve().parents[1]
     key = repo / "build" / "inputs" / "key.json"
     if not key.is_file():
-        fw_dir = repo / "z8-qemu" / ".local" / "firmware"
+        fw_dir = fixtures.FIRMWARE_DIR
         subprocess.run(
             [sys.executable, str(repo / "nikon-fw-key-tool" / "extract_key.py"),
              "--firmware-dir", str(fw_dir), "--out", str(key)],

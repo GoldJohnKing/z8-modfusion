@@ -2,7 +2,7 @@
 
 逻辑测试全部用合成输入。release 档测试对真实产物对账（仓库约定：缺文件即失败，
 不跳过），需要先备齐：
-- z8-qemu/.local/firmware/Z_8_0311.bin（原厂包，用户自备）
+- build/inputs/firmware/Z_8_0311.bin（原厂包，用户自备）
 - build/aio-z8ext/Z_8_AIO_0501p1.patch（预编译补丁，gitignored 产物，
   由 scripts/build_release_patch.py 在 z8-extended 底座的合成上生成）
 """
@@ -23,11 +23,11 @@ from pathlib import Path
 
 import pytest
 
-from z8aio import release
+from z8aio import fixtures, release
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 ROOT_MANIFEST = REPO_ROOT / "release-manifest.json"
-STOCK_PATH = REPO_ROOT / "z8-qemu" / ".local" / "firmware" / "Z_8_0311.bin"
+STOCK_PATH = fixtures.FIRMWARE_DIR / "Z_8_0311.bin"
 # 发布产物目录：compose() 的默认输出目录，补丁和卡上模型文件清单也写在这里。
 PRODUCTS_DIR = REPO_ROOT / "build" / "aio-z8ext"
 PATCH_PATH = PRODUCTS_DIR / "Z_8_AIO_0501p1.patch"

@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from z8aio import card_assets, catalog, release
+from z8aio import card_assets, catalog, fixtures, release
 from z8aio_gui import card_io, controller
 from z8aio_gui.card_io import CardIoError
 from z8aio_gui.resources import Resources
@@ -29,7 +29,7 @@ OWNED_NAMES = card_assets.OWNED_NAMES
 DEFAULT_PLACED_NAMES = tuple(
     name for name in OWNED_NAMES if name != "M1U384.BIN"
 )
-STOCK_PATH = REPO_ROOT / "z8-qemu" / ".local" / "firmware" / "Z_8_0311.bin"
+STOCK_PATH = fixtures.FIRMWARE_DIR / "Z_8_0311.bin"
 RELEASE_DIR = REPO_ROOT / "build" / "aio-z8ext"
 FAKE_FIRMWARE_BYTES = b"fake package"
 _POSIX_CHMOD_GUARD = pytest.mark.skipif(

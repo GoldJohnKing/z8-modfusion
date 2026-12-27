@@ -74,3 +74,9 @@ def test_ensure_stock_dec_runs_the_tool_once(tmp_path, monkeypatch):
     assert fixtures.ensure_stock_dec() == dec
     assert dec.read_bytes() == b"kept"
     assert len(calls) == 1
+
+
+def test_firmware_dir_is_under_build_inputs():
+    from z8aio import fixtures
+    assert fixtures.FIRMWARE_DIR == fixtures.REPO_ROOT / "build" / "inputs" / "firmware"
+    assert fixtures.STOCK_PACKAGE.name == "Z_8_0311.bin"

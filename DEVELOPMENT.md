@@ -37,7 +37,7 @@ lldb 进程。也不要通过 M4 线程读 A53 地址，那会把仿真停住。
 
 原厂输入与夹具（都不入库）：
 
-- `z8-qemu/.local/firmware/Z_8_0311.bin`：原厂 C 3.11 更新包（用户自备）。
+- `build/inputs/firmware/Z_8_0311.bin`：原厂 C 3.11 更新包（用户自备）。
 - 原厂包解包得到的 stock MAIN 等中间产物在 `build/inputs/`；NFP 重定位包在
   `build/inputs/nfp-bundles/`，字体在 `build/inputs/fonts/`。
 - NFP Release 的工具包压缩包与后期 F LUT 压缩包放在 `build/inputs/nfp-v0.5.2/`
