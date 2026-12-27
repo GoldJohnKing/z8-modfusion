@@ -45,8 +45,10 @@ lldb 进程。也不要通过 M4 线程读 A53 地址，那会把仿真停住。
 - QEMU 冒烟（release 档）另需要 `refs/z8-qemu-ycx81/.build/build/qemu-system-aarch64`、
   `refs/z8-qemu-ycx81/.local/input.raw` 与 `build/cards/` 下的模板卡。QEMU 二进制由
   `refs/z8-qemu-ycx81/tools/build.py` 生成，`input.raw` 由
-  `refs/z8-qemu-ycx81/tools/make_cmos.py` 生成。缺哪一个，
-  `refs/z8-qemu-ycx81/lab/start_lab.sh` 启动时都先自动运行对应的脚本。
+  `refs/z8-qemu-ycx81/tools/make_cmos.py` 生成。`refs/z8-qemu-ycx81/lab/start_lab.sh`
+  只在 QEMU 二进制与 `refs/z8-qemu-ycx81/.local/build-manifest.json` 都缺失时先运行
+  `tools/build.py`。`input.raw` 缺失时它先运行 `tools/make_cmos.py`，运行失败时
+  启动照常继续。
 - 交互核验会话的启动命令模板见本节末尾。
 
 新 worktree 第一次跑测试时，底座复现（`reproduce_z8ext_base()`）没有缓存
@@ -98,7 +100,7 @@ uv run python refs/z8-qemu-ycx81/lab/z8_lab.py --main build/aio-z8ext/main.main 
 | z8-extended | `refs/z8-extended` | main 的固定提交 | C 4.71 底座来源，GPL-3.0-only 带 NOTICE 署名条款，取代已移除的 fenestra-z8 |
 | z8-single-point-subject-detection | `refs/z8-single-point-subject-detection` | tag v36-lite | spaf，GPL-3.0 |
 | z8-card-wav | `refs/z8-card-wav` | tag v0.1.1 | 自定义快门音，GPL-3.0-only |
-| z8-qemu-ycx81 | `refs/z8-qemu-ycx81` | main 的固定提交 | Z8 全系统仿真与 lab，引导冒烟、探针、巡检都跑在它上面 |
+| z8-qemu-ycx81 | `refs/z8-qemu-ycx81` | main 的固定提交 | Z8 全系统仿真与 lab，引导冒烟与探针都跑在它上面 |
 | expeed7-models | `refs/expeed7-models` | main 的固定提交 | 对焦优化模型权重来源。CC BY-NC-SA 4.0 加摄影商用例外（LICENSE、EXCEPTIONS.md、NOTICE.md 随 GUI 数据目录分发），分发约束见 docs/release-assets.md |
 | nikon-fw-key-tool | `nikon-fw-key-tool` | main 的固定提交 | MAIN 解密。密钥恢复需要 Z6/Z7II/Z50 三机型原厂包 |
 | nikon-slot-manager | `refs/nikon-slot-manager` | main 的固定提交 | MIT。打包时把文件里的 `FENESTRA` 字样改写为 `FWEXT`（改写结果哈希记在 companion_tools.py），源文件不改 |
