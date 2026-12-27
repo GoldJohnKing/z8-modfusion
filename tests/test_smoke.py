@@ -911,26 +911,69 @@ def test_import_lab_reports_missing_or_broken_lab(tmp_path, monkeypatch):
     import z8aio.smoke as smoke_mod
 
     lab_dir = tmp_path / "lab"
+    tools_dir = tmp_path / "tools"
     monkeypatch.setattr(sys, "path", list(sys.path))
-    monkeypatch.delitem(sys.modules, "z8_lab", raising=False)
+    # 假 z8_lab 导入成功后会留在 sys.modules 里，同进程里之后的探针会拿到它：先记下原值，用完还原
+    saved_lab = sys.modules.get("z8_lab")
+    sys.modules.pop("z8_lab", None)
+    try:
+        monkeypatch.setattr(smoke_mod, "LAB", lab_dir / "z8_lab.py")
+        with pytest.raises(RuntimeError, match=r"missing z8_lab\.py.*git submodule update --init"):
+            smoke_mod._import_lab()
 
-    monkeypatch.setattr(smoke_mod, "LAB", lab_dir / "z8_lab.py")
-    with pytest.raises(RuntimeError, match=r"missing z8_lab\.py.*git submodule update --init"):
-        smoke_mod._import_lab()
+        lab_dir.mkdir()
+        tools_dir.mkdir()  # 与真实布局一致：tools 目录与 lab 目录同级
+        (lab_dir / "z8_lab.py").write_text(
+            "import no_such_dependency_for_z8_lab\n", encoding="utf-8"
+        )
+        with pytest.raises(RuntimeError, match=r"z8_lab.*git submodule update --init") as excinfo:
+            smoke_mod._import_lab()
+        assert "no_such_dependency_for_z8_lab" in str(excinfo.value)
+        assert "z8_lab" not in sys.modules
 
+        (lab_dir / "z8_lab.py").write_text("VALUE = 1\n", encoding="utf-8")
+        lab = smoke_mod._import_lab()
+        assert lab.VALUE == 1
+        assert sys.path[0] == str(tools_dir)  # 与真实 z8_lab 一致：tools 目录排在 lab 目录之前
+        assert str(lab_dir) in sys.path
+    finally:
+        sys.modules.pop("z8_lab", None)
+        if saved_lab is not None:
+            sys.modules["z8_lab"] = saved_lab
+
+
+def test_import_lab_puts_tools_dir_on_path_even_when_z8_lab_is_cached(tmp_path, monkeypatch):
+    """z8_lab 已在 sys.modules 里缓存（模块体不会再执行）时，_import_lab 仍把 tools 目录加到 sys.path。"""
+    import z8aio.smoke as smoke_mod
+
+    lab_dir = tmp_path / "lab"
+    tools_dir = tmp_path / "tools"
     lab_dir.mkdir()
-    (lab_dir / "z8_lab.py").write_text(
-        "import no_such_dependency_for_z8_lab\n", encoding="utf-8"
-    )
-    with pytest.raises(RuntimeError, match=r"z8_lab.*git submodule update --init") as excinfo:
-        smoke_mod._import_lab()
-    assert "no_such_dependency_for_z8_lab" in str(excinfo.value)
-    assert "z8_lab" not in sys.modules
-
+    tools_dir.mkdir()
     (lab_dir / "z8_lab.py").write_text("VALUE = 1\n", encoding="utf-8")
-    lab = smoke_mod._import_lab()
-    assert lab.VALUE == 1
-    assert sys.path[0] == str(lab_dir)
+    (tools_dir / "ccomp_command_peer.py").write_text("MARK = 1\n", encoding="utf-8")
+
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    assert str(tools_dir) not in sys.path
+    monkeypatch.setattr(smoke_mod, "LAB", lab_dir / "z8_lab.py")
+    saved = {name: sys.modules.get(name) for name in ("z8_lab", "ccomp_command_peer")}
+    try:
+        # 别的用例留下的假 z8_lab：import z8_lab 直接返回缓存，模块体里改 sys.path 的代码不再执行
+        cached_lab = types.ModuleType("z8_lab")
+        cached_lab.VALUE = 1
+        sys.modules["z8_lab"] = cached_lab
+
+        lab = smoke_mod._import_lab()
+        import ccomp_command_peer
+
+        assert lab is cached_lab
+        assert ccomp_command_peer.MARK == 1
+        assert str(tools_dir) in sys.path
+    finally:
+        for name, module in saved.items():
+            sys.modules.pop(name, None)
+            if module is not None:
+                sys.modules[name] = module
 
 
 def test_execution_probe_stops_on_unknown_pc_checks_stderr_and_nf_ctrl(tmp_path, monkeypatch):

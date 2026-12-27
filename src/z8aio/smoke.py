@@ -206,7 +206,12 @@ def _require_lab_tools() -> None:
 
 
 def _import_lab():
-    """导入 lab 的 z8_lab 模块，导入前把 LAB 所在目录加到 sys.path 最前。
+    """导入 lab 的 z8_lab 模块，导入前把 LAB 所在目录和 lab 同级的 tools 目录加到 sys.path 最前。
+
+    先插 LAB 所在目录，再插 `LAB.parent.parent / "tools"`，所以 tools 目录排在最前，
+    顺序与 z8_lab.py 模块体里自己插这两个目录时一致。execution_probe 在本函数之后直接
+    导入 tools 目录下的对端模块，只靠这里加的路径：z8_lab 已在 sys.modules 里缓存时它的
+    模块体不会再执行，也就不会再改 sys.path。
 
     z8_lab.py 缺失或导入失败时抛 RuntimeError，带 `git submodule update --init` 提示，
     不留 FileNotFoundError 或 ImportError 的堆栈。
@@ -216,8 +221,9 @@ def _import_lab():
             f"missing z8_lab.py: {LAB}: the refs/z8-qemu-ycx81 submodule "
             "is not checked out, run `git submodule update --init` first"
         )
-    if str(LAB.parent) not in sys.path:
-        sys.path.insert(0, str(LAB.parent))
+    for path in (LAB.parent, LAB.parent.parent / "tools"):
+        if str(path) not in sys.path:
+            sys.path.insert(0, str(path))
     try:
         import z8_lab
     except ImportError as exc:
