@@ -60,7 +60,7 @@ B. 分两步：先删子模块并搬输入，QEMU 测试标为待迁移。中间
 
 门禁，任一不满足抛 RuntimeError：
 
-- 曾到达 `booted` 且 `ready`。末次快照 `booted` 与 `ready` 仍为真。
+- 曾到达 `booted` 且 `ready`。末次快照指发停止请求之前的最后一次采样，它的 `booted` 与 `ready` 为真。
 - 末次快照 `raw_frames >= 8`、`lcd_frames >= 8`，且比 3 次采样前严格增加，证明画面没有冻结。
 - 末次快照 `z8_unk == 0`、`z9_unk == 0`、`panics == 0`。
 - 每次快照 `error` 为空，`phase` 不以「出错」开头。
@@ -85,7 +85,7 @@ Live Photo 页与 FilmSim 页的 page_id 仓库里没有记录，lab 的 `PAGE_N
 
 进程内运行。`sys.path` 加入 `lab/`，`import z8_lab`。`g = z8_lab.Z8LabGuest(firmware=main, binary=QEMU_BIN, raw=SENSOR_RAW, out=out_dir, card=card)`，不开 bayer、usbip、audio、toplcd。`with g:` 内 `bindings = z8_lab.boot_z8_any_firmware(g, progress)`。
 
-运行循环照 lab 的 `_run_worker` 取最小集：`LabMcuPeer(service_z9_mcu.Peer)`（`bindings=bindings, limit_frames=1024, config_reply=True, all_mode_replies=True`，`queue_reply` 先过 `ccomp_command_peer.queue_reply`），`make_boundary_peer(g)` 做时钟，`FastSpiWritePeer(g, channel=8, wire_bits=8)` 与 `FastSpiWritePeer(g, channel=9, wire_bits=(9, 16))`。
+先设 `service_z9_mcu.save = z8_lab._fast_pgi_save`。运行循环照 lab 的 `_run_worker` 取最小集：`LabMcuPeer(service_z9_mcu.Peer)`（`bindings=bindings, limit_frames=1024, config_reply=True, all_mode_replies=True`，`queue_reply` 先过 `ccomp_command_peer.queue_reply`），`FastSpiWritePeer(g, channel=8, wire_bits=8)` 与 `FastSpiWritePeer(g, channel=9, wire_bits=(9, 16))` 两个必需，`make_boundary_peer(g)` 做时钟可选。
 
 循环体：`cont`。等 `query-status` 报不在运行。`peer.handle()`。仍停着就读 4 个核的 PC（`g.qmp.hmp("info registers", cpu)`）。PC 命中断点表就计数并摘断点，否则抛「意外停止」。按 `seconds` 限时。断点用 `g.rsp("Z1,va,4")`，在停机态安装。`read_nf_ctrl` 用 `g.read_bytes`（qtest），不变。
 
@@ -121,8 +121,16 @@ Live Photo 页与 FilmSim 页的 page_id 仓库里没有记录，lab 的 `PAGE_N
 3. 收尾跑 `uv run pytest -o addopts= -m "not release"`。
 4. release 档：先跑 `scripts/build_release_patch.py`，再跑 `uv run pytest -o addopts= -m release`。巡检测试在用户确认按键映射后跑。
 
-## 6. 留给实现者
+## 6. 探路结果
 
-- `/api/status` 的字段名以 lab 实际输出为准。5.3 列的是现在代码里的名字。
-- `LabMcuPeer`、RTC 注入等细节按 lab 的 `_run_worker` 照抄最小集，探针能跑通即可。
+以下是探路会话的实测事实，实现以它为准。
+
+- lab 无卡引导合成 MAIN：`booted` 约 6.5 秒，`ready` 约 21.5 秒。120 秒末 `raw_frames` 1276、`lcd_frames` 1496，`z8_unk`、`z9_unk`、`panics` 都是 0。`stderr.log` 无 `Z8_UNKNOWN`、`PANIC`、`ABORT`。`POST /api/stop` 之后再发 SIGINT，1 秒内退出码 0，不需要 SIGTERM。
+- `/api/status` 的 `raw_frames`、`lcd_frames`、`lcd_video_frames`、`stream_fps`、`zero_stop`、`mic`、`peer` 要到 `booted` 变真后的第一次诊断刷新才出现，读取用 `.get()`。启动后 0.5 秒内的 HTTP 请求会连接重置，轮询捕获后继续。`POST /api/stop` 之后服务仍返回 200，`booted` 仍为真、`ready` 变假、`phase` 为「已停止」，所以「末次快照」必须在发停止请求之前取。
+- 进程内探针：`boot_z8_any_firmware` 约 5.4 秒。必需的对端是 `LabMcuPeer` 加 `FastSpiWritePeer(8)` 与 `FastSpiWritePeer(9)`。缺 SPI 对端时客体静默停滞，只能靠时限发现。必须先设 `service_z9_mcu.save = z8_lab._fast_pgi_save`，否则每读一个字落盘一个文件。`0x4032E130` 与 `0x401EE070` 各命中一次，约 14 秒。clock 对端、RTC 注入、ccomp 应答在命中之前用不上，更长的带卡运行是否需要 clock 对端未测。
+- 静置时 `diag.menu.page_id` 是 1495（取景 / Standby）。按键路径未验证，虚拟时间约以 0.51 倍墙钟前进。
+
+## 7. 留给实现者
+
 - 子进程停止顺序的超时值。
+- 探针循环里 `FastSpiWritePeer.clock_if_ready` 的 `stop` 与 `cont` 之间可能越过刚命中的断点，探路没有复现。实现按「命中一次就够」处理，并在报告里记录是否漏命中。
