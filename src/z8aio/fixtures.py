@@ -14,8 +14,8 @@ from . import env
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-FIRMWARE_DIR = REPO_ROOT / "build" / "inputs" / "firmware"
 BUILD_INPUTS = REPO_ROOT / "build" / "inputs"
+FIRMWARE_DIR = BUILD_INPUTS / "firmware"
 
 STOCK_PACKAGE: Path = FIRMWARE_DIR / "Z_8_0311.bin"
 EXPECTED_STOCK_PACKAGE_SHA = (
@@ -57,8 +57,9 @@ def ensure_key() -> Path:
     key_dir.mkdir(parents=True, exist_ok=True)
     for name in KEY_AUX_IMAGES:
         link = key_dir / name
-        if not link.exists():
-            link.symlink_to(FIRMWARE_DIR / name)
+        # exists() 对悬空链接返回 False，随后的 symlink_to 会抛 FileExistsError：先删再建
+        link.unlink(missing_ok=True)
+        link.symlink_to(FIRMWARE_DIR / name)
     env.run_tool(
         [
             sys.executable,

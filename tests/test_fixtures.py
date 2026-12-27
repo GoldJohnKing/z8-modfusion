@@ -4,6 +4,8 @@
 """
 
 import hashlib
+import os
+from pathlib import Path
 
 import pytest
 
@@ -76,7 +78,53 @@ def test_ensure_stock_dec_runs_the_tool_once(tmp_path, monkeypatch):
     assert len(calls) == 1
 
 
-def test_firmware_dir_is_under_build_inputs():
-    from z8aio import fixtures
-    assert fixtures.FIRMWARE_DIR == fixtures.REPO_ROOT / "build" / "inputs" / "firmware"
+def test_ensure_key_relinks_a_dangling_symlink_and_keeps_an_existing_key(tmp_path, monkeypatch):
+    """key-firmware/ 里的链接悬空（目标已不存在）时 ensure_key 照样把链接改指原厂包位置，不抛
+    FileExistsError；key.json 已在时不重建、不碰链接。"""
+    import subprocess
+
+    build_inputs = tmp_path / "inputs"
+    firmware_dir = build_inputs / "firmware"
+    firmware_dir.mkdir(parents=True)
+    for name in fixtures.KEY_AUX_IMAGES:
+        (firmware_dir / name).write_bytes(b"fw-" + name.encode())
+    monkeypatch.setattr(fixtures, "BUILD_INPUTS", build_inputs)
+    monkeypatch.setattr(fixtures, "FIRMWARE_DIR", firmware_dir)
+    key_dir = build_inputs / "key-firmware"
+    key_dir.mkdir()
+    # 悬空链接：指向一个不存在的旧位置，exists() 对它是 False
+    for name in fixtures.KEY_AUX_IMAGES:
+        (key_dir / name).symlink_to(tmp_path / "gone" / name)
+    assert not (key_dir / fixtures.KEY_AUX_IMAGES[0]).exists()
+    assert (key_dir / fixtures.KEY_AUX_IMAGES[0]).is_symlink()
+    calls = []
+
+    def fake_run_tool(cmd, cwd=None, check=True):
+        calls.append(cmd)
+        Path(cmd[cmd.index("--out") + 1]).write_text("{}", encoding="utf-8")
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(env, "run_tool", fake_run_tool)
+
+    key_json = fixtures.ensure_key()
+
+    assert key_json == build_inputs / "key.json" and key_json.is_file()
+    assert len(calls) == 1
+    assert calls[0][calls[0].index("--firmware-dir") + 1] == str(key_dir)
+    for name in fixtures.KEY_AUX_IMAGES:
+        link = key_dir / name
+        assert link.is_symlink()
+        assert os.readlink(link) == str(firmware_dir / name)
+        assert link.read_bytes() == b"fw-" + name.encode()
+
+    # key.json 已在：不再调用工具，链接原样保留
+    first_link = key_dir / fixtures.KEY_AUX_IMAGES[0]
+    inode = os.lstat(first_link).st_ino
+    assert fixtures.ensure_key() == key_json
+    assert len(calls) == 1
+    assert os.lstat(first_link).st_ino == inode
+
+
+def test_firmware_dir_is_build_inputs_firmware():
+    assert fixtures.FIRMWARE_DIR == fixtures.BUILD_INPUTS / "firmware"
     assert fixtures.STOCK_PACKAGE.name == "Z_8_0311.bin"
