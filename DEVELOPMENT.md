@@ -83,7 +83,7 @@ uv run python refs/z8-qemu-ycx81/lab/z8_lab.py --main build/aio-z8ext/main.main 
 | 合成产物、预编译补丁、card-models、card-assets 的大小与哈希 | `release-manifest.json`（发布脚本重写） |
 | 卡上资源文件逐文件清单 | `rules/card-assets.json` |
 | 三层写入对账表 | `rules/reconciliation.json`（合成时强制执行） |
-| 内嵌配套工具与手册的哈希 | `src/z8aio_gui/companion_tools.py` |
+| 内嵌配套工具与手册的哈希 | `scripts/build_gui_data.py` |
 | FFmpeg 源码与产物校验 | `scripts/build_ffmpeg_slim.py` 与 `build/ffmpeg-slim/manifest.json` |
 
 发布侧的构建顺序：`scripts/build_release_patch.py`（补丁与清单）→
@@ -145,10 +145,10 @@ uv run python refs/z8-qemu-ycx81/lab/z8_lab.py --main build/aio-z8ext/main.main 
   LGPL-2.1-or-later。
 - `scripts/build_gui_exe.ps1` 已嵌入该步骤：打包前通过 `wsl.exe` 自动调用
   `build_ffmpeg_slim.py`（缓存命中时校验 manifest 后复用，配置或源码变化
-  时自动重建），并用 Nuitka `--include-data-files` 把精简 ffmpeg.exe 放到
-  `z8aio_gui_data/ffmpeg.exe`，随后核对哈希和内嵌体积（上限 8 MB）。冻结
-  程序只调用数据目录内的 `ffmpeg.exe`，源码环境使用系统 PATH 中的
-  `ffmpeg`；不使用 imageio-ffmpeg。精简构建过程需保持固定 configure 参数。
+  时自动重建），随后 `scripts/build_gui_data.py` 核对哈希和体积（上限 8 MB）并
+  复制为 Tauri sidecar（`z8-modfusion-gui/src-tauri/binaries/ffmpeg-x86_64-pc-windows-msvc.exe`）。
+  打包程序优先调用随程序分发的 `ffmpeg.exe`，开发环境回退系统 PATH 中的 `ffmpeg`。
+  精简构建过程需保持固定 configure 参数。
 
 ## 六、ReVa 用法（AI 辅助 Ghidra）
 
