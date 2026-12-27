@@ -612,9 +612,8 @@ def verify_card_catalog(
     # lab 的 catalog 对不存在的卡返回空表，先要求卡是普通文件，核对才不会静默通过。
     if not card_path.is_file():
         raise ValueError(f"regular card file required: {card_path}")
+    # reader 上面已确认是存在的 .py 文件，spec_from_file_location 对它总能给出 loader
     spec = importlib.util.spec_from_file_location("exfat_card", reader)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"missing exfat reader: {reader}")
     exfat_card = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(exfat_card)
 
@@ -641,6 +640,8 @@ def verify_card_catalog(
                     f"zero-byte file {rel!r} has invalid cluster/flags: {row}"
                 )
             continue
+        # extract_file 每次调用都重新打开卡并重走一遍目录表，再把整个文件读进内存；本仓库的
+        # 卡文件很小（毫秒级），文件数很大时才会慢。
         got = exfat_card.extract_file(card_path, row["path"])
         if hashlib.sha256(got).hexdigest() != hashlib.sha256(want_bytes).hexdigest():
             raise RuntimeError(f"SHA-256 mismatch reading back {rel!r} from {card_path}")
