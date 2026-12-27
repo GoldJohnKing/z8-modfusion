@@ -18,8 +18,10 @@ import argparse
 import hashlib
 import json
 import shutil
+import struct
 import subprocess
 import sys
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -398,6 +400,79 @@ def assemble_resources(
     }
 
 
+BUNDLE_MAGIC = b"Z8MBNDL1"
+FOOTER_MAGIC = b"Z8MFOOT1"
+
+
+def pack_single_exe(
+    *,
+    base_exe: Path,
+    resources_dir: Path,
+    ffmpeg_exe: Path,
+    out_exe: Path,
+) -> dict:
+    """Append zlib-compressed resources/ + ffmpeg.exe + Z8MFOOT1 footer to base_exe."""
+    base_exe = base_exe.resolve()
+    resources_dir = resources_dir.resolve()
+    ffmpeg_exe = ffmpeg_exe.resolve()
+    out_exe = out_exe.resolve()
+
+    if not base_exe.is_file():
+        raise RuntimeError(f"missing base executable: {base_exe}")
+    if not (resources_dir / "recipes.json").is_file():
+        raise RuntimeError(f"missing resources/recipes.json in {resources_dir}")
+    if not ffmpeg_exe.is_file():
+        raise RuntimeError(f"missing slim ffmpeg.exe: {ffmpeg_exe}")
+
+    entries: list[tuple[str, Path]] = []
+    for p in sorted(resources_dir.rglob("*")):
+        if p.is_file():
+            rel = "resources/" + p.relative_to(resources_dir).as_posix()
+            entries.append((rel, p))
+    entries.append(("ffmpeg.exe", ffmpeg_exe))
+
+    raw = bytearray()
+    raw.extend(BUNDLE_MAGIC)
+    raw.extend(struct.pack("<I", len(entries)))
+    for rel, path in entries:
+        rel_bytes = rel.encode("utf-8")
+        data = path.read_bytes()
+        raw.extend(struct.pack("<I", len(rel_bytes)))
+        raw.extend(rel_bytes)
+        raw.extend(struct.pack("<Q", len(data)))
+        raw.extend(data)
+
+    compressed = zlib.compress(bytes(raw), level=6)
+    payload_sha256 = hashlib.sha256(compressed).digest()
+
+    base_bytes = base_exe.read_bytes()
+    payload_offset = len(base_bytes)
+    footer = (
+        struct.pack("<QQ", payload_offset, len(compressed))
+        + payload_sha256
+        + FOOTER_MAGIC
+    )
+
+    out_exe.parent.mkdir(parents=True, exist_ok=True)
+    tmp_out = out_exe.with_suffix(".exe.tmp")
+    with tmp_out.open("wb") as f:
+        f.write(base_bytes)
+        f.write(compressed)
+        f.write(footer)
+    tmp_out.replace(out_exe)
+
+    return {
+        "out_exe": str(out_exe),
+        "base_bytes": len(base_bytes),
+        "raw_bundle_bytes": len(raw),
+        "compressed_bundle_bytes": len(compressed),
+        "total_bytes": out_exe.stat().st_size,
+        "entry_count": len(entries),
+        "payload_sha256": payload_sha256.hex(),
+        "exe_sha256": sha256_file(out_exe),
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Assemble and verify Tauri v2 bundled resources for Z8 ModFusion GUI v2."
@@ -426,6 +501,18 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Fail if slim Windows ffmpeg.exe is missing.",
     )
+    parser.add_argument(
+        "--pack-exe",
+        type=Path,
+        default=None,
+        help="Base compiled Tauri exe to pack into a standalone single-file exe.",
+    )
+    parser.add_argument(
+        "--pack-out",
+        type=Path,
+        default=None,
+        help="Destination path for the standalone single-file exe.",
+    )
     args = parser.parse_args(argv)
 
     repo_root = args.repo_root.resolve()
@@ -435,6 +522,19 @@ def main(argv: list[str] | None = None) -> int:
         if args.binaries_out is not None
         else repo_root / DEFAULT_BINARIES_REL
     )
+
+    if args.pack_exe is not None:
+        if args.pack_out is None:
+            raise SystemExit("--pack-out is required when --pack-exe is provided")
+        ffmpeg_exe = binaries_out / SIDECAR_FFMPEG_NAME
+        summary = pack_single_exe(
+            base_exe=args.pack_exe,
+            resources_dir=out_dir,
+            ffmpeg_exe=ffmpeg_exe,
+            out_exe=args.pack_out,
+        )
+        print(json.dumps(summary, ensure_ascii=False))
+        return 0
 
     summary = assemble_resources(
         repo_root=repo_root,

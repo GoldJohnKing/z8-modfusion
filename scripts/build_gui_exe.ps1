@@ -1,7 +1,7 @@
 ﻿<#
 本文件必须带 UTF-8 BOM：Windows PowerShell 5.1 按 BOM 识别编码。
 .SYNOPSIS
-    构建 Z8 ModFusion GUI v2（Tauri v2，Windows 10/11）。
+    构建 Z8 ModFusion GUI v2 独立单文件便携 exe（Tauri v2，Windows 10/11，无需安装）。
 .PARAMETER RepoRoot
     仓库根目录，默认是脚本所在目录的上一级。
 .PARAMETER OutDir
@@ -41,13 +41,10 @@ foreach ($tool in @("cargo", "bun", "wsl.exe")) {
     }
 }
 
-# 2. 校验 Tauri v2 配置：禁止打入 Fixed Version WebView2
 $tauriConf = Get-Content -Path $TauriConfPath -Raw -Encoding UTF8 | ConvertFrom-Json
-if ($tauriConf.bundle.windows.webviewInstallMode.type -eq "fixedRuntime") {
-    throw "tauri.conf.json 不允许使用 fixedRuntime WebView2 模式，请改用 downloadBootstrapper。"
-}
+$version = $tauriConf.version
 
-# 3. 通过 WSL 校验或构建精简 Windows FFmpeg（LGPL-2.1-or-later）
+# 2. 通过 WSL 校验或构建精简 Windows FFmpeg（LGPL-2.1-or-later）
 $repoWsl = (& wsl.exe -e wslpath -u $RepoRoot 2>$null | Out-String).Trim()
 if ($LASTEXITCODE -ne 0 -or -not $repoWsl) {
     throw "wslpath 转换仓库路径失败：$RepoRoot"
@@ -57,7 +54,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "精简 FFmpeg 校验或构建失败"
 }
 
-# 4. 组装并校验 Tauri 资源目录与 sidecar（生成 recipes.json 并裁剪未引用模型）
+# 3. 组装并校验资源目录与 FFmpeg（生成 recipes.json 并裁剪未引用模型）
 $dataArgs = @(
     "run", "python", "scripts/build_gui_data.py",
     "--repo-root", $repoWsl,
@@ -72,15 +69,14 @@ if ($LASTEXITCODE -ne 0) {
     throw "scripts/build_gui_data.py 资源组装与校验失败"
 }
 
-# 5. 暂存到本机 NTFS 临时目录进行构建（避免 UNC 路径与跨系统 IO 性能问题）
+# 4. 暂存到本机 NTFS 临时目录编译裸 Tauri v2 exe（--no-bundle，不生成安装包）
 $stage = Join-Path $env:TEMP "z8modfusion-gui-v2-stage"
 $targetCache = Join-Path $env:TEMP "z8modfusion-gui-v2-target"
 if (Test-Path $stage) { Remove-Item -Path $stage -Recurse -Force }
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
 New-Item -ItemType Directory -Path $targetCache -Force | Out-Null
 
-# 使用 robocopy 复制源码与组装好的 resources/binaries，排除 node_modules/dist/target
-& robocopy $GuiDir $stage /E /XD node_modules dist target /NFL /NDL /NJH /NJS /NC /NS | Out-Null
+& robocopy $GuiDir $stage /E /XD node_modules dist target resources binaries /NFL /NDL /NJH /NJS /NC /NS | Out-Null
 if ($LASTEXITCODE -ge 8) {
     throw "robocopy 暂存 z8-modfusion-gui 失败（退出码 $LASTEXITCODE）"
 }
@@ -93,39 +89,47 @@ try {
         & bun install --frozen-lockfile
         if ($LASTEXITCODE -ne 0) { throw "bun install 失败" }
 
-        & bun run tauri build
-        if ($LASTEXITCODE -ne 0) { throw "tauri build 失败" }
+        & bun run tauri build --no-bundle
+        if ($LASTEXITCODE -ne 0) { throw "tauri build --no-bundle 失败" }
     } finally {
         Pop-Location
     }
 
-    # 6. 复制产物到 build/gui 并核对体积与 SHA-256
+    $baseExe = Join-Path $targetCache "release\z8-modfusion-gui.exe"
+    if (-not (Test-Path $baseExe)) {
+        throw "找不到编译产物：$baseExe"
+    }
+
+    # 5. 将校验后的 resources/ 与精简 ffmpeg.exe 打包进单一独立 exe（Z8MBNDL1 + Z8MFOOT1）
     New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
+    $outExeName = "z8-modfusion-gui-v$version-win64.exe"
+    $outExeWin = Join-Path $OutDir $outExeName
 
-    $releaseDir = Join-Path $targetCache "release"
-    $exeSrc = Join-Path $releaseDir "z8-modfusion-gui.exe"
-    if (-not (Test-Path $exeSrc)) {
-        throw "找不到编译产物：$exeSrc"
+    $baseExeWsl = (& wsl.exe -e wslpath -u $baseExe 2>$null | Out-String).Trim()
+    $outExeWsl = (& wsl.exe -e wslpath -u $outExeWin 2>$null | Out-String).Trim()
+    & wsl.exe -e bash -lc "cd '$repoWsl' && uv run python scripts/build_gui_data.py --repo-root '$repoWsl' --pack-exe '$baseExeWsl' --pack-out '$outExeWsl'"
+    if ($LASTEXITCODE -ne 0) {
+        throw "单文件 exe 打包失败"
     }
 
-    $version = $tauriConf.version
-    $portableDst = Join-Path $OutDir "z8-modfusion-gui-v$version-win64.exe"
-    Copy-Item -Path $exeSrc -Destination $portableDst -Force
-
-    $nsisDir = Join-Path $releaseDir "bundle\nsis"
-    if (Test-Path $nsisDir) {
-        Get-ChildItem -Path $nsisDir -Filter "*-setup.exe" | ForEach-Object {
-            $dst = Join-Path $OutDir $_.Name
-            Copy-Item -Path $_.FullName -Destination $dst -Force
-            $hash = (Get-FileHash -Path $dst -Algorithm SHA256).Hash.ToLowerInvariant()
-            $mb = [math]::Round($_.Length / 1MB, 2)
-            "NSIS Installer: $dst ($mb MB) SHA-256=$hash"
+    # 6. 隔离自检：把单文件 exe 复制到空临时目录并执行 --verify-bundle，验证零外部依赖可独立运行
+    $verifyDir = Join-Path $env:TEMP "z8modfusion-gui-v2-verify"
+    if (Test-Path $verifyDir) { Remove-Item -Path $verifyDir -Recurse -Force }
+    New-Item -ItemType Directory -Path $verifyDir -Force | Out-Null
+    try {
+        $isolatedExe = Join-Path $verifyDir $outExeName
+        Copy-Item -Path $outExeWin -Destination $isolatedExe -Force
+        & $isolatedExe --verify-bundle
+        if ($LASTEXITCODE -ne 0) {
+            throw "单文件 exe 隔离自检（--verify-bundle）失败（退出码 $LASTEXITCODE）"
         }
+    } finally {
+        Remove-Item -Path $verifyDir -Recurse -Force -ErrorAction SilentlyContinue
     }
 
-    $exeHash = (Get-FileHash -Path $portableDst -Algorithm SHA256).Hash.ToLowerInvariant()
-    $exeMb = [math]::Round((Get-Item $portableDst).Length / 1MB, 2)
-    "Portable Exe:   $portableDst ($exeMb MB) SHA-256=$exeHash"
+    $exeHash = (Get-FileHash -Path $outExeWin -Algorithm SHA256).Hash.ToLowerInvariant()
+    $exeMb = [math]::Round((Get-Item $outExeWin).Length / 1MB, 2)
+    "Standalone Exe: $outExeWin ($exeMb MB) SHA-256=$exeHash"
 } finally {
     $env:CARGO_TARGET_DIR = $prevTargetDir
     if (-not $KeepStage -and (Test-Path $stage)) {

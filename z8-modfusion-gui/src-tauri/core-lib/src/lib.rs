@@ -1,3 +1,4 @@
+pub mod bundle;
 pub mod cards;
 pub mod hash;
 pub mod patcher;

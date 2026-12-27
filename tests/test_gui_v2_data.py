@@ -316,3 +316,40 @@ def test_build_gui_data_assembles_pruned_tauri_resources(tmp_path: Path):
     # Slim FFmpeg sidecar copied if built
     if (REPO_ROOT / "build" / "ffmpeg-slim" / "win64" / "ffmpeg.exe").is_file():
         assert (out_binaries / "ffmpeg-x86_64-pc-windows-msvc.exe").is_file()
+
+
+def test_pack_single_exe_appends_verified_footer(tmp_path: Path):
+    base_exe = tmp_path / "base.exe"
+    base_exe.write_bytes(b"MZ-fake-pe-header-content")
+    res_dir = tmp_path / "resources"
+    (res_dir / "assets").mkdir(parents=True)
+    (res_dir / "recipes.json").write_text('{"schema_version":1}', encoding="utf-8")
+    (res_dir / "assets" / "sample.bin").write_bytes(b"sample-bytes")
+    bins_dir = tmp_path / "binaries"
+    bins_dir.mkdir()
+    (bins_dir / "ffmpeg-x86_64-pc-windows-msvc.exe").write_bytes(b"fake-ffmpeg")
+    out_exe = tmp_path / "standalone.exe"
+
+    res = subprocess.run(
+        [
+            sys.executable,
+            str(BUILD_DATA_SCRIPT),
+            "--out",
+            str(res_dir),
+            "--binaries-out",
+            str(bins_dir),
+            "--pack-exe",
+            str(base_exe),
+            "--pack-out",
+            str(out_exe),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert res.returncode == 0, res.stdout + res.stderr
+    meta = json.loads(res.stdout)
+    assert meta["entry_count"] == 3
+    blob = out_exe.read_bytes()
+    assert blob.startswith(b"MZ-fake-pe-header-content")
+    assert blob[-8:] == b"Z8MFOOT1"
+    assert len(blob) == meta["total_bytes"]

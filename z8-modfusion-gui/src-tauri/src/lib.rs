@@ -1,8 +1,17 @@
 mod commands;
 
-use std::{path::PathBuf, sync::Arc};
+use std::{
+    path::PathBuf,
+    sync::{Arc, OnceLock},
+};
 use tauri::Manager;
-use z8_modfusion_core::{shutter::ShutterManager, writer::cleanup_old_build_archives};
+use z8_modfusion_core::{
+    bundle::{default_cache_base, ensure_extracted_from_exe, ExtractedBundle},
+    recipe::{load_recipes, load_release_manifest},
+    shutter::ShutterManager,
+    system::build_app_metadata,
+    writer::cleanup_old_build_archives,
+};
 
 use commands::{
     cards::{inspect_card_dir, scan_cards},
@@ -17,7 +26,69 @@ use commands::{
     writer::{cancel_write, execute_write, WriterState},
 };
 
+static EMBEDDED_BUNDLE: OnceLock<Result<Option<ExtractedBundle>, String>> = OnceLock::new();
+
+fn embedded_bundle() -> Result<Option<&'static ExtractedBundle>, String> {
+    let res = EMBEDDED_BUNDLE.get_or_init(|| {
+        let exe = std::env::current_exe().map_err(|e| format!("无法定位当前程序路径: {e}"))?;
+        let cache = default_cache_base();
+        ensure_extracted_from_exe(&exe, &cache)
+    });
+    match res {
+        Ok(Some(b)) => Ok(Some(b)),
+        Ok(None) => Ok(None),
+        Err(e) => Err(e.clone()),
+    }
+}
+
+/// Self-check entry point invoked via `--verify-bundle`.
+pub fn verify_embedded_bundle() -> Result<String, String> {
+    let bundle = embedded_bundle()?
+        .ok_or_else(|| "当前可执行文件未包含内嵌单文件资源包（Z8MFOOT1）。".to_string())?;
+    let recipes = load_recipes(&bundle.resource_dir)?;
+    let rel = load_release_manifest(&bundle.resource_dir)?;
+    let meta = build_app_metadata(&bundle.resource_dir, env!("CARGO_PKG_VERSION"))?;
+
+    // Verify patch file and ffmpeg binary exist
+    let patch_path = bundle.resource_dir.join("patch").join(&rel.patch.filename);
+    if !patch_path.is_file() {
+        return Err(format!("缺失内嵌补丁文件: {}", patch_path.display()));
+    }
+    if !bundle.ffmpeg_bin.is_file() {
+        return Err(format!("缺失内嵌精简 FFmpeg: {}", bundle.ffmpeg_bin.display()));
+    }
+    // Verify all recipe & common assets exist
+    for a in &recipes.common_assets {
+        if !bundle.resource_dir.join(&a.source).is_file() {
+            return Err(format!("缺失公共资源: {}", a.source));
+        }
+    }
+    for r in &recipes.recipes {
+        for f in &r.files {
+            if !bundle.resource_dir.join(&f.source).is_file() {
+                return Err(format!("缺失配方模型: {}", f.source));
+            }
+        }
+    }
+
+    Ok(serde_json::json!({
+        "ok": true,
+        "cache_hit": bundle.cache_hit,
+        "payload_sha256": bundle.payload_sha256,
+        "firmware_version": rel.firmware_version,
+        "build_id": rel.build_id,
+        "recipes_count": recipes.recipes.len(),
+        "models_count": recipes.recipes[0].files.len(),
+        "components_count": meta.components.len(),
+        "ffmpeg_present": bundle.ffmpeg_bin.is_file(),
+    })
+    .to_string())
+}
+
 pub fn resolve_resource_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    if let Some(bundle) = embedded_bundle()? {
+        return Ok(bundle.resource_dir.clone());
+    }
     if let Ok(res_dir) = app.path().resource_dir() {
         if res_dir.join("recipes.json").is_file() {
             return Ok(res_dir);
@@ -27,7 +98,6 @@ pub fn resolve_resource_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
             return Ok(nested);
         }
     }
-    // Development fallback
     let dev_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources");
     if dev_dir.join("recipes.json").is_file() {
         return Ok(dev_dir);
@@ -36,6 +106,11 @@ pub fn resolve_resource_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 }
 
 pub fn resolve_ffmpeg_bin() -> PathBuf {
+    if let Ok(Some(bundle)) = embedded_bundle() {
+        if bundle.ffmpeg_bin.is_file() {
+            return bundle.ffmpeg_bin.clone();
+        }
+    }
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
             for name in ["ffmpeg.exe", "ffmpeg-x86_64-pc-windows-msvc.exe", "ffmpeg"] {
@@ -57,8 +132,9 @@ pub fn resolve_ffmpeg_bin() -> PathBuf {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // Asynchronous startup cleanup of previous temporary build folders
+    // Warm up single-file bundle extraction early in parallel with startup temp cleanup
     std::thread::spawn(cleanup_old_build_archives);
+    let _ = embedded_bundle();
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
