@@ -1315,6 +1315,7 @@ WALK_PNG = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 8
 # 假巡检 lab：真实子进程 + 回环 HTTP 服务，按剧本（script.json）回 /api/status、/api/key、
 # /api/screenshot.png、/api/stop。每次请求追加一行到 calls.log，按键事件在按键入队后的
 # 第二拍状态里出现，同拍 peer.pending_actions 清零、diag.menu.page_id 换成该键的页面。
+# 就绪后 raw_frames 一直是 9（实时取景在菜单里关闭），lcd_frames 每拍加 4。
 FAKE_WALK_LAB = r'''
 import argparse
 import json
@@ -1346,7 +1347,7 @@ PAGES = {"menu": 0x5D5, "ok": 0x5D6, "left": 0x5D7, "down": 0x5D8}
 PNG = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 8
 lock = threading.Lock()
 st = {
-    "calls": 0, "vt": 10.0, "raw": 0, "lcd": 0, "pending": 0, "fresh": False,
+    "calls": 0, "vt": 10.0, "lcd": 0, "pending": 0, "fresh": False,
     "page": 0, "deliver": None,
     "events": [{"ts": "10:00:00", "kind": "boot", "msg": "引导完成"}],
 }
@@ -1383,7 +1384,6 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     st["vt"] = round(st["vt"] + 0.5, 2)
                     if calls > 2:
-                        st["raw"] += 3
                         st["lcd"] += 4
                     if st["pending"]:
                         if st["fresh"]:  # 按键刚入队：事件未出现，动作排着 3 个
@@ -1401,7 +1401,7 @@ class Handler(BaseHTTPRequestHandler):
                         "booted": True, "ready": calls > 2, "error": None,
                         "phase": "运行中 · 菜单" if st["page"] else "运行中 · 取景",
                         "virtual_s": st["vt"], "wall_s": calls // 2,
-                        "raw_frames": st["raw"], "lcd_frames": st["lcd"],
+                        "raw_frames": 9, "lcd_frames": st["lcd"],
                         "z8_unk": 0, "z9_unk": 0, "panics": 0,
                         "diag": {"menu": {"page_id": st["page"], "page_name": "Page"}},
                         "peer": {"pending_actions": st["pending"]},
@@ -1510,11 +1510,17 @@ def test_menu_walk_smoke_posts_keys_waits_events_and_saves_png(tmp_path, monkeyp
     assert samples[0]["booted"] is False and "peer" not in samples[0]
     assert samples[-1]["ready"] is True and samples[-1]["diag"]["menu"]["page_id"] == 0x5D6
     assert all(later["t"] >= earlier["t"] for earlier, later in itertools.pairwise(samples))
-    # 末次快照是 lab 刷新后的第一拍：比前三拍每一拍的帧数都多（frames_advancing 的前提）
+    # 剧本里实时取景在就绪后关闭（raw_frames 一直是 9），LCD 一直在刷。巡检的 frames_advancing
+    # 只比 lcd_frames，所以 12 项全过；同一组快照按引导冒烟的默认（两项都比）判，它不过。
     last = samples[-1]
-    assert all(
-        last[k] > s[k] for s in samples[-4:-1] for k in ("raw_frames", "lcd_frames")
-    )
+    assert {s["raw_frames"] for s in samples if s.get("ready")} == {9}
+    assert all(last["lcd_frames"] > s["lcd_frames"] for s in samples[-4:-1])
+    with pytest.raises(RuntimeError, match="frames_advancing") as excinfo:
+        smoke_mod._validate_lab_run(out, samples, 0, process_stderr="")
+    assert str(excinfo.value).splitlines()[0] == "lab boot smoke gates failed: frames_advancing"
+    assert smoke_mod._validate_lab_run(
+        out, samples, 0, process_stderr="", advancing_keys=("lcd_frames",)
+    ) == smoke.result["gates"]
 
     # 请求顺序与请求体：两键、截图、停止；每键之后、下一个动作之前至少读了两拍状态
     segments: list[list[str]] = [[]]

@@ -29,10 +29,10 @@ MCU、时钟与两个 SPI 对端运行，按断点计数证明合成代码在整
 `/api/status` 到 `ready` 后逐键 `POST /api/key`（体 `{"key": 名, "hold_s": 0.25}`）。每键
 等 lab 记下该键的「按键」事件、虚拟时间比按键前前进 1.0 秒、排队的按键动作清零，记下
 `diag.menu.page_id`。末键后 `GET /api/screenshot.png` 存 `out_dir/final.png`，再停进程。
-门禁与引导冒烟的 12 项相同（按停止前的快照判定），另要求 `final.png` 是非空 PNG、给了
-`expect_final_page` 时末键后的页面 id 等于它。`menu_walk_smoke` 仅执行用户已确认的固定
-按键序列（如 V5 12 步扩展菜单巡检），不替代页面内容的人工核验。
-"""
+门禁与引导冒烟的 12 项相同（按停止前的快照判定），只有 `frames_advancing` 只比
+`lcd_frames`，因为实时取景在菜单里关闭、`raw_frames` 合法地停止前进。另要求 `final.png` 是
+非空 PNG、给了 `expect_final_page` 时末键后的页面 id 等于它。`menu_walk_smoke` 仅执行用户已
+确认的固定按键序列（如 V5 12 步扩展菜单巡检），不替代页面内容的人工核验。"""
 
 from __future__ import annotations
 
@@ -362,8 +362,14 @@ def _lab_gates(
     exit_code: int | None,
     *,
     process_stderr: str,
+    advancing_keys: tuple[str, ...] = ("raw_frames", "lcd_frames"),
 ) -> dict[str, bool]:
-    """按模块说明里的 12 项门禁判定一次 lab 运行，末次快照是发停止请求之前的最后一次采样。"""
+    """按模块说明里的 12 项门禁判定一次 lab 运行，末次快照是发停止请求之前的最后一次采样。
+
+    `frames_advancing` 只比 `advancing_keys` 里的帧计数：末次必须比前三拍（不足三拍时是
+    全部更早的）每一拍都多。引导冒烟两项都比；菜单巡检只比 `lcd_frames`，因为实时取景在
+    菜单里关闭，`raw_frames` 不再前进。两项的 >= 8 阈值门禁不变。
+    """
     last = samples[-1] if samples else {}
     earlier = samples[:-1][-3:]
     phase = str(last.get("phase") or "")
@@ -373,12 +379,12 @@ def _lab_gates(
         "still_ready": last.get("booted") is True and last.get("ready") is True,
         "raw_frames": _frame_count(last.get("raw_frames")) >= LAB_MIN_FRAMES,
         "lcd_frames": _frame_count(last.get("lcd_frames")) >= LAB_MIN_FRAMES,
-        # 只比三拍之前会漏掉最后一拍的冻结，所以末次必须比前三拍（不足三拍时是全部更早的）每一拍都多
+        # 只比三拍之前会漏掉最后一拍的冻结，所以末次必须比前三拍每一拍都多
         "frames_advancing": bool(earlier)
         and all(
             _frame_count(last.get(key)) > _frame_count(sample.get(key))
             for sample in earlier
-            for key in ("raw_frames", "lcd_frames")
+            for key in advancing_keys
         ),
         "no_unknown": last.get("z8_unk") == 0 and last.get("z9_unk") == 0,
         "no_panic": last.get("panics") == 0,
@@ -442,9 +448,15 @@ def _validate_lab_run(
     exit_code: int | None,
     *,
     process_stderr: str,
+    advancing_keys: tuple[str, ...] = ("raw_frames", "lcd_frames"),
 ) -> dict[str, bool]:
-    """判定一次 lab 运行的 12 项门禁：全部通过时返回门禁字典，否则抛 RuntimeError。"""
-    gates = _lab_gates(out_dir, samples, exit_code, process_stderr=process_stderr)
+    """判定一次 lab 运行的 12 项门禁：全部通过时返回门禁字典，否则抛 RuntimeError。
+
+    `advancing_keys` 传给 `_lab_gates`，决定 `frames_advancing` 比哪些帧计数。
+    """
+    gates = _lab_gates(
+        out_dir, samples, exit_code, process_stderr=process_stderr, advancing_keys=advancing_keys
+    )
     _require_lab_gates(out_dir, gates, samples, process_stderr=process_stderr)
     return gates
 
@@ -1206,9 +1218,10 @@ def menu_walk_smoke(
     """带卡在 lab 上跑固定按键序列，逐键记录菜单页 id，末页截图存 final.png。
 
     等到 `ready` 后逐键 `POST /api/key`，每键等它落地（见 `_walk_keys`）并记下
-    `diag.menu.page_id`。门禁与 boot_smoke 的 12 项相同，按停止请求之前的快照判定；另
-    要求 `final.png` 是非空 PNG，给了 `expect_final_page` 时末键后的页面 id 等于它。
-    门禁通过与否都写 `out_dir/result.json`（比引导冒烟多 `key_events` 与 `final_png`
+    `diag.menu.page_id`。门禁与 boot_smoke 的 12 项相同，按停止请求之前的快照判定，只有
+    `frames_advancing` 只比 `lcd_frames`：实时取景在菜单里关闭，`raw_frames` 合法地停止
+    前进，LCD 必须一直刷新。另要求 `final.png` 是非空 PNG，给了 `expect_final_page` 时
+    末键后的页面 id 等于它。    门禁通过与否都写 `out_dir/result.json`（比引导冒烟多 `key_events` 与 `final_png`
     两个键）。本函数只证明按键投递、无卡死无 panic，不替代页面内容的人工核验。
     """
     card_path = _validate_card(card)
@@ -1243,7 +1256,13 @@ def menu_walk_smoke(
         exit_code = lab.exit_code
         process_stderr = lab.process_stderr
 
-    gates = _lab_gates(out_dir, lab.samples, exit_code, process_stderr=process_stderr)
+    gates = _lab_gates(
+        out_dir,
+        lab.samples,
+        exit_code,
+        process_stderr=process_stderr,
+        advancing_keys=("lcd_frames",),
+    )
     log_path = out_dir / LAB_STDERR_LOG
     result = {
         "gates": gates,
@@ -1251,8 +1270,7 @@ def menu_walk_smoke(
         "lab_stopped": lab.stop_accepted and exit_code is not None,
         "exit_code": exit_code,
         "stderr_log": str(log_path),
-        "key_events": key_events,
-        "final_png": str(final_png),
+        "key_events": key_events,        "final_png": str(final_png),
     }
     (out_dir / "result.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8"
