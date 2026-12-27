@@ -1318,7 +1318,7 @@ def test_boot_smoke_and_probe_with_empty_fenestra_card(composed_main, tmp_path):
 
 @pytest.mark.release
 def test_boot_smoke_with_empty_fwext_card_is_active(composed_main, tmp_path):
-    """V3d 新目录（设计 5.2）：卡上只有空的 FWEXT 目录时引导冒烟全过，合成进入激活态。"""
+    """V3d 新目录：卡上只有空的 FWEXT 目录时引导冒烟全过，合成进入激活态。"""
     from z8aio.smoke import NF_BYPASS_NONE, NF_CTRL_MAGIC, boot_smoke, execution_probe
 
     sparse_copy_card = _load_build_r31_card().sparse_copy_card
@@ -1352,7 +1352,7 @@ def test_boot_smoke_with_empty_fwext_card_is_active(composed_main, tmp_path):
 
 
 def _probe_safe_flag_card(composed_main, tmp_path, card_name: str, label: str) -> dict:
-    """V3b 的公共部分（设计 5.2）：带 SAFE.FLAG 模板卡做探针，六级链全命中并进入安全旁路态。"""
+    """V3b 的公共部分：带 SAFE.FLAG 模板卡做探针，六级链全命中并进入安全旁路态。"""
     from z8aio.smoke import NF_BYPASS_SAFE_FLAG, NF_CTRL_MAGIC, execution_probe
 
     sparse_copy_card = _load_build_r31_card().sparse_copy_card

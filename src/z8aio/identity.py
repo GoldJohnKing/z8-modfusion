@@ -1,7 +1,7 @@
 """身份盖章：Build ID 公式（r32 时期按上游构建脚本重实现）+ 五处终写加一处 CRC16 邻域守恒断言。
 
 公式与形态依据：r32 时期从当时上游底座仓库的 from-stock-v71r7/build.py 与 r32 底座镜像实测提取。
-那个上游仓库在 2026-12-22 离开本仓库（计划丙）。同日在 z8-extended 80f3a63 底座上复核：偏移、
+在 z8-extended 80f3a63 底座上复核：偏移、
 公式和 CRC16 邻域值都相同，重算的 Build ID 等于底座 manifest 里的值 0xABB06030。
 
 - Build ID（fenestra stamp_build_id）：把文件偏移 0x9E060（VA 0x401FE060）
@@ -17,7 +17,7 @@
 - CRC16 邻域（0xEB29D0，VA 0x410129D0）：重封器管辖，本模块只守恒
   （断言不变，不写）。
 - 模块名（包容器 body[112:128]）与 CRC16（包尾）在封包层，由
-  envelope（Task 15）落笔；module_name() 在此提供派生
+  envelope 落笔；module_name() 在此提供派生
   （"05.01.p1" → "eg2070_0501p1.bi"）供其调用。
 
 写序约束：Build ID 必须最后盖（它哈希的是含前面版本位的整镜像）；

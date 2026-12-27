@@ -26,7 +26,7 @@ M1U384.BIN，另外两个投放为 M1U480.BIN。固件加载器先找 M1U384.BIN
 M1U480.BIN（z8-extended modules/ai-af/m1/z8_m1_u384_arm64.c 的 m1_model_path 与
 m1_stream_bundle 回退），所以两个卡名是同一功能位的二选一规格。
 
-清单和源文件的位置按布局解析（裁定 R60）：
+清单和源文件的位置按布局解析：
 - 开发布局（源码运行）：仓库里的 rules/card-assets.json 和 card-assets/。
 - 冻结布局（Nuitka 编译进 exe）：数据目录 z8aio_gui_data/ 里的 card-assets.json 和
   models/，33 个源文件在 models/ 下用与 card-assets/ 相同的相对路径。数据构建
@@ -618,7 +618,7 @@ def place_selection(
 ) -> dict:
     """按选择把模型文件投放到 fwext_dir（临时目录里的 FWEXT，也可以是别的目录）。
 
-    规则（设计 4.6、C12、D14、S7、D35）：
+    规则：
     - 目录不存在就创建，已存在不报错。目录本身是符号链接时拒绝（RuntimeError），
       不顺着链接改别的目录。
     - 17 个模型固定文件名：选了非原厂版本就写入或覆盖（写入这个版本自己的卡名），

@@ -75,7 +75,7 @@ def test_pointer_census_hits_fake_pointer_into_other_region():
 
 
 def test_pointer_census_default_image_len_covers_the_tail_pages():
-    """默认镜像长度是 81,874,944（设计 4.4）：指向尾部四页的文件映射指针在普查范围内。
+    """默认镜像长度是 81,874,944：指向尾部四页的文件映射指针在普查范围内。
 
     r32 的长度（81,856,277，VA 止于 0x44F70715）盖不到尾部四页，同一个指针会被漏掉。"""
     nraw_va = 0x44F71840  # 尾部页 A 的 N-RAW 跳板
@@ -165,15 +165,15 @@ def test_real_conflict_report(tmp_path):
     # DS 审计一节：掩码字是 DS 条目的银行存储，报告里不叫「间隙」
     assert "掩码单元" in text and "掩码字" in text
     assert "间隙" not in text
-    # 第三节只说自有单元在尾部四页（tail.py），不再列候选窗口（裁定 R37）：
-    # 设计 3.2 排除的保留区 0x40A06000..0x40A10000 不得再出现在报告里
+    # 第三节只说自有单元在尾部四页（tail.py），不再列候选窗口：
+    # 保留区 0x40A06000..0x40A10000 不得再出现在报告里
     assert "tail.spaf_window()" in text and "src/z8aio/tail.py" in text
     assert "0x44f71000" in text.lower() and "0x44f75000" in text.lower()
     for gone in ("free window", "空闲窗口", "0x40a06000", "0x40adc000", "0x409ed000"):
         assert gone not in text.lower(), gone
 
 
-# ---- Task 6（设计 4.7）：底座完整性、NFP 窗口完整性、自有单元只读 ----
+# ---- 底座完整性、NFP 窗口完整性、自有单元只读 ----
 
 CORE_VA = 0x44F71000  # 换窗之后 spaf core 的地址，即 tail.UNITS["spaf-core"]
 
@@ -756,7 +756,7 @@ def test_units_readonly_allowance_applies_where_the_caller_says():
         assert_units_readonly(units, {"core": frozenset({0xD0})})
 
 
-# ---- 裁定 R50：放行从直通桩签名表推出，可达代码里的一条逐字节钉定 ----
+# ---- 放行从直通桩签名表推出，可达代码里的一条逐字节钉定 ----
 
 PINNED_WORD = bytes.fromhex("49 07 00 10")  # core+0x4EC：adr x9, #0x44f715d4
 STUB_ALLOWANCE = {"core": dropped_stub_offsets(PASSTHROUGH_STUB_SIGNATURES)}
@@ -847,7 +847,7 @@ def test_units_readonly_rejects_a_self_adr_in_reachable_code():
     )
 
 
-# ---- 裁定 R54：合成镜像里没有分支进入被剔除的直通桩组 ----
+# ---- 合成镜像里没有分支进入被剔除的直通桩组 ----
 
 CORE_STUBS = dropped_stub_ranges(PASSTHROUGH_STUB_SIGNATURES, CORE_VA)
 STUB_VA = 0x40161000  # 测试用的桩区间起点：镜像偏移 0x1000
@@ -954,7 +954,7 @@ def test_compose_reports_the_three_audits(composite):
     # 计数不逐项钉死：按镜像独立复算，与 report.json 整体相等即为通过
     assert report["base_integrity"] == assert_base_integrity(image, base, registered, reconciled)
     assert report["nfp_windows"] == assert_nfp_windows(image, base, reconciled)
-    # 自有单元只读（裁定 R50）：按镜像独立复算，与 report.json 整体相等即为通过
+    # 自有单元只读：按镜像独立复算，与 report.json 整体相等即为通过
     units = {}
     for name, key in (("core", "spaf-core"), ("arena", "spaf-arena")):
         va, length = tail.UNITS[key]
@@ -1010,7 +1010,7 @@ def test_audit_counts_match_the_pinned_facts(composite):
         }
         for group in ("apply", "revert")
     ]
-    # 自有单元只读（裁定 R50）：合成镜像里 spaf core 指向单元内部的 adrp、adr 共六条，五条在被剔除的
+    # 自有单元只读：合成镜像里 spaf core 指向单元内部的 adrp、adr 共六条，五条在被剔除的
     # 直通桩组里（放行从签名表推出），core+0x4EC 在可达代码里（逐字节钉定）。arena 一条也没有。
     units = {}
     for name, key in (("core", "spaf-core"), ("arena", "spaf-arena")):
@@ -1157,7 +1157,7 @@ def test_compose_rejects_a_self_adr_in_reachable_spaf_code(tmp_path, monkeypatch
 
 @pytest.mark.slow
 def test_compose_rejects_a_branch_into_a_dropped_stub(tmp_path, monkeypatch):
-    """可达代码 core+0x500 多出一条进入直通桩组 core+0xD0 的 b：分支不进桩的检查让合成失败（裁定 R54）。
+    """可达代码 core+0x500 多出一条进入直通桩组 core+0xD0 的 b：分支不进桩的检查让合成失败。
 
     自有单元只读审计排在前面，它放行这条分支：目标指令在被剔除的直通桩组里，分支不写单元。
     消息带形式、源地址、指令字、目标地址和桩区间。"""

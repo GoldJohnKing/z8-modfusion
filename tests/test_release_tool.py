@@ -151,7 +151,7 @@ def test_manifest_loads_and_stays_internally_consistent():
 
 @pytest.mark.release
 def test_manifest_v4_has_card_models_and_no_combinations(manifest):
-    """v4 清单去掉组合表一段，改记卡上模型文件清单和卡上资源清单（设计 4.8）。
+    """v4 清单去掉组合表一段，改记卡上模型文件清单和卡上资源清单。
 
     发布档对账：补丁事实等于补丁文件的头段，card_assets 与 card-models 的
     大小和哈希等于入库文件与产物，发布说明与清单同源。
@@ -2115,7 +2115,7 @@ def _fake_previous_release(root: Path) -> dict[str, bytes]:
     - build/aio/ 是 r32 底座 compose() 的四个产物（Build ID 0xCB2B4F19）；
     - 入库的 release-manifest.json 还记着 0xF9CAEA98，model-combinations.json 还在；
     - 归档目录里已经有真机验证过的 0xF9CAEA98 那一包，它与 build/aio/ 的同名文件
-      内容不同（裁定 R63）。
+      内容不同。
     """
     files = {
         **{f"build/aio/{name}": f"r32 product {name}".encode() for name in PREVIOUS_PRODUCTS},
@@ -2151,7 +2151,7 @@ def _snapshot(root: Path) -> dict[str, tuple[bytes, int]]:
 
 
 def test_build_release_archives_the_previous_artifacts_first(build_script, tmp_path):
-    """归档步骤（裁定 R63，评审关注点 3）：写任何输出之前，旧产物先进归档目录。
+    """归档步骤：写任何输出之前，旧产物先进归档目录。
 
     build/aio/ 的四个 r32 产物进 compose-r32-0xCB2B4F19/ 子目录；入库的旧清单和组合表
     进顶层；顶层真机验证过的那一包不动。源文件不动。再跑一次不改动任何文件。
@@ -2259,7 +2259,7 @@ def test_build_release_leaves_the_rewritten_manifest_out_of_the_archive(build_sc
 
 
 def test_release_products_dir_is_the_compose_default(build_script):
-    """发布产物目录与 compose() 的默认输出目录是同一个（裁定 R54）。"""
+    """发布产物目录与 compose() 的默认输出目录是同一个。"""
     from z8aio import compose as compose_module
 
     assert build_script.PRODUCTS_DIRNAME == Path("build") / "aio-z8ext"
@@ -2291,14 +2291,14 @@ def test_build_release_stops_when_the_archive_holds_a_different_hash(
     assert hashlib.sha256(other).hexdigest() in err
     assert hashlib.sha256(files["release-manifest.json"]).hexdigest() in err
     assert _snapshot(root) == before
-    # 裁定 R66：「什么都没写」只说一次
+    # 「什么都没写」只说一次
     assert err.count("nothing was written") == 1
 
 
 def test_archive_readme_is_rewritten_when_the_files_were_already_archived(
     build_script, tmp_path
 ):
-    """裁定 R66：这次一个文件都没有复制、归档目录里都已经在时，README.txt 缺了或旧了也要重写。"""
+    """这次一个文件都没有复制、归档目录里都已经在时，README.txt 缺了或旧了也要重写。"""
     root = tmp_path / "repo"
     _fake_previous_release(root)
     archive = root / ARCHIVE
@@ -2336,7 +2336,7 @@ def test_archive_readme_is_rewritten_when_the_files_were_already_archived(
 
 
 def test_archive_readme_names_the_build_ids_of_the_three_groups(build_script, tmp_path):
-    """裁定 R66：三组文件的 Build ID 写对。第 1 组和第 3 组是 0xF9CAEA98，第 2 组是 0xCB2B4F19。"""
+    """三组文件的 Build ID 写对。第 1 组和第 3 组是 0xF9CAEA98，第 2 组是 0xCB2B4F19。"""
     root = tmp_path / "repo"
     _fake_previous_release(root)
     build_script.archive_previous(root)
@@ -2358,7 +2358,7 @@ def test_archive_readme_names_the_build_ids_of_the_three_groups(build_script, tm
 
 
 def test_archive_compose_subdirectory_follows_the_report_build_id(build_script, tmp_path):
-    """裁定 R66：compose-r32-<Build ID> 的 Build ID 取自 build/aio/report.json 的 build_id。"""
+    """compose-r32-<Build ID> 的 Build ID 取自 build/aio/report.json 的 build_id。"""
     root = tmp_path / "repo"
     _fake_previous_release(root)
     # compose() 写的 report.json 里 build_id 是小写的 0x1234abcd；目录名和说明文字用大写，
@@ -2408,7 +2408,7 @@ def test_archive_compose_subdirectory_follows_the_report_build_id(build_script, 
 
 
 def test_release_build_script_ends_with_a_single_final_newline():
-    """裁定 R66：文件以一个换行结束。"""
+    """文件以一个换行结束。"""
     data = BUILD_SCRIPT_PATH.read_bytes()
     assert data.endswith(b"\n")
     assert not data.endswith(b"\n\n")

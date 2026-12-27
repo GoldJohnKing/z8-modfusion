@@ -262,7 +262,7 @@ def test_help_theme_tokens_and_selectors(qapp):
             assert selector in css
         assert "QFrame#helpCodeBox" not in css
         assert "QTextBrowser" not in css
-    # 帮助页与许可弹窗新增的 QLabel 字号角色，Task 3/4 的真实 QLabel 会逐一用上
+    # 帮助页与许可弹窗新增的 QLabel 字号角色，真实 QLabel 会逐一用上
     assert theme.LABEL_FONT_PT["page_title"] == (16, "bold")
     assert theme.LABEL_FONT_PT["group_title"] == (13, "bold")
     assert theme.LABEL_FONT_PT["step_badge"] == (11, "bold")
@@ -2776,7 +2776,7 @@ def test_help_catalog_matches_spec_counts_and_licenses():
     assert "本项目不提供" not in grain.description
     assert "没有在真机上验证" in grain.description
     # 新底座（z8-extended 80f3a63）没有上游真机签收记录，正文不写「已修复」，
-    # 一律写成「待真机确认」，不再引用 r32 的说法（裁定 R62，计划丙 Task 7）
+    # 一律写成「待真机确认」，不再引用 r32 的说法
     catalog_text = _catalog_text()
     assert "存储卡根目录存在 FWEXT 目录" in fenestra.items[0].description
     assert "Pure EL1 (A:)" in fenestra.items[0].description
@@ -3564,7 +3564,7 @@ def test_startup_failed_falls_back_to_win32_messagebox(monkeypatch):
     gui_main._startup_failed(ImportError("missing Qt6Widgets.dll"))
 
 
-# ---------- Task 5: 自定义对焦优化模型卡片与文字说明卡片 ----------
+# ---------- 自定义对焦优化模型卡片与文字说明卡片 ----------
 
 
 def test_model_selector_collapsed_by_default_and_passes_default_selection(
@@ -6669,7 +6669,7 @@ def test_model_card_rules_live_in_the_theme_stylesheet():
     assert f"QFrame#modelGroup {{ background: {theme.LIGHT.window}; border: none; border-radius: 6px; }}" in light
     assert f"QFrame#modelGroup {{ background: {theme.DARK.window}; border: none; border-radius: 6px; }}" in dark
 
-# ---------- FWEXT：完成框里的报告、使用手册分组（计划丙 Task 3） ----------
+# ---------- FWEXT：完成框里的报告、使用手册分组 ----------
 
 
 def test_generate_completion_box_omits_the_model_report(qapp, tmp_path, monkeypatch):

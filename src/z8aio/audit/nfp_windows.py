@@ -1,4 +1,4 @@
-"""NFP 窗口完整性审计（设计 4.7，C7）。
+"""NFP 窗口完整性审计。
 
 z8-extended 底座编进了 NFP v0.5.2。它的重定位包在 manifest.json 里列出改写的两族窗口：apply_v050
 （1,576 个应用窗口）和 revert_v040（451 个回退窗口），z8ext_facts.nfp_windows 把它们读成

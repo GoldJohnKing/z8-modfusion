@@ -4,8 +4,8 @@
 用法：
     uv run python scripts/build_release_patch.py [--root PATH] [--out PATH]
 
-流程（设计 4.8）：
-0. 归档（裁定 R63）：写任何输出之前，把 r32 底座时期的旧产物复制进
+流程：
+0. 归档：写任何输出之前，把 r32 底座时期的旧产物复制进
    build/archive-0xF9CAEA98/。build/aio/ 的四个产物（compose() 的输出，不写模型，
    Build ID 0xCB2B4F19）进 compose-r32-0xCB2B4F19/ 子目录；入库的
    release-manifest.json 和 model-combinations.json（重写和删除之前的版本）进顶层。
@@ -49,11 +49,11 @@ from z8aio.release import MANIFEST_SCHEMA, PatchError, render_patch, serialize_p
 MANIFEST_NAME = "release-manifest.json"
 PATCH_FILENAME = "Z_8_AIO_0501p1.patch"
 OUTPUT_FILENAME = "Z_8_AIO_0501p1.bin"
-# compose() 的默认输出目录（z8aio.compose.DEFAULT_OUT，裁定 R54）。
+# compose() 的默认输出目录（z8aio.compose.DEFAULT_OUT）。
 PRODUCTS_DIRNAME = Path("build") / "aio-z8ext"
 CARD_ASSETS_REL = Path("rules") / "card-assets.json"
 
-# 归档步骤（裁定 R63）只针对 r32 底座这一冻结，下面几个名字都是它的常量。
+# 归档步骤只针对 r32 底座这一冻结，下面几个名字都是它的常量。
 ARCHIVE_DIRNAME = Path("build") / "archive-0xF9CAEA98"
 ARCHIVED_BUILD_ID = "0xF9CAEA98"  # r32 底座的 05.01.p1：入库记录和顶层升级包的 Build ID
 # build/aio/ 里合成产物的 Build ID。子目录名按 build/aio/report.json 的 build_id 取，
@@ -209,7 +209,7 @@ def archive_readme(root: Path) -> str:
     lines = [
         "Z8 ModFusion 发布产物存档：r32 底座时期的 05.01.p1",
         "",
-        "本目录由 scripts/build_release_patch.py 的归档步骤生成（计划丙 Task 4，裁定 R63），",
+        "本目录由 scripts/build_release_patch.py 的归档步骤生成，",
         "只在本地保留：build/ 在 .gitignore 里。目录里有三组文件。",
         f"第 1 组和第 3 组的 Build ID 是 {ARCHIVED_BUILD_ID}，第 2 组是 {compose_build_id}。",
         "",

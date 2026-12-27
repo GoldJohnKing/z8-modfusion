@@ -110,7 +110,7 @@ def derive_chain(
     base_handler = _branch_target(base_word, CHAIN_VA)
     if base_handler is None:
         raise RuntimeError(f"base hook at {hex(CHAIN_VA)} is not a branch: {base_word:08x}")
-    # H1 加固（r32 整合设计 9.10）：链落空路径最终经底座处理器尾跳重放
+    # H1 加固：链落空路径最终经底座处理器尾跳重放
     # 原厂首指令、回到 0x4032E134，底座在此必须仍是原厂字。此前 STOCK_134_WORD
     # 只核对 spaf 落空块数据，不核对底座本身。
     if _word_at_off(base_main, CHAIN_OFF + 4) != STOCK_134_WORD:

@@ -126,7 +126,7 @@ def test_compose_audit_diff_decomposition(composed):
     assert bytes(replay) == main, "registered-write replay != composed main"
     total = sum(len(v) for v in r.applied.values())
     assert replayed == total
-    # 4) 追加区（base 尾之外，设计 4.4）：每个非零字节都在某个 owner 的登记写入区间内。
+    # 4) 追加区（base 尾之外）：每个非零字节都在某个 owner 的登记写入区间内。
     #    逐值一致性由上面的重放断言承担；card-wav 追加区之后的零填充（0x44F70708..0x44F71000）
     #    不属于任何写入，必须全零。
     grown = main[len(base) :]
@@ -167,7 +167,7 @@ def test_compose_audit_single_writer_and_coverage(composed):
                 owners.setdefault(i, set()).add(owner)
     # 白名单：身份（含 Build ID）+ 链位 + R7 交点 + N-RAW 接管位（spaf blob 与 z8aio/nraw 钩的
     # 合法双写者）+ 可执行映射记录的终点字段（cardwav 与 z8aio/tail 的合法双写者，R41）。
-    # 尾部横幅不在名单里（裁定 R54）：只有 identity 写它。
+    # 尾部横幅不在名单里：只有 identity 写它。
     entries = load_rules(Path("rules/reconciliation.json"))
     wl = identity_whitelist()
     wl.append((CHAIN_VA - VA_BASE, CHAIN_VA - VA_BASE + 4))
@@ -216,7 +216,7 @@ def test_compose_audit_single_writer_and_coverage(composed):
 def test_compose_audit_id3137_residue(composed):
     """旧 id 3137（0xC41）在合成镜像 spaf 归属区零残留。
 
-    编码分类（Task 9 方法论）：全部 spaf 落地区查 word32 整字与 cmp 族指令的
+    编码分类：全部 spaf 落地区查 word32 整字与 cmp 族指令的
     imm12。数据 span（含 AF blob）里的 `add w0,w8,#0xc41`（0x40F3F6C4）是
     32 位常量 0x06001100+0xC41 的低位拼装（AF 资源 id 族，实测
     0x40F3F684..0x40F3F6E4 连续 0xC3F..0xC42），非标题 id 触点，属合法内容，
@@ -311,7 +311,7 @@ def test_compose_identity_and_chain_sites(composed):
     assert op == 0x05, f"chain head is not b: {head:08x}"
     imm = head & 0x03FFFFFF
     tgt = CHAIN_VA + imm * 4
-    assert tgt == 0x44F6D0F8  # card-wav 桩入口（Task 12 实测）
+    assert tgt == 0x44F6D0F8  # card-wav 桩入口（实测）
     # 链尾跳板在尾部页 A +0x800，末指令指向 z8-extended 处理器 0x401ee070
     import capstone
 
@@ -332,7 +332,7 @@ def test_compose_identity_and_chain_sites(composed):
     assert base[0x14EAA90 : 0x14EAA90 + 9] == b"04.71.p3\x00"
     assert main[0x14EAA90 : 0x14EAA90 + 9] == b"05.01.p1\x00"
     assert main[0x4E04954 : 0x4E04954 + 9] == b"05.01.p1\x00"
-    # 尾部横幅：设计 4.4 起在镜像末尾 13 字节（页 D +0xFF3，VA 0x44F74FF3），前像是零页；
+    # 尾部横幅：在镜像末尾 13 字节（页 D +0xFF3，VA 0x44F74FF3），前像是零页；
     # card-wav 的 04.23 横幅（原在 0x44F70708）不再进镜像，Write.old 保留零前像
     assert main[-13:] == b"Ver.05.01.p1\x00"
     tail_w = next(
@@ -355,7 +355,7 @@ def test_compose_identity_and_chain_sites(composed):
     assert bid == compute_build_id(main)
     assert bid != z8ext_base.BASE_BUILD_ID  # 与 z8-extended 底座不同（镜像内容已变）
     # 菜单位点：0x403AF53C 的窗口起点保持原厂字节；0x403DB694 保持底座的页面查找钩子
-    # （z8-extended 的 ext_menu_page_lookup，底座字 17f77166，Task 3 的菜单规则）
+    # （z8-extended 的 ext_menu_page_lookup，底座字 17f77166）
     off = 0x403AF53C - VA_BASE
     assert main[off : off + 4] == stock[off : off + 4] == base[off : off + 4]
     off = 0x403DB694 - VA_BASE
@@ -494,7 +494,7 @@ def test_audit_applied_rejects_unsanctioned_multi_writer_and_uncovered_conflict(
             [Entry(site="range:0x4164AA90-0x4164AA99", parties=["fenestra", "z8aio/identity"], rule="R4", action="t", expected={})],
         )
 
-    # 可执行映射记录的终点字段（设计 4.4，决策 D22 与 D23，裁定 R41）：card-wav 写它的记录，
+    # 可执行映射记录的终点字段：card-wav 写它的记录，
     # z8aio/tail 再把终点字段（VA 0x44F16060，4 字节）从 0x44F71000 延到 0x44F75000。两个写者都
     # 登记在 applied 里，交点 3 字节由对账表 range:0x44F16050-0x44F16070 条目覆盖，单写者断言靠
     # 默认白名单（compose_whitelist，含 SANCTIONED_MULTI_WRITERS）放行，而且只放行终点字段的 4 字节。
@@ -531,7 +531,7 @@ def test_audit_applied_rejects_unsanctioned_multi_writer_and_uncovered_conflict(
 
 
 def test_default_out_dir_is_aio_z8ext():
-    """默认输出目录按名字固定为 build/aio-z8ext（裁定 R54）。
+    """默认输出目录按名字固定为 build/aio-z8ext。
 
     它同时是发布产物目录：scripts/build_release_patch.py 把补丁 Z_8_AIO_0501p1.patch 写在这里，
     tests/test_release_tool.py 与 tests/test_gui_controller.py 从这里读补丁。compose() 每次构建
@@ -545,7 +545,7 @@ def test_default_out_dir_is_aio_z8ext():
 
 
 def test_compose_whitelist_leaves_the_banner_to_identity():
-    """compose_whitelist 不放行横幅区间（裁定 R54）：只有 identity 写横幅，第二个写者被拒绝。
+    """compose_whitelist 不放行横幅区间：只有 identity 写横幅，第二个写者被拒绝。
 
     可执行映射记录的终点字段（VA 0x44F16060 起 4 字节）仍在名单里：card-wav 与 z8aio/tail 都写它。"""
     from z8aio.compose import compose_whitelist
@@ -643,7 +643,7 @@ def test_copy_end_site_must_survive_overlays():
 
 
 def test_copy_end_assertion_accepts_only_the_base_value():
-    """设计 4.4：自有单元都在拷贝终点以上原地执行，断言只要求拷贝终点等于底座值 0x40C00000。
+    """自有单元都在拷贝终点以上原地执行，断言只要求拷贝终点等于底座值 0x40C00000。
 
     原厂值 0x408BF8F0（任何叠加层把终点改小）与高于自有单元的值都拒绝：终点只能等于底座。"""
     from z8aio.compose import assert_copy_end
@@ -683,8 +683,8 @@ def test_decode_copy_end_rejects_wrong_shape():
 def test_compose_ram_alias_census(composed):
     """终版镜像的别名普查：自有代码不落窗口，没有跨层交叉引用。
 
-    可执行映射记录（文件 VA 0x44F16050）落在别名窗口里（设计 4.4）。写它的 card-wav 记录
-    与 z8aio/tail 的终点字段都在对账条目 range:0x44F16050-0x44F16070 的区间内，按裁定 R40
+    可执行映射记录（文件 VA 0x44F16050）落在别名窗口里。写它的 card-wav 记录
+    与 z8aio/tail 的终点字段都在对账条目 range:0x44F16050-0x44F16070 的区间内，按放行规则
     单列为放行写入，不计入窗口字节，也不产生交叉引用。"""
     import json
 
@@ -799,7 +799,7 @@ def test_idempotent_bucket_contents(composed):
     assert {o: len(v) for o, v in report["idempotent"].items()} == {"spaf": 6, "cardwav": 4}
 
 
-# ---- Task 3：_Reconciler.decide 对 R4 身份区非 identity 写者的跳过顺序防线 ----
+# ---- _Reconciler.decide 对 R4 身份区非 identity 写者的跳过顺序防线 ----
 
 
 def _table_entries():
@@ -814,7 +814,7 @@ def test_reconciler_decide_r4_identity_skip_preserves_idempotent_order():
     """R4 身份区拦截位于 cur == w.old 分支内（cur == w.new 之后）。
 
     三条身份条目取自对账表真表（D23）：当事方列全 z8ext、spaf、cardwav 与 z8aio/identity。
-    少了 spaf 或 cardwav，该方的身份写入在 decide 里会报错（兼容性分析 2.12 指出的草案缺口）。
+    少了 spaf 或 cardwav，该方的身份写入在 decide 里会报错。
 
     - 0xEB2A01（r31 与原厂同为 0x25，cardwav 写 0x25 -> 0x45）：整写入落入 R4 身份区返回 skip；
     - 0xEB29FD / 0x14EAA91 / 0x4E04955（cur == w.new，cardwav）：先命中幂等返回 idempotent；
@@ -1098,7 +1098,7 @@ def test_compose_failure_preserves_existing_out_dir(tmp_path, monkeypatch):
 
 @pytest.mark.slow
 def test_compose_writes_no_model(composed):
-    """合成不写模型（裁定 R44，设计 4.6 的卡上文件方案）：QData 与 PCNNP 的七个区域和描述表
+    """合成不写模型（卡上文件方案）：QData 与 PCNNP 的七个区域和描述表
     等于原厂（z8ext_facts.REGIONS），report.json 记下方案。"""
     from z8aio import fixtures, z8ext_facts
     from z8aio.identity import BUILD_ID_OFF, compute_build_id
@@ -1194,7 +1194,7 @@ def test_compose_cwburst_patches(composed):
     assert not any(gap)
 
 
-# ---- 设计 4.4 步骤 5a：延长 card-wav 的可执行映射终点 ----
+# ---- 步骤 5a：延长 card-wav 的可执行映射终点 ----
 
 
 def test_extend_exec_map_refuses_a_wrong_preimage():
@@ -1234,7 +1234,7 @@ def test_extend_exec_map_refuses_a_wrong_preimage():
 
 
 def test_assert_branches_in_range_rejects_a_far_branch():
-    """设计 4.4 的分支距离断言：挂钩字必须是一条 b 或 bl，挂钩点到目标、自有单元里每条 b、bl 到
+    """分支距离断言：挂钩字必须是一条 b 或 bl，挂钩点到目标、自有单元里每条 b、bl 到
     目标的距离都要小于 128 MiB。距离正好 128 MiB 的字能编码，但在断言之外。"""
     from z8aio.compose import assert_branches_in_range
     from z8aio.relocate import reencode_branch

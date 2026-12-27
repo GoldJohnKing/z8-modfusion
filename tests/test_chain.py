@@ -87,7 +87,7 @@ def test_pipeline_places_spaf_and_chain_shim_by_the_tail_layout(pipeline):
 
 
 def test_derive_chain_rejects_nonstock_base_word_at_chain_cont(pipeline):
-    """H1（r32 整合设计 9.10）：底座在 0x4032E134 的字必须仍是原厂字。
+    """H1：底座在 0x4032E134 的字必须仍是原厂字。
 
     链的落空路径最后经底座处理器尾跳重放原厂首指令、回到 0x4032E134；
     底座若在此已有别的字（上游挪了序言或钩形），落空回环断裂，构建期报错。
@@ -232,7 +232,7 @@ def test_migrate_unit_ids_rejects_unexpected_encoding(word, expect):
 
 
 def test_module_docstring_names_the_z8_extended_handler():
-    """模块说明写的是 z8-extended 底座的处理器与落空出口（裁定 R54），地址取自 z8ext_base。
+    """模块说明写的是 z8-extended 底座的处理器与落空出口，地址取自 z8ext_base。
 
     r32 时期写的处理器 0x401EC618 不得再出现。"""
     import z8aio.chain as chain_module

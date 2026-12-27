@@ -126,8 +126,7 @@ tag `v71.7-r17`，重建该卡时用 `--r17-legacy-dir` 指向这六个文件所
   DataLength 库写为实际用字节数，而 fsck/Windows/内核要求簇链全长——嵌入
   卡前须补齐到簇链全长并重算条目集校验和。嵌入与三路验证流程：写入 exFAT
   分区镜像 → 修正 DataLength → 嵌回 MBR 卡 → `fsck.exfat`、
-  `inspect_virtual_exfat.py` 与逐文件哈希回读（完整流程的历史记录见 Git
-  历史里已删除的 docs/analysis/smoke-r17.md 第四节）。
+  `inspect_virtual_exfat.py` 与逐文件哈希回读。
   重建二进制：Windows 侧 `dotnet publish -c Release -r linux-x64
   --self-contained`（包 LTRData.DiscUtils.ExFat 1.0.90，`NUGET_PACKAGES`
   指向临时目录）。

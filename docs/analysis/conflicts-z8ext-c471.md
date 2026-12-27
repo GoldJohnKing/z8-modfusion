@@ -1,4 +1,4 @@
-# z8-extended 底座 × 三层交叉分析（设计 4.4，实测）
+# z8-extended 底座 × 三层交叉分析
 
 写入集：z8ext（z8-extended 底座对原厂的 diff，NFP v0.5.2 已编进底座）、spaf（v36-lite 扁平化，重组对拍上游全等）、card-wav（in_main + 追加区）。
 
@@ -113,13 +113,13 @@
 | 0x4032E130 | 原厂 `d2958909` | z8-extended 底座 `17faffd0`（b → 0x401ee070） |
 | 0x4032E134 | 原厂 `d299ab88` | z8-extended 底座 `d299ab88`（非分支） |
 
-spaf 侧 0x4032E130 钩子（前像 098995d2 → b core+0x40）与 card-wav 侧 mark2_discovery_label 钩均指向本位点，三方链设计见 r32 整合设计 5.2 节。
+spaf 侧 0x4032E130 钩子（前像 098995d2 → b core+0x40）与 card-wav 侧 mark2_discovery_label 钩均指向本位点，三方链见 rules/reconciliation.json 的 va:0x4032E130 条目。
 
 ## 三、spaf 单元的窗口
 
-compose() 把 spaf core 与 arena 放在尾部四页 `0x44f71000`..`0x44f75000`（tail.spaf_window()，设计 4.4）：core 在页 A 起，arena 在页 B 起。
+compose() 把 spaf core 与 arena 放在尾部四页 `0x44f71000`..`0x44f75000`（tail.spaf_window()）：core 在页 A 起，arena 在页 B 起。
 
-自有单元只放在尾部四页，各单元与跳板的地址和长度取自 `src/z8aio/tail.py`。本报告不列候选窗口（裁定 R37）：新底座里没有无主的零区，占用图之外看似空闲的区都有主人（设计 3.2）。
+自有单元只放在尾部四页，各单元与跳板的地址和长度取自 `src/z8aio/tail.py`。本报告不列候选窗口：新底座里没有无主的零区，占用图之外看似空闲的区都有主人。
 
 ## 四、指针普查（叠加层数据指向他方区间）
 

@@ -41,7 +41,7 @@ class Resources:
     fonts: tuple[Path, ...] = ()
     # 卡上资源：清单（rules/card-assets.json 的暂存副本 card-assets.json）和 18 个源文件
     # 所在的目录（数据目录的 models/，冻结布局）。None 表示用 card_assets 模块里的
-    # 仓库路径（开发布局）。load_resources() 只在冻结布局下填这两个值（裁定 R60）。
+    # 仓库路径（开发布局）。load_resources() 只在冻结布局下填这两个值。
     card_manifest_path: Path | None = None
     card_assets_dir: Path | None = None
     # 数据目录的 manuals/，两份使用手册在这里；手工构造的 Resources 可以不给。
@@ -150,7 +150,7 @@ def load_resources(root: Path | None = None) -> Resources:
     # 冻结程序只能使用数据目录内的精简 FFmpeg，缺失时不能回落到系统 PATH。
     if frozen:
         required.append(root / "ffmpeg.exe")
-        # 冻结程序也只能使用数据目录内的卡上资源（裁定 R60）：清单在根，18 个源文件在 models/ 下。
+        # 冻结程序也只能使用数据目录内的卡上资源：清单在根，18 个源文件在 models/ 下。
         # 开发布局用仓库里的 rules/card-assets.json 和 card-assets/，这两项是 None。
         card_manifest_path = root / card_assets.DATA_MANIFEST_NAME
         card_assets_dir = models_dir

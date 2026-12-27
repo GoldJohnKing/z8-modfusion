@@ -2,9 +2,8 @@
 
 功能分组与组件许可映射集中在本模块。
 扩展功能的底座是 z8-extended：目录名是 FWEXT（原来的 FENESTRA 改名，不并存），对焦优化
-模型文件和 ZF_GRAIN.BIN 由程序放进 FWEXT，固件从卡上读取（设计
-docs/superpowers/specs/2026-12-20-z8-extended-c471-nfp-v0.5.2-integration-design.md 的 4.6 节、D7、D14）。
-第 0 组的功能条目正文按新底座（提交 80f3a63）的上游文档重写（计划丙 Task 7，裁定 R62）。
+模型文件和 ZF_GRAIN.BIN 由程序放进 FWEXT，固件从卡上读取。
+第 0 组的功能条目正文按底座（提交 80f3a63）的上游文档编写。
 HelpWindow 是左侧导航加右侧滚动卡片页的四页结构（功能列表、使用步骤、
 刷机步骤、组件与许可），外链统一经 QDesktopServices 在系统浏览器打开。
 LicenseDialog 一次显示一个组件的内嵌许可原文，支持多文档切换、

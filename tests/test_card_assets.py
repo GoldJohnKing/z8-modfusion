@@ -1070,12 +1070,12 @@ def test_place_selection_refuses_a_link_or_a_directory_at_an_owned_name(syntheti
 
 
 # ---------------------------------------------------------------------------
-# 写入方式与顺序（裁定 R59）
+# 写入方式与顺序
 # ---------------------------------------------------------------------------
 
 
 def test_place_selection_refuses_a_symlinked_fwext_directory(synthetic, tmp_path):
-    """目录本身是符号链接时拒绝（裁定 R59）：不顺着链接改别的目录，目标目录原样。"""
+    """目录本身是符号链接时拒绝：不顺着链接改别的目录，目标目录原样。"""
     manifest, assets_dir = synthetic
     real = tmp_path / "elsewhere"
     _write(real / "AFOPT0.CFG", b"user: config", old_time=True)
@@ -1143,7 +1143,7 @@ def test_place_selection_writes_through_a_temporary_file_and_replaces_the_name(
 
 
 def test_place_selection_deletes_before_it_writes(synthetic, tmp_path, monkeypatch):
-    """先删除后写入（裁定 R59）：第二个写入失败时，该删的已经删掉，第一个名字已是新内容。"""
+    """先删除后写入：第二个写入失败时，该删的已经删掉，第一个名字已是新内容。"""
     manifest, assets_dir = synthetic
     fwext = tmp_path / "out" / "FWEXT"
     for name in OWNED_NAMES:

@@ -1478,8 +1478,7 @@ def test_check_fwext_reports_an_unreadable_list(tmp_path):
 def test_generate_with_real_inputs(tmp_path):
     """端到端：真实原厂包、真实 run_build、仓库的 card-assets/ 和新底座的补丁。
 
-    补丁和 card-models.json 按仓库的 release-manifest.json 取自 build/aio-z8ext/（裁定 R57，
-    Task 4 去掉了 xfail 标记）。
+    补丁和 card-models.json 按仓库的 release-manifest.json 取自 build/aio-z8ext/。
     """
     manifest = release.load_manifest(REPO_ROOT / "release-manifest.json")
     res = Resources(

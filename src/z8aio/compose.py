@@ -1,10 +1,10 @@
 """合成器全流水线：z8-extended 底座 → spaf 变换 → 链与跳板 → card-wav → 尾部四页与审计 → 身份 → 重封。
 
-底座来自 z8ext_base（设计 4.3）。自有单元和跳板都在镜像末尾的尾部四页
-0x44F71000..0x44F75000，地址和长度取自 tail.py（设计 4.4）。合成 MAIN 长 81,874,944 字节。
+底座来自 z8ext_base。自有单元和跳板都在镜像末尾的尾部四页
+0x44F71000..0x44F75000，地址和长度取自 tail.py。合成 MAIN 长 81,874,944 字节。
 
 写序（每步带前像断言与 owner 登记，与 compose() 函数体编号一一对应）：
-1. spaf 变换：harvest → 3137 id 迁移 → 换窗到尾部页 A 到 C → 32 钩直通桩剔除（Task 3）
+1. spaf 变换：harvest → 3137 id 迁移 → 换窗到尾部页 A 到 C → 32 钩直通桩剔除
    → carrier 重定向剔除 + 保存桩事务作废（extbank 修复，见 z8aio/extbank.py：
    spaf 的 4 条 carrier 数据字改指了原厂 DS 条目 0x0200054B（扩展拍摄菜单库
    开关）与 0x02001D76 的条目表 storage 字段，令开关只能写进每次开机被模板
@@ -13,7 +13,7 @@
 2. 底座与 spaf 落地：image = base.main（z8ext 层全部在内），补零到合成长度；
    spaf 层写入按对账表裁决落地（预像匹配即写；失配位点由对账条目裁决，
    R4/R2 跳过、R7 无条件写；任何失配字节无条目覆盖或无归因即构建失败）。
-3. 链（Task 12）：derive_chain + apply_chain（链首 0x4032E130 一个字、解栈跳板
+3. 链：derive_chain + apply_chain（链首 0x4032E130 一个字、解栈跳板
    32 字节在尾部页 A +0x800、两级落空重编码与 card-wav id 迁移在层数据内）。
 3b. N-RAW 快照重映射恢复（z8aio/nraw）：spaf blob 等价存储点 0x40F3D814 挂跳板，
    跳板在尾部页 A +0x840（40 字节）。
@@ -32,16 +32,16 @@
    按快门音类型 A-E 索引），槽 kind 恢复实际值；尾段释放点从帘级 stop
    0x40F9D00C 迁到拍摄序列收尾 0x40F9D06C（唯一清 0xA03BC7014 的函数入口）。
    跳板在尾部页 D +0x200 起（详见 docs/analysis/cardwav-burst.md）。
-   合成不写模型：模型由卡上文件提供（设计 4.6，Plan C）。
-6. 身份（Task 14）：stamp_identity 终写（Build ID 最后盖；横幅在镜像末尾 13 字节）。
+   合成不写模型：模型由卡上文件提供。
+6. 身份：stamp_identity 终写（Build ID 最后盖；横幅在镜像末尾 13 字节）。
 6b. 构建期对账：分支距离、启动拷贝终点等于底座值、单写者与对账覆盖（L3）；底座完整性
    （合成镜像里与底座不同的字节都在登记写入或对账区间内，audit/base_integrity）、NFP 窗口完整性
    （NFP 的应用窗口和回退窗口里等于底座，对账位点除外，audit/nfp_windows）与自有单元只读
    （单元不写自己、不持有指向自己的 64 位字面量，指向自己的 adrp、adr 只在被剔除的直通桩组和
-   逐字节钉定的位置，audit/units_readonly，裁定 R50）、没有分支进入被剔除的直通桩组
-   （assert_no_branch_into_stubs，裁定 R54）。
+   逐字节钉定的位置，audit/units_readonly）、没有分支进入被剔除的直通桩组
+   （assert_no_branch_into_stubs）。
 6c. RAM 别名普查（M5）：自有代码与跳板不落入初始化数据段别名窗口，记录交叉引用；
-   落在对账条目区间内、且写入一方是该条目当事方的写入单列为放行（裁定 R40）。
+   落在对账条目区间内、且写入一方是该条目当事方的写入单列为放行。
 7. 重封与落盘：envelope.repack（变长模块、模块名 eg2070_0501p1.bi），全部校验通过
    后再清理并写出 out_dir。
 """
@@ -143,14 +143,14 @@ from .writeset import Write, diff_images
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 VA_BASE = 0x40160000
-# spaf 标题 id（Task 9 裁决，沿用 r17 历史规则作保守兼容；z8-extended 底座同见 D24）。
+# spaf 标题 id（沿用 r17 历史规则作保守兼容）。
 # r31 起（No-Fenestra Pure EL1，r32 与 z8-extended 沿用）已移除全部 5 个 EL0 .wlm 模块页，此处仍保守保留 0xFAD
 # （原 r17 模块页第 9 页序号 75，不超过 0xFFF），既避开 NFP v0.5.2 的区间 [0xC41, 0xCC0) 与 z8-extended
 # 的保留区间（D24，见 audit/stringids.py），也避开 r17 固定串与模块控件区间（旧值 0xCB7）。构建期由
 # choose_free_id 与 assert_new_ids 复核（见 compose 的「新 id 审计」）。
 SPAF_NEW_ID = 0xFAD
 MAIN_STOCK_LEN = 81_807_709
-# 默认输出目录（裁定 R54）：build/aio-z8ext，与 docs/manual-verification.md 记的目录相同。
+# 默认输出目录：build/aio-z8ext，与 docs/manual-verification.md 记的目录相同。
 # 这里也是发布产物目录：scripts/build_release_patch.py 把补丁 Z_8_AIO_0501p1.patch 和 card-models.json
 # 写在这里，tests/test_release_tool.py 与 tests/test_gui_controller.py 从这里读补丁。compose() 每次构建
 # 先删掉输出目录，所以单独调用 compose() 之后要重新运行 scripts/build_release_patch.py，发布测试
@@ -159,7 +159,7 @@ DEFAULT_OUT = REPO_ROOT / "build" / "aio-z8ext"
 
 # 启动拷贝终点位点（原厂 0x41184D8C）：mov x8,<终点>，之后把 ROM 的 0x40200000 起拷进 RAM 并改指。
 # 原厂值 0x408BF8F0（零区起点），z8-extended 底座值 0x40C00000。整合项目的单元与跳板都在拷贝终点
-# 以上原地执行（设计 4.4），叠加层不得改动这个位点。
+# 以上原地执行，叠加层不得改动这个位点。
 COPY_END_SITE = 0x41184D8C
 
 # 有依据的多写者字节（VA，字节数，依据）。单写者断言对它们放行，其余字节恰一个终写者。
@@ -249,7 +249,7 @@ def copy_end_unchanged(base_main: bytes, image: bytes | bytearray) -> int:
 def assert_copy_end(copy_end: int) -> None:
     """拷贝终点只能等于 z8-extended 底座的值 0x40C00000（z8ext_base.COPY_END_EXPECTED）。
 
-    设计 4.4 起自有单元都在拷贝终点以上原地执行，不再要求终点高于它们；叠加层改动这个位点
+    自有单元都在拷贝终点以上原地执行，不要求终点高于它们；叠加层改动这个位点
     （改小或改大）都让构建失败。
     """
     if copy_end != z8ext_base.COPY_END_EXPECTED:
@@ -262,7 +262,7 @@ def assert_copy_end(copy_end: int) -> None:
 def compose_whitelist() -> list[tuple[int, int]]:
     """单写者断言的白名单：身份位与有依据的多写者字节。
 
-    镜像末尾 13 字节的横幅不在名单里（裁定 R54）：只有 identity 写它，它不是多写者区间，
+    镜像末尾 13 字节的横幅不在名单里：只有 identity 写它，它不是多写者区间，
     别的层写进去由单写者断言拒绝。"""
     wl = identity_whitelist()
     wl.extend((va - VA_BASE, va - VA_BASE + n) for va, n, _ in SANCTIONED_MULTI_WRITERS)
@@ -434,7 +434,7 @@ def _register(bucket: dict[str, list[Write]], owner: str, w: Write) -> None:
 
 
 def extend_exec_map(image: bytearray) -> None:
-    """设计 4.4 步骤 5a：把 card-wav 可执行映射记录的终点从 0x44F71000 延到 0x44F75000。
+    """步骤 5a：把 card-wav 可执行映射记录的终点从 0x44F71000 延到 0x44F75000。
 
     记录在文件 VA 0x44F16050（RAM 0xA02AAB050），32 字节，格式 <IIQQQ。写入前逐字节核对前像
     等于 tail.EXEC_MAP_PREIMAGE（card-wav 写入的记录），不等就抛 RuntimeError，消息带记录地址，
@@ -469,7 +469,7 @@ def _branch_target(word: int, pc: int) -> int | None:
 
 
 def assert_branches_in_range(hooks: list[tuple[int, int]], units: list[tuple[int, bytes]]) -> None:
-    """设计 4.4 的构建期断言：自有单元相关的每条 b、bl 距离都小于 128 MiB。
+    """构建期断言：自有单元相关的每条 b、bl 距离都小于 128 MiB。
 
     hooks 是 (挂钩点 VA, 挂钩字)：各层写进镜像的跳转，每处必须是一条 b 或 bl，从挂钩点到它的
     目标要可达。units 是 (单元 VA, 单元字节)：单元里每条 4 字节对齐的 b、bl 从它自己的地址到
@@ -518,7 +518,7 @@ def compose(
 ) -> ComposeResult:
     """全流水线合成；任何前像/裁决不变式不符即抛错（不产半成品包）。
 
-    合成不写模型（裁定 R44）：模型由卡上文件提供（设计 4.6）。
+    合成不写模型：模型由卡上文件提供。
     """
     out_dir = Path(out_dir)
 
@@ -530,7 +530,7 @@ def compose(
     base_res = z8ext_base.reproduce_z8ext_base()
     base = base_res.main.read_bytes()
     z8ext_base.assert_base_shape(base)
-    # 两个 live 符号的地址每次构建从底座产物核对（设计 4.5 步 5c）：runtime 0x4019F020、wanted 0x4019FB0C
+    # 两个 live 符号的地址每次构建从底座产物核对：runtime 0x4019F020、wanted 0x4019FB0C
     z8ext_base.assert_live_symbols(z8ext_base.payload_symbols(base_res.payload_elf))
     if len(base) != tail.IMAGE_LEN - tail.GROWTH:
         raise RuntimeError(
@@ -548,7 +548,7 @@ def compose(
     spaf = harvest_spaf()
     tps = enumerate_id_touchpoints(spaf, target_id=3137)
     spaf = migrate_id(spaf, old=3137, new=SPAF_NEW_ID, touchpoints=tps)
-    # 换窗（设计 4.4）：窗口是尾部四页，core 在页 A 起，arena 在页 B 起。地址取自 tail.UNITS。
+    # 换窗：窗口是尾部四页，core 在页 A 起，arena 在页 B 起。地址取自 tail.UNITS。
     core_va, arena_va = tail.UNITS["spaf-core"][0], tail.UNITS["spaf-arena"][0]
     window = tail.spaf_window()
     plan = RelocationPlan(
@@ -603,7 +603,7 @@ def compose(
         else:
             _register(applied, "spaf", w)
 
-    # ---------- 3) 链（Task 12）----------
+    # ---------- 3) 链 ----------
     cardwav = harvest_cardwav()
     shim_va = tail.UNITS["chain-shim"][0]
     # H1（底座字断言）在 derive_chain 内执行：此时 spaf 的写入已落到内存镜像，尚未写盘。
@@ -694,7 +694,7 @@ def compose(
         unit_w = Write(u.file_offset, b"\x00" * len(u.data), u.data, "spaf", f"unit:{name}")
         _register(applied, "spaf", unit_w)
         reconciler.note_applied(unit_w)
-    # card-wav 追加区：表区与代码单元照写，末尾的 13 字节横幅不写（设计 4.4：横幅改在镜像
+    # card-wav 追加区：表区与代码单元照写，末尾的 13 字节横幅不写（横幅改在镜像
     # 末尾，由身份层终写）。card-wav 追加区的末尾必须正好是 tail.CARDWAV_APPEND_END。
     appended: list[Write] = []
     for w in cardwav.appended:
@@ -722,14 +722,14 @@ def compose(
             f"card-wav appended area ends at {VA_BASE + appended_end:#x}; the tail layout "
             f"expects {tail.CARDWAV_APPEND_END:#x}"
         )
-    # 镜像增长的算术（设计 4.4）：底座 + card-wav 追加区 + 零填充 + 四页 = 合成长度
+    # 镜像增长的算术：底座 + card-wav 追加区 + 零填充 + 四页 = 合成长度
     grown_to = appended_end + len(tail.padding(appended_end)) + (tail.TAIL_END - tail.PAGE_A)
     if grown_to != len(image):
         raise RuntimeError(
             f"image growth gives {grown_to} bytes, the image holds {len(image)}"
         )
 
-    # ---------- 5a) 延长可执行映射的终点（设计 4.4，D22）----------
+    # ---------- 5a) 延长可执行映射的终点 ----------
     extend_exec_map(image)
     exec_map_w = Write(
         tail.EXEC_MAP_VA - VA_BASE + 0x10,
@@ -805,7 +805,7 @@ def compose(
         cw_shims.append((shim_va, shim))
 
     # ---------- 5d) 模型 ----------
-    # 合成不写模型（裁定 R44）：模型由卡上文件提供（设计 4.6）。
+    # 合成不写模型：模型由卡上文件提供。
 
     # ---------- 6) 身份终写（Build ID 最后盖）----------
     # 横幅在镜像末尾 13 字节，也就是尾部页 D 的末尾（tail.BANNER_VA）。
@@ -831,7 +831,7 @@ def compose(
         )
 
     # ---------- 6b) 构建期对账 ----------
-    # 分支距离（设计 4.4）：各层的挂钩点到跳板、自有单元里的每条 b、bl 到目标，都小于 128 MiB。
+    # 分支距离：各层的挂钩点到跳板、自有单元里的每条 b、bl 到目标，都小于 128 MiB。
     cw_unit_w = cardwav.appended[1]
     assert_branches_in_range(
         [
@@ -854,23 +854,23 @@ def compose(
             *cw_shims,
         ],
     )
-    # 启动拷贝终点：叠加层不改底座的值（设计 4.4 起不再要求终点高于自有单元）。
+    # 启动拷贝终点：叠加层不改底座的值。
     assert_copy_end(copy_end_unchanged(base, image))
     audit_applied(len(image), z8ext_ws, applied, entries)
-    # 底座完整性与 NFP 窗口完整性（设计 4.7）：对账区间放行的条件是区间里与底座不同的字节都在登记
+    # 底座完整性与 NFP 窗口完整性：对账区间放行的条件是区间里与底座不同的字节都在登记
     # 写入内。登记写入与 audit_applied 看到的是同一份（applied）。
     registered = [w for writes in applied.values() for w in writes]
     reconciled = reconciled_ranges(image, base, entries, registered)
     base_integrity = assert_base_integrity(image, base, registered, reconciled)
     nfp_report = assert_nfp_windows(image, base, reconciled)
-    # 自有单元只读（设计 4.7，D26，裁定 R50）：换窗之后的 spaf core 与 arena。指向单元内部的 adrp、adr
+    # 自有单元只读：换窗之后的 spaf core 与 arena。指向单元内部的 adrp、adr
     # 只在被剔除的直通桩组里放行（偏移从 menus.PASSTHROUGH_STUB_SIGNATURES 推出），另有逐字节钉定的一条。
     units_report = assert_units_readonly(
         spaf.units,
         {"core": dropped_stub_offsets(PASSTHROUGH_STUB_SIGNATURES)},
         PINNED_SELF_REFERENCES,
     )
-    # 分支不进桩（裁定 R54）：直通桩随钩子剔除后不可达，合成镜像里不得还有分支以它们为目标。
+    # 分支不进桩：直通桩随钩子剔除后不可达，合成镜像里不得还有分支以它们为目标。
     # 桩组的地址是 core 的合成地址（页 A 起）加各组的偏移。
     assert_no_branch_into_stubs(
         image, dropped_stub_ranges(PASSTHROUGH_STUB_SIGNATURES, spaf.units["core"].va)
@@ -883,7 +883,7 @@ def compose(
     # ---------- 6c) RAM 别名普查（M5）----------
     # 自有代码与跳板不得落在初始化数据段的别名窗口 [0x4B13000, 0x4DC0000) 内；
     # 普查各层落在窗口内的写入与指向窗口内单元的交叉引用，结果写进 report.json。
-    # 落在对账条目区间内的写入（可执行映射记录）按裁定 R40 单列为放行写入。
+    # 落在对账条目区间内的写入（可执行映射记录）按 audit/ramalias 的放行规则单列为放行写入。
     own_ranges = [(u.file_offset, u.file_offset + len(u.data)) for u in spaf.units.values()]
     for shim_va, shim in (
         (spec.shim_va, spec.shim),

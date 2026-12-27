@@ -104,7 +104,7 @@ def test_load_real_rules_table():
 
 
 def test_dropped_passthrough_hooks_row_and_banner_parties():
-    """裁定 R54（设计 4.7）：对账表登记 spaf 被剔除的 32 个直通桩钩子；横幅条的当事方里没有 card-wav。"""
+    """对账表登记 spaf 被剔除的 32 个直通桩钩子；横幅条的当事方里没有 card-wav。"""
     from z8aio.menus import EXPECTED_PASSTHROUGH_COUNT, PASSTHROUGH_BASE_HOOKS
 
     entries = load_rules(Path("rules/reconciliation.json"))

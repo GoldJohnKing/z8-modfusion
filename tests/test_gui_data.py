@@ -1359,7 +1359,7 @@ def _rewrite_fake_card_manifest(repo: Path, path: str, data: bytes) -> None:
 def test_load_resources_rejects_missing_model_assets(
     tmp_path, script, resources_mod, monkeypatch, rel_path, match, frozen
 ):
-    """卡上资源清单和 18 个资源文件只有冻结程序必须带（裁定 R60）；清单、说明和手册两种布局都要。"""
+    """卡上资源清单和 18 个资源文件只有冻结程序必须带；清单、说明和手册两种布局都要。"""
     repo, patch = _fake_repo(tmp_path)
     _expected_for(script, monkeypatch)
     out = tmp_path / "data"
@@ -2025,7 +2025,7 @@ def test_gui_data_layout_has_manuals_and_assets(tmp_path, script, monkeypatch):
 def test_frozen_layout_finds_the_card_asset_manifest(
     tmp_path, script, resources_mod, monkeypatch
 ):
-    """裁定 R60：冻结程序里 catalog.py 在导入时读的清单是数据目录里的那一份，33 个源文件也在数据目录里。"""
+    """冻结程序里 catalog.py 在导入时读的清单是数据目录里的那一份，33 个源文件也在数据目录里。"""
     repo, patch = _fake_repo(tmp_path)
     _expected_for(script, monkeypatch)
     frozen_root = tmp_path / "frozen"

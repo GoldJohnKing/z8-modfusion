@@ -637,7 +637,7 @@ def render_markdown(report: dict) -> str:
         "",
         f"零区表只看 `0x{zero_lo:X}..0x{zero_hi:X}`。每个零字节连续区去掉头尾不足一页的部分，剩下至少 4,096 字节的才列入，共 {len(runs)} 处、{sum(row['bytes'] for row in runs):,} 字节。「起点所在的 bank」是「无」时，bank 表里没有 bank 覆盖这个起点，本文不说明它的归属。",
         "",
-        "拷贝终点以下没有一段零区可以给 ModFusion 自有单元使用（设计 2.2、C5），没有 bank 归属的零区段同样不能用。",
+        "拷贝终点以下没有一段零区可以给 ModFusion 自有单元使用，没有 bank 归属的零区段同样不能用。",
         "",
         _table(
             ["起 VA", "止 VA（不含）", "字节数", "起点所在的 bank"],

@@ -11,7 +11,7 @@
 - 校验：输入哈希与身份、补丁记录结构、补丁结果冻结哈希、输出冻结
   哈希；产物升级包 + verification.json（PASS/FAIL/NOT_RUN）。
 
-对焦优化模型由存储卡 FWEXT 目录里的文件提供（设计 4.6），固件不写模型：
+对焦优化模型由存储卡 FWEXT 目录里的文件提供，固件不写模型：
 补丁结果就是最终 MAIN，流程里没有写模型的一步，也不再有模型组合表。
 
 本模块不重新编译补丁、不整合功能、不改变固件内容。发布套件镜像仓库
@@ -43,7 +43,7 @@ from .identity import module_name
 TOOL_VERSION = "1.2.0"
 MANIFEST_SCHEMA = "z8-modfusion-release/v4"
 REPO_ROOT = Path(__file__).resolve().parents[2]
-# 发布产物目录：compose() 的默认输出目录（z8aio.compose.DEFAULT_OUT，裁定 R54）。补丁和
+# 发布产物目录：compose() 的默认输出目录（z8aio.compose.DEFAULT_OUT）。补丁和
 # card-models.json 由 scripts/build_release_patch.py 写在这里。用户侧流程不读这个目录，
 # 套件组装和图形界面数据构建从这里取默认的补丁。
 RELEASE_PRODUCTS_DIR = REPO_ROOT / "build" / "aio-z8ext"
@@ -271,7 +271,7 @@ def load_manifest(path: Path) -> Manifest:
         raise ManifestError(
             f"{path}: invalid device_verified {device_verified!r}, expected true or false"
         )
-    # 模型组合表随卡上模型方案取消（设计 4.8）：带 combinations 一段的清单不再接受。
+    # 模型组合表随卡上模型方案取消：带 combinations 一段的清单不再接受。
     if "combinations" in payload:
         raise ManifestError(
             f"{path}: section 'combinations' is no longer supported;"
@@ -1089,7 +1089,7 @@ def run_build(
 ) -> int:
     """build 子命令主体：验原厂包 → 提取 stock MAIN → 应用补丁 → 重封 → 报告。
 
-    模型由存储卡上的文件提供（设计 4.6），补丁结果就是最终 MAIN，这里不写模型。
+    模型由存储卡上的文件提供，补丁结果就是最终 MAIN，这里不写模型。
     """
     output_dir = Path(output_dir)
     try:
@@ -1310,7 +1310,7 @@ def run_verify(
 ) -> int:
     """verify 子命令主体：重建补丁后的 MAIN，对待验证包做全量读回校验。
 
-    模型由存储卡上的文件提供（设计 4.6），补丁结果就是最终 MAIN，这里不写模型。
+    模型由存储卡上的文件提供，补丁结果就是最终 MAIN，这里不写模型。
 
     报告默认写在被验证包所在目录（可用 output_dir 覆盖）。
     """

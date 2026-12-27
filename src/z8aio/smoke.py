@@ -798,7 +798,7 @@ def menu_walk_smoke(
 CHAIN_BASE_HANDLER_Z8EXT = 0x401EE070
 
 # 断点计数位点：链上六级（含处理器 CHAIN_BASE_HANDLER_Z8EXT）+ 六个事件驱动位。
-# 自有层的位点在合成 MAIN 末尾的尾部四页里（设计 4.4），单元地址取自 tail.UNITS：
+# 自有层的位点在合成 MAIN 末尾的尾部四页里，单元地址取自 tail.UNITS：
 # spaf 入口是 spaf core 的 +0x40，默认全开跳板的两个菜单入口是跳板的 +0x40 与 +0x80。
 # 无卡旁路与带卡激活态下，0x4032E130 文本链依次执行 0x44F6D0F8、0x44F71040、
 # 0x44F71800，最后到处理器。
@@ -818,7 +818,7 @@ PROBE_SITES = {
     tail.UNITS["spaf-defaults-shim"][0] + 0x80: "spaf-defaults-entry-2",
     tail.UNITS["spaf-arena"][0]: "spaf-arena",
 }
-# 事件驱动位（静置冒烟预期不命中，不作为门禁）。按裁定 R42，默认全开跳板的两个菜单入口
+# 事件驱动位（静置冒烟预期不命中，不作为门禁）。默认全开跳板的两个菜单入口
 # （0x44F74040、0x44F74080）也在其中。
 EVENT_DRIVEN = {
     "spaf-defaults-entry-1",

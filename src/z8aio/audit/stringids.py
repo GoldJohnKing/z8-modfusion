@@ -27,7 +27,7 @@ VA_BASE = 0x40160000
 #                    （r17 0x401CD43C 起的 umull 除以 76；0x401CD474 的 msub 求页内序号）。
 #   r17 0x401CD578：序号 > 0x49(73) 的分支里只有 0x4a(74) 取模块名，序号 75 直接走
 #                    空串出口。界面侧会请求的最大序号是 74（Apps 条目），无表达式请求 75。
-# 决策 D24（设计 v11）：字符串 id 保留模块页规则和 spaf 的 0xFAD。规则的来历是 r17 时期卡上模块的
+# 字符串 id 保留模块页规则和 spaf 的 0xFAD。规则的来历是 r17 时期卡上模块的
 # 结构，在 z8-extended 底座上只作保守约束。
 # z8-extended 底座在 0x4032E130 改挂它自己的文本处理器 live_ui_menu_text（0x401EE070），处理
 # 0x1F40..0x1F4A 与 0x1F50..0x1F6F 两个区间。区间从 0x401EE08C、0x401EE098、0x401EE0B0、
@@ -96,7 +96,7 @@ def _imm12_positions(data: bytes, base_va: int, value: int) -> list[int]:
     """cmp 族指令的 imm12 立即数等于 value 的（数据内偏移）。
 
     逐 4 字节尝试解码并跳过不可解字（线性反汇编遇字面量池即中止，
-    会漏掉后面的比较——Task 10 已修过同款毛病，此处同修）。
+    会漏掉后面的比较）。
     """
     out: list[int] = []
     for i in range(0, len(data) - 3, 4):

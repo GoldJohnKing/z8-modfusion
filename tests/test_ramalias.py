@@ -90,7 +90,7 @@ def test_census_takes_write_set_objects_and_rejects_bad_image():
 
 
 def test_census_sanctions_writes_inside_a_reconciliation_entry():
-    """裁定 R40：整条写入落在一条对账条目（va: 或 range:）的区间内、且写入的一方是该条目的当事方时，
+    """整条写入落在一条对账条目（va: 或 range:）的区间内、且写入的一方是该条目的当事方时，
     普查把它列为放行写入。
 
     放行的写入不计入窗口字节，也不算改写单元初值的写者，所以别的层引用这个单元时不报
@@ -132,7 +132,7 @@ def test_census_sanctions_writes_inside_a_reconciliation_entry():
     wide = Entry(site="range:0x44C70000-0x44C90000", parties=["a"], rule="R3", action="t")
     assert ram_alias_census(img, {"a": a, "b": b}, [wide]).sanctioned == {"a": [(0x4B20000, 0x4B20008)]}
 
-    # 写入的一方不是条目的当事方（裁定 R40 收紧）：不放行，照常计入窗口字节并报出交叉引用
+    # 写入的一方不是条目的当事方（放行规则收紧）：不放行，照常计入窗口字节并报出交叉引用
     other_party = Entry(site="range:0x44C80000-0x44C80010", parties=["z8aio/tail"], rule="R3", action="t")
     outsider = ram_alias_census(img, {"a": a, "b": b}, [other_party])
     assert outsider.window_bytes == {"a": 8, "b": 0}
@@ -148,7 +148,7 @@ def test_census_sanctions_writes_inside_a_reconciliation_entry():
 
 
 def test_placement_guard():
-    # 整合项目的单元与跳板（设计 4.4）：card-wav 追加区（底座之后）与尾部四页里的自有单元
+    # 整合项目的单元与跳板：card-wav 追加区（底座之后）与尾部四页里的自有单元
     va_base = tail.VA_BASE
     own = [(tail.CARDWAV_APPEND_END - 0x48_555 - va_base, tail.CARDWAV_APPEND_END - va_base)]
     own += [(va - va_base, va - va_base + length) for va, length in tail.UNITS.values()]

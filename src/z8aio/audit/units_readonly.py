@@ -1,4 +1,4 @@
-"""自有单元只读审计（设计 4.7，决策 D26）。
+"""自有单元只读审计。
 
 换窗之后，spaf 的 core 和 arena 在合成镜像的尾部四页里原地执行。本审计用 capstone 逐字反汇编每个单元，
 核对四条规则。任何一条不成立都抛 RuntimeError，消息列出每一条违规指令、它的 VA、单元内偏移和字节：
@@ -17,7 +17,7 @@
 2. 存储指令自带一个落在单元内的绝对地址。AArch64 没有这样的编码，按操作数判定。
 3. 单元内没有指向单元内部的 64 位字面量（4 字节对齐的 8 字节小端值）。
 4. 目标落在单元内的 adrp、adr 只允许出现在被剔除的直通桩组里（allowed_offsets），或者出现在逐字节
-   钉定的位置（pinned，裁定 R50）。直通桩在合成第 1 步随 32 个钩子一起剔除，之后不可达，桩里的
+   钉定的位置（pinned）。直通桩在合成第 1 步随 32 个钩子一起剔除，之后不可达，桩里的
    自指指令不进入规则 1 的跟踪。钉定的指令在可达代码里，它的寄存器照常进入规则 1 的跟踪。
 
 dropped_stub_offsets(stub_signatures) 从 menus.PASSTHROUGH_STUB_SIGNATURES 推出直通桩组覆盖的全部指令
@@ -26,7 +26,7 @@ dropped_stub_offsets(stub_signatures) 从 menus.PASSTHROUGH_STUB_SIGNATURES 推�
 字节），默认为空。合成镜像在钉定位置上的字节与钉定不同，或者没有那个单元，审计失败。
 全部通过时返回计数，以及每条被允许的自指指令（单元名、偏移、指令、目标、放行依据）。
 
-分支不进桩（裁定 R54）：直通桩在合成第 1 步随钩子剔除，之后不可达。合成镜像里不得还有分支
+分支不进桩：直通桩在合成第 1 步随钩子剔除，之后不可达。合成镜像里不得还有分支
 从桩组之外进入任何一个桩组。dropped_stub_ranges(stub_signatures, va) 给出桩组放在地址 va 时的
 地址区间；assert_no_branch_into_stubs(image, stub_ranges) 用 numpy 解码整个镜像，发现这样的分支
 就抛 RuntimeError。
@@ -102,7 +102,7 @@ class PinnedSelfReference:
     word: bytes
 
 
-# 逐字节钉定的自指指令（裁定 R50，2026-12-21 评审）：可达代码里唯一一条指向单元内部的 adrp、adr。
+# 逐字节钉定的自指指令：可达代码里唯一一条指向单元内部的 adrp、adr。
 # core+0x4EC 是 adr x9, #0x44f715d4（49 07 00 10）。入口 core+0x40（保留钩子 0x4032E130 的目标）在
 # core+0x60 用 bl 调 core+0x4CC；这个函数对 id 0xC40 把单元内一张表（core+0x5D4，内容是原厂函数地址
 # 和长度）的地址经 [x2] 交给调用方，不向单元内写。同一偏移换成任何别的字节，审计都失败。
@@ -127,7 +127,7 @@ class _Fact:
 
 
 def dropped_stub_offsets(stub_signatures: Mapping[int, Sequence[int]]) -> frozenset[int]:
-    """被剔除的直通桩组覆盖的全部指令偏移（裁定 R50）。
+    """被剔除的直通桩组覆盖的全部指令偏移。
 
     stub_signatures 是 menus.PASSTHROUGH_STUB_SIGNATURES：core_lite.bin 里 8 组直通桩的相对偏移到
     首指令字签名。每组从它的相对偏移起，占签名里那么多条指令。drop_passthrough_hooks 剔除指向这些桩的
@@ -157,7 +157,7 @@ def dropped_stub_ranges(stub_signatures: Mapping[int, Sequence[int]], va: int) -
 
 
 def assert_no_branch_into_stubs(image: bytes | bytearray, stub_ranges: list[range]) -> None:
-    """合成镜像里没有分支从桩组之外进入被剔除的直通桩组（裁定 R54）。否则抛 RuntimeError。
+    """合成镜像里没有分支从桩组之外进入被剔除的直通桩组。否则抛 RuntimeError。
 
     直通桩随钩子剔除之后不可达。镜像里若还有分支以它们为目标，那段代码执行的是没有对应钩子的
     残留逻辑。本函数把整个镜像按 4 字节对齐的小端字解码，每个字的地址是 VA_BASE 加它的文件偏移，
