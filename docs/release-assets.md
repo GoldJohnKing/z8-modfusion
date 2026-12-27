@@ -113,9 +113,9 @@ TRUNK1 与贴吧 E7.5-preview 发布的同名文件相同。剩余的无许可�
 发布前必须逐项确认，本文不代替这些决定：
 
 1. 补丁分发的许可评估（维护者已决定分发补丁，本项落实执行细节）。补丁对 C 3.11 的 ≥16 字节原厂子串为零，Nikon 版权问题已从设计上消除。剩余评估点：GPL 片段的源码对应（本仓库的子模块固定，建议 Release 说明中逐项列明来源与许可）。z8-extended NOTICE 的三项要求（版权声明、修改标注、GPL-3.0-only 源码）要在 Release 说明里写明。不提供 `main.main` 与最终升级包的直接下载。
-2. 项目 LICENSE：AGPL-3.0（维护者确认），根目录 `LICENSE`。覆盖范围：仓库自有代码（`src/z8aio`、`src/z8aio_gui/`、`scripts/`、`tests/`、`rules/`、`docs/`、`tools-src/`）。不覆盖各子模块（各自保留原许可：z8-extended GPL-3.0-only、z8-card-wav GPL-3.0-only、spaf GPL-3.0、NFP GPL-3.0-only、nikon-fw-key-tool GPL-3.0、z8-qemu GPL-2.0-or-later、nikon-slot-manager MIT）、原厂固件、构建产物。
+2. 项目 LICENSE：AGPL-3.0（维护者确认），根目录 `LICENSE`。覆盖范围：仓库自有代码（`src/z8aio`、`src/z8aio_gui/`、`scripts/`、`tests/`、`rules/`、`docs/`、`tools-src/`）。不覆盖各子模块（各自保留原许可：z8-extended GPL-3.0-only、z8-card-wav GPL-3.0-only、spaf GPL-3.0、NFP GPL-3.0-only、nikon-fw-key-tool GPL-3.0、z8-qemu-ycx81 GPL-2.0-or-later、nikon-slot-manager MIT）、原厂固件、构建产物。
 3. Release 标签与一致性。标签为 GUI 工具版本与固件身份的复合形式（模板：`v<GUI 工具版本>/<固件身份去掉分隔点>`，例如 `v1.1.0/05.01p1`），命令行套件名跟 GUI 工具版本。发布说明、`release-manifest.json`、脚本内版本与产物文件名同源于固件冻结值（固件身份以清单为准，后者作为内嵌内容线在发布说明中单独写明）。发布说明要写明本版 Build ID 与升级包 SHA-256（以 `SHA256SUMS.txt` 为准），并提醒存储卡上有旧 `FENESTRA` 文件夹的用户按「卡上目录的升级说明」处理。
-4. z8-qemu 子模块。子模块索引固定 `z8-qemu` 在分支 `feature/experimental-grown-main` 上的提交，本地的远端跟踪分支包含这个提交。推送状态由维护者在发布前再确认一次。用户套件不受影响，套件不含 z8-qemu。
+4. z8-qemu-ycx81 子模块固定上游 main 的提交，没有本地分支，不需要确认推送。用户套件不含它。
 5. Nikon 官方下载途径（已裁决，维护者接受现状）：官方 C 3.11 页面已下线，用户自行通过可信渠道取得恰好的 C 3.11 原包。工具按 SHA-256 与包结构双重校验，只接受 C 3.11。发布说明如实写明官方页面下线事实与「必须恰好 C 3.11」的约束。
 6. 卡上文件的再分发许可。图形界面程序携带模型文件、`ZF_GRAIN.BIN` 和两份使用手册：expeed7-models 的模型文件已有明确许可（CC BY-NC-SA 4.0 加摄影商用例外，三份许可文件随数据目录分发）；`ZF_GRAIN.BIN` 与 LUT → NP3 是剩余的无许可风险项，发布前由维护者确认接受（见第三节维护者决策）。
 7. 真机验证声明。按 `release-manifest.json` 的 `device_verified` 如实声明。用户按 [真机分阶段刷写方案](plan-device-stages.md) 执行并签收后，才把它改为 `true`，签收结果写进发布提交说明。
@@ -126,7 +126,7 @@ TRUNK1 与贴吧 E7.5-preview 发布的同名文件相同。剩余的无许可�
 
 ## 五、组装步骤（发布执行时照做）
 
-前置：本仓库处于要发布的提交上，子模块已检出（至少 `refs/z8-card-wav`、`refs/z8-extended`、`refs/NikonFirmwarePatch`、`refs/expeed7-models`、`refs/nikon-slot-manager`、`refs/lut-to-np3`、`z8-qemu`），`build/aio-z8ext/main.main` 为冻结版本（SHA-256 与 `release-manifest.json` 一致），`build/inputs/stock_main.bi` 为基准版本，`card-assets/` 和 `manuals/` 的文件与清单一致。
+前置：本仓库处于要发布的提交上，子模块已检出（至少 `refs/z8-card-wav`、`refs/z8-extended`、`refs/NikonFirmwarePatch`、`refs/expeed7-models`、`refs/nikon-slot-manager`、`refs/lut-to-np3`、`refs/z8-qemu-ycx81`），`build/aio-z8ext/main.main` 为冻结版本（SHA-256 与 `release-manifest.json` 一致），`build/inputs/stock_main.bi` 为基准版本，`card-assets/` 和 `manuals/` 的文件与清单一致。
 
 第一步，生成预编译补丁（本机约 40 秒，含应用自检）。脚本先把同名的旧产物移入带 Build ID 的存档目录，再写出补丁、`card-models.json`，并把实测值写回 `release-manifest.json`：
 

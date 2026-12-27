@@ -23,8 +23,7 @@
 | ReVa | `tools/bin/reva` | AI 辅助 Ghidra 逆向 CLI，用法见第六节。venv 在 `tools/reva-venv`，扩展在 `ghidra_12.2_PUBLIC/Ghidra/Extensions/reva`，源码在 `tools/src/reva` |
 | gdb-multiarch 17.1 | `tools/bin/gdb-multiarch` | 包装脚本，自带解包好的依赖。用于 QEMU 联调 |
 | LLDB 19.1.7 | `tools/bin/lldb-z8` | QEMU gdb-remote 客户端，A53 侧静态取证。用法与禁令见下 |
-| QEMU 11.1.1 | `z8-qemu/`（git 子模块） | Z8 全系统仿真。可执行文件在 `z8-qemu/.local/build/qemu-system-aarch64` |
-| YCX81/z8-qemu | `refs/z8-qemu-ycx81`（git 子模块） | fenestra from-stock 构建器的伴生仓，提供 experiments 辅助脚本；已退出当前构建路径，仅保留待迁移 |
+| QEMU 11.1.1 | `refs/z8-qemu-ycx81/.build/build/qemu-system-aarch64` | Z8 全系统仿真，lab 在 `refs/z8-qemu-ycx81/lab/` |
 | exfat-inject | `tools/exfat-inject/exfat-inject` | 向 exFAT 分区镜像注入目录与文件（纯用户态 .NET，免挂载），用法见第四节 |
 | preadlog.so | `tools/preadlog.so` | LD_PRELOAD 的 pread/pwrite 偏移记录器（读卡证据），用法见第四节 |
 | ExifTool 13.67 | `tools/exiftool/exiftool` | NEF 元数据与线性化表读取（纯 Perl 免安装） |
@@ -43,9 +42,8 @@ lldb 进程。也不要通过 M4 线程读 A53 地址，那会把仿真停住。
 - NFP Release 的工具包压缩包与后期 F LUT 压缩包放在 `build/inputs/nfp-v0.5.2/`
   与 `build/inputs/lut/`（构建前从对应 Release 下载）。
 - `card-assets/` 与 `manuals/` 是图形界面数据构建的输入，同样不入库。
-- QEMU 冒烟（release 档）另需要：`z8-qemu/.local/venv/`、
-  `z8-qemu/.local/firmware/EX.bi`、`z8-qemu/.local/sensor-14bit.raw`、
-  `z8-qemu/.local/build/qemu-system-aarch64` 与 `build/cards/` 下的模板卡。
+- QEMU 冒烟（release 档）另需要 `refs/z8-qemu-ycx81/.build/build/qemu-system-aarch64`、
+  `refs/z8-qemu-ycx81/.local/input.raw` 与 `build/cards/` 下的模板卡。
 - 交互核验会话的启动命令模板见本节末尾。
 
 新 worktree 第一次跑测试时，底座复现（`reproduce_z8ext_base()`）没有缓存
@@ -54,21 +52,12 @@ lldb 进程。也不要通过 M4 线程读 A53 地址，那会把仿真停住。
 ### z8-qemu 会话启动命令模板
 
 先用稀疏复制把模板卡复制到 `/tmp/opencode/` 临时路径，再把临时副本传给
-`--card`；`<MAIN_SHA256>` 替换为 `sha256sum build/aio-z8ext/main.main` 的
-输出。在仓库根目录执行：
+`--card`。lab 不需要单独的 MCU 文件、控制令牌和 MAIN 的 SHA-256 固定值。在
+仓库根目录执行：
 
 ```sh
 cp --sparse=always build/cards/<模板卡> /tmp/opencode/<会话名>.raw
-rm -rf /tmp/opencode/<会话名>-ui-out
-z8-qemu/.local/venv/bin/python z8-qemu/tools/run_native.py \
-  --firmware build/aio-z8ext/main.main \
-  --experimental-main-sha256 <MAIN_SHA256> \
-  --mcu z8-qemu/.local/firmware/EX.bi \
-  --qemu z8-qemu/.local/build/qemu-system-aarch64 \
-  --raw z8-qemu/.local/sensor-14bit.raw \
-  --card /tmp/opencode/<会话名>.raw \
-  --output /tmp/opencode/<会话名>-ui-out \
-  --port 8778 --native-controls --seconds 1800
+uv run python refs/z8-qemu-ycx81/lab/z8_lab.py --main build/aio-z8ext/main.main --card /tmp/opencode/<会话名>.raw --reuse-card --port 8778
 ```
 
 需要读卡证据时，在命令前加
@@ -81,7 +70,7 @@ z8-qemu/.local/venv/bin/python z8-qemu/tools/run_native.py \
 
 | 值 | 存放处 |
 |---|---|
-| 十个子模块的固定提交 | git 子模块索引（`git submodule status` 可见），URL 在 `.gitmodules` |
+| 九个子模块的固定提交 | git 子模块索引（`git submodule status` 可见），URL 在 `.gitmodules` |
 | 原厂包与 stock MAIN 的哈希 | `src/z8aio/fixtures.py` |
 | 底座产物哈希、Build ID、字体哈希 | `src/z8aio/z8ext_base.py` |
 | NFP 工具包与 bundle 的哈希、子模块提交号 | `src/z8aio/z8ext_nfp.py` |
@@ -106,9 +95,8 @@ z8-qemu/.local/venv/bin/python z8-qemu/tools/run_native.py \
 | z8-extended | `refs/z8-extended` | main 的固定提交 | C 4.71 底座来源，GPL-3.0-only 带 NOTICE 署名条款，取代已移除的 fenestra-z8 |
 | z8-single-point-subject-detection | `refs/z8-single-point-subject-detection` | tag v36-lite | spaf，GPL-3.0 |
 | z8-card-wav | `refs/z8-card-wav` | tag v0.1.1 | 自定义快门音，GPL-3.0-only |
-| z8-qemu-ycx81 | `refs/z8-qemu-ycx81` | main 的固定提交 | 已退出任何构建路径，保留待迁移（fenestra 构建器伴生仓） |
+| z8-qemu-ycx81 | `refs/z8-qemu-ycx81` | main 的固定提交 | Z8 全系统仿真与 lab，引导冒烟、探针、巡检都跑在它上面 |
 | expeed7-models | `refs/expeed7-models` | main 的固定提交 | 对焦优化模型权重来源。CC BY-NC-SA 4.0 加摄影商用例外（LICENSE、EXCEPTIONS.md、NOTICE.md 随 GUI 数据目录分发），分发约束见 docs/release-assets.md |
-| z8-qemu | `z8-qemu` | 分支 `feature/experimental-grown-main` | 变长 MAIN 支持的硬前提。分支已推送到 origin；推送状态由维护者在发布前再确认一次 |
 | nikon-fw-key-tool | `nikon-fw-key-tool` | main 的固定提交 | MAIN 解密。密钥恢复需要 Z6/Z7II/Z50 三机型原厂包 |
 | nikon-slot-manager | `refs/nikon-slot-manager` | main 的固定提交 | MIT。打包时把文件里的 `FENESTRA` 字样改写为 `FWEXT`（改写结果哈希记在 companion_tools.py），源文件不改 |
 | lut-to-np3 | `refs/lut-to-np3` | main 的固定提交 | 离线 LUT 转 NP3。上游无许可授予 |
@@ -125,8 +113,9 @@ tag `v71.7-r17`，重建该卡时用 `--r17-legacy-dir` 指向这六个文件所
   分区镜像根写入目录与文件，逐文件回读 SHA256 校验。已知缺陷：目录流项的
   DataLength 库写为实际用字节数，而 fsck/Windows/内核要求簇链全长——嵌入
   卡前须补齐到簇链全长并重算条目集校验和。嵌入与三路验证流程：写入 exFAT
-  分区镜像 → 修正 DataLength → 嵌回 MBR 卡 → `fsck.exfat`、
-  `inspect_virtual_exfat.py` 与逐文件哈希回读。
+  分区镜像 → 修正 DataLength → 嵌回 MBR 卡 → `fsck.exfat`、逐文件哈希回读
+  （`build_r31_card.py` 的 `verify_card_catalog` 用 `refs/z8-qemu-ycx81/lab/exfat_card.py`
+  核对目录与哈希）。
   重建二进制：Windows 侧 `dotnet publish -c Release -r linux-x64
   --self-contained`（包 LTRData.DiscUtils.ExFat 1.0.90，`NUGET_PACKAGES`
   指向临时目录）。
@@ -136,8 +125,7 @@ tag `v71.7-r17`，重建该卡时用 `--r17-legacy-dir` 指向这六个文件所
   已知文件簇区间求交、证明读卡。无 strace 环境的替代。编译：
   `tools/llvm-19.1.7/bin/clang -shared -fPIC -O2 -o tools/preadlog.so tools-src/preadlog.c`。
 - ExifTool：`perl tools/exiftool/exiftool <参数>`（或把 `tools/exiftool/`
-  加入 PATH；NEF 审计脚本按命令名 `exiftool` 调用）。HE 解码器临时编译：
-  `tools/llvm-19.1.7/bin/clang++ -O2 -std=c++17 -I z8-qemu/qemu/nikon-he-public -I z8-qemu/qemu -o <输出> z8-qemu/tools/decode_he.cpp z8-qemu/qemu/nikon-he-runtime.cpp z8-qemu/qemu/nikon-he-public/*.cpp`。
+  加入 PATH；NEF 审计脚本按命令名 `exiftool` 调用）。
 
 ## 五、精简 FFmpeg 构建
 

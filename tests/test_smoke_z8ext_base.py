@@ -69,8 +69,7 @@ def test_execution_probe_rejects_bad_enabled_mask(tmp_path, bad):
 @pytest.mark.release
 def test_base_boot_smoke_without_card(fallback_main, tmp_path):
     result = smoke.boot_smoke(fallback_main, out_dir=tmp_path / "v1", seconds=120)
-    assert len(result.result["checks"]) >= smoke.MIN_CHECKS
-    assert result.result["owned_qemu_stopped"] is True
+    assert result.result["lab_stopped"] is True
 
 
 @pytest.mark.release

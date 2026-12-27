@@ -31,7 +31,7 @@
 - 发布前：`uv run pytest -o addopts=`（含产物对账与引导冒烟）。
 
 模板卡均由 `tools-src/exfat-inject/build_r31_card.py` 生成，并经
-`fsck.exfat -v` 与 `z8-qemu/tools/inspect_virtual_exfat.py` 双重验收。
+`fsck.exfat -v` 与 `tools-src/exfat-inject/build_r31_card.py` 的 `verify_card_catalog` 双重验收。
 本地缺失时执行 `uv run python tools-src/exfat-inject/build_r31_card.py
 --preset all` 重建；`fen-legacy` 预设要加 `--r17-legacy-dir DIR`，指向
 旧版六个插件文件（`STARTUP-Z8.0` 与五个 `.wlm`）所在目录，主检出的
@@ -58,13 +58,13 @@
 
 - 代理逐帧识别图像、猜菜单结构、试按键序列极其费时间费 Token，用户直接
   操作只要一小会儿。用户随时可以通过 web 控制端口
-  （`z8-qemu/tools/run_native.py --port`）代为操作。
+  （`refs/z8-qemu-ycx81/lab/z8_lab.py --port`）代为操作。
 - 凡是要在 z8-qemu 界面上做交互操作的验证（菜单导航、按按钮、触发快门、
   确认页面元素等），代理必须先把验证方案和交互步骤告诉用户，得到明确
   确认后才能执行；代理不得自己看截图去理解 UI，也不得自己推测菜单操作
   流程往下推进。
 - 代理可以自主完成的只有不涉及 UI 交互的部分：启动和结束会话、脚本化
-  采集（`/capture` 以及用户确认过的固定 `/button` 单键序列）、读取和
+  采集（`/api/screenshot.png` 以及用户确认过的固定 `/api/key` 单键序列）、读取和
   分析日志、状态与产物。需要代理逐帧识别图像时（比如首次探索新菜单），
   先报告预期收益和成本，用户确认后再执行。
 - 覆盖范围与检查点（步骤按当时的菜单结构现场拟定，本文不预先写死按键序列）：

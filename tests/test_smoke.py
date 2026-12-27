@@ -1,4 +1,4 @@
-"""z8-qemu 引导冒烟与带卡探针测试：最终变长合成 MAIN 的格式、卡校验与双态门禁。"""
+"""z8-qemu-ycx81 lab 引导冒烟与带卡探针测试：最终变长合成 MAIN 的格式、卡校验与双态门禁。"""
 
 from __future__ import annotations
 
@@ -2120,7 +2120,7 @@ def test_boot_smoke_final_package(composed_main, tmp_path):
     from z8aio.smoke import boot_smoke
 
     smoke = boot_smoke(composed_main, out_dir=tmp_path / "smoke-v1", seconds=120)
-    assert smoke.result["owned_qemu_stopped"] is True
+    assert smoke.result["lab_stopped"] is True
 
 
 @pytest.mark.release
@@ -2149,7 +2149,7 @@ def test_boot_smoke_and_probe_with_empty_fenestra_card(composed_main, tmp_path):
     smoke = boot_smoke(
         composed_main, out_dir=tmp_path / "smoke-v3", seconds=120, card=card_smoke
     )
-    assert smoke.result["owned_qemu_stopped"] is True
+    assert smoke.result["lab_stopped"] is True
 
     result = execution_probe(
         composed_main,
@@ -2184,7 +2184,7 @@ def test_boot_smoke_with_empty_fwext_card_is_active(composed_main, tmp_path):
     smoke = boot_smoke(
         composed_main, out_dir=tmp_path / "smoke-v3d", seconds=120, card=card_smoke
     )
-    assert smoke.result["owned_qemu_stopped"] is True
+    assert smoke.result["lab_stopped"] is True
 
     result = execution_probe(
         composed_main,
@@ -2439,12 +2439,11 @@ def test_v5_extensions_menu_walk(tmp_path, composed_main):
         tmp_path / "v5-walk-out",
         card=card_copy,
         seconds=300,
-        expect_final_ui_mode=1,
     )
 
-    events = smoke.result.get("native_interactive_inputs", [])
+    events = smoke.result.get("key_events", [])
     assert len(events) == len(V5_MENU_SEQUENCE) == 12
-    assert all(e.get("kind") == "button" for e in events)
+    assert all(isinstance(e["key"], str) for e in events)
     assert (smoke.out_dir / "final.png").is_file()
 
     # 基准模板卡必须保持逐字节不变
