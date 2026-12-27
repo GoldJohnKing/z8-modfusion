@@ -828,7 +828,7 @@ def test_boot_smoke_kills_a_stuck_lab_process(tmp_path, monkeypatch):
 
 
 def test_execution_probe_entry_guards_and_no_venv_dependency(tmp_path, monkeypatch):
-    """execution_probe 入口校验早于 rmtree，检查 SENSOR_RAW，且不依赖 VENV_PY。"""
+    """execution_probe 入口校验早于 rmtree，检查 LAB 与 SENSOR_RAW，不依赖仿真器 venv。"""
     import z8aio.smoke as smoke_mod
 
     dummy_main = tmp_path / "main.main"
@@ -845,7 +845,7 @@ def test_execution_probe_entry_guards_and_no_venv_dependency(tmp_path, monkeypat
 
     fake_qemu = tmp_path / "qemu"
     fake_qemu.write_bytes(b"q")
-    monkeypatch.setattr(smoke_mod, "VENV_PY", tmp_path / "no-venv-python")
+    monkeypatch.setattr(smoke_mod, "LAB", tmp_path / "no-lab" / "z8_lab.py")
     monkeypatch.setattr(smoke_mod, "QEMU_BIN", fake_qemu)
     monkeypatch.setattr(smoke_mod, "SENSOR_RAW", tmp_path / "no-sensor.raw")
 
@@ -892,10 +892,37 @@ def test_execution_probe_entry_guards_and_no_venv_dependency(tmp_path, monkeypat
         smoke_mod.execution_probe(dummy_main, comma_out)
     assert comma_marker.is_file()
 
-    # 3. 缺 VENV_PY 但有 QEMU_BIN、缺 SENSOR_RAW：必须报 missing synthetic sensor RAW 且不删 out_dir
-    with pytest.raises(RuntimeError, match="synthetic sensor RAW"):
+    # 3. 缺 LAB 但有 QEMU_BIN、缺 SENSOR_RAW：必须报 missing sensor RAW（连同 z8_lab.py）且不删 out_dir
+    with pytest.raises(RuntimeError, match="missing z8_lab.py.*missing sensor RAW"):
         smoke_mod.execution_probe(dummy_main, existing_out)
     assert marker.is_file()
+
+
+def test_import_lab_reports_missing_or_broken_lab(tmp_path, monkeypatch):
+    """_import_lab 缺 z8_lab.py 或导入失败时抛带 git submodule update --init 提示的 RuntimeError。"""
+    import z8aio.smoke as smoke_mod
+
+    lab_dir = tmp_path / "lab"
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    monkeypatch.delitem(sys.modules, "z8_lab", raising=False)
+
+    monkeypatch.setattr(smoke_mod, "LAB", lab_dir / "z8_lab.py")
+    with pytest.raises(RuntimeError, match=r"missing z8_lab\.py.*git submodule update --init"):
+        smoke_mod._import_lab()
+
+    lab_dir.mkdir()
+    (lab_dir / "z8_lab.py").write_text(
+        "import no_such_dependency_for_z8_lab\n", encoding="utf-8"
+    )
+    with pytest.raises(RuntimeError, match=r"z8_lab.*git submodule update --init") as excinfo:
+        smoke_mod._import_lab()
+    assert "no_such_dependency_for_z8_lab" in str(excinfo.value)
+    assert "z8_lab" not in sys.modules
+
+    (lab_dir / "z8_lab.py").write_text("VALUE = 1\n", encoding="utf-8")
+    lab = smoke_mod._import_lab()
+    assert lab.VALUE == 1
+    assert sys.path[0] == str(lab_dir)
 
 
 def test_execution_probe_stops_on_unknown_pc_checks_stderr_and_nf_ctrl(tmp_path, monkeypatch):
@@ -910,30 +937,74 @@ def test_execution_probe_stops_on_unknown_pc_checks_stderr_and_nf_ctrl(tmp_path,
     fake_sensor.write_bytes(b"s")
     valid_card = _make_minimal_exfat_card(tmp_path / "valid.raw")
 
-    monkeypatch.setattr(smoke_mod, "VENV_PY", tmp_path / "no-venv-python")
     monkeypatch.setattr(smoke_mod, "QEMU_BIN", fake_qemu)
     monkeypatch.setattr(smoke_mod, "SENSOR_RAW", fake_sensor)
 
-    def _run_with_fake_guest(
-        out_dir: Path,
-        *,
-        stream_behavior,
-        nf_ctrl_reads: list[bytes] | None = None,
-        stderr_content: str = "",
-        **probe_kwargs,
-    ):
-        state = {"stream_calls": 0, "cont_calls": 0, "read_idx": 0}
-        gate_vas = [
-            va for va, name in smoke_mod.PROBE_SITES.items() if name in smoke_mod.CHAIN_GATES
+    gate_vas = [va for va, name in smoke_mod.PROBE_SITES.items() if name in smoke_mod.CHAIN_GATES]
+    serial_state = json.dumps(
+        [
+            {"channel": ch, "pio_active": False, "tx_queued": 0, "rx_queued": 0}
+            for ch in range(10)
         ]
+    )
+
+    def _new_state() -> dict:
+        return {
+            "clock": 0.0,  # 假时钟，每次 query-status 前进 1 秒
+            "trace": [],  # 依次记下 rsp 包、QMP 命令、引导与 qtest 读取
+            "guest_ctor": None,
+            "boot_bindings": {"rx_after_flag_clear": 0x40C94164},
+            "fake_lab": None,
+            "fake_service": None,
+            "peer": None,
+            "peer_ctor": None,
+            "peer_closed": False,
+            "peer_base_replies": [],
+            "ccomp_returns": False,
+            "ccomp_offers": [],
+            "ticks": 0,
+            "spi_ctor": [],
+            "spi_clocked": [],
+            "mcu_clock_calls": 0,
+            "read_idx": 0,
+        }
+
+    def _install_fake_lab(state: dict, *, stop_pcs, nf_ctrl_reads=None, stderr_content=""):
+        """装上假 lab 模块与假时钟。
+
+        stop_pcs 是客体依次停下的 PC：假 QMP 每次 query-status 弹出一个并报「不在运行」，
+        弹完后一直报「在运行」。
+        """
+        fake_time = types.SimpleNamespace(
+            monotonic=lambda: state["clock"], sleep=lambda _s: None
+        )
+        monkeypatch.setattr(smoke_mod, "time", fake_time)
 
         class _FakeQmp:
             def __init__(self):
                 self.current_pc = 0xDEADBEEF
+                self.stop_pcs = list(stop_pcs)
+                self.running = False  # boot_z8_any_firmware 返回时客体是停着的
 
-            def command(self, name, **_kwargs):
+            def command(self, name, **kwargs):
                 if name == "cont":
-                    state["cont_calls"] += 1
+                    state["trace"].append("cont")
+                    self.running = True
+                elif name == "stop":
+                    state["trace"].append("stop")
+                    self.running = False
+                elif name == "query-status":
+                    state["clock"] += 1.0
+                    state["trace"].append("query")
+                    if self.stop_pcs:
+                        self.current_pc = self.stop_pcs.pop(0)
+                        self.running = False
+                    return {
+                        "running": self.running,
+                        "status": "running" if self.running else "debug",
+                    }
+                elif name == "qom-get" and kwargs.get("property") == "serial-state":
+                    return serial_state
                 return {}
 
             def hmp(self, _cmd, cpu):
@@ -941,155 +1012,260 @@ def test_execution_probe_stops_on_unknown_pc_checks_stderr_and_nf_ctrl(tmp_path,
                 return f"PC={pc:016x} SP=00000000"
 
         class _FakeGuest:
-            def __init__(self, _main, _qemu, _sensor, out):
-                self.command = ["qemu", "-M", "nikon-z8-lab,foo=bar"]
+            def __init__(self, *, firmware, binary, raw, out, card, scanout_live=None):
+                state["guest_ctor"] = {
+                    "firmware": firmware,
+                    "binary": binary,
+                    "raw": raw,
+                    "out": Path(out),
+                    "card": card,
+                    "scanout_live": scanout_live,
+                }
                 self.qmp = _FakeQmp()
                 self.out = Path(out)
-                self.rsp_cmds: list[str] = []
 
             def __enter__(self):
                 self.out.mkdir(parents=True, exist_ok=True)
                 if stderr_content:
-                    (self.out / "stderr.log").write_text(stderr_content, encoding="utf-8")
+                    (self.out / "stderr.log").write_text(
+                        stderr_content, encoding="utf-8"
+                    )
                 return self
 
             def __exit__(self, *_args):
                 return False
 
-            def rsp(self, cmd: str):
-                self.rsp_cmds.append(cmd)
+            def rsp(self, cmd: str, **_kwargs):
+                state["trace"].append(f"rsp:{cmd}")
                 return "OK"
 
-            def read_bytes(self, _addr: int, _size: int) -> bytes:
+            def read_bytes(self, addr: int, size: int) -> bytes:
                 assert nf_ctrl_reads is not None
+                assert (addr, size) == (smoke_mod.NF_CTRL_VA, smoke_mod.NF_CTRL_SIZE)
+                state["trace"].append("read")
                 idx = min(state["read_idx"], len(nf_ctrl_reads) - 1)
                 state["read_idx"] += 1
                 return nf_ctrl_reads[idx]
 
-        fake_full_guest = types.ModuleType("full_guest")
-        fake_full_guest.Guest = _FakeGuest
-        fake_full_guest.MAIN_SHA = ""
-        fake_rom = types.ModuleType("rom_inputs")
-        fake_rom.attach = lambda _g: None
-        fake_vcard = types.ModuleType("virtual_card")
-        fake_vcard.attach = lambda _g, _c, **_kw: None
-        fake_boot = types.ModuleType("boot_z8")
-        fake_boot.boot = lambda _g: None
-        fake_stream = types.ModuleType("stream")
+        fake_z8_lab = types.ModuleType("z8_lab")
+        fake_z8_lab.Z8LabGuest = _FakeGuest
+        fake_z8_lab.BUTTON_OFFSETS = {"menu": 0x43}
 
-        def _fake_stream_run(g, _secs, _ctrl):
-            state["stream_calls"] += 1
-            stream_behavior(g, state, gate_vas)
+        def _fake_boot(g, progress):
+            state["trace"].append("boot")
+            progress("启动固件核心 (6/6)")
+            return dict(state["boot_bindings"])
 
-        fake_stream.run = _fake_stream_run
+        fake_z8_lab.boot_z8_any_firmware = _fake_boot
 
+        class _FakeSpiWritePeer:
+            def __init__(self, _g, *, channel, wire_bits):
+                state["spi_ctor"].append((channel, wire_bits))
+
+            def clock_if_ready(self, sampled):
+                state["spi_clocked"].append(sampled["channel"])
+                return False
+
+        fake_z8_lab.FastSpiWritePeer = _FakeSpiWritePeer
+
+        def _fake_fast_pgi_save(guest, _stem, address, length):
+            return guest.read_bytes(address, length)
+
+        fake_z8_lab._fast_pgi_save = _fake_fast_pgi_save
+        state["fake_lab"] = fake_z8_lab
+
+        class _FakeMcuPeer:
+            def __init__(
+                self, _g, *, bindings, limit_frames, config_reply, all_mode_replies
+            ):
+                state["peer"] = self
+                state["peer_ctor"] = {
+                    "bindings": bindings,
+                    "limit_frames": limit_frames,
+                    "config_reply": config_reply,
+                    "all_mode_replies": all_mode_replies,
+                }
+                self.record = {"limit_frames": limit_frames, "tx": [], "rx": [], "events": []}
+
+            def handle(self):
+                return False  # MCU 边界没有命中
+
+            def clock_if_ready(self, _channels):
+                state["mcu_clock_calls"] += 1
+                return False
+
+            def queue_reply(self, wire):
+                state["peer_base_replies"].append(wire)
+
+            def close(self):
+                state["peer_closed"] = True
+
+        fake_service = types.ModuleType("service_z9_mcu")
+        fake_service.Peer = _FakeMcuPeer
+        fake_service.save = "original save"
+        state["fake_service"] = fake_service
+
+        def _fake_ccomp_queue_reply(peer, wire):
+            state["ccomp_offers"].append((peer, wire))
+            return state["ccomp_returns"]
+
+        fake_ccomp = types.ModuleType("ccomp_command_peer")
+        fake_ccomp.queue_reply = _fake_ccomp_queue_reply
+
+        class _FakeClockPeer:
+            def __init__(self, _g):
+                pass
+
+            def tick(self):
+                state["ticks"] += 1
+
+        fake_props = types.ModuleType("z8_properties")
+        fake_props.make_boundary_peer = _FakeClockPeer
+
+        monkeypatch.setattr(smoke_mod, "_import_lab", lambda: fake_z8_lab)
         for name, mod in (
-            ("full_guest", fake_full_guest),
-            ("rom_inputs", fake_rom),
-            ("virtual_card", fake_vcard),
-            ("boot_z8", fake_boot),
-            ("stream", fake_stream),
+            ("service_z9_mcu", fake_service),
+            ("ccomp_command_peer", fake_ccomp),
+            ("z8_properties", fake_props),
         ):
             monkeypatch.setitem(sys.modules, name, mod)
 
-        res = smoke_mod.execution_probe(dummy_main, out_dir, **probe_kwargs)
-        return res, state
+    # 场景 1：Stopped outside 且 4 核 PC 均不在 installed，第一次观察到停机就必须失败
+    state = _new_state()
+    _install_fake_lab(state, stop_pcs=[0x41234560])
+    with pytest.raises(RuntimeError, match="unexpected VM stop") as excinfo:
+        smoke_mod.execution_probe(dummy_main, tmp_path / "probe-unknown")
+    assert "cpu0=0x41234560" in str(excinfo.value)
+    assert state["trace"].count("query") == 1
+    assert "cont" not in state["trace"][state["trace"].index("query") :]
 
-    # 场景 1：Stopped outside 且 4 核 PC 均不在 installed，必须立刻失败（仅调用 1 次 stream_run）
-    calls_seen = []
+    # 场景 2：全部 6 个链断点命中，支持 boot_cfg_loaded 延迟就绪轮询
+    def _nf_bytes(**overrides) -> bytes:
+        fields = {
+            "magic": smoke_mod.NF_CTRL_MAGIC,
+            "boot_phase": 2,
+            "safe_bypass": 0,
+            "bypass_reason": smoke_mod.NF_BYPASS_NONE,
+            "enabled_mask": smoke_mod.NF_MOD_ALL,
+            "active_drive": 1,
+        }
+        return _make_nf_ctrl_bytes(**{**fields, **overrides})
 
-    def _unknown_stop(g, st, _gate_vas):
-        calls_seen.append(st["stream_calls"])
-        g.qmp.current_pc = 0x41234560
-        raise RuntimeError("Stopped outside known peer observation")
-
-    with pytest.raises(RuntimeError, match="unexpected VM stop"):
-        _run_with_fake_guest(tmp_path / "probe-unknown", stream_behavior=_unknown_stop)
-    assert calls_seen == [1]
-
-    # 场景 2：全部 6 个链断点命中，不发送多余 cont，且支持 boot_cfg_loaded 延迟就绪轮询
-    def _hit_all_gates(g, st, gate_vas):
-        idx = st["stream_calls"] - 1
-        if idx < len(gate_vas):
-            g.qmp.current_pc = gate_vas[idx]
-            raise RuntimeError("Stopped outside known peer observation")
-
-    nf_phase2_loading = _make_nf_ctrl_bytes(
-        magic=smoke_mod.NF_CTRL_MAGIC,
-        boot_phase=2,
-        safe_bypass=0,
-        bypass_reason=smoke_mod.NF_BYPASS_NONE,
-        enabled_mask=smoke_mod.NF_MOD_ALL,
-        active_drive=1,
-        boot_cfg_loaded=0x01,
+    state = _new_state()
+    _install_fake_lab(
+        state,
+        stop_pcs=list(gate_vas),
+        nf_ctrl_reads=[
+            _nf_bytes(boot_cfg_loaded=0x01),
+            _nf_bytes(c64_status=2, boot_cfg_loaded=0x07),
+        ],
     )
-    nf_phase2_ready = _make_nf_ctrl_bytes(
-        magic=smoke_mod.NF_CTRL_MAGIC,
-        boot_phase=2,
-        safe_bypass=0,
-        bypass_reason=smoke_mod.NF_BYPASS_NONE,
-        enabled_mask=smoke_mod.NF_MOD_ALL,
-        active_drive=1,
-        c64_status=2,
-        boot_cfg_loaded=0x07,
-    )
-    res, st = _run_with_fake_guest(
+    res = smoke_mod.execution_probe(
+        dummy_main,
         tmp_path / "probe-ok",
-        stream_behavior=_hit_all_gates,
-        nf_ctrl_reads=[nf_phase2_loading, nf_phase2_ready],
         card=valid_card,
         expect_active=True,
         expect_boot_cfg_mask=0x07,
     )
-    assert st["cont_calls"] == 0
     assert res["nf_ctrl"]["boot_cfg_loaded"] == 0x07
     assert res["nf_ctrl"]["c64_status"] == 2
+    assert res["hits"] == {hex(va): 1 for va in gate_vas}
+    assert res["names_hit"] == {name: 1 for name in smoke_mod.CHAIN_GATES}
+    assert res["names_unhit"] == sorted(smoke_mod.EVENT_DRIVEN)
+
+    trace = state["trace"]
+    # 引导握手之后、停机态装断点：全部 Z1 包都早于第一次 cont
+    installs = [trace.index(f"rsp:Z1,{va:x},4") for va in smoke_mod.PROBE_SITES]
+    assert trace.index("boot") < trace.index("stop") < min(installs)
+    assert max(installs) < trace.index("cont")
+    # 命中即时摘除：前 5 处命中后紧接 cont；最后一处门禁命中后到读控制块之间不再 cont
+    for va in gate_vas[:-1]:
+        assert trace[trace.index(f"rsp:z1,{va:x},4") + 1] == "cont"
+    last_gate = trace.index(f"rsp:z1,{gate_vas[-1]:x},4")
+    assert "cont" not in trace[last_gate : trace.index("read")]
+    # cont 共 7 次：进门禁循环 1 次，前 5 次命中后各 1 次，带卡轮询进循环 1 次
+    assert trace.count("cont") == len(gate_vas) + 1
+
+    # 对端按 lab 的 _run_worker 构造：落盘换掉、MCU 对端的边界与上限、两个 SPI 对端、时钟每轮 tick
+    assert state["fake_service"].save is state["fake_lab"]._fast_pgi_save
+    assert state["guest_ctor"] == {
+        "firmware": dummy_main,
+        "binary": fake_qemu,
+        "raw": fake_sensor,
+        "out": tmp_path / "probe-ok",
+        "card": valid_card.resolve(),
+        "scanout_live": None,
+    }
+    assert state["peer_ctor"] == {
+        "bindings": state["boot_bindings"],
+        "limit_frames": 1024,
+        "config_reply": True,
+        "all_mode_replies": True,
+    }
+    assert state["peer"].record["limit_frames"] == 1_000_000
+    assert state["spi_ctor"] == [(8, 8), (9, (9, 16))]
+    assert state["peer_closed"] is True
+    assert state["ticks"] == state["mcu_clock_calls"] == len(state["spi_clocked"]) // 2 > 0
+    assert set(state["spi_clocked"]) == {8, 9}
+    # MCU 对端的应答先交给 ccomp_command_peer，它应答了的不再交给基类
+    peer = state["peer"]
+    state["ccomp_returns"] = True
+    peer.queue_reply(b"wire-1")
+    state["ccomp_returns"] = False
+    peer.queue_reply(b"wire-2")
+    assert state["ccomp_offers"] == [(peer, b"wire-1"), (peer, b"wire-2")]
+    assert state["peer_base_replies"] == [b"wire-2"]
 
     # 场景 3：V3b 旁路原因校验——NO_CARD (1) 不得冒充 SAFE_FLAG (2)
-    nf_no_card = _make_nf_ctrl_bytes(
-        magic=smoke_mod.NF_CTRL_MAGIC,
-        boot_phase=3,
-        safe_bypass=1,
-        bypass_reason=smoke_mod.NF_BYPASS_NO_CARD,
-        enabled_mask=0,
-        active_drive=0,
+    state = _new_state()
+    _install_fake_lab(
+        state,
+        stop_pcs=list(gate_vas),
+        nf_ctrl_reads=[
+            _nf_bytes(
+                boot_phase=3,
+                safe_bypass=1,
+                bypass_reason=smoke_mod.NF_BYPASS_NO_CARD,
+                enabled_mask=0,
+                active_drive=0,
+            )
+        ],
     )
     with pytest.raises(RuntimeError, match="bypass_reason=2"):
-        _run_with_fake_guest(
+        smoke_mod.execution_probe(
+            dummy_main,
             tmp_path / "probe-wrong-bypass",
-            stream_behavior=_hit_all_gates,
-            nf_ctrl_reads=[nf_no_card],
             card=valid_card,
             expect_active=False,
             expect_bypass_reason=smoke_mod.NF_BYPASS_SAFE_FLAG,
         )
 
     # 场景 4：active_drive == 0 时 expect_active=True 必须拒绝
-    nf_bad_drive = _make_nf_ctrl_bytes(
-        magic=smoke_mod.NF_CTRL_MAGIC,
-        boot_phase=2,
-        safe_bypass=0,
-        bypass_reason=smoke_mod.NF_BYPASS_NONE,
-        enabled_mask=smoke_mod.NF_MOD_ALL,
-        active_drive=0,
+    state = _new_state()
+    _install_fake_lab(
+        state,
+        stop_pcs=list(gate_vas),
+        nf_ctrl_reads=[_nf_bytes(active_drive=0)],
     )
     with pytest.raises(RuntimeError, match="expected active"):
-        _run_with_fake_guest(
+        smoke_mod.execution_probe(
+            dummy_main,
             tmp_path / "probe-bad-drive",
-            stream_behavior=_hit_all_gates,
-            nf_ctrl_reads=[nf_bad_drive],
             card=valid_card,
             expect_active=True,
         )
 
     # 场景 5：stderr.log 含 panic 或 Z8_UNKNOWN 必须报错
-    for bad_stderr, pat in (("kernel PANIC here\n", "panic"), ("hit Z8_UNKNOWN\n", "Z8_UNKNOWN")):
+    for bad_stderr, pat in (
+        ("kernel PANIC here\n", "panic"),
+        ("hit Z8_UNKNOWN\n", "Z8_UNKNOWN"),
+    ):
+        state = _new_state()
+        _install_fake_lab(
+            state, stop_pcs=list(gate_vas), stderr_content=bad_stderr
+        )
         with pytest.raises(RuntimeError, match=pat):
-            _run_with_fake_guest(
-                tmp_path / f"probe-{pat.lower()}",
-                stream_behavior=_hit_all_gates,
-                stderr_content=bad_stderr,
-            )
+            smoke_mod.execution_probe(dummy_main, tmp_path / f"probe-{pat.lower()}")
 
 
 def test_stop_process_group_skips_killpg_when_exited(monkeypatch):

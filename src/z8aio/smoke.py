@@ -21,10 +21,14 @@
 - `session-001/stderr.log` 无 `Z8_UNKNOWN`、`PANIC`、`ABORT`；
 - lab 进程自己的 stderr 无 `Traceback`；进程退出码 0。
 
-`execution_probe` 与 `menu_walk_smoke` 调用 z8-qemu/tools 的 run_native.py 与
-full_guest/virtual_card（不修改上游）。`menu_walk_smoke` 仅执行用户已确认的固定
-按键序列（如 V5 12 步扩展菜单巡检），使用回环临时端口（--port 0）与
---native-controls，按单键时序驱动并干净停止仿真进程。
+`execution_probe` 在进程内用 refs/z8-qemu-ycx81/lab 的 `Z8LabGuest`（不修改上游）：
+`boot_z8_any_firmware` 握手后客体停在断点上，这时装 gdb 硬件断点，再带 lab 的
+MCU、时钟与两个 SPI 对端运行，按断点计数证明合成代码在整机流中执行。
+
+`menu_walk_smoke` 调用 z8-qemu/tools 的 run_native.py 与 full_guest/virtual_card
+（不修改上游）。`menu_walk_smoke` 仅执行用户已确认的固定按键序列（如 V5 12 步扩展
+菜单巡检），使用回环临时端口（--port 0）与 --native-controls，按单键时序驱动并干净
+停止仿真进程。
 """
 
 from __future__ import annotations
@@ -33,6 +37,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import shutil
 import signal
 import socket
@@ -312,6 +317,30 @@ def _require_lab_tools() -> None:
         else ""
     )
     raise RuntimeError(f"{'; '.join(missing)}{hint}")
+
+
+def _import_lab():
+    """导入 lab 的 z8_lab 模块，导入前把 LAB 所在目录加到 sys.path 最前。
+
+    z8_lab.py 缺失或导入失败时抛 RuntimeError，带 `git submodule update --init` 提示，
+    不留 FileNotFoundError 或 ImportError 的堆栈。
+    """
+    if not LAB.is_file():
+        raise RuntimeError(
+            f"missing z8_lab.py: {LAB}: the refs/z8-qemu-ycx81 submodule "
+            "is not checked out, run `git submodule update --init` first"
+        )
+    if str(LAB.parent) not in sys.path:
+        sys.path.insert(0, str(LAB.parent))
+    try:
+        import z8_lab
+    except ImportError as exc:
+        raise RuntimeError(
+            f"cannot import z8_lab from {LAB.parent} ({exc}): if the "
+            "refs/z8-qemu-ycx81 submodule is not checked out, "
+            "run `git submodule update --init` first"
+        ) from exc
+    return z8_lab
 
 
 def _free_port() -> int:
@@ -1159,6 +1188,67 @@ Z8EXT_BASE_PROBE_SITES: dict[int, str] = {
 Z8EXT_BASE_GATES: frozenset[str] = frozenset({"chain-head", "chain-base-handler"})
 
 
+def _probe_run_loop(
+    g, peer, sites, gate_vas, seconds, *, clock, spi8, spi9
+) -> tuple[dict[int, int], set[int]]:
+    """带 lab 的对端运行客体，直到 gate_vas 全部命中或 seconds 用完。
+
+    每轮照 lab 的 _run_worker：query-status 说客体在运行，就 tick 时钟对端、读
+    serial-state、给两个 SPI 对端和 MCU 对端时钟。说不在运行，先让 MCU 对端处理它的
+    边界；没处理时读 4 个核的 PC（HMP info registers）。PC 在断点表里就计数并当场摘掉
+    断点，链上每处只执行一次，摘掉才算单次命中。PC 都不在表里就抛「unexpected VM
+    stop」并列出 4 个核的 PC；MCU 对端自己停下客体（clock_if_ready 返回 True）之后的
+    那次停机不算意外。少了 SPI 对端时客体静默停滞，不报错也不停机，所以循环只能靠
+    时限结束。gate_vas 为空时没有要等的断点，只按时限运行（带卡轮询控制块用）。
+
+    返回 hits（位址到次数）与仍未命中、断点还装着的位址集合。
+    """
+    installed = set(sites)
+    hits: dict[int, int] = {}
+    peer_stopped = False
+    deadline = time.monotonic() + seconds
+
+    def gates_pending() -> bool:
+        return not gate_vas or bool(gate_vas & installed)
+
+    g.qmp.command("cont")
+    while time.monotonic() < deadline and gates_pending():
+        if not g.qmp.command("query-status")["running"]:
+            if not peer.handle():
+                pcs = {}
+                for cpu in range(4):
+                    m = re.search(r"\bPC=([0-9a-fA-F]+)", g.qmp.hmp("info registers", cpu))
+                    if m:
+                        pcs[cpu] = int(m.group(1), 16)
+                matched = set(pcs.values()) & installed
+                for pc in sorted(matched):
+                    hits[pc] = hits.get(pc, 0) + 1
+                    g.rsp(f"z1,{pc:x},4")
+                    installed.discard(pc)
+                if not matched and not peer_stopped:
+                    pcs_text = ", ".join(f"cpu{cpu}={pc:#x}" for cpu, pc in sorted(pcs.items()))
+                    raise RuntimeError(
+                        "unexpected VM stop outside installed probe breakpoints "
+                        f"({pcs_text or 'no PCs'})"
+                    )
+            peer_stopped = False
+            if not gates_pending():
+                break
+            g.qmp.command("cont")
+            continue
+        clock.tick()
+        channels = json.loads(
+            g.qmp.command("qom-get", path="/machine", property="serial-state")
+        )
+        spi_worked = spi8.clock_if_ready(channels[8]) or spi9.clock_if_ready(channels[9])
+        if peer.clock_if_ready(channels):
+            peer_stopped = True
+            continue
+        if not spi_worked:
+            time.sleep(0.002)
+    return hits, installed
+
+
 def execution_probe(
     main: Path,
     out_dir: Path,
@@ -1173,10 +1263,11 @@ def execution_probe(
 ) -> dict:
     """以断点计数证明合成新增代码在整机引导/菜单流中被执行，并在带卡时读取控制态。
 
-    无卡和带卡均将处理器 0x401EE070 ("chain-base-handler") 纳入 6 级链门禁。
-    当 card 不为 None 时，在 6 个链断点全部命中并摘除后，通过 qtest
-    read_nf_ctrl(g) 轮询等待 boot_phase in (2, 3) 终态（单次 stream_run
-    时长 35 秒墙钟，避免 10 秒切片反复重置 phase=0），校验 magic ==
+    进程内用 lab 的 Z8LabGuest 引导，在停机态装断点，带 lab 的对端运行；门禁位点的
+    断点全部命中或 seconds 用完为止。无卡和带卡均将处理器 0x401EE070
+    ("chain-base-handler") 纳入 6 级链门禁。当 card 不为 None 时，在 6 个链断点
+    全部命中并摘除后，通过 qtest read_nf_ctrl(g) 轮询等待 boot_phase in (2, 3)
+    终态（每段运行 35 秒墙钟，避免 10 秒切片反复重置 phase=0），校验 magic ==
     0x31464E5A 后将 nf_ctrl 原样写入返回字典。
 
     probe_sites 是断点表（地址到名称），gates 是其中必须全部命中的名称集合。
@@ -1188,10 +1279,6 @@ def execution_probe(
     它的默认值是 NF_MOD_ALL（0x1FF），z8-extended C 4.71 底座与底座上的合成都用这个值。
     返回字典多一个键 probe_sites，值是本次用的断点表（{十六进制地址: 名称}）。
     """
-    import re
-    import sys
-    import time as _time
-
     sites = probe_sites if probe_sites is not None else PROBE_SITES
     required = set(gates) if gates is not None else CHAIN_GATES
     if gates is not None and not required:
@@ -1248,185 +1335,167 @@ def execution_probe(
     main = Path(main)
     out_dir = Path(out_dir)
     _validate_main_out_dir(main, out_dir)
-    for path, what in (
-        (QEMU_BIN, "qemu-system-aarch64"),
-        (SENSOR_RAW, "synthetic sensor RAW"),
-    ):
-        if not path.is_file():
-            raise RuntimeError(f"missing {what}: {path}")
+    _require_lab_tools()
+    lab = _import_lab()
+    import ccomp_command_peer
+    import service_z9_mcu
+    import z8_properties
+
     if out_dir.exists():
         shutil.rmtree(out_dir)
     out_dir.parent.mkdir(parents=True, exist_ok=True)
 
-    with main.open("rb") as fh:
-        digest = hashlib.file_digest(fh, "sha256").hexdigest()
-    tools = Z8Q / "tools"
-    sys.path.insert(0, str(tools))
-    try:
-        import full_guest
-        import rom_inputs
-        import virtual_card
-        from boot_z8 import boot
-        from stream import run as stream_run
+    # 与 lab 的 _run_worker 相同：对端读客体内存不再逐字落盘成 .bin 并算 SHA-256
+    service_z9_mcu.save = lab._fast_pgi_save
 
-        full_guest.MAIN_SHA = digest  # 补钉 MAIN 换钉（同 run_native 移交）
-        g = full_guest.Guest(main, QEMU_BIN, SENSOR_RAW, out_dir)
-        g.command[g.command.index("-M") + 1] = g.command[
-            g.command.index("-M") + 1
-        ].replace("nikon-z8-lab,", "nikon-z8-full-lab,zr-sd-empty-fixture=on,")
-        g.command += [
-            "-device",
-            f"loader,file={main.resolve()},addr=0x40160000,force-raw=on,cpu-num=0",
-        ]
+    class LabMcuPeer(service_z9_mcu.Peer):
+        """lab 的 MCU 对端：应答先交给 ccomp_command_peer。"""
+
+        def queue_reply(self, wire):
+            if ccomp_command_peer.queue_reply(self, wire):
+                return
+            super().queue_reply(wire)
+
+    g = lab.Z8LabGuest(
+        firmware=main,
+        binary=QEMU_BIN,
+        raw=SENSOR_RAW,
+        out=out_dir,
+        card=card_path,
+        scanout_live=None,
+    )
+    gate_vas = {va for va, name in sites.items() if name in required}
+    hits: dict[int, int] = {}
+    nf_ctrl: dict | None = None
+
+    with g:
+        bindings = lab.boot_z8_any_firmware(g, lambda _msg: None)
+        peer = LabMcuPeer(
+            g,
+            bindings=bindings,
+            limit_frames=1024,
+            config_reply=True,
+            all_mode_replies=True,
+        )
+        peer.record["limit_frames"] = 1_000_000
+        clock = z8_properties.make_boundary_peer(g)
+        spi8 = lab.FastSpiWritePeer(g, channel=8, wire_bits=8)
+        spi9 = lab.FastSpiWritePeer(g, channel=9, wire_bits=(9, 16))
+
+        g.qmp.command("stop")  # 停机态装断点（gdb 包要求）
+        for va in sites:
+            g.rsp(f"Z1,{va:x},4")
+
+        t0 = time.monotonic()
+        hits, unhit = _probe_run_loop(
+            g, peer, sites, gate_vas, seconds, clock=clock, spi8=spi8, spi9=spi9
+        )
+        g.qmp.command("stop")
+        # 先记下仍未命中的位点，再摘断点
+        names_unhit = {sites[va] for va in unhit}
+        for va in unhit:
+            g.rsp(f"z1,{va:x},4")
+
+        names_hit = {sites[va]: n for va, n in hits.items()}
+        missing = required - set(names_hit)
+        if missing:
+            raise RuntimeError(
+                f"chain execution sites not hit in firmware flow: {sorted(missing)}"
+            )
+
         if card_path is not None:
-            virtual_card.attach(g, card_path, playback=False, native_mcu=False)
-        rom_inputs.attach(g)
+            def _nf_ctrl_ready(ctrl: dict) -> bool:
+                if ctrl["magic"] != NF_CTRL_MAGIC or ctrl["boot_phase"] not in (2, 3):
+                    return False
+                return not (
+                    expect_boot_cfg_mask is not None
+                    and ctrl["boot_phase"] == 2
+                    and (ctrl["boot_cfg_loaded"] & expect_boot_cfg_mask)
+                    != expect_boot_cfg_mask
+                )
 
-        gate_vas = {va for va, name in sites.items() if name in required}
-        hits: dict[int, int] = {}
-        nf_ctrl: dict | None = None
-
-        with g:
-            boot(g)
-            g.qmp.command("stop")  # 停止态装断点（gdb 包要求）
-            installed: set[int] = set()
-            for va in sites:
-                g.rsp(f"Z1,{va:x},4")
-                installed.add(va)
-
-            budget = 24
-            t0 = _time.monotonic()
-            while (gate_vas & installed) and budget and (_time.monotonic() - t0 < seconds):
-                budget -= 1
-                remaining = seconds - (_time.monotonic() - t0)
+            poll_deadline = max(t0 + seconds, time.monotonic() + 40.0)
+            nf_ctrl = read_nf_ctrl(g)
+            while not _nf_ctrl_ready(nf_ctrl):
+                remaining = poll_deadline - time.monotonic()
                 if remaining <= 0:
                     break
                 slice_secs = min(35, max(1, int(remaining)))
-                g.qmp.command("stop")  # stream 的 Peer 构造需停止态
-                try:
-                    stream_run(g, slice_secs, None)
-                except RuntimeError as exc:
-                    if "Stopped outside" not in str(exc):
-                        raise
-                    matched = False
-                    pcs: list[str] = []
-                    for cpu in range(4):
-                        regs = g.qmp.hmp("info registers", cpu)
-                        m = re.search(r"\bPC=([0-9a-fA-F]+)", regs)
-                        if m:
-                            pc = int(m.group(1), 16)
-                            pcs.append(f"cpu{cpu}={pc:#x}")
-                            if pc in installed:
-                                hits[pc] = hits.get(pc, 0) + 1
-                                g.rsp(f"z1,{pc:x},4")
-                                installed.discard(pc)
-                                matched = True
-                    if not matched:
-                        raise RuntimeError(
-                            f"unexpected VM stop outside installed probe breakpoints "
-                            f"({', '.join(pcs) or 'no PCs'}): {exc}"
-                        ) from exc
-
-            g.qmp.command("stop")
-            # 先记下仍未命中的位点，再摘断点（摘除会清空 installed）
-            names_unhit = {sites[va] for va in installed}
-            for va in list(installed):
-                g.rsp(f"z1,{va:x},4")
-                installed.discard(va)
-
-            names_hit = {sites[va]: n for va, n in hits.items()}
-            missing = required - set(names_hit)
-            if missing:
-                raise RuntimeError(
-                    f"chain execution sites not hit in firmware flow: {sorted(missing)}"
+                _probe_run_loop(
+                    g,
+                    peer,
+                    {},
+                    frozenset(),
+                    slice_secs,
+                    clock=clock,
+                    spi8=spi8,
+                    spi9=spi9,
                 )
-
-            if card_path is not None:
-                def _nf_ctrl_ready(ctrl: dict) -> bool:
-                    if ctrl["magic"] != NF_CTRL_MAGIC or ctrl["boot_phase"] not in (2, 3):
-                        return False
-                    return not (
-                        expect_boot_cfg_mask is not None
-                        and ctrl["boot_phase"] == 2
-                        and (ctrl["boot_cfg_loaded"] & expect_boot_cfg_mask)
-                        != expect_boot_cfg_mask
-                    )
-
-                poll_deadline = max(t0 + seconds, _time.monotonic() + 40.0)
+                g.qmp.command("stop")
                 nf_ctrl = read_nf_ctrl(g)
-                while not _nf_ctrl_ready(nf_ctrl):
-                    remaining = poll_deadline - _time.monotonic()
-                    if remaining <= 0:
-                        break
-                    slice_secs = min(35, max(1, int(remaining)))
-                    g.qmp.command("stop")
-                    stream_run(g, slice_secs, None)
-                    g.qmp.command("stop")
-                    nf_ctrl = read_nf_ctrl(g)
 
-        stderr_path = out_dir / "stderr.log"
-        if stderr_path.is_file():
-            stderr_lower = stderr_path.read_text(errors="replace").lower()
-            if "z8_unknown" in stderr_lower:
-                raise RuntimeError("Z8_UNKNOWN in qemu stderr during execution_probe")
-            if "panic" in stderr_lower:
-                raise RuntimeError("panic in qemu stderr during execution_probe")
+        peer.close()
 
-        result: dict = {
-            "hits": {hex(va): n for va, n in hits.items()},
-            "names_hit": names_hit,
-            "names_unhit": sorted(names_unhit),
-            "probe_seconds": seconds,
-            "probe_sites": {hex(va): name for va, name in sites.items()},
-        }
-        if card_path is not None:
-            if nf_ctrl is None or nf_ctrl["boot_phase"] not in (2, 3):
-                raise RuntimeError(
-                    f"Z8NfControlState did not reach terminal boot_phase (2 or 3) "
-                    f"within {seconds}s: {nf_ctrl}"
-                )
-            if nf_ctrl["magic"] != NF_CTRL_MAGIC:
-                raise RuntimeError(
-                    f"Z8NfControlState magic mismatch: got {nf_ctrl['magic']:#x}, "
-                    f"expected {NF_CTRL_MAGIC:#x} ({nf_ctrl})"
-                )
-            if expect_active is True and not (
-                nf_ctrl["boot_phase"] == 2
-                and nf_ctrl["safe_bypass"] == 0
-                and nf_ctrl["bypass_reason"] == NF_BYPASS_NONE
-                and nf_ctrl["enabled_mask"] == expect_enabled_mask
-                and nf_ctrl["active_drive"] in (1, 2)
-            ):
-                raise RuntimeError(
-                    f"expected active Z8NfControlState, got {nf_ctrl}"
-                )
-            if expect_active is False and not (
-                nf_ctrl["boot_phase"] == 3
-                and nf_ctrl["safe_bypass"] == 1
-                and nf_ctrl["enabled_mask"] == 0
-            ):
-                raise RuntimeError(
-                    f"expected bypass Z8NfControlState, got {nf_ctrl}"
-                )
-            if (
-                expect_bypass_reason is not None
-                and nf_ctrl["bypass_reason"] != expect_bypass_reason
-            ):
-                raise RuntimeError(
-                    f"expected Z8NfControlState bypass_reason={expect_bypass_reason}, "
-                    f"got {nf_ctrl['bypass_reason']} ({nf_ctrl})"
-                )
-            if (
-                expect_boot_cfg_mask is not None
-                and (nf_ctrl["boot_cfg_loaded"] & expect_boot_cfg_mask)
-                != expect_boot_cfg_mask
-            ):
-                raise RuntimeError(
-                    f"expected Z8NfControlState boot_cfg_loaded mask "
-                    f"{expect_boot_cfg_mask:#x}, got {nf_ctrl['boot_cfg_loaded']:#x} ({nf_ctrl})"
-                )
-            result["nf_ctrl"] = nf_ctrl
-        return result
-    finally:
-        if sys.path and sys.path[0] == str(tools):
-            sys.path.remove(str(tools))
+    stderr_path = out_dir / "stderr.log"
+    if stderr_path.is_file():
+        stderr_lower = stderr_path.read_text(errors="replace").lower()
+        if "z8_unknown" in stderr_lower:
+            raise RuntimeError("Z8_UNKNOWN in qemu stderr during execution_probe")
+        if "panic" in stderr_lower:
+            raise RuntimeError("panic in qemu stderr during execution_probe")
+
+    result: dict = {
+        "hits": {hex(va): n for va, n in hits.items()},
+        "names_hit": names_hit,
+        "names_unhit": sorted(names_unhit),
+        "probe_seconds": seconds,
+        "probe_sites": {hex(va): name for va, name in sites.items()},
+    }
+    if card_path is not None:
+        if nf_ctrl is None or nf_ctrl["boot_phase"] not in (2, 3):
+            raise RuntimeError(
+                f"Z8NfControlState did not reach terminal boot_phase (2 or 3) "
+                f"within {seconds}s: {nf_ctrl}"
+            )
+        if nf_ctrl["magic"] != NF_CTRL_MAGIC:
+            raise RuntimeError(
+                f"Z8NfControlState magic mismatch: got {nf_ctrl['magic']:#x}, "
+                f"expected {NF_CTRL_MAGIC:#x} ({nf_ctrl})"
+            )
+        if expect_active is True and not (
+            nf_ctrl["boot_phase"] == 2
+            and nf_ctrl["safe_bypass"] == 0
+            and nf_ctrl["bypass_reason"] == NF_BYPASS_NONE
+            and nf_ctrl["enabled_mask"] == expect_enabled_mask
+            and nf_ctrl["active_drive"] in (1, 2)
+        ):
+            raise RuntimeError(
+                f"expected active Z8NfControlState, got {nf_ctrl}"
+            )
+        if expect_active is False and not (
+            nf_ctrl["boot_phase"] == 3
+            and nf_ctrl["safe_bypass"] == 1
+            and nf_ctrl["enabled_mask"] == 0
+        ):
+            raise RuntimeError(
+                f"expected bypass Z8NfControlState, got {nf_ctrl}"
+            )
+        if (
+            expect_bypass_reason is not None
+            and nf_ctrl["bypass_reason"] != expect_bypass_reason
+        ):
+            raise RuntimeError(
+                f"expected Z8NfControlState bypass_reason={expect_bypass_reason}, "
+                f"got {nf_ctrl['bypass_reason']} ({nf_ctrl})"
+            )
+        if (
+            expect_boot_cfg_mask is not None
+            and (nf_ctrl["boot_cfg_loaded"] & expect_boot_cfg_mask)
+            != expect_boot_cfg_mask
+        ):
+            raise RuntimeError(
+                f"expected Z8NfControlState boot_cfg_loaded mask "
+                f"{expect_boot_cfg_mask:#x}, got {nf_ctrl['boot_cfg_loaded']:#x} ({nf_ctrl})"
+            )
+        result["nf_ctrl"] = nf_ctrl
+    return result
