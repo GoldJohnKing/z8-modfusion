@@ -375,7 +375,7 @@ def _lab_gates(
     phase = str(last.get("phase") or "")
     log_path = out_dir / LAB_STDERR_LOG
     return {
-        "reached_ready": any(s.get("ready") is True for s in samples),
+        "reached_ready": any(s.get("booted") is True and s.get("ready") is True for s in samples),
         "still_ready": last.get("booted") is True and last.get("ready") is True,
         "raw_frames": _frame_count(last.get("raw_frames")) >= LAB_MIN_FRAMES,
         "lcd_frames": _frame_count(last.get("lcd_frames")) >= LAB_MIN_FRAMES,
@@ -814,11 +814,12 @@ def _probe_run_loop(
 
     每轮照 lab 的 _run_worker：query-status 说客体在运行，就 tick 时钟对端、读
     serial-state、给两个 SPI 对端和 MCU 对端时钟。说不在运行，先让 MCU 对端处理它的
-    边界；没处理时读 4 个核的 PC（HMP info registers）。PC 在断点表里就计数并当场摘掉
-    断点，链上每处只执行一次，摘掉才算单次命中。PC 都不在表里就抛「unexpected VM
-    stop」并列出 4 个核的 PC；MCU 对端自己停下客体（clock_if_ready 返回 True）之后的
-    那次停机不算意外。少了 SPI 对端时客体静默停滞，不报错也不停机，所以循环只能靠
-    时限结束。gate_vas 为空时没有要等的断点，只按时限运行（带卡轮询控制块用）。
+    边界，再读 4 个核的 PC（HMP info registers）；对端处理过也读，因为命中可能与 MCU
+    边界落在同一次停机里。PC 在断点表里就计数并当场摘掉断点，链上每处只执行一次，
+    摘掉才算单次命中。对端没处理、PC 都不在表里、也不是 MCU 对端自己停下客体
+    （clock_if_ready 返回 True）之后的那次停机，才抛「unexpected VM stop」并列出 4 个
+    核的 PC。少了 SPI 对端时客体静默停滞，不报错也不停机，所以循环只能靠时限结束。
+    gate_vas 为空时没有要等的断点，只按时限运行（带卡轮询控制块用）。
 
     返回 hits（位址到次数）与仍未命中、断点还装着的位址集合。
     """
@@ -833,23 +834,25 @@ def _probe_run_loop(
     g.qmp.command("cont")
     while time.monotonic() < deadline and gates_pending():
         if not g.qmp.command("query-status")["running"]:
-            if not peer.handle():
-                pcs = {}
-                for cpu in range(4):
-                    m = re.search(r"\bPC=([0-9a-fA-F]+)", g.qmp.hmp("info registers", cpu))
-                    if m:
-                        pcs[cpu] = int(m.group(1), 16)
-                matched = set(pcs.values()) & installed
-                for pc in sorted(matched):
-                    hits[pc] = hits.get(pc, 0) + 1
-                    g.rsp(f"z1,{pc:x},4")
-                    installed.discard(pc)
-                if not matched and not peer_stopped:
-                    pcs_text = ", ".join(f"cpu{cpu}={pc:#x}" for cpu, pc in sorted(pcs.items()))
-                    raise RuntimeError(
-                        "unexpected VM stop outside installed probe breakpoints "
-                        f"({pcs_text or 'no PCs'})"
-                    )
+            handled = peer.handle()
+            # 对端处理过也读 PC：命中可能与 MCU 边界落在同一次停机里，跳过会漏计
+            pcs = {}
+            for cpu in range(4):
+                m = re.search(r"\bPC=([0-9a-fA-F]+)", g.qmp.hmp("info registers", cpu))
+                if m:
+                    pcs[cpu] = int(m.group(1), 16)
+            matched = set(pcs.values()) & installed
+            for pc in sorted(matched):
+                hits[pc] = hits.get(pc, 0) + 1
+                g.rsp(f"z1,{pc:x},4")
+                installed.discard(pc)
+            # 对端没处理、PC 都不在表里、也不是对端自己停的客体，才算意外停机
+            if not handled and not matched and not peer_stopped:
+                pcs_text = ", ".join(f"cpu{cpu}={pc:#x}" for cpu, pc in sorted(pcs.items()))
+                raise RuntimeError(
+                    "unexpected VM stop outside installed probe breakpoints "
+                    f"({pcs_text or 'no PCs'})"
+                )
             peer_stopped = False
             if not gates_pending():
                 break
@@ -996,6 +999,8 @@ def execution_probe(
             config_reply=True,
             all_mode_replies=True,
         )
+        # Peer.__init__ 只接受 256、512、1024，所以照 lab 自己的运行循环在构造后放宽
+        # 记录里的上限，因为 35 秒一段的带卡轮询会超过 1024 帧。
         peer.record["limit_frames"] = 1_000_000
         clock = z8_properties.make_boundary_peer(g)
         spi8 = lab.FastSpiWritePeer(g, channel=8, wire_bits=8)

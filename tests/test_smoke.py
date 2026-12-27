@@ -15,6 +15,7 @@ import sys
 import types
 import urllib.error
 import urllib.request
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -450,6 +451,10 @@ def test_boot_smoke_gates_use_reached_ready_and_last_sample(tmp_path):
     assert _validate_lab_run(out, samples, 0, process_stderr="") == all_true
     with pytest.raises(RuntimeError, match="never reached"):
         _validate_lab_run(out, samples[:1], 0, process_stderr="")
+    # ready 为真但同一次快照里 booted 不为真，不算到达过
+    with pytest.raises(RuntimeError, match="never reached") as excinfo:
+        _validate_lab_run(out, samples[:1] + [{**healthy, "booted": False}], 0, process_stderr="")
+    assert "reached_ready" in str(excinfo.value)
     frozen = samples[:3] + [{**healthy, "raw_frames": 30, "lcd_frames": 40}]
     with pytest.raises(RuntimeError, match="frames_advancing"):
         _validate_lab_run(out, frozen, 0, process_stderr="")
@@ -797,16 +802,27 @@ def test_boot_smoke_kills_a_stuck_lab_process(tmp_path, monkeypatch):
         if sig == signal.SIGKILL:  # 假进程不理会 SIGTERM
             proc.exit_code = -9
 
-    http_calls: list[tuple[str, str]] = []
+    # 假时钟：sleep 按参数前进，poll_until 只采样一次，不会空转真实的 1 秒
+    clock = [0.0]
+
+    def _fake_sleep(seconds: float) -> None:
+        clock[0] += seconds
+
+    monkeypatch.setattr(
+        smoke_mod,
+        "time",
+        types.SimpleNamespace(monotonic=lambda: clock[0], sleep=_fake_sleep),
+    )
+    # 按路由计数，内存不随采样次数增长；键的插入顺序是各路由第一次调用的先后
+    http_calls: Counter[tuple[str, str]] = Counter()
 
     def _fake_http_json(_opener, url, *, method="GET", body=None, timeout=10.0):
-        http_calls.append((method, url.rsplit("/", 1)[-1]))
+        http_calls[(method, url.rsplit("/", 1)[-1])] += 1
         return 503, "busy"
 
     monkeypatch.setattr(smoke_mod.subprocess, "Popen", lambda *args, **kwargs: proc)
     monkeypatch.setattr(smoke_mod.os, "killpg", _fake_killpg)
     monkeypatch.setattr(smoke_mod, "_http_json", _fake_http_json)
-    monkeypatch.setattr(smoke_mod.time, "sleep", lambda s: None)
 
     out = tmp_path / "out"
     with pytest.raises(RuntimeError, match="exit_clean"):
@@ -815,11 +831,9 @@ def test_boot_smoke_kills_a_stuck_lab_process(tmp_path, monkeypatch):
     assert proc.signals == [signal.SIGINT]
     assert proc.wait_timeouts == [60, 15, 5]
     assert killpg_calls == [(proc.pid, signal.SIGTERM), (proc.pid, signal.SIGKILL)]
-    # 状态采样全部在停止请求之前
-    status_at = [i for i, (_, route) in enumerate(http_calls) if route == "status"]
-    stop_at = [i for i, (_, route) in enumerate(http_calls) if route == "stop"]
-    assert status_at and stop_at and max(status_at) < min(stop_at)
-    assert all(http_calls[i][0] == "POST" for i in stop_at)
+    # 状态采样在停止请求之前：stop 请求一次，等不到退出时 _stop_lab 再请求一次
+    assert dict(http_calls) == {("GET", "status"): 1, ("POST", "stop"): 2}
+    assert list(http_calls) == [("GET", "status"), ("POST", "stop")]
     result = json.loads((out / "result.json").read_text(encoding="utf-8"))
     assert result["exit_code"] == -9
     assert result["lab_stopped"] is False
@@ -939,6 +953,10 @@ def test_execution_probe_stops_on_unknown_pc_checks_stderr_and_nf_ctrl(tmp_path,
 
     monkeypatch.setattr(smoke_mod, "QEMU_BIN", fake_qemu)
     monkeypatch.setattr(smoke_mod, "SENSOR_RAW", fake_sensor)
+    # lab 脚本换成占位文件，本用例不依赖子模块已检出
+    lab_script = tmp_path / "z8_lab.py"
+    lab_script.write_text("# placeholder\n", encoding="utf-8")
+    monkeypatch.setattr(smoke_mod, "LAB", lab_script)
 
     gate_vas = [va for va, name in smoke_mod.PROBE_SITES.items() if name in smoke_mod.CHAIN_GATES]
     serial_state = json.dumps(
@@ -1266,6 +1284,154 @@ def test_execution_probe_stops_on_unknown_pc_checks_stderr_and_nf_ctrl(tmp_path,
         )
         with pytest.raises(RuntimeError, match=pat):
             smoke_mod.execution_probe(dummy_main, tmp_path / f"probe-{pat.lower()}")
+
+
+def _install_fake_probe_guest(
+    monkeypatch, *, stop_pcs, handled=0, mcu_stops_at=None, running_first=0
+) -> dict:
+    """给 _probe_run_loop 装上最小假客体，返回记录状态的字典。
+
+    假客体放在返回字典的 guest、peer、clock_peer、spi8、spi9 键下，假时钟每次
+    query-status 前进 1 秒。stop_pcs 是客体依次停下的 PC：每次 query-status 弹出一个并报「不在运行」，
+    弹完后一直报「在运行」；running_first 是开头报「在运行」的次数。handle() 前 handled 次
+    返回 True；MCU 对端的 clock_if_ready 第 mcu_stops_at 次返回 True，表示它自己停下了客体。
+    """
+    import z8aio.smoke as smoke_mod
+
+    serial_state = json.dumps([{"channel": ch} for ch in range(10)])
+    state = {"clock": 0.0, "trace": [], "handled": 0, "mcu_clock_calls": 0, "ticks": 0}
+    fake_time = types.SimpleNamespace(monotonic=lambda: state["clock"], sleep=lambda _s: None)
+    monkeypatch.setattr(smoke_mod, "time", fake_time)
+
+    class _Qmp:
+        def __init__(self):
+            self.stop_pcs = list(stop_pcs)
+            self.pc = 0xDEADBEEF
+            self.running = False
+            self.running_first = running_first
+
+        def command(self, name, **_kwargs):
+            if name == "cont":
+                state["trace"].append("cont")
+                self.running = True
+            elif name == "query-status":
+                state["clock"] += 1.0
+                state["trace"].append("query")
+                if self.running_first > 0:
+                    self.running_first -= 1
+                    self.running = True
+                elif self.stop_pcs:
+                    self.pc = self.stop_pcs.pop(0)
+                    self.running = False
+                return {"running": self.running}
+            elif name == "qom-get":
+                return serial_state
+            return {}
+
+        def hmp(self, _cmd, cpu):
+            pc = self.pc if cpu == 0 else 0x40000000
+            return f"PC={pc:016x}"
+
+    class _Guest:
+        def __init__(self):
+            self.qmp = _Qmp()
+
+        def rsp(self, cmd, **_kwargs):
+            state["trace"].append(f"rsp:{cmd}")
+            return "OK"
+
+    class _Peer:
+        def handle(self):
+            state["handled"] += 1
+            return state["handled"] <= handled
+
+        def clock_if_ready(self, _channels):
+            state["mcu_clock_calls"] += 1
+            return state["mcu_clock_calls"] == mcu_stops_at
+
+    class _Clock:
+        def tick(self):
+            state["ticks"] += 1
+
+    class _Spi:
+        def clock_if_ready(self, _sampled):
+            return False
+
+    state.update(guest=_Guest(), peer=_Peer(), clock_peer=_Clock(), spi8=_Spi(), spi9=_Spi())
+    return state
+
+
+def _run_probe(state: dict, sites: dict, gate_vas, seconds: int):
+    import z8aio.smoke as smoke_mod
+
+    return smoke_mod._probe_run_loop(
+        state["guest"],
+        state["peer"],
+        sites,
+        gate_vas,
+        seconds,
+        clock=state["clock_peer"],
+        spi8=state["spi8"],
+        spi9=state["spi9"],
+    )
+
+
+def test_probe_run_loop_returns_when_the_budget_ends_with_a_gate_unhit(monkeypatch):
+    """时限到了还有门禁位点没命中：循环不抛错，正常返回，该位点仍装着断点且没有命中。"""
+    sites = {0x1000: "hit-early", 0x2000: "gate-late", 0x3000: "event"}
+    state = _install_fake_probe_guest(monkeypatch, stop_pcs=[0x1000])
+
+    hits, installed = _run_probe(state, sites, {0x1000, 0x2000}, 4)
+
+    assert hits == {0x1000: 1}
+    assert installed == {0x2000, 0x3000}
+    assert state["clock"] == 4.0  # 时限用完才返回
+    assert state["trace"].count("rsp:z1,1000,4") == 1
+    assert not any(t.startswith("rsp:z1,2000") for t in state["trace"])
+    assert state["trace"].count("cont") == 2  # 进循环 1 次，命中后 1 次
+
+
+def test_probe_run_loop_counts_a_hit_that_coincides_with_an_mcu_boundary(monkeypatch):
+    """停机与 MCU 边界同时发生（handle 返回 True）：照样读 PC、计数并当场摘断点。"""
+    sites = {0x1000: "a", 0x2000: "b"}
+    state = _install_fake_probe_guest(monkeypatch, stop_pcs=[0x1000, 0x2000], handled=2)
+
+    hits, installed = _run_probe(state, sites, set(sites), 30)
+
+    assert hits == {0x1000: 1, 0x2000: 1}
+    assert installed == set()
+    assert state["handled"] == 2
+    assert state["clock"] == 2.0  # 门禁齐了就退出，不等到时限
+    assert state["trace"][state["trace"].index("rsp:z1,1000,4") + 1] == "cont"
+    assert state["trace"][-1] == "rsp:z1,2000,4"  # 末处命中后不再 cont
+    assert state["trace"].count("cont") == 2
+
+
+def test_probe_run_loop_tolerates_the_stop_the_mcu_peer_causes(monkeypatch):
+    """MCU 对端自己停下客体之后的那次停机不算意外，只豁免紧接着的一次。"""
+    sites = {0x1000: "a"}
+    # 对端没停过客体：PC 不在表里的停机立刻报错
+    state = _install_fake_probe_guest(monkeypatch, stop_pcs=[0x41234560])
+    with pytest.raises(RuntimeError, match="unexpected VM stop"):
+        _run_probe(state, sites, set(sites), 5)
+
+    state = _install_fake_probe_guest(
+        monkeypatch, stop_pcs=[0x41234560], mcu_stops_at=1, running_first=1
+    )
+    hits, installed = _run_probe(state, sites, set(sites), 5)
+    assert hits == {} and installed == set(sites)
+    queries = [i for i, t in enumerate(state["trace"]) if t == "query"]
+    assert state["trace"][queries[1] + 1] == "cont"  # 第二次 query 报停机，照常 cont
+    assert state["trace"].count("cont") == 2
+    assert state["clock"] == 5.0
+
+    # 豁免只有一次：对端停客体之后再来一次 PC 不在表里的停机，照样报错
+    state = _install_fake_probe_guest(
+        monkeypatch, stop_pcs=[0x41234560, 0x41234568], mcu_stops_at=1, running_first=1
+    )
+    with pytest.raises(RuntimeError, match="unexpected VM stop") as excinfo:
+        _run_probe(state, sites, set(sites), 5)
+    assert "cpu0=0x41234568" in str(excinfo.value)
 
 
 def test_stop_lab_skips_signals_when_exited(monkeypatch):
@@ -2116,7 +2282,7 @@ def test_build_r31_card_safe_flag_presets(tmp_path, capsys):
 
 @pytest.mark.release
 def test_boot_smoke_final_package(composed_main, tmp_path):
-    """V1 无卡安全旁路引导冒烟：检查全过（≥200，参照 208）、零 panic、干净退出、拍摄就绪。"""
+    """V1 无卡安全旁路引导冒烟：十二项门禁全过、零 panic、干净退出、拍摄就绪。"""
     from z8aio.smoke import boot_smoke
 
     smoke = boot_smoke(composed_main, out_dir=tmp_path / "smoke-v1", seconds=120)
