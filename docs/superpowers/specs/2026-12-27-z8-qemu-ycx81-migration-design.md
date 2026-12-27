@@ -60,13 +60,16 @@ B. 分两步：先删子模块并搬输入，QEMU 测试标为待迁移。中间
 
 门禁，任一不满足抛 RuntimeError：
 
-- 曾到达 `booted` 且 `ready`。
-- 末次快照 `raw_frames >= 8`、`lcd_frames >= 8`。
-- 末次快照 `z8_unk == 0`、`panics == 0`。
+- 曾到达 `booted` 且 `ready`。末次快照 `booted` 与 `ready` 仍为真。
+- 末次快照 `raw_frames >= 8`、`lcd_frames >= 8`，且比 3 次采样前严格增加，证明画面没有冻结。
+- 末次快照 `z8_unk == 0`、`z9_unk == 0`、`panics == 0`。
+- 每次快照 `error` 为空，`phase` 不以「出错」开头。
+- 任何快照的 `events` 里没有「Guest stopped outside MCU boundary」。末次 `phase` 不是「已停止」，也不含「停机」。相机在窗口内自己进入待机或停机算失败，与旧门禁一致。
 - `session-001/stderr.log` 全文无 `Z8_UNKNOWN`、`PANIC`、`ABORT`。
+- lab 进程自己的 stderr 无 `Traceback`。lab 的工作线程出错时只在进程 stderr 打印回溯并把 `error` 写进状态，不写进会话日志。
 - 进程退出码 0。
 
-写出 `out_dir/result.json`：`gates`、`status_samples`、`lab_stopped`、`stderr_log`。`SmokeResult.result` 指向它。
+写出 `out_dir/result.json`：`gates`、`status_samples`、`lab_stopped`、`exit_code`、`stderr_log`。`SmokeResult.result` 指向它。
 
 ### 5.4 固定按键巡检 `menu_walk_smoke(main, out_dir, card, buttons, seconds, expect_final_page)`
 
@@ -74,7 +77,9 @@ B. 分两步：先删子模块并搬输入，QEMU 测试标为待迁移。中间
 
 门禁：每键都被投递。`z8_unk == 0`、`panics == 0`。`stderr.log` 无异常。`final.png` 非空。给了 `expect_final_page` 时末次 `diag.menu.page_id` 等于它。
 
-按键名用 lab 的 `BUTTON_OFFSETS`：menu、up、down、left、right、ok、i_btn、disp、playback 等。`MENU_WALK_BUTTONS` 改为这组名字。`V5_MENU_SEQUENCE` 的 12 步在新模拟器上的映射与期望页面（Z8 Extensions 页 0x5D5，Live Photo 页，FilmSim 页）在执行前交用户确认。
+按键名用 lab 的 `BUTTON_OFFSETS`：menu、up、down、left、right、ok、i_btn、disp、playback 等。`MENU_WALK_BUTTONS` 改为这组名字。
+
+Live Photo 页与 FilmSim 页的 page_id 仓库里没有记录，lab 的 `PAGE_NAMES` 也只到 0x5D6。先做一次探路会话：按同一序列按键，只记录每键之后的 `diag.menu.page_id`，不看截图。按 AGENTS.md，这次会话按键前要用户批准。拿到 page_id 后写进 `expect_final_page`，再跑 release 档巡检测试。
 
 ### 5.5 带卡探针 `execution_probe(...)`
 
@@ -105,7 +110,7 @@ B. 分两步：先删子模块并搬输入，QEMU 测试标为待迁移。中间
 ### 5.9 测试
 
 - `tests/test_smoke.py`：冒烟相关测试改为对 lab 的替身（假 `subprocess.Popen`、假 `/api/status` 序列、假 `z8_lab` 模块）。入口校验、未知 PC 停止、stderr 检查、nf_ctrl 期望的测试意图不变。release 档测试改断言字段：`lab_stopped`、`key_events`、`final_page_id`。
-- `tests/test_smoke_z8ext_base.py`：release 档测试不变。
+- `tests/test_smoke_z8ext_base.py`：`test_base_boot_smoke_without_card` 的 `checks` 与 `MIN_CHECKS` 断言改为 `lab_stopped`，其余 release 档测试不变。
 - `tests/test_release_tool.py`、`tests/test_gui_controller.py`、`tests/test_compose.py`：原厂包路径改用 `fixtures.FIRMWARE_DIR`。
 - 新增 `test_require_lab_tools_reports_missing_files`：缺 QEMU 二进制、缺 lab 脚本、缺 RAW 时的报错信息。
 

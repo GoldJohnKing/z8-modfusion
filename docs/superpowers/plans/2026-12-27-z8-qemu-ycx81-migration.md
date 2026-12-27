@@ -145,7 +145,7 @@ git add -u && git commit -m "tools: verify virtual cards with the z8-qemu-ycx81 
 
 **Interfaces:**
 - Produces: 常量 `Z8Q = REPO_ROOT / "refs" / "z8-qemu-ycx81"`、`LAB = Z8Q / "lab" / "z8_lab.py"`、`QEMU_BIN = Z8Q / ".build" / "build" / "qemu-system-aarch64"`、`SENSOR_RAW = Z8Q / ".local" / "input.raw"`；删 `VENV_PY`、`RUN_NATIVE`、`EX_BI`、`MIN_CHECKS`。
-  `_require_lab_tools() -> None`、`_free_port() -> int`、`_lab_command(main: Path, out_dir: Path, port: int, card: Path | None) -> list[str]`、`_http_json(opener, url, *, method="GET", body: dict | None = None, timeout=10.0) -> tuple[int, dict | str]`、`_stop_lab(proc: subprocess.Popen, opener, base_url: str | None) -> None`、`_validate_lab_run(out_dir: Path, samples: list[dict], exit_code: int | None) -> dict`（返回 `gates`）、`_launch_lab(main, out_dir, card, seconds) -> tuple[subprocess.Popen, str, list[dict]]`（启动、轮询到 `seconds`、停止，返回进程、base_url、快照）。
+  `_require_lab_tools() -> None`、`_free_port() -> int`、`_lab_command(main: Path, out_dir: Path, port: int, card: Path | None) -> list[str]`、`_http_json(opener, url, *, method="GET", body: dict | None = None, timeout=10.0) -> tuple[int, dict | str]`、`_stop_lab(proc: subprocess.Popen, opener, base_url: str | None) -> None`、`_validate_lab_run(out_dir: Path, samples: list[dict], exit_code: int | None, *, process_stderr: str) -> dict`（返回 12 项 `gates`：reached_ready、still_ready、raw_frames、lcd_frames、frames_advancing、no_unknown、no_panic、no_lab_error、no_unexpected_stop、stderr_clean、process_stderr_clean、exit_clean）、`_launch_lab(main, out_dir, card, seconds) -> tuple[subprocess.Popen, str, list[dict]]`（启动、轮询到 `seconds`、停止，返回进程、base_url、快照）。
   `boot_smoke(main: Path, out_dir: Path, seconds: int = 120, card: Path | None = None) -> SmokeResult` 签名不变。
   `result.json` 键：`gates`、`status_samples`、`lab_stopped`、`exit_code`、`stderr_log`。
 
@@ -163,20 +163,32 @@ def test_boot_smoke_gates_use_reached_ready_and_last_sample(tmp_path):
     from z8aio.smoke import _validate_lab_run
     out = tmp_path / "out"; (out / "session-001").mkdir(parents=True)
     (out / "session-001" / "stderr.log").write_text("plain log\n")
+    healthy = {"booted": True, "ready": True, "raw_frames": 9, "lcd_frames": 12, "z8_unk": 0, "z9_unk": 0,
+               "panics": 0, "error": None, "phase": "运行中 · 取景", "events": []}
     samples = [
-        {"booted": False, "ready": False, "raw_frames": 0, "lcd_frames": 0, "z8_unk": 0, "panics": 0},
-        {"booted": True, "ready": True, "raw_frames": 9, "lcd_frames": 12, "z8_unk": 0, "panics": 0},
-        {"booted": True, "ready": False, "raw_frames": 30, "lcd_frames": 40, "z8_unk": 0, "panics": 0},
+        {**healthy, "booted": False, "ready": False, "raw_frames": 0, "lcd_frames": 0},
+        {**healthy, "raw_frames": 20, "lcd_frames": 30},
+        {**healthy, "raw_frames": 30, "lcd_frames": 40},
+        {**healthy, "raw_frames": 40, "lcd_frames": 50},
     ]
-    gates = _validate_lab_run(out, samples, 0)
-    assert gates == {"reached_ready": True, "raw_frames": True, "lcd_frames": True,
-                     "no_unknown": True, "no_panic": True, "stderr_clean": True, "exit_clean": True}
+    all_true = {k: True for k in ("reached_ready", "still_ready", "raw_frames", "lcd_frames", "frames_advancing",
+                                  "no_unknown", "no_panic", "no_lab_error", "no_unexpected_stop",
+                                  "stderr_clean", "process_stderr_clean", "exit_clean")}
+    assert _validate_lab_run(out, samples, 0, process_stderr="") == all_true
     with pytest.raises(RuntimeError, match="never reached"):
-        _validate_lab_run(out, samples[:1], 0)
-    with pytest.raises(RuntimeError, match="raw_frames"):
-        _validate_lab_run(out, [samples[1], {**samples[2], "raw_frames": 3}], 0)
-    with pytest.raises(RuntimeError, match="z8_unk"):
-        _validate_lab_run(out, [samples[1], {**samples[2], "z8_unk": 1}], 0)
+        _validate_lab_run(out, samples[:1], 0, process_stderr="")
+    frozen = samples[:3] + [{**healthy, "raw_frames": 30, "lcd_frames": 40}]
+    with pytest.raises(RuntimeError, match="frames_advancing"):
+        _validate_lab_run(out, frozen, 0, process_stderr="")
+    with pytest.raises(RuntimeError, match="no_unknown"):
+        _validate_lab_run(out, samples[:3] + [{**healthy, "z9_unk": 1}], 0, process_stderr="")
+    with pytest.raises(RuntimeError, match="no_lab_error"):
+        _validate_lab_run(out, samples[:2] + [{**healthy, "error": "AssertionError('x')", "phase": "出错: AssertionError"}] + samples[3:], 0, process_stderr="")
+    stopped = samples[:3] + [{**healthy, "ready": False, "phase": "虚拟机已暂停/停机", "events": [{"kind": "warn", "msg": "Guest stopped outside MCU boundary"}]}]
+    with pytest.raises(RuntimeError, match="no_unexpected_stop"):
+        _validate_lab_run(out, stopped, 0, process_stderr="")
+    with pytest.raises(RuntimeError, match="process_stderr_clean"):
+        _validate_lab_run(out, samples, 0, process_stderr="Traceback (most recent call last):")
 
 def test_boot_smoke_kills_a_stuck_lab_process(tmp_path, monkeypatch):
     """lab 在 seconds 内不退出：_stop_lab 依次 SIGTERM、SIGKILL，boot_smoke 抛 RuntimeError。"""
@@ -190,7 +202,7 @@ Expected: FAIL，`AttributeError`。
 
 - [ ] **Step 3: 实现**
 
-`_lab_command` 返回 `[sys.executable, str(LAB), "--main", main, "--qemu", QEMU_BIN, "--raw", SENSOR_RAW, "--output", out_dir, "--card-mode", "none" 或 "--card", card, "--reuse-card", "--lang", "zh-CN", "--port", port]`。`_launch_lab`：`Popen(..., start_new_session=True, stdout/stderr 到临时文件)`；base_url 为 `http://127.0.0.1:{port}`；每秒 `GET /api/status` 直到 `seconds` 用完或进程退出；然后 `POST /api/stop`，`proc.send_signal(SIGINT)`，`wait(60)`，超时走 `_stop_lab`（SIGTERM 等 15 秒，SIGKILL 等 5 秒）。`_validate_lab_run` 按测试里的七个门禁判定，`stderr_log` 为 `out_dir/session-001/stderr.log`，大小写不敏感地查 `Z8_UNKNOWN`、`PANIC`、`ABORT`。
+`_lab_command` 返回 `[sys.executable, str(LAB), "--main", main, "--qemu", QEMU_BIN, "--raw", SENSOR_RAW, "--output", out_dir, "--card-mode", "none" 或 "--card", card, "--reuse-card", "--lang", "zh-CN", "--port", port]`。`_launch_lab`：`Popen(..., start_new_session=True, stdout/stderr 到临时文件)`；base_url 为 `http://127.0.0.1:{port}`；每秒 `GET /api/status` 直到 `seconds` 用完或进程退出；然后 `POST /api/stop`，`proc.send_signal(SIGINT)`，`wait(60)`，超时走 `_stop_lab`（SIGTERM 等 15 秒，SIGKILL 等 5 秒）。`_validate_lab_run` 按设计 5.3 的 12 项门禁判定：`frames_advancing` 比较末次与 3 次采样前的帧计数；`no_lab_error` 要求每次快照 `error` 为空且 `phase` 不以「出错」开头；`no_unexpected_stop` 查 `events` 的 `msg` 与末次 `phase`；`process_stderr_clean` 查 lab 进程 stderr 有无 `Traceback`。`stderr_log` 为 `out_dir/session-001/stderr.log`，大小写不敏感地查 `Z8_UNKNOWN`、`PANIC`、`ABORT`。
 
 - [ ] **Step 4: 跑测试**
 
@@ -292,7 +304,7 @@ rm -rf .git/modules/z8-qemu
 
 - [ ] **Step 3: 改 release 档断言**
 
-`test_boot_smoke_final_package`、`test_boot_smoke_and_probe_with_empty_fenestra_card`、`test_boot_smoke_with_empty_fwext_card_is_active`、`test_base_boot_smoke_without_card`：`owned_qemu_stopped` 改为 `lab_stopped`。`test_v5_extensions_menu_walk`：`native_interactive_inputs` 改为 `key_events`，`e["kind"] == "button"` 改为 `e["key"]`。`test_smoke.py` 第 1 行 docstring 改为「z8-qemu-ycx81 lab 引导冒烟与带卡探针测试」。
+`test_boot_smoke_final_package`、`test_boot_smoke_and_probe_with_empty_fenestra_card`、`test_boot_smoke_with_empty_fwext_card_is_active`、`tests/test_smoke_z8ext_base.py` 的 `test_base_boot_smoke_without_card`：`assert len(result.result["checks"]) >= smoke.MIN_CHECKS` 与 `owned_qemu_stopped` 两行改为 `assert result.result["lab_stopped"] is True`。`test_v5_extensions_menu_walk`：`native_interactive_inputs` 改为 `key_events`，`e["kind"] == "button"` 改为 `e["key"]`。`test_smoke.py` 第 1 行 docstring 改为「z8-qemu-ycx81 lab 引导冒烟与带卡探针测试」。
 
 - [ ] **Step 4: 改文档**（按设计 5.8）
 
@@ -309,5 +321,6 @@ Expected: 只有已知失败；grep 无输出。
 
 - [ ] **Step 1:** Run: `uv run pytest -o addopts= -m "not release" -q`，Expected: 只有已知失败。
 - [ ] **Step 2:** `uv run python scripts/build_release_patch.py`，然后 Run: `uv run pytest -o addopts= -m "release" -q -k "not menu_walk and not v5"`，Expected: 全部 PASS。
-- [ ] **Step 3:** 把 `V5_MENU_SEQUENCE` 的键名映射、期望页面与巡检步骤交给用户确认。确认后 Run: `uv run pytest -o addopts= -m "release" -q -k "v5_extensions_menu_walk"`，Expected: PASS。
-- [ ] **Step 4:** 删设计文档与本计划，Commit `docs: remove the completed z8-qemu-ycx81 migration design and plan`。
+- [ ] **Step 3:** 向用户说明探路会话要按的 12 个键（menu、left、down、down、down、down、ok、ok、ok、left、down、ok），说明它只记录 `diag.menu.page_id`、不看截图，取得批准。批准后用 `menu_walk_smoke(..., expect_final_page=None)` 对合成 MAIN 跑一次，从 `result.json` 的 `key_events` 取每键后的 `page_id`。
+- [ ] **Step 4:** 把逐键的 page_id 交给用户确认是 Z8 Extensions、Live Photo、FilmSim 三页。确认后在 `test_v5_extensions_menu_walk` 里传 `expect_final_page=<FilmSim 页 id>`，Run: `uv run pytest -o addopts= -m "release" -q -k "v5_extensions_menu_walk"`，Expected: PASS。
+- [ ] **Step 5:** 删设计文档与本计划，Commit `docs: remove the completed z8-qemu-ycx81 migration design and plan`。
