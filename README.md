@@ -36,7 +36,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 固件版本号仅作为版本标识，无实际意义，不影响功能和刷机流程。Nikon Z8 允许任意升级和回退，不受版本号影响。
 
-扩展功能靠存储卡上的 `FWEXT` 文件夹启用，存储卡上不再需要 `STARTUP-Z8.0` 和 `.wlm` 文件。
+扩展功能靠存储卡上的 `FWEXT` 文件夹启用，存储卡上不需要 `STARTUP-Z8.0` 和 `.wlm` 文件。
 
 图形界面程序顶部还可以切换到“配套工具”，离线打开滤镜槽管理（Nikon Slot Manager）与 LUT 转 NP3 工具（LUT → NP3）。前者用于管理存储卡 `FWEXT` 目录中的 C-10 到 C-64 滤镜槽，后者用于将 `.cube` 文件转换为 `.NP3` 配方。同一页面内嵌了 NikonFirmwarePatch 发布的视频后期 F LUT 包，点击“打开”后由系统默认程序打开。页面最后是「使用手册」区，收录 z8-extended 作者 YCX81 编写的两份 PDF 手册，点击“打开”后由系统默认程序打开。在线工具色彩图鉴（Chroma Atlas）在系统默认浏览器中打开，这个工具需要联网。配套工具页的最大高度与固件生成页选中固件并展开「自定义对焦优化模型」区域时一致，内容超出时可用鼠标滚轮滚动。
 
@@ -71,7 +71,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 ## 发布方式与许可证
 
-图形界面程序内嵌预编译基础补丁、卡上资源文件（含替换权重与增强类模型，清单是入库的 `rules/card-assets.json`）、卡上模型文件清单 `card-models.json`、三份 expeed7-models 许可文件、两份离线配套工具网页、NikonFirmwarePatch 的 F LUT 压缩包、z8-extended 作者的两份使用手册，以及本项目用 LLVM-MinGW 精简构建的 FFmpeg 可执行文件。用户提供官方 C 3.11 固件后，程序在本地应用补丁、生成升级包并校验结果，随后把固件和所选模型写进用户选择的存储卡；固件里不含任何模型。补丁只有一份，生成的升级包也只有一份，不再有模型组合表。补丁格式和冻结哈希见 [release-manifest.json](release-manifest.json) 与 [Release 资产清单](docs/release-assets.md)。
+图形界面程序内嵌预编译基础补丁、卡上资源文件（含替换权重与增强类模型，清单是入库的 `rules/card-assets.json`）、卡上模型文件清单 `card-models.json`、三份 expeed7-models 许可文件、两份离线配套工具网页、NikonFirmwarePatch 的 F LUT 压缩包、z8-extended 作者的两份使用手册，以及本项目用 LLVM-MinGW 精简构建的 FFmpeg 可执行文件。用户提供官方 C 3.11 固件后，程序在本地应用补丁、生成升级包并校验结果，随后把固件和所选模型写进用户选择的存储卡；固件里不含任何模型。补丁只有一份，生成的升级包也只有一份，v4 清单记录卡上模型文件清单和卡上资源清单。补丁格式和冻结哈希见 [release-manifest.json](release-manifest.json) 与 [Release 资产清单](docs/release-assets.md)。
 
 本项目自有代码采用 AGPL-3.0 许可证，见 [LICENSE](LICENSE)。各子模块保留原许可证：z8-extended 是 GPL-3.0-only，它的 NOTICE 按 GPL 第 5 节和第 7(b) 条要求再分发时保留版权声明（Copyright (c) 2026 YCX81）、注明基于 YCX81/z8-extended、标明修改和日期，并以 GPL-3.0-only 公开对应源码。本项目对它只做整合和适配，源码都在本仓库。z8-card-wav 是 GPL-3.0-only，spaf 是 GPL-3.0，NikonFirmwarePatch 是 GPL-3.0-only，z8-qemu-ycx81 是 GPL-2.0-or-later，nikon-slot-manager 是 MIT 许可证。expeed7-models 的权重采用 CC BY-NC-SA 4.0 加摄影商用例外，本项目按其署名、保留许可文件和非商用条款分发，三份许可文件随图形界面程序分发并在帮助窗口「组件与许可」展示。`ZF_GRAIN.BIN` 是从尼康固件提取的素材，版权归 Nikon，本项目没有它的分发许可，分发风险由维护者承担。lut-to-np3 上游仓库没有许可授予。这几项的分发约束见 [Release 资产清单](docs/release-assets.md)。图形界面程序使用的 Qt 和 PySide6 采用 LGPLv3，界面图标使用的 Primer Octicons 采用 MIT 许可证，内嵌正文界面字体 Sarasa UI SC（Sarasa Gothic）和等宽字体 Cascadia Mono 均采用 SIL OFL 1.1 许可证。图形界面程序内嵌的精简 FFmpeg 使用 LGPL-2.1-or-later 许可证，许可原文、构建来源和校验值随程序内嵌，并在帮助窗口「组件与许可」中展示。
 

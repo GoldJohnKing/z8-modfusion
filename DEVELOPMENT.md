@@ -97,7 +97,7 @@ uv run python refs/z8-qemu-ycx81/lab/z8_lab.py --main build/aio-z8ext/main.main 
 | 仓库 | 路径 | 固定方式 | 备注 |
 |---|---|---|---|
 | NikonFirmwarePatch | `refs/NikonFirmwarePatch` | tag v0.5.2 | 底座里的 NFP 单元，GPL-3.0-only。bundle 的回退窗口另需要 v0.4.0 tag（仓库里有该 tag 对象） |
-| z8-extended | `refs/z8-extended` | main 的固定提交 | C 4.71 底座来源，GPL-3.0-only 带 NOTICE 署名条款，取代已移除的 fenestra-z8 |
+| z8-extended | `refs/z8-extended` | main 的固定提交 | C 4.71 底座来源，GPL-3.0-only 带 NOTICE 署名条款 |
 | z8-single-point-subject-detection | `refs/z8-single-point-subject-detection` | tag v36-lite | spaf，GPL-3.0 |
 | z8-card-wav | `refs/z8-card-wav` | tag v0.1.1 | 自定义快门音，GPL-3.0-only |
 | z8-qemu-ycx81 | `refs/z8-qemu-ycx81` | main 的固定提交 | Z8 全系统仿真与 lab，引导冒烟与探针都跑在它上面 |
@@ -106,10 +106,9 @@ uv run python refs/z8-qemu-ycx81/lab/z8_lab.py --main build/aio-z8ext/main.main 
 | nikon-slot-manager | `refs/nikon-slot-manager` | main 的固定提交 | MIT。打包时把文件里的 `FENESTRA` 字样改写为 `FWEXT`（改写结果哈希记在 companion_tools.py），源文件不改 |
 | lut-to-np3 | `refs/lut-to-np3` | main 的固定提交 | 离线 LUT 转 NP3。上游无许可授予 |
 
-fenestra-z8 子模块已移除（r17、r31、r32 三个旧底座的来源），`.gitmodules`
-不再有它的条目；`build/cards/fen-legacy-r17.raw` 的 r17 六文件取自它的
-tag `v71.7-r17`，重建该卡时用 `--r17-legacy-dir` 指向这六个文件所在的
-目录。
+`build/cards/fen-legacy-r17.raw` 的 r17 六个文件来自 fenestra-z8 的 tag
+`v71.7-r17`，该仓库不在 `.gitmodules` 里（本地未跟踪目录 `refs/fenestra-z8/`），
+重建该卡时用 `--r17-legacy-dir` 指向这六个文件所在的目录。
 
 ## 四、卡部署与读证据工具
 
