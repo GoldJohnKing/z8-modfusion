@@ -1,35 +1,15 @@
 #!/usr/bin/env python3
-"""组装图形界面工具的内嵌数据目录，并为 Nuitka 构建准备最小白名单暂存目录。
+"""Assemble and verify Tauri v2 bundled resources and FFmpeg sidecar for Z8 ModFusion GUI v2.
 
-    python scripts/build_gui_data.py [--repo-root .] [--out build/gui-data]
-                                     [--patch build/aio-z8ext/<清单里的补丁文件名>]
-    python scripts/build_gui_data.py --repo-root . --data-dir build/gui-data \
-                                     --prepare-stage <TEMP>/z8modfusion-gui-build
+Usage:
+    uv run python scripts/build_gui_data.py
+    uv run python scripts/build_gui_data.py --out z8-modfusion-gui/src-tauri/resources \
+        --binaries-out z8-modfusion-gui/src-tauri/binaries [--allow-missing-manuals]
 
-逐项校验下面的文件，全部通过才写数据目录：
-- 发布清单 release-manifest.json 和补丁（大小、SHA-256 与清单相同）；
-- 卡上模型文件清单 card-models.json（与清单相同）；
-- 卡上资源清单 rules/card-assets.json（与清单的 card_assets 一段相同）和 card-assets/ 下的
-  33 个文件（大小、SHA-256 和按魔数分派的文件头校验，card_assets.verify_card_assets，S7）；
-- 两份配套工具网页、一个后期 LUT 压缩包和两份使用手册（大小和 SHA-256 与登记表相同）；
-  滤镜槽管理工具的网页先把里面的大写 FENESTRA 全部改成 FWEXT 再放进数据目录（设计 D7）；
-- 三份内嵌字体（SHA-256）、十七份许可文本和两个界面图标。
-
-数据目录一共 65 个文件（Nuitka 暂存目录的 z8aio_gui_data/ 与它相同）：
-- release-manifest.json、Z_8_AIO_0501p1.patch、card-models.json、card-assets.json、
-  model-info.json 在根下；
-- models/ 是 card-assets/ 的副本：33 个文件，相对路径相同（filmsim/、ipu/、
-  neupro_s/、core2_hd/、arm64/）；
-- tools/ 是 Nikon-Slot-Manager.html（改写后）、LUT-to-NP3.html 和
-  NikonFirmwarePatch-v0.5.2-F-LUT.zip；
-- manuals/ 是 Z8-Beginner-Guide.pdf 和 YCXz8-firmware-manual.pdf（ASCII 文件名）；
-- fonts/ 三份、licenses/ 十七份，以及 github.svg 和 help.svg。
-
-数据目录里没有存储卡上的目录。程序把选定的模型文件投放到目标文件夹的 FWEXT
-（card_assets.place_selection 在临时构建目录里放好，card_io 再同步到目标）。
-
-使用 --prepare-stage 时额外核验数据目录与仓库根目录一致及 refs/z8-card-wav 上游哈希，
-按白名单复制到暂存目录并在标准输出打印单行 JSON 元数据。
+This script verifies every bundled file against repository manifests and SHA-256 digests,
+generates recipes.json (single default recommended recipe matching z8aio.catalog defaults),
+runs validate_and_prune_recipes.py --verify-hashes --apply to prune unreferenced models,
+and optionally copies the verified slim Windows FFmpeg binary as the Tauri sidecar.
 """
 
 from __future__ import annotations
@@ -38,540 +18,433 @@ import argparse
 import hashlib
 import json
 import shutil
+import subprocess
 import sys
-from pathlib import Path, PurePosixPath
-from typing import NamedTuple
+from dataclasses import dataclass
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from z8aio import card_assets
+from z8aio import card_assets, catalog
 from z8aio.release import (
-    KIT_CARDWAV_FILES,
-    KIT_SRC_MODULES,
     RELEASE_PRODUCTS_DIR,
     check_file_against_spec,
     load_manifest,
     sha256_file,
-    verify_cardwav_vendor,
 )
-from z8aio_gui import (
-    APP_AUTHOR,
-    APP_FILE_VERSION,
-    APP_NAME,
-    APP_VERSION,
-    EXE_NAME,
-    FONT_FILES,
-    ICON_FILES,
-)
-from z8aio_gui import LICENSE_SOURCES as _LICENSE_SOURCES
-from z8aio_gui.companion_tools import (
-    EMBEDDED_TOOL_PATHS,
-    EMBEDDED_TOOL_SPECS,
-    CompanionToolSpec,
-    staged_rel_path,
-)
-from z8aio_gui.model_catalog import MODEL_INFO_FILENAME, render_model_info_json
 
-FONT_REL = Path("build/inputs/fonts")
-# 卡上资源文件来自 card-assets/（本地目录，不入 Git），相对路径取自清单。
-ASSETS_REL = card_assets.CARD_ASSETS_DIRNAME
-# 数据目录里的名字与冻结布局一致（z8aio.card_assets）：清单在根下，33 个文件在 models/ 下。
-CARD_MANIFEST_NAME = card_assets.DATA_MANIFEST_NAME
-MODELS_DIRNAME = card_assets.DATA_ASSETS_DIRNAME
-# 上游 be5invis/Sarasa-Gothic v1.0.44（SarasaUiSC-TTF-1.0.44.7z）和
-# microsoft/cascadia-code v2407.24 的字体哈希。
-FONT_EXPECTED = {
-    "SarasaUiSC-Regular.ttf": "d353d39e948f6f826a9db6cf86ee93a68c435fc7133c33fbf29ff9d0e2edd2c0",
-    "SarasaUiSC-Bold.ttf": "c147f2e5b512ea864b3b011e2e97c35d38e084c5800a48428340327bbd7f55fc",
-    "CascadiaMono-Regular.ttf": "06520d032ec274fa5040b22c6f4a1d829081b24ba40b2da56dae89bf10c7b481",
-}
-FONT_HINTS = {
-    "SarasaUiSC-Regular.ttf": "请从 SarasaUiSC-TTF-1.0.44.7z 提取后放入 build/inputs/fonts",
-    "SarasaUiSC-Bold.ttf": "请从 SarasaUiSC-TTF-1.0.44.7z 提取后放入 build/inputs/fonts",
-    "CascadiaMono-Regular.ttf": "请从 microsoft/cascadia-code v2407.24 的 ttf/static/CascadiaMono-Regular.ttf 复制到 build/inputs/fonts",
-}
-# Nuitka 暂存目录里 src/z8aio 的文件：用户侧套件的模块，加上图形界面用到的模型目录
-# 和它的清单模块。
-GUI_SRC_MODULES = (*KIT_SRC_MODULES, "catalog.py", "card_assets.py")
-# 十七份许可文本的来源与暂存名，与 resources.py 共用 z8aio_gui 里的同一份清单。
-LICENSE_SOURCES = dict(_LICENSE_SOURCES)
+DEFAULT_RESOURCES_REL = Path("z8-modfusion-gui/src-tauri/resources")
+DEFAULT_BINARIES_REL = Path("z8-modfusion-gui/src-tauri/binaries")
+SIDECAR_FFMPEG_NAME = "ffmpeg-x86_64-pc-windows-msvc.exe"
+FFMPEG_SLIM_REL = Path("build/ffmpeg-slim/win64/ffmpeg.exe")
+FFMPEG_MANIFEST_REL = Path("build/ffmpeg-slim/manifest.json")
+FFMPEG_MAX_BYTES = 8 * 1024 * 1024
 
-# 滤镜槽管理工具（设计 D7）：源文件是子模块 refs/nikon-slot-manager（c4753af）的网页，固件的
-# 卡上目录从 FENESTRA 改名为 FWEXT，所以放进数据目录之前把大写 FENESTRA 全部换成 FWEXT。
-# 源文件 507,419 字节，113 处；改写结果 507,080 字节，它的大小和哈希记在
-# companion_tools.py 的登记表里（expected_size、expected_sha256）。
-SLOT_MANAGER_KEY = "slot_manager"
 SLOT_MANAGER_SOURCE_SHA256 = (
     "5101b1be78f524ca42c6d77fbddd0f7e41d8f3afcf6c7b09fa4817915cb3bf07"
 )
 SLOT_MANAGER_TOKEN = b"FENESTRA"
 SLOT_MANAGER_REPLACEMENT = b"FWEXT"
-# 进数据目录之前要改写的内嵌工具，按登记表里的 key。
-REWRITTEN_TOOL_KEYS = frozenset({SLOT_MANAGER_KEY})
-
-TOOL_EXPECTED = {
-    spec.staged_name: (spec.expected_size, spec.expected_sha256)
-    for spec in EMBEDDED_TOOL_SPECS
-}
 
 
-class _EmbeddedTool(NamedTuple):
-    spec: CompanionToolSpec
-    source: Path  # 仓库里的源文件
-    data: bytes | None  # 改写后的内容；None 表示源文件原样复制
+@dataclass(frozen=True)
+class BundledFileSpec:
+    key: str
+    source_rel: str
+    dest_rel: str
+    expected_size: int
+    expected_sha256: str
+    rewrite_fenestra: bool = False
+    optional_manual: bool = False
+    hint_url: str | None = None
 
 
-def rewrite_slot_manager(src: Path) -> bytes:
-    """读入滤镜槽管理工具的网页，把大写 FENESTRA 全部换成 FWEXT，返回结果的字节。
+COMPANION_FILES: tuple[BundledFileSpec, ...] = (
+    BundledFileSpec(
+        key="slot_manager",
+        source_rel="refs/nikon-slot-manager/Nikon-Slot-Manager.html",
+        dest_rel="tools/Nikon-Slot-Manager.html",
+        expected_size=507080,
+        expected_sha256="90d8612c9ffdcee3c3c6b8cd9b38b2fa7ade5c035a71805d1e4938c9e49fc53b",
+        rewrite_fenestra=True,
+    ),
+    BundledFileSpec(
+        key="lut_to_np3",
+        source_rel="refs/lut-to-np3/LUT-to-NP3.html",
+        dest_rel="tools/LUT-to-NP3.html",
+        expected_size=11938038,
+        expected_sha256="09366200cd875f633b4f447ce10196eb3838c644c093adef179a53723c74822b",
+    ),
+    BundledFileSpec(
+        key="nfp_f_lut",
+        source_rel="build/inputs/lut/NikonFirmwarePatch-v0.5.2-F-LUT.zip",
+        dest_rel="docs/NikonFirmwarePatch-v0.5.2-F-LUT.zip",
+        expected_size=1588621,
+        expected_sha256="ab59a1f3259f54bd5f649607abf30a366cec85ec2823a81e2033d5fe25ab4b53",
+        hint_url="https://github.com/XinmiaoZhao/NikonFirmwarePatch/releases/download/v0.5.2/NikonFirmwarePatch-v0.5.2-F-LUT.zip",
+    ),
+    BundledFileSpec(
+        key="manual_beginner",
+        source_rel="manuals/Z8-Beginner-Guide.pdf",
+        dest_rel="docs/Z8-Beginner-Guide.pdf",
+        expected_size=4214057,
+        expected_sha256="76ead8275089f133a7580dd66807313757d48e49f6be1134d7dbb137ddf67d11",
+        optional_manual=True,
+        hint_url="https://github.com/YCX81/z8-extended",
+    ),
+    BundledFileSpec(
+        key="manual_full",
+        source_rel="manuals/YCXz8固件功能及使用说明.pdf",
+        dest_rel="docs/YCXz8-firmware-manual.pdf",
+        expected_size=4900649,
+        expected_sha256="2b67bd3260a509f6804daef07522968ddb2b03fa12b5df18f79ab59de695aa9e",
+        optional_manual=True,
+        hint_url="https://github.com/YCX81/z8-extended",
+    ),
+)
 
-    先核对源文件的 SHA-256（固定在子模块的版本上）。源文件缺失或哈希不同时抛
-    RuntimeError，不返回任何内容。Fenestra 和 fenestra（变量名、界面文字的键）不动，
-    换名的三处都在 resolveFenestraDir 里，另外两个导入正则和导出的压缩包文件名也换。
-    结果只由源文件决定：同一个源文件改写两次得到相同的字节。
-    """
-    src = Path(src)
-    try:
-        data = src.read_bytes()
-    except FileNotFoundError:
+# Licenses strictly corresponding to bundled components (no PySide6, Qt, or bundled fonts).
+LICENSE_SOURCES: tuple[tuple[str, str], ...] = (
+    ("LICENSE", "LICENSE"),
+    ("refs/z8-extended/LICENSE", "z8-extended-LICENSE"),
+    ("refs/z8-extended/NOTICE.md", "z8-extended-NOTICE.md"),
+    ("refs/NikonFirmwarePatch/NOTICE.md", "nfp-NOTICE.md"),
+    ("refs/z8-card-wav/LICENSE", "z8-card-wav-LICENSE"),
+    ("refs/z8-card-wav/NOTICE.md", "z8-card-wav-NOTICE"),
+    ("refs/expeed7-models/LICENSE", "expeed7-models-LICENSE.txt"),
+    ("refs/expeed7-models/EXCEPTIONS.md", "expeed7-models-EXCEPTIONS.md"),
+    ("refs/expeed7-models/NOTICE.md", "expeed7-models-NOTICE.md"),
+    ("assets/LICENSE-LGPL-2.1.txt", "LGPL-2.1.txt"),
+    ("assets/FFmpeg-NOTICE.md", "FFmpeg-NOTICE.md"),
+    ("refs/nikon-slot-manager/LICENSE", "nikon-slot-manager-LICENSE"),
+)
+
+
+def _rewrite_slot_manager(src: Path) -> bytes:
+    if not src.is_file():
+        raise RuntimeError(f"missing companion tool source: {src}")
+    raw = src.read_bytes()
+    actual = hashlib.sha256(raw).hexdigest()
+    if actual != SLOT_MANAGER_SOURCE_SHA256:
         raise RuntimeError(
-            f"滤镜槽管理工具源文件不存在：{src}（请初始化 git 子模块 refs/nikon-slot-manager）"
-        ) from None
-    found = hashlib.sha256(data).hexdigest()
-    if found != SLOT_MANAGER_SOURCE_SHA256:
-        raise RuntimeError(
-            f"滤镜槽管理工具源文件与期望哈希不符：{src}"
-            f"（期望 {SLOT_MANAGER_SOURCE_SHA256}，实际 {found}）"
+            f"slot manager source SHA-256 mismatch: expected {SLOT_MANAGER_SOURCE_SHA256}, got {actual}"
         )
-    return data.replace(SLOT_MANAGER_TOKEN, SLOT_MANAGER_REPLACEMENT)
+    return raw.replace(SLOT_MANAGER_TOKEN, SLOT_MANAGER_REPLACEMENT)
 
 
-def _tool_content(src: Path, spec: CompanionToolSpec) -> bytes | None:
-    """内嵌文件进数据目录时的内容：要改写的工具返回改写后的字节，其余返回 None（源文件原样复制）。"""
-    if spec.key in REWRITTEN_TOOL_KEYS:
-        return rewrite_slot_manager(src)
-    return None
+def _build_recipes_payload(
+    manifest_raw: dict,
+    card_manifest: dict,
+) -> tuple[dict, list[tuple[str, str]]]:
+    """Build recipes.json payload and list of (card_assets_rel, resource_rel) copies."""
+    categories = catalog.build_categories(card_manifest)
+    files_by_path = {entry["path"]: entry for entry in card_manifest["files"]}
+
+    grain_rel = "filmsim/ZF_GRAIN.BIN"
+    if grain_rel not in files_by_path:
+        raise RuntimeError(f"missing {grain_rel} in rules/card-assets.json")
+    grain = files_by_path[grain_rel]
+
+    copies: list[tuple[str, str]] = [(grain_rel, "assets/card/ZF_GRAIN.BIN")]
+    recipe_files: list[dict] = []
+
+    for cat in categories.values():
+        variant = cat.variants[cat.default_variant]
+        if variant.path is None or variant.size is None or variant.file_sha256 is None:
+            raise RuntimeError(
+                f"default variant {cat.key}:{cat.default_variant} has no card file"
+            )
+        resource_source = f"assets/models/{variant.path}"
+        copies.append((variant.path, resource_source))
+        recipe_files.append(
+            {
+                "source": resource_source,
+                "target": f"FWEXT/{variant.card_name}",
+                "sha256": variant.file_sha256.lower(),
+                "size_bytes": variant.size,
+                "kind": cat.kind,
+            }
+        )
+
+    stock = manifest_raw["stock_package"]
+    payload = {
+        "schema_version": 1,
+        "baseline": {
+            "camera": "Nikon Z8",
+            "official_firmware": "C 3.11",
+            "expected_filename": stock["filename"],
+            "expected_sha256": stock["sha256"].lower(),
+        },
+        "common_assets": [
+            {
+                "id": "zf-grain",
+                "source": "assets/card/ZF_GRAIN.BIN",
+                "target": "FWEXT/ZF_GRAIN.BIN",
+                "sha256": grain["sha256"].lower(),
+                "size_bytes": grain["size"],
+                "required": True,
+            }
+        ],
+        "recipes": [
+            {
+                "id": "stable-recommended",
+                "name": "推荐稳定版",
+                "short_description": "包含当前默认 16 类主体识别与对焦优化模型，兼顾稳定性与日常拍摄。",
+                "badge": "默认推荐",
+                "is_default": True,
+                "is_experimental": False,
+                "files": recipe_files,
+                "camera_guidance": [
+                    {
+                        "id": "strategy-switch",
+                        "title": "开启「策略开关」以启用替换权重模型",
+                        "detail": "设定菜单 → Z8 扩展设置 → 对焦策略 → 打开「策略开关」（默认关闭）。",
+                        "requires_reboot": False,
+                    },
+                    {
+                        "id": "qdata-reboot",
+                        "title": "重启相机一次使自动模式分类生效",
+                        "detail": "自动模式对象分类（QData）读取卡上配置，打开开关后需重启相机一次。",
+                        "requires_reboot": True,
+                    },
+                ],
+            }
+        ],
+    }
+    return payload, copies
 
 
-def _check_tool_against_registry(spec: CompanionToolSpec, size: int, digest: str) -> None:
-    """大小和 SHA-256 必须等于登记表里的值（companion_tools.py 的 expected_size 和 expected_sha256）。"""
-    expected_size, expected_sha256 = TOOL_EXPECTED[spec.staged_name]
-    if size != expected_size:
-        raise RuntimeError(f"配套工具文件大小与期望不符：{spec.staged_name}")
-    if digest != expected_sha256:
-        raise RuntimeError(f"配套工具文件与期望哈希不符：{spec.staged_name}")
+def _stage_ffmpeg_sidecar(
+    repo_root: Path, binaries_out: Path, *, require_ffmpeg: bool
+) -> Path | None:
+    ffmpeg_src = repo_root / FFMPEG_SLIM_REL
+    manifest_src = repo_root / FFMPEG_MANIFEST_REL
+    if not ffmpeg_src.is_file() or not manifest_src.is_file():
+        if require_ffmpeg:
+            raise RuntimeError(
+                f"missing slim FFmpeg or manifest: {ffmpeg_src} / {manifest_src}. "
+                "Run scripts/build_ffmpeg_slim.py first."
+            )
+        return None
+
+    ff_meta = json.loads(manifest_src.read_text(encoding="utf-8"))
+    actual_size = ffmpeg_src.stat().st_size
+    if actual_size != ff_meta["binary_size"]:
+        raise RuntimeError(
+            f"slim FFmpeg size mismatch: expected {ff_meta['binary_size']}, got {actual_size}"
+        )
+    if actual_size > FFMPEG_MAX_BYTES:
+        raise RuntimeError(
+            f"slim FFmpeg exceeds size cap ({FFMPEG_MAX_BYTES} bytes): {actual_size}"
+        )
+    actual_sha = sha256_file(ffmpeg_src)
+    if actual_sha != ff_meta["binary_sha256"].lower():
+        raise RuntimeError(
+            f"slim FFmpeg SHA-256 mismatch: expected {ff_meta['binary_sha256']}, got {actual_sha}"
+        )
+
+    binaries_out.mkdir(parents=True, exist_ok=True)
+    dest = binaries_out / SIDECAR_FFMPEG_NAME
+    shutil.copy2(ffmpeg_src, dest)
+    return dest
 
 
-def _embedded_tool(src: Path, spec: CompanionToolSpec) -> _EmbeddedTool:
-    """核对仓库里的一个内嵌文件，并给出它进数据目录时的内容。"""
-    data = _tool_content(src, spec)
-    if data is None:
-        size = src.stat().st_size
-        digest = sha256_file(src)
-    else:
-        size = len(data)
-        digest = hashlib.sha256(data).hexdigest()
-    _check_tool_against_registry(spec, size, digest)
-    return _EmbeddedTool(spec, src, data)
-
-
-def _missing_tool_message(src: Path, spec) -> str:
-    """配套工具源文件缺失时的报错：写明期望路径，压缩包和手册再给来源地址，网页再给所在子模块。"""
-    if spec.url:
-        return f"配套工具文件不存在：{src}（请从 {spec.url} 下载后放入该路径）"
-    submodule = Path(*Path(spec.source_rel or "").parts[:2])
-    return f"配套工具文件不存在：{src}（请初始化 git 子模块 {submodule}）"
-
-
-def _checked_embedded_tools(repo_root: Path) -> list[_EmbeddedTool]:
-    """仓库里的五个内嵌文件（两份网页、一个压缩包、两份使用手册），逐个核对后返回。"""
-    embedded: list[_EmbeddedTool] = []
-    for spec in EMBEDDED_TOOL_SPECS:
-        if spec.source_rel is None or spec.staged_name is None:
-            raise RuntimeError(f"配套工具配置缺少文件路径：{spec.key}")
-        src = repo_root / spec.source_rel
-        if not src.is_file():
-            raise RuntimeError(_missing_tool_message(src, spec))
-        embedded.append(_embedded_tool(src, spec))
-    return embedded
-
-
-def _card_manifest_source(repo_root: Path, manifest) -> Path:
-    """卡上资源清单在仓库里的位置（发布清单的 card_assets 一段记的是仓库内相对路径）。"""
-    return repo_root / Path(*PurePosixPath(manifest.card_assets.filename).parts)
-
-
-def _verified_card_manifest(repo_root: Path, manifest) -> tuple[dict, Path]:
-    """卡上资源清单与发布清单记录的大小和 SHA-256 相同，返回 (清单, 仓库里的路径)。"""
-    source = _card_manifest_source(repo_root, manifest)
-    check_file_against_spec(source, manifest.card_assets, label="card_assets")
-    return card_assets.load_manifest(source), source
-
-
-def build_data(
+def assemble_resources(
+    *,
     repo_root: Path,
     out_dir: Path,
-    patch: Path,
-    *,
-    fonts_dir: Path | None = None,
-    card_models: Path | None = None,
-    assets_dir: Path | None = None,
-) -> Path:
-    """校验并组装数据目录，返回 out_dir。assets_dir 是 card-assets/ 的位置（默认仓库里的那一份）。"""
-    repo_root = Path(repo_root)
-    out_dir = Path(out_dir)
-    patch = Path(patch)
-    font_src = Path(fonts_dir) if fonts_dir is not None else repo_root / FONT_REL
-    asset_src = Path(assets_dir) if assets_dir is not None else repo_root / ASSETS_REL
-    manifest = load_manifest(repo_root / "release-manifest.json")
-    # 卡上模型文件清单跟补丁放在一起；补丁指到别处时从发布产物目录和仓库根目录找。
-    if card_models is not None:
-        card_models_src = Path(card_models)
-    else:
-        candidates = (
-            patch.parent / manifest.card_models.filename,
-            RELEASE_PRODUCTS_DIR / manifest.card_models.filename,
-            repo_root / manifest.card_models.filename,
-        )
-        card_models_src = next((c for c in candidates if c.is_file()), candidates[0])
+    binaries_out: Path | None = None,
+    patch_path: Path | None = None,
+    allow_missing_manuals: bool = False,
+    require_ffmpeg: bool = False,
+) -> dict:
+    repo_root = repo_root.resolve()
+    manifest_path = repo_root / "release-manifest.json"
+    manifest = load_manifest(manifest_path)
+    manifest_raw = json.loads(manifest_path.read_text(encoding="utf-8"))
 
-    if not patch.is_file():
-        raise RuntimeError(f"补丁文件不存在：{patch}")
-    if (
-        patch.stat().st_size != manifest.patch.size
-        or sha256_file(patch) != manifest.patch.sha256
-    ):
-        raise RuntimeError(f"补丁与清单不符：{patch}")
+    # Verify patch file against release-manifest.json
+    resolved_patch = (
+        patch_path.resolve()
+        if patch_path is not None
+        else (repo_root / RELEASE_PRODUCTS_DIR / manifest.patch.filename)
+    )
+    check_file_against_spec(resolved_patch, manifest.patch, label="patch")
 
-    check_file_against_spec(card_models_src, manifest.card_models, label="card_models")
-    card_manifest, card_manifest_src = _verified_card_manifest(repo_root, manifest)
-    # 33 个文件：存在、大小、SHA-256 和按魔数分派的文件头，任何一项不符都停下。
-    card_assets.verify_card_assets(card_manifest, asset_src)
+    # Verify rules/card-assets.json and local card-assets/
+    card_manifest_path = repo_root / "rules" / "card-assets.json"
+    check_file_against_spec(card_manifest_path, manifest.card_assets, label="card-assets")
+    card_manifest = card_assets.load_manifest(card_manifest_path)
+    assets_src_dir = repo_root / card_assets.CARD_ASSETS_DIRNAME
+    if not assets_src_dir.is_dir():
+        raise RuntimeError(f"missing local card-assets directory: {assets_src_dir}")
+    card_assets.verify_card_assets(card_manifest, assets_src_dir)
 
-    embedded = _checked_embedded_tools(repo_root)
+    recipes_payload, asset_copies = _build_recipes_payload(manifest_raw, card_manifest)
 
-    for name in FONT_FILES:
-        src = font_src / name
+    # Verify companion tools & manuals before writing output
+    staged_companions: list[tuple[BundledFileSpec, bytes | None]] = []
+    missing_manuals: list[str] = []
+    for spec in COMPANION_FILES:
+        src = repo_root / spec.source_rel
         if not src.is_file():
-            raise RuntimeError(f"内嵌字体不存在：{src}（{FONT_HINTS.get(name, '')}）")
-        if sha256_file(src) != FONT_EXPECTED[name]:
-            raise RuntimeError(f"内嵌字体与期望哈希不符：{name}")
+            if spec.optional_manual and allow_missing_manuals:
+                missing_manuals.append(spec.dest_rel)
+                continue
+            hint = f" (download from {spec.hint_url})" if spec.hint_url else ""
+            raise RuntimeError(f"missing companion file: {src}{hint}")
+        if spec.rewrite_fenestra:
+            content = _rewrite_slot_manager(src)
+            size = len(content)
+            digest = hashlib.sha256(content).hexdigest()
+        else:
+            content = None
+            size = src.stat().st_size
+            digest = sha256_file(src)
+        if size != spec.expected_size:
+            raise RuntimeError(
+                f"companion file size mismatch for {spec.key}: expected {spec.expected_size}, got {size}"
+            )
+        if digest != spec.expected_sha256:
+            raise RuntimeError(
+                f"companion file SHA-256 mismatch for {spec.key}: expected {spec.expected_sha256}, got {digest}"
+            )
+        staged_companions.append((spec, content))
 
-    for rel in LICENSE_SOURCES:
-        if not (repo_root / rel).is_file():
-            raise RuntimeError(f"许可文本不存在：{rel}")
+    # Verify all license files exist
+    for src_rel, _dst_name in LICENSE_SOURCES:
+        src = repo_root / src_rel
+        if not src.is_file():
+            raise RuntimeError(f"missing license file: {src}")
 
-    for name in ICON_FILES:
-        if not (repo_root / "assets" / name).is_file():
-            raise RuntimeError(f"界面图标不存在：assets/{name}")
-
+    # Clean and rebuild output directory cleanly
+    out_dir = out_dir.resolve()
     if out_dir.exists():
         shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
 
-    out_dir.mkdir(parents=True)
-    shutil.copy2(
-        repo_root / "release-manifest.json", out_dir / "release-manifest.json"
-    )
-    shutil.copy2(patch, out_dir / manifest.patch.filename)
-    shutil.copy2(card_models_src, out_dir / manifest.card_models.filename)
-    shutil.copy2(card_manifest_src, out_dir / CARD_MANIFEST_NAME)
-    (out_dir / MODEL_INFO_FILENAME).write_text(
-        render_model_info_json(), encoding="utf-8"
-    )
-    models_dst = out_dir / MODELS_DIRNAME
-    for entry in card_manifest["files"]:
-        dst = models_dst / entry["path"]
+    # 1. Manifest & patch
+    shutil.copy2(manifest_path, out_dir / "release-manifest.json")
+    patch_dst = out_dir / "patch" / manifest.patch.filename
+    patch_dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(resolved_patch, patch_dst)
+
+    # 2. Recipes & referenced card assets / models
+    for src_rel, dst_rel in asset_copies:
+        src = assets_src_dir / src_rel
+        dst = out_dir / dst_rel
         dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(asset_src / entry["path"], dst)
-    for tool in embedded:
-        dst = out_dir / staged_rel_path(tool.spec)
+        shutil.copy2(src, dst)
+
+    recipes_path = out_dir / "recipes.json"
+    recipes_path.write_text(
+        json.dumps(recipes_payload, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    # 3. Companion tools & docs
+    for spec, content in staged_companions:
+        dst = out_dir / spec.dest_rel
         dst.parent.mkdir(parents=True, exist_ok=True)
-        if tool.data is None:
-            shutil.copy2(tool.source, dst)
+        if content is not None:
+            dst.write_bytes(content)
         else:
-            dst.write_bytes(tool.data)
-    font_dst = out_dir / "fonts"
-    font_dst.mkdir()
-    for name in FONT_FILES:
-        shutil.copy2(font_src / name, font_dst / name)
-    lic_dst = out_dir / "licenses"
-    lic_dst.mkdir()
-    for rel, staged in LICENSE_SOURCES.items():
-        shutil.copy2(repo_root / rel, lic_dst / staged)
-    for name in ICON_FILES:
-        shutil.copy2(repo_root / "assets" / name, out_dir / name)
-    return out_dir
+            shutil.copy2(repo_root / spec.source_rel, dst)
 
+    # 4. Licenses
+    lic_dir = out_dir / "licenses"
+    lic_dir.mkdir(parents=True, exist_ok=True)
+    for src_rel, dst_name in LICENSE_SOURCES:
+        shutil.copy2(repo_root / src_rel, lic_dir / dst_name)
 
-def _replace_dir(path: Path) -> None:
-    if path.exists():
-        shutil.rmtree(path)
-
-
-def _paths_overlap(a: Path, b: Path) -> bool:
-    return a == b or a.is_relative_to(b) or b.is_relative_to(a)
-
-
-def prepare_nuitka_stage(
-    repo_root: Path, data_dir: Path, stage_dir: Path
-) -> dict[str, str]:
-    """校验数据目录与上游源码一致性，按白名单准备 Nuitka 暂存目录并返回元数据。
-
-    只清理并重建 stage_dir 内的 src、refs/z8-card-wav、assets、z8aio_gui_data，
-    保留构建脚本预先准备好的环境目录（如 tools-src/gui-build）。
-    """
-    repo_root = Path(repo_root)
-    data_dir = Path(data_dir)
-    stage_dir = Path(stage_dir)
-
-    repo_resolved = repo_root.resolve()
-    stage_resolved = stage_dir.resolve()
-    if stage_resolved == repo_resolved:
-        raise RuntimeError(f"暂存目录不能与仓库根目录重合：{stage_dir}")
-
-    cardwav_dir = repo_root / "refs" / "z8-card-wav"
-    aio_src = repo_root / "src" / "z8aio"
-    gui_src = repo_root / "src" / "z8aio_gui"
-    app_ico = repo_root / "assets" / "app.ico"
-
-    dst_src = stage_dir / "src"
-    dst_cardwav = stage_dir / "refs" / "z8-card-wav"
-    dst_assets = stage_dir / "assets"
-    dst_data = stage_dir / "z8aio_gui_data"
-    managed_targets = (dst_src, dst_cardwav, dst_assets, dst_data)
-    protected_sources = tuple(
-        src.resolve()
-        for src in (
-            repo_root / "src",
-            aio_src,
-            gui_src,
-            repo_root / "refs",
-            cardwav_dir,
-            app_ico.parent,
-            data_dir,
-        )
+    # 5. Validate recipes.json and prune any unreferenced model weights
+    validator = repo_root / "scripts" / "validate_and_prune_recipes.py"
+    val_proc = subprocess.run(
+        [
+            sys.executable,
+            str(validator),
+            str(recipes_path),
+            "--assets-root",
+            str(out_dir),
+            "--models-dir",
+            str(out_dir / "assets" / "models"),
+            "--verify-hashes",
+            "--apply",
+        ],
+        capture_output=True,
+        text=True,
     )
-    for target in managed_targets:
-        target_resolved = target.resolve()
-        if repo_resolved.is_relative_to(target_resolved):
-            raise RuntimeError(f"暂存目标目录包含仓库根目录：{target}")
-        for src_resolved in protected_sources:
-            if _paths_overlap(target_resolved, src_resolved):
-                raise RuntimeError(
-                    f"暂存目标目录与源目录重合或存在包含关系：{target} <-> {src_resolved}"
-                )
-
-    repo_manifest_path = repo_root / "release-manifest.json"
-    manifest = load_manifest(repo_manifest_path)
-
-    data_manifest_path = data_dir / "release-manifest.json"
-    if not data_manifest_path.is_file():
-        raise RuntimeError(f"数据目录缺少清单：{data_manifest_path}")
-    if data_manifest_path.read_bytes() != repo_manifest_path.read_bytes():
+    if val_proc.returncode != 0:
         raise RuntimeError(
-            "数据目录清单与仓库根目录不一致，请重新运行 build_gui_data.py："
-            f"{data_manifest_path}"
+            f"recipes validation failed:\n{val_proc.stdout}\n{val_proc.stderr}"
         )
 
-    patch_path = data_dir / manifest.patch.filename
-    if not patch_path.is_file():
-        raise RuntimeError(f"数据目录缺少补丁：{patch_path}")
-    if (
-        patch_path.stat().st_size != manifest.patch.size
-        or sha256_file(patch_path) != manifest.patch.sha256
-    ):
-        raise RuntimeError(f"数据目录补丁与清单不符：{patch_path}")
-
-    card_models_path = data_dir / manifest.card_models.filename
-    check_file_against_spec(card_models_path, manifest.card_models, label="card_models")
-
-    # 卡上资源：仓库里的清单与发布清单一致，数据目录里的清单与仓库的相同，33 个文件按清单核对。
-    card_manifest, card_manifest_repo = _verified_card_manifest(repo_root, manifest)
-    card_manifest_data = data_dir / CARD_MANIFEST_NAME
-    if not card_manifest_data.is_file():
-        raise RuntimeError(f"数据目录缺少卡上资源清单：{card_manifest_data}")
-    if card_manifest_data.read_bytes() != card_manifest_repo.read_bytes():
-        raise RuntimeError(
-            f"数据目录卡上资源清单与仓库不一致，请重新运行 build_gui_data.py：{card_manifest_data}"
+    # 6. Optional FFmpeg sidecar
+    sidecar_path = None
+    if binaries_out is not None:
+        sidecar_path = _stage_ffmpeg_sidecar(
+            repo_root, binaries_out.resolve(), require_ffmpeg=require_ffmpeg
         )
-    try:
-        card_assets.verify_card_assets(card_manifest, data_dir / MODELS_DIRNAME)
-    except RuntimeError as exc:
-        raise RuntimeError(f"数据目录卡上资源文件与清单不符：{exc}") from exc
-
-    model_info_path = data_dir / MODEL_INFO_FILENAME
-    if not model_info_path.is_file():
-        raise RuntimeError(f"数据目录缺少模型说明：{model_info_path}")
-    if model_info_path.read_bytes() != render_model_info_json().encode("utf-8"):
-        raise RuntimeError(f"数据目录模型说明与当前源码不一致：{model_info_path}")
-
-    for spec in EMBEDDED_TOOL_SPECS:
-        if spec.source_rel is None or spec.staged_name is None:
-            raise RuntimeError(f"配套工具配置缺少文件路径：{spec.key}")
-        repo_tool = repo_root / spec.source_rel
-        if not repo_tool.is_file():
-            raise RuntimeError(_missing_tool_message(repo_tool, spec))
-        staged_tool = data_dir / staged_rel_path(spec)
-        if not staged_tool.is_file():
-            raise RuntimeError(f"数据目录缺少配套工具文件：{staged_tool}")
-        _check_tool_against_registry(
-            spec, staged_tool.stat().st_size, sha256_file(staged_tool)
-        )
-        # 再与仓库里的源文件比对该写进去的内容：改写的工具按源文件重新改写后比对
-        expected = _tool_content(repo_tool, spec)
-        if expected is None:
-            expected = repo_tool.read_bytes()
-        if staged_tool.read_bytes() != expected:
-            raise RuntimeError(
-                f"数据目录配套工具文件与仓库源文件不一致：{spec.staged_name}"
-            )
-
-    for name in FONT_FILES:
-        font_path = data_dir / "fonts" / name
-        if not font_path.is_file():
-            raise RuntimeError(f"数据目录缺少内嵌字体：{font_path}")
-        if sha256_file(font_path) != FONT_EXPECTED[name]:
-            raise RuntimeError(f"数据目录内嵌字体与期望哈希不符：{name}")
-
-    for rel, staged in LICENSE_SOURCES.items():
-        repo_lic = repo_root / rel
-        if not repo_lic.is_file():
-            raise RuntimeError(f"许可文本不存在：{rel}")
-        staged_lic = data_dir / "licenses" / staged
-        if not staged_lic.is_file():
-            raise RuntimeError(f"数据目录缺少许可文本：{staged_lic}")
-        if staged_lic.read_bytes() != repo_lic.read_bytes():
-            raise RuntimeError(f"数据目录许可文本与仓库源文件不一致：{staged}")
-
-    for name in ICON_FILES:
-        repo_icon = repo_root / "assets" / name
-        if not repo_icon.is_file():
-            raise RuntimeError(f"界面图标不存在：assets/{name}")
-        staged_icon = data_dir / name
-        if not staged_icon.is_file():
-            raise RuntimeError(f"数据目录缺少界面图标：{staged_icon}")
-        if staged_icon.read_bytes() != repo_icon.read_bytes():
-            raise RuntimeError(f"数据目录界面图标与仓库源文件不一致：{name}")
-
-    if not app_ico.is_file():
-        raise RuntimeError(f"缺少程序图标：{app_ico}")
-
-    verify_cardwav_vendor(cardwav_dir)
-
-    for name in GUI_SRC_MODULES:
-        if not (aio_src / name).is_file():
-            raise RuntimeError(f"用户侧模块缺失：src/z8aio/{name}")
-
-    if not gui_src.is_dir():
-        raise RuntimeError(f"图形界面源码目录不存在：{gui_src}")
-    gui_py_files = sorted(
-        p for p in gui_src.iterdir() if p.is_file() and p.suffix == ".py"
-    )
-    if not gui_py_files:
-        raise RuntimeError(f"图形界面源码目录缺少 Python 文件：{gui_src}")
-
-    stage_dir.mkdir(parents=True, exist_ok=True)
-    for target in managed_targets:
-        _replace_dir(target)
-
-    dst_aio = dst_src / "z8aio"
-    dst_aio.mkdir(parents=True)
-    for name in GUI_SRC_MODULES:
-        shutil.copy2(aio_src / name, dst_aio / name)
-
-    dst_gui = dst_src / "z8aio_gui"
-    dst_gui.mkdir(parents=True)
-    for py_file in gui_py_files:
-        shutil.copy2(py_file, dst_gui / py_file.name)
-
-    for rel in KIT_CARDWAV_FILES:
-        dst_file = dst_cardwav / rel
-        dst_file.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(cardwav_dir / rel, dst_file)
-
-    dst_assets.mkdir(parents=True)
-    shutil.copy2(app_ico, dst_assets / "app.ico")
-
-    # 白名单一共 65 个文件：清单 1 个、补丁 1 个、卡上模型文件清单 1 个、卡上资源清单 1 个、
-    # 模型说明 1 个、卡上资源文件 33 个（models/ 下按 card-assets/ 的相对路径）、
-    # 配套工具 3 个（两份网页和一个压缩包）、使用手册 2 个、字体 3 个、许可文本 17 个、
-    # 图标 2 个。问号说明卡片只显示文字，不打包对比图。
-    # 数据目录里没有存储卡上的 FWEXT 目录：程序把选定的模型文件先放进临时构建目录的
-    # FWEXT，再同步到用户选择的目标文件夹。
-    staged_data_files = (
-        Path("release-manifest.json"),
-        Path(manifest.patch.filename),
-        Path(manifest.card_models.filename),
-        Path(CARD_MANIFEST_NAME),
-        Path(MODEL_INFO_FILENAME),
-        *(Path(MODELS_DIRNAME) / entry["path"] for entry in card_manifest["files"]),
-        *EMBEDDED_TOOL_PATHS,
-        *(Path("fonts") / name for name in FONT_FILES),
-        *(Path("licenses") / staged for staged in LICENSE_SOURCES.values()),
-        *(Path(name) for name in ICON_FILES),
-    )
-    for rel in staged_data_files:
-        dst_file = dst_data / rel
-        dst_file.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(data_dir / rel, dst_file)
 
     return {
-        "app_name": APP_NAME,
-        "app_author": APP_AUTHOR,
-        "app_version": APP_VERSION,
-        "file_version": APP_FILE_VERSION,
-        "exe_name": EXE_NAME,
+        "resources_dir": str(out_dir),
+        "recipes_count": len(recipes_payload["recipes"]),
+        "models_count": len(recipes_payload["recipes"][0]["files"]),
+        "missing_manuals": missing_manuals,
+        "ffmpeg_sidecar": str(sidecar_path) if sidecar_path else None,
+        "firmware_version": manifest.version,
+        "build_id": f"0x{manifest.build_id:08X}",
     }
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="组装图形界面工具的内嵌数据目录")
+    parser = argparse.ArgumentParser(
+        description="Assemble and verify Tauri v2 bundled resources for Z8 ModFusion GUI v2."
+    )
     parser.add_argument("--repo-root", type=Path, default=ROOT)
-    parser.add_argument("--out", type=Path, default=ROOT / "build" / "gui-data")
     parser.add_argument(
-        "--patch",
+        "--out",
         type=Path,
         default=None,
-        help="预编译补丁路径（默认 build/aio-z8ext/<清单里的补丁文件名>）",
+        help="Output resources directory (default: <repo-root>/z8-modfusion-gui/src-tauri/resources)",
     )
     parser.add_argument(
-        "--fonts-dir",
+        "--binaries-out",
         type=Path,
         default=None,
-        help="内嵌字体目录（默认 build/inputs/fonts）",
+        help="Output Tauri binaries directory for FFmpeg sidecar (default: <repo-root>/z8-modfusion-gui/src-tauri/binaries)",
+    )
+    parser.add_argument("--patch", type=Path, default=None)
+    parser.add_argument(
+        "--allow-missing-manuals",
+        action="store_true",
+        help="Allow missing optional PDF manuals in manuals/ during local development.",
     )
     parser.add_argument(
-        "--prepare-stage",
-        type=Path,
-        default=None,
-        help="校验数据目录并按白名单准备 Nuitka 暂存目录，成功时输出单行 JSON 元数据",
-    )
-    parser.add_argument(
-        "--data-dir",
-        type=Path,
-        default=None,
-        help="与 --prepare-stage 配合使用的数据目录（默认 <repo-root>/build/gui-data）",
+        "--require-ffmpeg",
+        action="store_true",
+        help="Fail if slim Windows ffmpeg.exe is missing.",
     )
     args = parser.parse_args(argv)
-    try:
-        if args.prepare_stage is not None:
-            data_dir = (
-                args.data_dir
-                if args.data_dir is not None
-                else args.repo_root / "build" / "gui-data"
-            )
-            meta = prepare_nuitka_stage(args.repo_root, data_dir, args.prepare_stage)
-            print(json.dumps(meta))
-            return 0
-        patch = args.patch
-        if patch is None:
-            manifest = load_manifest(args.repo_root / "release-manifest.json")
-            patch = args.repo_root / "build" / "aio-z8ext" / manifest.patch.filename
-        out = build_data(args.repo_root, args.out, patch, fonts_dir=args.fonts_dir)
-    except (OSError, ValueError, RuntimeError) as exc:
-        print(f"ERROR: {exc}", file=sys.stderr)
-        return 1
-    print(f"wrote {out}")
+
+    repo_root = args.repo_root.resolve()
+    out_dir = args.out if args.out is not None else repo_root / DEFAULT_RESOURCES_REL
+    binaries_out = (
+        args.binaries_out
+        if args.binaries_out is not None
+        else repo_root / DEFAULT_BINARIES_REL
+    )
+
+    summary = assemble_resources(
+        repo_root=repo_root,
+        out_dir=out_dir,
+        binaries_out=binaries_out,
+        patch_path=args.patch,
+        allow_missing_manuals=args.allow_missing_manuals,
+        require_ffmpeg=args.require_ffmpeg,
+    )
+    print(json.dumps(summary, ensure_ascii=False))
     return 0
 
 
