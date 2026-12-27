@@ -47,8 +47,8 @@ lldb 进程。也不要通过 M4 线程读 A53 地址，那会把仿真停住。
   `refs/z8-qemu-ycx81/tools/build.py` 生成，`input.raw` 由
   `refs/z8-qemu-ycx81/tools/make_cmos.py` 生成。`refs/z8-qemu-ycx81/lab/start_lab.sh`
   只在 QEMU 二进制与 `refs/z8-qemu-ycx81/.local/build-manifest.json` 都缺失时先运行
-  `tools/build.py`。`input.raw` 缺失时它先运行 `tools/make_cmos.py`，运行失败时
-  启动照常继续。
+  `refs/z8-qemu-ycx81/tools/build.py`。`input.raw` 缺失时它先运行
+  `refs/z8-qemu-ycx81/tools/make_cmos.py`，运行失败时启动照常继续。
 - 交互核验会话的启动命令模板见本节末尾。
 
 新 worktree 第一次跑测试时，底座复现（`reproduce_z8ext_base()`）没有缓存
