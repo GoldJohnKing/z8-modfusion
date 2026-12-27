@@ -1221,7 +1221,9 @@ def menu_walk_smoke(
     `diag.menu.page_id`。门禁与 boot_smoke 的 12 项相同，按停止请求之前的快照判定，只有
     `frames_advancing` 只比 `lcd_frames`：实时取景在菜单里关闭，`raw_frames` 合法地停止
     前进，LCD 必须一直刷新。另要求 `final.png` 是非空 PNG，给了 `expect_final_page` 时
-    末键后的页面 id 等于它。    门禁通过与否都写 `out_dir/result.json`（比引导冒烟多 `key_events` 与 `final_png`
+    末键后的页面 id 等于它。
+
+    门禁通过与否都写 `out_dir/result.json`（比引导冒烟多 `key_events` 与 `final_png`
     两个键）。本函数只证明按键投递、无卡死无 panic，不替代页面内容的人工核验。
     """
     card_path = _validate_card(card)
@@ -1270,7 +1272,8 @@ def menu_walk_smoke(
         "lab_stopped": lab.stop_accepted and exit_code is not None,
         "exit_code": exit_code,
         "stderr_log": str(log_path),
-        "key_events": key_events,        "final_png": str(final_png),
+        "key_events": key_events,
+        "final_png": str(final_png),
     }
     (out_dir / "result.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8"
