@@ -83,6 +83,26 @@ class SmokeResult:
     stderr: str
 
 
+class LabExitedEarly(RuntimeError):
+    """lab 在采样阶段自己退出。
+
+    samples、process_stderr、exit_code 是退出那一刻已采集的数据：boot_smoke 用它们
+    写 result.json，再把本异常抛给调用方。
+    """
+
+    def __init__(
+        self,
+        message: str,
+        samples: list[dict],
+        process_stderr: str,
+        exit_code: int | None,
+    ) -> None:
+        super().__init__(message)
+        self.samples = samples
+        self.process_stderr = process_stderr
+        self.exit_code = exit_code
+
+
 def _validate_seconds(seconds: int) -> None:
     """校验冒烟/探针运行时长（1..3600 秒整数，拒绝 bool）。"""
     if (
@@ -422,12 +442,16 @@ def _stop_lab(
     opener: urllib.request.OpenerDirector | None,
     base_url: str | None,
 ) -> None:
-    """尽力停止仍在运行的 lab：先 `POST /api/stop`，再向它的进程组依次发 SIGTERM、SIGKILL。
+    """尽力停止 lab 和它起的 QEMU：先 `POST /api/stop`，再向它的进程组依次发 SIGTERM、SIGKILL。
 
     lab 的 QEMU 子进程与 lab 同组且不随 lab 退出，所以信号发给整个进程组
-    （`start_new_session=True` 让 lab 成为组长）。已退出的进程不发信号。
+    （`start_new_session=True` 让 lab 成为组长）。组长已退出时 lab 的 HTTP 服务
+    已不在，只对进程组补发一次 SIGTERM 收掉它留下的 QEMU，不等；组已空时
+    killpg 抛 ProcessLookupError，忽略。
     """
     if proc.poll() is not None:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(proc.pid, signal.SIGTERM)
         return
     if opener is not None and base_url:
         with contextlib.suppress(urllib.error.URLError, TimeoutError, OSError):
@@ -503,14 +527,18 @@ class _LabSession:
         return self._read(self._err_fh)
 
     def ensure_alive(self, phase: str) -> None:
-        """lab 在这个阶段自己退出时抛 RuntimeError，消息附退出时刻与进程 stdout、stderr 的末尾。"""
+        """lab 在这个阶段自己退出时抛 LabExitedEarly，消息附退出时刻与进程 stdout、stderr 的末尾。"""
         rc = self.proc.poll()
         if rc is not None:
-            raise RuntimeError(
+            stderr = self.process_stderr
+            raise LabExitedEarly(
                 f"lab exited early with status {rc} "
                 f"{time.monotonic() - self.started:.1f}s after launch (during {phase}):\n"
                 f"stdout: {self._read(self._out_fh)[-4000:]}\n"
-                f"stderr: {self.process_stderr[-4000:]}"
+                f"stderr: {stderr[-4000:]}",
+                list(self.samples),
+                stderr,
+                rc,
             )
 
     def sample(self) -> dict | None:
@@ -540,10 +568,12 @@ class _LabSession:
 
         lab 每 1.0 秒刷新一次状态，采样与刷新同频，末次快照偶尔还是旧值。不等的话
         frames_advancing 会把旧值当成冻结。快照按时间顺序排列、wall_s 单调，所以末两次
-        快照的 wall_s 一不同，末次就比前三拍每一拍都新。
+        快照的 wall_s 一不同，末次就比前三拍每一拍都新。引导完成前 wall_s 一直是 0.0，
+        等它变化只会空转，所以 wall_s 为 0 时不等。
         """
         while (
             len(self.samples) >= 2
+            and (self.samples[-1].get("wall_s") or 0) > 0
             and self.samples[-1].get("wall_s") == self.samples[-2].get("wall_s")
             and self.proc.poll() is None
             and time.monotonic() < deadline
@@ -582,7 +612,8 @@ def _launch_lab(
       （启动后的墙钟秒数）；
     - process_stderr：lab 进程自己 stderr 的全文；
     - stop_accepted：`POST /api/stop` 是否返回 200。
-    采样阶段 lab 自己退出时抛 RuntimeError，消息附进程 stdout、stderr 的末尾。
+    采样阶段 lab 自己退出时抛 LabExitedEarly，消息附进程 stdout、stderr 的末尾，
+    异常对象带着退出时已采集的快照、进程 stderr 与退出码。
     """
     with _LabSession(main, out_dir, card) as lab:
         deadline = lab.started + seconds
@@ -590,6 +621,29 @@ def _launch_lab(
         lab.wait_for_fresh_status(deadline + LAB_FRESH_WAIT)
         lab.stop()
         return lab.proc, lab.base_url, lab.samples, lab.process_stderr, lab.stop_accepted
+
+
+def _write_result(
+    out_dir: Path,
+    samples: list[dict],
+    exit_code: int | None,
+    *,
+    lab_stopped: bool,
+    process_stderr: str,
+) -> dict:
+    """按已采集的快照判定门禁，写 `out_dir/result.json`，返回写入的字典。"""
+    log_path = out_dir / LAB_STDERR_LOG
+    result = {
+        "gates": _lab_gates(out_dir, samples, exit_code, process_stderr=process_stderr),
+        "status_samples": samples,
+        "lab_stopped": lab_stopped,
+        "exit_code": exit_code,
+        "stderr_log": str(log_path),
+    }
+    (out_dir / "result.json").write_text(
+        json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8"
+    )
+    return result
 
 
 def boot_smoke(
@@ -602,6 +656,8 @@ def boot_smoke(
 
     门禁通过与否都写 `out_dir/result.json`（gates、status_samples、lab_stopped、
     exit_code、stderr_log）；`lab_stopped` 表示停止请求被接受且进程已退出。
+    lab 在采样阶段自己退出时也写：gates 按退出前已采集的快照判定，`lab_stopped`
+    为 False，`exit_code` 是实际退出码；写完仍把 LabExitedEarly 抛给调用方。
     """
     card_path = _validate_card(card) if card is not None else None
     _validate_seconds(seconds)
@@ -613,23 +669,29 @@ def boot_smoke(
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True)  # lab 接受已存在的输出目录；result.json 也写在这里
 
-    proc, _base_url, samples, process_stderr, stop_accepted = _launch_lab(
-        main.resolve(), out_dir.resolve(), card_path, seconds
-    )
+    try:
+        proc, _base_url, samples, process_stderr, stop_accepted = _launch_lab(
+            main.resolve(), out_dir.resolve(), card_path, seconds
+        )
+    except LabExitedEarly as exc:
+        _write_result(
+            out_dir,
+            exc.samples,
+            exc.exit_code,
+            lab_stopped=False,
+            process_stderr=exc.process_stderr,
+        )
+        raise
     exit_code = proc.poll()
-    gates = _lab_gates(out_dir, samples, exit_code, process_stderr=process_stderr)
-    log_path = out_dir / LAB_STDERR_LOG
-    result = {
-        "gates": gates,
-        "status_samples": samples,
-        "lab_stopped": stop_accepted and exit_code is not None,
-        "exit_code": exit_code,
-        "stderr_log": str(log_path),
-    }
-    (out_dir / "result.json").write_text(
-        json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8"
+    result = _write_result(
+        out_dir,
+        samples,
+        exit_code,
+        lab_stopped=stop_accepted and exit_code is not None,
+        process_stderr=process_stderr,
     )
-    _require_lab_gates(out_dir, gates, samples, process_stderr=process_stderr)
+    log_path = out_dir / LAB_STDERR_LOG
+    _require_lab_gates(out_dir, result["gates"], samples, process_stderr=process_stderr)
     return SmokeResult(
         out_dir=out_dir,
         result=result,
@@ -704,8 +766,9 @@ def _probe_run_loop(
     边界落在同一次停机里。PC 在断点表里就计数并当场摘掉断点，链上每处只执行一次，
     摘掉才算单次命中。对端没处理、PC 都不在表里、也不是 MCU 对端自己停下客体
     （clock_if_ready 返回 True）之后的那次停机，才抛「unexpected VM stop」并列出 4 个
-    核的 PC。少了 SPI 对端时客体静默停滞，不报错也不停机，所以循环只能靠时限结束。
-    gate_vas 为空时没有要等的断点，只按时限运行（带卡轮询控制块用）。
+    核的 PC，某核读不到 PC 时附上该次 hmp 的异常文本。少了 SPI 对端时客体静默停滞，
+    不报错也不停机，所以循环只能靠时限结束。gate_vas 为空时没有要等的断点，只按时限
+    运行（带卡轮询控制块用）。
 
     返回 hits（位址到次数）与仍未命中、断点还装着的位址集合。
     """
@@ -723,8 +786,15 @@ def _probe_run_loop(
             handled = peer.handle()
             # 对端处理过也读 PC：命中可能与 MCU 边界落在同一次停机里，跳过会漏计
             pcs = {}
+            unreadable = []
             for cpu in range(4):
-                m = re.search(r"\bPC=([0-9a-fA-F]+)", g.qmp.hmp("info registers", cpu))
+                # 某核读不到 PC 不中断循环，异常文本带进意外停机的消息。hmp 走 QMP：连接断开
+                # 或超时（OSError、EOFError）、QMP 报错（RuntimeError）、响应不是 JSON（ValueError）
+                try:
+                    m = re.search(r"\bPC=([0-9a-fA-F]+)", g.qmp.hmp("info registers", cpu))
+                except (OSError, EOFError, RuntimeError, ValueError) as exc:
+                    unreadable.append(f"cpu{cpu}: {exc!r}")
+                    continue
                 if m:
                     pcs[cpu] = int(m.group(1), 16)
             matched = set(pcs.values()) & installed
@@ -734,7 +804,9 @@ def _probe_run_loop(
                 installed.discard(pc)
             # 对端没处理、PC 都不在表里、也不是对端自己停的客体，才算意外停机
             if not handled and not matched and not peer_stopped:
-                pcs_text = ", ".join(f"cpu{cpu}={pc:#x}" for cpu, pc in sorted(pcs.items()))
+                pcs_text = ", ".join(
+                    [f"cpu{cpu}={pc:#x}" for cpu, pc in sorted(pcs.items())] + unreadable
+                )
                 raise RuntimeError(
                     "unexpected VM stop outside installed probe breakpoints "
                     f"({pcs_text or 'no PCs'})"
