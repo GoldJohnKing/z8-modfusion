@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import errno
-import hashlib
 import importlib.util
 import itertools
 import json
@@ -136,11 +135,6 @@ def _make_nf_ctrl_bytes(
     struct.pack_into("<I", buf, 0x2C, c64_status)
     struct.pack_into("<I", buf, 0x4C, boot_cfg_loaded)
     return bytes(buf)
-
-
-def _sha256_file(path: Path) -> str:
-    with path.open("rb") as fh:
-        return hashlib.file_digest(fh, "sha256").hexdigest()
 
 
 def test_boot_smoke_rejects_missing_or_invalid_card(tmp_path):
@@ -1476,305 +1470,6 @@ def test_stop_lab_skips_signals_when_exited(monkeypatch):
     assert proc.wait_calls == 2
 
 
-WALK_PNG = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 8
-
-# 假巡检 lab：真实子进程 + 回环 HTTP 服务，按剧本（script.json）回 /api/status、/api/key、
-# /api/screenshot.png、/api/stop。每次请求追加一行到 calls.log，按键事件在按键入队后的
-# 第二拍状态里出现，同拍 peer.pending_actions 清零、diag.menu.page_id 换成该键的页面。
-# 就绪后 raw_frames 一直是 9（实时取景在菜单里关闭），lcd_frames 每拍加 4。
-FAKE_WALK_LAB = r'''
-import argparse
-import json
-import os
-import signal
-import sys
-import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
-from pathlib import Path
-
-ap = argparse.ArgumentParser()
-for flag in ("--main", "--qemu", "--raw", "--output", "--card", "--card-mode", "--lang"):
-    ap.add_argument(flag)
-ap.add_argument("--reuse-card", action="store_true")
-ap.add_argument("--port", type=int)
-args = ap.parse_args()
-out = Path(args.output)
-(out / "session-001").mkdir(parents=True, exist_ok=True)
-(out / "session-001" / "stderr.log").write_text("Z8_150C_STOP cpu=0 ok\n")
-(out / "argv.json").write_text(json.dumps(sys.argv[1:]))
-(out / "lab.pid").write_text(str(os.getpid()))
-# 剧本（script.json，与本脚本同目录）：
-#   reject_key：/api/key 对这个键回 400 {"error": "unknown key: ..."}；
-#   drop_key：这个键被接受，但 events 里永不出现它的按键事件；
-#   screenshot 为 "404"：/api/screenshot.png 回 404 {"error": "尚无画面"}；
-#   status_extra：并入每拍就绪状态的键（如 {"z8_unk": 1}）。
-script = json.loads(Path(__file__).with_name("script.json").read_text())
-PAGES = {"menu": 0x5D5, "ok": 0x5D6, "left": 0x5D7, "down": 0x5D8}
-PNG = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 8
-lock = threading.Lock()
-st = {
-    "calls": 0, "vt": 10.0, "lcd": 0, "pending": 0, "fresh": False,
-    "page": 0, "deliver": None,
-    "events": [{"ts": "10:00:00", "kind": "boot", "msg": "引导完成"}],
-}
-
-
-def log_call(name):
-    with lock:
-        with (out / "calls.log").open("a", encoding="utf-8") as fh:
-            fh.write(name + "\n")
-
-
-class Handler(BaseHTTPRequestHandler):
-    def log_message(self, *a):
-        pass
-
-    def _send(self, code, ctype, body):
-        self.send_response(code)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def _json(self, code, obj):
-        self._send(code, "application/json", json.dumps(obj).encode())
-
-    def do_GET(self):
-        if self.path == "/api/status":
-            log_call("status")
-            with lock:
-                st["calls"] += 1
-                calls = st["calls"]
-                if calls == 1:  # 第一次采样时还没引导完，没有 peer 与 diag
-                    payload = {"booted": False, "ready": False, "phase": "启动中..."}
-                else:
-                    st["vt"] = round(st["vt"] + 0.5, 2)
-                    if calls > 2:
-                        st["lcd"] += 4
-                    if st["pending"]:
-                        if st["fresh"]:  # 按键刚入队：事件未出现，动作排着 3 个
-                            st["fresh"] = False
-                        else:  # 按键已按下并释放
-                            st["pending"] = 0
-                            key, st["deliver"] = st["deliver"], None
-                            if key:
-                                st["events"].append({
-                                    "ts": "10:00:%02d" % calls, "kind": "key",
-                                    "msg": "按键: %s (hold=0.25s vT)" % key,
-                                })
-                                st["page"] = PAGES[key]
-                    payload = {
-                        "booted": True, "ready": calls > 2, "error": None,
-                        "phase": "运行中 · 菜单" if st["page"] else "运行中 · 取景",
-                        "virtual_s": st["vt"], "wall_s": calls // 2,
-                        "raw_frames": 9, "lcd_frames": st["lcd"],
-                        "z8_unk": 0, "z9_unk": 0, "panics": 0,
-                        "diag": {"menu": {"page_id": st["page"], "page_name": "Page"}},
-                        "peer": {"pending_actions": st["pending"]},
-                        "events": list(st["events"]),
-                    }
-                    payload.update(script.get("status_extra") or {})
-            self._json(200, payload)
-        elif self.path == "/api/screenshot.png":
-            log_call("screenshot")
-            if script.get("screenshot") == "404":
-                self._json(404, {"error": "尚无画面"})
-            else:
-                self._send(200, "image/png", PNG)
-        else:
-            self._json(404, {"error": "not found"})
-
-    def do_POST(self):
-        # 先读完请求体再回应：带着未读数据关连接会让客户端收到 RST 而不是 200
-        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
-        if self.path == "/api/key":
-            key = body.get("key")
-            log_call("key " + json.dumps(body))
-            if key == script.get("reject_key"):
-                self._json(400, {"error": "unknown key: %s" % key})
-                return
-            with lock:
-                st["pending"] = 3
-                st["fresh"] = True
-                st["deliver"] = None if key == script.get("drop_key") else key
-            self._json(200, {"ok": True})
-        elif self.path == "/api/stop":
-            log_call("stop")
-            self._json(200, {"ok": True})
-        else:
-            self._json(404, {"error": "not found"})
-
-
-def on_sigint(sig, frame):
-    (out / "stopped.json").write_text(
-        json.dumps({"stopped": True, "pid": os.getpid(), "sid": os.getsid(0)})
-    )
-    raise SystemExit(0)
-
-
-signal.signal(signal.SIGINT, on_sigint)
-HTTPServer(("127.0.0.1", args.port), Handler).serve_forever()
-'''
-
-
-def _install_fake_walk_lab(case: Path, monkeypatch, **script) -> None:
-    """在 case 下装上假巡检 lab 与剧本，缩短采样间隔。"""
-    import z8aio.smoke as smoke_mod
-
-    case.mkdir(parents=True, exist_ok=True)
-    _install_fake_lab(case, monkeypatch, FAKE_WALK_LAB)
-    (case / "lab" / "script.json").write_text(json.dumps(script), encoding="utf-8")
-    monkeypatch.setattr(smoke_mod, "LAB_POLL_INTERVAL", 0.05)
-    monkeypatch.setattr(smoke_mod, "LAB_KEY_POLL_INTERVAL", 0.01)
-
-
-def _walk_case(tmp_path: Path, name: str) -> tuple[Path, Path, Path]:
-    """建一个巡检用例目录，返回 (main, card, out_dir)；out_dir 预先放一个旧文件。"""
-    case = tmp_path / name
-    case.mkdir()
-    main = case / "main.main"
-    main.write_bytes(b"\x00" * 16)
-    card = _make_minimal_exfat_card(case / "valid.raw")
-    out = case / "out"
-    out.mkdir()
-    (out / "stale.txt").write_text("x", encoding="utf-8")
-    return main, card, out
-
-
-def _walk_calls(out: Path) -> list[str]:
-    return (out / "calls.log").read_text(encoding="utf-8").splitlines()
-
-
-def test_menu_walk_smoke_posts_keys_waits_events_and_saves_png(tmp_path, monkeypatch):
-    """每键 POST /api/key（体 {"key", "hold_s": 0.25}），等 events 出现该键、动作清零、virtual_s 前进 >= 1.0，
-    记录 diag.menu.page_id；末键后取 /api/screenshot.png 存 final.png，再 POST /api/stop、SIGINT，写 result.json。"""
-    import z8aio.smoke as smoke_mod
-
-    _install_fake_walk_lab(tmp_path, monkeypatch)
-    main, card, out = _walk_case(tmp_path, "case")
-
-    smoke = smoke_mod.menu_walk_smoke(main, out, card=card, buttons=("menu", "ok"), seconds=60)
-
-    assert [e["key"] for e in smoke.result["key_events"]] == ["menu", "ok"]
-    # 页面 id 取自按键已落地的那一拍：取早了会是上一页（0 与 0x5D5）
-    assert [e["page_id"] for e in smoke.result["key_events"]] == [0x5D5, 0x5D6]
-    vts = [e["virtual_s"] for e in smoke.result["key_events"]]
-    assert vts[1] > vts[0]
-    assert smoke.result["final_png"] == str(out / "final.png")
-    assert (out / "final.png").read_bytes() == WALK_PNG
-    assert set(smoke.result) == {
-        "gates", "status_samples", "lab_stopped", "exit_code", "stderr_log", "key_events", "final_png",
-    }
-    assert smoke.result["gates"] == {name: True for name in smoke.result["gates"]}
-    assert len(smoke.result["gates"]) == 12
-    assert smoke.result["lab_stopped"] is True and smoke.result["exit_code"] == 0
-    assert "Z8_150C_STOP" in smoke.stderr
-    assert json.loads((out / "result.json").read_text(encoding="utf-8")) == smoke.result
-    assert not (out / "stale.txt").exists()  # 已有的 out_dir 先清空
-
-    samples = smoke.result["status_samples"]
-    assert samples[0]["booted"] is False and "peer" not in samples[0]
-    assert samples[-1]["ready"] is True and samples[-1]["diag"]["menu"]["page_id"] == 0x5D6
-    assert all(later["t"] >= earlier["t"] for earlier, later in itertools.pairwise(samples))
-    # 剧本里实时取景在就绪后关闭（raw_frames 一直是 9），LCD 一直在刷。巡检的 frames_advancing
-    # 只比 lcd_frames，所以 12 项全过；同一组快照按引导冒烟的默认（两项都比）判，它不过。
-    last = samples[-1]
-    assert {s["raw_frames"] for s in samples if s.get("ready")} == {9}
-    assert all(last["lcd_frames"] > s["lcd_frames"] for s in samples[-4:-1])
-    with pytest.raises(RuntimeError, match="frames_advancing") as excinfo:
-        smoke_mod._validate_lab_run(out, samples, 0, process_stderr="")
-    assert str(excinfo.value).splitlines()[0] == "lab boot smoke gates failed: frames_advancing"
-    assert smoke_mod._validate_lab_run(
-        out, samples, 0, process_stderr="", advancing_keys=("lcd_frames",)
-    ) == smoke.result["gates"]
-
-    # 请求顺序与请求体：两键、截图、停止；每键之后、下一个动作之前至少读了两拍状态
-    segments: list[list[str]] = [[]]
-    for call in _walk_calls(out):
-        if call == "status":
-            segments[-1].append(call)
-        else:
-            segments.append([call])
-    assert [seg[0] for seg in segments[1:]] == [
-        'key {"key": "menu", "hold_s": 0.25}',
-        'key {"key": "ok", "hold_s": 0.25}',
-        "screenshot",
-        "stop",
-    ]
-    assert len(segments[1]) >= 2 and len(segments[2]) >= 3  # 末键后还多等一拍（settle）
-
-    argv = json.loads((out / "argv.json").read_text(encoding="utf-8"))
-    port = int(argv[argv.index("--port") + 1])
-    assert argv == smoke_mod._lab_command(main.resolve(), out.resolve(), port, card.resolve())[2:]
-    assert argv[argv.index("--card") + 1] == str(card.resolve()) and "--reuse-card" in argv
-    stopped = json.loads((out / "stopped.json").read_text(encoding="utf-8"))
-    assert stopped["sid"] == stopped["pid"]  # start_new_session=True
-    lab_pid = int((out / "lab.pid").read_text(encoding="utf-8"))
-    with pytest.raises(ProcessLookupError):
-        os.kill(lab_pid, 0)  # lab 已退出并被回收
-
-
-def test_menu_walk_smoke_rejects_unknown_key_response(tmp_path, monkeypatch):
-    """/api/key 回 400（unknown key）时抛 RuntimeError 带状态码与正文，发过 /api/stop，不取截图。"""
-    import z8aio.smoke as smoke_mod
-
-    _install_fake_walk_lab(tmp_path, monkeypatch, reject_key="menu")
-    main, card, out = _walk_case(tmp_path, "case")
-
-    with pytest.raises(RuntimeError, match=r"POST /api/key.*\(400\).*unknown key: menu") as excinfo:
-        smoke_mod.menu_walk_smoke(main, out, card=card, buttons=("menu", "ok"), seconds=60)
-    assert "key 1/2" in str(excinfo.value)
-    calls = [c for c in _walk_calls(out) if c != "status"]
-    assert calls[0].startswith("key ") and calls[-1] == "stop" and "screenshot" not in calls
-    assert not (out / "result.json").exists()
-    lab_pid = int((out / "lab.pid").read_text(encoding="utf-8"))
-    with pytest.raises(ProcessLookupError):
-        os.kill(lab_pid, 0)
-
-
-def test_menu_walk_smoke_gate_failures(tmp_path, monkeypatch):
-    """按键事件不出现时超时并停进程；lab 门禁、final.png、expect_final_page 在停进程后判定，result.json 照写。"""
-    import z8aio.smoke as smoke_mod
-
-    # 1. 按键被接受但事件一直不出现：到按键时限抛 RuntimeError，消息带末拍状态，发过 /api/stop
-    _install_fake_walk_lab(tmp_path / "drop", monkeypatch, drop_key="ok")
-    monkeypatch.setattr(smoke_mod, "LAB_KEY_WAIT", 0.3)
-    main, card, out = _walk_case(tmp_path / "drop", "case")
-    with pytest.raises(RuntimeError, match=r"timed out waiting for key 2/2 \(ok\)") as excinfo:
-        smoke_mod.menu_walk_smoke(main, out, card=card, buttons=("menu", "ok"), seconds=60)
-    assert "pending_actions=0" in str(excinfo.value) and "page_id=0x5d5" in str(excinfo.value)
-    assert _walk_calls(out)[-1] == "stop" and not (out / "result.json").exists()
-
-    def _run_failing(name: str, **script):
-        expect_final_page = script.pop("expect_final_page", None)
-        _install_fake_walk_lab(tmp_path / name, monkeypatch, **script)  # 每个剧本一个假 lab
-        monkeypatch.setattr(smoke_mod, "LAB_KEY_WAIT", 60.0)
-        main, card, out = _walk_case(tmp_path / name, "case")
-        with pytest.raises(RuntimeError) as excinfo:
-            smoke_mod.menu_walk_smoke(
-                main, out, card=card, buttons=("menu", "ok"), seconds=60,
-                expect_final_page=expect_final_page,
-            )
-        result = json.loads((out / "result.json").read_text(encoding="utf-8"))
-        assert result["lab_stopped"] is True and result["exit_code"] == 0
-        assert [e["key"] for e in result["key_events"]] == ["menu", "ok"]
-        return out, result, str(excinfo.value)
-
-    # 2. 十二项 lab 门禁同样作用于巡检的停止前快照
-    out, result, msg = _run_failing("unknown", status_extra={"z8_unk": 1})
-    assert "no_unknown" in msg and result["gates"]["no_unknown"] is False
-
-    # 3. 截图 404：final.png 缺失
-    out, result, msg = _run_failing("noshot", screenshot="404")
-    assert "final screenshot" in msg and not (out / "final.png").exists()
-    assert result["final_png"] == str(out / "final.png")
-
-    # 4. 末键后的页面 id 与 expect_final_page 不符
-    out, result, msg = _run_failing("page", expect_final_page=0x5D5)
-    assert "final menu page mismatch" in msg and "got 0x5d6, expected 0x5d5" in msg
-    assert (out / "final.png").is_file()
-
-
 def test_build_r31_card_zero_byte_entry_and_directory_size():
     """build_r31_card 对 0 字节文件置 cluster=0、flags=0x01 并拒绝非法 flags，对目录置簇全长。"""
     mod = _load_build_r31_card()
@@ -2449,100 +2144,8 @@ def test_execution_probe_with_legacy_r17_card_activates(composed_main, tmp_path)
     assert (nf["boot_cfg_loaded"] & 0x07) == 0x07
 
 
-def test_menu_walk_smoke_rejects_invalid_card_and_buttons(tmp_path, monkeypatch):
-    """menu_walk_smoke 入口先校验虚拟卡、按键序列与 expect_final_page，早于工具检查且不删已有 out_dir。"""
-    import z8aio.smoke as smoke_mod
-
-    monkeypatch.setattr(smoke_mod, "LAB", tmp_path / "no-lab")
-    monkeypatch.setattr(smoke_mod, "QEMU_BIN", tmp_path / "no-qemu")
-    # 按键名是 lab 的 BUTTON_OFFSETS 键名（i_btn 不是 i，没有 half）
-    assert smoke_mod.MENU_WALK_BUTTONS == frozenset(
-        {"menu", "up", "down", "left", "right", "ok", "i_btn", "disp", "playback"}
-    )
-    assert smoke_mod._validate_buttons(("menu", "i_btn", "playback", "disp")) == (
-        "menu", "i_btn", "playback", "disp",
-    )
-
-    assert smoke_mod.V5_MENU_SEQUENCE == (
-        "menu",
-        "left",
-        "down",
-        "down",
-        "down",
-        "down",
-        "ok",
-        "ok",
-        "ok",
-        "left",
-        "down",
-        "ok",
-    )
-
-    dummy_main = tmp_path / "main.main"
-    dummy_main.write_bytes(b"\x00")
-    existing_out = tmp_path / "existing-out"
-    existing_out.mkdir()
-    marker = existing_out / "keep.txt"
-    marker.write_text("do-not-delete", encoding="utf-8")
-
-    # 非法卡：缺失、无 MBR、裸 exFAT、非 exFAT 分区、路径含逗号
-    bad_card = tmp_path / "bad.raw"
-    bad_card.write_bytes(b"\x00" * 1024)
-
-    bare_exfat = bytearray(1024)
-    bare_exfat[3:11] = b"EXFAT   "
-    bare_exfat[510:512] = b"\x55\xaa"
-    bare_card = tmp_path / "bare-exfat.raw"
-    bare_card.write_bytes(bytes(bare_exfat))
-
-    valid_card = _make_minimal_exfat_card(tmp_path / "valid.raw")
-    comma_card = _make_minimal_exfat_card(tmp_path / "a,b.raw")
-
-    for card_path in (tmp_path / "missing.raw", bad_card, bare_card):
-        with pytest.raises(ValueError, match="exFAT|MBR|LBA|card"):
-            smoke_mod.menu_walk_smoke(dummy_main, existing_out, card=card_path)
-        assert marker.is_file()
-
-    with pytest.raises(ValueError, match="comma"):
-        smoke_mod.menu_walk_smoke(dummy_main, existing_out, card=comma_card)
-    assert marker.is_file()
-
-    # 非法按键序列：空序列、裸字符串、未知按键、旧仿真器的按键名（i、half）、非字符串元素
-    for bad_buttons in (
-        (),
-        [],
-        "menu",
-        ("menu", "unknown_key"),
-        ("play",),
-        ("menu", "i"),
-        ("half",),
-        ("menu", 123),
-    ):
-        with pytest.raises(ValueError, match="button"):
-            smoke_mod.menu_walk_smoke(
-                dummy_main, existing_out, card=valid_card, buttons=bad_buttons
-            )
-        assert marker.is_file()
-
-    # 非法时长同样早于工具检查与清理 out_dir
-    for bad_seconds in (0, -5, 3601, True):
-        with pytest.raises(ValueError, match="seconds"):
-            smoke_mod.menu_walk_smoke(
-                dummy_main, existing_out, card=valid_card, seconds=bad_seconds
-            )
-        assert marker.is_file()
-
-    # expect_final_page 只接受非负整数或 None（0 是合法页面 id）
-    for bad_page in (True, -1, "0x5D5", 1.5):
-        with pytest.raises(ValueError, match="expect_final_page"):
-            smoke_mod.menu_walk_smoke(
-                dummy_main, existing_out, card=valid_card, expect_final_page=bad_page
-            )
-        assert marker.is_file()
-
-
 def test_smoke_rejects_missing_main_or_comma_or_bad_seconds_before_rmtree(tmp_path, monkeypatch):
-    """boot_smoke 与 menu_walk_smoke 在删除 out_dir 之前校验 main、out_dir 与 seconds。"""
+    """boot_smoke 在删除 out_dir 之前校验 main、out_dir 与 seconds。"""
     import z8aio.smoke as smoke_mod
 
     monkeypatch.setattr(smoke_mod, "LAB", tmp_path / "no-lab")
@@ -2553,7 +2156,6 @@ def test_smoke_rejects_missing_main_or_comma_or_bad_seconds_before_rmtree(tmp_pa
     missing_main = tmp_path / "missing.main"
     comma_main = tmp_path / "a,b.main"
     comma_main.write_bytes(b"\x00")
-    valid_card = _make_minimal_exfat_card(tmp_path / "valid.raw")
 
     def _existing_out(name: str) -> tuple[Path, Path]:
         out = tmp_path / name
@@ -2562,55 +2164,23 @@ def test_smoke_rejects_missing_main_or_comma_or_bad_seconds_before_rmtree(tmp_pa
         marker.write_text("do-not-delete", encoding="utf-8")
         return out, marker
 
-    cases = (
-        ("boot_smoke", smoke_mod.boot_smoke, {}),
-        ("menu_walk_smoke", smoke_mod.menu_walk_smoke, {"card": valid_card}),
-    )
-    for label, fn, kwargs in cases:
-        existing_out, marker = _existing_out(f"{label}-missing-main")
-        with pytest.raises(ValueError, match="main image"):
-            fn(missing_main, existing_out, **kwargs)
-        assert marker.is_file(), f"{label}: missing main wiped existing out_dir"
+    existing_out, marker = _existing_out("missing-main")
+    with pytest.raises(ValueError, match="main image"):
+        smoke_mod.boot_smoke(missing_main, existing_out)
+    assert marker.is_file(), "missing main wiped existing out_dir"
 
-        comma_main_out, marker = _existing_out(f"{label}-comma-main")
-        with pytest.raises(ValueError, match="main image.*comma"):
-            fn(comma_main, comma_main_out, **kwargs)
-        assert marker.is_file(), f"{label}: comma main wiped existing out_dir"
+    comma_main_out, marker = _existing_out("comma-main")
+    with pytest.raises(ValueError, match="main image.*comma"):
+        smoke_mod.boot_smoke(comma_main, comma_main_out)
+    assert marker.is_file(), "comma main wiped existing out_dir"
 
-        comma_out, marker = _existing_out(f"{label},comma")
-        with pytest.raises(ValueError, match="out_dir.*comma"):
-            fn(dummy_main, comma_out, **kwargs)
-        assert marker.is_file(), f"{label}: comma out_dir wiped existing out_dir"
+    comma_out, marker = _existing_out("boot_smoke,comma")
+    with pytest.raises(ValueError, match="out_dir.*comma"):
+        smoke_mod.boot_smoke(dummy_main, comma_out)
+    assert marker.is_file(), "comma out_dir wiped existing out_dir"
 
-        bad_sec_out, marker = _existing_out(f"{label}-bad-sec")
-        for bad_seconds in (0, -5, 3601, True):
-            with pytest.raises(ValueError, match="seconds"):
-                fn(dummy_main, bad_sec_out, seconds=bad_seconds, **kwargs)
-            assert marker.is_file(), f"{label}: bad seconds wiped existing out_dir"
-
-
-@pytest.mark.release
-def test_v5_extensions_menu_walk(tmp_path, composed_main):
-    """V5 12 步固定按键巡检：进入 Z8 Extensions -> Live Photo -> FilmSim/HDF，零卡死零 panic。"""
-    from z8aio.smoke import V5_MENU_SEQUENCE, menu_walk_smoke
-
-    sparse_copy_card = _load_build_r31_card().sparse_copy_card
-    tpl = CARDS_DIR / "v5-lut-r31.raw"
-    assert tpl.is_file(), f"missing template card: {tpl}"
-    tpl_sha_before = _sha256_file(tpl)
-
-    card_copy = sparse_copy_card(tpl, tmp_path / "v5-walk.raw")
-    smoke = menu_walk_smoke(
-        composed_main,
-        tmp_path / "v5-walk-out",
-        card=card_copy,
-        seconds=300,
-    )
-
-    events = smoke.result.get("key_events", [])
-    assert len(events) == len(V5_MENU_SEQUENCE) == 12
-    assert all(isinstance(e["key"], str) for e in events)
-    assert (smoke.out_dir / "final.png").is_file()
-
-    # 基准模板卡必须保持逐字节不变
-    assert _sha256_file(tpl) == tpl_sha_before
+    bad_sec_out, marker = _existing_out("bad-sec")
+    for bad_seconds in (0, -5, 3601, True):
+        with pytest.raises(ValueError, match="seconds"):
+            smoke_mod.boot_smoke(dummy_main, bad_sec_out, seconds=bad_seconds)
+        assert marker.is_file(), "bad seconds wiped existing out_dir"

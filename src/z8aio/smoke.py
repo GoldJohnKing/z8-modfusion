@@ -1,4 +1,4 @@
-"""z8-qemu-ycx81 lab 引导冒烟、带卡探针与固定按键菜单巡检。
+"""z8-qemu-ycx81 lab 引导冒烟与带卡探针。
 
 `boot_smoke` 以子进程启动 refs/z8-qemu-ycx81/lab/z8_lab.py（不修改上游）：
 
@@ -23,16 +23,7 @@
 
 `execution_probe` 在进程内用 refs/z8-qemu-ycx81/lab 的 `Z8LabGuest`（不修改上游）：
 `boot_z8_any_firmware` 握手后客体停在断点上，这时装 gdb 硬件断点，再带 lab 的
-MCU、时钟与两个 SPI 对端运行，按断点计数证明合成代码在整机流中执行。
-
-`menu_walk_smoke` 用同一套命令行带卡启动 lab（`--card <副本> --reuse-card`），轮询
-`/api/status` 到 `ready` 后逐键 `POST /api/key`（体 `{"key": 名, "hold_s": 0.25}`）。每键
-等 lab 记下该键的「按键」事件、虚拟时间比按键前前进 1.0 秒、排队的按键动作清零，记下
-`diag.menu.page_id`。末键后 `GET /api/screenshot.png` 存 `out_dir/final.png`，再停进程。
-门禁与引导冒烟的 12 项相同（按停止前的快照判定），只有 `frames_advancing` 只比
-`lcd_frames`，因为实时取景在菜单里关闭、`raw_frames` 合法地停止前进。另要求 `final.png` 是
-非空 PNG、给了 `expect_final_page` 时末键后的页面 id 等于它。`menu_walk_smoke` 仅执行用户已
-确认的固定按键序列（如 V5 12 步扩展菜单巡检），不替代页面内容的人工核验。"""
+MCU、时钟与两个 SPI 对端运行，按断点计数证明合成代码在整机流中执行。"""
 
 from __future__ import annotations
 
@@ -50,7 +41,6 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from pathlib import Path
@@ -72,14 +62,6 @@ LAB_MIN_FRAMES = 8
 LAB_POLL_INTERVAL = 1.0  # 两次 /api/status 采样之间的秒数
 LAB_STOP_WAIT = 60.0  # SIGINT 之后等 lab 退出的秒数
 LAB_FRESH_WAIT = 5.0  # 末次快照未刷新时再等 lab 刷新状态的上限秒数
-LAB_KEY_POLL_INTERVAL = 0.25  # 等一个按键落地时两次 /api/status 采样之间的秒数
-LAB_KEY_WAIT = 60.0  # 等一个按键落地的上限秒数（仍受整体 seconds 约束）
-LAB_KEY_ADVANCE_VT = 1.0  # 每键落地后虚拟时间至少比按键前前进的秒数
-LAB_KEY_SETTLE_VT = 0.5  # 末键落地后、截图前虚拟时间至少再前进的秒数
-LAB_KEY_HOLD_S = 0.25  # /api/key 的按住时长（秒，虚拟时间）
-LAB_KEY_EVENT_PREFIX = "按键: "  # lab 每处理一次按键记的事件 msg 前缀，后面是键名
-PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
-FINAL_PNG = "final.png"
 
 # No-Fenestra 控制块 Z8NfControlState（0xA1171B090，112 字节，见 refs/z8-extended/core/include/z8_nf_shared.h）。
 # r32 底座与 z8-extended 底座的地址、大小和魔数相同。
@@ -92,27 +74,6 @@ NF_MOD_ALL = 0x1FF
 NF_BYPASS_NONE = 0
 NF_BYPASS_NO_CARD = 1
 NF_BYPASS_SAFE_FLAG = 2
-
-# 用户已确认的 V5 12 步扩展菜单巡检序列
-V5_MENU_SEQUENCE: tuple[str, ...] = (
-    "menu",
-    "left",
-    "down",
-    "down",
-    "down",
-    "down",
-    "ok",
-    "ok",  # enters Z8 Extensions (Page 0x5D5, VIEW_ROOT)
-    "ok",  # enters Live Photo (VIEW_LIVE)
-    "left",
-    "down",
-    "ok",  # enters FilmSim / Dynamic Grain / 3-Style HDF (VIEW_FILMSIM)
-)
-
-# lab 的 BUTTON_OFFSETS 里可用于巡检的键名；旧仿真器的 i 在 lab 里叫 i_btn，没有 half
-MENU_WALK_BUTTONS: frozenset[str] = frozenset(
-    {"menu", "up", "down", "left", "right", "ok", "i_btn", "disp", "playback"}
-)
 
 
 @dataclass
@@ -135,7 +96,7 @@ def _validate_seconds(seconds: int) -> None:
 def _validate_card(card: Path) -> Path:
     """校验整盘 MBR + exFAT 虚拟卡镜像。
 
-    必须在 boot_smoke、menu_walk_smoke 与 execution_probe 入口首行执行
+    必须在 boot_smoke 与 execution_probe 入口首行执行
     （早于工具存在性检查与 shutil.rmtree），拒绝缺失文件、路径含逗号、缺 MBR
     签名、无 MBR 的裸 exFAT 分区镜像（首分区起始 LBA < 1）、分区类型非 0x07、
     分区扇区数为 0 或超出文件长度，以及首分区不是合规 exFAT（含 VBR 0x55AA）
@@ -180,27 +141,10 @@ def _validate_card(card: Path) -> Path:
     return resolved
 
 
-def _validate_buttons(buttons: Sequence[str]) -> tuple[str, ...]:
-    """校验按键序列非空且全部是 lab 认得的键名（MENU_WALK_BUTTONS）。"""
-    is_bare_text = isinstance(buttons, (str, bytes))
-    if is_bare_text:
-        raise ValueError("buttons must be a sequence of button names, not str or bytes")
-    seq = tuple(buttons)
-    if not seq:
-        raise ValueError("buttons sequence must not be empty")
-    invalid = [b for b in seq if not isinstance(b, str) or b not in MENU_WALK_BUTTONS]
-    if invalid:
-        raise ValueError(
-            f"unknown or unsupported button name(s): {invalid!r}; "
-            f"allowed: {sorted(MENU_WALK_BUTTONS)}"
-        )
-    return seq
-
-
 def _validate_main_out_dir(main: Path, out_dir: Path) -> None:
     """校验合成 MAIN 镜像与输出目录路径。
 
-    必须在 boot_smoke、menu_walk_smoke 与 execution_probe 里早于工具存在性检查与
+    必须在 boot_smoke 与 execution_probe 里早于工具存在性检查与
     shutil.rmtree(out_dir) 执行：main 缺失，或 main / out_dir 路径含逗号时直接拒绝，
     不清空已有的 out_dir。逗号限制来自 QEMU 逗号分隔参数（-device loader,file=...
     与 -chardev file,id=...,path=...）。
@@ -322,34 +266,6 @@ def _frame_count(value) -> int:
         return 0
 
 
-def _pending_actions(status: dict) -> int:
-    """lab 还没执行完的按键动作数（peer.pending_actions）；首次诊断刷新前的快照没有 peer。"""
-    return int((status.get("peer") or {}).get("pending_actions") or 0)
-
-
-def _menu_page_id(status: dict) -> int | None:
-    """快照里的菜单页 id（diag.menu.page_id）；没有诊断数据的快照返回 None。"""
-    menu = (status.get("diag") or {}).get("menu")
-    return menu.get("page_id") if isinstance(menu, dict) else None
-
-
-def _virtual_s(status: dict) -> float:
-    """快照里的虚拟时间（秒）；没有时按 0 算。"""
-    return float(status.get("virtual_s") or 0.0)
-
-
-def _status_line(status: dict) -> str:
-    """快照的关键字段压成一行，用在超时消息里。"""
-    events = [str(e.get("msg")) for e in status.get("events") or [] if isinstance(e, dict)]
-    page = _menu_page_id(status)
-    page_text = "None" if page is None else f"{page:#x}"
-    return (
-        f"phase={status.get('phase')!r} ready={status.get('ready')} "
-        f"virtual_s={status.get('virtual_s')} pending_actions={_pending_actions(status)} "
-        f"page_id={page_text} error={status.get('error')!r} events={events[-5:]}"
-    )
-
-
 def _log_markers(log_path: Path) -> dict[str, int]:
     """大小写不敏感地统计会话 stderr.log 里各异常标记的出现次数。"""
     text = log_path.read_text(errors="replace").upper()
@@ -362,13 +278,11 @@ def _lab_gates(
     exit_code: int | None,
     *,
     process_stderr: str,
-    advancing_keys: tuple[str, ...] = ("raw_frames", "lcd_frames"),
 ) -> dict[str, bool]:
     """按模块说明里的 12 项门禁判定一次 lab 运行，末次快照是发停止请求之前的最后一次采样。
 
-    `frames_advancing` 只比 `advancing_keys` 里的帧计数：末次必须比前三拍（不足三拍时是
-    全部更早的）每一拍都多。引导冒烟两项都比；菜单巡检只比 `lcd_frames`，因为实时取景在
-    菜单里关闭，`raw_frames` 不再前进。两项的 >= 8 阈值门禁不变。
+    `frames_advancing` 比 `raw_frames` 与 `lcd_frames` 两项帧计数：末次必须比前三拍（不足
+    三拍时是全部更早的）每一拍都多。
     """
     last = samples[-1] if samples else {}
     earlier = samples[:-1][-3:]
@@ -384,7 +298,7 @@ def _lab_gates(
         and all(
             _frame_count(last.get(key)) > _frame_count(sample.get(key))
             for sample in earlier
-            for key in advancing_keys
+            for key in ("raw_frames", "lcd_frames")
         ),
         "no_unknown": last.get("z8_unk") == 0 and last.get("z9_unk") == 0,
         "no_panic": last.get("panics") == 0,
@@ -412,14 +326,13 @@ def _require_lab_gates(
     samples: list[dict],
     *,
     process_stderr: str,
-    what: str = "boot smoke",
 ) -> None:
     """有门禁未通过时抛 RuntimeError，消息列出全部未通过项、末次快照与相关日志。"""
     failed = [name for name, passed in gates.items() if not passed]
     if not failed:
         return
     last = samples[-1] if samples else {}
-    lines = [f"lab {what} gates failed: {', '.join(failed)}"]
+    lines = [f"lab boot smoke gates failed: {', '.join(failed)}"]
     if not gates["reached_ready"]:
         lines.append(f"the lab never reached ready in {len(samples)} status sample(s)")
     if last:
@@ -448,15 +361,9 @@ def _validate_lab_run(
     exit_code: int | None,
     *,
     process_stderr: str,
-    advancing_keys: tuple[str, ...] = ("raw_frames", "lcd_frames"),
 ) -> dict[str, bool]:
-    """判定一次 lab 运行的 12 项门禁：全部通过时返回门禁字典，否则抛 RuntimeError。
-
-    `advancing_keys` 传给 `_lab_gates`，决定 `frames_advancing` 比哪些帧计数。
-    """
-    gates = _lab_gates(
-        out_dir, samples, exit_code, process_stderr=process_stderr, advancing_keys=advancing_keys
-    )
+    """判定一次 lab 运行的 12 项门禁：全部通过时返回门禁字典，否则抛 RuntimeError。"""
+    gates = _lab_gates(out_dir, samples, exit_code, process_stderr=process_stderr)
     _require_lab_gates(out_dir, gates, samples, process_stderr=process_stderr)
     return gates
 
@@ -616,19 +523,6 @@ class _LabSession:
             self.samples.append({"t": round(time.monotonic() - self.started, 2), **status})
         return status
 
-    def await_status(self, deadline: float, phase: str) -> dict:
-        """poll 到读回一拍状态为止；到 deadline 还读不到就抛 RuntimeError。"""
-        while True:
-            status = self.poll()
-            if status is not None:
-                return status
-            if time.monotonic() >= deadline:
-                raise RuntimeError(
-                    f"timed out reading /api/status during {phase}: "
-                    f"lab exit code {self.proc.poll()}, {len(self.samples)} sample(s)"
-                )
-            time.sleep(LAB_KEY_POLL_INTERVAL)
-
     def poll_until(self, deadline: float) -> None:
         """每 LAB_POLL_INTERVAL 秒采样一次，直到 deadline。"""
         while time.monotonic() < deadline:
@@ -638,10 +532,9 @@ class _LabSession:
     def wait_for_fresh_status(self, deadline: float) -> None:
         """停止前等 lab 刷新一次状态（最多等到 deadline），让末次快照不是上一拍的旧值。
 
-        lab 每 1.0 秒刷新一次状态。采样与刷新同频时末次快照偶尔还是旧值；巡检的采样比
-        刷新密，末次快照大概率是旧值。不等的话 frames_advancing 会把旧值当成冻结。
-        快照按时间顺序排列、wall_s 单调，所以末两次快照的 wall_s 一不同，末次就比前三拍
-        每一拍都新。
+        lab 每 1.0 秒刷新一次状态，采样与刷新同频，末次快照偶尔还是旧值。不等的话
+        frames_advancing 会把旧值当成冻结。快照按时间顺序排列、wall_s 单调，所以末两次
+        快照的 wall_s 一不同，末次就比前三拍每一拍都新。
         """
         while (
             len(self.samples) >= 2
@@ -651,19 +544,6 @@ class _LabSession:
         ):
             time.sleep(LAB_POLL_INTERVAL / 2)
             self.poll()
-
-    def wait_until_ready(self, deadline: float) -> dict:
-        """每 LAB_POLL_INTERVAL 秒采样一次直到快照 ready，返回它；到 deadline 抛 RuntimeError。"""
-        status: dict | None = None
-        while time.monotonic() < deadline:
-            status = self.poll()
-            if status is not None and status.get("ready") is True:
-                return status
-            time.sleep(min(LAB_POLL_INTERVAL, max(0.0, deadline - time.monotonic())))
-        raise RuntimeError(
-            f"timed out waiting for the lab to become ready ({len(self.samples)} status "
-            f"sample(s)): last status sample: {_status_line(status) if status else None}"
-        )
 
     def stop(self) -> None:
         """`POST /api/stop`、SIGINT，等 lab 退出；LAB_STOP_WAIT 内不退出时交给 _stop_lab 强杀。"""
@@ -1123,183 +1003,3 @@ def execution_probe(
             )
         result["nf_ctrl"] = nf_ctrl
     return result
-
-
-# ---- 固定按键菜单巡检（lab 的 HTTP 接口）----
-
-
-def _key_event_count(status: dict, key: str) -> int:
-    """快照 events 里该键的按键事件条数。lab 每处理一次 /api/key 记一条 `按键: <键名> (hold=...)`。"""
-    prefix = f"{LAB_KEY_EVENT_PREFIX}{key}"
-    return sum(
-        1
-        for event in status.get("events") or []
-        if isinstance(event, dict) and str(event.get("msg") or "").startswith(prefix)
-    )
-
-
-def _post_key(lab: _LabSession, label: str, key: str) -> None:
-    """`POST /api/key` 排一次轻点；lab 不收（如 400 unknown key）时抛 RuntimeError。"""
-    code, resp = _http_json(
-        lab.opener,
-        f"{lab.base_url}/api/key",
-        method="POST",
-        body={"key": key, "hold_s": LAB_KEY_HOLD_S},
-    )
-    if code != 200 or not isinstance(resp, dict) or resp.get("ok") is not True:
-        raise RuntimeError(f"POST /api/key for {label} failed ({code}): {resp!r}")
-
-
-def _walk_keys(lab: _LabSession, button_seq: Sequence[str], deadline: float) -> list[dict]:
-    """逐键 POST 并等它落地，返回逐键记录（key、page_id、virtual_s）。
-
-    落地指同一拍快照里三件事同时成立：events 里该键的按键事件比按键前多；虚拟时间比
-    按键前前进至少 LAB_KEY_ADVANCE_VT 秒；排队的按键动作清零（按下、释放、间隔都执行
-    完）。lab 对 menu 类按键先释放引导后一直按着的半按，再等 1 秒虚拟时间才按下，所以
-    第一个键的事件来得晚。每键的等待受整体 deadline 与 LAB_KEY_WAIT 的较早者限制。
-    """
-    key_events: list[dict] = []
-    for idx, key in enumerate(button_seq, start=1):
-        key_deadline = min(deadline, time.monotonic() + LAB_KEY_WAIT)
-        label = f"key {idx}/{len(button_seq)} ({key})"
-        pre = lab.await_status(key_deadline, f"before {label}")
-        pre_vt = _virtual_s(pre)
-        seen = _key_event_count(pre, key)
-        _post_key(lab, label, key)
-        while True:
-            status = lab.await_status(key_deadline, f"waiting for {label}")
-            if (
-                _key_event_count(status, key) > seen
-                and _virtual_s(status) >= pre_vt + LAB_KEY_ADVANCE_VT
-                and _pending_actions(status) == 0
-            ):
-                key_events.append(
-                    {
-                        "key": key,
-                        "page_id": _menu_page_id(status),
-                        "virtual_s": status.get("virtual_s"),
-                    }
-                )
-                break
-            if time.monotonic() >= key_deadline:
-                raise RuntimeError(
-                    f"timed out waiting for {label} to land (pre_vt={pre_vt:.2f}): "
-                    f"last status sample: {_status_line(status)}"
-                )
-            time.sleep(LAB_KEY_POLL_INTERVAL)
-    return key_events
-
-
-def _wait_settled(lab: _LabSession, last_vt: float, deadline: float) -> None:
-    """末键落地后、截图前，等排队的按键动作清零且虚拟时间再前进 LAB_KEY_SETTLE_VT 秒。"""
-    while True:
-        status = lab.await_status(deadline, "settling after the last key")
-        if _pending_actions(status) == 0 and _virtual_s(status) >= last_vt + LAB_KEY_SETTLE_VT:
-            return
-        if time.monotonic() >= deadline:
-            raise RuntimeError(
-                f"timed out settling after the last key (last_vt={last_vt:.2f}): "
-                f"last status sample: {_status_line(status)}"
-            )
-        time.sleep(LAB_KEY_POLL_INTERVAL)
-
-
-def _save_screenshot(lab: _LabSession, path: Path) -> int:
-    """`GET /api/screenshot.png` 把当前 LCD 画面存到 path，返回状态码；非 200 时不写文件。"""
-    code, png = _http_bytes(lab.opener, f"{lab.base_url}/api/screenshot.png")
-    if code == 200:
-        path.write_bytes(png)
-    return code
-
-
-def menu_walk_smoke(
-    main: Path,
-    out_dir: Path,
-    card: Path,
-    buttons: Sequence[str] = V5_MENU_SEQUENCE,
-    seconds: int = 240,
-    expect_final_page: int | None = None,
-) -> SmokeResult:
-    """带卡在 lab 上跑固定按键序列，逐键记录菜单页 id，末页截图存 final.png。
-
-    等到 `ready` 后逐键 `POST /api/key`，每键等它落地（见 `_walk_keys`）并记下
-    `diag.menu.page_id`。门禁与 boot_smoke 的 12 项相同，按停止请求之前的快照判定，只有
-    `frames_advancing` 只比 `lcd_frames`：实时取景在菜单里关闭，`raw_frames` 合法地停止
-    前进，LCD 必须一直刷新。另要求 `final.png` 是非空 PNG，给了 `expect_final_page` 时
-    末键后的页面 id 等于它。
-
-    门禁通过与否都写 `out_dir/result.json`（比引导冒烟多 `key_events` 与 `final_png`
-    两个键）。本函数只证明按键投递、无卡死无 panic，不替代页面内容的人工核验。
-    """
-    card_path = _validate_card(card)
-    button_seq = _validate_buttons(buttons)
-    _validate_seconds(seconds)
-    if expect_final_page is not None and (
-        isinstance(expect_final_page, bool)
-        or not isinstance(expect_final_page, int)
-        or expect_final_page < 0
-    ):
-        raise ValueError(
-            f"expect_final_page must be a non-negative int or None (got {expect_final_page!r})"
-        )
-
-    main = Path(main)
-    out_dir = Path(out_dir)
-    _validate_main_out_dir(main, out_dir)
-    _require_lab_tools()
-    if out_dir.exists():
-        shutil.rmtree(out_dir)
-    out_dir.mkdir(parents=True)
-
-    final_png = out_dir / FINAL_PNG
-    with _LabSession(main.resolve(), out_dir.resolve(), card_path) as lab:
-        deadline = lab.started + seconds
-        lab.wait_until_ready(deadline)
-        key_events = _walk_keys(lab, button_seq, deadline)
-        _wait_settled(lab, _virtual_s(key_events[-1]), deadline)
-        screenshot_code = _save_screenshot(lab, final_png)
-        lab.wait_for_fresh_status(deadline + LAB_FRESH_WAIT)
-        lab.stop()
-        exit_code = lab.exit_code
-        process_stderr = lab.process_stderr
-
-    gates = _lab_gates(
-        out_dir,
-        lab.samples,
-        exit_code,
-        process_stderr=process_stderr,
-        advancing_keys=("lcd_frames",),
-    )
-    log_path = out_dir / LAB_STDERR_LOG
-    result = {
-        "gates": gates,
-        "status_samples": lab.samples,
-        "lab_stopped": lab.stop_accepted and exit_code is not None,
-        "exit_code": exit_code,
-        "stderr_log": str(log_path),
-        "key_events": key_events,
-        "final_png": str(final_png),
-    }
-    (out_dir / "result.json").write_text(
-        json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8"
-    )
-    _require_lab_gates(
-        out_dir, gates, lab.samples, process_stderr=process_stderr, what="menu walk"
-    )
-    png = final_png.read_bytes() if final_png.is_file() else b""
-    if not png.startswith(PNG_SIGNATURE):
-        raise RuntimeError(
-            f"final screenshot missing, empty or not a PNG "
-            f"(GET /api/screenshot.png returned {screenshot_code}, {len(png)} B): {final_png}"
-        )
-    last_page = key_events[-1]["page_id"]
-    if expect_final_page is not None and last_page != expect_final_page:
-        raise RuntimeError(
-            f"final menu page mismatch after the last key {key_events[-1]['key']!r}: "
-            f"got {last_page:#x}, expected {expect_final_page:#x}"
-        )
-    return SmokeResult(
-        out_dir=out_dir,
-        result=result,
-        stderr=log_path.read_text(errors="replace") if log_path.is_file() else "",
-    )
