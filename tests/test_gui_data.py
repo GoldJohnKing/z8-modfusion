@@ -1618,18 +1618,25 @@ def test_load_resources_fails_when_the_f_lut_zip_is_missing(
 
 
 def test_build_gui_exe_ps1_includes_model_bins_and_verifies_packed_data():
-    """防止 Nuitka --include-data-dir 静默忽略 .BIN 或 .html 文件的回归测试。"""
+    """防止 Nuitka --include-data-dir 静默忽略 .BIN 或 .html 文件的回归测试。
+
+    Nuitka 的 --include-data-dir 把 .BIN 当作代码文件忽略。脚本用 Get-ChildItem 枚举暂存目录
+    models/ 的子目录，每个子目录生成一条 --include-data-files 规则（源模式=目标目录/）加进参数
+    数组，目录名跟着 rules/card-assets.json 走，不写死。
+    """
     ps1_path = REPO_ROOT / "scripts" / "build_gui_exe.ps1"
     assert ps1_path.read_bytes().startswith(b"\xef\xbb\xbf")
     ps1 = ps1_path.read_text("utf-8-sig")
-    # Nuitka 的 --include-data-dir 把 .BIN 当作代码文件忽略。18 个卡上资源文件在 models/ 的三个子目录
-    # （filmsim、ipu、neupro_s）里，a6a90c0 起逐个子目录用通配带进去，只带 .BIN 的那个旧写法
-    # 匹配不到它们。
+    assert '$modelsRoot = Join-Path $stage "z8aio_gui_data\\models"' in ps1
+    assert "Get-ChildItem -Path $modelsRoot -Directory" in ps1
+    assert (
+        '"--include-data-files=$($_.FullName)\\*.BIN=z8aio_gui_data/models/$($_.Name)/"'
+        in ps1
+    )
+    assert "$nuitkaArgs += $modelIncludeRules" in ps1
+    # 写死子目录名的逐条规则不存在
     for sub in ("ipu", "neupro_s", "filmsim"):
-        assert (
-            f"--include-data-files=$stage\\z8aio_gui_data\\models\\{sub}\\*.BIN"
-            f"=z8aio_gui_data/models/{sub}/" in ps1
-        )
+        assert f"models\\{sub}\\*.BIN" not in ps1
     assert (
         "--include-data-files=$stage\\z8aio_gui_data\\models=z8aio_gui_data/models=**/*.BIN"
         not in ps1
