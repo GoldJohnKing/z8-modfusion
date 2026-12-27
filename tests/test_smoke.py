@@ -5,6 +5,7 @@ from __future__ import annotations
 import errno
 import hashlib
 import importlib.util
+import itertools
 import json
 import os
 import signal
@@ -13,6 +14,7 @@ import subprocess
 import sys
 import types
 import urllib.error
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -322,7 +324,7 @@ def test_validate_card_runs_before_tool_checks(tmp_path, monkeypatch):
     """_validate_card 必须在工具存在性检查与 shutil.rmtree(out_dir) 之前执行。"""
     import z8aio.smoke as smoke_mod
 
-    monkeypatch.setattr(smoke_mod, "VENV_PY", tmp_path / "no-python")
+    monkeypatch.setattr(smoke_mod, "LAB", tmp_path / "no-lab")
     monkeypatch.setattr(smoke_mod, "QEMU_BIN", tmp_path / "no-qemu")
     monkeypatch.setattr(smoke_mod, "SENSOR_RAW", tmp_path / "no-sensor")
 
@@ -337,6 +339,492 @@ def test_validate_card_runs_before_tool_checks(tmp_path, monkeypatch):
         with pytest.raises(ValueError, match="card"):
             fn(dummy_main, existing_out, card=tmp_path / "missing.raw")
         assert marker.is_file()
+
+    # 工具缺失同样报在 shutil.rmtree(out_dir) 之前
+    with pytest.raises(RuntimeError, match="missing"):
+        smoke_mod.boot_smoke(dummy_main, existing_out)
+    assert marker.is_file()
+
+
+def test_require_lab_tools_reports_missing_files(tmp_path, monkeypatch):
+    import z8aio.smoke as smoke_mod
+
+    for attr, what in (("LAB", "z8_lab.py"), ("QEMU_BIN", "qemu-system-aarch64"), ("SENSOR_RAW", "sensor RAW")):
+        monkeypatch.setattr(smoke_mod, attr, tmp_path / "missing")
+        with pytest.raises(RuntimeError, match=rf"missing {what}"):
+            smoke_mod._require_lab_tools()
+
+
+def test_require_lab_tools_names_the_unchecked_out_submodule(tmp_path, monkeypatch):
+    """refs/z8-qemu-ycx81 未检出时报 git submodule update --init 提示；检出后只报缺失项。"""
+    import z8aio.smoke as smoke_mod
+
+    empty_ref = tmp_path / "refs" / "z8-qemu-ycx81"
+    empty_ref.mkdir(parents=True)
+    monkeypatch.setattr(smoke_mod, "LAB", empty_ref / "lab" / "z8_lab.py")
+    monkeypatch.setattr(
+        smoke_mod, "QEMU_BIN", empty_ref / ".build" / "build" / "qemu-system-aarch64"
+    )
+    monkeypatch.setattr(smoke_mod, "SENSOR_RAW", empty_ref / ".local" / "input.raw")
+    with pytest.raises(RuntimeError, match=r"git submodule update --init") as excinfo:
+        smoke_mod._require_lab_tools()
+    for what in ("z8_lab.py", "qemu-system-aarch64", "sensor RAW"):
+        assert f"missing {what}" in str(excinfo.value)
+
+    (empty_ref / "lab").mkdir()
+    with pytest.raises(RuntimeError, match="missing z8_lab.py") as excinfo:
+        smoke_mod._require_lab_tools()
+    assert "git submodule update" not in str(excinfo.value)
+
+
+def test_lab_command_opens_the_lab_headless_on_a_free_port():
+    import z8aio.smoke as smoke_mod
+
+    main = Path("/mnt/data/main.main")
+    out = Path("/tmp/run")
+    card = Path("/mnt/data/card.raw")
+    no_card = smoke_mod._lab_command(main, out, 43175, None)
+    assert no_card[:2] == [sys.executable, str(smoke_mod.LAB)]
+    tail = ["--lang", "zh-CN", "--port", "43175"]
+    assert no_card[no_card.index("--card-mode") + 1 :] == ["none", *tail]
+    assert "--card" not in no_card and "--reuse-card" not in no_card
+    for flag, value in (
+        ("--main", main),
+        ("--qemu", smoke_mod.QEMU_BIN),
+        ("--raw", smoke_mod.SENSOR_RAW),
+        ("--output", out),
+    ):
+        assert no_card[no_card.index(flag) + 1] == str(value)
+
+    with_card = smoke_mod._lab_command(main, out, 1, card)
+    assert with_card[with_card.index("--card") :] == [
+        "--card", str(card), "--reuse-card", "--lang", "zh-CN", "--port", "1"
+    ]
+    assert "--card-mode" not in with_card
+
+    port = smoke_mod._free_port()
+    assert isinstance(port, int) and 1024 <= port <= 65535
+
+
+def test_boot_smoke_gates_use_reached_ready_and_last_sample(tmp_path):
+    from z8aio.smoke import _validate_lab_run
+
+    out = tmp_path / "out"
+    (out / "session-001").mkdir(parents=True)
+    (out / "session-001" / "stderr.log").write_text("plain log\n")
+    healthy = {
+        "booted": True,
+        "ready": True,
+        "raw_frames": 9,
+        "lcd_frames": 12,
+        "z8_unk": 0,
+        "z9_unk": 0,
+        "panics": 0,
+        "error": None,
+        "phase": "运行中 · 取景",
+        "events": [],
+    }
+    samples = [
+        {**healthy, "booted": False, "ready": False, "raw_frames": 0, "lcd_frames": 0},
+        {**healthy, "raw_frames": 20, "lcd_frames": 30},
+        {**healthy, "raw_frames": 30, "lcd_frames": 40},
+        {**healthy, "raw_frames": 40, "lcd_frames": 50},
+    ]
+    all_true = {
+        k: True
+        for k in (
+            "reached_ready",
+            "still_ready",
+            "raw_frames",
+            "lcd_frames",
+            "frames_advancing",
+            "no_unknown",
+            "no_panic",
+            "no_lab_error",
+            "no_unexpected_stop",
+            "stderr_clean",
+            "process_stderr_clean",
+            "exit_clean",
+        )
+    }
+    assert _validate_lab_run(out, samples, 0, process_stderr="") == all_true
+    with pytest.raises(RuntimeError, match="never reached"):
+        _validate_lab_run(out, samples[:1], 0, process_stderr="")
+    frozen = samples[:3] + [{**healthy, "raw_frames": 30, "lcd_frames": 40}]
+    with pytest.raises(RuntimeError, match="frames_advancing"):
+        _validate_lab_run(out, frozen, 0, process_stderr="")
+    with pytest.raises(RuntimeError, match="no_unknown"):
+        _validate_lab_run(out, samples[:3] + [{**healthy, "z9_unk": 1}], 0, process_stderr="")
+    with pytest.raises(RuntimeError, match="no_lab_error"):
+        _validate_lab_run(
+            out,
+            samples[:2] + [{**healthy, "error": "AssertionError('x')", "phase": "出错: AssertionError"}] + samples[3:],
+            0,
+            process_stderr="",
+        )
+    stopped = samples[:3] + [
+        {
+            **healthy,
+            "ready": False,
+            "phase": "虚拟机已暂停/停机",
+            "events": [{"kind": "warn", "msg": "Guest stopped outside MCU boundary"}],
+        }
+    ]
+    with pytest.raises(RuntimeError, match="no_unexpected_stop"):
+        _validate_lab_run(out, stopped, 0, process_stderr="")
+    with pytest.raises(RuntimeError, match="process_stderr_clean"):
+        _validate_lab_run(out, samples, 0, process_stderr="Traceback (most recent call last):")
+
+
+def test_boot_smoke_gate_edges(tmp_path):
+    """门禁的边界：帧数下限、三拍窗口内的冻结、非零退出码、会话日志标记、缺失的快照键。"""
+    from z8aio.smoke import _validate_lab_run
+
+    out = tmp_path / "out"
+    (out / "session-001").mkdir(parents=True)
+    log = out / "session-001" / "stderr.log"
+    log.write_text("plain log\n")
+    healthy = {
+        "booted": True,
+        "ready": True,
+        "raw_frames": 9,
+        "lcd_frames": 12,
+        "z8_unk": 0,
+        "z9_unk": 0,
+        "panics": 0,
+        "error": None,
+        "phase": "运行中 · 取景",
+        "events": [],
+    }
+
+    def run(rows, exit_code=0, process_stderr=""):
+        return _validate_lab_run(out, rows, exit_code, process_stderr=process_stderr)
+
+    advancing = [healthy, {**healthy, "raw_frames": 10, "lcd_frames": 13}]
+    # 不足三次采样时与第一次比较
+    assert run(advancing)
+    # 末次比三拍之前多、但不超过其中的某一拍，也算冻结
+    with pytest.raises(RuntimeError, match="frames_advancing"):
+        run([healthy, {**healthy, "raw_frames": 20, "lcd_frames": 30}, healthy])
+    # 帧数不足 8
+    with pytest.raises(RuntimeError, match="raw_frames") as excinfo:
+        run([{**healthy, "raw_frames": 7, "lcd_frames": 8}])
+    assert "no_unknown" not in str(excinfo.value) and "still_ready" not in str(excinfo.value)
+    with pytest.raises(RuntimeError, match="lcd_frames"):
+        run([{**healthy, "raw_frames": 8, "lcd_frames": 7}])
+    # 非零退出码、未退出
+    with pytest.raises(RuntimeError, match="exit_clean") as excinfo:
+        run([healthy], exit_code=-9)
+    assert "reached_ready" not in str(excinfo.value)
+    with pytest.raises(RuntimeError, match="exit_clean"):
+        run([healthy], exit_code=None)
+    # 会话日志里的标记大小写不敏感；缺日志算不干净
+    for text in ("x Z8_UNKNOWN y", "panic", "abort", "Guest ABORT at 0x40"):
+        log.write_text(text)
+        with pytest.raises(RuntimeError, match="stderr_clean"):
+            run([healthy])
+    log.write_text("Z8_150C_STOP cpu=0 pc=40c1f848\n")
+    assert run(advancing)
+    log.unlink()
+    with pytest.raises(RuntimeError, match="stderr_clean"):
+        run(advancing)
+    log.write_text("")
+    # 末次快照缺键：计数缺失不算 0，也不算够帧
+    for key in ("raw_frames", "lcd_frames", "z8_unk", "z9_unk", "panics", "booted", "ready"):
+        row = {k: v for k, v in healthy.items() if k != key}
+        with pytest.raises(RuntimeError):
+            run([row])
+    # 任何一次快照出错都算，不只看末次
+    with pytest.raises(RuntimeError, match="no_lab_error"):
+        run([healthy, {**healthy, "error": "RuntimeError('x')"}])
+    with pytest.raises(RuntimeError, match="no_lab_error"):
+        run([{**healthy, "phase": "出错: RuntimeError: x"}, healthy])
+    # 停机与意外停止
+    with pytest.raises(RuntimeError, match="no_unexpected_stop"):
+        run([healthy, {**healthy, "phase": "已停止"}])
+    boundary_stop = {"kind": "warn", "msg": "Guest stopped outside MCU boundary"}
+    with pytest.raises(RuntimeError, match="no_unexpected_stop"):
+        run([{**healthy, "events": [boundary_stop]}, healthy])
+    # 只有到达过 ready 不够，末次必须仍是
+    with pytest.raises(RuntimeError, match="still_ready"):
+        run([healthy, {**healthy, "ready": False, "booted": False, "phase": "等待首帧显示..."}])
+
+
+FAKE_LAB = r'''
+import argparse
+import json
+import os
+import signal
+import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+ap = argparse.ArgumentParser()
+for flag in ("--main", "--qemu", "--raw", "--output", "--card", "--card-mode", "--lang"):
+    ap.add_argument(flag)
+ap.add_argument("--reuse-card", action="store_true")
+ap.add_argument("--port", type=int)
+args = ap.parse_args()
+out = Path(args.output)
+(out / "session-001").mkdir(parents=True, exist_ok=True)
+(out / "session-001" / "stderr.log").write_text("Z8_150C_STOP cpu=0 ok\n")
+(out / "argv.json").write_text(json.dumps(sys.argv[1:]))
+state = {"calls": 0, "raw": 0, "lcd": 0, "stopped": False}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _json(self, code, obj):
+        body = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path != "/api/status":
+            return self._json(404, {"error": "not found"})
+        state["calls"] += 1
+        if state["calls"] == 1:  # 第一次采样时还没引导完
+            return self._json(200, {"booted": False, "ready": False, "phase": "启动中..."})
+        state["booted"] = True
+        state["ready"] = True
+        state["raw"] += 3
+        state["lcd"] += 4
+        self._json(200, {
+            "booted": True, "ready": True, "phase": "运行中 · 取景", "error": None,
+            "raw_frames": state["raw"], "lcd_frames": state["lcd"], "wall_s": state["calls"],
+            "z8_unk": 0, "z9_unk": 0, "panics": 0, "events": [],
+        })
+
+    def do_POST(self):
+        if self.path == "/api/stop":
+            state["stopped"] = True
+            self._json(200, {"ok": True})
+        else:
+            self._json(404, {"error": "not found"})
+
+
+def on_sigint(sig, frame):
+    (out / "stopped.json").write_text(
+        json.dumps({"stopped": state["stopped"], "pid": os.getpid(), "sid": os.getsid(0)})
+    )
+    raise SystemExit(0)
+
+
+signal.signal(signal.SIGINT, on_sigint)
+HTTPServer(("127.0.0.1", args.port), Handler).serve_forever()
+'''
+
+
+def _install_fake_lab(tmp_path, monkeypatch, script: str) -> None:
+    """把 script 装成 lab 脚本，QEMU 与传感器 RAW 换成占位文件。"""
+    import z8aio.smoke as smoke_mod
+
+    lab = tmp_path / "lab" / "z8_lab.py"
+    lab.parent.mkdir()
+    lab.write_text(script, encoding="utf-8")
+    monkeypatch.setattr(smoke_mod, "LAB", lab)
+    for attr in ("QEMU_BIN", "SENSOR_RAW"):
+        tool = tmp_path / f"tool-{attr.lower()}"
+        tool.write_bytes(b"x")
+        monkeypatch.setattr(smoke_mod, attr, tool)
+
+
+def test_http_json_parses_bodies_and_reports_http_errors():
+    """_http_json 返回状态码与解析后的 JSON；非 JSON 正文原样返回，POST 带 JSON 体。"""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    from z8aio.smoke import _http_json
+
+    seen = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _send(self, code, ctype, body):
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            if self.path == "/api/json":
+                self._send(
+                    200,
+                    "application/json; charset=utf-8",
+                    br'{"ok": true, "phase": "\u8fd0\u884c\u4e2d"}',
+                )
+            elif self.path == "/api/text":
+                self._send(200, "text/plain", b"plain body")
+            elif self.path == "/api/error":
+                self._send(503, "application/json", b'{"error": "busy"}')
+            else:
+                self._send(404, "application/json", b'{"error": "not found"}')
+
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length") or 0)
+            seen.append((self.path, self.headers.get("Content-Type"), self.rfile.read(length)))
+            self._send(202, "application/json", b'{"ok": true}')
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+        assert _http_json(opener, f"{base}/api/json") == (200, {"ok": True, "phase": "运行中"})
+        assert _http_json(opener, f"{base}/api/text") == (200, "plain body")
+        assert _http_json(opener, f"{base}/api/error") == (503, {"error": "busy"})
+        assert _http_json(opener, f"{base}/api/missing") == (404, {"error": "not found"})
+        assert (
+            _http_json(opener, f"{base}/api/key", method="POST", body={"key": "menu"})
+            == (202, {"ok": True})
+        )
+        assert _http_json(opener, f"{base}/api/stop", method="POST") == (202, {"ok": True})
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert seen == [
+        ("/api/key", "application/json", b'{"key": "menu"}'),
+        ("/api/stop", "application/json", b"{}"),
+    ]
+    # 服务没监听时抛连接错误，由调用方重试
+    with pytest.raises(OSError):
+        _http_json(opener, f"{base}/api/json", timeout=1.0)
+
+
+def test_boot_smoke_runs_a_fake_lab_end_to_end(tmp_path, monkeypatch):
+    """boot_smoke 用真实子进程跑通：命令行、采样、停止请求先于 SIGINT、独立会话、result.json 与返回值。"""
+    import z8aio.smoke as smoke_mod
+
+    _install_fake_lab(tmp_path, monkeypatch, FAKE_LAB)
+    monkeypatch.setattr(smoke_mod, "LAB_POLL_INTERVAL", 0.05)
+    dummy_main = tmp_path / "main.main"
+    dummy_main.write_bytes(b"\x00" * 16)
+    out = tmp_path / "out"
+    out.mkdir()  # 已有的 out_dir 先清空
+    (out / "stale.txt").write_text("x", encoding="utf-8")
+
+    smoke = smoke_mod.boot_smoke(dummy_main, out, seconds=1)
+
+    assert smoke.out_dir == out
+    assert smoke.result["gates"] == {name: True for name in smoke.result["gates"]}
+    assert len(smoke.result["gates"]) == 12
+    assert smoke.result["lab_stopped"] is True and smoke.result["exit_code"] == 0
+    assert Path(smoke.result["stderr_log"]) == out / "session-001" / "stderr.log"
+    assert "Z8_150C_STOP" in smoke.stderr
+    assert json.loads((out / "result.json").read_text(encoding="utf-8")) == smoke.result
+    assert not (out / "stale.txt").exists()
+
+    samples = smoke.result["status_samples"]
+    assert len(samples) >= 3
+    assert samples[0]["booted"] is False and samples[0]["ready"] is False
+    assert samples[-1]["booted"] is True and samples[-1]["ready"] is True
+    assert all(later["t"] >= earlier["t"] for earlier, later in itertools.pairwise(samples))
+    assert all("raw_frames" not in s for s in samples[:1])
+
+    argv = json.loads((out / "argv.json").read_text(encoding="utf-8"))
+    port = int(argv[argv.index("--port") + 1])
+    assert argv == smoke_mod._lab_command(dummy_main.resolve(), out.resolve(), port, None)[2:]
+    stopped = json.loads((out / "stopped.json").read_text(encoding="utf-8"))
+    assert stopped["stopped"] is True  # POST /api/stop 先于 SIGINT 到达
+    assert stopped["sid"] == stopped["pid"]  # start_new_session=True
+
+
+def test_boot_smoke_reports_a_lab_that_exits_early(tmp_path, monkeypatch):
+    """lab 启动后自己退出：boot_smoke 抛 RuntimeError，消息带退出码与进程 stderr 末尾。"""
+    import z8aio.smoke as smoke_mod
+
+    _install_fake_lab(
+        tmp_path,
+        monkeypatch,
+        "import sys\n"
+        "print('banner', flush=True)\n"
+        "print('boom: no QEMU', file=sys.stderr, flush=True)\n"
+        "sys.exit(3)\n",
+    )
+    dummy_main = tmp_path / "main.main"
+    dummy_main.write_bytes(b"\x00" * 16)
+    with pytest.raises(RuntimeError, match="exited early with status 3") as excinfo:
+        smoke_mod.boot_smoke(dummy_main, tmp_path / "out", seconds=5)
+    assert "stdout: banner" in str(excinfo.value) and "boom: no QEMU" in str(excinfo.value)
+    assert not (tmp_path / "out" / "result.json").exists()
+
+
+def test_boot_smoke_kills_a_stuck_lab_process(tmp_path, monkeypatch):
+    """lab 在 seconds 内不退出：_stop_lab 依次 SIGTERM、SIGKILL，boot_smoke 抛 RuntimeError。"""
+    import z8aio.smoke as smoke_mod
+
+    dummy_main = tmp_path / "main.main"
+    dummy_main.write_bytes(b"\x00" * 16)
+    for attr in ("LAB", "QEMU_BIN", "SENSOR_RAW"):
+        tool = tmp_path / f"tool-{attr.lower()}"
+        tool.write_bytes(b"x")
+        monkeypatch.setattr(smoke_mod, attr, tool)
+
+    class _StuckLab:
+        pid = 51515
+
+        def __init__(self):
+            self.signals: list[int] = []
+            self.exit_code: int | None = None
+            self.wait_timeouts: list[float | None] = []
+
+        def poll(self):
+            return self.exit_code
+
+        def send_signal(self, sig):
+            self.signals.append(sig)
+
+        def wait(self, timeout=None):
+            self.wait_timeouts.append(timeout)
+            if self.exit_code is None:
+                raise subprocess.TimeoutExpired("z8_lab.py", timeout)
+            return self.exit_code
+
+    proc = _StuckLab()
+    killpg_calls: list[tuple[int, int]] = []
+
+    def _fake_killpg(pgid, sig):
+        killpg_calls.append((pgid, sig))
+        if sig == signal.SIGKILL:  # 假进程不理会 SIGTERM
+            proc.exit_code = -9
+
+    http_calls: list[tuple[str, str]] = []
+
+    def _fake_http_json(_opener, url, *, method="GET", body=None, timeout=10.0):
+        http_calls.append((method, url.rsplit("/", 1)[-1]))
+        return 503, "busy"
+
+    monkeypatch.setattr(smoke_mod.subprocess, "Popen", lambda *args, **kwargs: proc)
+    monkeypatch.setattr(smoke_mod.os, "killpg", _fake_killpg)
+    monkeypatch.setattr(smoke_mod, "_http_json", _fake_http_json)
+    monkeypatch.setattr(smoke_mod.time, "sleep", lambda s: None)
+
+    out = tmp_path / "out"
+    with pytest.raises(RuntimeError, match="exit_clean"):
+        smoke_mod.boot_smoke(dummy_main, out, seconds=1)
+
+    assert proc.signals == [signal.SIGINT]
+    assert proc.wait_timeouts == [60, 15, 5]
+    assert killpg_calls == [(proc.pid, signal.SIGTERM), (proc.pid, signal.SIGKILL)]
+    # 状态采样全部在停止请求之前
+    status_at = [i for i, (_, route) in enumerate(http_calls) if route == "status"]
+    stop_at = [i for i, (_, route) in enumerate(http_calls) if route == "stop"]
+    assert status_at and stop_at and max(status_at) < min(stop_at)
+    assert all(http_calls[i][0] == "POST" for i in stop_at)
+    result = json.loads((out / "result.json").read_text(encoding="utf-8"))
+    assert result["exit_code"] == -9
+    assert result["lab_stopped"] is False
+    assert result["status_samples"] == []
+    assert result["gates"]["exit_clean"] is False and result["gates"]["reached_ready"] is False
 
 
 def test_execution_probe_entry_guards_and_no_venv_dependency(tmp_path, monkeypatch):
@@ -1553,7 +2041,7 @@ def test_smoke_rejects_missing_main_or_comma_or_bad_seconds_before_rmtree(tmp_pa
     """boot_smoke 与 menu_walk_smoke 在删除 out_dir 之前校验 main、out_dir 与 seconds。"""
     import z8aio.smoke as smoke_mod
 
-    monkeypatch.setattr(smoke_mod, "VENV_PY", tmp_path / "no-python")
+    monkeypatch.setattr(smoke_mod, "LAB", tmp_path / "no-lab")
     monkeypatch.setattr(smoke_mod, "QEMU_BIN", tmp_path / "no-qemu")
 
     dummy_main = tmp_path / "main.main"

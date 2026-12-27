@@ -1,22 +1,30 @@
-"""z8-qemu 引导冒烟、带卡探针与固定按键菜单巡检。
+"""z8-qemu-ycx81 lab 引导冒烟、带卡探针与固定按键菜单巡检。
 
-只调用 z8-qemu/tools/run_native.py 与 full_guest/virtual_card（不修改上游）：
+`boot_smoke` 以子进程启动 refs/z8-qemu-ycx81/lab/z8_lab.py（不修改上游）：
 
-    run_native.py --firmware <合成 MAIN> --experimental-main-sha256 <sha>
-        --mcu .local/firmware/EX.bi --qemu .local/build/qemu-system-aarch64
-        --raw .local/sensor-14bit.raw --output <fresh> --seconds N [--card <副本>]
+    z8_lab.py --main <合成 MAIN> --qemu .build/build/qemu-system-aarch64
+        --raw .local/input.raw --output <fresh> --card-mode none --lang zh-CN --port P
+        [--card <副本> --reuse-card]
 
-`boot_smoke` 不传 --port（无头模式、无 Web 控制）。`menu_walk_smoke` 仅执行用户
-已确认的固定按键序列（如 V5 12 步扩展菜单巡检），使用回环临时端口（--port 0）
-与 --native-controls，按单键时序驱动并干净停止仿真进程。
+端口 P 先绑定空端口取得。每秒 `GET /api/status` 记录快照，`seconds` 秒后
+`POST /api/stop`、SIGINT，等进程退出；不退出时依次 SIGTERM、SIGKILL。
 
-门禁条件（任一不满足即抛 RuntimeError）：
-- result.json 的 checks 全部通过，数量 ≥ 200（参照系 208，与
-  Nikon_Z8_RE 的记录一致）；
-- error 为 None、owned_qemu_stopped 为真、无 unexpected stop（干净退出）；
-- stderr 与 EX 串口日志零 panic、零 Z8_UNKNOWN；
-- 末采样拍摄就绪：raw pipeline ≥ 8 帧、scanout ≥ 8 帧、
-  switch > 0 帧、未掉电。
+门禁条件（任一不满足即抛 RuntimeError，消息列出全部未通过项）：
+- 曾到达 `booted` 且 `ready`；末次快照（发停止请求前的最后一次采样）仍为
+  `booted` 与 `ready`；
+- 末次快照 `raw_frames >= 8`、`lcd_frames >= 8`，且比前三拍每一拍都严格增加，
+  证明画面没有冻结；
+- 末次快照 `z8_unk == 0`、`z9_unk == 0`、`panics == 0`；
+- 每次快照 `error` 为空，`phase` 不以「出错」开头；
+- 快照的 `events` 里没有「Guest stopped outside MCU boundary」，末次 `phase`
+  不是「已停止」、不含「停机」；
+- `session-001/stderr.log` 无 `Z8_UNKNOWN`、`PANIC`、`ABORT`；
+- lab 进程自己的 stderr 无 `Traceback`；进程退出码 0。
+
+`execution_probe` 与 `menu_walk_smoke` 调用 z8-qemu/tools 的 run_native.py 与
+full_guest/virtual_card（不修改上游）。`menu_walk_smoke` 仅执行用户已确认的固定
+按键序列（如 V5 12 步扩展菜单巡检），使用回环临时端口（--port 0）与
+--native-controls，按单键时序驱动并干净停止仿真进程。
 """
 
 from __future__ import annotations
@@ -27,8 +35,10 @@ import json
 import os
 import shutil
 import signal
+import socket
 import struct
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.error
@@ -41,14 +51,19 @@ from pathlib import Path
 from . import tail
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-Z8Q = REPO_ROOT / "z8-qemu"
-VENV_PY = Z8Q / ".local" / "venv" / "bin" / "python"
-RUN_NATIVE = Z8Q / "tools" / "run_native.py"
-QEMU_BIN = Z8Q / ".local" / "build" / "qemu-system-aarch64"
-EX_BI = Z8Q / ".local" / "firmware" / "EX.bi"
-SENSOR_RAW = Z8Q / ".local" / "sensor-14bit.raw"
+Z8Q = REPO_ROOT / "refs" / "z8-qemu-ycx81"
+LAB = Z8Q / "lab" / "z8_lab.py"
+QEMU_BIN = Z8Q / ".build" / "build" / "qemu-system-aarch64"
+SENSOR_RAW = Z8Q / ".local" / "input.raw"
 
-MIN_CHECKS = 200  # 参照系 208（实测与 Nikon_Z8_RE 记录一致）
+# lab 每次运行只开一个会话（boot_smoke 先清空 out_dir），会话日志固定在 session-001/ 下
+LAB_STDERR_LOG = Path("session-001") / "stderr.log"
+LAB_LOG_MARKERS = ("Z8_UNKNOWN", "PANIC", "ABORT")
+LAB_UNEXPECTED_STOP_EVENT = "Guest stopped outside MCU boundary"
+LAB_MIN_FRAMES = 8
+LAB_POLL_INTERVAL = 1.0  # 两次 /api/status 采样之间的秒数
+LAB_STOP_WAIT = 60.0  # SIGINT 之后等 lab 退出的秒数
+LAB_FRESH_WAIT = 5.0  # 末次快照未刷新时再等 lab 刷新状态的上限秒数
 
 # No-Fenestra 控制块 Z8NfControlState（0xA1171B090，112 字节，见 refs/z8-extended/core/include/z8_nf_shared.h）。
 # r32 底座与 z8-extended 底座的地址、大小和魔数相同。
@@ -277,60 +292,357 @@ def read_nf_ctrl(guest) -> dict:
     }
 
 
+def _require_lab_tools() -> None:
+    """检查 lab 脚本、QEMU 与传感器 RAW 齐全，缺失时一次报出全部缺失项。"""
+    missing = [
+        f"missing {what}: {path}"
+        for path, what in (
+            (LAB, "z8_lab.py"),
+            (QEMU_BIN, "qemu-system-aarch64"),
+            (SENSOR_RAW, "sensor RAW"),
+        )
+        if not path.is_file()
+    ]
+    if not missing:
+        return
+    hint = (
+        ": the refs/z8-qemu-ycx81 submodule is not checked out, "
+        "run `git submodule update --init` first"
+        if not LAB.parent.is_dir()
+        else ""
+    )
+    raise RuntimeError(f"{'; '.join(missing)}{hint}")
+
+
+def _free_port() -> int:
+    """绑定 0 号端口取一个空闲的回环端口，供 lab 的 HTTP 服务使用。"""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def _lab_command(main: Path, out_dir: Path, port: int, card: Path | None) -> list[str]:
+    """拼出 lab 的命令行：无卡用 `--card-mode none`，带卡用 `--card` 加 `--reuse-card`。"""
+    cmd = [
+        sys.executable,
+        str(LAB),
+        "--main",
+        str(main),
+        "--qemu",
+        str(QEMU_BIN),
+        "--raw",
+        str(SENSOR_RAW),
+        "--output",
+        str(out_dir),
+    ]
+    if card is None:
+        cmd += ["--card-mode", "none"]
+    else:
+        cmd += ["--card", str(card), "--reuse-card"]
+    cmd += ["--lang", "zh-CN", "--port", str(port)]
+    return cmd
+
+
+def _frame_count(value) -> int:
+    """快照里的帧计数转成整数；键缺失或不是数字时返回 0。"""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _log_markers(log_path: Path) -> dict[str, int]:
+    """大小写不敏感地统计会话 stderr.log 里各异常标记的出现次数。"""
+    text = log_path.read_text(errors="replace").upper()
+    return {marker: text.count(marker) for marker in LAB_LOG_MARKERS}
+
+
+def _lab_gates(
+    out_dir: Path,
+    samples: list[dict],
+    exit_code: int | None,
+    *,
+    process_stderr: str,
+) -> dict[str, bool]:
+    """按模块说明里的 12 项门禁判定一次 lab 运行，末次快照是发停止请求之前的最后一次采样。"""
+    last = samples[-1] if samples else {}
+    earlier = samples[:-1][-3:]
+    phase = str(last.get("phase") or "")
+    log_path = out_dir / LAB_STDERR_LOG
+    return {
+        "reached_ready": any(s.get("ready") is True for s in samples),
+        "still_ready": last.get("booted") is True and last.get("ready") is True,
+        "raw_frames": _frame_count(last.get("raw_frames")) >= LAB_MIN_FRAMES,
+        "lcd_frames": _frame_count(last.get("lcd_frames")) >= LAB_MIN_FRAMES,
+        # 只比三拍之前会漏掉最后一拍的冻结，所以末次必须比前三拍（不足三拍时是全部更早的）每一拍都多
+        "frames_advancing": bool(earlier)
+        and all(
+            _frame_count(last.get(key)) > _frame_count(sample.get(key))
+            for sample in earlier
+            for key in ("raw_frames", "lcd_frames")
+        ),
+        "no_unknown": last.get("z8_unk") == 0 and last.get("z9_unk") == 0,
+        "no_panic": last.get("panics") == 0,
+        "no_lab_error": all(
+            sample.get("error") in (None, "")
+            and not str(sample.get("phase") or "").startswith("出错")
+            for sample in samples
+        ),
+        "no_unexpected_stop": not any(
+            isinstance(event, dict) and event.get("msg") == LAB_UNEXPECTED_STOP_EVENT
+            for sample in samples
+            for event in (sample.get("events") or [])
+        )
+        and phase != "已停止"
+        and "停机" not in phase,
+        "stderr_clean": log_path.is_file() and not any(_log_markers(log_path).values()),
+        "process_stderr_clean": "Traceback" not in process_stderr,
+        "exit_clean": exit_code == 0,
+    }
+
+
+def _require_lab_gates(
+    out_dir: Path,
+    gates: dict[str, bool],
+    samples: list[dict],
+    *,
+    process_stderr: str,
+) -> None:
+    """有门禁未通过时抛 RuntimeError，消息列出全部未通过项、末次快照与相关日志。"""
+    failed = [name for name, passed in gates.items() if not passed]
+    if not failed:
+        return
+    last = samples[-1] if samples else {}
+    lines = [f"lab boot smoke gates failed: {', '.join(failed)}"]
+    if not gates["reached_ready"]:
+        lines.append(f"the lab never reached ready in {len(samples)} status sample(s)")
+    if last:
+        lines.append(
+            "last status sample: "
+            f"phase={last.get('phase')!r} booted={last.get('booted')} "
+            f"ready={last.get('ready')} raw_frames={last.get('raw_frames')} "
+            f"lcd_frames={last.get('lcd_frames')} z8_unk={last.get('z8_unk')} "
+            f"z9_unk={last.get('z9_unk')} panics={last.get('panics')} "
+            f"error={last.get('error')!r}"
+        )
+    if not gates["stderr_clean"]:
+        log_path = out_dir / LAB_STDERR_LOG
+        found = _log_markers(log_path) if log_path.is_file() else None
+        lines.append(
+            f"session stderr.log {log_path}: {found if found is not None else 'missing'}"
+        )
+    if not gates["process_stderr_clean"]:
+        lines.append(f"lab process stderr tail:\n{process_stderr[-4000:]}")
+    raise RuntimeError("\n".join(lines))
+
+
+def _validate_lab_run(
+    out_dir: Path,
+    samples: list[dict],
+    exit_code: int | None,
+    *,
+    process_stderr: str,
+) -> dict[str, bool]:
+    """判定一次 lab 运行的 12 项门禁：全部通过时返回门禁字典，否则抛 RuntimeError。"""
+    gates = _lab_gates(out_dir, samples, exit_code, process_stderr=process_stderr)
+    _require_lab_gates(out_dir, gates, samples, process_stderr=process_stderr)
+    return gates
+
+
+def _http_json(
+    opener: urllib.request.OpenerDirector,
+    url: str,
+    *,
+    method: str = "GET",
+    body: dict | None = None,
+    timeout: float = 10.0,
+) -> tuple[int, dict | str]:
+    """向 lab 发一个 JSON 请求，返回状态码与解析后的 JSON（正文不是 JSON 时返回正文文本）。
+
+    POST 一律带 JSON 对象（不给 body 时是 `{}`）。连接失败（服务未监听、连接重置、
+    超时）直接抛出，由调用方决定是否重试。
+    """
+    data = None
+    headers = {}
+    if method == "POST":
+        data = json.dumps(body or {}).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            code, text = resp.status, resp.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as err:
+        code, text = err.code, err.read().decode("utf-8", errors="replace")
+    try:
+        return code, json.loads(text)
+    except ValueError:
+        return code, text
+
+
+def _stop_lab(
+    proc: subprocess.Popen,
+    opener: urllib.request.OpenerDirector | None,
+    base_url: str | None,
+) -> None:
+    """尽力停止仍在运行的 lab：先 `POST /api/stop`，再向它的进程组依次发 SIGTERM、SIGKILL。
+
+    lab 的 QEMU 子进程与 lab 同组且不随 lab 退出，所以信号发给整个进程组
+    （`start_new_session=True` 让 lab 成为组长）。已退出的进程不发信号。
+    """
+    if proc.poll() is not None:
+        return
+    if opener is not None and base_url:
+        with contextlib.suppress(urllib.error.URLError, TimeoutError, OSError):
+            _http_json(opener, f"{base_url}/api/stop", method="POST", timeout=5.0)
+    for sig, grace in ((signal.SIGTERM, 15.0), (signal.SIGKILL, 5.0)):
+        if proc.poll() is not None:
+            return
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(proc.pid, sig)
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            proc.wait(timeout=grace)
+
+
+def _launch_lab(
+    main: Path,
+    out_dir: Path,
+    card: Path | None,
+    seconds: int,
+) -> tuple[subprocess.Popen, str, list[dict], str, bool]:
+    """启动 lab，每秒采样 `/api/status` 直到 `seconds` 用完，然后停止它。
+
+    返回 `(proc, base_url, samples, process_stderr, stop_accepted)`：
+    - proc：已退出的 lab 进程，退出码用 `proc.poll()` 读；
+    - base_url：`http://127.0.0.1:{port}`，lab 的 HTTP 服务地址；
+    - samples：停止请求之前的快照，每项是 `/api/status` 的完整返回加一个键 `t`
+      （启动后的墙钟秒数）；
+    - process_stderr：lab 进程自己 stderr 的全文；
+    - stop_accepted：`POST /api/stop` 是否返回 200。
+    采样阶段 lab 自己退出时抛 RuntimeError，消息附进程 stdout、stderr 的末尾。
+    """
+    port = _free_port()
+    base_url = f"http://127.0.0.1:{port}"
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    samples: list[dict] = []
+    stop_accepted = False
+    # lab 的 print 自带 flush；这两项让重定向到文件后的中文输出与错误回溯完整
+    env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
+
+    def _read(fh) -> str:
+        fh.flush()
+        fh.seek(0)
+        return fh.read().decode("utf-8", errors="replace")
+
+    def _sample() -> dict | None:
+        """读一次状态；服务未监听、连接重置、超时或返回不是 JSON 对象时返回 None。"""
+        try:
+            code, status = _http_json(opener, f"{base_url}/api/status", timeout=5.0)
+        except (urllib.error.URLError, TimeoutError, OSError):
+            return None
+        return status if code == 200 and isinstance(status, dict) else None
+
+    with (
+        tempfile.TemporaryFile(mode="w+b") as out_fh,
+        tempfile.TemporaryFile(mode="w+b") as err_fh,
+    ):
+        proc = subprocess.Popen(
+            _lab_command(main, out_dir, port, card),
+            cwd=REPO_ROOT,
+            stdout=out_fh,
+            stderr=err_fh,
+            env=env,
+            start_new_session=True,
+        )
+        started = time.monotonic()
+        deadline = started + seconds
+
+        def _record(status: dict | None) -> None:
+            if status is not None:
+                samples.append({"t": round(time.monotonic() - started, 2), **status})
+
+        try:
+            while time.monotonic() < deadline:
+                rc = proc.poll()
+                if rc is not None:
+                    raise RuntimeError(
+                        f"lab exited early with status {rc} "
+                        f"{time.monotonic() - started:.1f}s after launch:\n"
+                        f"stdout: {_read(out_fh)[-4000:]}\nstderr: {_read(err_fh)[-4000:]}"
+                    )
+                _record(_sample())
+                time.sleep(
+                    min(LAB_POLL_INTERVAL, max(0.0, deadline - time.monotonic()))
+                )
+            # lab 每 1.0 秒刷新一次状态，与采样同频，末次快照偶尔还是上一拍的旧值。
+            # 停止前等它刷新（最多再等 LAB_FRESH_WAIT 秒），否则 frames_advancing 把旧值当成冻结。
+            while (
+                len(samples) >= 2
+                and samples[-1].get("wall_s") == samples[-2].get("wall_s")
+                and proc.poll() is None
+                and time.monotonic() < deadline + LAB_FRESH_WAIT
+            ):
+                time.sleep(LAB_POLL_INTERVAL / 2)
+                _record(_sample())
+            try:
+                code, _ = _http_json(
+                    opener, f"{base_url}/api/stop", method="POST", timeout=10.0
+                )
+                stop_accepted = code == 200
+            except (urllib.error.URLError, TimeoutError, OSError):
+                stop_accepted = False
+            proc.send_signal(signal.SIGINT)
+            try:
+                proc.wait(timeout=LAB_STOP_WAIT)
+            except subprocess.TimeoutExpired:
+                _stop_lab(proc, opener, base_url)
+        finally:
+            _stop_lab(proc, opener, base_url)  # 中途出错（含 Ctrl-C）也不留 lab 与 QEMU 进程
+        return proc, base_url, samples, _read(err_fh), stop_accepted
+
+
 def boot_smoke(
     main: Path,
     out_dir: Path,
     seconds: int = 120,
     card: Path | None = None,
 ) -> SmokeResult:
-    """以最终变长合成 MAIN 为引导输入跑 z8-qemu 引导冒烟（可选挂载虚拟卡副本）。"""
+    """以合成 MAIN 为引导输入在 lab 上跑引导冒烟（可选挂虚拟卡副本）。
+
+    门禁通过与否都写 `out_dir/result.json`（gates、status_samples、lab_stopped、
+    exit_code、stderr_log）；`lab_stopped` 表示停止请求被接受且进程已退出。
+    """
     card_path = _validate_card(card) if card is not None else None
     _validate_seconds(seconds)
     main = Path(main)
     out_dir = Path(out_dir)
     _validate_main_out_dir(main, out_dir)
-    _require_native_tools()
+    _require_lab_tools()
     if out_dir.exists():
         shutil.rmtree(out_dir)
-    out_dir.parent.mkdir(parents=True, exist_ok=True)  # Guest 要求输出目录本身不存在
+    out_dir.mkdir(parents=True)  # lab 接受已存在的输出目录；result.json 也写在这里
 
-    with main.open("rb") as fh:
-        digest = hashlib.file_digest(fh, "sha256").hexdigest()
-    cmd = [
-        str(VENV_PY),
-        str(RUN_NATIVE),
-        "--firmware",
-        str(main.resolve()),
-        "--experimental-main-sha256",
-        digest,
-        "--mcu",
-        str(EX_BI.resolve()),
-        "--qemu",
-        str(QEMU_BIN.resolve()),
-        "--raw",
-        str(SENSOR_RAW.resolve()),
-        "--output",
-        str(out_dir.resolve()),
-        "--seconds",
-        str(seconds),
-    ]
-    if card_path is not None:
-        cmd += ["--card", str(card_path)]
-
-    proc = subprocess.run(
-        cmd,
-        cwd=Z8Q,
-        capture_output=True,
-        text=True,
-        timeout=seconds + 300,
-        check=False,
+    proc, _base_url, samples, process_stderr, stop_accepted = _launch_lab(
+        main.resolve(), out_dir.resolve(), card_path, seconds
     )
-    if proc.returncode != 0:
-        raise RuntimeError(
-            f"run_native failed ({proc.returncode}):\n"
-            f"stdout: {proc.stdout[-4000:]}\nstderr: {proc.stderr[-4000:]}"
-        )
-    return _validate_smoke_result(out_dir)
+    exit_code = proc.poll()
+    gates = _lab_gates(out_dir, samples, exit_code, process_stderr=process_stderr)
+    log_path = out_dir / LAB_STDERR_LOG
+    result = {
+        "gates": gates,
+        "status_samples": samples,
+        "lab_stopped": stop_accepted and exit_code is not None,
+        "exit_code": exit_code,
+        "stderr_log": str(log_path),
+    }
+    (out_dir / "result.json").write_text(
+        json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8"
+    )
+    _require_lab_gates(out_dir, gates, samples, process_stderr=process_stderr)
+    return SmokeResult(
+        out_dir=out_dir,
+        result=result,
+        stderr=log_path.read_text(errors="replace") if log_path.is_file() else "",
+    )
 
 
 def _http_request(
