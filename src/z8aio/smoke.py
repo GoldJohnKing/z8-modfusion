@@ -25,16 +25,18 @@
 `boot_z8_any_firmware` 握手后客体停在断点上，这时装 gdb 硬件断点，再带 lab 的
 MCU、时钟与两个 SPI 对端运行，按断点计数证明合成代码在整机流中执行。
 
-`menu_walk_smoke` 调用 z8-qemu/tools 的 run_native.py 与 full_guest/virtual_card
-（不修改上游）。`menu_walk_smoke` 仅执行用户已确认的固定按键序列（如 V5 12 步扩展
-菜单巡检），使用回环临时端口（--port 0）与 --native-controls，按单键时序驱动并干净
-停止仿真进程。
+`menu_walk_smoke` 用同一套命令行带卡启动 lab（`--card <副本> --reuse-card`），轮询
+`/api/status` 到 `ready` 后逐键 `POST /api/key`（体 `{"key": 名, "hold_s": 0.25}`）。每键
+等 lab 记下该键的「按键」事件、虚拟时间比按键前前进 1.0 秒、排队的按键动作清零，记下
+`diag.menu.page_id`。末键后 `GET /api/screenshot.png` 存 `out_dir/final.png`，再停进程。
+门禁与引导冒烟的 12 项相同（按停止前的快照判定），另要求 `final.png` 是非空 PNG、给了
+`expect_final_page` 时末键后的页面 id 等于它。`menu_walk_smoke` 仅执行用户已确认的固定
+按键序列（如 V5 12 步扩展菜单巡检），不替代页面内容的人工核验。
 """
 
 from __future__ import annotations
 
 import contextlib
-import hashlib
 import json
 import os
 import re
@@ -52,6 +54,7 @@ from collections.abc import Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Self
 
 from . import tail
 
@@ -69,6 +72,14 @@ LAB_MIN_FRAMES = 8
 LAB_POLL_INTERVAL = 1.0  # 两次 /api/status 采样之间的秒数
 LAB_STOP_WAIT = 60.0  # SIGINT 之后等 lab 退出的秒数
 LAB_FRESH_WAIT = 5.0  # 末次快照未刷新时再等 lab 刷新状态的上限秒数
+LAB_KEY_POLL_INTERVAL = 0.25  # 等一个按键落地时两次 /api/status 采样之间的秒数
+LAB_KEY_WAIT = 60.0  # 等一个按键落地的上限秒数（仍受整体 seconds 约束）
+LAB_KEY_ADVANCE_VT = 1.0  # 每键落地后虚拟时间至少比按键前前进的秒数
+LAB_KEY_SETTLE_VT = 0.5  # 末键落地后、截图前虚拟时间至少再前进的秒数
+LAB_KEY_HOLD_S = 0.25  # /api/key 的按住时长（秒，虚拟时间）
+LAB_KEY_EVENT_PREFIX = "按键: "  # lab 每处理一次按键记的事件 msg 前缀，后面是键名
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+FINAL_PNG = "final.png"
 
 # No-Fenestra 控制块 Z8NfControlState（0xA1171B090，112 字节，见 refs/z8-extended/core/include/z8_nf_shared.h）。
 # r32 底座与 z8-extended 底座的地址、大小和魔数相同。
@@ -98,19 +109,10 @@ V5_MENU_SEQUENCE: tuple[str, ...] = (
     "ok",  # enters FilmSim / Dynamic Grain / 3-Style HDF (VIEW_FILMSIM)
 )
 
-# run_native.py --native-controls（无 --experimental-playback）支持的按键及其 EX 接触编号
-MENU_WALK_BUTTON_CODES: dict[str, int] = {
-    "menu": 67,
-    "up": 36,
-    "down": 37,
-    "left": 35,
-    "right": 34,
-    "ok": 74,
-    "half": 7,
-    "i": 72,
-    "disp": 83,
-}
-MENU_WALK_BUTTONS: frozenset[str] = frozenset(MENU_WALK_BUTTON_CODES)
+# lab 的 BUTTON_OFFSETS 里可用于巡检的键名；旧仿真器的 i 在 lab 里叫 i_btn，没有 half
+MENU_WALK_BUTTONS: frozenset[str] = frozenset(
+    {"menu", "up", "down", "left", "right", "ok", "i_btn", "disp", "playback"}
+)
 
 
 @dataclass
@@ -179,7 +181,7 @@ def _validate_card(card: Path) -> Path:
 
 
 def _validate_buttons(buttons: Sequence[str]) -> tuple[str, ...]:
-    """校验按键序列非空且全部为已知的原生非回放按键名。"""
+    """校验按键序列非空且全部是 lab 认得的键名（MENU_WALK_BUTTONS）。"""
     is_bare_text = isinstance(buttons, (str, bytes))
     if is_bare_text:
         raise ValueError("buttons must be a sequence of button names, not str or bytes")
@@ -211,66 +213,6 @@ def _validate_main_out_dir(main: Path, out_dir: Path) -> None:
     resolved = out_dir.resolve()
     if "," in str(resolved):
         raise ValueError(f"out_dir path cannot contain a comma: {resolved}")
-
-
-def _require_native_tools() -> None:
-    for path, what in (
-        (VENV_PY, "z8-qemu venv python"),
-        (RUN_NATIVE, "z8-qemu run_native.py"),
-        (QEMU_BIN, "qemu-system-aarch64"),
-        (EX_BI, "EX MCU image"),
-        (SENSOR_RAW, "synthetic sensor RAW"),
-    ):
-        if not path.is_file():
-            raise RuntimeError(f"missing {what}: {path}")
-
-
-def _validate_smoke_result(out_dir: Path) -> SmokeResult:
-    """对 run_native.py 产出的 result.json 与日志执行统一门禁断言。"""
-    result_path = out_dir / "result.json"
-    if not result_path.is_file():
-        raise RuntimeError(f"no result.json under {out_dir}")
-    result = json.loads(result_path.read_text())
-    stderr = (out_dir / "stderr.log").read_text(errors="replace")
-    smoke = SmokeResult(out_dir=out_dir, result=result, stderr=stderr)
-
-    checks = result.get("checks", [])
-    failed = [c["name"] for c in checks if not c.get("passed")]
-    if failed:
-        raise RuntimeError(f"smoke checks failed: {failed}")
-    if not checks or len(checks) < MIN_CHECKS:
-        raise RuntimeError(
-            f"smoke check count {len(checks)} below reference floor {MIN_CHECKS}"
-        )
-    if result.get("error") is not None:
-        raise RuntimeError(f"run error recorded: {result['error']}")
-    if not result.get("owned_qemu_stopped"):
-        raise RuntimeError("emulator not cleanly stopped (owned_qemu_stopped false)")
-    if result.get("unexpected_native_stop"):
-        raise RuntimeError("unexpected native stop recorded")
-    if result.get("native_powered_down"):
-        raise RuntimeError("camera powered down during smoke")
-    if "z8_unknown" in stderr.lower():
-        raise RuntimeError("Z8_UNKNOWN in qemu stderr")
-    if "panic" in stderr.lower():
-        raise RuntimeError("panic in qemu stderr")
-    for log in out_dir.glob("ex-usart*-tx.log"):
-        if "panic" in log.read_text(errors="replace").lower():
-            raise RuntimeError(f"panic in {log.name}")
-
-    samples = result.get("native_samples", [])
-    if not samples:
-        raise RuntimeError("no native samples recorded")
-    last = samples[-1]
-    if last["raw-pipeline-state"]["frames"] < 8:
-        raise RuntimeError("liveview raw pipeline not running at sample end")
-    if last["engine1548-scanout-state"]["frames"] < 8:
-        raise RuntimeError("display scanout not running at sample end")
-    if last["native-mcu-switch-state"]["frames"] <= 0:
-        raise RuntimeError("native MCU switch idle at sample end")
-    if last.get("powered_down"):
-        raise RuntimeError("camera powered down during smoke")
-    return smoke
 
 
 def read_nf_ctrl(guest) -> dict:
@@ -380,6 +322,34 @@ def _frame_count(value) -> int:
         return 0
 
 
+def _pending_actions(status: dict) -> int:
+    """lab 还没执行完的按键动作数（peer.pending_actions）；首次诊断刷新前的快照没有 peer。"""
+    return int((status.get("peer") or {}).get("pending_actions") or 0)
+
+
+def _menu_page_id(status: dict) -> int | None:
+    """快照里的菜单页 id（diag.menu.page_id）；没有诊断数据的快照返回 None。"""
+    menu = (status.get("diag") or {}).get("menu")
+    return menu.get("page_id") if isinstance(menu, dict) else None
+
+
+def _virtual_s(status: dict) -> float:
+    """快照里的虚拟时间（秒）；没有时按 0 算。"""
+    return float(status.get("virtual_s") or 0.0)
+
+
+def _status_line(status: dict) -> str:
+    """快照的关键字段压成一行，用在超时消息里。"""
+    events = [str(e.get("msg")) for e in status.get("events") or [] if isinstance(e, dict)]
+    page = _menu_page_id(status)
+    page_text = "None" if page is None else f"{page:#x}"
+    return (
+        f"phase={status.get('phase')!r} ready={status.get('ready')} "
+        f"virtual_s={status.get('virtual_s')} pending_actions={_pending_actions(status)} "
+        f"page_id={page_text} error={status.get('error')!r} events={events[-5:]}"
+    )
+
+
 def _log_markers(log_path: Path) -> dict[str, int]:
     """大小写不敏感地统计会话 stderr.log 里各异常标记的出现次数。"""
     text = log_path.read_text(errors="replace").upper()
@@ -436,13 +406,14 @@ def _require_lab_gates(
     samples: list[dict],
     *,
     process_stderr: str,
+    what: str = "boot smoke",
 ) -> None:
     """有门禁未通过时抛 RuntimeError，消息列出全部未通过项、末次快照与相关日志。"""
     failed = [name for name, passed in gates.items() if not passed]
     if not failed:
         return
     last = samples[-1] if samples else {}
-    lines = [f"lab boot smoke gates failed: {', '.join(failed)}"]
+    lines = [f"lab {what} gates failed: {', '.join(failed)}"]
     if not gates["reached_ready"]:
         lines.append(f"the lab never reached ready in {len(samples)} status sample(s)")
     if last:
@@ -478,15 +449,15 @@ def _validate_lab_run(
     return gates
 
 
-def _http_json(
+def _http_bytes(
     opener: urllib.request.OpenerDirector,
     url: str,
     *,
     method: str = "GET",
     body: dict | None = None,
     timeout: float = 10.0,
-) -> tuple[int, dict | str]:
-    """向 lab 发一个 JSON 请求，返回状态码与解析后的 JSON（正文不是 JSON 时返回正文文本）。
+) -> tuple[int, bytes]:
+    """向 lab 发一个请求，返回状态码与正文字节。
 
     POST 一律带 JSON 对象（不给 body 时是 `{}`）。连接失败（服务未监听、连接重置、
     超时）直接抛出，由调用方决定是否重试。
@@ -499,9 +470,22 @@ def _http_json(
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
         with opener.open(req, timeout=timeout) as resp:
-            code, text = resp.status, resp.read().decode("utf-8", errors="replace")
+            return resp.status, resp.read()
     except urllib.error.HTTPError as err:
-        code, text = err.code, err.read().decode("utf-8", errors="replace")
+        return err.code, err.read()
+
+
+def _http_json(
+    opener: urllib.request.OpenerDirector,
+    url: str,
+    *,
+    method: str = "GET",
+    body: dict | None = None,
+    timeout: float = 10.0,
+) -> tuple[int, dict | str]:
+    """向 lab 发一个 JSON 请求，返回状态码与解析后的 JSON（正文不是 JSON 时返回正文文本）。"""
+    code, raw = _http_bytes(opener, url, method=method, body=body, timeout=timeout)
+    text = raw.decode("utf-8", errors="replace")
     try:
         return code, json.loads(text)
     except ValueError:
@@ -532,6 +516,159 @@ def _stop_lab(
             proc.wait(timeout=grace)
 
 
+class _LabSession:
+    """一个在跑的 lab 进程、它的 HTTP 服务地址与 `/api/status` 采样器。
+
+    `with _LabSession(main, out_dir, card) as lab:` 启动 lab；with 块结束（正常返回、
+    中途抛错或 Ctrl-C）时停掉 lab，不留下 lab 与 QEMU 进程。`samples` 是停止请求之前
+    的快照，每项是 `/api/status` 的完整返回加一个键 `t`（启动后的墙钟秒数）。
+    """
+
+    def __init__(self, main: Path, out_dir: Path, card: Path | None) -> None:
+        self.port = _free_port()
+        self.base_url = f"http://127.0.0.1:{self.port}"
+        self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        self._cmd = _lab_command(main, out_dir, self.port, card)
+        self.proc: subprocess.Popen | None = None
+        self.started = 0.0
+        self.samples: list[dict] = []
+        self.stop_accepted = False  # POST /api/stop 是否返回 200
+        self._files = contextlib.ExitStack()
+        self._out_fh = None
+        self._err_fh = None
+
+    def __enter__(self) -> Self:
+        # lab 的 print 自带 flush；这两项让重定向到文件后的中文输出与错误回溯完整
+        env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
+        self._out_fh = self._files.enter_context(tempfile.TemporaryFile(mode="w+b"))
+        self._err_fh = self._files.enter_context(tempfile.TemporaryFile(mode="w+b"))
+        try:
+            self.proc = subprocess.Popen(
+                self._cmd,
+                cwd=REPO_ROOT,
+                stdout=self._out_fh,
+                stderr=self._err_fh,
+                env=env,
+                start_new_session=True,
+            )
+        except BaseException:
+            self._files.close()
+            raise
+        self.started = time.monotonic()
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        try:
+            _stop_lab(self.proc, self.opener, self.base_url)  # 中途出错（含 Ctrl-C）也不留进程
+        finally:
+            self._files.close()
+
+    def _read(self, fh) -> str:
+        fh.flush()
+        fh.seek(0)
+        return fh.read().decode("utf-8", errors="replace")
+
+    @property
+    def exit_code(self) -> int | None:
+        return self.proc.poll()
+
+    @property
+    def process_stderr(self) -> str:
+        """lab 进程自己 stderr 的全文。"""
+        return self._read(self._err_fh)
+
+    def ensure_alive(self, phase: str) -> None:
+        """lab 在这个阶段自己退出时抛 RuntimeError，消息附退出时刻与进程 stdout、stderr 的末尾。"""
+        rc = self.proc.poll()
+        if rc is not None:
+            raise RuntimeError(
+                f"lab exited early with status {rc} "
+                f"{time.monotonic() - self.started:.1f}s after launch (during {phase}):\n"
+                f"stdout: {self._read(self._out_fh)[-4000:]}\n"
+                f"stderr: {self.process_stderr[-4000:]}"
+            )
+
+    def sample(self) -> dict | None:
+        """读一次状态；服务未监听、连接重置、超时或返回不是 JSON 对象时返回 None。"""
+        try:
+            code, status = _http_json(self.opener, f"{self.base_url}/api/status", timeout=5.0)
+        except (urllib.error.URLError, TimeoutError, OSError):
+            return None
+        return status if code == 200 and isinstance(status, dict) else None
+
+    def poll(self) -> dict | None:
+        """读一次状态并记入 samples（读不到时不记）；lab 已退出时抛 RuntimeError。"""
+        self.ensure_alive("status polling")
+        status = self.sample()
+        if status is not None:
+            self.samples.append({"t": round(time.monotonic() - self.started, 2), **status})
+        return status
+
+    def await_status(self, deadline: float, phase: str) -> dict:
+        """poll 到读回一拍状态为止；到 deadline 还读不到就抛 RuntimeError。"""
+        while True:
+            status = self.poll()
+            if status is not None:
+                return status
+            if time.monotonic() >= deadline:
+                raise RuntimeError(
+                    f"timed out reading /api/status during {phase}: "
+                    f"lab exit code {self.proc.poll()}, {len(self.samples)} sample(s)"
+                )
+            time.sleep(LAB_KEY_POLL_INTERVAL)
+
+    def poll_until(self, deadline: float) -> None:
+        """每 LAB_POLL_INTERVAL 秒采样一次，直到 deadline。"""
+        while time.monotonic() < deadline:
+            self.poll()
+            time.sleep(min(LAB_POLL_INTERVAL, max(0.0, deadline - time.monotonic())))
+
+    def wait_for_fresh_status(self, deadline: float) -> None:
+        """停止前等 lab 刷新一次状态（最多等到 deadline），让末次快照不是上一拍的旧值。
+
+        lab 每 1.0 秒刷新一次状态。采样与刷新同频时末次快照偶尔还是旧值；巡检的采样比
+        刷新密，末次快照大概率是旧值。不等的话 frames_advancing 会把旧值当成冻结。
+        快照按时间顺序排列、wall_s 单调，所以末两次快照的 wall_s 一不同，末次就比前三拍
+        每一拍都新。
+        """
+        while (
+            len(self.samples) >= 2
+            and self.samples[-1].get("wall_s") == self.samples[-2].get("wall_s")
+            and self.proc.poll() is None
+            and time.monotonic() < deadline
+        ):
+            time.sleep(LAB_POLL_INTERVAL / 2)
+            self.poll()
+
+    def wait_until_ready(self, deadline: float) -> dict:
+        """每 LAB_POLL_INTERVAL 秒采样一次直到快照 ready，返回它；到 deadline 抛 RuntimeError。"""
+        status: dict | None = None
+        while time.monotonic() < deadline:
+            status = self.poll()
+            if status is not None and status.get("ready") is True:
+                return status
+            time.sleep(min(LAB_POLL_INTERVAL, max(0.0, deadline - time.monotonic())))
+        raise RuntimeError(
+            f"timed out waiting for the lab to become ready ({len(self.samples)} status "
+            f"sample(s)): last status sample: {_status_line(status) if status else None}"
+        )
+
+    def stop(self) -> None:
+        """`POST /api/stop`、SIGINT，等 lab 退出；LAB_STOP_WAIT 内不退出时交给 _stop_lab 强杀。"""
+        try:
+            code, _ = _http_json(
+                self.opener, f"{self.base_url}/api/stop", method="POST", timeout=10.0
+            )
+            self.stop_accepted = code == 200
+        except (urllib.error.URLError, TimeoutError, OSError):
+            self.stop_accepted = False
+        self.proc.send_signal(signal.SIGINT)
+        try:
+            self.proc.wait(timeout=LAB_STOP_WAIT)
+        except subprocess.TimeoutExpired:
+            _stop_lab(self.proc, self.opener, self.base_url)
+
+
 def _launch_lab(
     main: Path,
     out_dir: Path,
@@ -549,84 +686,12 @@ def _launch_lab(
     - stop_accepted：`POST /api/stop` 是否返回 200。
     采样阶段 lab 自己退出时抛 RuntimeError，消息附进程 stdout、stderr 的末尾。
     """
-    port = _free_port()
-    base_url = f"http://127.0.0.1:{port}"
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    samples: list[dict] = []
-    stop_accepted = False
-    # lab 的 print 自带 flush；这两项让重定向到文件后的中文输出与错误回溯完整
-    env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
-
-    def _read(fh) -> str:
-        fh.flush()
-        fh.seek(0)
-        return fh.read().decode("utf-8", errors="replace")
-
-    def _sample() -> dict | None:
-        """读一次状态；服务未监听、连接重置、超时或返回不是 JSON 对象时返回 None。"""
-        try:
-            code, status = _http_json(opener, f"{base_url}/api/status", timeout=5.0)
-        except (urllib.error.URLError, TimeoutError, OSError):
-            return None
-        return status if code == 200 and isinstance(status, dict) else None
-
-    with (
-        tempfile.TemporaryFile(mode="w+b") as out_fh,
-        tempfile.TemporaryFile(mode="w+b") as err_fh,
-    ):
-        proc = subprocess.Popen(
-            _lab_command(main, out_dir, port, card),
-            cwd=REPO_ROOT,
-            stdout=out_fh,
-            stderr=err_fh,
-            env=env,
-            start_new_session=True,
-        )
-        started = time.monotonic()
-        deadline = started + seconds
-
-        def _record(status: dict | None) -> None:
-            if status is not None:
-                samples.append({"t": round(time.monotonic() - started, 2), **status})
-
-        try:
-            while time.monotonic() < deadline:
-                rc = proc.poll()
-                if rc is not None:
-                    raise RuntimeError(
-                        f"lab exited early with status {rc} "
-                        f"{time.monotonic() - started:.1f}s after launch:\n"
-                        f"stdout: {_read(out_fh)[-4000:]}\nstderr: {_read(err_fh)[-4000:]}"
-                    )
-                _record(_sample())
-                time.sleep(
-                    min(LAB_POLL_INTERVAL, max(0.0, deadline - time.monotonic()))
-                )
-            # lab 每 1.0 秒刷新一次状态，与采样同频，末次快照偶尔还是上一拍的旧值。
-            # 停止前等它刷新（最多再等 LAB_FRESH_WAIT 秒），否则 frames_advancing 把旧值当成冻结。
-            while (
-                len(samples) >= 2
-                and samples[-1].get("wall_s") == samples[-2].get("wall_s")
-                and proc.poll() is None
-                and time.monotonic() < deadline + LAB_FRESH_WAIT
-            ):
-                time.sleep(LAB_POLL_INTERVAL / 2)
-                _record(_sample())
-            try:
-                code, _ = _http_json(
-                    opener, f"{base_url}/api/stop", method="POST", timeout=10.0
-                )
-                stop_accepted = code == 200
-            except (urllib.error.URLError, TimeoutError, OSError):
-                stop_accepted = False
-            proc.send_signal(signal.SIGINT)
-            try:
-                proc.wait(timeout=LAB_STOP_WAIT)
-            except subprocess.TimeoutExpired:
-                _stop_lab(proc, opener, base_url)
-        finally:
-            _stop_lab(proc, opener, base_url)  # 中途出错（含 Ctrl-C）也不留 lab 与 QEMU 进程
-        return proc, base_url, samples, _read(err_fh), stop_accepted
+    with _LabSession(main, out_dir, card) as lab:
+        deadline = lab.started + seconds
+        lab.poll_until(deadline)
+        lab.wait_for_fresh_status(deadline + LAB_FRESH_WAIT)
+        lab.stop()
+        return lab.proc, lab.base_url, lab.samples, lab.process_stderr, lab.stop_accepted
 
 
 def boot_smoke(
@@ -672,464 +737,6 @@ def boot_smoke(
         result=result,
         stderr=log_path.read_text(errors="replace") if log_path.is_file() else "",
     )
-
-
-def _http_request(
-    opener: urllib.request.OpenerDirector,
-    url: str,
-    *,
-    method: str = "GET",
-    token: str | None = None,
-    timeout: float = 10.0,
-) -> tuple[int, dict | str]:
-    headers = {}
-    if token is not None:
-        headers["X-Control-Token"] = token
-    data = b"" if method == "POST" else None
-    req = urllib.request.Request(url, data=data, headers=headers, method=method)
-    try:
-        with opener.open(req, timeout=timeout) as resp:
-            body = resp.read().decode("utf-8", errors="replace")
-            if resp.headers.get_content_type() == "application/json":
-                return resp.status, json.loads(body)
-            return resp.status, body
-    except urllib.error.HTTPError as err:
-        body = err.read().decode("utf-8", errors="replace")
-        return err.code, body
-
-
-def _stop_process_group(
-    proc: subprocess.Popen,
-    opener: urllib.request.OpenerDirector | None,
-    base_url: str | None,
-    token: str | None,
-) -> None:
-    """尽力干净停止仍在运行的 run_native.py 及其私有进程组，不向已回收进程发信号。"""
-    if proc.poll() is not None:
-        return
-    if opener is not None and base_url and token:
-        with contextlib.suppress(
-            urllib.error.URLError,
-            TimeoutError,
-            OSError,
-            subprocess.TimeoutExpired,
-            ValueError,
-        ):
-            _http_request(opener, f"{base_url}/stop", method="POST", token=token, timeout=5.0)
-            proc.wait(timeout=15)
-    if proc.poll() is None:
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(proc.pid, signal.SIGTERM)
-        with contextlib.suppress(subprocess.TimeoutExpired):
-            proc.wait(timeout=8)
-    if proc.poll() is None:
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(proc.pid, signal.SIGKILL)
-        with contextlib.suppress(subprocess.TimeoutExpired):
-            proc.wait(timeout=5)
-
-
-def menu_walk_smoke(
-    main: Path,
-    out_dir: Path,
-    card: Path,
-    buttons: Sequence[str] = V5_MENU_SEQUENCE,
-    seconds: int = 240,
-    expect_final_ui_mode: int | None = None,
-) -> SmokeResult:
-    """带卡启动原生控制回环会话，按顺序注入固定按键序列并验证无卡死且干净退出。
-
-    `buttons` 中的每个按键都预期会触发一次显示帧刷新（`frame_version` 递增）。
-    本函数验证带卡启动、按键投递、进入菜单态与末页无卡死无 panic，不替代
-    页面内容与 Page 0x5D5 的人工核验。
-    """
-    card_path = _validate_card(card)
-    button_seq = _validate_buttons(buttons)
-    _validate_seconds(seconds)
-    if expect_final_ui_mode is not None and (
-        isinstance(expect_final_ui_mode, bool)
-        or not isinstance(expect_final_ui_mode, int)
-        or expect_final_ui_mode < 0
-    ):
-        raise ValueError(
-            f"expect_final_ui_mode must be a non-negative int or None (got {expect_final_ui_mode!r})"
-        )
-
-    main = Path(main)
-    out_dir = Path(out_dir)
-    _validate_main_out_dir(main, out_dir)
-    _require_native_tools()
-    if out_dir.exists():
-        shutil.rmtree(out_dir)
-    out_dir.parent.mkdir(parents=True, exist_ok=True)
-
-    with main.open("rb") as fh:
-        digest = hashlib.file_digest(fh, "sha256").hexdigest()
-
-    cmd = [
-        str(VENV_PY),
-        "-u",
-        str(RUN_NATIVE),
-        "--firmware",
-        str(main.resolve()),
-        "--experimental-main-sha256",
-        digest,
-        "--mcu",
-        str(EX_BI.resolve()),
-        "--qemu",
-        str(QEMU_BIN.resolve()),
-        "--raw",
-        str(SENSOR_RAW.resolve()),
-        "--card",
-        str(card_path),
-        "--output",
-        str(out_dir.resolve()),
-        "--port",
-        "0",
-        "--native-controls",
-        "--seconds",
-        str(seconds),
-    ]
-
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    base_url: str | None = None
-    token: str | None = None
-    proc: subprocess.Popen | None = None
-    deadline = time.monotonic() + seconds
-
-    def _read_pipe(fh) -> str:
-        fh.flush()
-        fh.seek(0)
-        return fh.read().decode("utf-8", errors="replace")
-
-    with (
-        tempfile.TemporaryFile(mode="w+b") as out_fh,
-        tempfile.TemporaryFile(mode="w+b") as err_fh,
-    ):
-        try:
-            proc = subprocess.Popen(
-                cmd,
-                cwd=Z8Q,
-                stdout=out_fh,
-                stderr=err_fh,
-                start_new_session=True,
-            )
-
-            def _ensure_alive(phase: str) -> None:
-                rc = proc.poll()
-                if rc is not None:
-                    raise RuntimeError(
-                        f"run_native exited early during {phase} ({rc}):\n"
-                        f"stdout: {_read_pipe(out_fh)[-4000:]}\n"
-                        f"stderr: {_read_pipe(err_fh)[-4000:]}"
-                    )
-
-            # 1. 等待 control-endpoint.json（内核通过 --port 0 分配空闲回环端口）
-            endpoint_path = out_dir / "control-endpoint.json"
-            ep_deadline = min(deadline, time.monotonic() + 30.0)
-            while not endpoint_path.is_file():
-                _ensure_alive("endpoint startup")
-                if time.monotonic() >= ep_deadline:
-                    raise RuntimeError(
-                        f"control-endpoint.json did not appear under {out_dir}"
-                    )
-                time.sleep(0.1)
-            endpoint = json.loads(endpoint_path.read_text(encoding="utf-8"))
-            base_url = str(endpoint["url"]).rstrip("/")
-            if not base_url.startswith("http://127.0.0.1:"):
-                raise RuntimeError(f"unexpected control endpoint url: {base_url!r}")
-            expected_session = endpoint["session"]
-
-            # 2. 获取 /control-session 令牌
-            sess_deadline = min(deadline, time.monotonic() + 20.0)
-            while token is None:
-                _ensure_alive("control-session")
-                try:
-                    code, payload = _http_request(
-                        opener, f"{base_url}/control-session", timeout=5.0
-                    )
-                    if code == 200 and isinstance(payload, dict):
-                        if payload.get("session") != expected_session:
-                            raise RuntimeError(
-                                f"session mismatch: endpoint={expected_session!r}, "
-                                f"http={payload.get('session')!r}"
-                            )
-                        token = str(payload["token"])
-                        break
-                except (urllib.error.URLError, TimeoutError, OSError):
-                    pass
-                if time.monotonic() >= sess_deadline:
-                    raise RuntimeError("timed out polling /control-session")
-                time.sleep(0.2)
-
-            def _get_state(stage_deadline: float, phase: str) -> dict:
-                last_err: Exception | None = None
-                for attempt in range(5):
-                    _ensure_alive(phase)
-                    try:
-                        code, payload = _http_request(
-                            opener, f"{base_url}/state", timeout=10.0
-                        )
-                    except (urllib.error.URLError, TimeoutError, OSError) as exc:
-                        last_err = exc
-                        if attempt == 4 or time.monotonic() >= stage_deadline:
-                            break
-                        time.sleep(min(0.25, max(0.0, stage_deadline - time.monotonic())))
-                        continue
-                    if code != 200 or not isinstance(payload, dict):
-                        raise RuntimeError(f"GET /state failed ({code}): {payload!r}")
-                    return payload
-                raise RuntimeError(
-                    f"GET /state failed after retries during {phase}: {last_err!r}"
-                ) from last_err
-
-            # 3. 轮询 /state 直到拍摄就绪
-            state: dict | None = None
-            while time.monotonic() < deadline:
-                state = _get_state(deadline, "waiting for shooting-ready")
-                if state.get("powered_down"):
-                    raise RuntimeError(f"camera powered down before ready: {state}")
-                if state.get("ready") is True and state.get("frame_version", 0) > 0:
-                    break
-                time.sleep(0.25)
-            else:
-                raise RuntimeError(
-                    f"timed out waiting for shooting-ready state: {state}"
-                )
-
-            allowed = set(state.get("allowed_buttons", []))
-            missing_buttons = sorted(set(button_seq) - allowed)
-            if missing_buttons:
-                raise RuntimeError(
-                    f"emulator does not allow requested buttons {missing_buttons}: "
-                    f"allowed={sorted(allowed)}"
-                )
-
-            # 4. 逐键投递并等待界面响应刷新
-            post_last_display_frames = int(state.get("display_frames", 0))
-            post_last_fv = int(state.get("frame_version", 0))
-            for idx, btn in enumerate(button_seq, start=1):
-                btn_deadline = min(deadline, time.monotonic() + 60.0)
-                while True:
-                    while True:
-                        pre_state = _get_state(
-                            btn_deadline, f"before button {idx}/{len(button_seq)} ({btn})"
-                        )
-                        if pre_state.get("powered_down"):
-                            raise RuntimeError(
-                                f"camera powered down before button {idx} ({btn}): {pre_state}"
-                            )
-                        if pre_state.get("ready") is True:
-                            break
-                        if time.monotonic() >= btn_deadline:
-                            raise RuntimeError(
-                                f"timed out waiting for ready state before button "
-                                f"{idx}/{len(button_seq)} ({btn}): last_state={pre_state}"
-                            )
-                        time.sleep(0.2)
-                    pre_fv = int(pre_state["frame_version"])
-                    pre_vt = float(pre_state.get("virtual_seconds", 0.0))
-
-                    code, resp = _http_request(
-                        opener,
-                        f"{base_url}/button/{btn}",
-                        method="POST",
-                        token=token,
-                        timeout=10.0,
-                    )
-                    if code == 503:
-                        if time.monotonic() >= btn_deadline:
-                            raise RuntimeError(
-                                f"POST /button/{btn} (#{idx}) failed (503) at deadline: {resp!r}"
-                            )
-                        time.sleep(min(0.2, max(0.0, btn_deadline - time.monotonic())))
-                        continue
-                    if code != 202 or not isinstance(resp, dict):
-                        raise RuntimeError(
-                            f"POST /button/{btn} (#{idx}) failed ({code}): {resp!r}"
-                        )
-                    break
-
-                queued = int(resp["queued"])
-                if queued != idx:
-                    raise RuntimeError(
-                        f"unexpected queued counter for button {btn} (#{idx}): "
-                        f"got {queued}, expected {idx}"
-                    )
-                while True:
-                    cur = _get_state(
-                        btn_deadline, f"waiting button {idx}/{len(button_seq)} ({btn})"
-                    )
-                    if cur.get("powered_down"):
-                        raise RuntimeError(
-                            f"camera powered down after button {idx} ({btn}): {cur}"
-                        )
-                    if int(cur.get("cancelled_inputs", 0)) > 0:
-                        raise RuntimeError(
-                            f"control inputs cancelled during button {idx} ({btn}): {cur}"
-                        )
-                    sent_ok = int(cur["sent_inputs"]) >= queued and int(
-                        cur.get("queued_inputs", 0)
-                    ) == 0
-                    ready_ok = cur.get("ready") is True
-                    frame_ok = int(cur["frame_version"]) > pre_fv
-                    # 兼顾按键释放与冷却（0.25s 按住 + 0.25s 冷却）
-                    paced_ok = float(cur.get("virtual_seconds", 0.0)) >= pre_vt + 0.55
-                    if sent_ok and ready_ok and frame_ok and paced_ok:
-                        state = cur
-                        post_last_display_frames = int(cur.get("display_frames", 0))
-                        post_last_fv = int(cur["frame_version"])
-                        break
-                    if time.monotonic() >= btn_deadline:
-                        raise RuntimeError(
-                            f"timed out waiting for button {idx}/{len(button_seq)} "
-                            f"({btn}) to take effect (pre_fv={pre_fv}, pre_vt={pre_vt:.2f}): "
-                            f"last_state={cur}"
-                        )
-                    time.sleep(0.25)
-
-            # 5. 最终按键落地后，确认扫描输出继续推进（防末页卡死或冻屏）
-            settle_deadline = min(deadline, time.monotonic() + 30.0)
-            post_vt = float(state.get("virtual_seconds", 0.0))
-            healthy_ticks = 0
-            last_seen_df = post_last_display_frames
-            while True:
-                cur = _get_state(settle_deadline, "post-walk liveness check")
-                if cur.get("powered_down"):
-                    raise RuntimeError(f"camera powered down on final menu page: {cur}")
-                if int(cur.get("cancelled_inputs", 0)) > 0:
-                    raise RuntimeError(f"inputs cancelled during settle: {cur}")
-                df = int(cur.get("display_frames", 0))
-                fv = int(cur["frame_version"])
-                vt = float(cur.get("virtual_seconds", 0.0))
-                if df > last_seen_df:
-                    healthy_ticks += 1
-                    last_seen_df = df
-                frames_advancing = (
-                    (fv >= post_last_fv + 2)
-                    or (
-                        healthy_ticks >= 2
-                        and df >= post_last_display_frames + 2
-                        and vt >= post_vt + 0.5
-                    )
-                )
-                if cur.get("ready") is True and frames_advancing:
-                    final_state = cur
-                    break
-                if time.monotonic() >= settle_deadline:
-                    raise RuntimeError(
-                        f"display frames stopped advancing after final button "
-                        f"(post_df={post_last_display_frames}, post_fv={post_last_fv}, "
-                        f"ticks={healthy_ticks}): last_state={cur}"
-                    )
-                time.sleep(0.35)
-
-            # 6. 干净停止并等待 run_native.py 正常写完 result.json 退出
-            code, stop_body = _http_request(
-                opener, f"{base_url}/stop", method="POST", token=token, timeout=10.0
-            )
-            if code != 200:
-                raise RuntimeError(f"POST /stop failed ({code}): {stop_body!r}")
-            try:
-                rc = proc.wait(timeout=60)
-            except subprocess.TimeoutExpired as exc:
-                raise RuntimeError(
-                    "run_native did not exit within 60s after POST /stop"
-                ) from exc
-
-            launcher_stdout = _read_pipe(out_fh)
-            launcher_stderr = _read_pipe(err_fh)
-            if rc != 0:
-                raise RuntimeError(
-                    f"run_native exited with status {rc} after /stop:\n"
-                    f"stdout: {launcher_stdout[-4000:]}\n"
-                    f"stderr: {launcher_stderr[-4000:]}"
-                )
-            stderr_lower = launcher_stderr.lower()
-            for marker in ("traceback", "panic", "z8_unknown"):
-                if marker in stderr_lower:
-                    raise RuntimeError(
-                        f"run_native recorded {marker} in stderr:\n{launcher_stderr[-4000:]}"
-                    )
-        finally:
-            if proc is not None:
-                _stop_process_group(proc, opener, base_url, token)
-
-    # 7. 复用 boot_smoke 全部门禁，并追加交互投递计数、截图与 UI 模式校验
-    smoke = _validate_smoke_result(out_dir)
-
-    if int(final_state["sent_inputs"]) != len(button_seq):
-        raise RuntimeError(
-            f"sent_inputs mismatch: got {final_state['sent_inputs']}, "
-            f"expected {len(button_seq)}"
-        )
-    if int(final_state["submitted_inputs"]) != len(button_seq):
-        raise RuntimeError(
-            f"submitted_inputs mismatch: got {final_state['submitted_inputs']}, "
-            f"expected {len(button_seq)}"
-        )
-    if int(final_state.get("cancelled_inputs", 0)) != 0:
-        raise RuntimeError(
-            f"cancelled_inputs non-zero: {final_state['cancelled_inputs']}"
-        )
-
-    events = smoke.result.get("native_interactive_inputs", [])
-    if len(events) != len(button_seq):
-        raise RuntimeError(
-            f"native_interactive_inputs count {len(events)} != {len(button_seq)}: {events}"
-        )
-    bad_events = [e for e in events if e.get("kind") != "button"]
-    if bad_events:
-        raise RuntimeError(f"unexpected native_interactive_inputs events: {bad_events}")
-    expected_codes = [MENU_WALK_BUTTON_CODES[b] for b in button_seq]
-    actual_codes = [e.get("value") for e in events]
-    if actual_codes != expected_codes:
-        raise RuntimeError(
-            f"delivered button code sequence mismatch: got {actual_codes}, "
-            f"expected {expected_codes}"
-        )
-
-    last_sample = smoke.result["native_samples"][-1]
-    if last_sample["engine1548-scanout-state"]["frames"] <= post_last_display_frames:
-        raise RuntimeError(
-            "display scanout did not advance past final button press in result.json"
-        )
-
-    final_png = out_dir / "final.png"
-    if not final_png.is_file():
-        raise RuntimeError(f"missing final screenshot: {final_png}")
-    png_size = final_png.stat().st_size
-    if png_size < 8:
-        raise RuntimeError(
-            f"final screenshot is empty or truncated ({png_size} B): {final_png}"
-        )
-    with final_png.open("rb") as fh:
-        png_sig = fh.read(8)
-    if png_sig != b"\x89PNG\r\n\x1a\n":
-        raise RuntimeError(f"final screenshot missing PNG header: {final_png}")
-
-    if expect_final_ui_mode is not None:
-        ui_hex = last_sample.get("ui_control_hex")
-        if not isinstance(ui_hex, str):
-            raise RuntimeError(f"final native sample missing ui_control_hex: {last_sample}")
-        try:
-            ui_bytes = bytes.fromhex(ui_hex)
-        except ValueError as exc:
-            raise RuntimeError(
-                f"invalid ui_control_hex in final native sample: {ui_hex!r}"
-            ) from exc
-        if len(ui_bytes) < 8:
-            raise RuntimeError(
-                f"ui_control_hex too short ({len(ui_bytes)} B): {ui_hex!r}"
-            )
-        actual_ui_mode = int.from_bytes(ui_bytes[4:8], "little")
-        if actual_ui_mode != expect_final_ui_mode:
-            raise RuntimeError(
-                f"final UI mode mismatch: got {actual_ui_mode}, "
-                f"expected {expect_final_ui_mode} (ui_control_hex={ui_hex})"
-            )
-
-    return smoke
 
 
 # ---- 执行证据探针（六级链门禁 + 可选带卡控制态读取）----
@@ -1499,3 +1106,174 @@ def execution_probe(
             )
         result["nf_ctrl"] = nf_ctrl
     return result
+
+
+# ---- 固定按键菜单巡检（lab 的 HTTP 接口）----
+
+
+def _key_event_count(status: dict, key: str) -> int:
+    """快照 events 里该键的按键事件条数。lab 每处理一次 /api/key 记一条 `按键: <键名> (hold=...)`。"""
+    prefix = f"{LAB_KEY_EVENT_PREFIX}{key}"
+    return sum(
+        1
+        for event in status.get("events") or []
+        if isinstance(event, dict) and str(event.get("msg") or "").startswith(prefix)
+    )
+
+
+def _post_key(lab: _LabSession, label: str, key: str) -> None:
+    """`POST /api/key` 排一次轻点；lab 不收（如 400 unknown key）时抛 RuntimeError。"""
+    code, resp = _http_json(
+        lab.opener,
+        f"{lab.base_url}/api/key",
+        method="POST",
+        body={"key": key, "hold_s": LAB_KEY_HOLD_S},
+    )
+    if code != 200 or not isinstance(resp, dict) or resp.get("ok") is not True:
+        raise RuntimeError(f"POST /api/key for {label} failed ({code}): {resp!r}")
+
+
+def _walk_keys(lab: _LabSession, button_seq: Sequence[str], deadline: float) -> list[dict]:
+    """逐键 POST 并等它落地，返回逐键记录（key、page_id、virtual_s）。
+
+    落地指同一拍快照里三件事同时成立：events 里该键的按键事件比按键前多；虚拟时间比
+    按键前前进至少 LAB_KEY_ADVANCE_VT 秒；排队的按键动作清零（按下、释放、间隔都执行
+    完）。lab 对 menu 类按键先释放引导后一直按着的半按，再等 1 秒虚拟时间才按下，所以
+    第一个键的事件来得晚。每键的等待受整体 deadline 与 LAB_KEY_WAIT 的较早者限制。
+    """
+    key_events: list[dict] = []
+    for idx, key in enumerate(button_seq, start=1):
+        key_deadline = min(deadline, time.monotonic() + LAB_KEY_WAIT)
+        label = f"key {idx}/{len(button_seq)} ({key})"
+        pre = lab.await_status(key_deadline, f"before {label}")
+        pre_vt = _virtual_s(pre)
+        seen = _key_event_count(pre, key)
+        _post_key(lab, label, key)
+        while True:
+            status = lab.await_status(key_deadline, f"waiting for {label}")
+            if (
+                _key_event_count(status, key) > seen
+                and _virtual_s(status) >= pre_vt + LAB_KEY_ADVANCE_VT
+                and _pending_actions(status) == 0
+            ):
+                key_events.append(
+                    {
+                        "key": key,
+                        "page_id": _menu_page_id(status),
+                        "virtual_s": status.get("virtual_s"),
+                    }
+                )
+                break
+            if time.monotonic() >= key_deadline:
+                raise RuntimeError(
+                    f"timed out waiting for {label} to land (pre_vt={pre_vt:.2f}): "
+                    f"last status sample: {_status_line(status)}"
+                )
+            time.sleep(LAB_KEY_POLL_INTERVAL)
+    return key_events
+
+
+def _wait_settled(lab: _LabSession, last_vt: float, deadline: float) -> None:
+    """末键落地后、截图前，等排队的按键动作清零且虚拟时间再前进 LAB_KEY_SETTLE_VT 秒。"""
+    while True:
+        status = lab.await_status(deadline, "settling after the last key")
+        if _pending_actions(status) == 0 and _virtual_s(status) >= last_vt + LAB_KEY_SETTLE_VT:
+            return
+        if time.monotonic() >= deadline:
+            raise RuntimeError(
+                f"timed out settling after the last key (last_vt={last_vt:.2f}): "
+                f"last status sample: {_status_line(status)}"
+            )
+        time.sleep(LAB_KEY_POLL_INTERVAL)
+
+
+def _save_screenshot(lab: _LabSession, path: Path) -> int:
+    """`GET /api/screenshot.png` 把当前 LCD 画面存到 path，返回状态码；非 200 时不写文件。"""
+    code, png = _http_bytes(lab.opener, f"{lab.base_url}/api/screenshot.png")
+    if code == 200:
+        path.write_bytes(png)
+    return code
+
+
+def menu_walk_smoke(
+    main: Path,
+    out_dir: Path,
+    card: Path,
+    buttons: Sequence[str] = V5_MENU_SEQUENCE,
+    seconds: int = 240,
+    expect_final_page: int | None = None,
+) -> SmokeResult:
+    """带卡在 lab 上跑固定按键序列，逐键记录菜单页 id，末页截图存 final.png。
+
+    等到 `ready` 后逐键 `POST /api/key`，每键等它落地（见 `_walk_keys`）并记下
+    `diag.menu.page_id`。门禁与 boot_smoke 的 12 项相同，按停止请求之前的快照判定；另
+    要求 `final.png` 是非空 PNG，给了 `expect_final_page` 时末键后的页面 id 等于它。
+    门禁通过与否都写 `out_dir/result.json`（比引导冒烟多 `key_events` 与 `final_png`
+    两个键）。本函数只证明按键投递、无卡死无 panic，不替代页面内容的人工核验。
+    """
+    card_path = _validate_card(card)
+    button_seq = _validate_buttons(buttons)
+    _validate_seconds(seconds)
+    if expect_final_page is not None and (
+        isinstance(expect_final_page, bool)
+        or not isinstance(expect_final_page, int)
+        or expect_final_page < 0
+    ):
+        raise ValueError(
+            f"expect_final_page must be a non-negative int or None (got {expect_final_page!r})"
+        )
+
+    main = Path(main)
+    out_dir = Path(out_dir)
+    _validate_main_out_dir(main, out_dir)
+    _require_lab_tools()
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True)
+
+    final_png = out_dir / FINAL_PNG
+    with _LabSession(main.resolve(), out_dir.resolve(), card_path) as lab:
+        deadline = lab.started + seconds
+        lab.wait_until_ready(deadline)
+        key_events = _walk_keys(lab, button_seq, deadline)
+        _wait_settled(lab, _virtual_s(key_events[-1]), deadline)
+        screenshot_code = _save_screenshot(lab, final_png)
+        lab.wait_for_fresh_status(deadline + LAB_FRESH_WAIT)
+        lab.stop()
+        exit_code = lab.exit_code
+        process_stderr = lab.process_stderr
+
+    gates = _lab_gates(out_dir, lab.samples, exit_code, process_stderr=process_stderr)
+    log_path = out_dir / LAB_STDERR_LOG
+    result = {
+        "gates": gates,
+        "status_samples": lab.samples,
+        "lab_stopped": lab.stop_accepted and exit_code is not None,
+        "exit_code": exit_code,
+        "stderr_log": str(log_path),
+        "key_events": key_events,
+        "final_png": str(final_png),
+    }
+    (out_dir / "result.json").write_text(
+        json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8"
+    )
+    _require_lab_gates(
+        out_dir, gates, lab.samples, process_stderr=process_stderr, what="menu walk"
+    )
+    png = final_png.read_bytes() if final_png.is_file() else b""
+    if not png.startswith(PNG_SIGNATURE):
+        raise RuntimeError(
+            f"final screenshot missing, empty or not a PNG "
+            f"(GET /api/screenshot.png returned {screenshot_code}, {len(png)} B): {final_png}"
+        )
+    last_page = key_events[-1]["page_id"]
+    if expect_final_page is not None and last_page != expect_final_page:
+        raise RuntimeError(
+            f"final menu page mismatch after the last key {key_events[-1]['key']!r}: "
+            f"got {last_page:#x}, expected {expect_final_page:#x}"
+        )
+    return SmokeResult(
+        out_dir=out_dir,
+        result=result,
+        stderr=log_path.read_text(errors="replace") if log_path.is_file() else "",
+    )

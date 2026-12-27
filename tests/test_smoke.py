@@ -1268,8 +1268,8 @@ def test_execution_probe_stops_on_unknown_pc_checks_stderr_and_nf_ctrl(tmp_path,
             smoke_mod.execution_probe(dummy_main, tmp_path / f"probe-{pat.lower()}")
 
 
-def test_stop_process_group_skips_killpg_when_exited(monkeypatch):
-    """_stop_process_group 不得对已退出进程调用 os.killpg，仍在运行时才发 SIGTERM/SIGKILL。"""
+def test_stop_lab_skips_signals_when_exited(monkeypatch):
+    """_stop_lab 不得对已退出进程调用 os.killpg，仍在运行时才依次发 SIGTERM、SIGKILL。"""
     import z8aio.smoke as smoke_mod
 
     killpg_calls: list[tuple[int, int]] = []
@@ -1284,7 +1284,7 @@ def test_stop_process_group_skips_killpg_when_exited(monkeypatch):
         def wait(self, timeout=None):
             return 0
 
-    smoke_mod._stop_process_group(_ExitedProc(), None, None, None)
+    smoke_mod._stop_lab(_ExitedProc(), None, None)
     assert killpg_calls == []
 
     class _StubbornProc:
@@ -1305,163 +1305,302 @@ def test_stop_process_group_skips_killpg_when_exited(monkeypatch):
             return -9
 
     proc = _StubbornProc()
-    smoke_mod._stop_process_group(proc, None, None, None)
+    smoke_mod._stop_lab(proc, None, None)
     assert killpg_calls == [(51515, signal.SIGTERM), (51515, signal.SIGKILL)]
     assert proc.wait_calls == 2
 
 
-def test_menu_walk_smoke_503_retry_stderr_filter_png_and_ui_mode(tmp_path, monkeypatch):
-    """menu_walk_smoke 支持瞬态 /state 与 503 重试、过滤无害 stderr，并校验 final.png 与 UI 模式。"""
+WALK_PNG = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 8
+
+# 假巡检 lab：真实子进程 + 回环 HTTP 服务，按剧本（script.json）回 /api/status、/api/key、
+# /api/screenshot.png、/api/stop。每次请求追加一行到 calls.log，按键事件在按键入队后的
+# 第二拍状态里出现，同拍 peer.pending_actions 清零、diag.menu.page_id 换成该键的页面。
+FAKE_WALK_LAB = r'''
+import argparse
+import json
+import os
+import signal
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+ap = argparse.ArgumentParser()
+for flag in ("--main", "--qemu", "--raw", "--output", "--card", "--card-mode", "--lang"):
+    ap.add_argument(flag)
+ap.add_argument("--reuse-card", action="store_true")
+ap.add_argument("--port", type=int)
+args = ap.parse_args()
+out = Path(args.output)
+(out / "session-001").mkdir(parents=True, exist_ok=True)
+(out / "session-001" / "stderr.log").write_text("Z8_150C_STOP cpu=0 ok\n")
+(out / "argv.json").write_text(json.dumps(sys.argv[1:]))
+(out / "lab.pid").write_text(str(os.getpid()))
+# 剧本（script.json，与本脚本同目录）：
+#   reject_key：/api/key 对这个键回 400 {"error": "unknown key: ..."}；
+#   drop_key：这个键被接受，但 events 里永不出现它的按键事件；
+#   screenshot 为 "404"：/api/screenshot.png 回 404 {"error": "尚无画面"}；
+#   status_extra：并入每拍就绪状态的键（如 {"z8_unk": 1}）。
+script = json.loads(Path(__file__).with_name("script.json").read_text())
+PAGES = {"menu": 0x5D5, "ok": 0x5D6, "left": 0x5D7, "down": 0x5D8}
+PNG = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 8
+lock = threading.Lock()
+st = {
+    "calls": 0, "vt": 10.0, "raw": 0, "lcd": 0, "pending": 0, "fresh": False,
+    "page": 0, "deliver": None,
+    "events": [{"ts": "10:00:00", "kind": "boot", "msg": "引导完成"}],
+}
+
+
+def log_call(name):
+    with lock:
+        with (out / "calls.log").open("a", encoding="utf-8") as fh:
+            fh.write(name + "\n")
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _send(self, code, ctype, body):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, code, obj):
+        self._send(code, "application/json", json.dumps(obj).encode())
+
+    def do_GET(self):
+        if self.path == "/api/status":
+            log_call("status")
+            with lock:
+                st["calls"] += 1
+                calls = st["calls"]
+                if calls == 1:  # 第一次采样时还没引导完，没有 peer 与 diag
+                    payload = {"booted": False, "ready": False, "phase": "启动中..."}
+                else:
+                    st["vt"] = round(st["vt"] + 0.5, 2)
+                    if calls > 2:
+                        st["raw"] += 3
+                        st["lcd"] += 4
+                    if st["pending"]:
+                        if st["fresh"]:  # 按键刚入队：事件未出现，动作排着 3 个
+                            st["fresh"] = False
+                        else:  # 按键已按下并释放
+                            st["pending"] = 0
+                            key, st["deliver"] = st["deliver"], None
+                            if key:
+                                st["events"].append({
+                                    "ts": "10:00:%02d" % calls, "kind": "key",
+                                    "msg": "按键: %s (hold=0.25s vT)" % key,
+                                })
+                                st["page"] = PAGES[key]
+                    payload = {
+                        "booted": True, "ready": calls > 2, "error": None,
+                        "phase": "运行中 · 菜单" if st["page"] else "运行中 · 取景",
+                        "virtual_s": st["vt"], "wall_s": calls // 2,
+                        "raw_frames": st["raw"], "lcd_frames": st["lcd"],
+                        "z8_unk": 0, "z9_unk": 0, "panics": 0,
+                        "diag": {"menu": {"page_id": st["page"], "page_name": "Page"}},
+                        "peer": {"pending_actions": st["pending"]},
+                        "events": list(st["events"]),
+                    }
+                    payload.update(script.get("status_extra") or {})
+            self._json(200, payload)
+        elif self.path == "/api/screenshot.png":
+            log_call("screenshot")
+            if script.get("screenshot") == "404":
+                self._json(404, {"error": "尚无画面"})
+            else:
+                self._send(200, "image/png", PNG)
+        else:
+            self._json(404, {"error": "not found"})
+
+    def do_POST(self):
+        # 先读完请求体再回应：带着未读数据关连接会让客户端收到 RST 而不是 200
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        if self.path == "/api/key":
+            key = body.get("key")
+            log_call("key " + json.dumps(body))
+            if key == script.get("reject_key"):
+                self._json(400, {"error": "unknown key: %s" % key})
+                return
+            with lock:
+                st["pending"] = 3
+                st["fresh"] = True
+                st["deliver"] = None if key == script.get("drop_key") else key
+            self._json(200, {"ok": True})
+        elif self.path == "/api/stop":
+            log_call("stop")
+            self._json(200, {"ok": True})
+        else:
+            self._json(404, {"error": "not found"})
+
+
+def on_sigint(sig, frame):
+    (out / "stopped.json").write_text(
+        json.dumps({"stopped": True, "pid": os.getpid(), "sid": os.getsid(0)})
+    )
+    raise SystemExit(0)
+
+
+signal.signal(signal.SIGINT, on_sigint)
+HTTPServer(("127.0.0.1", args.port), Handler).serve_forever()
+'''
+
+
+def _install_fake_walk_lab(case: Path, monkeypatch, **script) -> None:
+    """在 case 下装上假巡检 lab 与剧本，缩短采样间隔。"""
     import z8aio.smoke as smoke_mod
 
-    dummy_main = tmp_path / "main.main"
-    dummy_main.write_bytes(b"\x00" * 16)
-    valid_card = _make_minimal_exfat_card(tmp_path / "valid.raw")
+    case.mkdir(parents=True, exist_ok=True)
+    _install_fake_lab(case, monkeypatch, FAKE_WALK_LAB)
+    (case / "lab" / "script.json").write_text(json.dumps(script), encoding="utf-8")
+    monkeypatch.setattr(smoke_mod, "LAB_POLL_INTERVAL", 0.05)
+    monkeypatch.setattr(smoke_mod, "LAB_KEY_POLL_INTERVAL", 0.01)
 
-    for attr in ("VENV_PY", "RUN_NATIVE", "QEMU_BIN", "EX_BI", "SENSOR_RAW"):
-        p = tmp_path / f"tool-{attr.lower()}"
-        p.write_bytes(b"x")
-        monkeypatch.setattr(smoke_mod, attr, p)
-    monkeypatch.setattr(smoke_mod.time, "sleep", lambda _s: None)
 
-    def _run_mock_walk(
-        out_dir: Path,
-        *,
-        stderr_bytes: bytes = b"",
-        png_bytes: bytes | None = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16,
-        ui_mode: int = 1,
-        button_503_once: bool = False,
-        state_urlerror_once: bool = False,
-        expect_final_ui_mode: int | None = 1,
-    ):
-        ui_hex = (struct.pack("<II", 0, ui_mode) + b"\x00" * 24).hex()
-        counters = {"state_calls": 0, "btn_posts": 0, "sent": 0, "fv": 1, "df": 10, "vt": 10.0}
+def _walk_case(tmp_path: Path, name: str) -> tuple[Path, Path, Path]:
+    """建一个巡检用例目录，返回 (main, card, out_dir)；out_dir 预先放一个旧文件。"""
+    case = tmp_path / name
+    case.mkdir()
+    main = case / "main.main"
+    main.write_bytes(b"\x00" * 16)
+    card = _make_minimal_exfat_card(case / "valid.raw")
+    out = case / "out"
+    out.mkdir()
+    (out / "stale.txt").write_text("x", encoding="utf-8")
+    return main, card, out
 
-        class _FakePopen:
-            def __init__(self, cmd, stdout=None, stderr=None, **_kw):
-                self.pid = 99999
-                self.returncode = None
-                self._err_fh = stderr
-                self._out = Path(cmd[cmd.index("--output") + 1])
-                self._out.mkdir(parents=True, exist_ok=True)
-                (self._out / "control-endpoint.json").write_text(
-                    json.dumps({"url": "http://127.0.0.1:43210", "session": "sess-1"}),
-                    encoding="utf-8",
-                )
 
-            def poll(self):
-                return self.returncode
+def _walk_calls(out: Path) -> list[str]:
+    return (out / "calls.log").read_text(encoding="utf-8").splitlines()
 
-            def wait(self, timeout=None):
-                if self._err_fh is not None and stderr_bytes:
-                    self._err_fh.write(stderr_bytes)
-                    self._err_fh.flush()
-                result = {
-                    "checks": [{"name": f"c{i}", "passed": True} for i in range(208)],
-                    "error": None,
-                    "owned_qemu_stopped": True,
-                    "unexpected_native_stop": False,
-                    "native_powered_down": False,
-                    "native_interactive_inputs": [{"kind": "button", "value": 67}],
-                    "native_samples": [
-                        {
-                            "raw-pipeline-state": {"frames": 12},
-                            "engine1548-scanout-state": {"frames": counters["df"] + 5},
-                            "native-mcu-switch-state": {"frames": 4},
-                            "powered_down": False,
-                            "ui_control_hex": ui_hex,
-                        }
-                    ],
-                }
-                (self._out / "result.json").write_text(json.dumps(result), encoding="utf-8")
-                (self._out / "stderr.log").write_text("", encoding="utf-8")
-                if png_bytes is not None:
-                    (self._out / "final.png").write_bytes(png_bytes)
-                self.returncode = 0
-                return 0
 
-        def _fake_http(_opener, url: str, *, method="GET", token=None, timeout=10.0):
-            if url.endswith("/control-session"):
-                return 200, {"session": "sess-1", "token": "tok-1"}
-            if url.endswith("/state"):
-                counters["state_calls"] += 1
-                if state_urlerror_once and counters["state_calls"] == 2:
-                    raise urllib.error.URLError("transient reset")
-                if counters["sent"] > 0:
-                    counters["fv"] += 1
-                    counters["df"] += 2
-                    counters["vt"] += 0.6
-                return 200, {
-                    "ready": True,
-                    "powered_down": False,
-                    "allowed_buttons": ["menu", "ok"],
-                    "frame_version": counters["fv"],
-                    "display_frames": counters["df"],
-                    "virtual_seconds": counters["vt"],
-                    "submitted_inputs": counters["sent"],
-                    "sent_inputs": counters["sent"],
-                    "queued_inputs": 0,
-                    "cancelled_inputs": 0,
-                }
-            if url.endswith("/button/menu") and method == "POST":
-                counters["btn_posts"] += 1
-                if button_503_once and counters["btn_posts"] == 1:
-                    return 503, "Camera controls are not ready."
-                counters["sent"] = 1
-                return 202, {"queued": 1}
-            if url.endswith("/stop") and method == "POST":
-                return 200, "stopping"
-            raise AssertionError(f"unexpected http request: {method} {url}")
+def test_menu_walk_smoke_posts_keys_waits_events_and_saves_png(tmp_path, monkeypatch):
+    """每键 POST /api/key（体 {"key", "hold_s": 0.25}），等 events 出现该键、动作清零、virtual_s 前进 >= 1.0，
+    记录 diag.menu.page_id；末键后取 /api/screenshot.png 存 final.png，再 POST /api/stop、SIGINT，写 result.json。"""
+    import z8aio.smoke as smoke_mod
 
-        monkeypatch.setattr(smoke_mod.subprocess, "Popen", _FakePopen)
-        monkeypatch.setattr(smoke_mod, "_http_request", _fake_http)
-        monkeypatch.setattr(
-            smoke_mod.os,
-            "killpg",
-            lambda *_args: (_ for _ in ()).throw(AssertionError("should not killpg exited proc")),
-        )
-        return smoke_mod.menu_walk_smoke(
-            dummy_main,
-            out_dir,
-            card=valid_card,
-            buttons=("menu",),
-            seconds=60,
-            expect_final_ui_mode=expect_final_ui_mode,
-        ), counters
+    _install_fake_walk_lab(tmp_path, monkeypatch)
+    main, card, out = _walk_case(tmp_path, "case")
 
-    # 1. 瞬态 URLError + 503 重试 + 无害 warning stderr + 合法 PNG + UI mode 1 全通过
-    smoke, counters = _run_mock_walk(
-        tmp_path / "walk-ok",
-        stderr_bytes=b"DeprecationWarning: harmless notice\n",
-        button_503_once=True,
-        state_urlerror_once=True,
-        ui_mode=1,
-        expect_final_ui_mode=1,
+    smoke = smoke_mod.menu_walk_smoke(main, out, card=card, buttons=("menu", "ok"), seconds=60)
+
+    assert [e["key"] for e in smoke.result["key_events"]] == ["menu", "ok"]
+    # 页面 id 取自按键已落地的那一拍：取早了会是上一页（0 与 0x5D5）
+    assert [e["page_id"] for e in smoke.result["key_events"]] == [0x5D5, 0x5D6]
+    vts = [e["virtual_s"] for e in smoke.result["key_events"]]
+    assert vts[1] > vts[0]
+    assert smoke.result["final_png"] == str(out / "final.png")
+    assert (out / "final.png").read_bytes() == WALK_PNG
+    assert set(smoke.result) == {
+        "gates", "status_samples", "lab_stopped", "exit_code", "stderr_log", "key_events", "final_png",
+    }
+    assert smoke.result["gates"] == {name: True for name in smoke.result["gates"]}
+    assert len(smoke.result["gates"]) == 12
+    assert smoke.result["lab_stopped"] is True and smoke.result["exit_code"] == 0
+    assert "Z8_150C_STOP" in smoke.stderr
+    assert json.loads((out / "result.json").read_text(encoding="utf-8")) == smoke.result
+    assert not (out / "stale.txt").exists()  # 已有的 out_dir 先清空
+
+    samples = smoke.result["status_samples"]
+    assert samples[0]["booted"] is False and "peer" not in samples[0]
+    assert samples[-1]["ready"] is True and samples[-1]["diag"]["menu"]["page_id"] == 0x5D6
+    assert all(later["t"] >= earlier["t"] for earlier, later in itertools.pairwise(samples))
+    # 末次快照是 lab 刷新后的第一拍：比前三拍每一拍的帧数都多（frames_advancing 的前提）
+    last = samples[-1]
+    assert all(
+        last[k] > s[k] for s in samples[-4:-1] for k in ("raw_frames", "lcd_frames")
     )
-    assert counters["btn_posts"] == 2
-    assert (smoke.out_dir / "final.png").is_file()
 
-    # 2. stderr 出现 traceback / panic / z8_unknown 必须失败
-    for bad_err, pat in (
-        (b"Traceback (most recent call last):\n", "traceback"),
-        (b"fatal PANIC\n", "panic"),
-        (b"Z8_UNKNOWN access\n", "z8_unknown"),
-    ):
-        with pytest.raises(RuntimeError, match=pat):
-            _run_mock_walk(tmp_path / f"walk-{pat}", stderr_bytes=bad_err)
+    # 请求顺序与请求体：两键、截图、停止；每键之后、下一个动作之前至少读了两拍状态
+    segments: list[list[str]] = [[]]
+    for call in _walk_calls(out):
+        if call == "status":
+            segments[-1].append(call)
+        else:
+            segments.append([call])
+    assert [seg[0] for seg in segments[1:]] == [
+        'key {"key": "menu", "hold_s": 0.25}',
+        'key {"key": "ok", "hold_s": 0.25}',
+        "screenshot",
+        "stop",
+    ]
+    assert len(segments[1]) >= 2 and len(segments[2]) >= 3  # 末键后还多等一拍（settle）
 
-    # 3. final.png 缺失 / 空文件 / 非 PNG 头必须失败
-    for label, content in (
-        ("missing", None),
-        ("empty", b""),
-        ("badhdr", b"NOTAPNG!1234"),
-    ):
-        with pytest.raises(RuntimeError, match="final screenshot|PNG"):
-            _run_mock_walk(tmp_path / f"walk-png-{label}", png_bytes=content)
+    argv = json.loads((out / "argv.json").read_text(encoding="utf-8"))
+    port = int(argv[argv.index("--port") + 1])
+    assert argv == smoke_mod._lab_command(main.resolve(), out.resolve(), port, card.resolve())[2:]
+    assert argv[argv.index("--card") + 1] == str(card.resolve()) and "--reuse-card" in argv
+    stopped = json.loads((out / "stopped.json").read_text(encoding="utf-8"))
+    assert stopped["sid"] == stopped["pid"]  # start_new_session=True
+    lab_pid = int((out / "lab.pid").read_text(encoding="utf-8"))
+    with pytest.raises(ProcessLookupError):
+        os.kill(lab_pid, 0)  # lab 已退出并被回收
 
-    # 4. UI 模式不符（如停在拍摄态 6 而预期菜单态 1）必须失败
-    with pytest.raises(RuntimeError, match="final UI mode mismatch"):
-        _run_mock_walk(tmp_path / "walk-bad-ui", ui_mode=6, expect_final_ui_mode=1)
+
+def test_menu_walk_smoke_rejects_unknown_key_response(tmp_path, monkeypatch):
+    """/api/key 回 400（unknown key）时抛 RuntimeError 带状态码与正文，发过 /api/stop，不取截图。"""
+    import z8aio.smoke as smoke_mod
+
+    _install_fake_walk_lab(tmp_path, monkeypatch, reject_key="menu")
+    main, card, out = _walk_case(tmp_path, "case")
+
+    with pytest.raises(RuntimeError, match=r"POST /api/key.*\(400\).*unknown key: menu") as excinfo:
+        smoke_mod.menu_walk_smoke(main, out, card=card, buttons=("menu", "ok"), seconds=60)
+    assert "key 1/2" in str(excinfo.value)
+    calls = [c for c in _walk_calls(out) if c != "status"]
+    assert calls[0].startswith("key ") and calls[-1] == "stop" and "screenshot" not in calls
+    assert not (out / "result.json").exists()
+    lab_pid = int((out / "lab.pid").read_text(encoding="utf-8"))
+    with pytest.raises(ProcessLookupError):
+        os.kill(lab_pid, 0)
+
+
+def test_menu_walk_smoke_gate_failures(tmp_path, monkeypatch):
+    """按键事件不出现时超时并停进程；lab 门禁、final.png、expect_final_page 在停进程后判定，result.json 照写。"""
+    import z8aio.smoke as smoke_mod
+
+    # 1. 按键被接受但事件一直不出现：到按键时限抛 RuntimeError，消息带末拍状态，发过 /api/stop
+    _install_fake_walk_lab(tmp_path / "drop", monkeypatch, drop_key="ok")
+    monkeypatch.setattr(smoke_mod, "LAB_KEY_WAIT", 0.3)
+    main, card, out = _walk_case(tmp_path / "drop", "case")
+    with pytest.raises(RuntimeError, match=r"timed out waiting for key 2/2 \(ok\)") as excinfo:
+        smoke_mod.menu_walk_smoke(main, out, card=card, buttons=("menu", "ok"), seconds=60)
+    assert "pending_actions=0" in str(excinfo.value) and "page_id=0x5d5" in str(excinfo.value)
+    assert _walk_calls(out)[-1] == "stop" and not (out / "result.json").exists()
+
+    def _run_failing(name: str, **script):
+        expect_final_page = script.pop("expect_final_page", None)
+        _install_fake_walk_lab(tmp_path / name, monkeypatch, **script)  # 每个剧本一个假 lab
+        monkeypatch.setattr(smoke_mod, "LAB_KEY_WAIT", 60.0)
+        main, card, out = _walk_case(tmp_path / name, "case")
+        with pytest.raises(RuntimeError) as excinfo:
+            smoke_mod.menu_walk_smoke(
+                main, out, card=card, buttons=("menu", "ok"), seconds=60,
+                expect_final_page=expect_final_page,
+            )
+        result = json.loads((out / "result.json").read_text(encoding="utf-8"))
+        assert result["lab_stopped"] is True and result["exit_code"] == 0
+        assert [e["key"] for e in result["key_events"]] == ["menu", "ok"]
+        return out, result, str(excinfo.value)
+
+    # 2. 十二项 lab 门禁同样作用于巡检的停止前快照
+    out, result, msg = _run_failing("unknown", status_extra={"z8_unk": 1})
+    assert "no_unknown" in msg and result["gates"]["no_unknown"] is False
+
+    # 3. 截图 404：final.png 缺失
+    out, result, msg = _run_failing("noshot", screenshot="404")
+    assert "final screenshot" in msg and not (out / "final.png").exists()
+    assert result["final_png"] == str(out / "final.png")
+
+    # 4. 末键后的页面 id 与 expect_final_page 不符
+    out, result, msg = _run_failing("page", expect_final_page=0x5D5)
+    assert "final menu page mismatch" in msg and "got 0x5d6, expected 0x5d5" in msg
+    assert (out / "final.png").is_file()
 
 
 def test_build_r31_card_zero_byte_entry_and_directory_size():
@@ -2139,11 +2278,18 @@ def test_execution_probe_with_legacy_r17_card_activates(composed_main, tmp_path)
 
 
 def test_menu_walk_smoke_rejects_invalid_card_and_buttons(tmp_path, monkeypatch):
-    """menu_walk_smoke 入口先校验虚拟卡与按键序列，早于工具检查且不删已有 out_dir。"""
+    """menu_walk_smoke 入口先校验虚拟卡、按键序列与 expect_final_page，早于工具检查且不删已有 out_dir。"""
     import z8aio.smoke as smoke_mod
 
-    monkeypatch.setattr(smoke_mod, "VENV_PY", tmp_path / "no-python")
+    monkeypatch.setattr(smoke_mod, "LAB", tmp_path / "no-lab")
     monkeypatch.setattr(smoke_mod, "QEMU_BIN", tmp_path / "no-qemu")
+    # 按键名是 lab 的 BUTTON_OFFSETS 键名（i_btn 不是 i，没有 half）
+    assert smoke_mod.MENU_WALK_BUTTONS == frozenset(
+        {"menu", "up", "down", "left", "right", "ok", "i_btn", "disp", "playback"}
+    )
+    assert smoke_mod._validate_buttons(("menu", "i_btn", "playback", "disp")) == (
+        "menu", "i_btn", "playback", "disp",
+    )
 
     assert smoke_mod.V5_MENU_SEQUENCE == (
         "menu",
@@ -2189,13 +2335,15 @@ def test_menu_walk_smoke_rejects_invalid_card_and_buttons(tmp_path, monkeypatch)
         smoke_mod.menu_walk_smoke(dummy_main, existing_out, card=comma_card)
     assert marker.is_file()
 
-    # 非法按键序列：空序列、裸字符串、未知按键、非回放模式不可用按键、非字符串元素
+    # 非法按键序列：空序列、裸字符串、未知按键、旧仿真器的按键名（i、half）、非字符串元素
     for bad_buttons in (
         (),
         [],
         "menu",
         ("menu", "unknown_key"),
         ("play",),
+        ("menu", "i"),
+        ("half",),
         ("menu", 123),
     ):
         with pytest.raises(ValueError, match="button"):
@@ -2209,6 +2357,14 @@ def test_menu_walk_smoke_rejects_invalid_card_and_buttons(tmp_path, monkeypatch)
         with pytest.raises(ValueError, match="seconds"):
             smoke_mod.menu_walk_smoke(
                 dummy_main, existing_out, card=valid_card, seconds=bad_seconds
+            )
+        assert marker.is_file()
+
+    # expect_final_page 只接受非负整数或 None（0 是合法页面 id）
+    for bad_page in (True, -1, "0x5D5", 1.5):
+        with pytest.raises(ValueError, match="expect_final_page"):
+            smoke_mod.menu_walk_smoke(
+                dummy_main, existing_out, card=valid_card, expect_final_page=bad_page
             )
         assert marker.is_file()
 
