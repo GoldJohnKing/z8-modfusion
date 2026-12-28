@@ -144,6 +144,10 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            commands::cards::start_device_change_watcher(app.handle().clone());
+            Ok(())
+        })
         .manage(FirmwareState::default())
         .manage(WriterState::default())
         .manage(Arc::new(ShutterManager::default()))

@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Loader2 } from "lucide-preact";
 import { NavRail } from "./components/NavRail";
 import { ToastContainer } from "./components/Toast";
 import * as ipc from "./lib/ipc";
-import { defaultRecipeId, recipeTotalBytes } from "./lib/logic";
+import {
+  defaultRecipeId,
+  recipeTotalBytes,
+  shouldResetWriteOnModeChange,
+} from "./lib/logic";
 import type {
   AppMetadata,
   CardInfo,
@@ -40,6 +45,7 @@ export function App() {
   const [appSha256, setAppSha256] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastSeq = useRef(1);
+  const toastTimers = useRef<Map<number, number>>(new Map());
 
   // Global synced target card / directory state (shared across FlashView, ShutterView, SlotManager)
   const [cards, setCards] = useState<CardInfo[]>([]);
@@ -68,16 +74,60 @@ export function App() {
   const [shutterProgress, setShutterProgress] =
     useState<ShutterImportProgress | null>(null);
 
+  const dismissToast = useCallback((id: number) => {
+    const timer = toastTimers.current.get(id);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      toastTimers.current.delete(id);
+    }
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
   const showToast = useCallback(
     (message: string, tone: ToastItem["tone"] = "info") => {
       const id = toastSeq.current++;
-      setToasts((prev) => [...prev, { id, message, tone }]);
-      window.setTimeout(() => {
+      setToasts((prev) => {
+        const next: ToastItem[] = [];
+        for (const t of prev) {
+          if (t.message === message && t.tone === tone) {
+            const oldTimer = toastTimers.current.get(t.id);
+            if (oldTimer !== undefined) {
+              window.clearTimeout(oldTimer);
+              toastTimers.current.delete(t.id);
+            }
+          } else {
+            next.push(t);
+          }
+        }
+        while (next.length >= 3) {
+          const dropped = next.shift();
+          if (dropped) {
+            const oldTimer = toastTimers.current.get(dropped.id);
+            if (oldTimer !== undefined) {
+              window.clearTimeout(oldTimer);
+              toastTimers.current.delete(dropped.id);
+            }
+          }
+        }
+        return [...next, { id, message, tone }];
+      });
+      const timer = window.setTimeout(() => {
+        toastTimers.current.delete(id);
         setToasts((prev) => prev.filter((t) => t.id !== id));
       }, 3200);
+      toastTimers.current.set(id, timer);
     },
     [],
   );
+
+  useEffect(() => {
+    return () => {
+      for (const timer of toastTimers.current.values()) {
+        window.clearTimeout(timer);
+      }
+      toastTimers.current.clear();
+    };
+  }, []);
 
   // Show hidden Tauri window only after first themed frame paints (eliminates white flash)
   useEffect(() => {
@@ -159,6 +209,11 @@ export function App() {
     }
   }, [meta, selectedRecipeId, mode, computeRequiredBytes, showToast]);
 
+  const writePhaseRef = useRef(writePhase);
+  writePhaseRef.current = writePhase;
+  const refreshCardsRef = useRef(refreshCards);
+  refreshCardsRef.current = refreshCards;
+
   // Initial load: metadata + card scan + lazy app SHA-256
   useEffect(() => {
     ipc
@@ -175,6 +230,33 @@ export function App() {
       .getAppSha256()
       .then((sha) => setAppSha256(sha))
       .catch(() => {});
+  }, []);
+
+  // Auto-refresh card list on Windows volume arrival/removal events (debounced)
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let debounceTimer: number | undefined;
+    listen("cards-changed", () => {
+      if (debounceTimer !== undefined) {
+        window.clearTimeout(debounceTimer);
+      }
+      debounceTimer = window.setTimeout(() => {
+        debounceTimer = undefined;
+        if (writePhaseRef.current !== "running") {
+          refreshCardsRef.current();
+        }
+      }, 500);
+    })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      if (debounceTimer !== undefined) {
+        window.clearTimeout(debounceTimer);
+      }
+      unlisten?.();
+    };
   }, []);
 
   const handleValidateFirmwarePath = useCallback(
@@ -306,6 +388,22 @@ export function App() {
     }
   };
 
+  const handleResetWrite = useCallback(() => {
+    setWritePhase("idle");
+    setWriteError(null);
+  }, []);
+
+  const handleModeChange = useCallback(
+    (nextMode: WriteMode) => {
+      if (nextMode === mode) return;
+      setMode(nextMode);
+      if (shouldResetWriteOnModeChange(mode, nextMode, writePhase)) {
+        handleResetWrite();
+      }
+    },
+    [mode, writePhase, handleResetWrite],
+  );
+
   const handleCopyText = async (text: string, label: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -367,7 +465,7 @@ export function App() {
               <FlashView
                 meta={meta}
                 mode={mode}
-                onModeChange={setMode}
+                onModeChange={handleModeChange}
                 fwState={fwState}
                 fwResult={fwResult}
                 onPickFirmware={handlePickFirmware}
@@ -387,10 +485,7 @@ export function App() {
                 writeError={writeError}
                 onStartWrite={handleStartWrite}
                 onCancelWrite={() => ipc.cancelWrite()}
-                onResetWrite={() => {
-                  setWritePhase("idle");
-                  setWriteError(null);
-                }}
+                onResetWrite={handleResetWrite}
                 onCopyText={handleCopyText}
                 onOpenArchiveDir={(p) =>
                   ipc
@@ -501,7 +596,7 @@ export function App() {
 
       </main>
 
-      <ToastContainer items={toasts} />
+      <ToastContainer items={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

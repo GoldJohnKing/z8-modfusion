@@ -181,7 +181,199 @@ pub fn inspect_directory(
     })
 }
 
-/// Enumerate removable drives on Windows; returns empty list on non-Windows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WindowsDriveFacts {
+    pub is_system_drive: bool,
+    pub drive_type: u32,
+    pub bus_type: Option<i32>,
+    pub removable_media: bool,
+    pub media_removable: bool,
+    pub media_hotplug: bool,
+    pub device_hotplug: bool,
+    pub fs_type: String,
+    pub has_camera_marker: bool,
+}
+
+pub const WIN_DRIVE_REMOVABLE: u32 = 2;
+pub const WIN_DRIVE_FIXED: u32 = 3;
+pub const WIN_BUS_1394: i32 = 4;
+pub const WIN_BUS_USB: i32 = 7;
+pub const WIN_BUS_SD: i32 = 12;
+pub const WIN_BUS_MMC: i32 = 13;
+
+/// Decide whether a Windows logical volume should appear as a candidate memory card.
+/// Returns the display media hint when accepted, or None when excluded.
+pub fn classify_windows_drive(facts: &WindowsDriveFacts) -> Option<&'static str> {
+    if facts.is_system_drive {
+        return None;
+    }
+    if facts.drive_type == WIN_DRIVE_REMOVABLE {
+        return Some("CFexpress / SD 存储卡");
+    }
+    if facts.drive_type != WIN_DRIVE_FIXED {
+        return None;
+    }
+
+    let fs_upper = facts.fs_type.trim().to_ascii_uppercase();
+    let is_camera_fs = matches!(fs_upper.as_str(), "EXFAT" | "FAT32" | "FAT");
+    let is_card_bus = matches!(
+        facts.bus_type,
+        Some(WIN_BUS_1394 | WIN_BUS_USB | WIN_BUS_SD | WIN_BUS_MMC)
+    );
+    let is_removable_or_hotplug = facts.removable_media
+        || facts.media_removable
+        || facts.media_hotplug
+        || facts.device_hotplug
+        || is_card_bus;
+
+    if is_removable_or_hotplug {
+        if is_camera_fs || facts.has_camera_marker {
+            return if matches!(facts.bus_type, Some(WIN_BUS_SD | WIN_BUS_MMC)) {
+                Some("SD / MMC 存储卡")
+            } else {
+                Some("USB / 外置读卡器")
+            };
+        }
+        return None;
+    }
+
+    // Thunderbolt / USB4 direct-PCIe CFexpress readers can report as non-hotplug fixed NVMe.
+    // Require both camera filesystem and camera card marker to avoid listing internal data SSDs.
+    if is_camera_fs && facts.has_camera_marker {
+        return Some("PCIe / 雷电读卡器");
+    }
+
+    None
+}
+
+pub fn has_camera_card_marker(root: &Path, volume_name: &str) -> bool {
+    let label_upper = volume_name.trim().to_ascii_uppercase();
+    if label_upper.contains("NIKON") || label_upper.contains("CFEXPRESS") {
+        return true;
+    }
+    ["DCIM", "NIKON", "FWEXT", "FENESTRA"]
+        .iter()
+        .any(|dir| root.join(dir).is_dir())
+}
+
+#[cfg(windows)]
+fn system_drive_letter() -> Option<u8> {
+    let val = std::env::var_os("SystemDrive")?;
+    let s = val.to_string_lossy();
+    let first = s.bytes().next()?.to_ascii_uppercase();
+    if first.is_ascii_uppercase() {
+        Some(first)
+    } else {
+        None
+    }
+}
+
+#[cfg(windows)]
+#[repr(C, align(8))]
+struct AlignedBuf<const N: usize>([u8; N]);
+
+#[cfg(windows)]
+#[derive(Default)]
+struct StorageProbe {
+    bus_type: Option<i32>,
+    removable_media: bool,
+    media_removable: bool,
+    media_hotplug: bool,
+    device_hotplug: bool,
+}
+
+#[cfg(windows)]
+fn query_storage_probe(letter: char) -> StorageProbe {
+    use std::ffi::c_void;
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::Storage::FileSystem::{
+        CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+    };
+    use windows_sys::Win32::System::IO::DeviceIoControl;
+    use windows_sys::Win32::System::Ioctl::{
+        PropertyStandardQuery, StorageDeviceProperty, IOCTL_STORAGE_GET_HOTPLUG_INFO,
+        IOCTL_STORAGE_QUERY_PROPERTY, STORAGE_DEVICE_DESCRIPTOR, STORAGE_HOTPLUG_INFO,
+        STORAGE_PROPERTY_QUERY,
+    };
+
+    let dev_path = format!(r"\\.\{letter}:");
+    let wide_dev: Vec<u16> = dev_path.encode_utf16().chain(Some(0)).collect();
+    // dwDesiredAccess = 0 allows metadata IOCTL queries without administrator elevation.
+    let handle = unsafe {
+        CreateFileW(
+            wide_dev.as_ptr(),
+            0,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            std::ptr::null(),
+            OPEN_EXISTING,
+            0,
+            std::ptr::null_mut(),
+        )
+    };
+    if handle == INVALID_HANDLE_VALUE {
+        return StorageProbe::default();
+    }
+
+    let mut probe = StorageProbe::default();
+
+    let query = STORAGE_PROPERTY_QUERY {
+        PropertyId: StorageDeviceProperty,
+        QueryType: PropertyStandardQuery,
+        AdditionalParameters: [0],
+    };
+    let mut desc_buf = AlignedBuf([0u8; 1024]);
+    let mut returned: u32 = 0;
+    let desc_ok = unsafe {
+        DeviceIoControl(
+            handle,
+            IOCTL_STORAGE_QUERY_PROPERTY,
+            (&query as *const STORAGE_PROPERTY_QUERY).cast::<c_void>(),
+            std::mem::size_of::<STORAGE_PROPERTY_QUERY>() as u32,
+            desc_buf.0.as_mut_ptr().cast::<c_void>(),
+            desc_buf.0.len() as u32,
+            &mut returned,
+            std::ptr::null_mut(),
+        )
+    };
+    if desc_ok != 0 && (returned as usize) >= std::mem::size_of::<STORAGE_DEVICE_DESCRIPTOR>() {
+        let desc = unsafe {
+            std::ptr::read_unaligned(desc_buf.0.as_ptr().cast::<STORAGE_DEVICE_DESCRIPTOR>())
+        };
+        probe.bus_type = Some(desc.BusType);
+        probe.removable_media = desc.RemovableMedia != 0;
+    }
+
+    let mut hp_buf = AlignedBuf([0u8; 64]);
+    let mut hp_returned: u32 = 0;
+    let hp_ok = unsafe {
+        DeviceIoControl(
+            handle,
+            IOCTL_STORAGE_GET_HOTPLUG_INFO,
+            std::ptr::null(),
+            0,
+            hp_buf.0.as_mut_ptr().cast::<c_void>(),
+            std::mem::size_of::<STORAGE_HOTPLUG_INFO>() as u32,
+            &mut hp_returned,
+            std::ptr::null_mut(),
+        )
+    };
+    if hp_ok != 0 && (hp_returned as usize) >= std::mem::size_of::<STORAGE_HOTPLUG_INFO>() {
+        let hp = unsafe {
+            std::ptr::read_unaligned(hp_buf.0.as_ptr().cast::<STORAGE_HOTPLUG_INFO>())
+        };
+        probe.media_removable = hp.MediaRemovable != 0;
+        probe.media_hotplug = hp.MediaHotplug != 0;
+        probe.device_hotplug = hp.DeviceHotplug != 0;
+    }
+
+    unsafe {
+        CloseHandle(handle);
+    }
+
+    probe
+}
+
+/// Enumerate removable drives and external card readers on Windows; returns empty list on non-Windows.
 #[cfg(windows)]
 pub fn scan_removable_cards(required_bytes: u64) -> Vec<CardInfo> {
     use std::ffi::OsString;
@@ -191,7 +383,7 @@ pub fn scan_removable_cards(required_bytes: u64) -> Vec<CardInfo> {
         GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW,
     };
 
-    const DRIVE_REMOVABLE: u32 = 2;
+    let sys_letter = system_drive_letter();
     let mask = unsafe { GetLogicalDrives() };
     let mut cards = Vec::new();
 
@@ -199,11 +391,17 @@ pub fn scan_removable_cards(required_bytes: u64) -> Vec<CardInfo> {
         if (mask & (1 << i)) == 0 {
             continue;
         }
-        let letter = (b'A' + i as u8) as char;
+        let letter_byte = b'A' + i as u8;
+        let letter = letter_byte as char;
+        let is_system_drive = sys_letter == Some(letter_byte);
+        if is_system_drive {
+            continue;
+        }
+
         let root_str = format!("{letter}:\\");
         let wide_root: Vec<u16> = root_str.encode_utf16().chain(Some(0)).collect();
         let dtype = unsafe { GetDriveTypeW(wide_root.as_ptr()) };
-        if dtype != DRIVE_REMOVABLE {
+        if dtype != WIN_DRIVE_REMOVABLE && dtype != WIN_DRIVE_FIXED {
             continue;
         }
 
@@ -225,7 +423,7 @@ pub fn scan_removable_cards(required_bytes: u64) -> Vec<CardInfo> {
             )
         };
         if ok == 0 {
-            // Card reader slot with no media inserted
+            // Card reader slot with no media inserted or unreadable volume
             continue;
         }
 
@@ -233,23 +431,51 @@ pub fn scan_removable_cards(required_bytes: u64) -> Vec<CardInfo> {
         let fs_len = fs_buf.iter().position(|&c| c == 0).unwrap_or(0);
         let vol_name = OsString::from_wide(&vol_buf[..vol_len])
             .to_string_lossy()
-            .into_owned();
+            .trim()
+            .to_string();
         let fs_name = OsString::from_wide(&fs_buf[..fs_len])
             .to_string_lossy()
-            .into_owned();
+            .trim()
+            .to_string();
+
+        let path = PathBuf::from(&root_str);
+        let probe = if dtype == WIN_DRIVE_FIXED {
+            query_storage_probe(letter)
+        } else {
+            StorageProbe::default()
+        };
+        let has_camera_marker = if dtype == WIN_DRIVE_FIXED {
+            has_camera_card_marker(&path, &vol_name)
+        } else {
+            false
+        };
+
+        let Some(media_hint) = classify_windows_drive(&WindowsDriveFacts {
+            is_system_drive,
+            drive_type: dtype,
+            bus_type: probe.bus_type,
+            removable_media: probe.removable_media,
+            media_removable: probe.media_removable,
+            media_hotplug: probe.media_hotplug,
+            device_hotplug: probe.device_hotplug,
+            fs_type: fs_name.clone(),
+            has_camera_marker,
+        }) else {
+            continue;
+        };
+
         let vol_display = if vol_name.is_empty() {
-            "NIKON Z 8".into()
+            "未命名存储卡".into()
         } else {
             vol_name
         };
 
-        let path = PathBuf::from(&root_str);
         if let Ok(info) = inspect_directory(
             &path,
             required_bytes,
             Some(vol_display),
             Some(if fs_name.is_empty() { "exFAT".into() } else { fs_name }),
-            Some("CFexpress / SD 存储卡".into()),
+            Some(media_hint.into()),
             true,
             None,
         ) {
@@ -300,6 +526,96 @@ mod tests {
         assert_eq!(c5.status, CardStatus::OldBins);
         assert_eq!(c5.old_bins.len(), 1);
         assert_eq!(c5.old_bins[0].name, "Z_8_0311.bin");
+    }
+
+    #[test]
+    fn classifies_windows_drives_without_false_positives() {
+        let base_fixed_nvme = WindowsDriveFacts {
+            is_system_drive: false,
+            drive_type: WIN_DRIVE_FIXED,
+            bus_type: Some(17),
+            removable_media: false,
+            media_removable: false,
+            media_hotplug: false,
+            device_hotplug: false,
+            fs_type: "NTFS".into(),
+            has_camera_marker: false,
+        };
+
+        // System drive C: and internal NVMe data drives D:/E:/F:/G: must be excluded
+        assert_eq!(
+            classify_windows_drive(&WindowsDriveFacts {
+                is_system_drive: true,
+                ..base_fixed_nvme.clone()
+            }),
+            None
+        );
+        assert_eq!(classify_windows_drive(&base_fixed_nvme), None);
+        assert_eq!(
+            classify_windows_drive(&WindowsDriveFacts {
+                has_camera_marker: true,
+                ..base_fixed_nvme.clone()
+            }),
+            None
+        );
+
+        // Realtek RTL9210 USB-to-NVMe CFexpress B reader (drive H:) reporting DRIVE_FIXED
+        let cfb_rtl9210 = WindowsDriveFacts {
+            bus_type: Some(WIN_BUS_USB),
+            device_hotplug: true,
+            fs_type: "exFAT".into(),
+            has_camera_marker: true,
+            ..base_fixed_nvme.clone()
+        };
+        assert_eq!(classify_windows_drive(&cfb_rtl9210), Some("USB / 外置读卡器"));
+
+        // Freshly formatted exFAT CFexpress card without DCIM/NIKON folders yet
+        let empty_cfb = WindowsDriveFacts {
+            has_camera_marker: false,
+            ..cfb_rtl9210
+        };
+        assert_eq!(classify_windows_drive(&empty_cfb), Some("USB / 外置读卡器"));
+
+        // External USB NTFS backup HDD without camera markers must be excluded
+        let usb_backup_hdd = WindowsDriveFacts {
+            bus_type: Some(WIN_BUS_USB),
+            device_hotplug: true,
+            fs_type: "NTFS".into(),
+            has_camera_marker: false,
+            ..base_fixed_nvme.clone()
+        };
+        assert_eq!(classify_windows_drive(&usb_backup_hdd), None);
+
+        // Thunderbolt/USB4 direct-PCIe CFexpress reader with camera markers & exFAT
+        let tb_cfb = WindowsDriveFacts {
+            fs_type: "exFAT".into(),
+            has_camera_marker: true,
+            ..base_fixed_nvme.clone()
+        };
+        assert_eq!(classify_windows_drive(&tb_cfb), Some("PCIe / 雷电读卡器"));
+
+        // Standard removable drive stays accepted
+        let removable_sd = WindowsDriveFacts {
+            drive_type: WIN_DRIVE_REMOVABLE,
+            bus_type: None,
+            fs_type: "exFAT".into(),
+            ..base_fixed_nvme
+        };
+        assert_eq!(
+            classify_windows_drive(&removable_sd),
+            Some("CFexpress / SD 存储卡")
+        );
+    }
+
+    #[test]
+    fn detects_camera_card_markers() {
+        let dir = TempDir::new().unwrap();
+        assert!(!has_camera_card_marker(dir.path(), "DATA"));
+        assert!(has_camera_card_marker(dir.path(), "NIKON Z 8  "));
+        assert!(has_camera_card_marker(dir.path(), "CFexpress"));
+
+        fs::create_dir(dir.path().join("DCIM")).unwrap();
+        assert!(has_camera_card_marker(dir.path(), ""));
     }
 
     #[cfg(unix)]

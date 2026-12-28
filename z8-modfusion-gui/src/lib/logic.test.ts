@@ -6,6 +6,7 @@ import {
   formatBytes,
   recipeTotalBytes,
   shouldRenderRecipeSelector,
+  shouldResetWriteOnModeChange,
   zoomAroundAnchor,
 } from "./logic";
 import type { CardInfo, CommonAsset, RecipeEntry } from "./types";
@@ -151,5 +152,14 @@ describe("GUI v2 logic", () => {
     const r3 = zoomAroundAnchor(4, r2.pan, 10, 0.8, 0.5);
     expect(r3.zoom).toBe(1);
     expect(r3.pan).toBe(0);
+  });
+
+  test("resets write state only when switching modes after success", () => {
+    expect(shouldResetWriteOnModeChange("full", "models_only", "success")).toBe(true);
+    expect(shouldResetWriteOnModeChange("models_only", "full", "success")).toBe(true);
+    expect(shouldResetWriteOnModeChange("full", "full", "success")).toBe(false);
+    expect(shouldResetWriteOnModeChange("full", "models_only", "idle")).toBe(false);
+    expect(shouldResetWriteOnModeChange("full", "models_only", "running")).toBe(false);
+    expect(shouldResetWriteOnModeChange("full", "models_only", "error")).toBe(false);
   });
 });

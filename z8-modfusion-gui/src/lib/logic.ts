@@ -42,6 +42,14 @@ export function isCardBlocked(card: CardInfo | null): boolean {
   return card.status === "readonly" || card.status === "low_space";
 }
 
+export function shouldResetWriteOnModeChange(
+  currentMode: WriteMode,
+  nextMode: WriteMode,
+  writePhase: "idle" | "running" | "success" | "error",
+): boolean {
+  return currentMode !== nextMode && writePhase === "success";
+}
+
 export function canStartWrite(params: {
   mode: WriteMode;
   fwStatus: FirmwareValidationStatus | "empty" | "validating";

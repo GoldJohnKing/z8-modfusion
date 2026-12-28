@@ -1,13 +1,19 @@
+import { X } from "lucide-preact";
 import type { ToastItem } from "../lib/types";
 
 interface ToastProps {
   items: ToastItem[];
+  onDismiss: (id: number) => void;
 }
 
-export function ToastContainer({ items }: ToastProps) {
+export function ToastContainer({ items, onDismiss }: ToastProps) {
   if (items.length === 0) return null;
   return (
-    <div class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none">
+    <div
+      role="status"
+      aria-live="polite"
+      class="fixed left-2.5 bottom-4 md:bottom-14 z-50 flex flex-col items-start gap-2 pointer-events-none max-w-[calc(100vw-1.5rem)]"
+    >
       {items.map((t) => {
         const cls =
           t.tone === "success"
@@ -20,9 +26,17 @@ export function ToastContainer({ items }: ToastProps) {
         return (
           <div
             key={t.id}
-            class={`fade-in px-3.5 py-2 rounded-xl text-[12.5px] font-medium shadow-lg ${cls}`}
+            class={`fade-in pointer-events-auto inline-flex items-center gap-2 max-w-[min(440px,calc(100vw-1.5rem))] pl-3 pr-2 py-1.5 rounded-xl text-[12px] font-medium shadow-lg ${cls}`}
           >
-            {t.message}
+            <span class="min-w-0 leading-snug break-words">{t.message}</span>
+            <button
+              type="button"
+              onClick={() => onDismiss(t.id)}
+              aria-label="关闭通知"
+              class="shrink-0 p-0.5 rounded-md opacity-75 hover:opacity-100 transition-opacity"
+            >
+              <X class="w-3.5 h-3.5" />
+            </button>
           </div>
         );
       })}
