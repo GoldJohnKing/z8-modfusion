@@ -182,11 +182,12 @@ mod tests {
         }
         let recipes = load_recipes(&res_dir).expect("valid recipes.json");
         assert_eq!(recipes.schema_version, 1);
-        assert_eq!(recipes.recipes.len(), 1);
-        assert_eq!(recipes.recipes[0].files.len(), 16);
+        assert_eq!(recipes.recipes.len(), 2);
+        assert_eq!(recipes.recipes[0].files.len(), 14);
+        assert_eq!(recipes.recipes[1].files.len(), 14);
 
         let rel = load_release_manifest(&res_dir).expect("valid release-manifest.json");
-        assert_eq!(rel.eg_module_name().unwrap(), "eg2070_0501p1.bi");
+        assert_eq!(rel.eg_module_name().unwrap(), "eg2070_0502p1.bi");
         assert!(!rel.card_models.owned_names.is_empty());
     }
 }

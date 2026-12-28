@@ -132,7 +132,10 @@ def _build_recipes_payload(
     grain = files_by_path[grain_rel]
 
     copies: list[tuple[str, str]] = [(grain_rel, "assets/card/ZF_GRAIN.BIN")]
+    copied_paths: set[str] = {grain_rel}
     recipe_files: list[dict] = []
+    experimental_overrides = {"750": "cal"}
+    experimental_files: list[dict] = []
 
     for cat in categories.values():
         variant = cat.variants[cat.default_variant]
@@ -141,7 +144,9 @@ def _build_recipes_payload(
                 f"default variant {cat.key}:{cat.default_variant} has no card file"
             )
         resource_source = f"assets/models/{variant.path}"
-        copies.append((variant.path, resource_source))
+        if variant.path not in copied_paths:
+            copies.append((variant.path, resource_source))
+            copied_paths.add(variant.path)
         recipe_files.append(
             {
                 "source": resource_source,
@@ -151,6 +156,45 @@ def _build_recipes_payload(
                 "kind": cat.kind,
             }
         )
+
+        exp_key = experimental_overrides.get(cat.key, cat.default_variant)
+        exp_variant = cat.variants[exp_key]
+        if (
+            exp_variant.path is None
+            or exp_variant.size is None
+            or exp_variant.file_sha256 is None
+        ):
+            raise RuntimeError(
+                f"experimental variant {cat.key}:{exp_key} has no card file"
+            )
+        exp_source = f"assets/models/{exp_variant.path}"
+        if exp_variant.path not in copied_paths:
+            copies.append((exp_variant.path, exp_source))
+            copied_paths.add(exp_variant.path)
+        experimental_files.append(
+            {
+                "source": exp_source,
+                "target": f"FWEXT/{exp_variant.card_name}",
+                "sha256": exp_variant.file_sha256.lower(),
+                "size_bytes": exp_variant.size,
+                "kind": cat.kind,
+            }
+        )
+
+    guidance = [
+        {
+            "id": "strategy-switch",
+            "title": "开启「策略开关」以启用替换权重模型",
+            "detail": "设定菜单 → Z8 扩展设置 → 对焦策略 → 打开「策略开关」（默认关闭）。",
+            "requires_reboot": False,
+        },
+        {
+            "id": "qdata-reboot",
+            "title": "重启相机一次使自动模式分类生效",
+            "detail": "自动模式对象分类（QData）读取卡上配置，打开开关后需重启相机一次。",
+            "requires_reboot": True,
+        },
+    ]
 
     stock = manifest_raw["stock_package"]
     payload = {
@@ -175,26 +219,23 @@ def _build_recipes_payload(
             {
                 "id": "stable-recommended",
                 "name": "推荐稳定版",
-                "short_description": "包含当前默认 16 类主体识别与对焦优化模型，兼顾稳定性与日常拍摄。",
+                "short_description": "包含 bird-af 成对网络与当前默认 14 类主体识别模型。",
                 "badge": "默认推荐",
                 "is_default": True,
                 "is_experimental": False,
                 "files": recipe_files,
-                "camera_guidance": [
-                    {
-                        "id": "strategy-switch",
-                        "title": "开启「策略开关」以启用替换权重模型",
-                        "detail": "设定菜单 → Z8 扩展设置 → 对焦策略 → 打开「策略开关」（默认关闭）。",
-                        "requires_reboot": False,
-                    },
-                    {
-                        "id": "qdata-reboot",
-                        "title": "重启相机一次使自动模式分类生效",
-                        "detail": "自动模式对象分类（QData）读取卡上配置，打开开关后需重启相机一次。",
-                        "requires_reboot": True,
-                    },
-                ],
-            }
+                "camera_guidance": guidance,
+            },
+            {
+                "id": "experimental-preview",
+                "name": "实验预览版",
+                "short_description": "在推荐稳定版基础上将 PCNNP750.BIN 替换为阈值校准版 PCNNP750_CAL.BIN（仅离线评测，未实机验证）。",
+                "badge": "实验预览",
+                "is_default": False,
+                "is_experimental": True,
+                "files": experimental_files,
+                "camera_guidance": guidance,
+            },
         ],
     }
     return payload, copies

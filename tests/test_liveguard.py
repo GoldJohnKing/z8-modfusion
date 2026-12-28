@@ -28,8 +28,8 @@ STOCK_CALLBACK = 0x40F9D194
 CALLER_STILL = 0x40E31308  # 单拍快门请求的返回地址（m2_api 读 args[8]）
 ARGS = (1, 1, 0, STOCK_CALLBACK) + (0,) * 4 + (CALLER_STILL,) + (0,) * 7
 # z8-extended 底座里的 live_ui_engine_get 与控制页读取函数（r32 底座：0x401EC2F8、0x401EC394）
-ENGINE_GET_VA = 0x401EDD50
-ENGINE_PAGE_READER_VA = 0x401EDDF0
+ENGINE_GET_VA = 0x401ED2FC
+ENGINE_PAGE_READER_VA = 0x401ED39C
 
 
 @pytest.fixture(scope="module")

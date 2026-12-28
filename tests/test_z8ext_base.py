@@ -1,4 +1,5 @@
 import hashlib
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -95,8 +96,8 @@ def test_assert_base_shape_accepts_the_layout_and_names_the_violation():
     with pytest.raises(AssertionError, match=hex(zb.NRAW_HANDLER_VA)):
         zb.assert_base_shape(bad)
     bad = bytearray(img)
-    _put(bad, 0x40192DB4, (0x52800008).to_bytes(4, "little"))
-    with pytest.raises(AssertionError, match=hex(0x40192DB4)):
+    _put(bad, 0x4018FA0C, (0x52800008).to_bytes(4, "little"))
+    with pytest.raises(AssertionError, match=hex(0x4018FA0C)):
         zb.assert_base_shape(bad)
     bad = bytearray(img)
     _put(bad, zb.COPY_END_SITE_VA + 4, (0xD503201F).to_bytes(4, "little"))
@@ -197,7 +198,7 @@ def test_reproduce_uses_cache_only_when_all_five_hashes_match(tmp_path, monkeypa
         with pytest.raises(RuntimeError, match="hash"):
             zb.reproduce_z8ext_base(out)
     assert (out / "main.main").read_bytes() == b"m"
-    (out / "manifest.json").write_text('{"build_id": "0xabb06030"}')
+    (out / "manifest.json").write_text(json.dumps({"build_id": hex(zb.BASE_BUILD_ID)}))
     _pin_cache(monkeypatch, "none")
     result = zb.reproduce_z8ext_base(out)
     assert result.main == out / "main.main"
@@ -314,10 +315,12 @@ def test_reproduce_refuses_a_wrong_build_id_and_a_missing_payload_elf(tmp_path, 
     out = _cache_dir(tmp_path)
     monkeypatch.setattr(zb, "build_z8ext_base", lambda out_dir: pytest.fail("a bad cache must not rebuild"))
     _pin_cache(monkeypatch, "none")
-    (out / "manifest.json").write_text('{"build_id": "0xabb06031"}')
-    with pytest.raises(RuntimeError, match=r"manifest\.json: build_id is 0xabb06031, expected 0xabb06030"):
+    wrong = hex(zb.BASE_BUILD_ID + 1)
+    expected = hex(zb.BASE_BUILD_ID)
+    (out / "manifest.json").write_text(json.dumps({"build_id": wrong}))
+    with pytest.raises(RuntimeError, match=rf"manifest\.json: build_id is {wrong}, expected {expected}"):
         zb.reproduce_z8ext_base(out)
-    (out / "manifest.json").write_text('{"build_id": "0xabb06030"}')
+    (out / "manifest.json").write_text(json.dumps({"build_id": expected}))
     (out / "stage1" / "payload.elf").unlink()
     with pytest.raises(RuntimeError, match=r"payload\.elf: missing"):
         zb.reproduce_z8ext_base(out)

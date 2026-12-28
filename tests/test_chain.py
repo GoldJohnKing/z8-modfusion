@@ -241,7 +241,7 @@ def test_module_docstring_names_the_z8_extended_handler():
     doc = chain_module.__doc__
     handler = "0x" + f"{z8ext_base.CHAIN_HANDLER_VA:X}"
     miss_exit = "0x" + f"{z8ext_base.CHAIN_MISS_EXIT_VA:X}"
-    assert (handler, miss_exit) == ("0x401EE070", "0x401FDD84")
+    assert (handler, miss_exit) == ("0x401ED61C", "0x401FDD84")
     assert handler in doc and miss_exit in doc
     assert "z8ext_base.CHAIN_HANDLER_VA" in doc and "z8ext_base.CHAIN_MISS_EXIT_VA" in doc
     assert "0x401EC618" not in doc

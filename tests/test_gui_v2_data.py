@@ -261,16 +261,29 @@ def test_build_gui_data_assembles_pruned_tauri_resources(tmp_path: Path):
     assert recipes_path.is_file()
     recipes_data = json.loads(recipes_path.read_text(encoding="utf-8"))
     assert recipes_data["schema_version"] == 1
-    assert len(recipes_data["recipes"]) == 1
+    assert len(recipes_data["recipes"]) == 2
     default_recipe = recipes_data["recipes"][0]
+    exp_recipe = recipes_data["recipes"][1]
     assert default_recipe["id"] == "stable-recommended"
     assert default_recipe["is_default"] is True
     assert default_recipe["is_experimental"] is False
-    assert len(default_recipe["files"]) == 16
+    assert len(default_recipe["files"]) == 14
+    assert exp_recipe["id"] == "experimental-preview"
+    assert exp_recipe["is_default"] is False
+    assert exp_recipe["is_experimental"] is True
+    assert len(exp_recipe["files"]) == 14
+    diff = [
+        (a["target"], a["source"], b["source"])
+        for a, b in zip(default_recipe["files"], exp_recipe["files"])
+        if a != b
+    ]
+    assert diff == [
+        ("FWEXT/PCNNP750.BIN", "assets/models/ipu/PCNNP750.BIN", "assets/models/ipu/PCNNP750_CAL.BIN")
+    ]
 
-    # Verify pruning: only the 16 referenced default model files exist under assets/models/
+    # Verify pruning: only the 15 referenced model files (14 default + PCNNP750_CAL) exist under assets/models/
     model_files = sorted(p for p in (out_resources / "assets" / "models").rglob("*") if p.is_file())
-    assert len(model_files) == 16
+    assert len(model_files) == 15
 
     # Common asset ZF_GRAIN.BIN present
     assert (out_resources / "assets" / "card" / "ZF_GRAIN.BIN").is_file()

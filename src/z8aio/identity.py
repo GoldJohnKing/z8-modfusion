@@ -42,7 +42,7 @@ BUILD_ID_OFF = 0x9E060  # VA 0x401FE060
 BUILD_ID_FLAG = 0x01000000  # 公式固定位（r32 时期上游脚本的值，z8-extended 底座沿用）
 TAIL_BANNER_LEN = 13  # "Ver." + 8 字符身份 + NUL（模块末尾、CRC 之前）
 
-DEFAULT_VERSION = "05.01.p1"
+DEFAULT_VERSION = "05.02.p1"
 
 
 def _tail_banner(version: str) -> bytes:

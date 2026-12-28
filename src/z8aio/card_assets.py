@@ -1,13 +1,13 @@
 """卡上资源清单与 FWEXT 投放规则。
 
-图形界面拥有存储卡 FWEXT 目录里的 18 个固定文件名（设计 C12、D10、D14）：
-17 个模型文件名加 ZF_GRAIN.BIN。模型类别分两种（kind）：
+图形界面拥有存储卡 FWEXT 目录里的 15 个固定文件名（设计 C12、D10、D14）：
+14 个模型文件名加 ZF_GRAIN.BIN。模型类别分两种（kind）：
 - replacement（替换权重）：固件里有原厂权重，选「原厂」时不放文件。
 - additive（增强模型）：固件里没有对应权重，文件在卡上时功能才有模型可用；
   总是放置所选版本，功能的启停靠相机里的 Z8 扩展设置菜单。
 本模块管五件事。
 
-- rules/card-assets.json 记录 card-assets/ 下 33 个源文件的路径、大小、SHA-256 和
+- rules/card-assets.json 记录 card-assets/ 下 16 个源文件的路径、大小、SHA-256 和
   来源，以及投放时的固定文件名、类别和版本。清单入库，文件不入库（D15）。
 - verify_card_assets() 按清单核对资源目录。
 - card_models_document() 和 render_card_models() 生成发布侧的卡上模型文件清单
@@ -21,10 +21,8 @@
 槽号核对，BC2U、M1U3、Z8BD、Z8FA、Z8L5 的只核对魔数。任何一项不符就抛
 RuntimeError，这时目录还没有创建，也没有删除或写入任何文件。
 
-一个类别可以拥有多个卡名：自动主体高清副 NPU（m1u）的三个规格里，m1u384 投放为
-M1U384.BIN，另外两个投放为 M1U480.BIN。固件加载器先找 M1U384.BIN，找不到才用
-M1U480.BIN（z8-extended modules/ai-af/m1/z8_m1_u384_arm64.c 的 m1_model_path 与
-m1_stream_bundle 回退），所以两个卡名是同一功能位的二选一规格。
+每个类别对应一个固定卡名；BIRD_AF 由 BIRDFIND.BIN 和 BIRDEXAM.BIN 两个
+additive 类别成对提供（同时放入 FWEXT 才会激活 bird-af）。
 
 清单和源文件分别位于仓库根目录下的 rules/card-assets.json 和 card-assets/。
 
@@ -71,22 +69,19 @@ CARD_MODELS_SCHEMA = "z8-modfusion-card-models/v2"
 CARD_MODELS_FILENAME = "card-models.json"
 CARD_DIR_NAME = "FWEXT"
 
-# 图形界面拥有的 18 个 FWEXT 固定文件名（C12）。这个顺序也是报告的顺序，按类别分组：
-# 主体识别、对象分类、AI 对焦增强、VIP 人脸优先，ZF_GRAIN.BIN 最后。
+# 图形界面拥有的 15 个 FWEXT 固定文件名（C12）。这个顺序也是报告的顺序，按类别分组：
+# 主体识别、对象分类、bird-af 成对网络、AI 对焦增强、VIP 人脸优先，ZF_GRAIN.BIN 最后。
 OWNED_NAMES: tuple[str, ...] = (
     "PCNNP700.BIN",
     "PCNNP740.BIN",
-    "PCNNP744.BIN",
-    "PCNNP74R.BIN",
     "PCNNP750.BIN",
     "PCNNP754.BIN",
     "QDATA_ANI.BIN",
     "QDATA_VEH.BIN",
-    "BIRD_C2.BIN",
-    "M1U384.BIN",
+    "BIRDFIND.BIN",
+    "BIRDEXAM.BIN",
     "M1U480.BIN",
     "FACE_C2.BIN",
-    "BIRDNP.BIN",
     "FACENP.BIN",
     "FACEMDL_A1A.BIN",
     "LAND5MDL.BIN",
@@ -99,22 +94,18 @@ STOCK_VERSION = "stock"  # 选原厂：卡上不放文件，固件用自带的�
 STOCK_REASON = "stock"
 SUPERSEDED_REASON = "superseded"
 
-# 每个固定文件名对应的模型类别。m1u 类别拥有 M1U384.BIN 和 M1U480.BIN 两个卡名
-# （同一功能位的二选一规格），其余类别一个卡名。filmsim 只管 ZF_GRAIN.BIN。
+# 每个固定文件名对应的模型类别。filmsim 只管 ZF_GRAIN.BIN。
 CATEGORY_BY_CARD_NAME: dict[str, str] = {
     "PCNNP700.BIN": "700",
     "PCNNP740.BIN": "740",
-    "PCNNP744.BIN": "744",
-    "PCNNP74R.BIN": "74r",
     "PCNNP750.BIN": "750",
     "PCNNP754.BIN": "754",
     "QDATA_ANI.BIN": "qdata_ani",
     "QDATA_VEH.BIN": "qdata_veh",
-    "BIRD_C2.BIN": "bird_c2",
-    "M1U384.BIN": "m1u",
+    "BIRDFIND.BIN": "birdfind",
+    "BIRDEXAM.BIN": "birdexam",
     "M1U480.BIN": "m1u",
     "FACE_C2.BIN": "face_c2",
-    "BIRDNP.BIN": "birdnp",
     "FACENP.BIN": "facenp",
     "FACEMDL_A1A.BIN": "a1a",
     "LAND5MDL.BIN": "land5",
@@ -122,20 +113,18 @@ CATEGORY_BY_CARD_NAME: dict[str, str] = {
     "ZF_GRAIN.BIN": "filmsim",
 }
 
-# 由选择决定去留的 16 个类别。ZF_GRAIN.BIN 不在其中，它总是写入。
+# 由选择决定去留的 14 个类别。ZF_GRAIN.BIN 不在其中，它总是写入。
 MODEL_CATEGORIES: tuple[str, ...] = (
     "700",
     "740",
-    "744",
-    "74r",
     "750",
     "754",
     "qdata_ani",
     "qdata_veh",
-    "bird_c2",
+    "birdfind",
+    "birdexam",
     "m1u",
     "face_c2",
-    "birdnp",
     "facenp",
     "a1a",
     "land5",
@@ -149,16 +138,14 @@ KIND_ADDITIVE = "additive"
 CATEGORY_KIND: dict[str, str] = {
     "700": KIND_REPLACEMENT,
     "740": KIND_REPLACEMENT,
-    "744": KIND_REPLACEMENT,
-    "74r": KIND_ADDITIVE,
     "750": KIND_REPLACEMENT,
     "754": KIND_REPLACEMENT,
     "qdata_ani": KIND_REPLACEMENT,
     "qdata_veh": KIND_REPLACEMENT,
-    "bird_c2": KIND_ADDITIVE,
+    "birdfind": KIND_ADDITIVE,
+    "birdexam": KIND_ADDITIVE,
     "m1u": KIND_ADDITIVE,
     "face_c2": KIND_ADDITIVE,
-    "birdnp": KIND_ADDITIVE,
     "facenp": KIND_ADDITIVE,
     "a1a": KIND_ADDITIVE,
     "land5": KIND_ADDITIVE,
@@ -173,37 +160,30 @@ for _name in OWNED_NAMES:
     CATEGORY_CARD_NAMES[_category] += (_name,)
 del _name, _category
 
-# 带模型头的文件名对应的期望魔数（前 4 字节）。M1U480.BIN 有两个规格：
-# m1u480_v3 是 M1U3 头，v4l_auto_576 是 BC2U 头。QDATA 与 ZF_GRAIN.BIN 没有固定魔数。
+# 带模型头的文件名对应的期望魔数（前 4 字节）。QDATA 与 ZF_GRAIN.BIN 没有固定魔数。
 MAGIC_BY_CARD_NAME: dict[str, tuple[bytes, ...]] = {
-    "PCNNP744.BIN": (b"Z8M1",),
-    "PCNNP74R.BIN": (b"Z8M1",),
+    "BIRDFIND.BIN": (b"Z8M1",),
     "PCNNP754.BIN": (b"Z8M1",),
     "PCNNP700.BIN": (b"Z8M1",),
     "PCNNP740.BIN": (b"Z8M1",),
     "PCNNP750.BIN": (b"Z8M1",),
-    "BIRDNP.BIN": (b"Z8M1",),
     "FACENP.BIN": (b"Z8M1",),
-    "BIRD_C2.BIN": (b"BC2U",),
+    "BIRDEXAM.BIN": (b"BC2U",),
     "FACE_C2.BIN": (b"BC2U",),
-    "M1U384.BIN": (b"M1U3",),
-    "M1U480.BIN": (b"M1U3", b"BC2U"),
+    "M1U480.BIN": (b"M1U3",),
     "BODYNP.BIN": (b"Z8BD",),
     "FACEMDL_A1A.BIN": (b"Z8FA",),
     "LAND5MDL.BIN": (b"Z8L5",),
 }
 
 # 带 Z8M1 头的文件名对应的 AI Hub 槽（z8_ai_hub_abi.h 的 enum z8_ai_slot_id）。
-# PCNNP74R.BIN 是 744 飞鸟主路槽的雷达形态；BIRDNP.BIN 与 FACENP.BIN 分别是
-# Wave 2 与 Slot 35 的独立槽。
+# BIRDFIND.BIN 使用槽 0，FACENP.BIN 使用 Slot 35 的独立槽 1。
 SLOT_BY_CARD_NAME: dict[str, int] = {
-    "PCNNP744.BIN": 0,  # Z8_AI_SLOT_BIRD744
-    "PCNNP74R.BIN": 0,  # Z8_AI_SLOT_BIRD744（雷达形态）
+    "BIRDFIND.BIN": 0,  # bird-af 主路找鸟网络
     "PCNNP754.BIN": 4,  # Z8_AI_SLOT_AIRPLANE754
     "PCNNP700.BIN": 5,  # Z8_AI_SLOT_PEOPLE700
     "PCNNP740.BIN": 6,  # Z8_AI_SLOT_ANIMAL740
     "PCNNP750.BIN": 7,  # Z8_AI_SLOT_VEHICLE750
-    "BIRDNP.BIN": 8,  # Z8_BIRDNP_Z8M1_SLOT_ID
     "FACENP.BIN": 1,  # Slot 35 VIP 人脸识别
 }
 

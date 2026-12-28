@@ -702,9 +702,9 @@ def boot_smoke(
 
 # ---- 执行证据探针（六级链门禁 + 可选带卡控制态读取）----
 
-# 文本链的处理器：r32 底座是 0x401EC618，z8-extended C 4.71 底座是 0x401EE070。
+# 文本链的处理器：r32 底座是 0x401EC618，z8-extended C 4.71 底座是 0x401ED61C。
 # 合成的断点表与底座自己的断点表（Z8EXT_BASE_PROBE_SITES）共用这一个地址。
-CHAIN_BASE_HANDLER_Z8EXT = 0x401EE070
+CHAIN_BASE_HANDLER_Z8EXT = 0x401ED61C
 
 # 断点计数位点：链上六级（含处理器 CHAIN_BASE_HANDLER_Z8EXT）+ 六个事件驱动位。
 # 自有层的位点在合成 MAIN 末尾的尾部四页里，单元地址取自 tail.UNITS：
@@ -747,7 +747,7 @@ CHAIN_GATES = {
     "chain-base-handler",
 }
 # z8-extended C 4.71 底座（第一回退包 05.01.p0）的断点表与门禁。底座不含叠加层，
-# 本模块在底座上只探两处：文本链链头 0x4032E130 和它跳转到的处理器 0x401EE070，
+# 本模块在底座上只探两处：文本链链头 0x4032E130 和它跳转到的处理器 0x401ED61C，
 # 两处都是门禁。
 Z8EXT_BASE_PROBE_SITES: dict[int, str] = {
     0x4032E130: "chain-head",
@@ -864,7 +864,7 @@ def execution_probe(
     """以断点计数证明合成新增代码在整机引导/菜单流中被执行，并在带卡时读取控制态。
 
     进程内用 lab 的 Z8LabGuest 引导，在停机态装断点，带 lab 的对端运行；门禁位点的
-    断点全部命中或 seconds 用完为止。无卡和带卡均将处理器 0x401EE070
+    断点全部命中或 seconds 用完为止。无卡和带卡均将处理器 0x401ED61C
     ("chain-base-handler") 纳入 6 级链门禁。当 card 不为 None 时，在 6 个链断点
     全部命中并摘除后，通过 qtest read_nf_ctrl(g) 轮询等待 boot_phase in (2, 3)
     终态（每段运行 35 秒墙钟，避免 10 秒切片反复重置 phase=0），校验 magic ==

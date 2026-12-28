@@ -2,12 +2,12 @@
 
 实测链形态（z8-extended 底座，全部由 derive_chain 从镜像字节推导；地址常量在 z8ext_base）：
 - 0x4032E130 是 stock 无序言小函数 F（文本解析器）的入口；
-  原厂字 d2958909（movz x9）。z8-extended 底座在此挂 b 0x401EE070（底座字 17faffd0），
+  原厂字 d2958909（movz x9）。z8-extended 底座在此挂 b 0x401ED61C（底座字 17fafd3b），
   这是 z8-extended 的文本处理器，地址常量是 z8ext_base.CHAIN_HANDLER_VA。
 - 链：head（b card-wav 桩入口）→ card-wav 桩（imm12 区间比较 + 重放被换指令，
   落空分支重编码指向 spaf 新入口）→ spaf 入口（分类器命中则吸收+ret；
   落空路径首指令改写为跳解栈跳板）→ 跳板（恢复 spaf 栈帧与原参数，
-  跳 z8-extended 处理器 0x401EE070）→ 处理器（命中 0x1F40..0x1F4A 或
+  跳 z8-extended 处理器 0x401ED61C）→ 处理器（命中 0x1F40..0x1F4A 或
   0x1F50..0x1F6F 则处理返回；未命中时在 0x401FDD80 重放原厂首指令 mov x9,#0xac48，
   经落空出口 0x401FDD84 跳回原厂续行 0x4032E134，该字保持原厂。落空出口的地址常量是
   z8ext_base.CHAIN_MISS_EXIT_VA，z8ext_base.assert_base_shape 核对它是一条指向

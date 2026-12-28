@@ -138,9 +138,9 @@ def test_manifest_loads_and_stays_internally_consistent():
     m = release.load_manifest(ROOT_MANIFEST)
     # 不写模型：补丁结果就是最终 MAIN
     assert m.target_main == m.base_main
-    assert m.patch.filename == "Z_8_AIO_0501p1.patch"
+    assert m.patch.filename == "Z_8_AIO_0502p1.patch"
     assert m.stock.filename == "Z_8_0311.bin"
-    assert m.output.filename == "Z_8_AIO_0501p1.bin"
+    assert m.output.filename == "Z_8_AIO_0502p1.bin"
     assert m.card_models.filename == "card-models.json"
     assert m.card_assets.filename == "rules/card-assets.json"
     # 发布说明与清单同源：notes 引用 build_id 与升级包哈希
@@ -1721,7 +1721,7 @@ def test_kit_readme_explains_fwext_and_the_card_models():
     assert "FWEXT" in text
     assert "card-models.json" in text
     # 固定文件名都在（含新增的增强类卡名）
-    for name in ("PCNNP744.BIN", "PCNNP74R.BIN", "QDATA_VEH.BIN", "ZF_GRAIN.BIN"):
+    for name in ("BIRDFIND.BIN", "BIRDEXAM.BIN", "QDATA_VEH.BIN", "ZF_GRAIN.BIN"):
         assert name in text
     # 目录改名：图形界面程序把旧的 FENESTRA 自动改名为 FWEXT；并存时警告
     assert "FENESTRA" in text and "自动改名为" in text

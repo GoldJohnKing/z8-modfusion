@@ -33,16 +33,16 @@ MENU_NAV_SITE = 0x403AF53C
 STOCK_BODY_WINDOW = 0x2000  # 已验证的原厂 menu_navigate 纯净窗口
 
 # z8-extended 底座挂在 menu_page 入口的页面查找钩子：0x403DB694 处是一条指向 LOOKUP_HANDLER_VA 的 b
-# （底座字 17f77166），窗口其余 60 B 等于原厂。处理器是 z8-extended 的 ext_menu_page_lookup
-# （挂钩表在 refs/z8-extended/core/pipeline/builder.py:2235）。
+# （底座字 17f76f7c），窗口其余 60 B 等于原厂。处理器是 z8-extended 的 ext_menu_page_lookup
+# （挂钩表在 refs/z8-extended/core/pipeline/builder.py:2562）。
 LOOKUP_HOOK_VA = 0x403DB694
-LOOKUP_HANDLER_VA = 0x401B7C2C
+LOOKUP_HANDLER_VA = 0x401B7484
 
 # 32 个被剔除的 spaf 钩位里由 z8-extended 底座自己的钩子占用的 4 处（原厂字 | 底座字）：
-#   0x403DB694  7100181f | 17f77166  b   ext_menu_page_lookup，即 LOOKUP_HOOK_VA
-#   0x40D60EC8  a9bc63f9 | 17d23488  b   live_ui_system_dispatch（盘点表位点 z8ext-dispatch）
-#   0x40618B84  97f6f9f3 | 97edfa01  bl  pb_ui_wait_wrap
-#   0x40618BE0  97f6f97d | 97edf7ef  bl  pb_ui_poll_wrap
+#   0x403DB694  7100181f | 17f76f7c  b   ext_menu_page_lookup，即 LOOKUP_HOOK_VA
+#   0x40D60EC8  a9bc63f9 | 17d231f3  b   live_ui_system_dispatch（盘点表位点 z8ext-dispatch）
+#   0x40618B84  97f6f9f3 | 97edfa26  bl  pb_ui_wait_wrap
+#   0x40618BE0  97f6f97d | 97edf812  bl  pb_ui_poll_wrap
 # 这 4 处的规则是「底座的钩子保留，spaf 不写」；其余 28 处必须等于原厂。
 PASSTHROUGH_BASE_HOOKS: frozenset[int] = frozenset(
     {0x403DB694, 0x40D60EC8, 0x40618B84, 0x40618BE0}

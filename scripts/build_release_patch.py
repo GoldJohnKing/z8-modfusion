@@ -47,8 +47,8 @@ from z8aio.identity import DEFAULT_VERSION
 from z8aio.release import MANIFEST_SCHEMA, PatchError, render_patch, serialize_patch
 
 MANIFEST_NAME = "release-manifest.json"
-PATCH_FILENAME = "Z_8_AIO_0501p1.patch"
-OUTPUT_FILENAME = "Z_8_AIO_0501p1.bin"
+PATCH_FILENAME = "Z_8_AIO_0502p1.patch"
+OUTPUT_FILENAME = "Z_8_AIO_0502p1.bin"
 # compose() 的默认输出目录（z8aio.compose.DEFAULT_OUT）。
 PRODUCTS_DIRNAME = Path("build") / "aio-z8ext"
 CARD_ASSETS_REL = Path("rules") / "card-assets.json"
@@ -62,12 +62,12 @@ ARCHIVED_COMPOSE_BUILD_ID = "0xCB2B4F19"
 PREVIOUS_PRODUCTS_DIRNAME = Path("build") / "aio"
 PREVIOUS_COMPOSE_DIRNAME_PREFIX = "compose-r32-"
 _BUILD_ID_RE = re.compile(r"0x[0-9A-Fa-f]{8}")
-PREVIOUS_PRODUCTS = (OUTPUT_FILENAME, PATCH_FILENAME, "main.main", "report.json")
+PREVIOUS_PRODUCTS = ("Z_8_AIO_0501p1.bin", "Z_8_AIO_0501p1.patch", "main.main", "report.json")
 PREVIOUS_RECORDS = (MANIFEST_NAME, "model-combinations.json")
 ARCHIVE_README = "README.txt"
 
 NOTES_TEMPLATE = (
-    "发布说明：05.01.p1 改为 z8-extended（YCX81，提交 80f3a63）底座，Build ID "
+    "发布说明：05.02.p1 改为 z8-extended aio（提交 a526bf7，含 bird-af、hs-rate、video-dual-card、dx-fx）底座，Build ID "
     "{build_id}，升级包 SHA-256 {package_sha256}。固件不再内置对焦优化模型，模型由存储卡 "
     "FWEXT 目录里的文件提供，文件名、可选版本和 SHA-256 见 card-models.json。存储卡上的"
     "目录名从 FENESTRA 改为 FWEXT：从 05.01.p1（r32 底座，Build ID 0xF9CAEA98）升级时，"
@@ -216,7 +216,7 @@ def archive_readme(root: Path) -> str:
         f"1. 升级包 Z_8_AIO_0501p1.bin，Build ID {ARCHIVED_BUILD_ID}",
         "   归档步骤之前它就在顶层。归档步骤不写它，也不改它。",
     ]
-    top = archive_dir / OUTPUT_FILENAME
+    top = archive_dir / "Z_8_AIO_0501p1.bin"
     recorded = archived_manifest.get("output", {}).get("sha256")
     if top.is_file():
         lines.append(_describe(top))
@@ -409,7 +409,7 @@ def write_outputs(root: Path, out: Path | None = None) -> dict:
     missing = [key for key in ("stock_package", "stock_main", "patch", "output") if key not in previous]
     if missing:
         raise RuntimeError(f"{root / MANIFEST_NAME}: missing sections {missing}")
-    version = previous.get("firmware_version", DEFAULT_VERSION)
+    version = DEFAULT_VERSION
     patch_filename = previous["patch"].get("filename", PATCH_FILENAME)
     output_filename = previous["output"].get("filename", OUTPUT_FILENAME)
     products_dir = root / PRODUCTS_DIRNAME

@@ -15,7 +15,7 @@ from z8aio.writeset import Write, diff_images
 
 VA_BASE = 0x40160000
 CHAIN_VA = 0x4032E130
-CHAIN_HANDLER_VA = 0x401EE070  # z8-extended 底座在链首挂的处理器（底座字 17faffd0）
+CHAIN_HANDLER_VA = 0x401ED61C  # z8-extended 底座在链首挂的处理器（底座字 17fafd3b）
 # compose() 的落地顺序（按 owner），重放断言按它排
 APPLIED_OWNER_ORDER = (
     "spaf",
@@ -304,7 +304,7 @@ def test_compose_identity_and_chain_sites(composed):
     if base_imm & 0x02000000:
         base_imm -= 0x04000000  # imm26 有符号
     base_tgt = CHAIN_VA + base_imm * 4
-    assert base_tgt == CHAIN_HANDLER_VA == 0x401EE070
+    assert base_tgt == CHAIN_HANDLER_VA == 0x401ED61C
     # 链首（合成后）
     head = struct.unpack_from("<I", main, CHAIN_VA - VA_BASE)[0]
     op = (head >> 26) & 0x3F
@@ -1003,8 +1003,8 @@ def test_reconciler_chain_entry_names_the_z8ext_handler():
     assert set(entry.parties) == {"z8ext", "cardwav", "spaf", "z8aio/chain"}
     assert entry.rule == "R2"
     handler = int(entry.expected["z8ext_handler"], 16)
-    assert handler == 0x401EE070
-    assert "0x401EE070" in entry.action
+    assert handler == 0x401ED61C
+    assert "0x401ED61C" in entry.action
     assert entry.expected["miss_exit"] == "0x401FDD84"
     base_bytes = bytes.fromhex(entry.expected["z8ext_bytes"])
     base_word = struct.unpack("<I", base_bytes)[0]
@@ -1242,7 +1242,7 @@ def test_assert_branches_in_range_rejects_a_far_branch():
     chain_va, shim_va = 0x4032E130, tail.UNITS["chain-shim"][0]
     head = reencode_branch(0x14000000, chain_va, 0x44F6D0F8)
     miss = reencode_branch(0x14000000, 0x44F71068, shim_va)
-    back = reencode_branch(0x14000000, shim_va + 0x1C, 0x401EE070)
+    back = reencode_branch(0x14000000, shim_va + 0x1C, 0x401ED61C)
     call = reencode_branch(0x94000000, shim_va, 0x4019F020)
     # 挂钩点两条 b、跳板体一条 b 一条 bl：都不抛
     assert assert_branches_in_range([(chain_va, head), (0x44F71068, miss)], [(shim_va, struct.pack("<II", call, back))]) is None
