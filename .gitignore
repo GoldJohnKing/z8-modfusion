@@ -15,5 +15,6 @@ __pycache__/
 /z8-modfusion-gui/node_modules/
 /z8-modfusion-gui/dist/
 /z8-modfusion-gui/src-tauri/target/
+/z8-modfusion-gui/src-tauri/core-lib/target/
 /z8-modfusion-gui/src-tauri/resources/
 /z8-modfusion-gui/src-tauri/binaries/
