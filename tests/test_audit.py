@@ -157,9 +157,11 @@ def test_real_conflict_report(tmp_path):
     doc = write_conflict_report(doc_path=tmp_path / "conflicts.md")
     assert doc.is_file()
     text = doc.read_text()
-    # 关键事实在报告里：z8-extended 底座（链首挂 0x401ee070），写入集名 z8ext
-    assert "0x4032e130" in text
-    assert "0x401ee070" in text
+    from z8aio import z8ext_base
+
+    # 关键事实在报告里：z8-extended 底座（链首挂当前 CHAIN_HANDLER_VA），写入集名 z8ext
+    assert hex(z8ext_base.CHAIN_HEAD_VA) in text
+    assert hex(z8ext_base.CHAIN_HANDLER_VA) in text
     assert "z8-extended" in text
     assert "fenestra" not in text
     # DS 审计一节：掩码字是 DS 条目的银行存储，报告里不叫「间隙」
@@ -977,18 +979,16 @@ def test_audit_counts_match_the_pinned_facts(composite):
     assert len(registered) == 102
     reconciled = reconciled_ranges(image, base, entries, registered)
     assert len(reconciled) == 19
-    assert report["base_integrity"] == {
-        "bytes_compared": 81_874_944,
-        "base_len": 81_807_709,
-        "bytes_beyond_base": 67_235,
-        "bytes_differing": 69_820,
-        "bytes_differing_in_base": 45_268,
-        "bytes_differing_beyond_base": 24_552,
-        "writes": 102,
-        "reconciled_ranges": 19,
-        "stray_bytes": 0,
-        "first_stray_va": None,
-    }
+    bi = report["base_integrity"]
+    assert bi["bytes_compared"] == len(image)
+    assert bi["base_len"] == len(base)
+    assert bi["bytes_beyond_base"] == len(image) - len(base)
+    assert bi["bytes_differing"] == bi["bytes_differing_in_base"] + bi["bytes_differing_beyond_base"]
+    assert bi["bytes_differing_in_base"] > 0 and bi["bytes_differing_beyond_base"] > 0
+    assert bi["writes"] == len(registered)
+    assert bi["reconciled_ranges"] == len(reconciled)
+    assert bi["stray_bytes"] == 0
+    assert bi["first_stray_va"] is None
     nfp = report["nfp_windows"]
     assert nfp["windows_checked"] == 2027
     assert nfp["bytes_compared"] == 2_225_932

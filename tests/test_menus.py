@@ -572,14 +572,27 @@ def test_menu_page_serves_spaf_row(composed):
     assert got == 0x43A99DD8 + row * 96
 
 
+def _decode_lookup_own_key_and_entry(main: bytes) -> tuple[int, int]:
+    """从 LOOKUP_HANDLER_VA 序言解码底座自己的项号（cmp w8, #imm）与分支入口。"""
+    off = LOOKUP_HANDLER_VA - VA_BASE
+    for i in range(12):
+        va = LOOKUP_HANDLER_VA + i * 4
+        word = struct.unpack_from("<I", main, off + i * 4)[0]
+        if (word & 0xFFC003FF) == 0x7100011F and not (word & (1 << 22)):
+            own_key = (word >> 10) & 0xFFF
+            next_word = struct.unpack_from("<I", main, off + (i + 1) * 4)[0]
+            assert (next_word & 0xFF00001F) == 0x54000001, f"expected b.ne after cmp at {hex(va)}"
+            return own_key, va + 8
+    raise AssertionError(f"could not decode own key from {hex(LOOKUP_HANDLER_VA)}")
+
+
 @pytest.mark.slow
 @pytest.mark.parametrize(
-    "table,row,own_branch",
-    [(2, 17, False), (2, 0x6F01, True), (3, 0x6F01, False), (2, 0x6F00, False)],
-    ids=["spaf-row", "ext-key", "other-table", "below-ext-key"],
+    "case",
+    ["spaf-row", "ext-key", "other-table", "below-ext-key"],
 )
-def test_base_lookup_hook_takes_only_its_own_key(composed, table, row, own_branch):
-    """底座的页面查找钩子只在表号 2、项号 0x6F01 时进它自己的分支（0x401B7C68）。
+def test_base_lookup_hook_takes_only_its_own_key(composed, case):
+    """底座的页面查找钩子只在表号 2 且项号等于自身钥匙时进自有分支。
 
     spaf 的行（表 2，项 17）和别的组合都走它里面的原厂逻辑。spaf 的分组号是 0x3E7D，
     与这把钥匙不同，两边的菜单页互不截获。
@@ -587,13 +600,21 @@ def test_base_lookup_hook_takes_only_its_own_key(composed, table, row, own_branc
     import unicorn
     from unicorn import arm64_const
 
+    own_key, own_entry = _decode_lookup_own_key_and_entry(composed)
+    assert own_key != 0x3E7D and own_key != 17
+    table, row, own_branch = {
+        "spaf-row": (2, 17, False),
+        "ext-key": (2, own_key, True),
+        "other-table": (3, own_key, False),
+        "below-ext-key": (2, own_key - 1, False),
+    }[case]
+
     uc = unicorn.Uc(unicorn.UC_ARCH_ARM64, unicorn.UC_MODE_ARM)
     _map_composed(uc, composed)
     uc.reg_write(arm64_const.UC_ARM64_REG_SP, 0xA1000800)
     uc.reg_write(arm64_const.UC_ARM64_REG_LR, 0x50000000)
     uc.reg_write(arm64_const.UC_ARM64_REG_X0, table)
     uc.reg_write(arm64_const.UC_ARM64_REG_X1, row)
-    own_entry = LOOKUP_HANDLER_VA + 0x3C  # 0x401B7C68：查找函数自己的分支入口
     seen = {"own_entry": False}
 
     def hook(uc_, address, size, user_data):

@@ -98,8 +98,8 @@ REGIONS: dict[str, tuple[int, int]] = {
     "main-tail-without-identity": (0x44F58BA5, 48_559),
 }
 
-# live_ui_menu_text 的两条区间判断：两条 movn w8 各给出一个起 id，两条 cmp w8 各给出起 id 到止 id 的距离。
-TEXT_RANGE_WORDS = (0x401EE08C, 0x401EE098, 0x401EE0B0, 0x401EE0B8)
+# live_ui_menu_text 的两条区间判断位于 CHAIN_HANDLER_VA 的序言内，按指令模式扫描（最多前 32 条）。
+TEXT_HANDLER_PROLOGUE_WORDS = 32
 
 # 扩展菜单 bank 的范围和要收集的字符串 id 范围。
 EXT_MENU_BANK = (0x401B0000, 0x401E1000)
@@ -352,29 +352,43 @@ def spaf_dropped_hooks_status(
     ]
 
 
-def text_handler_ranges(main: bytes | bytearray) -> list[tuple[int, int]]:
+def text_handler_ranges(
+    main: bytes | bytearray,
+    handler_va: int | None = None,
+) -> list[tuple[int, int]]:
     """live_ui_menu_text 处理的两个字符串 id 区间，每个是 (起 id, 止 id)，两端都含。
 
-    读 TEXT_RANGE_WORDS 的四个字：两个 movn w8, #imm 给出起 id（imm + 1），两个 cmp w8, #imm12 给出
-    起 id 到止 id 的距离。movn 和 cmp 之间的两条指令在两处不相同，所以只读这四个固定地址。
-    某个字不是要求的形式时抛 ValueError，消息带 hex() 的地址。
+    从 handler_va（默认 z8ext_base.CHAIN_HANDLER_VA）序言开始顺序扫描最多
+    TEXT_HANDLER_PROLOGUE_WORDS 条指令（遇 ret 停止），提取两对
+    movn w8, #imm（起 id = imm + 1）和随后的 cmp w8, #imm12（距离）。
+    如果找不到两对有效区间，抛出 ValueError。
     """
+    if handler_va is None:
+        handler_va = z8ext_base.CHAIN_HANDLER_VA
     ranges: list[tuple[int, int]] = []
-    for base_va, end_va in (TEXT_RANGE_WORDS[:2], TEXT_RANGE_WORDS[2:]):
-        base_word = _word_at(main, base_va)
-        end_word = _word_at(main, end_va)
-        if base_word & _MOVN_W8_MASK != _MOVN_W8_VALUE:
-            raise ValueError(
-                f"{hex(base_va)}: expected movn w8, #imm, found word {base_word:#010x}"
-            )
-        if end_word & _CMP_W8_MASK != _CMP_W8_VALUE:
-            raise ValueError(
-                f"{hex(end_va)}: expected cmp w8, #imm12 without a shift, "
-                f"found word {end_word:#010x}"
-            )
-        first = ((base_word >> 5) & 0xFFFF) + 1
-        ranges.append((first, first + ((end_word >> 10) & 0xFFF)))
-    return ranges
+    pending_first: int | None = None
+    for i in range(TEXT_HANDLER_PROLOGUE_WORDS):
+        va = handler_va + i * 4
+        if va - VA_BASE + 4 > len(main):
+            break
+        word = _word_at(main, va)
+        if word == 0xD65F03C0:  # ret
+            break
+        if word & _MOVN_W8_MASK == _MOVN_W8_VALUE:
+            pending_first = ((word >> 5) & 0xFFFF) + 1
+            continue
+        if pending_first is not None and (word & 0xFF8003FF) == 0x7100011F:
+            if word & (1 << 22):
+                raise ValueError(
+                    f"{hex(va)}: expected cmp w8, #imm12 without a shift, found word {word:#010x}"
+                )
+            ranges.append((pending_first, pending_first + ((word >> 10) & 0xFFF)))
+            pending_first = None
+            if len(ranges) == 2:
+                return ranges
+    raise ValueError(
+        f"{hex(handler_va)}: expected 2 movn/cmp w8 range pairs in prologue, found {len(ranges)}"
+    )
 
 
 def _is_range_add(word: int) -> bool:

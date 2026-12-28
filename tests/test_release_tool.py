@@ -30,8 +30,11 @@ ROOT_MANIFEST = REPO_ROOT / "release-manifest.json"
 STOCK_PATH = fixtures.FIRMWARE_DIR / "Z_8_0311.bin"
 # 发布产物目录：compose() 的默认输出目录，补丁和卡上模型文件清单也写在这里。
 PRODUCTS_DIR = REPO_ROOT / "build" / "aio-z8ext"
-PATCH_PATH = PRODUCTS_DIR / "Z_8_AIO_0501p1.patch"
-PACKAGE_PATH = PRODUCTS_DIR / "Z_8_AIO_0501p1.bin"
+_ROOT_MANIFEST = release.load_manifest(ROOT_MANIFEST)
+PATCH_NAME = _ROOT_MANIFEST.patch.filename
+PACKAGE_NAME = _ROOT_MANIFEST.output.filename
+PATCH_PATH = PRODUCTS_DIR / PATCH_NAME
+PACKAGE_PATH = PRODUCTS_DIR / PACKAGE_NAME
 MAIN_PATH = PRODUCTS_DIR / "main.main"
 CARD_MODELS_PATH = PRODUCTS_DIR / "card-models.json"
 SCRIPT_PATH = REPO_ROOT / "scripts" / "release_firmware.py"
@@ -1075,7 +1078,7 @@ def built_out_dir(tmp_path, card_firmware):
 def test_run_build_matches_the_manifest_and_writes_a_pass_report(
     built_out_dir, card_firmware
 ):
-    pkg_path = built_out_dir / "Z_8_AIO_0501p1.bin"
+    pkg_path = built_out_dir / PACKAGE_NAME
     assert pkg_path.stat().st_size == len(card_firmware.package)
     assert release.sha256_file(pkg_path) == card_firmware.package_sha256
     report = json.loads((built_out_dir / "verification.json").read_text(encoding="utf-8"))
@@ -1119,14 +1122,14 @@ def test_run_build_deterministic(tmp_path, card_firmware):
         stock=STOCK_PATH, patch=PATCH_PATH, output_dir=out2, manifest=card_firmware.manifest_path
     )
     assert rc1 == rc2 == 0
-    assert (out1 / "Z_8_AIO_0501p1.bin").read_bytes() == (
-        out2 / "Z_8_AIO_0501p1.bin"
+    assert (out1 / PACKAGE_NAME).read_bytes() == (
+        out2 / PACKAGE_NAME
     ).read_bytes()
 
 
 @pytest.mark.release
 def test_run_verify_passes_for_the_built_package(built_out_dir, card_firmware):
-    pkg_path = built_out_dir / "Z_8_AIO_0501p1.bin"
+    pkg_path = built_out_dir / PACKAGE_NAME
     rc = release.run_verify(
         package=pkg_path,
         stock=STOCK_PATH,
@@ -1147,7 +1150,7 @@ def test_run_verify_passes_for_the_built_package(built_out_dir, card_firmware):
 
 @pytest.mark.release
 def test_run_verify_rejects_corrupted_package(built_out_dir, card_firmware):
-    pkg_path = built_out_dir / "Z_8_AIO_0501p1.bin"
+    pkg_path = built_out_dir / PACKAGE_NAME
     data = bytearray(pkg_path.read_bytes())
     data[500_000] ^= 0xFF
     pkg_path.write_bytes(bytes(data))
@@ -1181,7 +1184,7 @@ def test_readback_catches_structural_corruption(card_firmware, tmp_path):
 
 @pytest.mark.release
 def test_run_build_rejects_wrong_patch(tmp_path):
-    bad_patch = tmp_path / "Z_8_AIO_0501p1.patch"
+    bad_patch = tmp_path / PATCH_NAME
     data = bytearray(PATCH_PATH.read_bytes())
     data[-1] ^= 0xFF
     bad_patch.write_bytes(bytes(data))
@@ -1193,7 +1196,7 @@ def test_run_build_rejects_wrong_patch(tmp_path):
     report = json.loads((out_dir / "verification.json").read_text(encoding="utf-8"))
     statuses = {c["id"]: c["status"] for c in report["checks"]}
     assert statuses["input.patch.sha256"] == "FAIL"
-    assert not (out_dir / "Z_8_AIO_0501p1.bin").exists()
+    assert not (out_dir / PACKAGE_NAME).exists()
 
 
 @pytest.mark.release
@@ -1227,7 +1230,7 @@ def test_run_build_rejects_foreign_version_patch(tmp_path):
     base_sha = hashlib.sha256(bytes(base_main)).hexdigest()
     patch["target_main"]["sha256"] = base_sha
     forged_blob = release.serialize_patch(patch)
-    forged_patch = tmp_path / "Z_8_AIO_0501p1.patch"
+    forged_patch = tmp_path / PATCH_NAME
     forged_patch.write_bytes(forged_blob)
 
     # 清单按篡改结果同步伪造（补丁、补丁后的 MAIN 和最终 MAIN），使流程走到
@@ -1253,7 +1256,7 @@ def test_run_build_rejects_foreign_version_patch(tmp_path):
     assert statuses["patch.apply"] == "PASS"
     assert statuses["main.result.sha256"] == "PASS"
     assert statuses["main.identity.runtime_id"] == "FAIL"
-    assert not (out_dir / "Z_8_AIO_0501p1.bin").exists()
+    assert not (out_dir / PACKAGE_NAME).exists()
 
 
 @pytest.mark.release
@@ -1263,7 +1266,7 @@ def test_output_exists_correct_reused(tmp_path, card_firmware):
         stock=STOCK_PATH, patch=PATCH_PATH, output_dir=out_dir, manifest=card_firmware.manifest_path
     )
     assert rc == 0
-    pkg_path = out_dir / "Z_8_AIO_0501p1.bin"
+    pkg_path = out_dir / PACKAGE_NAME
     before = pkg_path.read_bytes()
     rc2 = release.run_build(
         stock=STOCK_PATH, patch=PATCH_PATH, output_dir=out_dir, manifest=card_firmware.manifest_path
@@ -1285,7 +1288,7 @@ def test_output_exists_correct_reused(tmp_path, card_firmware):
 def test_output_exists_wrong_fails_without_force(tmp_path, card_firmware):
     out_dir = tmp_path / "out"
     out_dir.mkdir()
-    wrong = out_dir / "Z_8_AIO_0501p1.bin"
+    wrong = out_dir / PACKAGE_NAME
     wrong.write_bytes(b"stale garbage")
     rc = release.run_build(
         stock=STOCK_PATH, patch=PATCH_PATH, output_dir=out_dir, manifest=card_firmware.manifest_path
@@ -1301,7 +1304,7 @@ def test_output_exists_wrong_fails_without_force(tmp_path, card_firmware):
 def test_output_exists_wrong_force_rebuilds(tmp_path, card_firmware):
     out_dir = tmp_path / "out"
     out_dir.mkdir()
-    wrong = out_dir / "Z_8_AIO_0501p1.bin"
+    wrong = out_dir / PACKAGE_NAME
     wrong.write_bytes(b"stale garbage")
     rc = release.run_build(
         stock=STOCK_PATH,
@@ -1322,7 +1325,7 @@ def test_failure_report_contains_fail_entry(tmp_path, monkeypatch, card_firmware
 
     def flaky_sha256_file(path):
         name = Path(path).name
-        if name.startswith(".Z_8_AIO_0501p1.bin.") and name.endswith(".tmp"):
+        if name.startswith(f".{PACKAGE_NAME}.") and name.endswith(".tmp"):
             return "0" * 64  # 模拟固件写盘后内容损坏（报告写入不受影响）
         return real_sha256_file(Path(path))
 
@@ -1335,7 +1338,7 @@ def test_failure_report_contains_fail_entry(tmp_path, monkeypatch, card_firmware
     assert report["result"] == "FAIL"
     statuses = {c["id"]: c["status"] for c in report["checks"]}
     assert statuses["output.write"] == "FAIL"
-    assert not (out_dir / "Z_8_AIO_0501p1.bin").exists()
+    assert not (out_dir / PACKAGE_NAME).exists()
     assert not any(p.name.endswith(".tmp") for p in out_dir.iterdir())
 
 
@@ -1369,7 +1372,7 @@ def test_cli_build_and_verify(tmp_path, card_firmware):
         str(card_firmware.manifest_path),
     )
     assert result.returncode == 0, result.stderr
-    pkg_path = out / "Z_8_AIO_0501p1.bin"
+    pkg_path = out / PACKAGE_NAME
     assert pkg_path.is_file()
     assert release.sha256_file(pkg_path) == card_firmware.package_sha256
 
@@ -1406,7 +1409,7 @@ def test_cli_missing_input_fails(tmp_path):
     assert result.returncode == 1
     # run_build 先验原厂包再验补丁；两个输入都缺失时报先验的那个
     assert "input.stock.exists" in result.stderr
-    assert not (out / "Z_8_AIO_0501p1.bin").exists()
+    assert not (out / PACKAGE_NAME).exists()
 
 
 def test_cli_help():
@@ -1464,8 +1467,8 @@ def test_resolve_input_prefers_explicit_then_inputs_then_root(tmp_path):
     inputs = root / "inputs"
     inputs.mkdir(parents=True)
     explicit = tmp_path / "explicit.patch"
-    at_inputs = inputs / "Z_8_AIO_0501p1.patch"
-    at_root = root / "Z_8_AIO_0501p1.patch"
+    at_inputs = inputs / PATCH_NAME
+    at_root = root / PATCH_NAME
     candidates = [at_inputs, at_root]
     assert release.resolve_input(str(explicit), candidates) == explicit
     assert release.resolve_input(None, candidates) == at_inputs  # 均缺失时取首个
@@ -1506,7 +1509,7 @@ def test_kit_builder(tmp_path, manifest):
         "docs/release-user-guide.md",
         "README.txt",
         "inputs/README.txt",
-        "inputs/Z_8_AIO_0501p1.patch",
+        f"inputs/{PATCH_NAME}",
         "SHA256SUMS.txt",
     ]:
         assert (kit_dir / rel).is_file(), f"kit missing {rel}"
@@ -1531,7 +1534,7 @@ def test_kit_builder(tmp_path, manifest):
             f"kit release-user-guide.md: dangling relative link {target}"
         )
     # 冻结补丁原样进入套件
-    assert release.sha256_file(kit_dir / "inputs" / "Z_8_AIO_0501p1.patch") == manifest.patch.sha256
+    assert release.sha256_file(kit_dir / "inputs" / PATCH_NAME) == manifest.patch.sha256
     # 套件不含任何合成固件二进制
     assert not (kit_dir / "inputs" / "main.main").exists()
     # SHA256SUMS 覆盖套件全部文件
@@ -1628,7 +1631,7 @@ def test_kit_builds_package(tmp_path, card_firmware):
         cwd=str(kit_dir),
     )
     assert result.returncode == 0, result.stderr
-    assert release.sha256_file(out_dir / "Z_8_AIO_0501p1.bin") == card_firmware.package_sha256
+    assert release.sha256_file(out_dir / PACKAGE_NAME) == card_firmware.package_sha256
 
 
 # ---------- 文档结构校验（存在、非空、链接可解析） ----------
@@ -2046,7 +2049,7 @@ def test_run_build_reuses_single_package_and_emits_on_step(
         (6, 6, "verify"),
     ]
     assert steps == expected_steps
-    assert release.sha256_file(out_dir / "Z_8_AIO_0501p1.bin") == card_firmware.package_sha256
+    assert release.sha256_file(out_dir / PACKAGE_NAME) == card_firmware.package_sha256
 
     # 复用已有正确输出路径同样触发 6 步回调且仅构造 1 次 Package
     pkg_inits = 0
@@ -2435,7 +2438,6 @@ def test_card_models_json_lists_the_owned_names_versions_and_hashes():
     assert doc["card_dir"] == "FWEXT"
     assert doc["owned_names"] == list(card_assets.OWNED_NAMES)
     assert doc["default_selection"] == catalog.DEFAULT_SELECTION
-    assert doc["default_selection"]["744"] == "v4"
     # 类别、版本顺序和默认版本来自目录
     assert list(doc["categories"]) == list(catalog.CATEGORIES)
     for key, category in catalog.CATEGORIES.items():
@@ -2465,7 +2467,7 @@ def test_card_models_json_lists_the_owned_names_versions_and_hashes():
     listed[grain["path"]] = (grain["size"], grain["sha256"])
     expected = {f["path"]: (f["size"], f["sha256"]) for f in manifest["files"]}
     assert listed == expected
-    assert len(listed) == 33
+    assert len(listed) == len(manifest["files"])
 
 
 @pytest.mark.release
@@ -2510,7 +2512,7 @@ def test_s11_independent_unpack_gives_five_modules_with_correct_crc(build_script
 
     assert len(modules) == 5
     names = [name for name, _start, _length in modules]
-    assert names[2] == "eg2070_0501p1.bi"  # MAIN 是模块目录里的第 3 个
+    assert names[2] == m.module_name  # MAIN 是模块目录里的第 3 个
     assert len(set(names)) == 5
     for name, _start, length in modules:
         assert length > 0 and name

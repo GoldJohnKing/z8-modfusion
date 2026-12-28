@@ -78,7 +78,12 @@ def test_base_probe_hits_chain_head_and_handler_without_card(fallback_main, tmp_
     assert result["names_hit"]["chain-head"] >= 1
     assert result["names_hit"]["chain-base-handler"] >= 1
     assert result["names_unhit"] == []
-    assert result["probe_sites"] == {"0x4032e130": "chain-head", "0x401ee070": "chain-base-handler"}
+    from z8aio import z8ext_base
+
+    assert result["probe_sites"] == {
+        hex(z8ext_base.CHAIN_HEAD_VA): "chain-head",
+        hex(smoke.CHAIN_BASE_HANDLER_Z8EXT): "chain-base-handler",
+    }
 
 
 @pytest.mark.release
