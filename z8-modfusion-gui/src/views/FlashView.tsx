@@ -10,7 +10,7 @@ import {
   XCircle,
 } from "lucide-preact";
 import { CardPicker } from "../components/CardPicker";
-import { CameraChecklist } from "../components/CameraChecklist";
+import { CameraNextStepNotice } from "../components/CameraNextStepNotice";
 import { OldBinsModal } from "../components/OldBinsModal";
 import { RecipeSelector } from "../components/RecipeSelector";
 import {
@@ -406,10 +406,7 @@ export function FlashView(props: FlashViewProps) {
             </div>
           )}
 
-          <CameraChecklist
-            mode={props.mode}
-            guidance={selectedRecipe?.camera_guidance ?? []}
-          />
+          <CameraNextStepNotice mode={props.mode} />
 
           <details class="rounded-xl border border-zinc-200/80 dark:border-zinc-800 px-3.5 py-2.5 text-[12px]">
             <summary class="cursor-pointer font-medium text-zinc-600 dark:text-zinc-300">
