@@ -1,6 +1,6 @@
 [package]
 name = "z8-modfusion-gui"
-version = "2.0.0"
+version = "2.0.1"
 description = "Nikon Z8 ModFusion Firmware Generator (Tauri v2)"
 authors = ["GoldJohnKing"]
 license = "AGPL-3.0-only"
