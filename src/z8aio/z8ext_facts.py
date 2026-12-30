@@ -364,7 +364,7 @@ def text_handler_ranges(
     如果找不到两对有效区间，抛出 ValueError。
     """
     if handler_va is None:
-        handler_va = z8ext_base.CHAIN_HANDLER_VA
+        handler_va = z8ext_base.LIVE_UI_MENU_TEXT_VA
     ranges: list[tuple[int, int]] = []
     pending_first: int | None = None
     for i in range(TEXT_HANDLER_PROLOGUE_WORDS):

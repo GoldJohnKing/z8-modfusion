@@ -41,37 +41,29 @@ Z8EXT_COMMIT = z8ext_nfp.Z8EXT_COMMIT
 
 BASE_IDENTITY = "04.71.p3"
 BASE_PACKAGE_NAME = "Z_8_0471.bin"
-DEFAULT_OUT = REPO_ROOT / "build" / "base-z8ext-c471-a526bf7"
+DEFAULT_OUT = REPO_ROOT / "build" / "base-z8ext-c471-6cd9846"
 
 FONT = REPO_ROOT / "build" / "inputs" / "fonts" / "NotoSansSC[wght].ttf"
 FONT_SHA256 = "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
 
 LLVM_BIN = z8ext_nfp.LLVM21_BIN
 LIVE_CLANG = LLVM_BIN / "clang-21"
-MOVIE_CLANG = (
-    REPO_ROOT
-    / "tools"
-    / "llvm-18.1.8-noble"
-    / "usr"
-    / "lib"
-    / "llvm-18"
-    / "bin"
-    / "clang-18"
-)
+MOVIE_CLANG = LIVE_CLANG
 
-BASE_MAIN_SHA256 = "f657a9a87a9a13e485711315cb56ddff603157791cc4a3b4f4397e99eeeaa8fd"
-BASE_PACKAGE_SHA256 = "6fca6c284408ff2970d0b9236eca1cb7516dabbf17c87ab7a4626d8aa23f4224"
-BASE_BUILD_ID = 0xE7960A6B
+BASE_MAIN_SHA256 = "01a896610072074a35af3be948bd7fca1db1cfb5f787c88dee196e7bb1b210c9"
+BASE_PACKAGE_SHA256 = "6062e2651c5c26e3e21d540c47c116a638d192616fc8c4ce69edde9018264b80"
+BASE_BUILD_ID = 0x592E983B
 BASE_STAGE_SHA256 = {
-    "stage0/stage0.main": "050101239ff737370bfb6ab9bd6b193a2364f393fb2b804e357fce0cc662bedf",
-    "stage1/stage1.main": "4843813c09a46e43ea62dd940282457d9999a64882e63e02278e9295a12563ea",
-    "stage2/stage2.main": "7f13383e3fe70305cc2b56e1fde0daffe2a3285137efabe63f1169e124ac1ab5",
+    "stage0/stage0.main": "a4577f96be26e1401487f2691cf8d4525c98f3de2120aa06f973d5cdf39b8bba",
+    "stage1/stage1.main": "d1355a8a41e1dfba2f27bca50e6c3d2849190b27fb6c87b952f813ed81113b5c",
+    "stage2/stage2.main": "6fe8c99d4fe52c22a4fa93ce3a5cabfe381cebac18ed27498082e10da2b40fa9",
 }
 
 RUNTIME_VA = 0x4019F020
 WANTED_VA = 0x4019FB0C
 CHAIN_HEAD_VA = 0x4032E130
-CHAIN_HANDLER_VA = 0x401ED61C
+CHAIN_HANDLER_VA = 0x4136AE28
+LIVE_UI_MENU_TEXT_VA = 0x401ED61C
 CHAIN_MISS_EXIT_VA = 0x401FDD84
 CHAIN_CONT_VA = 0x4032E134
 NRAW_SITE_VA = 0x40F3E78C
@@ -335,6 +327,10 @@ def build_command(out_dir: Path) -> list[str]:
         str(out_dir),
         "--profile",
         "full",
+        "--enable",
+        "burst-precapture",
+        "--enable",
+        "gyroflow",
         "--with-nfp-bundle",
         str(z8ext_nfp.BUNDLE_DIR),
         "--version",

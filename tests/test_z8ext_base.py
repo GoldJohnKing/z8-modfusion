@@ -67,6 +67,10 @@ def test_build_command_is_the_fixed_command_line_of_the_spec(tmp_path):
         str(out),
         "--profile",
         "full",
+        "--enable",
+        "burst-precapture",
+        "--enable",
+        "gyroflow",
         "--with-nfp-bundle",
         str(zb.z8ext_nfp.BUNDLE_DIR),
         "--version",
@@ -230,7 +234,7 @@ def _fake_build(monkeypatch, tmp_path: Path, manifest: str) -> tuple[dict, dict]
     recorders = {"shape": [], "symbols": []}
     font = tmp_path / "font.ttf"
     font.write_bytes(b"font")
-    for name in ("clang-21", "clang-18", "ld.lld"):
+    for name in ("clang-21", "ld.lld"):
         (tmp_path / name).write_bytes(b"")
 
     def fake_run_tool(cmd, cwd=None, check=True):
@@ -248,7 +252,7 @@ def _fake_build(monkeypatch, tmp_path: Path, manifest: str) -> tuple[dict, dict]
     monkeypatch.setattr(zb, "FONT", font)
     monkeypatch.setattr(zb, "FONT_SHA256", hashlib.sha256(b"font").hexdigest())
     monkeypatch.setattr(zb, "LIVE_CLANG", tmp_path / "clang-21")
-    monkeypatch.setattr(zb, "MOVIE_CLANG", tmp_path / "clang-18")
+    monkeypatch.setattr(zb, "MOVIE_CLANG", tmp_path / "clang-21")
     monkeypatch.setattr(zb, "LLVM_BIN", tmp_path)
     hashes = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
     monkeypatch.setattr(zb, "BASE_MAIN_SHA256", hashes["main.main"])

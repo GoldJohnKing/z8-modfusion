@@ -36,7 +36,7 @@ def _probe(main: Path, out_dir: Path, **kwargs) -> dict:
 def test_new_constants():
     assert smoke.NF_MOD_ALL == 0x1FF
     assert not hasattr(smoke, "NF_MOD_ALL_Z8EXT")
-    assert smoke.CHAIN_BASE_HANDLER_Z8EXT == 0x401ED61C
+    assert smoke.CHAIN_BASE_HANDLER_Z8EXT == 0x4136AE28
     assert smoke.Z8EXT_BASE_GATES == {"chain-head", "chain-base-handler"}
 
 

@@ -39,7 +39,7 @@ EXPECTED_PROBE_SITES: dict[int, str] = {
     0x44F6D0F8: "chain-cardwav-stub",
     0x44F71040: "chain-spaf-entry",
     0x44F71800: "chain-shim",
-    0x401ED61C: "chain-base-handler",
+    0x4136AE28: "chain-base-handler",
     0x44F71840: "nraw-shim",
     0x44F71880: "liveguard-shim",
     0x44F74000: "spaf-defaults-shim",
@@ -320,7 +320,7 @@ def test_probe_sites_gates_and_enabled_mask_match_plan_b():
     # 处理器换成 z8-extended 的 0x401EE070
     assert smoke.PROBE_SITES[0x4032E130] == "chain-head"
     assert smoke.PROBE_SITES[0x4032DB6C] == "spaf-textquery-stub"
-    assert smoke.PROBE_SITES[0x401ED61C] == "chain-base-handler"
+    assert smoke.PROBE_SITES[0x4136AE28] == "chain-base-handler"
     assert smoke.PROBE_SITES[0x44F6D0F8] == "chain-cardwav-stub"
 
 

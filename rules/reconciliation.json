@@ -1,6 +1,6 @@
 {
  "schema": "z8aio-reconciliation/v1",
- "note": "对账表：每个交点有且仅有一条处置。2026-12-10 起 compose() 在每次构建末尾调用 assert_coverage 与 assert_single_writer（此前只在 tests/test_compose.py 里执行）。条目按 z8aio.rules 的规则分类；action 记录处置依据。expected 字段是说明性记录，compose() 不读取它，也不参与构建期断言。2026-12-21 按 z8-extended a526bf7 底座重建：底座写入集的 owner 名是 z8ext；expected 里 base 开头的字节取自 build/base-z8ext-c471-a526bf7/main.main。expected 里新键的写法：*_word 是指令字的数值，*_bytes 是同一字在内存里的字节序（小端）；沿用的旧键 spaf_preimage 与 cardwav_word 是内存字节序。",
+ "note": "对账表：每个交点有且仅有一条处置。2026-12-10 起 compose() 在每次构建末尾调用 assert_coverage 与 assert_single_writer（此前只在 tests/test_compose.py 里执行）。条目按 z8aio.rules 的规则分类；action 记录处置依据。expected 字段是说明性记录，compose() 不读取它，也不参与构建期断言。按 z8-extended 6cd9846 底座重建：底座写入集的 owner 名是 z8ext；expected 里 base 开头的字节取自 build/base-z8ext-c471-6cd9846/main.main。expected 里新键的写法：*_word 是指令字的数值，*_bytes 是同一字在内存里的字节序（小端）；沿用的旧键 spaf_preimage 与 cardwav_word 是内存字节序。",
  "entries": [
   {
    "site": "va:0x4032E130",
@@ -11,11 +11,11 @@
     "z8aio/chain"
    ],
    "rule": "R2",
-   "action": "三方链（实测派生，z8-extended 底座适配）：z8-extended 底座在 0x4032E130 挂了 b 0x401ED61C（底座字 17fafd3b），指向它的文本处理器 live_ui_menu_text。链首改写为 b card-wav 单元入口 0x44F6D0F8；card-wav 落空分支重编码指向 spaf 入口（尾部页 A 的 core+0x40，0x44F71040）；spaf 落空出口重编码指向解栈跳板 0x44F71800（32 B），跳板恢复参数后跳 0x401ED61C。处理器压 48 字节栈帧，认 id 0x1F40..0x1F4A 与 0x1F50..0x1F6F，命中则处理后返回；未命中时在 0x401FDD80 重放原厂首条指令 mov x9,#0xac48，经落空出口 0x401FDD84 跳回原厂续行 0x4032E134（该字保持底座原样 d299ab88，等于原厂）。合成只改 0x4032E130 一个字：spaf 的两段写入和 card-wav 的钩字按本条处置，终写者是 z8aio/chain；链首字与 card-wav 钩字同值（f2fb3015）。card-wav 的标签 id 区间随链迁移到 [0xFAE,0xFC3)（见 id:3137 条目）。",
+   "action": "三方链（实测派生，z8-extended 底座适配）：z8-extended 底座在 0x4032E130 挂了 b 0x4136AE28（底座字 1440f33e），指向 lut_dial_text（未命中再调 live_ui_menu_text 0x401ED61C）。链首改写为 b card-wav 单元入口 0x44F6D0F8；card-wav 落空分支重编码指向 spaf 入口（尾部页 A 的 core+0x40，0x44F71040）；spaf 落空出口重编码指向解栈跳板 0x44F71800（32 B），跳板恢复参数后跳 0x4136AE28。lut_dial_text 认 0x1F4B..0x1F4F，live_ui_menu_text 认 0x1F40..0x1F4A 与 0x1F50..0x1F6F，命中则返回；未命中时在 0x401FDD80 重放原厂首条指令 mov x9,#0xac48，经落空出口 0x401FDD84 跳回原厂续行 0x4032E134（该字保持底座原样 d299ab88，等于原厂）。合成只改 0x4032E130 一个字：spaf 的两段写入和 card-wav 的钩字按本条处置，终写者是 z8aio/chain；链首字与 card-wav 钩字同值（f2fb3015）。card-wav 的标签 id 区间随链迁移到 [0xFAE,0xFC3)（见 id:3137 条目）。",
    "expected": {
-    "z8ext_word": "17fafd3b",
-    "z8ext_bytes": "3bfdfa17",
-    "z8ext_handler": "0x401ED61C",
+    "z8ext_word": "1440f33e",
+    "z8ext_bytes": "3ef34014",
+    "z8ext_handler": "0x4136AE28",
     "handler_frame": 48,
     "handler_id_ranges": [
      "0x1F40..0x1F4A",
@@ -55,9 +55,9 @@
     "z8aio/identity"
    ],
    "rule": "R4",
-   "action": "身份 public version 指令族：上游全部跳过（spaf 04.47.l1、card-wav 04.23.w0），identity.py 终写 05.02.p1。z8-extended 底座在这里是它自己的身份 04.71.p3（12 字节里 2 字节与原厂不同）。",
+   "action": "身份 public version 指令族：上游全部跳过（spaf 04.47.l1、card-wav 04.23.w0），identity.py 终写 05.03.p0。z8-extended 底座在这里是它自己的身份 04.71.p3（12 字节里 2 字节与原厂不同）。",
    "expected": {
-    "final": "05.02.p1",
+    "final": "05.03.p0",
     "base_bytes": "08868652c8e5a67229068052",
     "base_diff_bytes": 2
    }
@@ -71,9 +71,9 @@
     "z8aio/identity"
    ],
    "rule": "R4",
-   "action": "identity_runtime：上游全部跳过，identity.py 终写 05.02.p1。z8-extended 底座在这里是 04.71.p3（4 字节与原厂不同）。",
+   "action": "identity_runtime：上游全部跳过，identity.py 终写 05.03.p0。z8-extended 底座在这里是 04.71.p3（4 字节与原厂不同）。",
    "expected": {
-    "final": "05.02.p1",
+    "final": "05.03.p0",
     "base_bytes": "30342e37312e703300",
     "base_diff_bytes": 4
    }
@@ -87,9 +87,9 @@
     "z8aio/identity"
    ],
    "rule": "R4",
-   "action": "identity_trailer：上游全部跳过，identity.py 终写 05.02.p1。z8-extended 底座在这里是 04.71.p3（4 字节与原厂不同）。",
+   "action": "identity_trailer：上游全部跳过，identity.py 终写 05.03.p0。z8-extended 底座在这里是 04.71.p3（4 字节与原厂不同）。",
    "expected": {
-    "final": "05.02.p1",
+    "final": "05.03.p0",
     "base_bytes": "30342e37312e703300",
     "base_diff_bytes": 4
    }
@@ -282,31 +282,31 @@
     "base_hooks": [
      {
       "va": "0x403DB694",
-      "hook": "b ext_menu_page_lookup 0x401B7484",
+      "hook": "b lut_dial_menu_page_lookup 0x4136AD68",
       "stock_word": "7100181f",
-      "z8ext_word": "17f77166",
-      "z8ext_bytes": "6671f717"
+      "z8ext_word": "143e3db5",
+      "z8ext_bytes": "b53d3e14"
      },
      {
       "va": "0x40D60EC8",
-      "hook": "b live_ui_system_dispatch",
+      "hook": "b z8_system_dispatch",
       "stock_word": "a9bc63f9",
-      "z8ext_word": "17d23488",
-      "z8ext_bytes": "8834d217"
+      "z8ext_word": "1417fea1",
+      "z8ext_bytes": "a1fe1714"
      },
      {
       "va": "0x40618B84",
       "hook": "bl pb_ui_wait_wrap",
       "stock_word": "97f6f9f3",
-      "z8ext_word": "97edfa01",
-      "z8ext_bytes": "01faed97"
+      "z8ext_word": "97edfa26",
+      "z8ext_bytes": "26faed97"
      },
      {
       "va": "0x40618BE0",
       "hook": "bl pb_ui_poll_wrap",
       "stock_word": "97f6f97d",
-      "z8ext_word": "97edf7ef",
-      "z8ext_bytes": "eff7ed97"
+      "z8ext_word": "97edf812",
+      "z8ext_bytes": "12f8ed97"
      }
     ]
    }
@@ -371,9 +371,9 @@
     "z8aio/identity"
    ],
    "rule": "R4",
-   "action": "变长模块尾部横幅（13 字节，'Ver.'+身份+NUL，CRC 之前）：位于尾部页 D 的末尾 13 字节 0x44F74FF3，也就是合成 MAIN（81,874,944 字节）的末 13 字节，文件偏移 0x4E14FF3。card-wav 不写横幅，不是本条的当事方：合成去掉 card-wav 追加区末尾的上游横幅 Ver.04.23.w0（追加区末尾 0x44F70708），补零到页边界，card-wav 的登记写入里没有这 13 字节。identity.py 是唯一的写者，终写 Ver.05.02.p1。底座自己的横幅 Ver.04.71.p3 在它镜像的末尾（0x44F64950 起 13 字节），叠加后不在末尾。",
+   "action": "变长模块尾部横幅（13 字节，'Ver.'+身份+NUL，CRC 之前）：位于尾部页 D 的末尾 13 字节 0x44F74FF3，也就是合成 MAIN（81,874,944 字节）的末 13 字节，文件偏移 0x4E14FF3。card-wav 不写横幅，不是本条的当事方：合成去掉 card-wav 追加区末尾的上游横幅 Ver.04.23.w0（追加区末尾 0x44F70708），补零到页边界，card-wav 的登记写入里没有这 13 字节。identity.py 是唯一的写者，终写 Ver.05.03.p0。底座自己的横幅 Ver.04.71.p3 在它镜像的末尾（0x44F64950 起 13 字节），叠加后不在末尾。",
    "expected": {
-    "final": "Ver.05.02.p1\\x00",
+    "final": "Ver.05.03.p0\\x00",
     "len": 13,
     "file_offset": "0x4E14FF3",
     "page_d_offset": "0xFF3",
