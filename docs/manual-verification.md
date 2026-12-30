@@ -34,9 +34,8 @@
 `fsck.exfat -v` 与其 `verify_card_catalog` 双重验收。
 本地缺失时执行 `uv run python tools-src/exfat-inject/build_r31_card.py
 --preset all` 重建；`fen-legacy` 预设要加 `--r17-legacy-dir DIR`，指向
-旧版六个插件文件（`STARTUP-Z8.0` 与五个 `.wlm`）所在目录，主检出的
-`refs/fenestra-z8/research/z8-live/nfp-builder/z8livefilmsim/FENESTRA/`
-下有这六个文件。每次运行均先把模板卡稀疏复制到临时路径再挂载，不直接
+旧版插件文件（`STARTUP-Z8.0` 与五个 `.wlm`）所在目录，本地输入路径为
+`build/inputs/r17-legacy-fenestra/`。每次运行均先把模板卡稀疏复制到临时路径再挂载，不直接
 挂载 `build/cards/` 下的只读基准模板卡。
 
 | 编号 | 核验内容 | 虚拟卡输入（挂载临时副本） | 通过标准 |

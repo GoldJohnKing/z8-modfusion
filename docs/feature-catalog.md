@@ -16,7 +16,7 @@
 
 ### 1. z8-extended 扩展
 
-上游：[YCX81/z8-extended](https://github.com/YCX81/z8-extended)。全部功能直接编译在固件里，不需要插件文件，存储卡上只需要一个 `FWEXT` 目录。入口在「设定菜单」第 0 行 `Z8 扩展设置`（页面 `0x5D5`），根页有 10 行：实况照片、胶片模拟 / HDF、3D LUT 调色、C64 滤镜槽、竖屏录像、慢与快动作 (S&Q)、人脸优先与注册、对焦策略、诊断与恢复默认、返回。每一行按机身 `?` 键可以打开多行可滚动的帮助页。卡上有 `SAFE.FLAG`，或者两张卡上都没有 `FWEXT` 目录时，扩展功能进入安全旁路，根页只剩 4 行。本节的截图来自上游仓库。
+上游：[YCX81/z8-extended](https://github.com/YCX81/z8-extended)。全部功能直接编译在固件里，不需要插件文件，存储卡上只需要一个 `FWEXT` 目录。入口在「设定菜单」第 0 行 `Z8 扩展设置`（页面 `0x5D5`），提供实况照片、胶片模拟 / HDF、3D LUT 调色、C64 滤镜槽、竖屏录像、视频双卡录制、Gyroflow 数据、慢与快动作 (S&Q)、连拍速度、人脸优先与注册、对焦策略、DX 镜头允许 FX 画幅、诊断与恢复默认等入口。每一行按机身 `?` 键可以打开多行可滚动的帮助页。卡上有 `SAFE.FLAG`，或者两张卡上都没有 `FWEXT` 目录时，扩展功能进入安全旁路，根页只剩 4 行。本节的截图来自上游仓库。
 
 | 功能 | 截图 | 项目来源 |
 |---|---|---|
@@ -31,6 +31,13 @@
 | C64 Picture Control 滤镜槽：把照片与视频的自定义优化校准槽位从原厂 9 槽扩展到 64 槽，槽位上限可选 64、32、9 三档，可以选择首选存储卡，并提供 `[FC]C-10` 至 `[FC]C-64` 的原生图标和 Fn 拨盘切槽。 | ![i 菜单的 C-10 图标](https://raw.githubusercontent.com/YCX81/z8-extended/80f3a63bf7f56cbee4738c138c46f388f0c49529/docs/images/v715-c64-imenu-zh.png) ![Fn 拨盘切槽](https://raw.githubusercontent.com/YCX81/z8-extended/80f3a63bf7f56cbee4738c138c46f388f0c49529/docs/images/v715-c64-fn-strip-zh.png) | [z8-extended](https://github.com/YCX81/z8-extended/tree/80f3a63bf7f56cbee4738c138c46f388f0c49529) |
 | 竖屏录像（Portrait Video）：在「Z8 扩展设置」根页就地开关，录像文件与回放元数据里保留正确的竖屏方向信息，开关状态保存到存储卡。 | ![竖屏录像待机](https://raw.githubusercontent.com/YCX81/z8-extended/80f3a63bf7f56cbee4738c138c46f388f0c49529/docs/images/portrait-video-standby.png) ![竖屏录像画面](https://raw.githubusercontent.com/YCX81/z8-extended/80f3a63bf7f56cbee4738c138c46f388f0c49529/docs/images/portrait-video-rec.png) | [z8-extended](https://github.com/YCX81/z8-extended/tree/80f3a63bf7f56cbee4738c138c46f388f0c49529) |
 | 原生慢与快动作（S&Q）：提供 5 档慢动作（24p、25p、30p、50p、60p）和 6 档快动作（2x、4x、8x、12x、24x、30x）。H.264、H.265 和 Proxy MP4 走一条录制管线，ProRes 和 N-RAW 走另一条，两条管线都支持。入口有三处：视频拍摄菜单第 45 行（子菜单共 13 行）、g2 自定义控制第 94 项和 g1 视频 i 菜单第 39 项。S&Q 激活时录像固定静音，子菜单里没有静音开关，可用的档位随当前拍摄帧率限定。 | ![视频拍摄菜单第 45 行](https://raw.githubusercontent.com/YCX81/z8-extended/80f3a63bf7f56cbee4738c138c46f388f0c49529/docs/images/v717r31-video-menu-row45-sq.png) ![S&Q 菜单页](https://raw.githubusercontent.com/YCX81/z8-extended/80f3a63bf7f56cbee4738c138c46f388f0c49529/docs/images/c471-sq-page551-zh.png) ![g2 绑定 S&Q](https://raw.githubusercontent.com/YCX81/z8-extended/80f3a63bf7f56cbee4738c138c46f388f0c49529/docs/images/v717r31-g2-fn2-bound-sq.png) ![g1 视频 i 菜单的 S&Q](https://raw.githubusercontent.com/YCX81/z8-extended/80f3a63bf7f56cbee4738c138c46f388f0c49529/docs/images/v717r31-g1-imenu-bound-sq.png) | [z8-extended](https://github.com/YCX81/z8-extended/tree/80f3a63bf7f56cbee4738c138c46f388f0c49529) |
+| 前拨轮与照片 i 菜单切换 LUT：在 3D LUT 总开关开启时，按住已分配「设定优化校准/LUT」的按键并转动前拨轮，可循环切换卡上的 LUT（创意优化校准仍调效果级别）。照片 i 菜单（f1）另提供「选择 LUT」格子。切换 .cube 文件采用连续流式载入。 | 暂无截图 | [z8-extended](https://github.com/YCX81/z8-extended) |
+| 飞鸟对焦追踪（Bird AF）：随实时取景逐帧跟踪目标并扣除机身转动，快门 1/1250 秒起跟踪鸟头，支持相位对焦四线加权滤波、运动状态机预测、FTZ 镜头近目标减速以及非 3:2 画幅坐标适配。 | 暂无截图 | [z8-extended](https://github.com/YCX81/z8-extended) |
+| 高速连拍提速（C30 40 张/秒、C120 140 张/秒）：在「Z8 扩展设置 → 连拍速度」中分别开关，默认关闭。C30 提升到 40 张/秒（支持 FX 和 DX），C120 提升到 140 张/秒（FX，最慢快门 1/160 秒），借助 NFP 的 RAW 预拍管线工作。 | 暂无截图 | [z8-extended](https://github.com/YCX81/z8-extended) |
+| 视频双卡录制：在「Z8 扩展设置 → 视频双卡录制」中配置。常规视频（H.264 / H.265 / ProRes 422 HQ）支持双卡同步录制，RAW 代理（N-RAW / ProRes RAW HQ）支持仅主卡、仅副卡、双卡或不写，具备副卡空间检查、单卡故障停录保护和 FAT32 4 GB 自动停录。 | 暂无截图 | [z8-extended](https://github.com/YCX81/z8-extended) |
+| DX 镜头允许 FX 画幅：在「Z8 扩展设置」中就地开关，默认关闭。开启后接上 DX 镜头仍按所选影像区域和视频画面尺寸拍摄。 | 暂无截图 | [z8-extended](https://github.com/YCX81/z8-extended) |
+| CL / CH RAW 预拍（实验功能）：由原厂 d3 预拍设置控制，CL 和 CH 各档速度均支持无时长限制的半按预拍（20 张/秒时上限 0.5 秒，其余最高 1 秒），未选中照片在显像前释放缓存，d3 关闭时保持原厂行为。 | 暂无截图 | [z8-extended](https://github.com/YCX81/z8-extended) |
+| Gyroflow 运动数据（实验功能）：在「Z8 扩展设置 → Gyroflow 数据」中开关（关闭、开启、原始，默认关闭）。录像时记录陀螺仪、加速度计、卷帘快门和机身防抖传感器位移，录后后台写入 MOV/MP4（N-RAW 另存同名 .gcsv 文件）供 Gyroflow 防抖使用。 | 暂无截图 | [z8-extended](https://github.com/YCX81/z8-extended) |
 
 ### 2. NikonFirmwarePatch 功能扩展
 
