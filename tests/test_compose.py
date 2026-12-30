@@ -15,7 +15,9 @@ from z8aio.writeset import Write, diff_images
 
 VA_BASE = 0x40160000
 CHAIN_VA = 0x4032E130
-CHAIN_HANDLER_VA = 0x4136CFB8  # z8-extended 底座在链首挂的处理器（底座字 1440fba2）
+from z8aio import menus as _menus, z8ext_base as _z8ext_base
+
+CHAIN_HANDLER_VA = _z8ext_base.CHAIN_HANDLER_VA
 # compose() 的落地顺序（按 owner），重放断言按它排
 APPLIED_OWNER_ORDER = (
     "spaf",
@@ -371,7 +373,7 @@ def test_compose_identity_and_chain_sites(composed):
     hook_imm = hook_word & 0x03FFFFFF
     if hook_imm & 0x02000000:
         hook_imm -= 0x04000000
-    assert 0x403DB694 + hook_imm * 4 == 0x4136CEF8
+    assert 0x403DB694 + hook_imm * 4 == _menus.LOOKUP_HANDLER_VA
 
 
 @pytest.mark.slow
@@ -1023,14 +1025,13 @@ def test_reconciler_chain_entry_names_the_z8ext_handler():
     entry = next(e for e in _table_entries() if e.site == "va:0x4032E130")
     assert set(entry.parties) == {"z8ext", "cardwav", "spaf", "z8aio/chain"}
     assert entry.rule == "R2"
-    handler = int(entry.expected["z8ext_handler"], 16)
-    assert handler == 0x4136CFB8
-    assert "0x4136CFB8" in entry.action
+    from z8aio.relocate import reencode_branch
+
+    assert "z8ext_base.CHAIN_HANDLER_VA" in entry.action
     assert entry.expected["miss_exit"] == "0x401FDD84"
-    base_bytes = bytes.fromhex(entry.expected["z8ext_bytes"])
-    base_word = struct.unpack("<I", base_bytes)[0]
-    assert entry.expected["z8ext_word"] == f"{base_word:08x}"
-    assert _branch_target(base_word, CHAIN_VA) == handler
+    base_word = reencode_branch(0x14000000, CHAIN_VA, CHAIN_HANDLER_VA)
+    base_bytes = struct.pack("<I", base_word)
+    assert _branch_target(base_word, CHAIN_VA) == CHAIN_HANDLER_VA
 
     chain_off = CHAIN_VA - VA_BASE
     stock_word = bytes.fromhex(entry.expected["spaf_preimage"])

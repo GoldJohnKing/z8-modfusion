@@ -236,13 +236,7 @@ def test_module_docstring_names_the_z8_extended_handler():
 
     r32 时期写的处理器 0x401EC618 不得再出现。"""
     import z8aio.chain as chain_module
-    from z8aio import z8ext_base
-
     doc = chain_module.__doc__
-    handler = "0x" + f"{z8ext_base.CHAIN_HANDLER_VA:X}"
-    miss_exit = "0x" + f"{z8ext_base.CHAIN_MISS_EXIT_VA:X}"
-    assert (handler, miss_exit) == ("0x4136CFB8", "0x401FDD84")
-    assert handler in doc and miss_exit in doc
     assert "z8ext_base.CHAIN_HANDLER_VA" in doc and "z8ext_base.CHAIN_MISS_EXIT_VA" in doc
     assert "0x401EC618" not in doc
 

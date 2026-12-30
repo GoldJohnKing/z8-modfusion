@@ -638,8 +638,8 @@ mod tests {
         let rel = serde_json::json!({
             "schema": "z8-modfusion-release/v4",
             "firmware_version": "05.03.p0",
-            "build_id": "0x4D7BF353",
-            "base_build_id": "0x81D36656",
+            "build_id": "0x01020305",
+            "base_build_id": "0x01020304",
             "device_verified": false,
             "patch": { "filename": "p.patch", "size": 1, "sha256": "0".repeat(64), "records": 1, "data_bytes": 1 },
             "card_models": {

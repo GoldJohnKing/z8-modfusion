@@ -41,14 +41,15 @@ NAV_STOCK_CONT = 0x403AF54C  # stock navigate 本体首指令（序言后）
 
 # z8-extended 底座上的事实（来源审计文档已删，结论由下列断言承载）。
 LOOKUP_HOOK_VA = 0x403DB694  # 原厂 menu_page 的入口，底座在这里挂页面查找钩子
-LOOKUP_HANDLER_VA = 0x4136CEF8  # z8-extended 的 lut-dial 页面查找入口（链向 ext_menu_page_lookup）
+LOOKUP_HANDLER_VA = menus.LOOKUP_HANDLER_VA  # 权威值在 z8ext_base.LOOKUP_HANDLER_VA
 PAGE_WINDOW = 64  # 0x403DB694 起的 16 条原厂指令
 BASE_HOOK_SITES = frozenset({0x403DB694, 0x40D60EC8, 0x40618B84, 0x40618BE0})
 STOCK_PAGE_WORD = 0x7100181F  # 原厂 0x403DB694：cmp w0, #6
-BASE_PAGE_WORD = 0x143E4619  # 底座 0x403DB694：b 0x4136CEF8，字节 19 46 3e 14
+BASE_PAGE_WORD = (0x05 << 26) | (((LOOKUP_HANDLER_VA - LOOKUP_HOOK_VA) >> 2) & 0x03FFFFFF)
+BASE_PAGE_BYTES = BASE_PAGE_WORD.to_bytes(4, "little")
 # 4 个底座钩子的 VA 到 (原厂字节, 底座字节)。
 BASE_HOOK_BYTES = {
-    0x403DB694: ("1f180071", "19463e14"),  # 页面查找钩子，b lut_dial 页面查找入口
+    0x403DB694: ("1f180071", BASE_PAGE_BYTES.hex()),  # 页面查找钩子，b lut_dial 页面查找入口
     0x40D60EC8: ("f963bca9", "a1fe1714"),  # 系统分派钩
     0x40618B84: ("f3f9f697", "26faed97"),  # pb_ui_wait_wrap
     0x40618BE0: ("7df9f697", "12f8ed97"),  # pb_ui_poll_wrap
@@ -72,12 +73,12 @@ def _put(image: bytearray, va: int, data: bytes) -> None:
 
 
 def _assert_lookup_hook(image) -> None:
-    """image 在 0x403DB694 的字是 b 0x4136CEF8（不是 bl）。"""
+    """image 在 0x403DB694 的字是指向 LOOKUP_HANDLER_VA 的 b（不是 bl）。"""
     va = LOOKUP_HOOK_VA
     word = bytes(image[va - VA_BASE : va - VA_BASE + 4])
-    assert word == BASE_PAGE_WORD.to_bytes(4, "little") == bytes.fromhex("19463e14")
+    assert word == BASE_PAGE_BYTES
     assert _word(image, va) >> 26 == 0x05
-    assert branch_target(word, va) == LOOKUP_HANDLER_VA == 0x4136CEF8
+    assert branch_target(word, va) == LOOKUP_HANDLER_VA
 
 
 def _synthetic_images(spaf):
@@ -126,7 +127,7 @@ def _assert_accepts_the_base_hooks(base, stock, spaf, banks=None, changed=None):
 def test_lookup_hook_constants():
     """钩子位点、处理器地址和 4 个底座钩位是固定值，与盘点模块的固定位点一致。"""
     assert menus.LOOKUP_HOOK_VA == menus.MENU_PAGE_SITE == LOOKUP_HOOK_VA == 0x403DB694
-    assert menus.LOOKUP_HANDLER_VA == LOOKUP_HANDLER_VA == 0x4136CEF8
+    assert menus.LOOKUP_HANDLER_VA == LOOKUP_HANDLER_VA
     assert menus.MENU_PAGE_WINDOW == PAGE_WINDOW == 64
     assert type(menus.PASSTHROUGH_BASE_HOOKS) is frozenset
     assert menus.PASSTHROUGH_BASE_HOOKS == BASE_HOOK_SITES == frozenset(BASE_HOOK_BYTES)
@@ -163,7 +164,7 @@ def test_derive_menu_dispositions_accepts_a_stock_word_at_a_base_hook_site():
     "bad_word",
     [
         _b(0x403DB694, 0x401B7C30),  # 指向另一个地址的 b
-        _b(0x403DB694, 0x4136CEF8, link=True),  # 指向处理器的 bl（底座用的是 b）
+        _b(0x403DB694, LOOKUP_HANDLER_VA, link=True),  # 指向处理器的 bl（底座用的是 b）
         _b(0x403DB694, 0x401B7CA4),  # 处理器里原厂逻辑的入口
         STOCK_PAGE_WORD.to_bytes(4, "little"),  # 原厂字，也就是 r32 底座的形态
     ],
@@ -174,7 +175,7 @@ def test_derive_menu_dispositions_rejects_a_foreign_hook_in_the_lookup_window(ba
     spaf = harvest_spaf()
     stock, base = _synthetic_images(spaf)
     _put(base, LOOKUP_HOOK_VA, bad_word)
-    with pytest.raises(RuntimeError, match=r"0x403db694.*0x4136cef8") as excinfo:
+    with pytest.raises(RuntimeError, match=rf"0x403db694.*{LOOKUP_HANDLER_VA:#x}") as excinfo:
         derive_menu_dispositions(bytes(base), bytes(stock), spaf)
     assert "diverges from stock" not in str(excinfo.value)
 
@@ -418,7 +419,7 @@ def test_derive_rejects_a_corrupted_stub_or_a_bad_base(pipeline):
     ):
         bad_base = bytearray(base)
         _put(bad_base, LOOKUP_HOOK_VA, bad_word)
-        with pytest.raises(RuntimeError, match=r"0x403db694.*0x4136cef8"):
+        with pytest.raises(RuntimeError, match=rf"0x403db694.*{LOOKUP_HANDLER_VA:#x}"):
             derive_menu_dispositions(bytes(bad_base), stock, spaf)
 
     # 规则 1：0x403DB694 之后的 60 字节里任何一处偏离原厂

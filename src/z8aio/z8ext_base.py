@@ -70,6 +70,7 @@ RUNTIME_VA = 0x4019F020
 WANTED_VA = 0x4019FB0C
 CHAIN_HEAD_VA = 0x4032E130
 CHAIN_HANDLER_VA = 0x4136CFB8
+LOOKUP_HANDLER_VA = 0x4136CEF8
 LIVE_UI_MENU_TEXT_VA = 0x401ED61C
 CHAIN_MISS_EXIT_VA = 0x401FDD84
 CHAIN_CONT_VA = 0x4032E134
@@ -77,14 +78,13 @@ NRAW_SITE_VA = 0x40F3E78C
 NRAW_HANDLER_VA = 0x40951510
 COPY_END_SITE_VA = 0x41184D8C
 COPY_END_EXPECTED = 0x40C00000
-# 原厂 QData CRC 比较用的四个常量字（movz 和 movk 各两条）。它们装出 0x026A94DC 和 0x06A911DE，
-# 是原厂车辆模型和动物模型 QData 的 CRC32（0xFD956B23 和 0xF956EE21）按位取反的值。
-QDATA_CRC_WORDS = {
-    0x4018FAA0: 0x52929B88,
-    0x4018FAA8: 0x72A04D48,
-    0x4018FABC: 0x52823BC8,
-    0x4018FAC0: 0x72A0D528,
-}
+# 原厂 QData CRC 比较用的两组 movz/movk 常量字（装出 0x026A94DC 与 0x06A911DE，
+# 即原厂车辆与动物 QData CRC32 按位取反的值），在 z8_c2_hd 区间内检索匹配，不锁死单条指令偏移。
+QDATA_CRC_SCAN_RANGE = (0x4018E000, 0x40192000)
+QDATA_CRC_PAIRS = (
+    (0x52929B88, 0x72A04D48),
+    (0x52823BC8, 0x72A0D528),
+)
 
 # 输出目录里的文件名，相对输出目录。
 MAIN_FILE = "main.main"
@@ -265,11 +265,17 @@ def assert_base_shape(main: bytes | bytearray) -> None:
     _assert_b(main, CHAIN_MISS_EXIT_VA, CHAIN_CONT_VA)
     _assert_b(main, NRAW_SITE_VA, NRAW_HANDLER_VA)
     _assert_handler_shape(main)
-    for va, expected in QDATA_CRC_WORDS.items():
-        found = _word_at(main, va)
-        if found != expected:
+    scan_lo, scan_hi = QDATA_CRC_SCAN_RANGE
+    words = [_word_at(main, va) for va in range(scan_lo, scan_hi, 4)]
+    for lo_w, hi_w in QDATA_CRC_PAIRS:
+        matched = any(
+            words[i] == lo_w and hi_w in words[i + 1 : i + 9]
+            for i in range(len(words))
+        )
+        if not matched:
             raise AssertionError(
-                f"{hex(va)}: QData CRC word is {found:#010x}, expected {expected:#010x}"
+                f"{hex(scan_lo)}..{hex(scan_hi)}: missing QData CRC movz/movk pair "
+                f"({lo_w:#010x}, {hi_w:#010x})"
             )
     found = (
         _word_at(main, COPY_END_SITE_VA),

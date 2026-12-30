@@ -1,6 +1,6 @@
 {
  "schema": "z8aio-reconciliation/v1",
- "note": "对账表：每个交点有且仅有一条处置。2026-12-10 起 compose() 在每次构建末尾调用 assert_coverage 与 assert_single_writer（此前只在 tests/test_compose.py 里执行）。条目按 z8aio.rules 的规则分类；action 记录处置依据。expected 字段是说明性记录，compose() 不读取它，也不参与构建期断言。按 z8-extended 2073d65 底座重建：底座写入集的 owner 名是 z8ext；expected 里 base 开头的字节取自 build/base-z8ext-c471-2073d65/main.main。expected 里新键的写法：*_word 是指令字的数值，*_bytes 是同一字在内存里的字节序（小端）；沿用的旧键 spaf_preimage 与 cardwav_word 是内存字节序。",
+ "note": "对账表：每个交点有且仅有一条处置。compose() 在每次构建末尾调用 assert_coverage 与 assert_single_writer。条目按 z8aio.rules 的规则分类；action 记录处置依据。expected 字段是结构性记录，不写随底座构建漂移的字面地址或 Build ID（权威值见 src/z8aio/z8ext_base.py）。",
  "entries": [
   {
    "site": "va:0x4032E130",
@@ -11,11 +11,8 @@
     "z8aio/chain"
    ],
    "rule": "R2",
-   "action": "三方链（实测派生，z8-extended 底座适配）：z8-extended 底座在 0x4032E130 挂了 b 0x4136CFB8（底座字 1440fba2），指向 lut_dial_text（未命中再调 live_ui_menu_text 0x401ED61C）。链首改写为 b card-wav 单元入口 0x44F6D0F8；card-wav 落空分支重编码指向 spaf 入口（尾部页 A 的 core+0x40，0x44F71040）；spaf 落空出口重编码指向解栈跳板 0x44F71800（32 B），跳板恢复参数后跳 0x4136CFB8。lut_dial_text 认 0x1F4B..0x1F4F，live_ui_menu_text 认 0x1F40..0x1F4A 与 0x1F50..0x1F6F，命中则返回；未命中时在 0x401FDD80 重放原厂首条指令 mov x9,#0xac48，经落空出口 0x401FDD84 跳回原厂续行 0x4032E134（该字保持底座原样 d299ab88，等于原厂）。合成只改 0x4032E130 一个字：spaf 的两段写入和 card-wav 的钩字按本条处置，终写者是 z8aio/chain；链首字与 card-wav 钩字同值（f2fb3015）。card-wav 的标签 id 区间随链迁移到 [0xFAE,0xFC3)（见 id:3137 条目）。",
+   "action": "三方链（实测派生，z8-extended 底座适配）：z8-extended 底座在 0x4032E130 挂钩指向 z8ext_base.CHAIN_HANDLER_VA（lut_dial_text，未命中再调 live_ui_menu_text）。链首改写为 b card-wav 单元入口 0x44F6D0F8；card-wav 落空分支重编码指向 spaf 入口（尾部页 A 的 core+0x40，0x44F71040）；spaf 落空出口重编码指向解栈跳板 0x44F71800（32 B），跳板恢复参数后跳底座处理器。未命中时在 0x401FDD80 重放原厂首条指令 mov x9,#0xac48，经落空出口 0x401FDD84 跳回原厂续行 0x4032E134。合成只改 0x4032E130 一个字：spaf 的两段写入和 card-wav 的钩字按本条处置，终写者是 z8aio/chain；链首字与 card-wav 钩字同值（f2fb3015）。card-wav 的标签 id 区间随链迁移到 [0xFAE,0xFC3)（见 id:3137 条目）。",
    "expected": {
-    "z8ext_word": "1440fba2",
-    "z8ext_bytes": "a2fb4014",
-    "z8ext_handler": "0x4136CFB8",
     "handler_frame": 48,
     "handler_id_ranges": [
      "0x1F40..0x1F4A",
@@ -273,7 +270,7 @@
     "z8ext"
    ],
    "rule": "R4",
-   "action": "spaf 的 32 个直通桩钩子（Fenestra-lite 残留：19 个字体、10 个 UI 主循环、1 个系统派发、2 个菜单，指向 core_lite.bin 的 8 组直通桩）：合成第 1 步在换窗之后全部剔除，只留 0x4032E130（见 va:0x4032E130 条目），32 条钩字记入 skipped，spaf 不写这些位点。位点在 z8-extended 底座上的现状（docs/analysis/base-z8ext-c471-inventory.json 的 spaf_dropped_hooks，来源 core-lite-hooks.json）：28 处等于原厂，保持原厂；4 处由 z8-extended 底座自己的钩子占用（0x403DB694 页面查找钩子、0x40D60EC8 系统派发钩子、0x40618B84 与 0x40618BE0 两条 bl），底座的钩子保留，spaf 不写。按 R4 登记：每一处只有一个写者（z8ext，或者无人写），spaf 的写入跳过。合成镜像里没有分支进入这 8 组直通桩（audit/units_readonly.assert_no_branch_into_stubs）。derive_menu_dispositions 每次构建按 menus.PASSTHROUGH_BASE_HOOKS 与 PASSTHROUGH_STUB_SIGNATURES 复核。依据对账表。",
+   "action": "spaf 的 32 个直通桩钩子（Fenestra-lite 残留：19 个字体、10 个 UI 主循环、1 个系统派发、2 个菜单，指向 core_lite.bin 的 8 组直通桩）：合成第 1 步在换窗之后全部剔除，只留 0x4032E130（见 va:0x4032E130 条目），32 条钩字记入 skipped，spaf 不写这些位点。28 处等于原厂，4 处由 z8-extended 底座自己的钩子占用（menus.PASSTHROUGH_BASE_HOOKS），底座的钩子保留，spaf 不写。按 R4 登记：每一处只有一个写者。合成镜像里没有分支进入这 8 组直通桩（audit/units_readonly.assert_no_branch_into_stubs）。derive_menu_dispositions 每次构建按 menus.PASSTHROUGH_BASE_HOOKS 与 PASSTHROUGH_STUB_SIGNATURES 复核。",
    "expected": {
     "dropped_count": 32,
     "stock_count": 28,
@@ -282,10 +279,8 @@
     "base_hooks": [
      {
       "va": "0x403DB694",
-      "hook": "b lut_dial_menu_page_lookup 0x4136CEF8",
-      "stock_word": "7100181f",
-      "z8ext_word": "143e4619",
-      "z8ext_bytes": "19463e14"
+      "hook": "b lut_dial_menu_page_lookup (z8ext_base.LOOKUP_HANDLER_VA)",
+      "stock_word": "7100181f"
      },
      {
       "va": "0x40D60EC8",
@@ -358,10 +353,8 @@
     "z8aio/identity"
    ],
    "rule": "R4",
-   "action": "Build ID（文件 0x9E060）：identity.py 终写（公式：清零后整镜像 SHA-256 前 4 字节小端 | 0x01000000）。底座值 0x81D36656 被合成镜像新值覆盖。",
+   "action": "Build ID（文件 0x9E060）：identity.py 终写（公式：清零后整镜像 SHA-256 前 4 字节小端 | 0x01000000）。底座 Build ID（z8ext_base.BASE_BUILD_ID）被合成镜像新值覆盖。",
    "expected": {
-    "base_build_id": "0x81D36656",
-    "base_bytes": "5666d381",
     "identity_owner": "z8aio/identity"
    }
   },

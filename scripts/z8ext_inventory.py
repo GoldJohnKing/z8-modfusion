@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from z8aio import fixtures, z8ext_base, z8ext_facts, z8ext_nfp
 
-DEFAULT_OUTPUT_DIR = Path("docs") / "analysis"
+DEFAULT_OUTPUT_DIR = Path("build") / "analysis"
 
 
 def main(argv: list[str] | None = None) -> int:

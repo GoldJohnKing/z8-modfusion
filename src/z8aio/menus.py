@@ -22,6 +22,7 @@ import dataclasses
 import struct
 from dataclasses import dataclass, field
 
+from . import z8ext_base
 from .harvest.spaf import SpafLayer
 from .writeset import Write, diff_images
 
@@ -36,7 +37,7 @@ STOCK_BODY_WINDOW = 0x2000  # 已验证的原厂 menu_navigate 纯净窗口
 # （底座字 17f76f7c），窗口其余 60 B 等于原厂。处理器是 z8-extended 的 ext_menu_page_lookup
 # （挂钩表在 refs/z8-extended/core/pipeline/builder.py:2562）。
 LOOKUP_HOOK_VA = 0x403DB694
-LOOKUP_HANDLER_VA = 0x4136CEF8
+LOOKUP_HANDLER_VA = z8ext_base.LOOKUP_HANDLER_VA
 
 # 32 个被剔除的 spaf 钩位里由 z8-extended 底座自己的钩子占用的 4 处（原厂字 | 底座字）：
 #   0x403DB694  7100181f | 17f76f7c  b   ext_menu_page_lookup，即 LOOKUP_HOOK_VA

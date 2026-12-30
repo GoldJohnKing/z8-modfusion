@@ -42,8 +42,11 @@ def _shape_ok_image() -> bytearray:
     _put(img, zb.CHAIN_MISS_EXIT_VA, _b(zb.CHAIN_MISS_EXIT_VA, zb.CHAIN_CONT_VA))
     _put(img, zb.NRAW_SITE_VA, _b(zb.NRAW_SITE_VA, zb.NRAW_HANDLER_VA))
     _put(img, zb.NRAW_HANDLER_VA, _handler_bytes())
-    for va, word in zb.QDATA_CRC_WORDS.items():
-        _put(img, va, word.to_bytes(4, "little"))
+    qva = zb.QDATA_CRC_SCAN_RANGE[0]
+    for lo_w, hi_w in zb.QDATA_CRC_PAIRS:
+        _put(img, qva, lo_w.to_bytes(4, "little"))
+        _put(img, qva + 4, hi_w.to_bytes(4, "little"))
+        qva += 16
     _put(img, zb.COPY_END_SITE_VA, bytes.fromhex("080080d20818a8f2"))
     return img
 
@@ -105,8 +108,8 @@ def test_assert_base_shape_accepts_the_layout_and_names_the_violation():
     with pytest.raises(AssertionError, match=hex(zb.NRAW_HANDLER_VA)):
         zb.assert_base_shape(bad)
     bad = bytearray(img)
-    _put(bad, 0x4018FABC, (0x52800008).to_bytes(4, "little"))
-    with pytest.raises(AssertionError, match=hex(0x4018FABC)):
+    _put(bad, zb.QDATA_CRC_SCAN_RANGE[0] + 16, (0x52800008).to_bytes(4, "little"))
+    with pytest.raises(AssertionError, match=hex(zb.QDATA_CRC_SCAN_RANGE[0])):
         zb.assert_base_shape(bad)
     bad = bytearray(img)
     _put(bad, zb.COPY_END_SITE_VA + 4, (0xD503201F).to_bytes(4, "little"))

@@ -46,7 +46,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Self
 
-from . import tail
+from . import tail, z8ext_base
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 Z8Q = REPO_ROOT / "refs" / "z8-qemu-ycx81"
@@ -702,9 +702,9 @@ def boot_smoke(
 
 # ---- 执行证据探针（六级链门禁 + 可选带卡控制态读取）----
 
-# 文本链的处理器：r32 底座是 0x401EC618，z8-extended C 4.71 底座是 0x401ED61C。
+# 文本链的处理器，权威值在 z8ext_base.CHAIN_HANDLER_VA。
 # 合成的断点表与底座自己的断点表（Z8EXT_BASE_PROBE_SITES）共用这一个地址。
-CHAIN_BASE_HANDLER_Z8EXT = 0x4136CFB8
+CHAIN_BASE_HANDLER_Z8EXT = z8ext_base.CHAIN_HANDLER_VA
 
 # 断点计数位点：链上六级（含处理器 CHAIN_BASE_HANDLER_Z8EXT）+ 六个事件驱动位。
 # 自有层的位点在合成 MAIN 末尾的尾部四页里，单元地址取自 tail.UNITS：
