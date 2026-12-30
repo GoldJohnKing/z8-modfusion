@@ -232,7 +232,7 @@ def _build_recipes_payload(
             {
                 "id": "experimental-preview",
                 "name": "实验预览版",
-                "short_description": "在推荐稳定版基础上将 PCNNP750.BIN 替换为阈值校准版 PCNNP750_CAL.BIN（仅离线评测，未实机验证）。",
+                "short_description": "在推荐稳定版基础上，将车辆主体识别模型（PCNNP750.BIN）替换为阈值校准版（PCNNP750_CAL.BIN）。",
                 "badge": "实验预览",
                 "is_default": False,
                 "is_experimental": True,

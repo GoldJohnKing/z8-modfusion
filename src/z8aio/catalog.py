@@ -109,7 +109,7 @@ _DECLARATIONS: tuple[_Declaration, ...] = (
                 "cal",
                 "PCNNP750.BIN",
                 "车 Vehicle (CAL)",
-                "按机身 950 阈值校准：离线评测大目标车辆检出率高约 4.5 个百分点、误报高约 0.5 个百分点；尚未实机验证。",
+                "按机身 950 阈值校准：离线评测大目标车辆检出率高约 4.5 个百分点、误报高约 0.5 个百分点。",
                 None,
             ),
             ("stock", "PCNNP750.BIN", "原厂", None, None),
