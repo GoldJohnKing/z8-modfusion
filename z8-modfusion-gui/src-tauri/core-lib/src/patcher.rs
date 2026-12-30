@@ -814,7 +814,7 @@ mod tests {
         let header = serde_json::json!({
             "schema": PATCH_SCHEMA,
             "firmware_version": "05.03.p0",
-            "build_id": "0x592E983B",
+            "build_id": "0x81D36656",
             "record_count": 2,
             "stock_main": { "size": stock.len(), "sha256": sha256_bytes(&stock) },
             "target_main": { "size": expected.len(), "sha256": sha256_bytes(&expected) },
@@ -830,8 +830,8 @@ mod tests {
         let manifest = ReleaseManifest {
             schema: "z8-modfusion-release/v4".into(),
             firmware_version: "05.03.p0".into(),
-            build_id: "0x9BF43B45".into(),
-            base_build_id: "0x592E983B".into(),
+            build_id: "0x4D7BF353".into(),
+            base_build_id: "0x81D36656".into(),
             device_verified: false,
             patch: PatchRef {
                 filename: "test.patch".into(),
@@ -888,8 +888,8 @@ mod tests {
         let manifest = ReleaseManifest {
             schema: "z8-modfusion-release/v4".into(),
             firmware_version: "05.03.p0".into(),
-            build_id: "0x9BF43B45".into(),
-            base_build_id: "0x592E983B".into(),
+            build_id: "0x4D7BF353".into(),
+            base_build_id: "0x81D36656".into(),
             device_verified: false,
             patch: PatchRef {
                 filename: "p".into(),

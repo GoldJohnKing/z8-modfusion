@@ -22,8 +22,8 @@ def base_main():
 
 
 def test_compute_build_id_matches_base(base_main):
-    """公式重实现自验证：对 z8-extended 底座算出的 Build ID == 镜像实际值 0x592E983B（r32 底座是 0xB5D0BEF5）。"""
-    assert compute_build_id(base_main) == BASE_BUILD_ID == 0x592E983B
+    """公式重实现自验证：对 z8-extended 底座算出的 Build ID == 镜像实际值 0x81D36656（r32 底座是 0xB5D0BEF5）。"""
+    assert compute_build_id(base_main) == BASE_BUILD_ID == 0x81D36656
     # 镜像内字段与计算值一致（读的是 base 实际字节）
     in_img = struct.unpack_from("<I", base_main, BUILD_ID_OFF)[0]
     assert in_img == BASE_BUILD_ID

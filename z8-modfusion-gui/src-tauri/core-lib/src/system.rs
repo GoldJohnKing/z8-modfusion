@@ -129,6 +129,30 @@ pub fn build_app_metadata(resource_dir: &Path, app_version: &str) -> Result<AppM
             ],
         },
         ComponentLicenseEntry {
+            id: "z8ui".into(),
+            name: "Z8UI".into(),
+            license: "GPL-3.0-only".into(),
+            summary: "基于 LVGL 9 与原生 OpenVG 渲染的扩展菜单与取景叠加界面后端。".into(),
+            url: Some("https://github.com/GoldJohnKing/Z8UI".into()),
+            warning: None,
+            docs: vec![
+                LicenseDocMeta { label: "GPL-3.0".into(), file: "z8ui-LICENSE".into() },
+                LicenseDocMeta { label: "NOTICE".into(), file: "z8ui-NOTICE.md".into() },
+            ],
+        },
+        ComponentLicenseEntry {
+            id: "lvgl".into(),
+            name: "LVGL".into(),
+            license: "MIT".into(),
+            summary: "Z8UI 内嵌的轻量级嵌入式图形库（用于界面布局与控件绘制）。".into(),
+            url: Some("https://github.com/lvgl/lvgl".into()),
+            warning: None,
+            docs: vec![LicenseDocMeta {
+                label: "MIT".into(),
+                file: "lvgl-LICENSE".into(),
+            }],
+        },
+        ComponentLicenseEntry {
             id: "nfp".into(),
             name: "NikonFirmwarePatch".into(),
             license: "GPL-3.0-only".into(),
@@ -298,5 +322,53 @@ mod tests {
         assert!(read_license_file(dir.path(), "../secret.txt").is_err());
         assert!(resolve_safe_resource(dir.path(), "../secret.txt").is_err());
         assert!(resolve_safe_resource(dir.path(), "licenses/LICENSE").is_err());
+    }
+
+    #[test]
+    fn metadata_lists_z8ui_and_lvgl_with_licenses() {
+        let dir = TempDir::new().unwrap();
+        let manifest = serde_json::json!({
+            "schema": "z8-modfusion-release/v4",
+            "firmware_version": "05.03.p0",
+            "build_id": "0x00000001",
+            "base_build_id": "0x81D36656",
+            "device_verified": false,
+            "patch": { "filename": "p.patch", "size": 1, "sha256": "0".repeat(64), "records": 1, "data_bytes": 1 },
+            "card_models": { "filename": "card-models.json", "size": 1, "sha256": "0".repeat(64), "owned_names": [] },
+            "stock_package": { "filename": "Z_8_0311.bin", "size": 1, "sha256": "0".repeat(64) },
+            "stock_main": { "size": 1, "sha256": "0".repeat(64) },
+            "base_main": { "size": 1, "sha256": "0".repeat(64) },
+            "target_main": { "size": 1, "sha256": "0".repeat(64) },
+            "output": { "filename": "Z_8_0503.bin", "size": 1, "sha256": "0".repeat(64) }
+        });
+        let recipes = serde_json::json!({
+            "schema_version": 1,
+            "baseline": { "camera": "Nikon Z8", "official_firmware": "C 3.11", "expected_filename": "Z_8_0311.bin", "expected_sha256": "0".repeat(64) },
+            "common_assets": [],
+            "recipes": [{
+                "id": "stable-recommended",
+                "name": "推荐稳定版",
+                "short_description": "test",
+                "badge": "默认推荐",
+                "is_default": true,
+                "is_experimental": false,
+                "files": [],
+                "camera_guidance": []
+            }]
+        });
+        fs::write(dir.path().join("release-manifest.json"), manifest.to_string()).unwrap();
+        fs::write(dir.path().join("recipes.json"), recipes.to_string()).unwrap();
+        let meta = build_app_metadata(dir.path(), "2.0.1").unwrap();
+        let z8ui = meta.components.iter().find(|c| c.id == "z8ui").expect("z8ui component");
+        assert_eq!(z8ui.name, "Z8UI");
+        assert_eq!(z8ui.license, "GPL-3.0-only");
+        assert_eq!(z8ui.docs.len(), 2);
+        assert_eq!(z8ui.docs[0].file, "z8ui-LICENSE");
+        assert_eq!(z8ui.docs[1].file, "z8ui-NOTICE.md");
+        let lvgl = meta.components.iter().find(|c| c.id == "lvgl").expect("lvgl component");
+        assert_eq!(lvgl.name, "LVGL");
+        assert_eq!(lvgl.license, "MIT");
+        assert_eq!(lvgl.docs.len(), 1);
+        assert_eq!(lvgl.docs[0].file, "lvgl-LICENSE");
     }
 }

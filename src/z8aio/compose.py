@@ -112,6 +112,7 @@ from .menus import (
     derive_menu_dispositions,
     drop_passthrough_hooks,
 )
+from .bird_spaf import BIRD_SPAF_OVERRIDE_SITES, apply_bird_spaf, derive_bird_spaf
 from .nraw import apply_nraw, derive_nraw
 from .relocate import RelocationPlan, relocate
 from .rules import (
@@ -167,6 +168,14 @@ SANCTIONED_MULTI_WRITERS = [
     (0x4032E130, 4, "链首：z8ext 的钩字被链首字替换（与 card-wav 钩字同值）"),
     (0x40F3E78C, 4, "z8ext 的 N-RAW 钩字落在 spaf AF blob 内（R7），行为经 z8aio/nraw 跳板恢复"),
     (0x40F3D814, 4, "spaf blob 的存储指令被 z8aio/nraw 钩替换（R2）"),
+    (0x40F39FE8, 4, "z8ext 的 bird-af VR 钩字落在 spaf AF blob 内（R7），调用迁至 0x40F39E80"),
+    (0x40F39E80, 4, "spaf blob 的 VR 调用被 z8aio/bird_spaf 替换为 bl z8_bird_vr（R2）"),
+    (0x40F3EDAC, 4, "z8ext 的 bird-af FTZ 限位器钩字落在 spaf AF blob 内（R7），调用迁至 0x40F3DC84"),
+    (0x40F3DC84, 4, "spaf blob 的 FTZ 限位器调用被 z8aio/bird_spaf 替换为 bl z8_bird_limiter_there（R2）"),
+    *(
+        (va, 4, "spaf 的 AF 区域掩码已同时含单点 AF 与动态区域 S/M/L，覆盖 bird-af 钩子（R7）")
+        for va in BIRD_SPAF_OVERRIDE_SITES
+    ),
     (0x40F411E8, 4, "spaf blob 的 AF 门控读指令被 z8aio/spaf_defaults 钩替换（R2）"),
     (0x40F413B0, 4, "spaf blob 的菜单绘制比较指令被 z8aio/spaf_defaults 钩替换（R2）"),
     (0x40F41468, 4, "spaf blob 的菜单切换比较指令被 z8aio/spaf_defaults 钩替换（R2）"),
@@ -644,6 +653,24 @@ def compose(
         _register(applied, "z8aio/nraw", w)
         reconciler.note_applied(w)
 
+    # ---------- 3b2) bird-af-menu × spaf 调用重定位与门控校验 ----------
+    bird_spaf_spec = derive_bird_spaf(stock, base, bytes(image))
+    bird_spaf_pres = [
+        bytes(image[h.moved_va - VA_BASE : h.moved_va - VA_BASE + 4])
+        for h in bird_spaf_spec.hooks
+    ]
+    apply_bird_spaf(image, bird_spaf_spec)
+    for h, pre in zip(bird_spaf_spec.hooks, bird_spaf_pres, strict=True):
+        bw = Write(
+            h.moved_va - VA_BASE,
+            pre,
+            struct.pack("<I", h.hook_word),
+            "z8aio/bird_spaf",
+            h.tag,
+        )
+        _register(applied, "z8aio/bird_spaf", bw)
+        reconciler.note_applied(bw)
+
     # ---------- 3c) spaf 默认全开跳板（延迟初始化 0xA03D49D04..0C）----------
     spaf_defaults_spec = derive_spaf_defaults(base, bytes(image), stock)
     apply_spaf_defaults(image, spaf_defaults_spec)
@@ -839,6 +866,7 @@ def compose(
             (VA_BASE + cw_unit_w.offset + spec.cardwav_miss[0], spec.cardwav_miss[1]),
             (spaf.units["core"].va + spec.spaf_miss[0], spec.spaf_miss[1]),
             (nraw_spec.hook_va, nraw_spec.hook_word),
+            *((h.moved_va, h.hook_word) for h in bird_spaf_spec.hooks),
             (liveguard.hook_va, liveguard.hook_word),
             *((hook_va, hook_word) for hook_va, _orig, hook_word, _tag in spaf_defaults_spec.hooks),
             (CWBURST_GATE1_VA, cwburst_spec.gate1_word),

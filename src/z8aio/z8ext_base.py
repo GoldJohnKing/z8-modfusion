@@ -25,6 +25,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -38,10 +39,16 @@ from . import env, fixtures, nraw, z8ext_nfp
 REPO_ROOT = z8ext_nfp.REPO_ROOT
 
 Z8EXT_COMMIT = z8ext_nfp.Z8EXT_COMMIT
+Z8EXT_UI_REPO = z8ext_nfp.Z8EXT_REPO / "ui"
+Z8EXT_UI_COMMIT = "b5ed10cac05d791d069ce04bd52cee059afd1947"
+Z8UI_REPO = REPO_ROOT / "refs" / "Z8UI"
+Z8UI_COMMIT = "e26e6f2dcfce53f35c2f4f2202bc35a3e6da09dc"
+Z8UI_LVGL_REPO = Z8UI_REPO / "lvgl"
+Z8UI_LVGL_COMMIT = "a57f5f6880774798fed780267f0c7f7ed28e4973"
 
 BASE_IDENTITY = "04.71.p3"
 BASE_PACKAGE_NAME = "Z_8_0471.bin"
-DEFAULT_OUT = REPO_ROOT / "build" / "base-z8ext-c471-6cd9846"
+DEFAULT_OUT = REPO_ROOT / "build" / "base-z8ext-c471-2073d65"
 
 FONT = REPO_ROOT / "build" / "inputs" / "fonts" / "NotoSansSC[wght].ttf"
 FONT_SHA256 = "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
@@ -50,19 +57,19 @@ LLVM_BIN = z8ext_nfp.LLVM21_BIN
 LIVE_CLANG = LLVM_BIN / "clang-21"
 MOVIE_CLANG = LIVE_CLANG
 
-BASE_MAIN_SHA256 = "01a896610072074a35af3be948bd7fca1db1cfb5f787c88dee196e7bb1b210c9"
-BASE_PACKAGE_SHA256 = "6062e2651c5c26e3e21d540c47c116a638d192616fc8c4ce69edde9018264b80"
-BASE_BUILD_ID = 0x592E983B
+BASE_MAIN_SHA256 = "41939915eb0f2f937e07e0cf6773eeaa3d6ba6c59e86027c903c2ac40fd20ed9"
+BASE_PACKAGE_SHA256 = "b6346b38ae487473e7d919c0c493939451415e0a5a9b9f5e995a2d3279cdae41"
+BASE_BUILD_ID = 0x81D36656
 BASE_STAGE_SHA256 = {
-    "stage0/stage0.main": "a4577f96be26e1401487f2691cf8d4525c98f3de2120aa06f973d5cdf39b8bba",
-    "stage1/stage1.main": "d1355a8a41e1dfba2f27bca50e6c3d2849190b27fb6c87b952f813ed81113b5c",
-    "stage2/stage2.main": "6fe8c99d4fe52c22a4fa93ce3a5cabfe381cebac18ed27498082e10da2b40fa9",
+    "stage0/stage0.main": "d1f0121840be0d146d4553188a4d89c72760fd3089da72d71889956eaf381c49",
+    "stage1/stage1.main": "a682fc9836ed3931add6910dc89ec76611bb009059e4f8f4d67375d003ca2f02",
+    "stage2/stage2.main": "e9a925d61204014ce89c9b4662ffb57ea7ae5fbdfd8ebf96ae723f580bba7fcc",
 }
 
 RUNTIME_VA = 0x4019F020
 WANTED_VA = 0x4019FB0C
 CHAIN_HEAD_VA = 0x4032E130
-CHAIN_HANDLER_VA = 0x4136AE28
+CHAIN_HANDLER_VA = 0x4136CFB8
 LIVE_UI_MENU_TEXT_VA = 0x401ED61C
 CHAIN_MISS_EXIT_VA = 0x401FDD84
 CHAIN_CONT_VA = 0x4032E134
@@ -73,10 +80,10 @@ COPY_END_EXPECTED = 0x40C00000
 # 原厂 QData CRC 比较用的四个常量字（movz 和 movk 各两条）。它们装出 0x026A94DC 和 0x06A911DE，
 # 是原厂车辆模型和动物模型 QData 的 CRC32（0xFD956B23 和 0xF956EE21）按位取反的值。
 QDATA_CRC_WORDS = {
-    0x4018F9F0: 0x52929B88,
-    0x4018F9F8: 0x72A04D48,
-    0x4018FA0C: 0x52823BC8,
-    0x4018FA10: 0x72A0D528,
+    0x4018FAA0: 0x52929B88,
+    0x4018FAA8: 0x72A04D48,
+    0x4018FABC: 0x52823BC8,
+    0x4018FAC0: 0x72A0D528,
 }
 
 # 输出目录里的文件名，相对输出目录。
@@ -331,6 +338,11 @@ def build_command(out_dir: Path) -> list[str]:
         "burst-precapture",
         "--enable",
         "gyroflow",
+        "--ui-backend",
+        "lvgl",
+        "--with-z8ui",
+        str(Z8UI_REPO),
+        "--bird-spaf-gates",
         "--with-nfp-bundle",
         str(z8ext_nfp.BUNDLE_DIR),
         "--version",
@@ -363,9 +375,40 @@ def _check_font() -> None:
         )
 
 
+def _check_ui_repos() -> None:
+    """核对 Z8UI 及嵌套子模块提交。任何一项不符都抛 RuntimeError。"""
+    checks = (
+        ("refs/z8-extended/ui", Z8EXT_UI_REPO, Z8EXT_UI_COMMIT),
+        ("refs/Z8UI", Z8UI_REPO, Z8UI_COMMIT),
+        ("refs/Z8UI/lvgl", Z8UI_LVGL_REPO, Z8UI_LVGL_COMMIT),
+    )
+    problems = []
+    for name, repo, expected in checks:
+        proc = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "HEAD"],
+            capture_output=True,
+            check=False,
+            text=True,
+        )
+        if proc.returncode != 0:
+            why = proc.stderr.strip()
+            problems.append(
+                f"{name} ({repo}): HEAD not found, expected {expected} ({why})"
+            )
+            continue
+        found = proc.stdout.strip()
+        if found != expected:
+            problems.append(f"{name} ({repo}): HEAD is {found}, expected {expected}")
+    if problems:
+        raise RuntimeError(
+            "UI checkouts do not match their pins:\n" + "\n".join(problems)
+        )
+
+
 def _preflight() -> None:
     """编译开始前核对输入。任何一项不符都抛 RuntimeError。"""
     z8ext_nfp.check_repos()
+    _check_ui_repos()
     _check_font()
     for tool in (LIVE_CLANG, MOVIE_CLANG, LLVM_BIN / "ld.lld"):
         if not tool.is_file():

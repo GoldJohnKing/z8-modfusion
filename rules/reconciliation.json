@@ -1,6 +1,6 @@
 {
  "schema": "z8aio-reconciliation/v1",
- "note": "对账表：每个交点有且仅有一条处置。2026-12-10 起 compose() 在每次构建末尾调用 assert_coverage 与 assert_single_writer（此前只在 tests/test_compose.py 里执行）。条目按 z8aio.rules 的规则分类；action 记录处置依据。expected 字段是说明性记录，compose() 不读取它，也不参与构建期断言。按 z8-extended 6cd9846 底座重建：底座写入集的 owner 名是 z8ext；expected 里 base 开头的字节取自 build/base-z8ext-c471-6cd9846/main.main。expected 里新键的写法：*_word 是指令字的数值，*_bytes 是同一字在内存里的字节序（小端）；沿用的旧键 spaf_preimage 与 cardwav_word 是内存字节序。",
+ "note": "对账表：每个交点有且仅有一条处置。2026-12-10 起 compose() 在每次构建末尾调用 assert_coverage 与 assert_single_writer（此前只在 tests/test_compose.py 里执行）。条目按 z8aio.rules 的规则分类；action 记录处置依据。expected 字段是说明性记录，compose() 不读取它，也不参与构建期断言。按 z8-extended 2073d65 底座重建：底座写入集的 owner 名是 z8ext；expected 里 base 开头的字节取自 build/base-z8ext-c471-2073d65/main.main。expected 里新键的写法：*_word 是指令字的数值，*_bytes 是同一字在内存里的字节序（小端）；沿用的旧键 spaf_preimage 与 cardwav_word 是内存字节序。",
  "entries": [
   {
    "site": "va:0x4032E130",
@@ -11,11 +11,11 @@
     "z8aio/chain"
    ],
    "rule": "R2",
-   "action": "三方链（实测派生，z8-extended 底座适配）：z8-extended 底座在 0x4032E130 挂了 b 0x4136AE28（底座字 1440f33e），指向 lut_dial_text（未命中再调 live_ui_menu_text 0x401ED61C）。链首改写为 b card-wav 单元入口 0x44F6D0F8；card-wav 落空分支重编码指向 spaf 入口（尾部页 A 的 core+0x40，0x44F71040）；spaf 落空出口重编码指向解栈跳板 0x44F71800（32 B），跳板恢复参数后跳 0x4136AE28。lut_dial_text 认 0x1F4B..0x1F4F，live_ui_menu_text 认 0x1F40..0x1F4A 与 0x1F50..0x1F6F，命中则返回；未命中时在 0x401FDD80 重放原厂首条指令 mov x9,#0xac48，经落空出口 0x401FDD84 跳回原厂续行 0x4032E134（该字保持底座原样 d299ab88，等于原厂）。合成只改 0x4032E130 一个字：spaf 的两段写入和 card-wav 的钩字按本条处置，终写者是 z8aio/chain；链首字与 card-wav 钩字同值（f2fb3015）。card-wav 的标签 id 区间随链迁移到 [0xFAE,0xFC3)（见 id:3137 条目）。",
+   "action": "三方链（实测派生，z8-extended 底座适配）：z8-extended 底座在 0x4032E130 挂了 b 0x4136CFB8（底座字 1440fba2），指向 lut_dial_text（未命中再调 live_ui_menu_text 0x401ED61C）。链首改写为 b card-wav 单元入口 0x44F6D0F8；card-wav 落空分支重编码指向 spaf 入口（尾部页 A 的 core+0x40，0x44F71040）；spaf 落空出口重编码指向解栈跳板 0x44F71800（32 B），跳板恢复参数后跳 0x4136CFB8。lut_dial_text 认 0x1F4B..0x1F4F，live_ui_menu_text 认 0x1F40..0x1F4A 与 0x1F50..0x1F6F，命中则返回；未命中时在 0x401FDD80 重放原厂首条指令 mov x9,#0xac48，经落空出口 0x401FDD84 跳回原厂续行 0x4032E134（该字保持底座原样 d299ab88，等于原厂）。合成只改 0x4032E130 一个字：spaf 的两段写入和 card-wav 的钩字按本条处置，终写者是 z8aio/chain；链首字与 card-wav 钩字同值（f2fb3015）。card-wav 的标签 id 区间随链迁移到 [0xFAE,0xFC3)（见 id:3137 条目）。",
    "expected": {
-    "z8ext_word": "1440f33e",
-    "z8ext_bytes": "3ef34014",
-    "z8ext_handler": "0x4136AE28",
+    "z8ext_word": "1440fba2",
+    "z8ext_bytes": "a2fb4014",
+    "z8ext_handler": "0x4136CFB8",
     "handler_frame": 48,
     "handler_id_ranges": [
      "0x1F40..0x1F4A",
@@ -282,10 +282,10 @@
     "base_hooks": [
      {
       "va": "0x403DB694",
-      "hook": "b lut_dial_menu_page_lookup 0x4136AD68",
+      "hook": "b lut_dial_menu_page_lookup 0x4136CEF8",
       "stock_word": "7100181f",
-      "z8ext_word": "143e3db5",
-      "z8ext_bytes": "b53d3e14"
+      "z8ext_word": "143e4619",
+      "z8ext_bytes": "19463e14"
      },
      {
       "va": "0x40D60EC8",
@@ -358,10 +358,10 @@
     "z8aio/identity"
    ],
    "rule": "R4",
-   "action": "Build ID（文件 0x9E060）：identity.py 终写（公式：清零后整镜像 SHA-256 前 4 字节小端 | 0x01000000）。底座值 0xE7960A6B 被合成镜像新值覆盖。",
+   "action": "Build ID（文件 0x9E060）：identity.py 终写（公式：清零后整镜像 SHA-256 前 4 字节小端 | 0x01000000）。底座值 0x81D36656 被合成镜像新值覆盖。",
    "expected": {
-    "base_build_id": "0xE7960A6B",
-    "base_bytes": "3060b0ab",
+    "base_build_id": "0x81D36656",
+    "base_bytes": "5666d381",
     "identity_owner": "z8aio/identity"
    }
   },
@@ -525,6 +525,202 @@
     "shim_va": "0x44F74080",
     "orig_word": "0x7106AD1F",
     "return_va": "0x40F4146C"
+   }
+  },
+  {
+   "site": "va:0x40F39FE8",
+   "parties": [
+    "spaf",
+    "z8ext"
+   ],
+   "rule": "R7",
+   "action": "bird-af-menu 的 VR 钩子（z8_bird_vr）位于 spaf 41,680 B AF blob 内部，blob 直落（R7）后原调用迁至 0x40F39E80，由 z8aio/bird_spaf 在迁入点重编码恢复（见 va:0x40F39E80）。",
+   "expected": {
+    "relocated_to": "0x40F39E80",
+    "symbol": "z8_bird_vr"
+   }
+  },
+  {
+   "site": "va:0x40F39E80",
+   "parties": [
+    "spaf",
+    "z8aio/bird_spaf"
+   ],
+   "rule": "R2",
+   "action": "spaf AF blob 内等价 VR 调用点：z8aio/bird_spaf 把原厂调用改写为 bl z8_bird_vr，恢复 bird-af-menu 的飞版/静版减震控制。",
+   "expected": {
+    "origin_va": "0x40F39FE8",
+    "symbol": "z8_bird_vr"
+   }
+  },
+  {
+   "site": "va:0x40F3EDAC",
+   "parties": [
+    "spaf",
+    "z8ext"
+   ],
+   "rule": "R7",
+   "action": "bird-af-menu 的 FTZ 对焦限位器钩子（z8_bird_limiter_there）位于 spaf 41,680 B AF blob 内部，blob 直落（R7）后原调用迁至 0x40F3DC84，由 z8aio/bird_spaf 在迁入点重编码恢复（见 va:0x40F3DC84）。",
+   "expected": {
+    "relocated_to": "0x40F3DC84",
+    "symbol": "z8_bird_limiter_there"
+   }
+  },
+  {
+   "site": "va:0x40F3DC84",
+   "parties": [
+    "spaf",
+    "z8aio/bird_spaf"
+   ],
+   "rule": "R2",
+   "action": "spaf AF blob 内等价 FTZ 限位器调用点：z8aio/bird_spaf 把原厂调用改写为 bl z8_bird_limiter_there，恢复 bird-af-menu 的 FTZ 限位器支持。",
+   "expected": {
+    "origin_va": "0x40F3EDAC",
+    "symbol": "z8_bird_limiter_there"
+   }
+  },
+  {
+   "site": "va:0x40E3E698",
+   "parties": [
+    "spaf",
+    "z8ext"
+   ],
+   "rule": "R4",
+   "action": "AF 主体识别门控位点：跳过 spaf 写入，保留底座 bird_areas 钩子；底座已启用 --bird-spaf-gates（-DZ8_SPAF）把门控基值编为 0x305a（含单点 AF 位 1）并由 z8aio/bird_spaf 校验。",
+   "expected": {
+    "gate_areas": "0x305a"
+   }
+  },
+  {
+   "site": "va:0x40F18DE8",
+   "parties": [
+    "spaf",
+    "z8ext"
+   ],
+   "rule": "R4",
+   "action": "AF 主体识别门控位点：跳过 spaf 写入，保留底座 bird_areas 钩子；底座已启用 --bird-spaf-gates（-DZ8_SPAF）把门控基值编为 0x305a（含单点 AF 位 1）并由 z8aio/bird_spaf 校验。",
+   "expected": {
+    "gate_areas": "0x305a"
+   }
+  },
+  {
+   "site": "va:0x4042C044",
+   "parties": [
+    "spaf",
+    "z8ext"
+   ],
+   "rule": "R7",
+   "action": "AF 区域掩码位点：spaf 自身掩码已同时包含单点 AF 与动态区域 S/M/L，按上游 compat/spaf 规则由 spaf 直接覆盖底座的 bird_areas 钩子。",
+   "expected": {
+    "owner": "spaf"
+   }
+  },
+  {
+   "site": "va:0x40DB64B4",
+   "parties": [
+    "spaf",
+    "z8ext"
+   ],
+   "rule": "R7",
+   "action": "AF 区域掩码位点：spaf 自身掩码已同时包含单点 AF 与动态区域 S/M/L，按上游 compat/spaf 规则由 spaf 直接覆盖底座的 bird_areas 钩子。",
+   "expected": {
+    "owner": "spaf"
+   }
+  },
+  {
+   "site": "va:0x40DFC6B8",
+   "parties": [
+    "spaf",
+    "z8ext"
+   ],
+   "rule": "R7",
+   "action": "AF 区域掩码位点：spaf 自身掩码已同时包含单点 AF 与动态区域 S/M/L，按上游 compat/spaf 规则由 spaf 直接覆盖底座的 bird_areas 钩子。",
+   "expected": {
+    "owner": "spaf"
+   }
+  },
+  {
+   "site": "va:0x40E2CC14",
+   "parties": [
+    "spaf",
+    "z8ext"
+   ],
+   "rule": "R7",
+   "action": "AF 区域掩码位点：spaf 自身掩码已同时包含单点 AF 与动态区域 S/M/L，按上游 compat/spaf 规则由 spaf 直接覆盖底座的 bird_areas 钩子。",
+   "expected": {
+    "owner": "spaf"
+   }
+  },
+  {
+   "site": "va:0x40F2CC68",
+   "parties": [
+    "spaf",
+    "z8ext"
+   ],
+   "rule": "R7",
+   "action": "AF 区域掩码位点：spaf 自身掩码已同时包含单点 AF 与动态区域 S/M/L，按上游 compat/spaf 规则由 spaf 直接覆盖底座的 bird_areas 钩子。",
+   "expected": {
+    "owner": "spaf"
+   }
+  },
+  {
+   "site": "va:0x40F2D450",
+   "parties": [
+    "spaf",
+    "z8ext"
+   ],
+   "rule": "R7",
+   "action": "AF 区域掩码位点：spaf 自身掩码已同时包含单点 AF 与动态区域 S/M/L，按上游 compat/spaf 规则由 spaf 直接覆盖底座的 bird_areas 钩子。",
+   "expected": {
+    "owner": "spaf"
+   }
+  },
+  {
+   "site": "va:0x40F2D7CC",
+   "parties": [
+    "spaf",
+    "z8ext"
+   ],
+   "rule": "R7",
+   "action": "AF 区域掩码位点：spaf 自身掩码已同时包含单点 AF 与动态区域 S/M/L，按上游 compat/spaf 规则由 spaf 直接覆盖底座的 bird_areas 钩子。",
+   "expected": {
+    "owner": "spaf"
+   }
+  },
+  {
+   "site": "va:0x40F2ED7C",
+   "parties": [
+    "spaf",
+    "z8ext"
+   ],
+   "rule": "R7",
+   "action": "AF 区域掩码位点：spaf 自身掩码已同时包含单点 AF 与动态区域 S/M/L，按上游 compat/spaf 规则由 spaf 直接覆盖底座的 bird_areas 钩子。",
+   "expected": {
+    "owner": "spaf"
+   }
+  },
+  {
+   "site": "va:0x40FDBC7C",
+   "parties": [
+    "spaf",
+    "z8ext"
+   ],
+   "rule": "R7",
+   "action": "AF 区域掩码位点：spaf 自身掩码已同时包含单点 AF 与动态区域 S/M/L，按上游 compat/spaf 规则由 spaf 直接覆盖底座的 bird_areas 钩子。",
+   "expected": {
+    "owner": "spaf"
+   }
+  },
+  {
+   "site": "va:0x4102FEE4",
+   "parties": [
+    "spaf",
+    "z8ext"
+   ],
+   "rule": "R7",
+   "action": "AF 区域掩码位点：spaf 自身掩码已同时包含单点 AF 与动态区域 S/M/L，按上游 compat/spaf 规则由 spaf 直接覆盖底座的 bird_areas 钩子。",
+   "expected": {
+    "owner": "spaf"
    }
   }
  ]

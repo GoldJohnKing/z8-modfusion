@@ -704,7 +704,7 @@ def boot_smoke(
 
 # 文本链的处理器：r32 底座是 0x401EC618，z8-extended C 4.71 底座是 0x401ED61C。
 # 合成的断点表与底座自己的断点表（Z8EXT_BASE_PROBE_SITES）共用这一个地址。
-CHAIN_BASE_HANDLER_Z8EXT = 0x4136AE28
+CHAIN_BASE_HANDLER_Z8EXT = 0x4136CFB8
 
 # 断点计数位点：链上六级（含处理器 CHAIN_BASE_HANDLER_Z8EXT）+ 六个事件驱动位。
 # 自有层的位点在合成 MAIN 末尾的尾部四页里，单元地址取自 tail.UNITS：

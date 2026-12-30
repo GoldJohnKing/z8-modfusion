@@ -302,6 +302,9 @@ def test_build_gui_data_assembles_pruned_tauri_resources(tmp_path: Path):
     license_names = {p.name for p in (out_resources / "licenses").iterdir()}
     assert "LICENSE" in license_names
     assert "z8-extended-NOTICE.md" in license_names
+    assert "z8ui-LICENSE" in license_names
+    assert "z8ui-NOTICE.md" in license_names
+    assert "lvgl-LICENSE" in license_names
     assert "expeed7-models-LICENSE.txt" in license_names
     assert "LGPL-2.1.txt" in license_names
     assert "lut-to-np3-LICENSE" in license_names

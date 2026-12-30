@@ -15,12 +15,13 @@ from z8aio.writeset import Write, diff_images
 
 VA_BASE = 0x40160000
 CHAIN_VA = 0x4032E130
-CHAIN_HANDLER_VA = 0x4136AE28  # z8-extended 底座在链首挂的处理器（底座字 1440f33e）
+CHAIN_HANDLER_VA = 0x4136CFB8  # z8-extended 底座在链首挂的处理器（底座字 1440fba2）
 # compose() 的落地顺序（按 owner），重放断言按它排
 APPLIED_OWNER_ORDER = (
     "spaf",
     "z8aio/chain",
     "z8aio/nraw",
+    "z8aio/bird_spaf",
     "z8aio/spaf_defaults",
     "cardwav",
     "z8aio/tail",
@@ -370,7 +371,7 @@ def test_compose_identity_and_chain_sites(composed):
     hook_imm = hook_word & 0x03FFFFFF
     if hook_imm & 0x02000000:
         hook_imm -= 0x04000000
-    assert 0x403DB694 + hook_imm * 4 == 0x4136AD68
+    assert 0x403DB694 + hook_imm * 4 == 0x4136CEF8
 
 
 @pytest.mark.slow
@@ -1023,8 +1024,8 @@ def test_reconciler_chain_entry_names_the_z8ext_handler():
     assert set(entry.parties) == {"z8ext", "cardwav", "spaf", "z8aio/chain"}
     assert entry.rule == "R2"
     handler = int(entry.expected["z8ext_handler"], 16)
-    assert handler == 0x4136AE28
-    assert "0x4136AE28" in entry.action
+    assert handler == 0x4136CFB8
+    assert "0x4136CFB8" in entry.action
     assert entry.expected["miss_exit"] == "0x401FDD84"
     base_bytes = bytes.fromhex(entry.expected["z8ext_bytes"])
     base_word = struct.unpack("<I", base_bytes)[0]

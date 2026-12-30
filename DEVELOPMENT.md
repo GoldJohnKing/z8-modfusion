@@ -75,7 +75,7 @@ uv run python refs/z8-qemu-ycx81/lab/z8_lab.py --main build/aio-z8ext/main.main 
 
 | 值 | 存放处 |
 |---|---|
-| 九个子模块的固定提交 | git 子模块索引（`git submodule status` 可见），URL 在 `.gitmodules` |
+| 十个子模块的固定提交 | git 子模块索引（`git submodule status` 可见），URL 在 `.gitmodules` |
 | 原厂包与 stock MAIN 的哈希 | `src/z8aio/fixtures.py` |
 | 底座产物哈希、Build ID、字体哈希 | `src/z8aio/z8ext_base.py` |
 | NFP 工具包与 bundle 的哈希、子模块提交号 | `src/z8aio/z8ext_nfp.py` |
@@ -97,7 +97,8 @@ uv run python refs/z8-qemu-ycx81/lab/z8_lab.py --main build/aio-z8ext/main.main 
 | 仓库 | 路径 | 固定方式 | 备注 |
 |---|---|---|---|
 | NikonFirmwarePatch | `refs/NikonFirmwarePatch` | tag v0.5.2 | 底座里的 NFP 单元，GPL-3.0-only。bundle 的回退窗口另需要 v0.4.0 tag（仓库里有该 tag 对象） |
-| z8-extended | `refs/z8-extended` | main 的固定提交 | C 4.71 底座来源，GPL-3.0-only 带 NOTICE 署名条款 |
+| z8-extended | `refs/z8-extended` | aio 分支的固定提交 | C 4.71 底座来源（含嵌套子模块 `ui`），GPL-3.0-only 带 NOTICE 署名条款 |
+| Z8UI | `refs/Z8UI` | main 的固定提交 | LVGL 9 + OpenVG 界面后端（含嵌套子模块 `lvgl`），GPL-3.0-only，内嵌 LVGL 为 MIT |
 | z8-single-point-subject-detection | `refs/z8-single-point-subject-detection` | tag v36-lite | spaf，GPL-3.0 |
 | z8-card-wav | `refs/z8-card-wav` | tag v0.1.1 | 自定义快门音，GPL-3.0-only |
 | z8-qemu-ycx81 | `refs/z8-qemu-ycx81` | main 的固定提交 | Z8 全系统仿真与 lab，引导冒烟与探针都跑在它上面 |

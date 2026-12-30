@@ -81,6 +81,8 @@ LUT 文件保留，固件继续读取；两个文件夹并存时程序警告并�
 | 组件 | 许可证 | 对发布的影响 |
 |---|---|---|
 | z8-extended（底座，`refs/z8-extended`） | GPL-3.0-only，NOTICE 带署名条款 | 预编译补丁的 data 记录里包含它的机器码。NOTICE 按 GPL 第 5 节和第 7(b) 条要求再分发时保留版权声明、注明基于 YCX81/z8-extended、标明修改和日期，并以 GPL-3.0-only 公开对应源码。本项目对它只做整合和适配，没有修改它的文件，源码在本仓库和上游的固定提交（见子模块索引）。图形界面数据目录带 `z8-extended-LICENSE` 和 `z8-extended-NOTICE.md`，帮助窗口「组件与许可」页有署名。与项目的 AGPL-3.0 相容 |
+| Z8UI（`refs/Z8UI`） | GPL-3.0-only | 基于 LVGL 9 与原生 OpenVG 渲染的扩展菜单与取景叠加界面后端，编入 z8-extended 底座。图形界面数据目录随程序分发 `z8ui-LICENSE` 与 `z8ui-NOTICE.md`，并在「帮助与关于」页署名与展示许可 |
+| LVGL（`refs/Z8UI/lvgl`） | MIT | Z8UI 内嵌的嵌入式图形库。图形界面数据目录随程序分发 `lvgl-LICENSE`，并在「帮助与关于」页署名与展示许可 |
 | `refs/z8-card-wav` vendor 子集 | GPL-3.0-only（整体，个别文件 GPL-3.0-or-later） | 套件包含其代码，套件作为组合作品须保持 GPL-3.0 相容分发。原样复制并保留 LICENSE、NOTICE 与逐文件来源声明，不得换成更宽松许可 |
 | 预编译补丁中的修改字节 | 多来源混合，全部是 GPL 家族 | 补丁不含对焦优化模型权重。data 记录的新字节是各层修改代码的机器码片段（z8-extended 与 NikonFirmwarePatch 单元、z8-card-wav 单元、spaf 和本项目自有代码，各自许可见本表对应行）。对 C 3.11 的 ≥16 字节原厂子串为零（构造、生成器自检、自动化测试三重确认）。对应源码都公开可得（上游仓库的固定提交见子模块索引和本仓库） |
 | 音频解码内嵌精简 FFmpeg | LGPL-2.1-or-later | 本项目用固定源码哈希的 FFmpeg 源码与 LLVM-MinGW 工具链构建（构建脚本 `scripts/build_ffmpeg_slim.py`，步骤嵌入 `scripts/build_gui_exe.ps1`）。随图形界面程序原样分发未修改的 FFmpeg 源码构建产物，启用 GPL 组件、外部编码库、视频解码、网络和硬件加速均为否。随程序内嵌 `assets/LICENSE-LGPL-2.1.txt` 和 `assets/FFmpeg-NOTICE.md`，并在帮助窗口「组件与许可」中展示。与项目 AGPL-3.0 相容 |

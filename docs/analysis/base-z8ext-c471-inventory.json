@@ -2,7 +2,7 @@
   "banks": [
     {
       "bytes": 28672,
-      "changed": 9561,
+      "changed": 9722,
       "hi": 1075400704,
       "lo": 1075372032,
       "name": "core2_hd",
@@ -38,7 +38,7 @@
     },
     {
       "bytes": 12288,
-      "changed": 9222,
+      "changed": 10522,
       "hi": 1075458048,
       "lo": 1075445760,
       "name": "z8_disp_lib",
@@ -47,7 +47,7 @@
     },
     {
       "bytes": 53248,
-      "changed": 47156,
+      "changed": 47287,
       "hi": 1075511296,
       "lo": 1075458048,
       "name": "ai_core",
@@ -56,7 +56,7 @@
     },
     {
       "bytes": 200704,
-      "changed": 162734,
+      "changed": 162742,
       "hi": 1075712000,
       "lo": 1075511296,
       "name": "ext_menu",
@@ -65,7 +65,7 @@
     },
     {
       "bytes": 4096,
-      "changed": 3475,
+      "changed": 3472,
       "hi": 1075716096,
       "lo": 1075712000,
       "name": "auto_hd_aux",
@@ -74,7 +74,7 @@
     },
     {
       "bytes": 109824,
-      "changed": 94700,
+      "changed": 94799,
       "hi": 1075825920,
       "lo": 1075716096,
       "name": "live_primary",
@@ -101,7 +101,7 @@
     },
     {
       "bytes": 3560,
-      "changed": 3135,
+      "changed": 3136,
       "hi": 1075830784,
       "lo": 1075827224,
       "name": "live_extra",
@@ -146,7 +146,7 @@
     },
     {
       "bytes": 491520,
-      "changed": 367917,
+      "changed": 367921,
       "hi": 1083432960,
       "lo": 1082941440,
       "name": "cjk_ext_1",
@@ -155,7 +155,7 @@
     },
     {
       "bytes": 24576,
-      "changed": 14786,
+      "changed": 17193,
       "hi": 1083510784,
       "lo": 1083486208,
       "name": "reserve_font_a",
@@ -182,7 +182,7 @@
     },
     {
       "bytes": 32768,
-      "changed": 29114,
+      "changed": 26314,
       "hi": 1083572224,
       "lo": 1083539456,
       "name": "face_ux",
@@ -227,7 +227,7 @@
     },
     {
       "bytes": 36864,
-      "changed": 33093,
+      "changed": 31694,
       "hi": 1083699200,
       "lo": 1083662336,
       "name": "ai_ext",
@@ -236,7 +236,7 @@
     },
     {
       "bytes": 61440,
-      "changed": 47468,
+      "changed": 47467,
       "hi": 1083768832,
       "lo": 1083707392,
       "name": "lut_menu",
@@ -263,7 +263,7 @@
     },
     {
       "bytes": 69632,
-      "changed": 61034,
+      "changed": 61035,
       "hi": 1084145664,
       "lo": 1084076032,
       "name": "lut_core",
@@ -290,7 +290,7 @@
     },
     {
       "bytes": 49152,
-      "changed": 41318,
+      "changed": 41441,
       "hi": 1084358656,
       "lo": 1084309504,
       "name": "face_vault",
@@ -299,7 +299,7 @@
     },
     {
       "bytes": 45056,
-      "changed": 37808,
+      "changed": 38056,
       "hi": 1084420096,
       "lo": 1084375040,
       "name": "af_aux",
@@ -326,7 +326,7 @@
     },
     {
       "bytes": 57344,
-      "changed": 47253,
+      "changed": 49705,
       "hi": 1084555264,
       "lo": 1084497920,
       "name": "birdnp_v2",
@@ -335,7 +335,7 @@
     },
     {
       "bytes": 32768,
-      "changed": 23986,
+      "changed": 24326,
       "hi": 1084751872,
       "lo": 1084719104,
       "name": "menu_aux",
@@ -344,7 +344,7 @@
     },
     {
       "bytes": 13056,
-      "changed": 11010,
+      "changed": 9926,
       "hi": 1085091328,
       "lo": 1085078272,
       "name": "reserve_lang_a",
@@ -353,7 +353,7 @@
     },
     {
       "bytes": 15360,
-      "changed": 12964,
+      "changed": 12971,
       "hi": 1085132800,
       "lo": 1085117440,
       "name": "reserve_lang_b",
@@ -371,7 +371,7 @@
     },
     {
       "bytes": 4096,
-      "changed": 3098,
+      "changed": 3008,
       "hi": 1085227008,
       "lo": 1085222912,
       "name": "core2_hd_ext",
@@ -389,7 +389,7 @@
     },
     {
       "bytes": 24576,
-      "changed": 21992,
+      "changed": 16553,
       "hi": 1085276160,
       "lo": 1085251584,
       "name": "face_ux_grid",
@@ -434,7 +434,7 @@
     },
     {
       "bytes": 20480,
-      "changed": 16971,
+      "changed": 15428,
       "hi": 1085407232,
       "lo": 1085386752,
       "name": "face_ux_font",
@@ -452,7 +452,7 @@
     },
     {
       "bytes": 28672,
-      "changed": 25160,
+      "changed": 17307,
       "hi": 1085603840,
       "lo": 1085575168,
       "name": "face_ux_p0",
@@ -470,7 +470,7 @@
     },
     {
       "bytes": 12288,
-      "changed": 10563,
+      "changed": 10709,
       "hi": 1085636608,
       "lo": 1085624320,
       "name": "reserve_slot_a",
@@ -515,7 +515,7 @@
     },
     {
       "bytes": 12288,
-      "changed": 10858,
+      "changed": 10535,
       "hi": 1085677568,
       "lo": 1085665280,
       "name": "r463_ext",
@@ -533,7 +533,7 @@
     },
     {
       "bytes": 4096,
-      "changed": 2945,
+      "changed": 3319,
       "hi": 1085685760,
       "lo": 1085681664,
       "name": "reserve_slot_d",
@@ -551,7 +551,7 @@
     },
     {
       "bytes": 20480,
-      "changed": 14620,
+      "changed": 13930,
       "hi": 1085734912,
       "lo": 1085714432,
       "name": "fp_f2_menu",
@@ -560,7 +560,7 @@
     },
     {
       "bytes": 462848,
-      "changed": 346857,
+      "changed": 347184,
       "hi": 1086304256,
       "lo": 1085841408,
       "name": "cjk_ext_2",
@@ -569,7 +569,7 @@
     },
     {
       "bytes": 20480,
-      "changed": 9711,
+      "changed": 9282,
       "hi": 1086324736,
       "lo": 1086304256,
       "name": "reserve_font_b",
@@ -596,7 +596,7 @@
     },
     {
       "bytes": 2752512,
-      "changed": 183180,
+      "changed": 375889,
       "hi": 1096810496,
       "lo": 1094057984,
       "name": "feature_zone",
@@ -604,28 +604,28 @@
       "zero": false
     }
   ],
-  "base": "01a896610072074a35af3be948bd7fca1db1cfb5f787c88dee196e7bb1b210c9",
-  "build_id": "0x592e983b",
-  "changed_bytes": 2929906,
+  "base": "41939915eb0f2f937e07e0cf6773eeaa3d6ba6c59e86027c903c2ac40fd20ed9",
+  "build_id": "0x81d36656",
+  "changed_bytes": 3109216,
   "ext_menu_id_literals": {
     "ranges": [
       [
-        1075542920,
+        1075542788,
         8029,
         1
       ],
       [
-        1075542948,
+        1075542816,
         8020,
         6
       ],
       [
-        1075543064,
+        1075542960,
         8018,
         14
       ],
       [
-        1075543156,
+        1075542988,
         8032,
         11
       ]
@@ -12960,7 +12960,7 @@
   },
   "spaf_dropped_hooks": [
     {
-      "base_hex": "b53d3e14",
+      "base_hex": "19463e14",
       "owner": "z8ext",
       "status": "CHANGED",
       "stock_hex": "1f180071",
@@ -13191,7 +13191,7 @@
     ],
     [
       8016,
-      8047
+      8055
     ]
   ],
   "zero_runs": [
@@ -13202,14 +13202,6 @@
       "bytes": 77824,
       "end": 1083486208,
       "start": 1083408384
-    },
-    {
-      "banks": [
-        "core/reserve_font_a"
-      ],
-      "bytes": 4096,
-      "end": 1083510784,
-      "start": 1083506688
     },
     {
       "banks": [
@@ -13250,32 +13242,32 @@
       "start": 1084252160
     },
     {
-      "banks": [
-        "module:ai-af/birdnp_v2"
-      ],
-      "bytes": 4096,
-      "end": 1084555264,
-      "start": 1084551168
-    },
-    {
-      "banks": [
-        "module:ai-af/menu_aux"
-      ],
-      "bytes": 4096,
-      "end": 1084747776,
-      "start": 1084743680
-    },
-    {
       "banks": [],
       "bytes": 36864,
       "end": 1085169664,
       "start": 1085132800
     },
     {
+      "banks": [
+        "module:face-priority/face_ux_grid"
+      ],
+      "bytes": 4096,
+      "end": 1085276160,
+      "start": 1085272064
+    },
+    {
       "banks": [],
       "bytes": 8192,
       "end": 1085341696,
       "start": 1085333504
+    },
+    {
+      "banks": [
+        "module:face-priority/face_ux_p0"
+      ],
+      "bytes": 8192,
+      "end": 1085603840,
+      "start": 1085595648
     },
     {
       "banks": [],
@@ -13287,9 +13279,9 @@
       "banks": [
         "core/cjk_ext_2"
       ],
-      "bytes": 24576,
+      "bytes": 20480,
       "end": 1086304256,
-      "start": 1086279680
+      "start": 1086283776
     }
   ]
 }

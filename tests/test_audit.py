@@ -952,7 +952,7 @@ def test_compose_reports_the_three_audits(composite):
     registered = [w for writes in result.applied.values() for w in writes]
     assert len(registered) == 102
     reconciled = reconciled_ranges(image, base, entries, registered)
-    assert len(reconciled) == 19
+    assert len(reconciled) == 33
     # 计数不逐项钉死：按镜像独立复算，与 report.json 整体相等即为通过
     assert report["base_integrity"] == assert_base_integrity(image, base, registered, reconciled)
     assert report["nfp_windows"] == assert_nfp_windows(image, base, reconciled)
@@ -978,7 +978,7 @@ def test_audit_counts_match_the_pinned_facts(composite):
     registered = [w for writes in result.applied.values() for w in writes]
     assert len(registered) == 102
     reconciled = reconciled_ranges(image, base, entries, registered)
-    assert len(reconciled) == 19
+    assert len(reconciled) == 33
     bi = report["base_integrity"]
     assert bi["bytes_compared"] == len(image)
     assert bi["base_len"] == len(base)

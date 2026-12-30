@@ -43,7 +43,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 NFP_REPO = REPO_ROOT / "refs" / "NikonFirmwarePatch"
 Z8EXT_REPO = REPO_ROOT / "refs" / "z8-extended"
 
-Z8EXT_COMMIT = "6cd9846e854aca7760653dfca06279d20bd9af1d"
+Z8EXT_COMMIT = "2073d65f0ab3b17582594de34cdcb06dd08b548d"
 NFP_COMMIT = "b01d1a6ab7c4db0db5419e74cc57f4c0366f84cf"
 REVERTED_COMMIT = "67807d51231fef3e24e6b9cf4846e3cb8dd5f402"
 

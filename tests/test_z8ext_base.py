@@ -71,6 +71,11 @@ def test_build_command_is_the_fixed_command_line_of_the_spec(tmp_path):
         "burst-precapture",
         "--enable",
         "gyroflow",
+        "--ui-backend",
+        "lvgl",
+        "--with-z8ui",
+        str(zb.Z8UI_REPO),
+        "--bird-spaf-gates",
         "--with-nfp-bundle",
         str(zb.z8ext_nfp.BUNDLE_DIR),
         "--version",
@@ -100,8 +105,8 @@ def test_assert_base_shape_accepts_the_layout_and_names_the_violation():
     with pytest.raises(AssertionError, match=hex(zb.NRAW_HANDLER_VA)):
         zb.assert_base_shape(bad)
     bad = bytearray(img)
-    _put(bad, 0x4018FA0C, (0x52800008).to_bytes(4, "little"))
-    with pytest.raises(AssertionError, match=hex(0x4018FA0C)):
+    _put(bad, 0x4018FABC, (0x52800008).to_bytes(4, "little"))
+    with pytest.raises(AssertionError, match=hex(0x4018FABC)):
         zb.assert_base_shape(bad)
     bad = bytearray(img)
     _put(bad, zb.COPY_END_SITE_VA + 4, (0xD503201F).to_bytes(4, "little"))
@@ -137,6 +142,7 @@ def test_live_symbol_check_names_missing_symbols():
 
 def test_build_refuses_existing_dir_and_wrong_font_hash(tmp_path, monkeypatch):
     monkeypatch.setattr(zb.z8ext_nfp, "check_repos", lambda: None)
+    monkeypatch.setattr(zb, "_check_ui_repos", lambda: None)
     existing = tmp_path / "exists"
     existing.mkdir()
     with pytest.raises(RuntimeError, match=r"exists.*build\.log.*call build_z8ext_base again"):
@@ -248,6 +254,7 @@ def _fake_build(monkeypatch, tmp_path: Path, manifest: str) -> tuple[dict, dict]
 
     monkeypatch.setattr(zb.env, "run_tool", fake_run_tool)
     monkeypatch.setattr(zb.z8ext_nfp, "check_repos", lambda: None)
+    monkeypatch.setattr(zb, "_check_ui_repos", lambda: None)
     monkeypatch.setattr(zb.z8ext_nfp, "verify_bundle", lambda bundle_dir=None: {})
     monkeypatch.setattr(zb, "FONT", font)
     monkeypatch.setattr(zb, "FONT_SHA256", hashlib.sha256(b"font").hexdigest())
@@ -301,6 +308,32 @@ def test_build_stops_when_the_manifest_has_no_build_id(tmp_path, monkeypatch):
         zb.build_z8ext_base(tmp_path / "out")
     assert seen["shape"] == []
     assert seen["symbols"] == []
+
+
+def test_check_ui_repos_rejects_mismatched_commit(tmp_path, monkeypatch):
+    fake_ui = tmp_path / "ui"
+    fake_z8ui = tmp_path / "Z8UI"
+    fake_lvgl = fake_z8ui / "lvgl"
+    for d in (fake_ui, fake_z8ui, fake_lvgl):
+        d.mkdir(parents=True)
+        subprocess.run(["git", "init", "-q", str(d)], check=True)
+        subprocess.run(
+            ["git", "-C", str(d), "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "init"],
+            check=True,
+        )
+    ui_sha = subprocess.check_output(["git", "-C", str(fake_ui), "rev-parse", "HEAD"], text=True).strip()
+    z8ui_sha = subprocess.check_output(["git", "-C", str(fake_z8ui), "rev-parse", "HEAD"], text=True).strip()
+    lvgl_sha = subprocess.check_output(["git", "-C", str(fake_lvgl), "rev-parse", "HEAD"], text=True).strip()
+    monkeypatch.setattr(zb, "Z8EXT_UI_REPO", fake_ui)
+    monkeypatch.setattr(zb, "Z8EXT_UI_COMMIT", ui_sha)
+    monkeypatch.setattr(zb, "Z8UI_REPO", fake_z8ui)
+    monkeypatch.setattr(zb, "Z8UI_COMMIT", z8ui_sha)
+    monkeypatch.setattr(zb, "Z8UI_LVGL_REPO", fake_lvgl)
+    monkeypatch.setattr(zb, "Z8UI_LVGL_COMMIT", lvgl_sha)
+    zb._check_ui_repos()
+    monkeypatch.setattr(zb, "Z8UI_COMMIT", "0" * 40)
+    with pytest.raises(RuntimeError, match="refs/Z8UI"):
+        zb._check_ui_repos()
 
 
 def test_build_refuses_an_out_dir_under_the_upstream_repo(tmp_path, monkeypatch):
