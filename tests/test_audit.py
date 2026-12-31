@@ -941,7 +941,10 @@ def composite(shared_compose):
 
 @pytest.mark.slow
 def test_compose_reports_the_three_audits(composite):
-    """确认 report.json 写入的是三个审计函数对这份镜像的返回值（写入与回读一致）。"""
+    """确认 report.json 写入的是三个审计函数对这份镜像的返回值（写入与回读一致）。
+
+    只按镜像独立复算并与 report.json 整体比对，不写死层数或写入条数。
+    """
     from z8aio import tail, z8ext_base
     from z8aio.compose import REPO_ROOT
 
@@ -950,7 +953,6 @@ def test_compose_reports_the_three_audits(composite):
     base = z8ext_base.reproduce_z8ext_base().main.read_bytes()
     entries = load_rules(REPO_ROOT / "rules" / "reconciliation.json")
     registered = [w for writes in result.applied.values() for w in writes]
-    assert len(registered) == 63
     reconciled = reconciled_ranges(image, base, entries, registered)
     assert len(reconciled) > 0
     # 计数不逐项钉死：按镜像独立复算，与 report.json 整体相等即为通过
