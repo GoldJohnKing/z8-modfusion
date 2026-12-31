@@ -39,7 +39,7 @@ lldb 进程。也不要通过 M4 线程读 A53 地址，那会把仿真停住。
 - NFP Release 的工具包压缩包与后期 F LUT 压缩包放在 `build/inputs/nfp-v0.5.2/`
   与 `build/inputs/lut/`（构建前从对应 Release 下载）。
 - `card-assets/` 与 `manuals/` 是图形界面数据构建的输入，同样不入库。
-- QEMU 冒烟（release 档）另需要 `refs/z8-qemu-ycx81/.build/build/qemu-system-aarch64`、
+- QEMU 冒烟与探针（release 档与 base 档）另需要 `refs/z8-qemu-ycx81/.build/build/qemu-system-aarch64`、
   `refs/z8-qemu-ycx81/.local/input.raw` 与 `build/cards/` 下的模板卡。QEMU 二进制由
   `refs/z8-qemu-ycx81/tools/build.py` 生成，`input.raw` 由
   `refs/z8-qemu-ycx81/tools/make_cmos.py` 生成。`refs/z8-qemu-ycx81/lab/start_lab.sh`

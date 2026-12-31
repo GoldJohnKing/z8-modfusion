@@ -24,11 +24,12 @@
 ## 二、机器侧自动化（发起人工核验的前置）
 
 在发起人工交互核验前，先完成静态检查、构建期机械校验与 z8-qemu 自动化
-冒烟。测试分三档（规则见仓库根的 AGENTS.md）：
+冒烟。测试分四档（规则见仓库根的 AGENTS.md）：
 
 - 每步改动：`uv run pytest`（默认即快速档）。
-- 阶段收尾：`uv run pytest -o addopts= -m "not release"`。
-- 发布前：`uv run pytest -o addopts=`（含产物对账与引导冒烟）。
+- 阶段收尾：`uv run pytest -o addopts= -m "not release and not base"`。
+- 发布前：`uv run pytest -o addopts= -m "not base"`（含产物对账与合成固件的引导冒烟）。
+- 换底座后：`uv run pytest -o addopts=`（全量，含 base 档）。
 
 模板卡均由 `tools-src/exfat-inject/build_r31_card.py` 生成，并经
 `fsck.exfat -v` 与其 `verify_card_catalog` 双重验收。
@@ -47,6 +48,9 @@
 | V3d | 带空 `FWEXT` 目录激活态冒烟与探针 | `build/cards/fwext-empty.raw` | 同 V3，且 active_drive 指向该卡 |
 | V3c | 老卡兼容探针（旧插件文件加既有 `*.CFG`，无 `SAFE.FLAG`） | `build/cards/fen-legacy-r17.raw` | 旧插件文件被忽略并正常激活 |
 | V4 | 读卡区间证据 | `fen-empty` 与 `fwext-empty` 各一次 | 用 `tools/preadlog.so` 记录读偏移，确认读卡区间命中目录簇，证明退出旁路来自真实读卡 |
+
+下表对应的自动化用例分属两档：V1、V2、V3d 属于 release 档，每次发布前跑；V3、V3b、V3c
+测的是底座的卡目录处理，属于 base 档，只在换底座后跑。
 
 探针的具体通过值（链位点地址、控制块字段）由 `tests/test_smoke.py` 与
 探针脚本固定，本文不抄录。构建期与单元测试另强制检查底座哈希复现、

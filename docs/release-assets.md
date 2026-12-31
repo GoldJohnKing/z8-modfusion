@@ -117,7 +117,7 @@ TRUNK1 与贴吧 E7.5-preview 发布的同名文件相同。剩余的无许可�
 6. 卡上文件的再分发许可。图形界面程序携带模型文件、`ZF_GRAIN.BIN` 和两份使用手册：expeed7-models 的模型文件已有明确许可（CC BY-NC-SA 4.0 加摄影商用例外，三份许可文件随数据目录分发）；`ZF_GRAIN.BIN` 与 LUT → NP3 是剩余的无许可风险项，发布前由维护者确认接受（见第三节维护者决策）。
 7. 真机验证声明。按 `release-manifest.json` 的 `device_verified` 如实声明。用户按 [真机分阶段刷写方案](plan-device-stages.md) 执行并签收后，才把它改为 `true`，签收结果写进发布提交说明。
 8. 12/8 字节级 gram 残留重测。方法：按 `z8aio.release.stock_leak_stats` 的连续窗口合并规则实测（相邻命中位置差 1 且同属一条 data 记录时并为一段）。对照物只算 C 3.11 的 stock MAIN；`build/inputs/firmware/` 下 04.xx 编号的镜像是作者实验构建，不是 Nikon 原厂，不计入泄漏判定。结果进发布提交说明与补丁头的 `stock_leak_check` 字段。本项不属于发布待办。
-9. 全量测试。发布前跑 `uv run pytest -o addopts=`，全部通过才继续。
+9. 测试门禁。发布前跑 `uv run pytest -o addopts= -m "not base"`，全部通过才继续。本次发布换了底座时跑全量 `uv run pytest -o addopts=`。
 10. 套件组装（待做）。`_kit_readme` 的真机验证表述由清单的 `device_verified` 控制。按第五节步骤用新补丁和 `card-models.json` 组装并校验。
 11. GUI 程序重新构建与验收。按 [gui-exe-build.md](analysis/gui-exe-build.md) 的方法构建并完成 Rust / 前端测试与启动核验。构建前要备齐 F LUT 压缩包、`card-assets/`、`manuals/` 和 `build/aio-z8ext/`。
 
