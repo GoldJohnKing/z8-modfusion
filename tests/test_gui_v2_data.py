@@ -13,6 +13,10 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[1]
 VALIDATE_SCRIPT = REPO_ROOT / "scripts" / "validate_and_prune_recipes.py"
 BUILD_DATA_SCRIPT = REPO_ROOT / "scripts" / "build_gui_data.py"
+_ROOT_MANIFEST = json.loads(
+    (REPO_ROOT / "release-manifest.json").read_text(encoding="utf-8")
+)
+PATCH_NAME = _ROOT_MANIFEST["patch"]["filename"]
 
 
 def _sha256(data: bytes) -> str:
@@ -232,7 +236,7 @@ def test_validate_rejects_invalid_recipes(tmp_path: Path):
 
 @pytest.mark.skipif(
     not (REPO_ROOT / "card-assets").is_dir()
-    or not (REPO_ROOT / "build" / "aio-z8ext" / "Z_8_AIO_0501p1.patch").is_file()
+    or not (REPO_ROOT / "build" / "aio-z8ext" / PATCH_NAME).is_file()
     or not (REPO_ROOT / "build" / "inputs" / "lut" / "NikonFirmwarePatch-v0.5.2-F-LUT.zip").is_file(),
     reason="local release/card-assets inputs not present",
 )
@@ -290,7 +294,7 @@ def test_build_gui_data_assembles_pruned_tauri_resources(tmp_path: Path):
 
     # Patch & release-manifest present
     assert (out_resources / "release-manifest.json").is_file()
-    assert (out_resources / "patch" / "Z_8_AIO_0501p1.patch").is_file()
+    assert (out_resources / "patch" / PATCH_NAME).is_file()
 
     # Companion HTML tools verified (upstream natively prioritizes FWEXT)
     slot_html = (out_resources / "tools" / "Nikon-Slot-Manager.html").read_bytes()
