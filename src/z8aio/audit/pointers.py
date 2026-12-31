@@ -16,6 +16,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .. import tail
 from ..writeset import Write, WriteSet
 from .intersect import Region, occupancy_map
 
@@ -88,12 +89,14 @@ class _RegionIndex:
 def pointer_census(
     layer: WriteSet | list[Write],
     others: dict[str, WriteSet | list[Write]],
-    image_len: int = 81_825_792,
+    image_len: int | None = None,
 ) -> list[PointerHit]:
     """扫描本层新值中的文件映射指针，命中他方区间者报 PointerHit。
 
-    image_len 默认是合成 MAIN 的长度 81,874,944：文件映射指针的值域是
+    image_len 省略时取 tail.IMAGE_LEN（合成 MAIN 的长度）：文件映射指针的值域是
     [VA_BASE, VA_BASE + image_len)，尾部四页里的单元也在其中。"""
+    if image_len is None:
+        image_len = tail.IMAGE_LEN
     writes = layer.writes if isinstance(layer, WriteSet) else layer
     index = _RegionIndex(occupancy_map(others))
     hits: list[PointerHit] = []
