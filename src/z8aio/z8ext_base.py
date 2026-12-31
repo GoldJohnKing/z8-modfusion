@@ -50,7 +50,7 @@ Z8UI_LVGL_COMMIT = "a57f5f6880774798fed780267f0c7f7ed28e4973"
 
 BASE_IDENTITY = "04.71.p3"
 BASE_PACKAGE_NAME = "Z_8_0471.bin"
-DEFAULT_OUT = REPO_ROOT / "build" / "base-z8ext-c471-cf29e91"
+DEFAULT_OUT = REPO_ROOT / "build" / f"base-z8ext-c471-{z8ext_nfp.Z8EXT_COMMIT[:7]}"
 
 FONT = REPO_ROOT / "build" / "inputs" / "fonts" / "NotoSansSC[wght].ttf"
 FONT_SHA256 = "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
