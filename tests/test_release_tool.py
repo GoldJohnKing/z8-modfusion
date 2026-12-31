@@ -214,10 +214,30 @@ def test_manifest_notes_match_the_release_script_template(build_script):
     """清单的 notes 与发布脚本的模板同源（模板改了而清单没重生成时会红）。"""
     m = release.load_manifest(ROOT_MANIFEST)
     payload = json.loads(ROOT_MANIFEST.read_text(encoding="utf-8"))
+    from z8aio import z8ext_nfp
+
     expected = build_script.NOTES_TEMPLATE.format(
-        build_id=f"0x{m.build_id:08X}", package_sha256=m.output.sha256
+        version=m.version,
+        commit=z8ext_nfp.Z8EXT_COMMIT[:7],
+        build_id=f"0x{m.build_id:08X}",
+        package_sha256=m.output.sha256,
     )
     assert payload["notes"] == expected
+
+
+def test_release_script_notes_template_takes_version_and_commit(build_script):
+    """模板的版本号与提交号来自参数，不是写死的文字。"""
+    from z8aio import z8ext_nfp
+
+    commit = z8ext_nfp.Z8EXT_COMMIT[:7]
+    notes = build_script.NOTES_TEMPLATE.format(
+        version="99.99.z9",
+        commit=commit,
+        build_id="0x01020304",
+        package_sha256="0" * 64,
+    )
+    assert notes.startswith("发布说明：99.99.z9 基于 z8-extended merge-20261231（提交 ")
+    assert f"提交 {commit}，" in notes
 
 
 def test_manifest_references_resolve():
