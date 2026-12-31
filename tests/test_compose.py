@@ -465,13 +465,13 @@ def test_audit_applied_rejects_unsanctioned_multi_writer_and_uncovered_conflict(
     wl = [(0x2000, 0x2004)]
     with pytest.raises(UncoveredConflict):
         audit_applied(0x3000, z8ext, applied, [], whitelist=wl)
-    entry = [Entry(site="va:0x40162002", parties=["spaf", "cardwav"], rule="R2", action="t", expected={})]
+    entry = [Entry(site="va:0x40162002", parties=["spaf", "cardwav"], rule="R2", action="t")]
     audit_applied(0x3000, z8ext, applied, entry, whitelist=wl)
     # 身份位（z8ext 写过、identity 终写）在默认白名单内；交点由对账表的 range: 条目覆盖。
     # audit_applied 给底座写入集的当事方名是 z8ext：条目的当事方写 fenestra 时交点无处置。
     ident = [Write(0x14EAA90, b"04.06.p0\x00", b"04.06.p0\x00", "z8aio/identity", "i")]
     z8ext_id = [Write(0x14EAA90, b"03.11\x00\x00\x00\x00", b"04.06.p0\x00", "z8ext", "zi")]
-    id_entry = [Entry(site="range:0x4164AA90-0x4164AA99", parties=["z8ext", "z8aio/identity"], rule="R4", action="t", expected={})]
+    id_entry = [Entry(site="range:0x4164AA90-0x4164AA99", parties=["z8ext", "z8aio/identity"], rule="R4", action="t")]
     audit_applied(0x3000, z8ext_id, {"z8aio/identity": ident}, id_entry)
     with pytest.raises(UncoveredConflict):
         audit_applied(0x3000, z8ext_id, {"z8aio/identity": ident}, [])
@@ -480,7 +480,7 @@ def test_audit_applied_rejects_unsanctioned_multi_writer_and_uncovered_conflict(
             0x3000,
             z8ext_id,
             {"z8aio/identity": ident},
-            [Entry(site="range:0x4164AA90-0x4164AA99", parties=["fenestra", "z8aio/identity"], rule="R4", action="t", expected={})],
+            [Entry(site="range:0x4164AA90-0x4164AA99", parties=["fenestra", "z8aio/identity"], rule="R4", action="t")],
         )
 
     # 可执行映射记录的终点字段：card-wav 写它的记录，
@@ -919,11 +919,10 @@ def test_reconciler_nraw_shim_attribution():
 
 
 def test_reconciler_chain_entry_names_the_z8ext_handler():
-    """链首条目（va:0x4032E130）按 z8-extended 底座书写，并管住三方在链首的写入。
+    """链首条目（va:0x4032E130）按 z8-extended 底座书写，并管住在链首的写入。
 
-    - expected.z8ext_word 是底座在链首的字，解出 b 0x401EE070，与 action 和 expected.z8ext_handler 一致；
+    - 底座在链首挂 b 到 z8ext_base.CHAIN_HANDLER_VA，action 里引用同一个常量；
     - spaf 在链首的两段写入（前像是原厂字）与底座冲突，按 R2 跳过；
-    - card-wav 的钩字在链落地之前与底座冲突，按 R2 跳过；链落地之后与链首字同值，登记为幂等；
     - 链首字由 z8aio/chain 写入，前像等于底座字，落地；
     - 不在当事方名单里的层写链首，拒绝。
     """
@@ -937,16 +936,13 @@ def test_reconciler_chain_entry_names_the_z8ext_handler():
     from z8aio.relocate import reencode_branch
 
     assert "z8ext_base.CHAIN_HANDLER_VA" in entry.action
-    assert entry.expected["miss_exit"] == "0x401FDD84"
     base_word = reencode_branch(0x14000000, CHAIN_VA, CHAIN_HANDLER_VA)
     base_bytes = struct.pack("<I", base_word)
     assert _branch_target(base_word, CHAIN_VA) == CHAIN_HANDLER_VA
 
     chain_off = CHAIN_VA - VA_BASE
-    stock_word = bytes.fromhex(entry.expected["spaf_preimage"])
-    cw_word = bytes.fromhex(entry.expected["cardwav_word"])
+    stock_word = bytes.fromhex("098995d2")  # 原厂 0x4032E130 的字（movz x9,#0xac48），小端字节
     spaf_word = bytes.fromhex("c4c7f917")  # spaf 的 fx_z8_menu_text 钩字：b 0x401A0040（换窗之前的入口）
-    cw_hook = Write(chain_off, stock_word, cw_word, "cardwav", "diff[0x1ce130..0x1ce134)#0")
     rec = _Reconciler([entry], base_ws=[Write(chain_off, stock_word, base_bytes, "z8ext", "text-hook")])
     img = bytearray(chain_off + 4)
     img[chain_off : chain_off + 4] = base_bytes

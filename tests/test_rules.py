@@ -1,7 +1,6 @@
 """对账表与规则引擎测试。"""
 
 import json
-import struct
 from pathlib import Path
 
 import pytest
@@ -25,7 +24,7 @@ VA_BASE = 0x40160000
 
 
 def _entry(site: str, rule: str = R2_CHAIN, parties=("fenestra", "spaf", "cardwav")) -> Entry:
-    return Entry(site=site, parties=list(parties), rule=rule, action="test", expected={})
+    return Entry(site=site, parties=list(parties), rule=rule, action="test")
 
 
 def test_coverage_missing_conflict_is_named():
@@ -103,24 +102,15 @@ def test_load_real_rules_table():
 
 
 def test_dropped_passthrough_hooks_row_and_banner_parties():
-    """对账表登记 spaf 被剔除的 32 个直通桩钩子；横幅条的当事方里没有 card-wav。"""
-    from z8aio.menus import EXPECTED_PASSTHROUGH_COUNT, PASSTHROUGH_BASE_HOOKS
+    """对账表登记 spaf 被剔除的直通桩钩子条目（当事方 spaf 与 z8ext，规则 R4）；横幅条的当事方里没有 card-wav。
 
+    钩子的数量与位点由 menus.py 的常量承载，在 test_menus.py 与 test_z8ext_facts.py 核对。
+    """
     entries = load_rules(Path("rules/reconciliation.json"))
     entry = next(e for e in entries if e.site == "id:spaf-dropped-hooks")
     assert set(entry.parties) == {"spaf", "z8ext"}
     assert entry.rule == "R4"
-    expected = entry.expected
-    assert expected["dropped_count"] == EXPECTED_PASSTHROUGH_COUNT == 32
-    assert (expected["stock_count"], expected["base_hook_count"]) == (28, 4)
-    assert len(expected["base_hooks"]) == expected["base_hook_count"]
-    hooks = {int(hook["va"], 16): hook for hook in expected["base_hooks"]}
-    # 4 处由底座自己的钩子占用：位点是 menus.PASSTHROUGH_BASE_HOOKS，字是「原厂字 | 底座字」
-    assert set(hooks) == PASSTHROUGH_BASE_HOOKS
-    for hook in hooks.values():
-        if "z8ext_word" in hook:
-            assert struct.pack("<I", int(hook["z8ext_word"], 16)) == bytes.fromhex(hook["z8ext_bytes"])
-    # 横幅条：card-wav 不写横幅（合成去掉它追加区末尾的上游横幅），当事方只有身份层
+    # 横幅条：card-wav 不写横幅，当事方只有身份层
     banner = next(e for e in entries if e.site == "range:0x44F68FF3-0x44F69000")
     assert "cardwav" not in banner.parties
     assert banner.parties == ["z8aio/identity"]
