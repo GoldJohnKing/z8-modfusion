@@ -329,7 +329,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let manifest = serde_json::json!({
             "schema": "z8-modfusion-release/v4",
-            "firmware_version": "05.03.p1",
+            "firmware_version": "05.04.p0",
             "build_id": "0x00000001",
             "base_build_id": "0x01020304",
             "device_verified": false,
