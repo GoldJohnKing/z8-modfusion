@@ -81,6 +81,7 @@ uv run python refs/z8-qemu-ycx81/lab/z8_lab.py --main build/aio-z8ext/main.main 
 | 卡上资源文件逐文件清单 | `rules/card-assets.json` |
 | 三层写入对账表 | `rules/reconciliation.json`（合成时强制执行） |
 | 内嵌配套工具与手册的哈希 | `scripts/build_gui_data.py` |
+| GUI 程序版本号（exe 文件名与关于页） | `z8-modfusion-gui/src-tauri/Cargo.toml`（tauri.conf.json 不写 version，Tauri 回落到它；build_gui_exe.ps1 从它读版本命名 exe） |
 | FFmpeg 源码与产物校验 | `scripts/build_ffmpeg_slim.py` 与 `build/ffmpeg-slim/manifest.json` |
 
 发布侧的构建顺序：`scripts/build_release_patch.py`（补丁与清单）→

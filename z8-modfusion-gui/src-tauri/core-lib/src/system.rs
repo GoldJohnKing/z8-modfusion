@@ -358,7 +358,7 @@ mod tests {
         });
         fs::write(dir.path().join("release-manifest.json"), manifest.to_string()).unwrap();
         fs::write(dir.path().join("recipes.json"), recipes.to_string()).unwrap();
-        let meta = build_app_metadata(dir.path(), "2.0.2").unwrap();
+        let meta = build_app_metadata(dir.path(), "0.0.0-test").unwrap();
         let z8ui = meta.components.iter().find(|c| c.id == "z8ui").expect("z8ui component");
         assert_eq!(z8ui.name, "Z8UI");
         assert_eq!(z8ui.license, "GPL-3.0-only");
