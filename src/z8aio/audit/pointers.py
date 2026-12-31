@@ -88,7 +88,7 @@ class _RegionIndex:
 def pointer_census(
     layer: WriteSet | list[Write],
     others: dict[str, WriteSet | list[Write]],
-    image_len: int = 81_874_944,
+    image_len: int = 81_825_792,
 ) -> list[PointerHit]:
     """扫描本层新值中的文件映射指针，命中他方区间者报 PointerHit。
 

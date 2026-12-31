@@ -361,19 +361,11 @@ def check_file_against_spec(path: Path, spec: FileSpec, *, label: str) -> None:
         raise ReleaseError(f"{label} sha256 {sha} != expected {spec.sha256}: {path}")
 
 
-def _z8cardwav() -> tuple:
-    """按 envelope.repack 同样的方式注入 refs/z8-card-wav 并 import。"""
-    from .envelope import CARDWAV
+def _z8envelope():
+    """返回纯 Python 封包与校验模块（z8aio.envelope）。"""
+    from . import envelope
 
-    sys.path.insert(0, str(CARDWAV))
-    try:
-        from z8cardwav import envelope as z8env
-        from z8cardwav import stack as z8stack
-        from z8cardwav.envelope import require_official_input
-    finally:
-        if sys.path and sys.path[0] == str(CARDWAV):
-            sys.path.remove(str(CARDWAV))
-    return z8env, z8stack, require_official_input
+    return envelope
 
 
 def verify_main_identity(
@@ -792,9 +784,9 @@ def load_stock(path: Path, manifest: Manifest, log: CheckLog) -> tuple[bytes, ob
         raise ReleaseError("input.stock.sha256")
     log.ok("input.stock.sha256", sha)
 
-    z8env, _z8stack, require_official_input = _z8cardwav()
+    z8env = _z8envelope()
     try:
-        require_official_input(raw)
+        z8env.require_official_input(raw)
     except ValueError as exc:
         log.fail("input.stock.official", str(exc))
         raise ReleaseError("input.stock.official") from exc
@@ -852,9 +844,9 @@ def verify_package_bytes(
         log.fail("container.eg_crc16", "EG CRC16 trailer does not zero the module CRC")
         raise ReleaseError("container.eg_crc16")
 
-    _, z8stack, _ = _z8cardwav()
+    z8env = _z8envelope()
     try:
-        eg_read = z8stack.unpack(stock_package, pkg, manifest.module_name)
+        eg_read = z8env.unpack(stock_package, pkg, manifest.module_name)
     except ValueError as exc:
         log.fail("container.readback", str(exc))
         raise ReleaseError("container.readback") from exc
@@ -906,7 +898,7 @@ def build_package(
     from .envelope import repack_package
 
     if stock_pkg is None:
-        z8env, _, _ = _z8cardwav()
+        z8env = _z8envelope()
         stock_pkg = z8env.Package(stock)
     pkg = repack_package(main, stock_pkg, version=manifest.version)
     verify_package_bytes(
@@ -1993,19 +1985,7 @@ KIT_SRC_MODULES = (
     "writeset.py",
     "release.py",
 )
-KIT_CARDWAV_FILES = (
-    "LICENSE",
-    "NOTICE.md",
-    "resources/input.json",
-    "source-manifest.json",
-    "z8cardwav/__init__.py",
-    "z8cardwav/builder.py",
-    "z8cardwav/envelope.py",
-    "z8cardwav/stack.py",
-    "z8cardwav/LICENSE",
-    "z8cardwav/NOTICE",
-    "z8cardwav/source-provenance.json",
-)
+KIT_CARDWAV_FILES: tuple[str, ...] = ()
 
 
 def _kit_readme(m: Manifest) -> str:
@@ -2081,9 +2061,9 @@ def _kit_readme(m: Manifest) -> str:
         "详见 docs/release-user-guide.md 第六、七节。\n"
         "项目仓库与完整文档：https://github.com/GoldJohnKing/z8-modfusion\n"
         "本项目自有代码采用 AGPL-3.0 许可证（见 LICENSE）。\n"
-        "封包代码来自 z8-card-wav v0.1.1（GPL-3.0-only，\n"
-        "https://github.com/PIPA12344/z8-card-wav），原样复制并保留其\n"
-        "LICENSE/NOTICE 与逐文件来源声明（refs/z8-card-wav/）。\n"
+        "card-wav 模块与封包算法源自 z8-card-wav（GPL-3.0-only，\n"
+        "https://github.com/PIPA12344/z8-card-wav）与 z9-firmware-patch，\n"
+        "已集成于底座模块中。\n"
     )
 
 
@@ -2114,48 +2094,11 @@ def build_kit(out_dir: Path, *, patch_source: Path | None = None) -> Path:
         raise
 
 
-def verify_cardwav_vendor(cardwav_dir: Path) -> None:
-    """对照上游 source-manifest.json 逐文件核验 KIT_CARDWAV_FILES 哈希。"""
-    cardwav_dir = Path(cardwav_dir)
-    manifest_path = cardwav_dir / "source-manifest.json"
-    try:
-        upstream = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise ReleaseError(
-            f"cannot read upstream source-manifest.json at {manifest_path}: {exc}"
-        ) from exc
-    files = upstream.get("files") if isinstance(upstream, dict) else None
-    if not isinstance(files, dict):
-        raise ReleaseError(
-            f"invalid upstream source-manifest.json at {manifest_path}: missing 'files'"
-        )
-    for name in KIT_CARDWAV_FILES:
-        if name == "source-manifest.json":
-            continue  # 清单文件自身不在清单内
-        expected = files.get(name)
-        if expected is None:
-            raise ReleaseError(f"vendor file not listed upstream: refs/z8-card-wav/{name}")
-        target = cardwav_dir / name
-        if not target.is_file():
-            raise ReleaseError(f"vendor file missing: {target}")
-        try:
-            actual = sha256_file(target)
-        except OSError as exc:
-            raise ReleaseError(f"cannot read vendor file {target}: {exc}") from exc
-        if actual != expected:
-            raise ReleaseError(
-                f"vendor file diverges from upstream source-manifest.json:"
-                f" refs/z8-card-wav/{name}"
-            )
-
 
 def _build_kit_inner(out_dir: Path, patch_source: Path | None) -> Path:
     """实际组装（由 build_kit 包裹失败清理）。"""
     m = load_manifest(REPO_ROOT / "release-manifest.json")
 
-    from .envelope import CARDWAV
-
-    verify_cardwav_vendor(CARDWAV)
     copies: list[tuple[Path, Path]] = [
         (
             REPO_ROOT / "scripts" / "release_firmware.py",
@@ -2164,13 +2107,6 @@ def _build_kit_inner(out_dir: Path, patch_source: Path | None) -> Path:
         *[
             (REPO_ROOT / "src" / "z8aio" / name, out_dir / "src" / "z8aio" / name)
             for name in KIT_SRC_MODULES
-        ],
-        *[
-            (
-                REPO_ROOT / "refs" / "z8-card-wav" / name,
-                out_dir / "refs" / "z8-card-wav" / name,
-            )
-            for name in KIT_CARDWAV_FILES
         ],
         (
             REPO_ROOT / "release-manifest.json",

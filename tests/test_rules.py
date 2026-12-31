@@ -74,7 +74,6 @@ def test_load_real_rules_table():
     assert entries, "reconciliation table empty"
     sites = {e.site for e in entries}
     assert "va:0x4032E130" in sites
-    assert "range:0x401680E8-0x401680F0" in sites
     chain_entry = next(e for e in entries if e.site == "va:0x4032E130")
     assert "z8aio/chain" in chain_entry.parties
     assert chain_entry.rule == "R2"
@@ -90,7 +89,7 @@ def test_load_real_rules_table():
         # z8-extended 底座（D23）：拷贝终点位点、可执行映射记录、横幅、Language35 目录项
         "va:0x41184D8C",
         "range:0x44F16050-0x44F16070",
-        "range:0x44F74FF3-0x44F75000",
+        "range:0x44F68FF3-0x44F69000",
         "range:0x4327C6B8-0x4327C6C0",
     ):
         assert site in sites
@@ -122,7 +121,7 @@ def test_dropped_passthrough_hooks_row_and_banner_parties():
         if "z8ext_word" in hook:
             assert struct.pack("<I", int(hook["z8ext_word"], 16)) == bytes.fromhex(hook["z8ext_bytes"])
     # 横幅条：card-wav 不写横幅（合成去掉它追加区末尾的上游横幅），当事方只有身份层
-    banner = next(e for e in entries if e.site == "range:0x44F74FF3-0x44F75000")
+    banner = next(e for e in entries if e.site == "range:0x44F68FF3-0x44F69000")
     assert "cardwav" not in banner.parties
     assert banner.parties == ["z8aio/identity"]
 

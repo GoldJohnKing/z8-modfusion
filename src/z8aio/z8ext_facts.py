@@ -39,22 +39,22 @@ INVENTORY_JSON = "base-z8ext-c471-inventory.json"
 
 # 名字到 (VA, 宽度, 期望状态)。宽度是比较的字节数。
 SITES: dict[str, tuple[int, int, str]] = {
-    # card-wav 的位点。cardwav-menu-ptr-1 到 3 和 bss-size-field 各比较 8 字节。
-    "cardwav-api": (0x40E3133C, 4, "STOCK"),
-    "cardwav-pcm": (0x40D23C4C, 4, "STOCK"),
-    "cardwav-flags": (0x40F9C5CC, 4, "STOCK"),
-    "cardwav-terminal": (0x40F9CDA0, 4, "STOCK"),
-    "cardwav-fast-timer": (0x40F9CC64, 4, "STOCK"),
-    "cardwav-composite": (0x40F9CFA4, 4, "STOCK"),
+    # card-wav（已内建于 z8-extended 底座）的位点：13 处已挂钩，bss-size-field 与旧 cxx-stop 保持原厂。
+    "cardwav-api": (0x40E3133C, 4, "CHANGED"),
+    "cardwav-pcm": (0x40D23C4C, 4, "CHANGED"),
+    "cardwav-flags": (0x40F9C5CC, 4, "CHANGED"),
+    "cardwav-terminal": (0x40F9CDA0, 4, "CHANGED"),
+    "cardwav-fast-timer": (0x40F9CC64, 4, "CHANGED"),
+    "cardwav-composite": (0x40F9CFA4, 4, "CHANGED"),
     "cardwav-cxx-stop": (0x40F9D00C, 4, "STOCK"),
-    "cardwav-notice-sync": (0x40E35420, 4, "STOCK"),
-    "cardwav-notice-async": (0x40E35590, 4, "STOCK"),
-    "cwburst-release": (0x40F9D06C, 4, "STOCK"),
+    "cardwav-notice-sync": (0x40E35420, 4, "CHANGED"),
+    "cardwav-notice-async": (0x40E35590, 4, "CHANGED"),
+    "cwburst-release": (0x40F9D06C, 4, "CHANGED"),
     "bss-size-field": (0x401680E8, 8, "STOCK"),
-    "cardwav-menu-ptr-1": (0x43D9EE68, 8, "STOCK"),
-    "cardwav-menu-ptr-2": (0x43D9EE88, 8, "STOCK"),
-    "cardwav-menu-ptr-3": (0x43D9EF28, 8, "STOCK"),
-    "cardwav-outer-text-bl": (0x405A5618, 4, "STOCK"),
+    "cardwav-menu-ptr-1": (0x43D9EE68, 8, "CHANGED"),
+    "cardwav-menu-ptr-2": (0x43D9EE88, 8, "CHANGED"),
+    "cardwav-menu-ptr-3": (0x43D9EF28, 8, "CHANGED"),
+    "cardwav-outer-text-bl": (0x405A5618, 4, "CHANGED"),
     # spaf 和 extbank 的位点。
     "spaf-eq-store": (0x40F3D814, 4, "STOCK"),
     "spaf-blob-exit": (0x40F4101C, 4, "STOCK"),

@@ -9,20 +9,17 @@
 - WSL2 Ubuntu 26.04，JDK 25。
 - 本地工具统一放在 `tools/`（已 gitignore）。启用方法：`source tools/env.sh`
   （设置 PATH、JAVA_HOME、GRADLE_USER_HOME、LD_LIBRARY_PATH）。
-- `tools/llvm-libs/` 存放 LLVM 官方预编译包需要的旧版库（libxml2、
-  libpython3.10、ncurses），clang 和 lldb 共用。
 - 克隆后初始化子模块：`git submodule update --init --recursive`。Python 环
   境用 `uv sync` 管理。
 
 | 工具 | 路径 | 用途 |
 |---|---|---|
-| LLVM 19.1.7 | `tools/llvm-19.1.7/bin` | clang/ld.lld/llvm-objcopy/llvm-nm。AArch64 裸机构建只用这条编译链 |
-| LLVM 19.1.5 | `tools/LLVM-19.1.5-Linux-X64/bin` | refs/Fenestra-Z8-C311-source 的 wlm 与底座构建（该仓库定锚工具链）。ld.lld 需 `tools/llvm-libs/usr/lib/x86_64-linux-gnu` 的 libxml2（LD_LIBRARY_PATH） |
+| LLVM 21.1.8 | `/usr/lib/llvm-21/bin` | 系统 apt 安装（`apt install clang lld llvm lldb`）。用于 `refs/z8-extended` 底座（含内置 `card-wav`）、NFP 单元与 `preadlog.so` 编译 |
 | LLVM-MinGW 20261202 | `tools/mingw-w64/bin` | 交叉编译 Windows 精简 FFmpeg（`x86_64-w64-mingw32-clang`，UCRT） |
 | Ghidra 12.2 | `tools/ghidra_12.2_PUBLIC` | 逆向。headless 运行用 `support/analyzeHeadless` |
 | ReVa | `tools/bin/reva` | AI 辅助 Ghidra 逆向 CLI，用法见第六节。venv 在 `tools/reva-venv`，扩展在 `ghidra_12.2_PUBLIC/Ghidra/Extensions/reva`，源码在 `tools/src/reva` |
 | gdb-multiarch 17.1 | `tools/bin/gdb-multiarch` | 包装脚本，自带解包好的依赖。用于 QEMU 联调 |
-| LLDB 19.1.7 | `tools/bin/lldb-z8` | QEMU gdb-remote 客户端，A53 侧静态取证。用法与禁令见下 |
+| LLDB 21.1.8 | `tools/bin/lldb-z8` | QEMU gdb-remote 客户端（包装 `/usr/lib/llvm-21/bin/lldb`），A53 侧静态取证。用法与禁令见下 |
 | QEMU 11.1.1 | `refs/z8-qemu-ycx81/.build/build/qemu-system-aarch64` | Z8 全系统仿真，lab 在 `refs/z8-qemu-ycx81/lab/` |
 | exfat-inject | `tools/exfat-inject/exfat-inject` | 向 exFAT 分区镜像注入目录与文件（纯用户态 .NET，免挂载），用法见第四节 |
 | preadlog.so | `tools/preadlog.so` | LD_PRELOAD 的 pread/pwrite 偏移记录器（读卡证据），用法见第四节 |
@@ -97,10 +94,9 @@ uv run python refs/z8-qemu-ycx81/lab/z8_lab.py --main build/aio-z8ext/main.main 
 | 仓库 | 路径 | 固定方式 | 备注 |
 |---|---|---|---|
 | NikonFirmwarePatch | `refs/NikonFirmwarePatch` | tag v0.5.2 | 底座里的 NFP 单元，GPL-3.0-only。bundle 的回退窗口另需要 v0.4.0 tag（仓库里有该 tag 对象） |
-| z8-extended | `refs/z8-extended` | aio 分支的固定提交 | C 4.71 底座来源（含嵌套子模块 `ui`），GPL-3.0-only 带 NOTICE 署名条款 |
+| z8-extended | `refs/z8-extended` | aio 分支的固定提交 | C 4.71 底座来源（含嵌套子模块 `ui` 与内置 `card-wav` 模块），GPL-3.0-only 带 NOTICE 署名条款 |
 | Z8UI | `refs/Z8UI` | main 的固定提交 | LVGL 9 + OpenVG 界面后端（含嵌套子模块 `lvgl`），GPL-3.0-only，内嵌 LVGL 为 MIT |
 | z8-single-point-subject-detection | `refs/z8-single-point-subject-detection` | tag v36-lite | spaf，GPL-3.0 |
-| z8-card-wav | `refs/z8-card-wav` | tag v0.1.1 | 自定义快门音，GPL-3.0-only |
 | z8-qemu-ycx81 | `refs/z8-qemu-ycx81` | main 的固定提交 | Z8 全系统仿真与 lab，引导冒烟与探针都跑在它上面 |
 | expeed7-models | `refs/expeed7-models` | main 的固定提交 | 对焦优化模型权重来源。CC BY-NC-SA 4.0 加摄影商用例外（LICENSE、EXCEPTIONS.md、NOTICE.md 随 GUI 数据目录分发），分发约束见 docs/release-assets.md |
 | nikon-fw-key-tool | `nikon-fw-key-tool` | main 的固定提交 | MAIN 解密。密钥恢复需要 Z6/Z7II/Z50 三机型原厂包 |
@@ -128,7 +124,7 @@ uv run python refs/z8-qemu-ycx81/lab/z8_lab.py --main build/aio-z8ext/main.main 
   `PREAD_LOG=<日志> LD_PRELOAD=<绝对路径>/tools/preadlog.so <命令>`，记录
   进程及其子进程的全部 pread/pwrite（fd、字节数、偏移、返回值），用于与
   已知文件簇区间求交、证明读卡。无 strace 环境的替代。编译：
-  `tools/llvm-19.1.7/bin/clang -shared -fPIC -O2 -o tools/preadlog.so tools-src/preadlog.c`。
+  `/usr/lib/llvm-21/bin/clang -shared -fPIC -O2 -o tools/preadlog.so tools-src/preadlog.c`。
 - ExifTool：`perl tools/exiftool/exiftool <参数>`（或把 `tools/exiftool/`
   加入 PATH；NEF 审计脚本按命令名 `exiftool` 调用）。
 

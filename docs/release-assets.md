@@ -37,8 +37,7 @@
 
 | 类别 | 文件 | 说明 |
 |---|---|---|
-| 套件自带 | `scripts/release_firmware.py`、`src/z8aio/{__init__,identity,envelope,writeset,release}.py`、`refs/z8-card-wav/` vendor 子集、`release-manifest.json`、`LICENSE`、`docs/release-user-guide.md`、`README.txt`、`inputs/README.txt` | 生成与验证工具本体。套件布局与仓库一致，套件内入口是 `python scripts/release_firmware.py`（`uv run z8aio` 入口只在仓库开发环境可用） |
-| 套件自带 | `refs/z8-card-wav/` vendor 子集 | 上游 GPL-3.0-only 代码原样复制，不修改。组装时逐文件对照上游 `source-manifest.json` 核对哈希 |
+| 套件自带 | `scripts/release_firmware.py`、`src/z8aio/{__init__,identity,envelope,writeset,release}.py`、`release-manifest.json`、`LICENSE`、`docs/release-user-guide.md`、`README.txt`、`inputs/README.txt` | 生成与验证工具本体。套件布局与仓库一致，套件内入口是 `python scripts/release_firmware.py`（`uv run z8aio` 入口只在仓库开发环境可用） |
 | 套件自带 | `inputs/Z_8_AIO_0501p1.patch`、套件根目录的 `card-models.json` | 预编译补丁（copy/data 记录，二进制流 + zlib）和卡上模型文件清单。用户侧流程不读 `card-models.json`，它只按清单核对大小和哈希 |
 | 图形界面程序自带 | `z8-modfusion-gui/`（Tauri v2 Rust 后端与 Preact 前端，复用系统 WebView2 与系统字体）、精简构建的 Windows 版 FFmpeg sidecar（`binaries/ffmpeg-x86_64-pc-windows-msvc.exe`）、`recipes.json`、`release-manifest.json`、预编译基础补丁、`recipes.json` 引用的默认模型文件与 `ZF_GRAIN.BIN`、两份配套工具离线网页、NikonFirmwarePatch 的视频后期 F LUT 压缩包、两份使用手册与对应许可文本 | 由 `scripts/build_gui_data.py` 核对大小和 SHA-256 并自动裁剪未引用模型，再由 `scripts/build_gui_exe.ps1` 构建（方法见 [gui-exe-build.md](analysis/gui-exe-build.md)）。许可原文在「帮助与关于」页面的弹窗里查看 |
 | 用户自取 | `Z_8_0311.bin` | 用户自行取得（必须恰好 C 3.11）。原厂固件不得随本项目分发，它既是封包骨架也是补丁基底，工具会按哈希与结构双重校验 |

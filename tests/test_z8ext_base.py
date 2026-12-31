@@ -74,6 +74,8 @@ def test_build_command_is_the_fixed_command_line_of_the_spec(tmp_path):
         "burst-precapture",
         "--enable",
         "gyroflow",
+        "--enable",
+        "card-wav",
         "--ui-backend",
         "lvgl",
         "--with-z8ui",

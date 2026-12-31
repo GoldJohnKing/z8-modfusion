@@ -86,7 +86,6 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 | [DEVELOPMENT.md](DEVELOPMENT.md) | 开发环境、工具链与固定值位置 |
 | [真机分阶段刷写方案](docs/plan-device-stages.md) | 真机验证的阶段、步骤与收尾流程 |
 | [扩展拍摄菜单库持久化分析](docs/analysis/extbank-persistence.md) | 开关跨重启回 OFF 的根因（spaf 层劫持 DS 条目表字段）、修复与验证状态 |
-| [自定义快门声连拍修复分析](docs/analysis/cardwav-burst.md) | 连拍 kind 集合与尾段释放点的独立验证、实现与验证状态 |
 | [图形界面程序构建方法](docs/analysis/gui-exe-build.md) | Windows 程序的构建与自检方法 |
 
 ## 致谢 / Acknowledgments

@@ -138,7 +138,7 @@ def test_pinned_facts_hold_on_the_real_base():
     windows = zf.nfp_windows(z8ext_nfp.BUNDLE_DIR)
     assert sum(w["group"] == "apply" for w in windows) == 1576
     assert sum(w["group"] == "revert" for w in windows) == 451
-    assert zf.text_handler_ranges(base) == [(0x1F40, 0x1F4A), (0x1F50, 0x1F6F)]
+    assert zf.text_handler_ranges(base) == [(0x1F40, 0x1F4A), (0x1F50, 0x1F77)]
     literals = zf.ext_menu_id_literals(base)
     assert literals["single"] and all(0x1F00 <= v <= 0x1FFF for v in literals["single"])
     assert literals["ranges"] and all(

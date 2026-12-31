@@ -82,11 +82,11 @@ def test_stamp_identity_clears_upstream_versions(base_main):
     img[RUNTIME_ID_OFF : RUNTIME_ID_OFF + 9] = b"04.23.w0\x00"
     img[TRAILER_ID_OFF : TRAILER_ID_OFF + 9] = b"04.23.w0\x00"
     stamp_identity(img)
-    # 终写 = 当前默认版本（05.03.p0）的公共版本指令族编码
+    # 终写 = 当前默认版本（05.03.p1）的公共版本指令族编码
 
     assert bytes(img[PUB_VER_OFF : PUB_VER_OFF + 12]) == pub_ver_words("05.03")
-    assert bytes(img[RUNTIME_ID_OFF : RUNTIME_ID_OFF + 9]) == b"05.03.p0\x00"
-    assert bytes(img[TRAILER_ID_OFF : TRAILER_ID_OFF + 9]) == b"05.03.p0\x00"
+    assert bytes(img[RUNTIME_ID_OFF : RUNTIME_ID_OFF + 9]) == b"05.03.p1\x00"
+    assert bytes(img[TRAILER_ID_OFF : TRAILER_ID_OFF + 9]) == b"05.03.p1\x00"
     # 残留扫描：三处邻域内不得再出现 04.47 / 04.23 / l1 / w0 字样
     for off, n in (
         (PUB_VER_OFF, 12),
@@ -141,17 +141,17 @@ def test_stamp_identity_writes_tail_banner(base_main):
     # 模拟最坏前像：尾部是 card-wav 的横幅
     img[-TAIL_BANNER_LEN:] = b"Ver.04.23.w0\x00"
     stamp_identity(img)
-    assert bytes(img[-TAIL_BANNER_LEN:]) == b"Ver.05.03.p0\x00"
-    assert len(b"Ver.05.03.p0\x00") == TAIL_BANNER_LEN == 13
-    # 默认盖章写当前版本横幅（z8-extended 底座的尾部是 04.71.p3，被覆盖为 05.03.p0）
+    assert bytes(img[-TAIL_BANNER_LEN:]) == b"Ver.05.03.p1\x00"
+    assert len(b"Ver.05.03.p1\x00") == TAIL_BANNER_LEN == 13
+    # 默认盖章写当前版本横幅（z8-extended 底座的尾部是 04.71.p3，被覆盖为 05.03.p1）
     assert bytes(base_main[-TAIL_BANNER_LEN:]) == b"Ver.04.71.p3\x00"
     img2 = bytearray(base_main)
     stamp_identity(img2)
-    assert bytes(img2[-TAIL_BANNER_LEN:]) == b"Ver.05.03.p0\x00"
+    assert bytes(img2[-TAIL_BANNER_LEN:]) == b"Ver.05.03.p1\x00"
 
 
 def test_module_name():
-    assert module_name() == b"eg2070_0503p0.bi"
+    assert module_name() == b"eg2070_0503p1.bi"
     assert module_name("04.17.p0") == b"eg2070_0417p0.bi"
     assert len(module_name()) == 16
 

@@ -6,7 +6,6 @@ import struct
 from pathlib import Path
 
 from .. import fixtures, tail, z8ext_base
-from ..harvest.cardwav import harvest_cardwav
 from ..harvest.spaf import harvest_spaf
 from ..writeset import diff_images
 from .intersect import pairwise_conflicts
@@ -38,30 +37,22 @@ def _spaf_flattened() -> tuple:
     return layer, ws
 
 
-def _cardwav_writes() -> tuple:
-    layer = harvest_cardwav()
-    return layer, layer.in_main + layer.appended
-
-
 def write_conflict_report(doc_path: Path = CONFLICT_DOC) -> Path:
     stock = fixtures.ensure_stock_main().read_bytes()
     base_main = z8ext_base.reproduce_z8ext_base().main.read_bytes()
     z8ext_ws = diff_images(stock, base_main, owner="z8ext")
 
     spaf_layer, spaf_ws = _spaf_flattened()
-    _cardwav_layer, cardwav_writes = _cardwav_writes()
-
     layers = {
         "z8ext": z8ext_ws.writes,
         "spaf": spaf_ws.writes,
-        "cardwav": cardwav_writes,
     }
     conflicts = pairwise_conflicts(layers)
     window = tail.spaf_window()
 
     # 链位点的实际字
     chain_lines = []
-    for off, name in ((CHAIN_OFF, "0x4032E130"), (CHAIN_OFF + 4, "0x4032E134")):
+    for off, name in ((CHAIN_OFF, "0x4032e130"), (CHAIN_OFF + 4, "0x4032e134")):
         base_word = struct.unpack_from("<I", base_main, off)[0]
         stock_word = struct.unpack_from("<I", stock, off)[0]
         dec = decode_branch(base_word, VA_BASE + off)
@@ -71,9 +62,8 @@ def write_conflict_report(doc_path: Path = CONFLICT_DOC) -> Path:
         )
 
     ptr_spaf = pointer_census(spaf_ws, {"z8ext": z8ext_ws})
-    ptr_cw = pointer_census(cardwav_writes, {"z8ext": z8ext_ws, "spaf": spaf_ws})
     ds_conf = ds_audit(
-        spaf_layer.ds_gaps, {"z8ext": z8ext_ws, "cardwav": cardwav_writes}, stock=stock
+        spaf_layer.ds_gaps, {"z8ext": z8ext_ws}, stock=stock
     )
 
     lines = [
@@ -150,12 +140,12 @@ def write_conflict_report(doc_path: Path = CONFLICT_DOC) -> Path:
         "",
         "## 四、指针普查（叠加层数据指向他方区间）",
         "",
-        f"spaf → 他方：{len(ptr_spaf)} 处；card-wav → 他方：{len(ptr_cw)} 处。",
+        f"spaf → 他方：{len(ptr_spaf)} 处；card-wav → 他方：{0} 处。",
         "",
         "| 层 | 源偏移 | 值 | 宽 | 目标归属 |",
         "|---|---|---|---|---|",
     ]
-    for h in (ptr_spaf + ptr_cw)[:80]:
+    for h in ptr_spaf[:80]:
         lines.append(
             f"| {h.owner} | `{hex(VA_BASE + h.src_offset)}` | `{hex(h.value)}` | {h.width} | {h.target_owner} |"
         )

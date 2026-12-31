@@ -34,8 +34,7 @@ import types
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import fixtures, identity, z8ext_base
-from .envelope import CARDWAV
+from . import envelope, fixtures, identity, z8ext_base
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -102,28 +101,8 @@ def stamp_fallback_main(
 
 
 def pack_stock_length(stamped: bytes, stock_package: bytes, version: str) -> bytes:
-    """盖章后的 MAIN（原厂长度）→ 完整升级包（99,051,117 字节）。
-
-    只调用 refs/z8-card-wav 的 z8cardwav（sys.path 注入后 import，不修改上游），做法与
-    envelope.repack_package 相同：eg = main + CRC16（binascii.crc_hqx 大端 2 字节，eg 整体 CRC
-    为 0），pack 以原厂包为骨架，模块 2（EG）换成 eg，模块名取 identity.module_name(version)。
-    """
-    name = _main_module_name(version)
-    eg = stamped + binascii.crc_hqx(stamped, 0).to_bytes(2, "big")
-    if binascii.crc_hqx(eg, 0) != 0:
-        raise RuntimeError("the CRC16 trailer does not zero the EG CRC")
-    # 不往 refs/z8-card-wav 里写字节码文件。
-    sys.path.insert(0, str(CARDWAV))
-    saved = sys.dont_write_bytecode
-    sys.dont_write_bytecode = True
-    try:
-        from z8cardwav import envelope as z8env
-        from z8cardwav import stack as z8stack
-    finally:
-        sys.dont_write_bytecode = saved
-        if sys.path and sys.path[0] == str(CARDWAV):
-            sys.path.remove(str(CARDWAV))
-    return z8stack.pack(z8env.Package(stock_package), eg, name)
+    """盖章后的 MAIN（原厂长度）→ 完整升级包（99,051,117 字节）。"""
+    return envelope.pack_main(stamped, stock_package, version=version)
 
 
 def _load_key_tool() -> types.ModuleType:

@@ -55,7 +55,7 @@ _SYNTH_LEN = max(
     (VIDEO_BITS_VA - VA_BASE) + VIDEO_BITS_COUNT * 4 + 0x100,  # 前像所在位置与位表
     tail.IMAGE_LEN,  # 尾部四页（跳板在页 D）
 )
-_SHIM_PAGE = SHIM_VA & ~0xFFF  # 跳板所在的页：页 D 0x44F74000
+_SHIM_PAGE = SHIM_VA & ~0xFFF  # 跳板所在的页：页 D 0x44F68000
 
 
 def _make_synthetic_images() -> tuple[bytearray, bytearray, bytearray]:
@@ -200,26 +200,26 @@ def test_shim_disassembly_and_zero_ram_literals():
 
 
 def test_shim_address_and_branch_words_follow_the_tail_layout():
-    """跳板在尾部页 D 的起始 0x44F74000，三个入口各 64 字节；挂钩与回跳的 b 由地址算出。
+    """跳板在尾部页 D 的起始 0x44F68000，三个入口各 64 字节；挂钩与回跳的 b 由地址算出。
 
     下面按固定值逐项核对。
     """
-    assert SHIM_VA == 0x44F74000 == tail.UNITS["spaf-defaults-shim"][0]
+    assert SHIM_VA == 0x44F68000 == tail.UNITS["spaf-defaults-shim"][0]
     assert SHIM_LEN == 0xC0 == tail.UNITS["spaf-defaults-shim"][1]
     stock, base, image = _make_synthetic_images()
     spec = derive_spaf_defaults(bytes(base), bytes(image), bytes(stock))
     apply_spaf_defaults(image, spec)
     assert [hook_word for _hook_va, _orig, hook_word, _tag in spec.hooks] == [
-        0x1500CB86,  # b 0x40F411E8 → 0x44F74000
-        0x1500CB24,  # b 0x40F413B0 → 0x44F74040
-        0x1500CB06,  # b 0x40F41468 → 0x44F74080
+        0x15009B86,  # b 0x40F411E8 → 0x44F68000
+        0x15009B24,  # b 0x40F413B0 → 0x44F68040
+        0x15009B06,  # b 0x40F41468 → 0x44F68080
     ]
     assert [struct.unpack_from("<I", spec.shim, idx * 0x40 + 0x3C)[0] for idx in range(3)] == [
-        0x16FF346C,  # b 0x44F7403C → 0x40F411EC
-        0x16FF34CE,  # b 0x44F7407C → 0x40F413B4
-        0x16FF34EC,  # b 0x44F740BC → 0x40F4146C
+        0x16FF646C,  # b 0x44F6803C → 0x40F411EC
+        0x16FF64CE,  # b 0x44F6807C → 0x40F413B4
+        0x16FF64EC,  # b 0x44F680BC → 0x40F4146C
     ]
-    # 跳板体落在页 D 的 [0x44F74000, 0x44F740C0)，页 D 其余字节不写
+    # 跳板体落在页 D 的 [0x44F68000, 0x44F680C0)，页 D 其余字节不写
     off = SHIM_VA - VA_BASE
     assert image[off : off + SHIM_LEN] == spec.shim
     assert not any(image[off + SHIM_LEN : _SHIM_PAGE - VA_BASE + 0x1000])
@@ -483,7 +483,7 @@ def test_spaf_defaults_composed_integration(composed):
     main = composed["main"]
     r = composed["result"]
 
-    # 1) 三处挂钩：b → 0x44F74000 / 0x44F74040 / 0x44F74080
+    # 1) 三处挂钩：b → 0x44F68000 / 0x44F68040 / 0x44F68080
     expected_hooks = (
         (0x40F411E8, "spaf-defaults-gate"),
         (0x40F413B0, "spaf-defaults-menu-populate"),
@@ -511,16 +511,16 @@ def test_spaf_defaults_composed_integration(composed):
 
     # 3) report.json 字段
     sd = composed["report"]["spaf_defaults"]
-    assert sd["shim_va"] == "0x44f74000"
+    assert sd["shim_va"] == "0x44f68000"
     assert sd["shim_len"] == 0xC0
     assert sd["init_magic"] == "0x3246415a"
     assert sd["mask_base"] == "0xa03d49d04"
     assert sd["default_photo_mask"] == 0x5FF
     assert sd["default_video_mask"] == 0x6F1
     assert sd["hooks"] == [
-        {"va": "0x40f411e8", "target": "0x44f74000", "tag": "spaf-defaults-gate"},
-        {"va": "0x40f413b0", "target": "0x44f74040", "tag": "spaf-defaults-menu-populate"},
-        {"va": "0x40f41468", "target": "0x44f74080", "tag": "spaf-defaults-menu-toggle"},
+        {"va": "0x40f411e8", "target": "0x44f68000", "tag": "spaf-defaults-gate"},
+        {"va": "0x40f413b0", "target": "0x44f68040", "tag": "spaf-defaults-menu-populate"},
+        {"va": "0x40f41468", "target": "0x44f68080", "tag": "spaf-defaults-menu-toggle"},
     ]
 
     # 4) Unicorn：合成镜像真实执行 AF 门控全路径（0x40F41100 → 0x40F41200）

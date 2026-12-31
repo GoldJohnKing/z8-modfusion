@@ -1,16 +1,16 @@
 {
   "schema": "z8-modfusion-release/v4",
-  "firmware_version": "05.03.p0",
-  "build_id": "0x4D7BF353",
-  "base_build_id": "0x81D36656",
+  "firmware_version": "05.03.p1",
+  "build_id": "0x3F66A961",
+  "base_build_id": "0x7D20B171",
   "device_verified": false,
-  "notes": "发布说明：05.03.p0 改为 z8-extended main（提交 6cd9846，full 档并启用 burst-precapture 与 gyroflow，含 lut-dial、PR #27 bird-af、hs-rate、video-dual-card、dx-fx）底座，Build ID 0x4D7BF353，升级包 SHA-256 a55c352db3d600cd8a8cb7b7574855dd2ab4986f7a82d38d7910286dfd2e8eb6。固件不再内置对焦优化模型，模型由存储卡 FWEXT 目录里的文件提供，文件名、可选版本和 SHA-256 见 card-models.json。存储卡上的目录名从 FENESTRA 改为 FWEXT：从 05.01.p1（r32 底座，Build ID 0xF9CAEA98）升级时，把卡上的 FENESTRA 文件夹整个删掉，两个文件夹不要并存；要保留里面的 .CFG 配置文件或 LUT 文件时，删掉之前先备份，之后把它们拷进新的 FWEXT 文件夹；再把新的 FWEXT 复制到存储卡根目录。r32 底座时期的同名发布文件已归档到 build/archive-0xF9CAEA98/，这个路径相对仓库根目录，只在维护者本机，不随套件分发。分发前按 Build ID 和 SHA-256 区分新旧文件。真机验证状态见清单的 device_verified 字段。",
+  "notes": "发布说明：05.03.p1 基于 z8-extended aio（提交 9257b7f，full 档并启用 burst-precapture、gyroflow、card-wav 与 Z8UI/LVGL，含 bird-af-menu 与 bank-and-search 修复）底座，Build ID 0x3F66A961，升级包 SHA-256 4f90c7dcc70816b3e063b1863f0b322f08bbb3bafd84f71c67c952e06edbf4db。固件不再内置对焦优化模型，模型由存储卡 FWEXT 目录里的文件提供，文件名、可选版本和 SHA-256 见 card-models.json。存储卡上的目录名从 FENESTRA 改为 FWEXT：从 05.01.p1（r32 底座，Build ID 0xF9CAEA98）升级时，把卡上的 FENESTRA 文件夹整个删掉，两个文件夹不要并存；要保留里面的 .CFG 配置文件或 LUT 文件时，删掉之前先备份，之后把它们拷进新的 FWEXT 文件夹；再把新的 FWEXT 复制到存储卡根目录。r32 底座时期的同名发布文件已归档到 build/archive-0xF9CAEA98/，这个路径相对仓库根目录，只在维护者本机，不随套件分发。分发前按 Build ID 和 SHA-256 区分新旧文件。真机验证状态见清单的 device_verified 字段。",
   "patch": {
-    "filename": "Z_8_AIO_0503p0.patch",
-    "size": 2675243,
-    "sha256": "c64623725e7455d4c0ed7282ed25e6bfa4a8d06b73c4c18742c91e8cf0bc755c",
-    "records": 563232,
-    "data_bytes": 3124488,
+    "filename": "Z_8_AIO_0503p1.patch",
+    "size": 2675288,
+    "sha256": "78868c1e0857bbbf9d66fc1426a0de24144ebc1984255a07608835fd4a3c5014",
+    "records": 564708,
+    "data_bytes": 3121957,
     "role": "预编译基础补丁：对原厂 MAIN 的 copy/data 修改记录（固件不含对焦优化模型，≥16 字节原厂子串一律编码为复制指令，不携带原厂固件内容）",
     "source": "本仓库 Release 资产（开发侧用 scripts/build_release_patch.py 从合成产物生成，套件默认附带）"
   },
@@ -60,20 +60,20 @@
     "role": "从原厂包 EG 模块提取的 stock MAIN（补丁的基底，哈希与 z8aio/fixtures.py 的固定值一致）"
   },
   "base_main": {
-    "size": 81874944,
-    "sha256": "89c7f1a8c4588de772f43a7962a63e2b3f6d63b021a36298c51c56a38f559d0a",
+    "size": 81825792,
+    "sha256": "4d8b176a7c42eafcf7cd156b6a0f69b46284a0b309ec7560d0aeeecd7e37f681",
     "role": "基础补丁应用后的合成 MAIN（z8-extended 底座加本项目叠加层，不含对焦优化模型）"
   },
   "target_main": {
-    "size": 81874944,
-    "sha256": "89c7f1a8c4588de772f43a7962a63e2b3f6d63b021a36298c51c56a38f559d0a",
+    "size": 81825792,
+    "sha256": "4d8b176a7c42eafcf7cd156b6a0f69b46284a0b309ec7560d0aeeecd7e37f681",
     "role": "最终 MAIN，与 base_main 相同：模型由存储卡上的文件提供，固件不写模型"
   },
   "output": {
-    "filename": "Z_8_AIO_0503p0.bin",
-    "size": 99118352,
-    "sha256": "a55c352db3d600cd8a8cb7b7574855dd2ab4986f7a82d38d7910286dfd2e8eb6",
-    "role": "生成的 Nikon Z8 升级包（变长容器，比原厂包多 67235 字节）",
+    "filename": "Z_8_AIO_0503p1.bin",
+    "size": 99069200,
+    "sha256": "4f90c7dcc70816b3e063b1863f0b322f08bbb3bafd84f71c67c952e06edbf4db",
+    "role": "生成的 Nikon Z8 升级包（变长容器，比原厂包多 18083 字节）",
     "source": "由本工具从上述输入生成并校验"
   },
   "references": {

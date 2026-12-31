@@ -48,7 +48,7 @@ Z8UI_LVGL_COMMIT = "a57f5f6880774798fed780267f0c7f7ed28e4973"
 
 BASE_IDENTITY = "04.71.p3"
 BASE_PACKAGE_NAME = "Z_8_0471.bin"
-DEFAULT_OUT = REPO_ROOT / "build" / "base-z8ext-c471-2073d65"
+DEFAULT_OUT = REPO_ROOT / "build" / "base-z8ext-c471-9257b7f"
 
 FONT = REPO_ROOT / "build" / "inputs" / "fonts" / "NotoSansSC[wght].ttf"
 FONT_SHA256 = "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
@@ -57,20 +57,21 @@ LLVM_BIN = z8ext_nfp.LLVM21_BIN
 LIVE_CLANG = LLVM_BIN / "clang-21"
 MOVIE_CLANG = LIVE_CLANG
 
-BASE_MAIN_SHA256 = "41939915eb0f2f937e07e0cf6773eeaa3d6ba6c59e86027c903c2ac40fd20ed9"
-BASE_PACKAGE_SHA256 = "b6346b38ae487473e7d919c0c493939451415e0a5a9b9f5e995a2d3279cdae41"
-BASE_BUILD_ID = 0x81D36656
+BASE_MAIN_SHA256 = "7a128009ac837e7e0260d7a2bdebbd71f70d0ecbe8ad5cc0646ff6c61f374c9f"
+BASE_PACKAGE_SHA256 = "5b474ade4210d9de80540a2c88e607af95eda2533c909b24cb0a074445898883"
+BASE_BUILD_ID = 0x7D20B171
 BASE_STAGE_SHA256 = {
     "stage0/stage0.main": "d1f0121840be0d146d4553188a4d89c72760fd3089da72d71889956eaf381c49",
-    "stage1/stage1.main": "a682fc9836ed3931add6910dc89ec76611bb009059e4f8f4d67375d003ca2f02",
-    "stage2/stage2.main": "e9a925d61204014ce89c9b4662ffb57ea7ae5fbdfd8ebf96ae723f580bba7fcc",
+    "stage1/stage1.main": "5b4e4b0ca6870aa7a8b80608d4feadf69f0fef939d190be721b7aec87c813b0d",
+    "stage2/stage2.main": "0007c8da2111f48a9de302a0d31b2ed91d218d8ed4555faac39a03a7c14c1ef2",
 }
 
 RUNTIME_VA = 0x4019F020
-WANTED_VA = 0x4019FB0C
+WANTED_VA = 0x4019F224
 CHAIN_HEAD_VA = 0x4032E130
-CHAIN_HANDLER_VA = 0x4136CFB8
-LOOKUP_HANDLER_VA = 0x4136CEF8
+CHAIN_HANDLER_VA = 0x4136D048
+LOOKUP_HANDLER_VA = 0x4136CF88
+CARD_WAV_TEXT_VA = 0x41377980
 LIVE_UI_MENU_TEXT_VA = 0x401ED61C
 CHAIN_MISS_EXIT_VA = 0x401FDD84
 CHAIN_CONT_VA = 0x4032E134
@@ -344,6 +345,8 @@ def build_command(out_dir: Path) -> list[str]:
         "burst-precapture",
         "--enable",
         "gyroflow",
+        "--enable",
+        "card-wav",
         "--ui-backend",
         "lvgl",
         "--with-z8ui",

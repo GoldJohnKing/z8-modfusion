@@ -141,9 +141,9 @@ def test_manifest_loads_and_stays_internally_consistent():
     m = release.load_manifest(ROOT_MANIFEST)
     # 不写模型：补丁结果就是最终 MAIN
     assert m.target_main == m.base_main
-    assert m.patch.filename == "Z_8_AIO_0503p0.patch"
+    assert m.patch.filename == "Z_8_AIO_0503p1.patch"
     assert m.stock.filename == "Z_8_0311.bin"
-    assert m.output.filename == "Z_8_AIO_0503p0.bin"
+    assert m.output.filename == "Z_8_AIO_0503p1.bin"
     assert m.card_models.filename == "card-models.json"
     assert m.card_assets.filename == "rules/card-assets.json"
     # 发布说明与清单同源：notes 引用 build_id 与升级包哈希
@@ -1492,17 +1492,6 @@ def test_kit_builder(tmp_path, manifest):
         "src/z8aio/identity.py",
         "src/z8aio/envelope.py",
         "src/z8aio/release.py",
-        "refs/z8-card-wav/LICENSE",
-        "refs/z8-card-wav/NOTICE.md",
-        "refs/z8-card-wav/resources/input.json",
-        "refs/z8-card-wav/source-manifest.json",
-        "refs/z8-card-wav/z8cardwav/__init__.py",
-        "refs/z8-card-wav/z8cardwav/builder.py",
-        "refs/z8-card-wav/z8cardwav/envelope.py",
-        "refs/z8-card-wav/z8cardwav/stack.py",
-        "refs/z8-card-wav/z8cardwav/LICENSE",
-        "refs/z8-card-wav/z8cardwav/NOTICE",
-        "refs/z8-card-wav/z8cardwav/source-provenance.json",
         "release-manifest.json",
         "card-models.json",
         "LICENSE",
@@ -1516,7 +1505,6 @@ def test_kit_builder(tmp_path, manifest):
     # 套件内容与仓库逐字节一致（vendor 原样复制）
     for rel in [
         "src/z8aio/envelope.py",
-        "refs/z8-card-wav/z8cardwav/stack.py",
         "release-manifest.json",
         "docs/release-user-guide.md",
     ]:
@@ -1987,7 +1975,7 @@ def test_build_package_accepts_stock_pkg_without_reconstructing(card_firmware, m
     stock_raw, stock_pkg = release.load_stock(
         STOCK_PATH, card_firmware.manifest, release.CheckLog()
     )
-    z8env, _, _ = release._z8cardwav()
+    z8env = release._z8envelope()
     orig_init = z8env.Package.__init__
     pkg_inits = 0
 
@@ -2017,7 +2005,7 @@ def test_build_package_accepts_stock_pkg_without_reconstructing(card_firmware, m
 def test_run_build_reuses_single_package_and_emits_on_step(
     tmp_path, monkeypatch, card_firmware
 ):
-    z8env, _, _ = release._z8cardwav()
+    z8env = release._z8envelope()
     orig_init = z8env.Package.__init__
     pkg_inits = 0
 
@@ -2073,26 +2061,6 @@ def test_kit_readme_uses_manifest_version_dynamically():
     assert "04.06.p9" in text
     assert "05.01.p1" not in text
 
-
-def test_verify_cardwav_vendor_detects_tampered_file(tmp_path):
-    cw = tmp_path / "z8-card-wav"
-    shutil.copytree(
-        REPO_ROOT / "refs" / "z8-card-wav",
-        cw,
-        ignore=shutil.ignore_patterns(".git", "__pycache__"),
-    )
-    release.verify_cardwav_vendor(cw)
-    (cw / "z8cardwav" / "stack.py").write_bytes(b"# tampered\n")
-    with pytest.raises(release.ReleaseError, match="diverges"):
-        release.verify_cardwav_vendor(cw)
-
-    # 缺少 vendor 文件也应抛 ReleaseError
-    (cw / "z8cardwav" / "stack.py").unlink()
-    with pytest.raises(release.ReleaseError):
-        release.verify_cardwav_vendor(cw)
-
-
-# ---------- 发布脚本：归档、卡上模型文件清单、S10、S11 ----------
 
 
 @pytest.fixture(scope="module")

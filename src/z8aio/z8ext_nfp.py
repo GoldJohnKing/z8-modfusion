@@ -43,13 +43,11 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 NFP_REPO = REPO_ROOT / "refs" / "NikonFirmwarePatch"
 Z8EXT_REPO = REPO_ROOT / "refs" / "z8-extended"
 
-Z8EXT_COMMIT = "2073d65f0ab3b17582594de34cdcb06dd08b548d"
+Z8EXT_COMMIT = "9257b7f9f829fb64d0ae6cafcf8a1624e7ffaa41"
 NFP_COMMIT = "b01d1a6ab7c4db0db5419e74cc57f4c0366f84cf"
 REVERTED_COMMIT = "67807d51231fef3e24e6b9cf4846e3cb8dd5f402"
 
-LLVM21_BIN = (
-    REPO_ROOT / "tools" / "llvm-21.1.8-ubuntu" / "usr" / "lib" / "llvm-21" / "bin"
-)
+LLVM21_BIN = Path("/usr/lib/llvm-21/bin")
 
 TOOLKIT_ZIP = REPO_ROOT / "build" / "inputs" / "NikonFirmwarePatch-v0.5.2-toolkit.zip"
 TOOLKIT_ZIP_SHA256 = "07c3a2b55c22ca03f80ad6d9a8ec183efc35d75c7a7b1207c96cb4bd8b6a89d5"
