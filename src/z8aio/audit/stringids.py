@@ -29,12 +29,12 @@ VA_BASE = 0x40160000
 #                    空串出口。界面侧会请求的最大序号是 74（Apps 条目），无表达式请求 75。
 # 字符串 id 保留模块页规则和 spaf 的 0xFAD。规则的来历是 r17 时期卡上模块的
 # 结构，在 z8-extended 底座上只作保守约束。
-# z8-extended 底座在 0x4032E130 改挂它自己的文本处理器 live_ui_menu_text（0x401EE070），处理
-# 0x1F40..0x1F4A 与 0x1F50..0x1F6F 两个区间。区间从 0x401EE08C、0x401EE098、0x401EE0B0、
-# 0x401EE0B8 四个指令字的立即数解码（z8ext_facts.text_handler_ranges）；未命中时跳 0x401FDD80
-# 重放首指令，回到原厂 0x4032E134。Z8EXT_ID_CLAIMS 声明这两个区间，与 r31 起、r32 沿用的
-# R31_ID_CLAIMS 相同。两个常量分开：底座升级后 z8-extended 的区间变了，r31 的保守约束仍然有效。
-# SPAF core_lite.bin 重定位后在 0x44F714E0（尾部页 A 起始 + 0x4E0）仍保留对 0xC40 的空串拦截
+# z8-extended 底座在 0x4032E130 挂自己的文本处理器（地址常量 z8ext_base.CHAIN_HANDLER_VA），处理
+# 两个字符串 id 区间。区间从处理器序言的立即数解码（z8ext_facts.text_handler_ranges）；未命中时
+# 重放原厂首指令，经落空出口回到原厂 0x4032E134。Z8EXT_ID_CLAIMS 声明这两个区间，
+# tests/test_stringids.py 的 test_claims_follow_the_z8ext_base 核对它与底座一致。R31_ID_CLAIMS 是
+# r31 起沿用的保守约束，底座升级后仍然有效，所以两个常量分开。
+# SPAF core_lite.bin 重定位后在 tail.PAGE_A 加 0x4E0 处仍保留对 0xC40 的空串拦截
 # （原厂与 NFP 中 0xC40 均为占位哨兵，建档记录用于防止后续误用）。
 # NFP v0.5.2 去掉 About 之后，字符串 id 是 3137..3262（0xC41..0xCBE），3263（0xCBF）是结束项
 # （refs/z8-extended/compat/nfp/apply_nfp.py 里定义 STRING_ENTRIES 的一行，见

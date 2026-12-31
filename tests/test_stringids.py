@@ -181,10 +181,10 @@ def test_migrate_id_invariants(spaf_layer):
 
 def test_nfp_and_r31_id_claims_constants():
     """NFP_ID_CLAIMS 覆盖 NFP v0.5.2 去掉 About 后的 3137..3262 加结束项 3263，即半开区间 (0xC41, 0xCC0)；
-    Z8EXT_ID_CLAIMS 与 R31_ID_CLAIMS 声明同两个半开区间。"""
+    R31_ID_CLAIMS 是 r31 的两个保守区间。Z8EXT_ID_CLAIMS 与底座的一致性由
+    test_claims_follow_the_z8ext_base 核对，这里不再抄一份字面值。"""
     assert NFP_ID_CLAIMS == [(0xC41, 0xCC0)]
     assert R31_ID_CLAIMS == [(0x1F40, 0x1F4B), (0x1F50, 0x1F70)]
-    assert sids.Z8EXT_ID_CLAIMS == ((0x1F40, 0x1F4B), (0x1F50, 0x1F78))
 
 
 def _in(claims, value):
@@ -213,7 +213,8 @@ def test_assert_new_ids_rejects_the_nfp_and_z8ext_ranges():
     assert "NFP" not in str(ei.value)
 
     # z8-extended：两个半开区间的四个端点都拒绝，并且先于 12 位立即数报错
-    for z8ext_id in (0x1F40, 0x1F4A, 0x1F50, 0x1F6F):
+    z8ext_ends = tuple(v for lo, hi in sids.Z8EXT_ID_CLAIMS for v in (lo, hi - 1))
+    for z8ext_id in z8ext_ends:
         assert _in(sids.Z8EXT_ID_CLAIMS, z8ext_id)
         with pytest.raises(RuntimeError, match="reserved") as ei:
             assert_new_ids(img.data, z8ext_id, cardwav, class_off)
@@ -235,10 +236,12 @@ def test_assert_new_ids_rejects_the_z8ext_range_without_the_r31_claims(monkeypat
     monkeypatch.setattr(sids, "R31_ID_CLAIMS", [])
     class_off = 0x4E04B40
     img = _FakeImage(class_off + 0x2000)
-    for z8ext_id in (0x1F40, 0x1F4A, 0x1F50, 0x1F6F):
+    z8ext_ends = tuple(v for lo, hi in sids.Z8EXT_ID_CLAIMS for v in (lo, hi - 1))
+    for z8ext_id in z8ext_ends:
         with pytest.raises(RuntimeError, match="z8-extended"):
             assert_new_ids(img.data, z8ext_id, range(0xFAE, 0xFC3), class_off)
-    for outside in (0x1F4B, 0x1F4F, 0x1F78):
+    (_, first_hi), (second_lo, second_hi) = sids.Z8EXT_ID_CLAIMS
+    for outside in (first_hi, second_lo - 1, second_hi):
         assert not _in(sids.Z8EXT_ID_CLAIMS, outside)
         with pytest.raises(RuntimeError, match="12-bit") as ei:
             assert_new_ids(img.data, outside, range(0xFAE, 0xFC3), class_off)
@@ -263,7 +266,6 @@ def test_claims_follow_the_z8ext_base():
     assert sids.FIXED_ID_CLAIMS == NFP_ID_CLAIMS + FENESTRA_FIXED_ID_CLAIMS
 
     ranges = z8ext_facts.text_handler_ranges(base)
-    assert ranges == [(0x1F40, 0x1F4A), (0x1F50, 0x1F77)]
     assert sids.Z8EXT_ID_CLAIMS == tuple((lo, hi + 1) for lo, hi in ranges)
     # z8-extended 新增菜单串后，Z8EXT_ID_CLAIMS 覆盖全部 R31_ID_CLAIMS 保守区间
     assert all(

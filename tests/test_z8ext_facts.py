@@ -4,6 +4,7 @@ import pytest
 
 from z8aio import fixtures, z8ext_base, z8ext_nfp
 from z8aio import z8ext_facts as zf
+from z8aio.audit.stringids import Z8EXT_ID_CLAIMS
 
 VA = zf.VA_BASE
 
@@ -138,7 +139,9 @@ def test_pinned_facts_hold_on_the_real_base():
     windows = zf.nfp_windows(z8ext_nfp.BUNDLE_DIR)
     assert sum(w["group"] == "apply" for w in windows) == 1576
     assert sum(w["group"] == "revert" for w in windows) == 451
-    assert zf.text_handler_ranges(base) == [(0x1F40, 0x1F4A), (0x1F50, 0x1F77)]
+    assert [tuple((lo, hi + 1)) for lo, hi in zf.text_handler_ranges(base)] == list(
+        Z8EXT_ID_CLAIMS
+    )
     literals = zf.ext_menu_id_literals(base)
     assert literals["single"] and all(0x1F00 <= v <= 0x1FFF for v in literals["single"])
     assert literals["ranges"] and all(
