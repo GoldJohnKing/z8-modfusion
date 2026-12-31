@@ -1085,21 +1085,21 @@ def test_compose_extbank_item_entries_restored(composed):
 
 
 def test_extend_exec_map_refuses_a_wrong_preimage():
-    """前像不是 card-wav 写入的记录时不写，报错带记录地址 0x44f16050；前像相符时写入后像并核对结果。
+    """前像不是原厂记录时不写，报错带记录地址 0x44f16050；前像相符时写入后像并核对结果。
 
-    这条记录决定尾部四页能否执行（D22）。card-wav 没有写过它的记录（原厂记录）或者记录被
-    别的层改过时，合成必须停下，不能把一条不认识的记录改成后像。"""
+    这条记录决定尾部四页能否执行（D22）。记录被别的层改过，或者已经延长过（重跑）时，
+    合成必须停下，不能把一条不认识的记录改成后像。"""
     from z8aio import compose as compose_module
 
     rec = tail.EXEC_MAP_VA - VA_BASE
     assert rec == 0x44F16050 - VA_BASE
-    # 全零：不是 card-wav 的记录
+    # 全零：不是原厂记录
     img = bytearray(rec + 32)
     with pytest.raises(RuntimeError, match="0x44f16050"):
         compose_module.extend_exec_map(img)
     assert img == bytearray(rec + 32)  # 拒绝时一个字节都不写
-    # 篡改记录：前像不是原厂空槽，拒绝
-    bad_rec = struct.pack("<IIQQQ", 2, 15, 0x44F6C000, 0x44F71000, 0x44F6C000)
+    # 篡改记录：一条别处来的延长记录，拒绝
+    bad_rec = struct.pack("<IIQQQ", 2, 15, tail.PAGE_A, tail.TAIL_END + 0x1000, tail.PAGE_A)
     img[rec : rec + 32] = bad_rec
     with pytest.raises(RuntimeError, match="0x44f16050"):
         compose_module.extend_exec_map(img)
@@ -1107,7 +1107,7 @@ def test_extend_exec_map_refuses_a_wrong_preimage():
     # 镜像比记录短：同样拒绝，不是 IndexError
     with pytest.raises(RuntimeError, match="0x44f16050"):
         compose_module.extend_exec_map(bytearray(rec + 8))
-    # 后像当输入（重跑）：前像已不是 card-wav 的记录，同样拒绝
+    # 后像当输入（重跑）：前像已不是原厂记录，同样拒绝
     img[rec : rec + 32] = tail.EXEC_MAP_POSTIMAGE
     with pytest.raises(RuntimeError, match="0x44f16050"):
         compose_module.extend_exec_map(img)

@@ -15,7 +15,7 @@
 2. stamp_fallback_main(base_main, version) 要求长度等于原厂 MAIN 的 81,807,709 字节，然后调用
    identity.stamp_identity。它返回盖章后的镜像和 Build ID，输入不动。
 3. pack_stock_length(stamped, stock_package, version) 给 MAIN 附 2 字节大端 CRC16，调用
-   refs/z8-card-wav 的 z8cardwav.stack.pack，以原厂包为骨架替换模块 2。MAIN 是原厂长度，所以
+   envelope.pack_main，以原厂包为骨架替换模块 2。MAIN 是原厂长度，所以
    包也是原厂长度 99,051,117 字节。
 4. validate_independently(packet, stock_dec, key_json, version) 加载 nikon-fw-key-tool 的
    decrypt_firmware.py，用它解密新包，调用 validate_firmware 核对模块目录和两级 CRC，再核对新包的

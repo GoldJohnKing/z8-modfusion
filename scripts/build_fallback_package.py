@@ -6,10 +6,10 @@
         [--version VERSION] [--allow-unpinned-base]
 
 流程：
-1. 读底座 MAIN（默认 z8ext_base.DEFAULT_OUT 下的 main.main，即
-   build/base-z8ext-c471-80f3a63/main.main），核对它的 SHA-256 等于固定值
+1. 读底座 MAIN（默认 z8ext_base.DEFAULT_OUT 下的 main.main，目录名由 z8ext_nfp.Z8EXT_COMMIT
+   派生，形如 build/base-z8ext-c471-<提交短号>），核对它的 SHA-256 等于固定值
    （--allow-unpinned-base 跳过这一项），核对底座形态；
-2. 盖身份，附 2 字节大端 CRC16，用 z8cardwav.stack.pack 封包；
+2. 盖身份，附 2 字节大端 CRC16，用 z8aio.envelope.pack_main 封包；
 3. 用 nikon-fw-key-tool 验包；
 4. 把 main.main、Z_8_<版本去掉点>.bin 和 report.json 写进输出目录（默认 build/fallback-0501p0），
    并打印一张 Markdown 表。输出目录已存在时，只有它为空，或者只含早先一次运行写出的这三个

@@ -1,9 +1,12 @@
-"""合成器全流水线：z8-extended 底座 → spaf 变换 → 链与跳板 → card-wav → 尾部四页与审计 → 身份 → 重封。
+"""合成器全流水线：z8-extended 底座 → spaf 变换 → 链与跳板 → 尾部四页与审计 → 身份 → 重封。
 
-底座来自 z8ext_base。自有单元和跳板都在镜像末尾的尾部四页
-0x44F71000..0x44F75000，地址和长度取自 tail.py。合成 MAIN 长 81,874,944 字节。
+底座来自 z8ext_base（card-wav 已内建于底座，不是叠加层）。自有单元和跳板都在镜像末尾的
+尾部四页 [tail.PAGE_A, tail.TAIL_END)，地址和长度取自 tail.py；合成 MAIN 的长度是 tail.IMAGE_LEN。
 
 写序（每步带前像断言与 owner 登记，与 compose() 函数体编号一一对应）：
+0. 尾部布局：tail.assert_layout 核对 tail.UNITS 落在四页内且互不重叠。
+   输入：原厂 stock MAIN、底座（z8ext_base.reproduce_z8ext_base，再经 assert_base_shape 与
+   assert_live_symbols 核对，长度必须等于 tail.IMAGE_LEN 减 tail.GROWTH）、对账表与 _Reconciler。
 1. spaf 变换：harvest → 3137 id 迁移 → 换窗到尾部页 A 到 C → 32 钩直通桩剔除
    → carrier 重定向剔除 + 保存桩事务作废（extbank 修复，见 z8aio/extbank.py：
    spaf 的 4 条 carrier 数据字改指了原厂 DS 条目 0x0200054B（扩展拍摄菜单库
@@ -13,27 +16,22 @@
 2. 底座与 spaf 落地：image = base.main（z8ext 层全部在内），补零到合成长度；
    spaf 层写入按对账表裁决落地（预像匹配即写；失配位点由对账条目裁决，
    R4/R2 跳过、R7 无条件写；任何失配字节无条目覆盖或无归因即构建失败）。
-3. 链：derive_chain + apply_chain（链首 0x4032E130 一个字、解栈跳板
-   32 字节在尾部页 A +0x800、两级落空重编码与 card-wav id 迁移在层数据内）。
+3. 链（z8aio/chain）：derive_chain + apply_chain 改写链首 0x4032E130 一个字并写解栈跳板
+   tail.UNITS["chain-shim"]；链的形态见 z8aio/chain.py 的模块说明。
 3b. N-RAW 快照重映射恢复（z8aio/nraw）：spaf blob 等价存储点 0x40F3D814 挂跳板，
-   跳板在尾部页 A +0x840（40 字节）。
+   跳板是 tail.UNITS["nraw-shim"]。
+3b2. bird-af-menu 与 spaf 的调用重定位与门控校验（z8aio/bird_spaf）。
 3c. spaf 默认全开跳板（z8aio/spaf_defaults）：AF 门控与菜单绘制/切换三处挂钩至
-   尾部页 D +0x000（192 字节，延迟初始化 0xA03D49D04..0C）。
-4. card-wav 层：in_main 同规则落地（链位幂等、身份跳过、BSS 直写）。
-5. 单元与追加区落位：spaf core/arena 落在尾部页 A 到 C；card-wav 追加区（表 + 单元）
-   去掉末尾 13 字节横幅后落在底座之后，之后零填充到页边界（tail.padding）。
-5a. 延长可执行映射的终点（extend_exec_map）：card-wav 写入的记录（文件 VA
-   0x44F16050）终点从 0x44F71000 延到 0x44F75000，尾部四页由此获得执行权限。
-5b. 新 id 审计（H1）：复核 choose_free_id 与 assert_new_ids（含 21 个 card-wav id）。
-5c. Live 录音保护（H2）：card-wav 单元 m2_api 的一条指令换成跳板入口，跳板在
-   尾部页 A +0x880（z8aio/liveguard）。
-5c2. card-wav 连拍修复（z8aio/cwburst）：m2_api 的两道 kind 门（只认 kind 6）
-   扩展为原厂分派的循环连拍 kind 集合 {6,13,17,21,25}（位掩码 0x2222040，
-   按快门音类型 A-E 索引），槽 kind 恢复实际值；尾段释放点从帘级 stop
-   0x40F9D00C 迁到拍摄序列收尾 0x40F9D06C（唯一清 0xA03BC7014 的函数入口）。
-   跳板在尾部页 D +0x200 起（详见 docs/analysis/cardwav-burst.md）。
-   合成不写模型：模型由卡上文件提供。
-6. 身份：stamp_identity 终写（Build ID 最后盖；横幅在镜像末尾 13 字节）。
+   tail.UNITS["spaf-defaults-shim"]（延迟初始化 0xA03D49D04..0C）。
+5. 单元落位：spaf core 与 arena 写进 tail.UNITS 规定的位置；函数体核对
+   「底座 + 零填充（tail.padding）+ 四页 = 合成长度」。
+5a. 延长可执行映射的终点（extend_exec_map）：记录在 tail.EXEC_MAP_VA，前像必须是原厂记录
+   tail.EXEC_MAP_PREIMAGE，写入 tail.EXEC_MAP_POSTIMAGE，终点延到 tail.TAIL_END，
+   尾部四页由此获得执行权限。
+5b. 新 id 审计（H1）：复核 choose_free_id 与 assert_new_ids，spaf 的新 id 与 card-wav 的
+   id 区间（CARDWAV_NEW_ID_FIRST、CARDWAV_NEW_ID_LAST_EXCL）都不落在保留区间内。
+5d. 模型：合成不写模型，模型由卡上文件提供。
+6. 身份：stamp_identity 终写（Build ID 最后盖；横幅在 tail.BANNER_VA）。
 6b. 构建期对账：分支距离、启动拷贝终点等于底座值、单写者与对账覆盖（L3）；底座完整性
    （合成镜像里与底座不同的字节都在登记写入或对账区间内，audit/base_integrity）、NFP 窗口完整性
    （NFP 的应用窗口和回退窗口里等于底座，对账位点除外，audit/nfp_windows）与自有单元只读
@@ -42,7 +40,7 @@
    （assert_no_branch_into_stubs）。
 6c. RAM 别名普查（M5）：自有代码与跳板不落入初始化数据段别名窗口，记录交叉引用；
    落在对账条目区间内、且写入一方是该条目当事方的写入单列为放行。
-7. 重封与落盘：envelope.repack（变长模块、模块名 eg2070_0501p1.bi），全部校验通过
+7. 重封与落盘：envelope.repack（变长模块，模块名由 identity.module_name 从版本派生），全部校验通过
    后再清理并写出 out_dir。
 """
 
@@ -80,6 +78,7 @@ from .audit.units_readonly import (
     dropped_stub_offsets,
     dropped_stub_ranges,
 )
+from .bird_spaf import BIRD_SPAF_OVERRIDE_SITES, apply_bird_spaf, derive_bird_spaf
 from .chain import (
     CARDWAV_NEW_ID_FIRST,
     CARDWAV_NEW_ID_LAST_EXCL,
@@ -99,7 +98,6 @@ from .menus import (
     derive_menu_dispositions,
     drop_passthrough_hooks,
 )
-from .bird_spaf import BIRD_SPAF_OVERRIDE_SITES, apply_bird_spaf, derive_bird_spaf
 from .nraw import apply_nraw, derive_nraw
 from .relocate import RelocationPlan, relocate
 from .rules import (
@@ -424,10 +422,10 @@ def _register(bucket: dict[str, list[Write]], owner: str, w: Write) -> None:
 
 
 def extend_exec_map(image: bytearray) -> None:
-    """步骤 5a：把 card-wav 可执行映射记录的终点从 0x44F71000 延到 0x44F75000。
+    """步骤 5a：把可执行映射记录的终点延长到 tail.TAIL_END，让尾部四页可以执行。
 
-    记录在文件 VA 0x44F16050（RAM 0xA02AAB050），32 字节，格式 <IIQQQ。写入前逐字节核对前像
-    等于 tail.EXEC_MAP_PREIMAGE（card-wav 写入的记录），不等就抛 RuntimeError，消息带记录地址，
+    记录在文件 VA tail.EXEC_MAP_VA（RAM 0xA02AAB050），32 字节，格式 <IIQQQ。写入前逐字节核对前像
+    等于 tail.EXEC_MAP_PREIMAGE（原厂记录，底座与原厂相同），不等就抛 RuntimeError，消息带记录地址，
     一个字节都不写。镜像比记录短时读到的字节不等，同样拒绝。然后写入 tail.EXEC_MAP_POSTIMAGE，
     并核对写入结果。RAM 0xA02AAB120 处的只读资源区终点不在本函数的处理范围，这里不动它。
     """
@@ -436,8 +434,8 @@ def extend_exec_map(image: bytearray) -> None:
     found = bytes(image[off:end])
     if found != tail.EXEC_MAP_PREIMAGE:
         raise RuntimeError(
-            f"executable map record at {tail.EXEC_MAP_VA:#x} is not the card-wav record "
-            f"that ends at 0x44F71000: found {len(found)} bytes {found.hex()}, expected "
+            f"executable map record at {tail.EXEC_MAP_VA:#x} is not the stock record "
+            f"that ends at the stock image end: found {len(found)} bytes {found.hex()}, expected "
             f"{len(tail.EXEC_MAP_PREIMAGE)} bytes {tail.EXEC_MAP_PREIMAGE.hex()}"
         )
     image[off:end] = tail.EXEC_MAP_POSTIMAGE
