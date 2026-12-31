@@ -28,6 +28,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import re
 import os
 import subprocess
 import sys
@@ -43,7 +44,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 NFP_REPO = REPO_ROOT / "refs" / "NikonFirmwarePatch"
 Z8EXT_REPO = REPO_ROOT / "refs" / "z8-extended"
 
-Z8EXT_COMMIT = "2073d65f0ab3b17582594de34cdcb06dd08b548d"
+Z8EXT_COMMIT = "77bf693fc84c079c34fe0a999eeab96267cb268a"
 NFP_COMMIT = "b01d1a6ab7c4db0db5419e74cc57f4c0366f84cf"
 REVERTED_COMMIT = "67807d51231fef3e24e6b9cf4846e3cb8dd5f402"
 
@@ -59,12 +60,15 @@ TOOLKIT_DIR = (
 
 BUNDLE_DIR = REPO_ROOT / "build" / "inputs" / "nfp-bundles" / "z8ext-80f3a63-nfp-v0.5.2"
 BUNDLE_ZLIB_SHA256 = "792436d1b83aade12d89abcc772a91dc45c50f67625b649923885392c4ea5d26"
+# 清单里的编译器名字随发行方不同（Ubuntu、Homebrew），不影响产物，算哈希前清空。
 BUNDLE_MANIFEST_SHA256 = (
-    "0048cd7cb0233654911747c6ff6271094b102f32fcc5788ca39a62c720159a3e"
+    "60a6aed54ee4d09fbac8c4c99637bcb5a333d4a14e61f3a1e611eefc813e8520"
 )
 RELOC_ON_STOCK_MAIN_SHA256 = (
     "5db537822f43dafabb5802619548934ee390cdf61877f6295833c429bba0fca5"
 )
+
+_COMPILER_NAME = re.compile(rb'"compiler": "[^"]*"')
 
 BUNDLE_FILE = "v050_bundle.bin"
 MANIFEST_FILE = "manifest.json"
@@ -190,7 +194,7 @@ def verify_bundle(bundle_dir: Path = BUNDLE_DIR) -> dict:
     manifest_bytes = _read(manifest_path)
     info: dict = {
         "zlib_sha256": _sha256(blob),
-        "manifest_sha256": _sha256(manifest_bytes),
+        "manifest_sha256": _sha256(_COMPILER_NAME.sub(b'"compiler": ""', manifest_bytes)),
     }
     if info["zlib_sha256"] != BUNDLE_ZLIB_SHA256:
         raise _hash_mismatch(blob_path, BUNDLE_ZLIB_SHA256, info["zlib_sha256"])

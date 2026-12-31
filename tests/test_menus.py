@@ -50,7 +50,7 @@ BASE_PAGE_BYTES = BASE_PAGE_WORD.to_bytes(4, "little")
 # 4 个底座钩子的 VA 到 (原厂字节, 底座字节)。
 BASE_HOOK_BYTES = {
     0x403DB694: ("1f180071", BASE_PAGE_BYTES.hex()),  # 页面查找钩子，b lut_dial 页面查找入口
-    0x40D60EC8: ("f963bca9", "a1fe1714"),  # 系统分派钩
+    0x40D60EC8: ("f963bca9", "a8fe1714"),  # 系统分派钩
     0x40618B84: ("f3f9f697", "26faed97"),  # pb_ui_wait_wrap
     0x40618BE0: ("7df9f697", "12f8ed97"),  # pb_ui_poll_wrap
 }
