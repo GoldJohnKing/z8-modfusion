@@ -967,7 +967,10 @@ def test_compose_reports_the_three_audits(composite):
 
 @pytest.mark.release
 def test_audit_counts_match_the_pinned_facts(composite):
-    """发布档对账：三项审计的计数等于当前底座的钉定事实（换底座时随 report.json 重算并更新本表）。"""
+    """发布档对账：report.json 的内部计数一致，NFP 窗口数等于 NikonFirmwarePatch bundle 的固定事实。
+
+    层数与写入条数不写死，慢档的 test_compose_reports_the_three_audits 按镜像独立复算。
+    """
     from z8aio import tail, z8ext_base
     from z8aio.compose import REPO_ROOT
 
@@ -976,9 +979,7 @@ def test_audit_counts_match_the_pinned_facts(composite):
     base = z8ext_base.reproduce_z8ext_base().main.read_bytes()
     entries = load_rules(REPO_ROOT / "rules" / "reconciliation.json")
     registered = [w for writes in result.applied.values() for w in writes]
-    assert len(registered) == 63
     reconciled = reconciled_ranges(image, base, entries, registered)
-    assert len(reconciled) == 27
     bi = report["base_integrity"]
     assert bi["bytes_compared"] == len(image)
     assert bi["base_len"] == len(base)
