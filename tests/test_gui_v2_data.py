@@ -148,6 +148,7 @@ def test_validate_and_prune_accepts_one_recipe_and_prunes_unused(tmp_path: Path)
         ],
         capture_output=True,
         text=True,
+        check=False,
     )
     assert dry.returncode == 0, dry.stdout + dry.stderr
     assert (models_dir / "ipu" / "UNUSED_MODEL.BIN").exists()
@@ -170,6 +171,7 @@ def test_validate_and_prune_accepts_one_recipe_and_prunes_unused(tmp_path: Path)
         ],
         capture_output=True,
         text=True,
+        check=False,
     )
     assert applied.returncode == 0, applied.stdout + applied.stderr
     assert (models_dir / "ipu" / "PCNNP700.BIN").exists()
@@ -184,7 +186,7 @@ def test_validate_and_prune_accepts_one_recipe_and_prunes_unused(tmp_path: Path)
 
 
 def test_validate_rejects_invalid_recipes(tmp_path: Path):
-    recipes_json, assets_root, models_dir = _sample_recipes_env(tmp_path, two_recipes=True)
+    recipes_json, assets_root, _models_dir = _sample_recipes_env(tmp_path, two_recipes=True)
     data = json.loads(recipes_json.read_text(encoding="utf-8"))
 
     # Path traversal in target
@@ -195,6 +197,7 @@ def test_validate_rejects_invalid_recipes(tmp_path: Path):
         [sys.executable, str(VALIDATE_SCRIPT), str(recipes_json), "--assets-root", str(assets_root)],
         capture_output=True,
         text=True,
+        check=False,
     )
     assert res.returncode != 0
 
@@ -208,6 +211,7 @@ def test_validate_rejects_invalid_recipes(tmp_path: Path):
         [sys.executable, str(VALIDATE_SCRIPT), str(recipes_json), "--assets-root", str(assets_root)],
         capture_output=True,
         text=True,
+        check=False,
     )
     assert res.returncode != 0
 
@@ -219,6 +223,7 @@ def test_validate_rejects_invalid_recipes(tmp_path: Path):
         [sys.executable, str(VALIDATE_SCRIPT), str(recipes_json), "--assets-root", str(assets_root)],
         capture_output=True,
         text=True,
+        check=False,
     )
     assert res.returncode != 0
 
@@ -230,6 +235,7 @@ def test_validate_rejects_invalid_recipes(tmp_path: Path):
         [sys.executable, str(VALIDATE_SCRIPT), str(recipes_json), "--assets-root", str(assets_root)],
         capture_output=True,
         text=True,
+        check=False,
     )
     assert res.returncode != 0
 
@@ -258,6 +264,7 @@ def test_build_gui_data_assembles_pruned_tauri_resources(tmp_path: Path):
         ],
         capture_output=True,
         text=True,
+        check=False,
     )
     assert res.returncode == 0, res.stdout + res.stderr
 
@@ -332,6 +339,7 @@ def test_build_gui_data_assembles_pruned_tauri_resources(tmp_path: Path):
         ],
         capture_output=True,
         text=True,
+        check=False,
     )
     assert val.returncode == 0, val.stdout + val.stderr
 
@@ -367,6 +375,7 @@ def test_pack_single_exe_appends_verified_footer(tmp_path: Path):
         ],
         capture_output=True,
         text=True,
+        check=False,
     )
     assert res.returncode == 0, res.stdout + res.stderr
     meta = json.loads(res.stdout)

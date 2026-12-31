@@ -15,7 +15,8 @@ from z8aio.writeset import Write, diff_images
 
 VA_BASE = 0x40160000
 CHAIN_VA = 0x4032E130
-from z8aio import menus as _menus, z8ext_base as _z8ext_base
+from z8aio import menus as _menus
+from z8aio import z8ext_base as _z8ext_base
 
 CHAIN_HANDLER_VA = _z8ext_base.CHAIN_HANDLER_VA
 # compose() 的落地顺序（按 owner），重放断言按它排
@@ -709,7 +710,6 @@ def test_idempotent_bucket_contents(composed):
     这些偏移和总数写死：输入都按哈希固定（原厂、底座、card-wav v0.1.1、
     spaf v36-lite），重新钉版之前不会变；换钉上游时需同步更新本测试。
     """
-    import json
 
     r = composed["result"]
     idem = r.idempotent

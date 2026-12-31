@@ -181,8 +181,8 @@ def test_migrate_id_invariants(spaf_layer):
 
 def test_nfp_and_r31_id_claims_constants():
     """NFP_ID_CLAIMS 覆盖 NFP v0.5.2 去掉 About 后的 3137..3262 加结束项 3263，即半开区间 (0xC41, 0xCC0)；
-    R31_ID_CLAIMS 是 r31 的两个保守区间。Z8EXT_ID_CLAIMS 与底座的一致性由
-    test_claims_follow_the_z8ext_base 核对，这里不再抄一份字面值。"""
+    R31_ID_CLAIMS 是 r31 的两个保守区间。这两个区间的字面值只在 stringids.py 一处；
+    Z8EXT_ID_CLAIMS 与底座的一致性由 test_claims_follow_the_z8ext_base 核对。"""
     assert NFP_ID_CLAIMS == [(0xC41, 0xCC0)]
     assert R31_ID_CLAIMS == [(0x1F40, 0x1F4B), (0x1F50, 0x1F70)]
 

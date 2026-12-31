@@ -139,7 +139,7 @@ def test_pinned_facts_hold_on_the_real_base():
     windows = zf.nfp_windows(z8ext_nfp.BUNDLE_DIR)
     assert sum(w["group"] == "apply" for w in windows) == 1576
     assert sum(w["group"] == "revert" for w in windows) == 451
-    assert [tuple((lo, hi + 1)) for lo, hi in zf.text_handler_ranges(base)] == list(
+    assert [(lo, hi + 1) for lo, hi in zf.text_handler_ranges(base)] == list(
         Z8EXT_ID_CLAIMS
     )
     literals = zf.ext_menu_id_literals(base)
