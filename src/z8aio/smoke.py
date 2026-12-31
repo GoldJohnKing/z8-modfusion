@@ -716,24 +716,21 @@ CHAIN_BASE_HANDLER_Z8EXT = z8ext_base.CHAIN_HANDLER_VA
 PROBE_SITES = {
     0x4032DB6C: "spaf-textquery-stub",
     0x4032E130: "chain-head",
-    0x44F6D0F8: "chain-cardwav-stub",
     tail.UNITS["spaf-core"][0] + 0x40: "chain-spaf-entry",
     tail.UNITS["chain-shim"][0]: "chain-shim",
     CHAIN_BASE_HANDLER_Z8EXT: "chain-base-handler",
+    z8ext_base.CARD_WAV_TEXT_VA: "chain-cardwav-text",
     tail.UNITS["nraw-shim"][0]: "nraw-shim",
-    tail.UNITS["liveguard-shim"][0]: "liveguard-shim",
     tail.UNITS["spaf-defaults-shim"][0]: "spaf-defaults-shim",
     tail.UNITS["spaf-defaults-shim"][0] + 0x40: "spaf-defaults-entry-1",
     tail.UNITS["spaf-defaults-shim"][0] + 0x80: "spaf-defaults-entry-2",
     tail.UNITS["spaf-arena"][0]: "spaf-arena",
 }
-# 事件驱动位（静置冒烟预期不命中，不作为门禁）。默认全开跳板的两个菜单入口
-# （0x44F74040、0x44F74080）也在其中。
+# 事件驱动位（静置冒烟预期不命中，不作为门禁）。
 EVENT_DRIVEN = {
     "spaf-defaults-entry-1",
     "spaf-defaults-entry-2",
     "nraw-shim",
-    "liveguard-shim",
     "spaf-defaults-shim",
     "spaf-arena",
 }
@@ -741,10 +738,10 @@ EVENT_DRIVEN = {
 CHAIN_GATES = {
     "spaf-textquery-stub",
     "chain-head",
-    "chain-cardwav-stub",
     "chain-spaf-entry",
     "chain-shim",
     "chain-base-handler",
+    "chain-cardwav-text",
 }
 # z8-extended C 4.71 底座（第一回退包 05.01.p0）的断点表与门禁。底座不含叠加层，
 # 本模块在底座上只探两处：文本链链头 0x4032E130 和它跳转到的处理器 0x401ED61C，

@@ -41,14 +41,14 @@ from typing import NamedTuple
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from z8aio import card_assets, fallback, fixtures, z8ext_base
+from z8aio import card_assets, fallback, fixtures, z8ext_base, z8ext_nfp
 from z8aio.compose import compose
 from z8aio.identity import DEFAULT_VERSION
 from z8aio.release import MANIFEST_SCHEMA, PatchError, render_patch, serialize_patch
 
 MANIFEST_NAME = "release-manifest.json"
-PATCH_FILENAME = "Z_8_AIO_0503p0.patch"
-OUTPUT_FILENAME = "Z_8_AIO_0503p0.bin"
+PATCH_FILENAME = f"Z_8_AIO_{DEFAULT_VERSION.replace('.', '')}.patch"
+OUTPUT_FILENAME = f"Z_8_AIO_{DEFAULT_VERSION.replace('.', '')}.bin"
 # compose() 的默认输出目录（z8aio.compose.DEFAULT_OUT）。
 PRODUCTS_DIRNAME = Path("build") / "aio-z8ext"
 CARD_ASSETS_REL = Path("rules") / "card-assets.json"
@@ -67,7 +67,7 @@ PREVIOUS_RECORDS = (MANIFEST_NAME, "model-combinations.json")
 ARCHIVE_README = "README.txt"
 
 NOTES_TEMPLATE = (
-    "发布说明：05.03.p0 改为 z8-extended main（提交 6cd9846，full 档并启用 burst-precapture 与 gyroflow，含 lut-dial、PR #27 bird-af、hs-rate、video-dual-card、dx-fx）底座，Build ID "
+    "发布说明：{version} 基于 z8-extended merge-20261231（提交 {commit}，full 档并启用 burst-precapture、gyroflow、card-wav 与 Z8UI/LVGL，含 sq-video 安全旁路、AF 区域读取、ext-menu 回退布局与 Z8UI 重排/字体重试修复）底座，Build ID "
     "{build_id}，升级包 SHA-256 {package_sha256}。固件不再内置对焦优化模型，模型由存储卡 "
     "FWEXT 目录里的文件提供，文件名、可选版本和 SHA-256 见 card-models.json。存储卡上的"
     "目录名从 FENESTRA 改为 FWEXT：从 05.01.p1（r32 底座，Build ID 0xF9CAEA98）升级时，"
@@ -336,7 +336,10 @@ def release_manifest(
         "base_build_id": f"0x{base_build_id:08X}",
         "device_verified": False,
         "notes": NOTES_TEMPLATE.format(
-            build_id=f"0x{build_id:08X}", package_sha256=package_sha256
+            version=version,
+            commit=z8ext_nfp.Z8EXT_COMMIT[:7],
+            build_id=f"0x{build_id:08X}",
+            package_sha256=package_sha256,
         ),
         "patch": {
             "filename": patch_filename,

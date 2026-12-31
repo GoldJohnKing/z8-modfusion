@@ -148,11 +148,10 @@ def test_census_sanctions_writes_inside_a_reconciliation_entry():
 
 
 def test_placement_guard():
-    # 整合项目的单元与跳板：card-wav 追加区（底座之后）与尾部四页里的自有单元
+    # 整合项目的单元与跳板：尾部四页里的自有单元
     va_base = tail.VA_BASE
-    own = [(tail.CARDWAV_APPEND_END - 0x48_555 - va_base, tail.CARDWAV_APPEND_END - va_base)]
-    own += [(va - va_base, va - va_base + length) for va, length in tail.UNITS.values()]
-    assert len(own) == 1 + len(tail.UNITS)
+    own = [(va - va_base, va - va_base + length) for va, length in tail.UNITS.values()]
+    assert len(own) == len(tail.UNITS)
     assert own[-1][1] == tail.IMAGE_LEN
     assert assert_no_alias_placement(own) is None
     with pytest.raises(RuntimeError, match="alias"):

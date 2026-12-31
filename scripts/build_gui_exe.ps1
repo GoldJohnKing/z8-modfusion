@@ -22,7 +22,7 @@ $ErrorActionPreference = "Stop"
 
 if (-not $OutDir) { $OutDir = Join-Path $RepoRoot "build\gui" }
 $GuiDir = Join-Path $RepoRoot "z8-modfusion-gui"
-$TauriConfPath = Join-Path $GuiDir "src-tauri\tauri.conf.json"
+$CargoTomlPath = Join-Path $GuiDir "src-tauri\Cargo.toml"
 
 # 1. 核对 MSVC、Rust、Bun 与 WSL 环境
 $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
@@ -41,8 +41,16 @@ foreach ($tool in @("cargo", "bun", "wsl.exe")) {
     }
 }
 
-$tauriConf = Get-Content -Path $TauriConfPath -Raw -Encoding UTF8 | ConvertFrom-Json
-$version = $tauriConf.version
+$cargoToml = Get-Content -Path $CargoTomlPath -Raw -Encoding UTF8
+$packageSection = [regex]::Match($cargoToml, '(?ms)^\[package\].*?(?=^\[|\z)')
+if (-not $packageSection.Success) {
+    throw "读不到 [package] 段：$CargoTomlPath。"
+}
+$versionMatch = [regex]::Match($packageSection.Value, '(?m)^version\s*=\s*"([^"]+)"')
+if (-not $versionMatch.Success) {
+    throw "读不到 GUI 版本号：$CargoTomlPath 的 [package] 段没有 version = ""..."" 这一行。"
+}
+$version = $versionMatch.Groups[1].Value
 
 # 2. 通过 WSL 校验或构建精简 Windows FFmpeg（LGPL-2.1-or-later）
 $repoWsl = (& wsl.exe -e wslpath -u $RepoRoot 2>$null | Out-String).Trim()

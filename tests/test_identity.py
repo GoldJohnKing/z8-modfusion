@@ -5,8 +5,14 @@ import struct
 import pytest
 
 from z8aio.harvest.spaf import harvest_spaf
-from z8aio.identity import compute_build_id, module_name, pub_ver_words, stamp_identity
-from z8aio.z8ext_base import BASE_BUILD_ID, reproduce_z8ext_base
+from z8aio.identity import (
+    DEFAULT_VERSION,
+    compute_build_id,
+    module_name,
+    pub_ver_words,
+    stamp_identity,
+)
+from z8aio.z8ext_base import BASE_BUILD_ID, BASE_IDENTITY, reproduce_z8ext_base
 
 VA_BASE = 0x40160000
 PUB_VER_OFF = 0xEB29FC  # VA 0x410129FC
@@ -47,11 +53,14 @@ def test_pub_ver_encoding_formula():
 
 
 def test_stamp_identity_reproduces_base_values(base_main):
-    """以 base 为前像（上游层身份全被覆盖）盖章 04.71.p3（底座自己的身份）：三处等于 base 值。"""
-    assert bytes(base_main[PUB_VER_OFF : PUB_VER_OFF + 12]) == pub_ver_words("04.71")
-    assert bytes(base_main[RUNTIME_ID_OFF : RUNTIME_ID_OFF + 9]) == b"04.71.p3\x00"
+    """以 base 为前像（上游层身份全被覆盖）盖章 BASE_IDENTITY（底座自己的身份）：三处等于 base 值。"""
+    base_version = BASE_IDENTITY.rsplit(".", 1)[0]
+    assert bytes(base_main[PUB_VER_OFF : PUB_VER_OFF + 12]) == pub_ver_words(base_version)
+    assert bytes(base_main[RUNTIME_ID_OFF : RUNTIME_ID_OFF + 9]) == (
+        BASE_IDENTITY.encode("ascii") + b"\x00"
+    )
     img = bytearray(base_main)
-    stamp_identity(img, version="04.71.p3")
+    stamp_identity(img, version=BASE_IDENTITY)
     assert bytes(img[PUB_VER_OFF : PUB_VER_OFF + 12]) == base_main[
         PUB_VER_OFF : PUB_VER_OFF + 12
     ]
@@ -82,11 +91,13 @@ def test_stamp_identity_clears_upstream_versions(base_main):
     img[RUNTIME_ID_OFF : RUNTIME_ID_OFF + 9] = b"04.23.w0\x00"
     img[TRAILER_ID_OFF : TRAILER_ID_OFF + 9] = b"04.23.w0\x00"
     stamp_identity(img)
-    # 终写 = 当前默认版本（05.03.p0）的公共版本指令族编码
-
-    assert bytes(img[PUB_VER_OFF : PUB_VER_OFF + 12]) == pub_ver_words("05.03")
-    assert bytes(img[RUNTIME_ID_OFF : RUNTIME_ID_OFF + 9]) == b"05.03.p0\x00"
-    assert bytes(img[TRAILER_ID_OFF : TRAILER_ID_OFF + 9]) == b"05.03.p0\x00"
+    # 终写 = 当前默认版本的公共版本指令族编码
+    assert bytes(img[PUB_VER_OFF : PUB_VER_OFF + 12]) == pub_ver_words(
+        DEFAULT_VERSION.rsplit(".", 1)[0]
+    )
+    stamped = DEFAULT_VERSION.encode("ascii") + b"\x00"
+    assert bytes(img[RUNTIME_ID_OFF : RUNTIME_ID_OFF + 9]) == stamped
+    assert bytes(img[TRAILER_ID_OFF : TRAILER_ID_OFF + 9]) == stamped
     # 残留扫描：三处邻域内不得再出现 04.47 / 04.23 / l1 / w0 字样
     for off, n in (
         (PUB_VER_OFF, 12),
@@ -129,29 +140,31 @@ def test_stamp_identity_build_id_self_consistent(base_main):
 
 
 def test_stamp_identity_writes_tail_banner(base_main):
-    """变长模块尾部横幅（末 13 字节）由 identity 终写：Ver.05.02.p1\\0。
+    """变长模块尾部横幅（末 13 字节）由 identity 终写：Ver. 加 DEFAULT_VERSION 加 NUL。
 
-    终审发现：card-wav 收取把上游 04.23.w0 横幅随单元带进合成镜像——
-    stock/base 的同位是其自身身份（Ver.03.11.b0 / Ver.04.17.p0），本仓
-    重封的变长模块末尾必须与底座身份一致。
+    底座在同一位置写的是它自己的身份（z8ext_base.BASE_IDENTITY），盖章后被覆盖。
     """
     from z8aio.identity import TAIL_BANNER_LEN
 
     img = bytearray(base_main)
-    # 模拟最坏前像：尾部是 card-wav 的横幅
+    # 模拟最坏前像：尾部是上游模块的横幅
     img[-TAIL_BANNER_LEN:] = b"Ver.04.23.w0\x00"
     stamp_identity(img)
-    assert bytes(img[-TAIL_BANNER_LEN:]) == b"Ver.05.03.p0\x00"
-    assert len(b"Ver.05.03.p0\x00") == TAIL_BANNER_LEN == 13
-    # 默认盖章写当前版本横幅（z8-extended 底座的尾部是 04.71.p3，被覆盖为 05.03.p0）
-    assert bytes(base_main[-TAIL_BANNER_LEN:]) == b"Ver.04.71.p3\x00"
+    banner = b"Ver." + DEFAULT_VERSION.encode("ascii") + b"\x00"
+    assert bytes(img[-TAIL_BANNER_LEN:]) == banner
+    assert len(banner) == TAIL_BANNER_LEN == 13
+    # 底座自己的横幅是 BASE_IDENTITY，默认盖章后不再是它
+    assert bytes(base_main[-TAIL_BANNER_LEN:]) == (
+        b"Ver." + BASE_IDENTITY.encode("ascii") + b"\x00"
+    )
     img2 = bytearray(base_main)
     stamp_identity(img2)
-    assert bytes(img2[-TAIL_BANNER_LEN:]) == b"Ver.05.03.p0\x00"
+    assert bytes(img2[-TAIL_BANNER_LEN:]) == banner
 
 
 def test_module_name():
-    assert module_name() == b"eg2070_0503p0.bi"
+    compact = DEFAULT_VERSION.replace(".", "").encode("ascii")
+    assert module_name() == b"eg2070_" + compact + b".bi"
     assert module_name("04.17.p0") == b"eg2070_0417p0.bi"
     assert len(module_name()) == 16
 

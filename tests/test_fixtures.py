@@ -27,11 +27,10 @@ def test_stock_package_exists_and_sha_matches():
     assert _sha256(fixtures.STOCK_PACKAGE) == fixtures.EXPECTED_STOCK_PACKAGE_SHA
 
 
-def test_tool_env_paths_contain_both_llvm_dirs():
+def test_tool_env_paths_contain_llvm_dir():
     e = env.tool_env()
     path = e["PATH"]
-    assert "tools/llvm-19.1.7/bin" in path
-    assert "tools/llvm-21.1.8-ubuntu/usr/lib/llvm-21/bin" in path
+    assert "/usr/lib/llvm-21/bin" in path
     assert e.get("JAVA_HOME")
 
 

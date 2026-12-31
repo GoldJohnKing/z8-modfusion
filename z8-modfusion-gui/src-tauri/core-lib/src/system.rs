@@ -329,7 +329,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let manifest = serde_json::json!({
             "schema": "z8-modfusion-release/v4",
-            "firmware_version": "05.03.p0",
+            "firmware_version": "99.99.z9",
             "build_id": "0x00000001",
             "base_build_id": "0x01020304",
             "device_verified": false,
@@ -358,7 +358,7 @@ mod tests {
         });
         fs::write(dir.path().join("release-manifest.json"), manifest.to_string()).unwrap();
         fs::write(dir.path().join("recipes.json"), recipes.to_string()).unwrap();
-        let meta = build_app_metadata(dir.path(), "2.0.1").unwrap();
+        let meta = build_app_metadata(dir.path(), "0.0.0-test").unwrap();
         let z8ui = meta.components.iter().find(|c| c.id == "z8ui").expect("z8ui component");
         assert_eq!(z8ui.name, "Z8UI");
         assert_eq!(z8ui.license, "GPL-3.0-only");

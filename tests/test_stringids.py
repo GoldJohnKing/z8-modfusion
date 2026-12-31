@@ -18,7 +18,7 @@ from z8aio.audit.stringids import (
     migrate_id,
     module_slot_id,
 )
-from z8aio.chain import CARDWAV_ID_DELTA, CARDWAV_ID_LAST_EXCL
+from z8aio.chain import CARDWAV_NEW_ID_FIRST, CARDWAV_NEW_ID_LAST_EXCL
 from z8aio.compose import SPAF_NEW_ID
 from z8aio.harvest.spaf import harvest_spaf
 
@@ -83,7 +83,7 @@ def test_module_slot_layout():
     assert module_slot_id(0, 1) == 0xCB7  # 旧取值：第 0 页第 2 个控件的标签，界面会请求
     assert module_slot_id(9, 75) == 0xFAD
     assert module_slot_id(10, 0) == 0xFAE
-    assert module_slot_id(10, 20) == 0xFC2 == CARDWAV_ID_LAST_EXCL - 1 + CARDWAV_ID_DELTA
+    assert module_slot_id(10, 20) == 0xFC2 == CARDWAV_NEW_ID_LAST_EXCL - 1
 
 
 @pytest.mark.slow
@@ -91,12 +91,10 @@ def test_choose_free_id_is_unrequested_module_slot_on_the_z8ext_base():
     """spaf 标题 id：模块页序号 75 里不超过 0xFFF、值出现位置与原厂全等的最高 id（z8-extended 底座）。"""
     from z8aio import fixtures, z8ext_base
     from z8aio.audit.stringids import _word32_positions
-    from z8aio.harvest.cardwav import harvest_cardwav
 
     stock = fixtures.ensure_stock_main().read_bytes()
     base = z8ext_base.reproduce_z8ext_base().main.read_bytes()
-    cw = harvest_cardwav().grown_main[: len(stock)]
-    others = {"stock": stock, "cardwav": cw}
+    others = {"stock": stock}
     chosen = choose_free_id(base, others)
     assert chosen == SPAF_NEW_ID == 0xFAD
     assert chosen <= 0xFFF
@@ -105,7 +103,7 @@ def test_choose_free_id_is_unrequested_module_slot_on_the_z8ext_base():
     higher = module_slot_id(10, 75)
     assert higher == 0xFF9
     ref = set(_word32_positions(stock, higher))
-    assert any(set(_word32_positions(img, higher)) != ref for img in (base, cw))
+    assert set(_word32_positions(base, higher)) != ref
     # 选定值的 4 字节出现位置在各参照镜像与底座里完全一致（NFP v0.5.2 已编进底座）
     ref = set(_word32_positions(stock, chosen))
     assert set(_word32_positions(base, chosen)) == ref
@@ -125,7 +123,7 @@ class _FakeImage:
 def test_assert_new_ids_accepts_the_chosen_ids():
     class_off = 0x4E04B40
     img = _FakeImage(class_off + 0x2000)
-    ids = range(CARDWAV_ID_DELTA + 0xC54, CARDWAV_ID_DELTA + CARDWAV_ID_LAST_EXCL)
+    ids = range(CARDWAV_NEW_ID_FIRST, CARDWAV_NEW_ID_LAST_EXCL)
     assert_new_ids(img.data, SPAF_NEW_ID, ids, class_off)
 
 
@@ -183,10 +181,10 @@ def test_migrate_id_invariants(spaf_layer):
 
 def test_nfp_and_r31_id_claims_constants():
     """NFP_ID_CLAIMS 覆盖 NFP v0.5.2 去掉 About 后的 3137..3262 加结束项 3263，即半开区间 (0xC41, 0xCC0)；
-    Z8EXT_ID_CLAIMS 与 R31_ID_CLAIMS 声明同两个半开区间。"""
+    R31_ID_CLAIMS 是 r31 的两个保守区间。这两个区间的字面值只在 stringids.py 一处；
+    Z8EXT_ID_CLAIMS 与底座的一致性由 test_claims_follow_the_z8ext_base 核对。"""
     assert NFP_ID_CLAIMS == [(0xC41, 0xCC0)]
     assert R31_ID_CLAIMS == [(0x1F40, 0x1F4B), (0x1F50, 0x1F70)]
-    assert sids.Z8EXT_ID_CLAIMS == ((0x1F40, 0x1F4B), (0x1F50, 0x1F70))
 
 
 def _in(claims, value):
@@ -215,7 +213,8 @@ def test_assert_new_ids_rejects_the_nfp_and_z8ext_ranges():
     assert "NFP" not in str(ei.value)
 
     # z8-extended：两个半开区间的四个端点都拒绝，并且先于 12 位立即数报错
-    for z8ext_id in (0x1F40, 0x1F4A, 0x1F50, 0x1F6F):
+    z8ext_ends = tuple(v for lo, hi in sids.Z8EXT_ID_CLAIMS for v in (lo, hi - 1))
+    for z8ext_id in z8ext_ends:
         assert _in(sids.Z8EXT_ID_CLAIMS, z8ext_id)
         with pytest.raises(RuntimeError, match="reserved") as ei:
             assert_new_ids(img.data, z8ext_id, cardwav, class_off)
@@ -237,10 +236,12 @@ def test_assert_new_ids_rejects_the_z8ext_range_without_the_r31_claims(monkeypat
     monkeypatch.setattr(sids, "R31_ID_CLAIMS", [])
     class_off = 0x4E04B40
     img = _FakeImage(class_off + 0x2000)
-    for z8ext_id in (0x1F40, 0x1F4A, 0x1F50, 0x1F6F):
+    z8ext_ends = tuple(v for lo, hi in sids.Z8EXT_ID_CLAIMS for v in (lo, hi - 1))
+    for z8ext_id in z8ext_ends:
         with pytest.raises(RuntimeError, match="z8-extended"):
             assert_new_ids(img.data, z8ext_id, range(0xFAE, 0xFC3), class_off)
-    for outside in (0x1F4B, 0x1F4F, 0x1F70):
+    (_, first_hi), (second_lo, second_hi) = sids.Z8EXT_ID_CLAIMS
+    for outside in (first_hi, second_lo - 1, second_hi):
         assert not _in(sids.Z8EXT_ID_CLAIMS, outside)
         with pytest.raises(RuntimeError, match="12-bit") as ei:
             assert_new_ids(img.data, outside, range(0xFAE, 0xFC3), class_off)
@@ -265,9 +266,12 @@ def test_claims_follow_the_z8ext_base():
     assert sids.FIXED_ID_CLAIMS == NFP_ID_CLAIMS + FENESTRA_FIXED_ID_CLAIMS
 
     ranges = z8ext_facts.text_handler_ranges(base)
-    assert ranges == [(0x1F40, 0x1F4A), (0x1F50, 0x1F6F)]
     assert sids.Z8EXT_ID_CLAIMS == tuple((lo, hi + 1) for lo, hi in ranges)
-    assert [tuple(claims) for claims in R31_ID_CLAIMS] == list(sids.Z8EXT_ID_CLAIMS)
+    # z8-extended 新增菜单串后，Z8EXT_ID_CLAIMS 覆盖全部 R31_ID_CLAIMS 保守区间
+    assert all(
+        any(zlo <= rlo and rhi <= zhi for zlo, zhi in sids.Z8EXT_ID_CLAIMS)
+        for rlo, rhi in R31_ID_CLAIMS
+    )
 
     literals = z8ext_facts.ext_menu_id_literals(base)
     assert literals["single"] and literals["ranges"]
@@ -319,7 +323,7 @@ def test_assert_new_ids_rejects_r31_reserved_before_12bit(r31_id):
     assert "12-bit" not in str(ei2.value)
 
 
-@pytest.mark.parametrize("outside_r31_id", [0x1F4B, 0x1F4F, 0x1F70])
+@pytest.mark.parametrize("outside_r31_id", [0x1F4B, 0x1F4F, 0x1F78])
 def test_assert_new_ids_gap_outside_r31_hits_12bit(outside_r31_id):
     """不在 R31_ID_CLAIMS 内且大于 0xFFF 的值走 12-bit 报错。"""
     class_off = 0x4E04B40
@@ -342,7 +346,7 @@ def test_assert_new_ids_rejects_r31_class_table_overflow():
 
 @pytest.mark.parametrize("bad_id", [0x1F40, 0x1F55, 0x1F6F])
 def test_assert_new_ids_rejects_nonzero_r31_class_table_zone(bad_id):
-    """[class_table_off + 0x1F40 : class_table_off + 0x1F70] 任一字节非零即抛 RuntimeError。"""
+    """[class_table_off + 0x1F40 : class_table_off + 0x1F78] 任一字节非零即抛 RuntimeError。"""
     class_off = 0x4E04B40
     img = _FakeImage(class_off + 0x2000, nonzero_at=(class_off + bad_id,))
     with pytest.raises(RuntimeError, match="r31"):

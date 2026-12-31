@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 from .writeset import Write
@@ -47,7 +47,6 @@ class Entry:
     parties: list[str]
     rule: str
     action: str
-    expected: dict = field(default_factory=dict)
 
 
 def parse_site(site: str) -> tuple[int, int] | str:
@@ -81,7 +80,6 @@ def load_rules(path: Path) -> list[Entry]:
             parties=e["parties"],
             rule=e["rule"],
             action=e["action"],
-            expected=e.get("expected", {}),
         )
         if entry.rule not in VALID_RULES:
             raise ValueError(f"invalid rule {entry.rule} at {entry.site}")

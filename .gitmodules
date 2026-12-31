@@ -4,9 +4,6 @@
 [submodule "refs/z8-single-point-subject-detection"]
 	path = refs/z8-single-point-subject-detection
 	url = https://github.com/South-Bridge/z8-single-point-subject-detection.git
-[submodule "refs/z8-card-wav"]
-	path = refs/z8-card-wav
-	url = https://github.com/PIPA12344/z8-card-wav.git
 [submodule "nikon-fw-key-tool"]
 	path = nikon-fw-key-tool
 	url = https://github.com/mkx173/nikon-fw-key-tool.git
@@ -25,7 +22,7 @@
 [submodule "refs/z8-extended"]
 	path = refs/z8-extended
 	url = https://github.com/GoldJohnKing/z8-extended.git
-	branch = aio
+	branch = merge-20261231
 [submodule "refs/Z8UI"]
 	path = refs/Z8UI
 	url = https://github.com/GoldJohnKing/Z8UI.git

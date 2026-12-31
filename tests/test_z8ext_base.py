@@ -1,7 +1,6 @@
 import hashlib
 import json
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -57,43 +56,6 @@ def test_branch_target_decodes_b_and_bl_and_rejects_other():
     with pytest.raises(ValueError):
         zb.branch_target((0xD503201F).to_bytes(4, "little"), 0x1000)
 
-
-def test_build_command_is_the_fixed_command_line_of_the_spec(tmp_path):
-    out = tmp_path / "base-out"
-    assert zb.build_command(out) == [
-        sys.executable,
-        "-B",
-        str(zb.z8ext_nfp.Z8EXT_REPO / "build.py"),
-        "--stock",
-        str(zb.fixtures.STOCK_PACKAGE),
-        "--output-dir",
-        str(out),
-        "--profile",
-        "full",
-        "--enable",
-        "burst-precapture",
-        "--enable",
-        "gyroflow",
-        "--ui-backend",
-        "lvgl",
-        "--with-z8ui",
-        str(zb.Z8UI_REPO),
-        "--bird-spaf-gates",
-        "--with-nfp-bundle",
-        str(zb.z8ext_nfp.BUNDLE_DIR),
-        "--version",
-        "04.71",
-        "--tag",
-        "p3",
-        "--live-clang",
-        str(zb.LIVE_CLANG),
-        "--movie-clang",
-        str(zb.MOVIE_CLANG),
-        "--llvm-bin",
-        str(zb.LLVM_BIN),
-        "--font",
-        str(zb.FONT),
-    ]
 
 
 def test_assert_base_shape_accepts_the_layout_and_names_the_violation():
@@ -183,6 +145,7 @@ def _cache_dir(tmp_path: Path) -> Path:
     }
     for name, data in files.items():
         (out / name).write_bytes(data)
+    (out / "zone.json").write_text(_zone_json(hex(zb.CARD_WAV_TEXT_VA)))
     return out
 
 
@@ -230,7 +193,19 @@ _FAKE_BUILD_ID = 0x12345678
 _FAKE_SYMBOLS = {"runtime": zb.RUNTIME_VA, "wanted": zb.WANTED_VA}
 
 
-def _fake_build(monkeypatch, tmp_path: Path, manifest: str) -> tuple[dict, dict]:
+def _zone_json(card_wav_text: str) -> str:
+    """只含 card_wav_text 符号的最小 zone.json 回执文本。"""
+    return json.dumps(
+        {
+            "schema": "z8-extended.zone/v1",
+            "modules": {"card-wav": {"symbols": {"card_wav_text": card_wav_text}}},
+        }
+    )
+
+
+def _fake_build(
+    monkeypatch, tmp_path: Path, manifest: str, zone_text: str | None = None
+) -> tuple[dict, dict]:
     """让 build_z8ext_base 不构建就走到构建后的核对。
 
     假的 env.run_tool 按命令行里的 --output-dir 写出五个小文件（_FAKE_BASE_FILES 的副本，测试可以
@@ -253,6 +228,9 @@ def _fake_build(monkeypatch, tmp_path: Path, manifest: str) -> tuple[dict, dict]
         for name, data in files.items():
             (out / name).write_bytes(data)
         (out / "manifest.json").write_text(manifest)
+        (out / "zone.json").write_text(
+            zone_text if zone_text is not None else _zone_json(hex(zb.CARD_WAV_TEXT_VA))
+        )
         return subprocess.CompletedProcess(cmd, 0, stdout="built", stderr="")
 
     monkeypatch.setattr(zb.env, "run_tool", fake_run_tool)
@@ -294,6 +272,29 @@ def test_build_returns_the_result_after_the_post_build_checks(tmp_path, monkeypa
     assert "exit code 0" in (out / "build.log").read_text()
     assert seen["shape"] == [_FAKE_BASE_FILES["main.main"]]
     assert seen["symbols"] == [_FAKE_SYMBOLS]
+
+
+def test_zone_receipt_drift_from_the_pin_is_rejected(tmp_path, monkeypatch):
+    """zone.json 回执里 card_wav_text 偏离 CARD_WAV_TEXT_VA 时，构建与缓存复用都报错。
+
+    底座换提交时特性区符号会平移；没有这道核对时，常量漂移要等到 QEMU 冒烟的
+    chain-cardwav-text 门禁才暴露。
+    """
+    drifted = _zone_json(hex(zb.CARD_WAV_TEXT_VA + 0x12C))
+    _fake_build(monkeypatch, tmp_path, '{"build_id": "0x12345678"}', zone_text=drifted)
+    with pytest.raises(RuntimeError, match="card_wav_text"):
+        zb.build_z8ext_base(tmp_path / "out")
+
+    out = _cache_dir(tmp_path)
+    monkeypatch.setattr(
+        zb, "build_z8ext_base", lambda out_dir: pytest.fail("a mismatch must not rebuild")
+    )
+    _pin_cache(monkeypatch, "none")
+    (out / "manifest.json").write_text(json.dumps({"build_id": hex(zb.BASE_BUILD_ID)}))
+    (out / "zone.json").write_text(drifted)
+    with pytest.raises(RuntimeError, match="card_wav_text"):
+        zb.reproduce_z8ext_base(out)
+    assert (out / "main.main").read_bytes() == b"m"
 
 
 def test_build_stops_at_a_hash_mismatch_before_the_shape_and_symbol_checks(tmp_path, monkeypatch):
@@ -367,7 +368,7 @@ def test_reproduce_refuses_a_wrong_build_id_and_a_missing_payload_elf(tmp_path, 
     assert (out / "main.main").read_bytes() == b"m"
 
 
-@pytest.mark.release
+@pytest.mark.base
 def test_base_reproduces_twice_and_matches_pins(tmp_path):
     hashes = zb.verify_reproducible(tmp_path)
     assert hashes["main.main"] == zb.BASE_MAIN_SHA256

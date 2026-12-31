@@ -1,17 +1,16 @@
 """身份盖章：Build ID 公式（r32 时期按上游构建脚本重实现）+ 五处终写加一处 CRC16 邻域守恒断言。
 
 公式与形态依据：r32 时期从当时上游底座仓库的 from-stock-v71r7/build.py 与 r32 底座镜像实测提取。
-在 z8-extended 80f3a63 底座上复核：偏移、
-公式和 CRC16 邻域值都相同，重算的 Build ID 等于底座 manifest 里的值 0xABB06030。
+在 z8-extended 底座上复核：偏移、公式和 CRC16 邻域值都相同，重算的 Build ID 等于
+z8ext_base.BASE_BUILD_ID（tests/test_identity.py 对真实底座逐次核对）。
 
 - Build ID（fenestra stamp_build_id）：把文件偏移 0x9E060（VA 0x401FE060）
   的 4 字节清零后取整镜像 SHA-256，取摘要前 4 字节按小端解读为 u32，
-  与 0x01000000 相或，写回 0x9E060。对 r32 底座重算得 0xB5D0BEF5，对 z8-extended 底座
-  重算得 0xABB06030，都与镜像实际值全等（公式重实现的对照基准）。
+  与 0x01000000 相或，写回 0x9E060。对 r32 底座与 z8-extended 底座重算的值都与镜像
+  实际值全等（公式重实现的对照基准，当前值见 z8ext_base.BASE_BUILD_ID）。
 - 公共版本指令族（0xEB29FC，VA 0x410129FC，12 字节 = 3 条指令）：
   ``movz w8,#LE16(c0,c1)`` ``movk w8,#LE16(c2,c3),lsl#16``
-  ``movz w9,#c4``。四套实测编码（stock 03.11 / r32 base 04.17 / z8-extended base 04.71 / spaf 04.47）
-  全部由此公式复现。
+  ``movz w9,#c4``。stock、r32 底座、z8-extended 底座与 spaf 四套实测编码全部由此公式复现。
 - 运行时身份（0x14EAA90，VA 0x4164AA90）与尾身份（0x4E04954，VA
   0x44F64954）：各 9 字节 ASCII「版本 + NUL」。
 - CRC16 邻域（0xEB29D0，VA 0x410129D0）：重封器管辖，本模块只守恒
@@ -42,7 +41,7 @@ BUILD_ID_OFF = 0x9E060  # VA 0x401FE060
 BUILD_ID_FLAG = 0x01000000  # 公式固定位（r32 时期上游脚本的值，z8-extended 底座沿用）
 TAIL_BANNER_LEN = 13  # "Ver." + 8 字符身份 + NUL（模块末尾、CRC 之前）
 
-DEFAULT_VERSION = "05.03.p0"
+DEFAULT_VERSION = "05.04.p0"
 
 
 def _tail_banner(version: str) -> bytes:

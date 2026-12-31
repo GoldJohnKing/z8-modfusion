@@ -9,10 +9,12 @@
    out_dir 不存在，并且解析后不在 refs/z8-extended 之下；两个上游仓库在固定提交上；字体文件的
    SHA-256 等于固定值；两个 clang 和 ld.lld 存在；重定位包的哈希等于固定值。然后运行上游
    build.py，把输出写进 out_dir/build.log。上游失败时带着日志路径报错。上游成功后读取
-   manifest.json 的 Build ID，核对五个文件的哈希、六项底座形态和 payload.elf 里两个符号的地址。
+   manifest.json 的 Build ID，核对五个文件的哈希、zone.json 的 card_wav_text 符号与
+   CARD_WAV_TEXT_VA 的一致、六项底座形态和 payload.elf 里两个符号的地址。
 2. reproduce_z8ext_base(out_dir) 是常用入口。out_dir 不存在时它调用 build_z8ext_base。out_dir
    已存在时它只核对：五个文件的哈希等于固定值，manifest.json 读得出且 build_id 等于
-   BASE_BUILD_ID，stage1/payload.elf 是文件。都相符就复用，任何一项不符就报错，目录里的内容
+   BASE_BUILD_ID，stage1/payload.elf 是文件，zone.json 的 card_wav_text 符号与
+   CARD_WAV_TEXT_VA 一致。都相符就复用，任何一项不符就报错，目录里的内容
    一个字节不动。
 3. verify_reproducible(tmp_root) 是复现门禁。它构建两次，比较两次的五个文件，不与固定值比较。
 4. assert_base_shape(main) 对底座 MAIN 做六项形态断言。每条 AssertionError 都带位点 VA。
@@ -48,7 +50,7 @@ Z8UI_LVGL_COMMIT = "a57f5f6880774798fed780267f0c7f7ed28e4973"
 
 BASE_IDENTITY = "04.71.p3"
 BASE_PACKAGE_NAME = "Z_8_0471.bin"
-DEFAULT_OUT = REPO_ROOT / "build" / "base-z8ext-c471-2073d65"
+DEFAULT_OUT = REPO_ROOT / "build" / f"base-z8ext-c471-{z8ext_nfp.Z8EXT_COMMIT[:7]}"
 
 FONT = REPO_ROOT / "build" / "inputs" / "fonts" / "NotoSansSC[wght].ttf"
 FONT_SHA256 = "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
@@ -57,20 +59,21 @@ LLVM_BIN = z8ext_nfp.LLVM21_BIN
 LIVE_CLANG = LLVM_BIN / "clang-21"
 MOVIE_CLANG = LIVE_CLANG
 
-BASE_MAIN_SHA256 = "41939915eb0f2f937e07e0cf6773eeaa3d6ba6c59e86027c903c2ac40fd20ed9"
-BASE_PACKAGE_SHA256 = "b6346b38ae487473e7d919c0c493939451415e0a5a9b9f5e995a2d3279cdae41"
-BASE_BUILD_ID = 0x81D36656
+BASE_MAIN_SHA256 = "a74097b223b1d97f5da681379c60b5c216e8be25de0031f9c8cfef1afc0954ca"
+BASE_PACKAGE_SHA256 = "375aef0b56eabf94b3f440681535e70c3dff5e0cf4e740d7034634a0e3aa4def"
+BASE_BUILD_ID = 0x39E689BC
 BASE_STAGE_SHA256 = {
     "stage0/stage0.main": "d1f0121840be0d146d4553188a4d89c72760fd3089da72d71889956eaf381c49",
-    "stage1/stage1.main": "a682fc9836ed3931add6910dc89ec76611bb009059e4f8f4d67375d003ca2f02",
-    "stage2/stage2.main": "e9a925d61204014ce89c9b4662ffb57ea7ae5fbdfd8ebf96ae723f580bba7fcc",
+    "stage1/stage1.main": "acff2284b2b19e66e8ea11e04aee3ec20c9dce3ab191c331ea5fdf5218997d77",
+    "stage2/stage2.main": "c8b97e7ca84178bbd7f91a65b0e03a5b90fbbfc92e28c184e01888b27a87f9b7",
 }
 
 RUNTIME_VA = 0x4019F020
-WANTED_VA = 0x4019FB0C
+WANTED_VA = 0x4019F224
 CHAIN_HEAD_VA = 0x4032E130
-CHAIN_HANDLER_VA = 0x4136CFB8
-LOOKUP_HANDLER_VA = 0x4136CEF8
+CHAIN_HANDLER_VA = 0x4136D048
+LOOKUP_HANDLER_VA = 0x4136CF88
+CARD_WAV_TEXT_VA = 0x41377AAC
 LIVE_UI_MENU_TEXT_VA = 0x401ED61C
 CHAIN_MISS_EXIT_VA = 0x401FDD84
 CHAIN_CONT_VA = 0x4032E134
@@ -89,6 +92,7 @@ QDATA_CRC_PAIRS = (
 # 输出目录里的文件名，相对输出目录。
 MAIN_FILE = "main.main"
 MANIFEST_FILE = "manifest.json"
+ZONE_FILE = "zone.json"
 BUILD_LOG_FILE = "build.log"
 PAYLOAD_ELF_FILE = "stage1/payload.elf"
 
@@ -166,6 +170,26 @@ def _read_build_id(manifest_path: Path) -> int:
         raise RuntimeError(
             f"{manifest_path}: cannot read build_id from it: {err!r}"
         ) from err
+
+
+def _check_zone_symbols(out_dir: Path) -> None:
+    """核对 zone.json 的 card_wav_text 与 CARD_WAV_TEXT_VA 一致。
+
+    zone.json 是上游构建写的特性区回执；底座换提交时特性区符号会平移，常量必须跟着更新。
+    回读不了、结构不符或值不一致都抛 RuntimeError，消息带文件、实际值和期望值。
+    """
+    path = out_dir / ZONE_FILE
+    try:
+        zone = json.loads(path.read_text(encoding="utf-8"))
+        found = zone["modules"]["card-wav"]["symbols"]["card_wav_text"]
+        value = int(found, 16)
+    except (OSError, ValueError, KeyError, TypeError) as err:
+        raise RuntimeError(f"{path}: cannot read card_wav_text from it: {err!r}") from err
+    if value != CARD_WAV_TEXT_VA:
+        raise RuntimeError(
+            f"{path}: card_wav_text is {found}, expected {hex(CARD_WAV_TEXT_VA)} "
+            "(z8ext_base.CARD_WAV_TEXT_VA); update the constant to the new base"
+        )
 
 
 def _result(out_dir: Path, hashes: dict[str, str], build_id: int) -> Z8ExtBaseResult:
@@ -344,6 +368,8 @@ def build_command(out_dir: Path) -> list[str]:
         "burst-precapture",
         "--enable",
         "gyroflow",
+        "--enable",
+        "card-wav",
         "--ui-backend",
         "lvgl",
         "--with-z8ui",
@@ -470,6 +496,7 @@ def build_z8ext_base(out_dir: Path) -> Z8ExtBaseResult:
     build_id = _read_build_id(out_dir / MANIFEST_FILE)
     hashes = _hash_base_files(out_dir)
     _assert_pinned(hashes)
+    _check_zone_symbols(out_dir)
     assert_base_shape((out_dir / MAIN_FILE).read_bytes())
     assert_live_symbols(payload_symbols(out_dir / PAYLOAD_ELF_FILE))
     return _result(out_dir, hashes, build_id)
@@ -500,6 +527,7 @@ def reproduce_z8ext_base(out_dir: Path = DEFAULT_OUT) -> Z8ExtBaseResult:
             f"{payload_elf}: missing, so the cached base cannot be used; "
             "the directory is left untouched"
         )
+    _check_zone_symbols(out_dir)
     return _result(out_dir, hashes, build_id)
 
 

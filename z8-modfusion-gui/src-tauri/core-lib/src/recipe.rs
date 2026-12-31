@@ -187,7 +187,11 @@ mod tests {
         assert_eq!(recipes.recipes[1].files.len(), 14);
 
         let rel = load_release_manifest(&res_dir).expect("valid release-manifest.json");
-        assert_eq!(rel.eg_module_name().unwrap(), "eg2070_0503p0.bi");
+        let name = rel.eg_module_name().unwrap();
+        assert!(
+            name.starts_with("eg2070_") && name.ends_with(".bi") && name.len() == 16,
+            "{name}"
+        );
         assert!(!rel.card_models.owned_names.is_empty());
     }
 }

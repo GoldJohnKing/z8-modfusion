@@ -44,24 +44,24 @@ def _synthetic_images() -> tuple[bytes, bytearray]:
 
 
 def test_derive_nraw_shim_at_the_tail():
-    """跳板在尾部页 A 的 0x44F71840，40 字节 = 处理器原样拷贝（末条分支重编码到 blob 续行）。
+    """跳板在尾部页 A 的 0x44F65840，40 字节 = 处理器原样拷贝（末条分支重编码到 blob 续行）。
 
     钩字与末条分支由跳板地址算出，下面按固定值逐项核对。
     """
-    assert NRAW_SHIM_VA == 0x44F71840 == tail.UNITS["nraw-shim"][0]
+    assert NRAW_SHIM_VA == 0x44F65840 == tail.UNITS["nraw-shim"][0]
     assert SHIM_LEN == 0x28 == tail.UNITS["nraw-shim"][1] == nraw.NRAW_HANDLER_LEN
     base_main, image = _synthetic_images()
     spec = nraw.derive_nraw(base_main, bytes(image))
     assert spec.shim_va == NRAW_SHIM_VA and spec.hook_va == NRAW_HOOK_VA
     assert len(spec.shim) == SHIM_LEN
-    assert spec.hook_word == 0x1500D00B  # b 0x40F3D814 → 0x44F71840
+    assert spec.hook_word == 0x1500A00B  # b 0x40F3D814 → 0x44F65840
     assert spec.shim[: SHIM_LEN - 4] == struct.pack("<9I", *_HANDLER_WORDS[:9])
-    assert struct.unpack_from("<I", spec.shim, SHIM_LEN - 4)[0] == 0x16FF3DEE  # b 0x44F71864 → 0x40F4101C
+    assert struct.unpack_from("<I", spec.shim, SHIM_LEN - 4)[0] == 0x16FF6DEE  # b 0x44F65864 → 0x40F4101C
 
     nraw.apply_nraw(image, spec)
     off = NRAW_SHIM_VA - VA_BASE
     assert image[off : off + SHIM_LEN] == spec.shim
-    assert struct.unpack_from("<I", image, NRAW_HOOK_VA - VA_BASE)[0] == 0x1500D00B
+    assert struct.unpack_from("<I", image, NRAW_HOOK_VA - VA_BASE)[0] == 0x1500A00B
     # 钩后一条（blob 原续行分支）保持原样；页 A 里跳板两侧的字节不动
     assert struct.unpack_from("<I", image, NRAW_HOOK_VA + 4 - VA_BASE)[0] == _BLOB_CONT_WORD
     assert not any(image[off - 0x40 : off])

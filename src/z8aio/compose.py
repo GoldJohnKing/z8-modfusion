@@ -1,9 +1,12 @@
-"""合成器全流水线：z8-extended 底座 → spaf 变换 → 链与跳板 → card-wav → 尾部四页与审计 → 身份 → 重封。
+"""合成器全流水线：z8-extended 底座 → spaf 变换 → 链与跳板 → 尾部四页与审计 → 身份 → 重封。
 
-底座来自 z8ext_base。自有单元和跳板都在镜像末尾的尾部四页
-0x44F71000..0x44F75000，地址和长度取自 tail.py。合成 MAIN 长 81,874,944 字节。
+底座来自 z8ext_base（card-wav 已内建于底座，不是叠加层）。自有单元和跳板都在镜像末尾的
+尾部四页 [tail.PAGE_A, tail.TAIL_END)，地址和长度取自 tail.py；合成 MAIN 的长度是 tail.IMAGE_LEN。
 
 写序（每步带前像断言与 owner 登记，与 compose() 函数体编号一一对应）：
+0. 尾部布局：tail.assert_layout 核对 tail.UNITS 落在四页内且互不重叠。
+   输入：原厂 stock MAIN、底座（z8ext_base.reproduce_z8ext_base，再经 assert_base_shape 与
+   assert_live_symbols 核对，长度必须等于 tail.IMAGE_LEN 减 tail.GROWTH）、对账表与 _Reconciler。
 1. spaf 变换：harvest → 3137 id 迁移 → 换窗到尾部页 A 到 C → 32 钩直通桩剔除
    → carrier 重定向剔除 + 保存桩事务作废（extbank 修复，见 z8aio/extbank.py：
    spaf 的 4 条 carrier 数据字改指了原厂 DS 条目 0x0200054B（扩展拍摄菜单库
@@ -13,27 +16,22 @@
 2. 底座与 spaf 落地：image = base.main（z8ext 层全部在内），补零到合成长度；
    spaf 层写入按对账表裁决落地（预像匹配即写；失配位点由对账条目裁决，
    R4/R2 跳过、R7 无条件写；任何失配字节无条目覆盖或无归因即构建失败）。
-3. 链：derive_chain + apply_chain（链首 0x4032E130 一个字、解栈跳板
-   32 字节在尾部页 A +0x800、两级落空重编码与 card-wav id 迁移在层数据内）。
+3. 链（z8aio/chain）：derive_chain + apply_chain 改写链首 0x4032E130 一个字并写解栈跳板
+   tail.UNITS["chain-shim"]；链的形态见 z8aio/chain.py 的模块说明。
 3b. N-RAW 快照重映射恢复（z8aio/nraw）：spaf blob 等价存储点 0x40F3D814 挂跳板，
-   跳板在尾部页 A +0x840（40 字节）。
+   跳板是 tail.UNITS["nraw-shim"]。
+3b2. bird-af-menu 与 spaf 的调用重定位与门控校验（z8aio/bird_spaf）。
 3c. spaf 默认全开跳板（z8aio/spaf_defaults）：AF 门控与菜单绘制/切换三处挂钩至
-   尾部页 D +0x000（192 字节，延迟初始化 0xA03D49D04..0C）。
-4. card-wav 层：in_main 同规则落地（链位幂等、身份跳过、BSS 直写）。
-5. 单元与追加区落位：spaf core/arena 落在尾部页 A 到 C；card-wav 追加区（表 + 单元）
-   去掉末尾 13 字节横幅后落在底座之后，之后零填充到页边界（tail.padding）。
-5a. 延长可执行映射的终点（extend_exec_map）：card-wav 写入的记录（文件 VA
-   0x44F16050）终点从 0x44F71000 延到 0x44F75000，尾部四页由此获得执行权限。
-5b. 新 id 审计（H1）：复核 choose_free_id 与 assert_new_ids（含 21 个 card-wav id）。
-5c. Live 录音保护（H2）：card-wav 单元 m2_api 的一条指令换成跳板入口，跳板在
-   尾部页 A +0x880（z8aio/liveguard）。
-5c2. card-wav 连拍修复（z8aio/cwburst）：m2_api 的两道 kind 门（只认 kind 6）
-   扩展为原厂分派的循环连拍 kind 集合 {6,13,17,21,25}（位掩码 0x2222040，
-   按快门音类型 A-E 索引），槽 kind 恢复实际值；尾段释放点从帘级 stop
-   0x40F9D00C 迁到拍摄序列收尾 0x40F9D06C（唯一清 0xA03BC7014 的函数入口）。
-   跳板在尾部页 D +0x200 起（详见 docs/analysis/cardwav-burst.md）。
-   合成不写模型：模型由卡上文件提供。
-6. 身份：stamp_identity 终写（Build ID 最后盖；横幅在镜像末尾 13 字节）。
+   tail.UNITS["spaf-defaults-shim"]（延迟初始化 0xA03D49D04..0C）。
+5. 单元落位：spaf core 与 arena 写进 tail.UNITS 规定的位置；函数体核对
+   「底座 + 零填充（tail.padding）+ 四页 = 合成长度」。
+5a. 延长可执行映射的终点（extend_exec_map）：记录在 tail.EXEC_MAP_VA，前像必须是原厂记录
+   tail.EXEC_MAP_PREIMAGE，写入 tail.EXEC_MAP_POSTIMAGE，终点延到 tail.TAIL_END，
+   尾部四页由此获得执行权限。
+5b. 新 id 审计（H1）：复核 choose_free_id 与 assert_new_ids，spaf 的新 id 与 card-wav 的
+   id 区间（CARDWAV_NEW_ID_FIRST、CARDWAV_NEW_ID_LAST_EXCL）都不落在保留区间内。
+5d. 模型：合成不写模型，模型由卡上文件提供。
+6. 身份：stamp_identity 终写（Build ID 最后盖；横幅在 tail.BANNER_VA）。
 6b. 构建期对账：分支距离、启动拷贝终点等于底座值、单写者与对账覆盖（L3）；底座完整性
    （合成镜像里与底座不同的字节都在登记写入或对账区间内，audit/base_integrity）、NFP 窗口完整性
    （NFP 的应用窗口和回退窗口里等于底座，对账位点除外，audit/nfp_windows）与自有单元只读
@@ -42,7 +40,7 @@
    （assert_no_branch_into_stubs）。
 6c. RAM 别名普查（M5）：自有代码与跳板不落入初始化数据段别名窗口，记录交叉引用；
    落在对账条目区间内、且写入一方是该条目当事方的写入单列为放行。
-7. 重封与落盘：envelope.repack（变长模块、模块名 eg2070_0501p1.bi），全部校验通过
+7. 重封与落盘：envelope.repack（变长模块，模块名由 identity.module_name 从版本派生），全部校验通过
    后再清理并写出 out_dir。
 """
 
@@ -80,39 +78,26 @@ from .audit.units_readonly import (
     dropped_stub_offsets,
     dropped_stub_ranges,
 )
-from .chain import CARDWAV_ID_FIRST, CARDWAV_ID_LAST_EXCL, apply_chain, derive_chain
-from .cwburst import (
-    FRAME_STOP_HOOK_VA as CWBURST_FRAME_STOP_VA,
+from .bird_spaf import BIRD_SPAF_OVERRIDE_SITES, apply_bird_spaf, derive_bird_spaf
+from .chain import (
+    CARDWAV_NEW_ID_FIRST,
+    CARDWAV_NEW_ID_LAST_EXCL,
+    apply_chain,
+    derive_chain,
 )
-from .cwburst import (
-    GATE1_VA as CWBURST_GATE1_VA,
-)
-from .cwburst import (
-    GATE2_VA as CWBURST_GATE2_VA,
-)
-from .cwburst import (
-    KIND_CONST_VA as CWBURST_KIND_CONST_VA,
-)
-from .cwburst import (
-    SEQ_END_VA as CWBURST_SEQ_END_VA,
-)
-from .cwburst import apply_cwburst, assert_cwburst, derive_cwburst
 from .envelope import repack
 from .extbank import (
     assert_extbank_integrity,
     drop_carrier_repoints,
     neutralize_toggle_stub,
 )
-from .harvest.cardwav import class_table_copy_offset, harvest_cardwav
 from .harvest.spaf import SpafLayer, harvest_spaf
 from .identity import DEFAULT_VERSION, stamp_identity
-from .liveguard import PATCH_ORIG, PATCH_VA, apply_liveguard, derive_liveguard
 from .menus import (
     PASSTHROUGH_STUB_SIGNATURES,
     derive_menu_dispositions,
     drop_passthrough_hooks,
 )
-from .bird_spaf import BIRD_SPAF_OVERRIDE_SITES, apply_bird_spaf, derive_bird_spaf
 from .nraw import apply_nraw, derive_nraw
 from .relocate import RelocationPlan, relocate
 from .rules import (
@@ -165,7 +150,7 @@ COPY_END_SITE = 0x41184D8C
 
 # 有依据的多写者字节（VA，字节数，依据）。单写者断言对它们放行，其余字节恰一个终写者。
 SANCTIONED_MULTI_WRITERS = [
-    (0x4032E130, 4, "链首：z8ext 的钩字被链首字替换（与 card-wav 钩字同值）"),
+    (0x4032E130, 4, "链首：z8ext 的钩字被链首字替换（b spaf_entry）"),
     (0x40F3E78C, 4, "z8ext 的 N-RAW 钩字落在 spaf AF blob 内（R7），行为经 z8aio/nraw 跳板恢复"),
     (0x40F3D814, 4, "spaf blob 的存储指令被 z8aio/nraw 钩替换（R2）"),
     (0x40F39FE8, 4, "z8ext 的 bird-af VR 钩字落在 spaf AF blob 内（R7），调用迁至 0x40F39E80"),
@@ -179,12 +164,6 @@ SANCTIONED_MULTI_WRITERS = [
     (0x40F411E8, 4, "spaf blob 的 AF 门控读指令被 z8aio/spaf_defaults 钩替换（R2）"),
     (0x40F413B0, 4, "spaf blob 的菜单绘制比较指令被 z8aio/spaf_defaults 钩替换（R2）"),
     (0x40F41468, 4, "spaf blob 的菜单切换比较指令被 z8aio/spaf_defaults 钩替换（R2）"),
-    (0x44F6C330, 4, "card-wav 单元指令被 z8aio/liveguard 钩替换（R2）"),
-    (0x44F6C3D8, 4, "card-wav 单元 m2_api 的 cxx_pending kind 门被 z8aio/cwburst 换成集合测试跳板入口（R2）"),
-    (0x44F6C44C, 4, "card-wav 单元 m2_api 的 bootstrap kind 门被 z8aio/cwburst 换成集合测试跳板入口（R2）"),
-    (0x44F6C454, 4, "card-wav 单元 m2_api 的槽 kind 常量传播字被 z8aio/cwburst 恢复为 ldr w11,[x0]（R2）"),
-    (0x40F9D00C, 4, "card-wav 的帘级 stop 钩字被 z8aio/cwburst 还原为原厂指令（R2，尾段释放点迁至 0x40F9D06C）"),
-    (0x44F16060, 4, "可执行映射记录的终点字段：card-wav 写入 0x44F71000，z8aio/tail 把它延到 0x44F75000（R3，尾部层延长可执行映射）"),
 ]
 
 
@@ -443,10 +422,10 @@ def _register(bucket: dict[str, list[Write]], owner: str, w: Write) -> None:
 
 
 def extend_exec_map(image: bytearray) -> None:
-    """步骤 5a：把 card-wav 可执行映射记录的终点从 0x44F71000 延到 0x44F75000。
+    """步骤 5a：把可执行映射记录的终点延长到 tail.TAIL_END，让尾部四页可以执行。
 
-    记录在文件 VA 0x44F16050（RAM 0xA02AAB050），32 字节，格式 <IIQQQ。写入前逐字节核对前像
-    等于 tail.EXEC_MAP_PREIMAGE（card-wav 写入的记录），不等就抛 RuntimeError，消息带记录地址，
+    记录在文件 VA tail.EXEC_MAP_VA（RAM 0xA02AAB050），32 字节，格式 <IIQQQ。写入前逐字节核对前像
+    等于 tail.EXEC_MAP_PREIMAGE（原厂记录，底座与原厂相同），不等就抛 RuntimeError，消息带记录地址，
     一个字节都不写。镜像比记录短时读到的字节不等，同样拒绝。然后写入 tail.EXEC_MAP_POSTIMAGE，
     并核对写入结果。RAM 0xA02AAB120 处的只读资源区终点不在本函数的处理范围，这里不动它。
     """
@@ -455,8 +434,8 @@ def extend_exec_map(image: bytearray) -> None:
     found = bytes(image[off:end])
     if found != tail.EXEC_MAP_PREIMAGE:
         raise RuntimeError(
-            f"executable map record at {tail.EXEC_MAP_VA:#x} is not the card-wav record "
-            f"that ends at 0x44F71000: found {len(found)} bytes {found.hex()}, expected "
+            f"executable map record at {tail.EXEC_MAP_VA:#x} is not the stock record "
+            f"that ends at the stock image end: found {len(found)} bytes {found.hex()}, expected "
             f"{len(tail.EXEC_MAP_PREIMAGE)} bytes {tail.EXEC_MAP_PREIMAGE.hex()}"
         )
     image[off:end] = tail.EXEC_MAP_POSTIMAGE
@@ -613,12 +592,9 @@ def compose(
             _register(applied, "spaf", w)
 
     # ---------- 3) 链 ----------
-    cardwav = harvest_cardwav()
     shim_va = tail.UNITS["chain-shim"][0]
-    # H1（底座字断言）在 derive_chain 内执行：此时 spaf 的写入已落到内存镜像，尚未写盘。
-    # spaf 不触碰 0x4032E134（文件偏移 0x1CE134），所以这条断言等价于核对底座本身。
-    spec = derive_chain(bytes(image), spaf, cardwav, shim_va)
-    apply_chain(image, spaf, cardwav, spec)
+    spec = derive_chain(bytes(image), spaf, shim_va)
+    apply_chain(image, spaf, spec)
     shim_w = _shim_write(
         image, "z8aio/chain", "chain-shim", spec.shim_va, spec.shim, "chain-shim"
     )
@@ -626,7 +602,7 @@ def compose(
     reconciler.note_applied(shim_w)
     head_w = Write(
         0x4032E130 - VA_BASE,
-        base[0x4032E130 - VA_BASE : 0x4032E130 - VA_BASE + 4],  # 前像 = 底座链位字
+        base[0x4032E130 - VA_BASE : 0x4032E130 - VA_BASE + 4],
         struct.pack("<I", spec.head_word),
         "z8aio/chain",
         "chain-head",
@@ -637,7 +613,7 @@ def compose(
     # ---------- 3b) N-RAW 快照重映射恢复（终审 R7 修正：等价点跳板）----------
     nraw_spec = derive_nraw(base, bytes(image))
     nraw_hook_off = nraw_spec.hook_va - VA_BASE
-    nraw_hook_pre = bytes(image[nraw_hook_off : nraw_hook_off + 4])  # blob 的 str 字
+    nraw_hook_pre = bytes(image[nraw_hook_off : nraw_hook_off + 4])
     apply_nraw(image, nraw_spec)
     nraw_hook_w = Write(
         nraw_hook_off,
@@ -695,21 +671,7 @@ def compose(
     _register(applied, "z8aio/spaf_defaults", sd_shim_w)
     reconciler.note_applied(sd_shim_w)
 
-    # ---------- 4) card-wav 层 ----------
-    for w in cardwav.in_main:
-        verdict = reconciler.decide(image, w, "cardwav")
-        if verdict == "skip":
-            _register(skipped, "cardwav", w)
-            continue
-        image[w.offset : w.offset + len(w.new)] = w.new
-        reconciler.note_applied(w)
-        if verdict == "idempotent":
-            _register(idempotent, "cardwav", w)
-        else:
-            _register(applied, "cardwav", w)
-
-    # ---------- 5) 单元与追加区落位（先链后落位：链已改写层数据）----------
-    # 镜像已在步 2 补零到合成长度。这里先核对落位区是零，再写入。
+    # ---------- 5) 单元落位（先链后落位：链已改写层数据）----------
     for name in ("core", "arena"):
         u = spaf.units[name]
         region = bytes(image[u.file_offset : u.file_offset + len(u.data)])
@@ -721,115 +683,40 @@ def compose(
         unit_w = Write(u.file_offset, b"\x00" * len(u.data), u.data, "spaf", f"unit:{name}")
         _register(applied, "spaf", unit_w)
         reconciler.note_applied(unit_w)
-    # card-wav 追加区：表区与代码单元照写，末尾的 13 字节横幅不写（横幅改在镜像
-    # 末尾，由身份层终写）。card-wav 追加区的末尾必须正好是 tail.CARDWAV_APPEND_END。
-    appended: list[Write] = []
-    for w in cardwav.appended:
-        new = w.new
-        if w is cardwav.appended[-1]:
-            banner, new = new[-tail.BANNER_LEN :], new[: -tail.BANNER_LEN]
-            if not banner.startswith(b"Ver.") or not banner.endswith(b"\x00"):
-                raise RuntimeError(
-                    f"card-wav appended area does not end with a {tail.BANNER_LEN}-byte "
-                    f"banner: {banner!r}"
-                )
-        appended.append(Write(w.offset, b"", new, "cardwav", w.tag))
-    for w in appended:
-        region = bytes(image[w.offset : w.offset + len(w.new)])
-        if any(region):
-            raise RuntimeError(
-                f"card-wav appended region not zero at {hex(w.offset)} ({w.tag})"
-            )
-        image[w.offset : w.offset + len(w.new)] = w.new
-        _register(applied, "cardwav", w)
-        reconciler.note_applied(w)
-    appended_end = max(w.end for w in appended)
-    if appended_end != tail.CARDWAV_APPEND_END - VA_BASE:
-        raise RuntimeError(
-            f"card-wav appended area ends at {VA_BASE + appended_end:#x}; the tail layout "
-            f"expects {tail.CARDWAV_APPEND_END:#x}"
-        )
-    # 镜像增长的算术：底座 + card-wav 追加区 + 零填充 + 四页 = 合成长度
-    grown_to = appended_end + len(tail.padding(appended_end)) + (tail.TAIL_END - tail.PAGE_A)
+
+    # 镜像增长的算术：底座 + 零填充 + 四页 = 合成长度
+    grown_to = len(base) + len(tail.padding(len(base))) + (tail.TAIL_END - tail.PAGE_A)
     if grown_to != len(image):
         raise RuntimeError(
             f"image growth gives {grown_to} bytes, the image holds {len(image)}"
         )
 
-    # ---------- 5a) 延长可执行映射的终点 ----------
+    # ---------- 5a) 写入尾部四页可执行映射记录 ----------
     extend_exec_map(image)
     exec_map_w = Write(
-        tail.EXEC_MAP_VA - VA_BASE + 0x10,
-        tail.EXEC_MAP_PREIMAGE[0x10:0x14],
-        tail.EXEC_MAP_POSTIMAGE[0x10:0x14],
+        tail.EXEC_MAP_VA - VA_BASE,
+        tail.EXEC_MAP_PREIMAGE,
+        tail.EXEC_MAP_POSTIMAGE,
         "z8aio/tail",
-        "exec-map-end",
+        "exec-map-tail",
     )
     _register(applied, "z8aio/tail", exec_map_w)
     reconciler.note_applied(exec_map_w)
 
     # ---------- 5b) 新 id 审计（H1）----------
-    # 选 id 规则复核：序号 75、不超过 0xFFF、4 字节出现位置与原厂一致的最高 id。
-    chosen = choose_free_id(base, {"stock": stock, "cardwav": cardwav.grown_main[: len(stock)]})
+    chosen = choose_free_id(base, {"stock": stock})
     if chosen != SPAF_NEW_ID:
         raise RuntimeError(
             f"SPAF_NEW_ID {SPAF_NEW_ID:#x} != choose_free_id result {chosen:#x}"
         )
-    # card-wav 桩入口两条 cmp 的立即数就是迁移后的标签 id 区间
-    entry = spec.cardwav_entry - VA_BASE
-    cw_lo = (struct.unpack_from("<I", image, entry)[0] >> 10) & 0xFFF
-    cw_hi = (struct.unpack_from("<I", image, entry + 8)[0] >> 10) & 0xFFF
+    cw_lo, cw_hi = CARDWAV_NEW_ID_FIRST, CARDWAV_NEW_ID_LAST_EXCL
     assert_new_ids(
         image,
         SPAF_NEW_ID,
         range(cw_lo, cw_hi),
-        class_table_copy_offset(cardwav, stock),
-        expected_cardwav_count=CARDWAV_ID_LAST_EXCL - CARDWAV_ID_FIRST,
+        0x4320A3CC - VA_BASE,
+        expected_cardwav_count=cw_hi - cw_lo,
     )
-
-    # ---------- 5c) Live 录音保护（H2）：card-wav 单元落位之后、身份之前 ----------
-    liveguard = derive_liveguard(base, bytes(image), stock)
-    apply_liveguard(image, liveguard)
-    lg_hook = Write(
-        PATCH_VA - VA_BASE,
-        struct.pack("<I", PATCH_ORIG),
-        struct.pack("<I", liveguard.hook_word),
-        "z8aio/liveguard",
-        "liveguard-hook",
-    )
-    lg_shim = _shim_write(
-        image, "z8aio/liveguard", "liveguard-shim", liveguard.shim_va, liveguard.shim, "liveguard-shim"
-    )
-    for w in (lg_hook, lg_shim):
-        _register(applied, "z8aio/liveguard", w)
-        reconciler.note_applied(w)
-
-    # ---------- 5c2) card-wav 连拍修复（kind 集合 + 尾段释放点） ----------
-    # 两道 kind 门（cmp x8,#6）换成集合测试跳板、槽 kind 常量恢复源码语义；
-    # 帘级 stop 钩位还原为原厂指令，序列收尾位点（唯一清 0xA03BC7014 的函数入口）
-    # 挂释放跳板。见 z8aio/cwburst.py 与 docs/analysis/cardwav-burst.md。
-    cwburst_spec = derive_cwburst(bytes(image), stock)
-    apply_cwburst(image, cwburst_spec)
-    for va, pre, word, tag in (
-        (CWBURST_GATE1_VA, cwburst_spec.gate1_pre, cwburst_spec.gate1_word, "cwburst-gate1"),
-        (CWBURST_GATE2_VA, cwburst_spec.gate2_pre, cwburst_spec.gate2_word, "cwburst-gate2"),
-        (CWBURST_KIND_CONST_VA, cwburst_spec.kind_const_pre, cwburst_spec.kind_const_word, "cwburst-slot-kind"),
-        (CWBURST_FRAME_STOP_VA, cwburst_spec.frame_stop_pre, cwburst_spec.frame_stop_stock_word, "cwburst-frame-stop-revert"),
-        (CWBURST_SEQ_END_VA, cwburst_spec.seq_end_pre, cwburst_spec.seq_end_word, "cwburst-seq-end"),
-    ):
-        cw_w = Write(va - VA_BASE, struct.pack("<I", pre), struct.pack("<I", word), "z8aio/cwburst", tag)
-        _register(applied, "z8aio/cwburst", cw_w)
-        reconciler.note_applied(cw_w)
-    cw_shims: list[tuple[int, bytes]] = []
-    for shim_va, shim, unit, tag in (
-        (cwburst_spec.shim_a_va, cwburst_spec.shim_a, "cwburst-shim-a", "cwburst-shim-a"),
-        (cwburst_spec.shim_b_va, cwburst_spec.shim_b, "cwburst-shim-b", "cwburst-shim-b"),
-        (cwburst_spec.shim_c_va, cwburst_spec.shim_c, "cwburst-shim-c", "cwburst-shim-c"),
-    ):
-        cw_shim_w = _shim_write(image, "z8aio/cwburst", unit, shim_va, shim, tag)
-        _register(applied, "z8aio/cwburst", cw_shim_w)
-        reconciler.note_applied(cw_shim_w)
-        cw_shims.append((shim_va, shim))
 
     # ---------- 5d) 模型 ----------
     # 合成不写模型：模型由卡上文件提供。
@@ -859,27 +746,19 @@ def compose(
 
     # ---------- 6b) 构建期对账 ----------
     # 分支距离：各层的挂钩点到跳板、自有单元里的每条 b、bl 到目标，都小于 128 MiB。
-    cw_unit_w = cardwav.appended[1]
     assert_branches_in_range(
         [
             (0x4032E130, spec.head_word),
-            (VA_BASE + cw_unit_w.offset + spec.cardwav_miss[0], spec.cardwav_miss[1]),
             (spaf.units["core"].va + spec.spaf_miss[0], spec.spaf_miss[1]),
             (nraw_spec.hook_va, nraw_spec.hook_word),
             *((h.moved_va, h.hook_word) for h in bird_spaf_spec.hooks),
-            (liveguard.hook_va, liveguard.hook_word),
             *((hook_va, hook_word) for hook_va, _orig, hook_word, _tag in spaf_defaults_spec.hooks),
-            (CWBURST_GATE1_VA, cwburst_spec.gate1_word),
-            (CWBURST_GATE2_VA, cwburst_spec.gate2_word),
-            (CWBURST_SEQ_END_VA, cwburst_spec.seq_end_word),
         ],
         [
             (spaf.units["core"].va, spaf.units["core"].data),
             (spec.shim_va, spec.shim),
             (nraw_spec.shim_va, nraw_spec.shim),
             (spaf_defaults_spec.shim_va, spaf_defaults_spec.shim),
-            (liveguard.shim_va, liveguard.shim),
-            *cw_shims,
         ],
     )
     # 启动拷贝终点：叠加层不改底座的值。
@@ -905,8 +784,6 @@ def compose(
     )
     # extbank 终检：两个条目表字段与原厂逐字节一致、保存桩 acquire 位已作废
     assert_extbank_integrity(bytes(image), stock, spaf)
-    # cwburst 终检：五处补丁字与三段跳板就位、帘级 stop 位点已还原原厂
-    cwburst_report = assert_cwburst(bytes(image), stock)
 
     # ---------- 6c) RAM 别名普查（M5）----------
     # 自有代码与跳板不得落在初始化数据段的别名窗口 [0x4B13000, 0x4DC0000) 内；
@@ -917,11 +794,8 @@ def compose(
         (spec.shim_va, spec.shim),
         (nraw_spec.shim_va, nraw_spec.shim),
         (spaf_defaults_spec.shim_va, spaf_defaults_spec.shim),
-        (liveguard.shim_va, liveguard.shim),
-        *cw_shims,
     ):
         own_ranges.append((shim_va - VA_BASE, shim_va - VA_BASE + len(shim)))
-    own_ranges += [(w.offset, w.offset + len(w.new)) for w in appended]
     assert_no_alias_placement(own_ranges)
     alias: AliasCensus = ram_alias_census(bytes(image), {**applied, "z8ext": z8ext_ws}, entries)
 
@@ -963,7 +837,6 @@ def compose(
         },
         "tail": {
             "pages": [hex(tail.PAGE_A), hex(tail.TAIL_END)],
-            "cardwav_append_end": hex(tail.CARDWAV_APPEND_END),
             "banner": hex(tail.BANNER_VA),
         },
         "exec_map": {
@@ -978,15 +851,11 @@ def compose(
         },
         "chain": {
             "site": hex(0x4032E130),
-            "cardwav_entry": hex(spec.cardwav_entry),
             "spaf_entry": hex(spec.spaf_entry),
             "z8ext_handler": hex(spec.base_handler),
+            "cardwav_text": hex(z8ext_base.CARD_WAV_TEXT_VA),
         },
         "string_ids": {"spaf_title": hex(SPAF_NEW_ID), "cardwav_first": hex(cw_lo), "cardwav_last_excl": hex(cw_hi)},
-        "liveguard": {
-            "hook": hex(liveguard.hook_va),
-            "shim": hex(liveguard.shim_va),
-        },
         "spaf_defaults": {
             "shim_va": hex(spaf_defaults_spec.shim_va),
             "shim_len": len(spaf_defaults_spec.shim),
@@ -1007,7 +876,6 @@ def compose(
             ],
             "toggle_stub_neutralized": stub_neutralized,
         },
-        "cwburst": cwburst_report,
         "base_integrity": base_integrity,
         "nfp_windows": nfp_report,
         "units_readonly": units_report,

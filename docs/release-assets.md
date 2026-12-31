@@ -38,8 +38,7 @@
 
 | 类别 | 文件 | 说明 |
 |---|---|---|
-| 套件自带 | `scripts/release_firmware.py`、`src/z8aio/{__init__,identity,envelope,writeset,release}.py`、`refs/z8-card-wav/` vendor 子集、`release-manifest.json`、`LICENSE`、`docs/release-user-guide.md`、`README.txt`、`inputs/README.txt` | 生成与验证工具本体。套件布局与仓库一致，套件内入口是 `python scripts/release_firmware.py`（`uv run z8aio` 入口只在仓库开发环境可用） |
-| 套件自带 | `refs/z8-card-wav/` vendor 子集 | 上游 GPL-3.0-only 代码原样复制，不修改。组装时逐文件对照上游 `source-manifest.json` 核对哈希 |
+| 套件自带 | `scripts/release_firmware.py`、`src/z8aio/{__init__,identity,envelope,writeset,release}.py`、`release-manifest.json`、`LICENSE`、`docs/release-user-guide.md`、`README.txt`、`inputs/README.txt` | 生成与验证工具本体。套件布局与仓库一致，套件内入口是 `python scripts/release_firmware.py`（`uv run z8aio` 入口只在仓库开发环境可用） |
 | 套件自带 | `inputs/Z_8_AIO_0501p1.patch`、套件根目录的 `card-models.json` | 预编译补丁（copy/data 记录，二进制流 + zlib）和卡上模型文件清单。用户侧流程不读 `card-models.json`，它只按清单核对大小和哈希 |
 | 图形界面程序自带 | `z8-modfusion-gui/`（Tauri v2 Rust 后端与 Preact 前端，复用系统 WebView2 与系统字体）、精简构建的 Windows 版 FFmpeg sidecar（`binaries/ffmpeg-x86_64-pc-windows-msvc.exe`）、`recipes.json`、`release-manifest.json`、预编译基础补丁、`recipes.json` 引用的默认模型文件与 `ZF_GRAIN.BIN`、两份配套工具离线网页、NikonFirmwarePatch 的视频后期 F LUT 压缩包、两份使用手册与对应许可文本 | 由 `scripts/build_gui_data.py` 核对大小和 SHA-256 并自动裁剪未引用模型，再由 `scripts/build_gui_exe.ps1` 构建（方法见 [gui-exe-build.md](analysis/gui-exe-build.md)）。许可原文在「帮助与关于」页面的弹窗里查看 |
 | 用户自取 | `Z_8_0311.bin` | 用户自行取得（必须恰好 C 3.11）。原厂固件不得随本项目分发，它既是封包骨架也是补丁基底，工具会按哈希与结构双重校验 |
@@ -119,7 +118,7 @@ TRUNK1 与贴吧 E7.5-preview 发布的同名文件相同。剩余的无许可�
 6. 卡上文件的再分发许可。图形界面程序携带模型文件、`ZF_GRAIN.BIN` 和两份使用手册：expeed7-models 的模型文件已有明确许可（CC BY-NC-SA 4.0 加摄影商用例外，三份许可文件随数据目录分发）；`ZF_GRAIN.BIN` 与 LUT → NP3 是剩余的无许可风险项，发布前由维护者确认接受（见第三节维护者决策）。
 7. 真机验证声明。按 `release-manifest.json` 的 `device_verified` 如实声明。用户按 [真机分阶段刷写方案](plan-device-stages.md) 执行并签收后，才把它改为 `true`，签收结果写进发布提交说明。
 8. 12/8 字节级 gram 残留重测。方法：按 `z8aio.release.stock_leak_stats` 的连续窗口合并规则实测（相邻命中位置差 1 且同属一条 data 记录时并为一段）。对照物只算 C 3.11 的 stock MAIN；`build/inputs/firmware/` 下 04.xx 编号的镜像是作者实验构建，不是 Nikon 原厂，不计入泄漏判定。结果进发布提交说明与补丁头的 `stock_leak_check` 字段。本项不属于发布待办。
-9. 全量测试。发布前跑 `uv run pytest -o addopts=`，全部通过才继续。
+9. 测试门禁。发布前跑 `uv run pytest -o addopts= -m "not base"`，全部通过才继续。本次发布换了底座时跑全量 `uv run pytest -o addopts=`。
 10. 套件组装（待做）。`_kit_readme` 的真机验证表述由清单的 `device_verified` 控制。按第五节步骤用新补丁和 `card-models.json` 组装并校验。
 11. GUI 程序重新构建与验收。按 [gui-exe-build.md](analysis/gui-exe-build.md) 的方法构建并完成 Rust / 前端测试与启动核验。构建前要备齐 F LUT 压缩包、`card-assets/`、`manuals/` 和 `build/aio-z8ext/`。
 

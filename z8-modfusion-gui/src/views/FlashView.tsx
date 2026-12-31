@@ -473,7 +473,7 @@ export function FlashView(props: FlashViewProps) {
             <p class="text-[12px] text-zinc-500 dark:text-zinc-400">
               {props.mode === "full"
                 ? `将生成 ${props.meta.output_filename} 并同步 FWEXT 扩展资源，完成后逐文件读回校验。`
-                : "仅同步卡上 FWEXT 扩展模型与 ZF_GRAIN.BIN，不重新生成固件包。"}
+                : "仅同步卡上 FWEXT 扩展模型与胶片颗粒素材（ZF_GRAIN.BIN），不重新生成固件包。"}
             </p>
             <button
               type="button"

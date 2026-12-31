@@ -37,25 +37,24 @@ CARDS_DIR = REPO_ROOT / "build" / "cards"
 EXPECTED_PROBE_SITES: dict[int, str] = {
     0x4032DB6C: "spaf-textquery-stub",
     0x4032E130: "chain-head",
-    0x44F6D0F8: "chain-cardwav-stub",
-    0x44F71040: "chain-spaf-entry",
-    0x44F71800: "chain-shim",
+    0x44F65040: "chain-spaf-entry",
+    0x44F65800: "chain-shim",
     z8ext_base.CHAIN_HANDLER_VA: "chain-base-handler",
-    0x44F71840: "nraw-shim",
-    0x44F71880: "liveguard-shim",
-    0x44F74000: "spaf-defaults-shim",
-    0x44F74040: "spaf-defaults-entry-1",
-    0x44F74080: "spaf-defaults-entry-2",
-    0x44F72000: "spaf-arena",
+    z8ext_base.CARD_WAV_TEXT_VA: "chain-cardwav-text",
+    0x44F65840: "nraw-shim",
+    0x44F68000: "spaf-defaults-shim",
+    0x44F68040: "spaf-defaults-entry-1",
+    0x44F68080: "spaf-defaults-entry-2",
+    0x44F66000: "spaf-arena",
 }
 EXPECTED_CHAIN_GATES = frozenset(
     {
         "spaf-textquery-stub",
         "chain-head",
-        "chain-cardwav-stub",
         "chain-spaf-entry",
         "chain-shim",
         "chain-base-handler",
+        "chain-cardwav-text",
     }
 )
 EXPECTED_EVENT_DRIVEN = frozenset(
@@ -63,7 +62,6 @@ EXPECTED_EVENT_DRIVEN = frozenset(
         "spaf-defaults-entry-1",
         "spaf-defaults-entry-2",
         "nraw-shim",
-        "liveguard-shim",
         "spaf-defaults-shim",
         "spaf-arena",
     }
@@ -307,7 +305,7 @@ def test_probe_sites_gates_and_enabled_mask_match_plan_b():
     assert not (EXPECTED_CHAIN_GATES & EXPECTED_EVENT_DRIVEN)
 
     # 自有单元起点的位点就是 tail.UNITS 里的地址，全部落在尾部四页
-    for unit in ("chain-shim", "nraw-shim", "liveguard-shim", "spaf-defaults-shim", "spaf-arena"):
+    for unit in ("chain-shim", "nraw-shim", "spaf-defaults-shim", "spaf-arena"):
         va = tail.UNITS[unit][0]
         assert smoke.PROBE_SITES[va] == unit
         assert tail.PAGE_A <= va < tail.TAIL_END
@@ -317,12 +315,10 @@ def test_probe_sites_gates_and_enabled_mask_match_plan_b():
     assert smoke.PROBE_SITES[defaults_va + 0x40] == "spaf-defaults-entry-1"
     assert smoke.PROBE_SITES[defaults_va + 0x80] == "spaf-defaults-entry-2"
 
-    # 链上三处底座位点不变（文本链链头、spaf 文本查询桩、card-wav 桩），
-    # 处理器换成 z8-extended 的 0x401EE070
     assert smoke.PROBE_SITES[0x4032E130] == "chain-head"
     assert smoke.PROBE_SITES[0x4032DB6C] == "spaf-textquery-stub"
     assert smoke.PROBE_SITES[z8ext_base.CHAIN_HANDLER_VA] == "chain-base-handler"
-    assert smoke.PROBE_SITES[0x44F6D0F8] == "chain-cardwav-stub"
+    assert smoke.PROBE_SITES[z8ext_base.CARD_WAV_TEXT_VA] == "chain-cardwav-text"
 
 
 def test_validate_card_runs_before_tool_checks(tmp_path, monkeypatch):
@@ -1876,7 +1872,7 @@ def test_execution_probe_chain_sites(composed_main, tmp_path):
     assert set(result["names_unhit"]) <= EXPECTED_EVENT_DRIVEN
 
 
-@pytest.mark.release
+@pytest.mark.base
 def test_boot_smoke_and_probe_with_empty_fenestra_card(composed_main, tmp_path):
     """V3 带空 FENESTRA/ 虚拟卡激活态：引导冒烟全过 + 六级链全命中 + Z8NfControlState 激活态。"""
     from z8aio.smoke import NF_BYPASS_NONE, NF_CTRL_MAGIC, boot_smoke, execution_probe
@@ -1975,25 +1971,25 @@ def _probe_safe_flag_card(composed_main, tmp_path, card_name: str, label: str) -
     return result
 
 
-@pytest.mark.release
+@pytest.mark.base
 def test_execution_probe_with_safe_flag_enters_bypass(composed_main, tmp_path):
     """V3b 第一个位置：旧的 FENESTRA/SAFE.FLAG（fen-safe-r31.raw）进入安全旁路态。"""
     _probe_safe_flag_card(composed_main, tmp_path, "fen-safe-r31.raw", "v3b")
 
 
-@pytest.mark.release
+@pytest.mark.base
 def test_execution_probe_with_safe_flag_in_fwext_enters_bypass(composed_main, tmp_path):
     """V3b 第二个位置：FWEXT/SAFE.FLAG（fwext-safe.raw）进入安全旁路态。"""
     _probe_safe_flag_card(composed_main, tmp_path, "fwext-safe.raw", "v3b-fwext")
 
 
-@pytest.mark.release
+@pytest.mark.base
 def test_execution_probe_with_safe_flag_at_card_root_enters_bypass(composed_main, tmp_path):
     """V3b 第三个位置：卡根的 SAFE.FLAG（root-safe.raw）进入安全旁路态。"""
     _probe_safe_flag_card(composed_main, tmp_path, "root-safe.raw", "v3b-root")
 
 
-@pytest.mark.release
+@pytest.mark.base
 def test_execution_probe_with_legacy_r17_card_activates(composed_main, tmp_path):
     """V3c 含 r17 老文件与既有 *.CFG（无 SAFE.FLAG）老卡兼容：六级链全命中且 3 份配置全加载。"""
     from z8aio.smoke import NF_BYPASS_NONE, NF_CTRL_MAGIC, execution_probe
