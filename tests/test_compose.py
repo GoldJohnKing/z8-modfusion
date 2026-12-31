@@ -59,7 +59,7 @@ def composed(shared_compose) -> dict:
     return shared_compose
 
 
-@pytest.mark.release
+@pytest.mark.slow
 def test_compose_deterministic(tmp_path_factory, composed):
     """双跑逐字节一致（封包器无时间戳内嵌）；MAIN 与包都比底座长 tail.GROWTH 字节。"""
     out2 = tmp_path_factory.mktemp("aio-compose-2")

@@ -804,7 +804,7 @@ def test_load_stock_passes(manifest):
     assert "input.stock.structure" in ids
 
 
-@pytest.mark.release
+@pytest.mark.slow
 def test_load_stock_rejects_corrupted_byte(manifest, tmp_path):
     raw = STOCK_PATH.read_bytes()
     data = bytearray(raw)
@@ -825,7 +825,7 @@ def test_extract_stock_main_passes(manifest):
     assert hashlib.sha256(main).hexdigest() == manifest.stock_main.sha256
 
 
-@pytest.mark.release
+@pytest.mark.slow
 def test_extract_stock_main_rejects_forged_manifest(manifest, tmp_path):
     _raw, package = release.load_stock(STOCK_PATH, manifest, release.CheckLog())
     payload = json.loads(ROOT_MANIFEST.read_text(encoding="utf-8"))
@@ -1069,7 +1069,7 @@ def card_firmware(manifest):
     )
 
 
-@pytest.mark.release
+@pytest.mark.slow
 def test_repack_package_reuses_parsed_package(manifest, card_firmware):
     """repack_package 复用已解析 Package；输出与 repack 逐字节一致（问题 7 前半）。"""
     from z8aio.envelope import repack, repack_package
@@ -1135,7 +1135,7 @@ def test_run_build_matches_the_manifest_and_writes_a_pass_report(
     assert not any(p.name.endswith(".tmp") for p in built_out_dir.iterdir())
 
 
-@pytest.mark.release
+@pytest.mark.slow
 def test_run_build_deterministic(tmp_path, card_firmware):
     out1 = tmp_path / "out1"
     out2 = tmp_path / "out2"
@@ -1172,7 +1172,7 @@ def test_run_verify_passes_for_the_built_package(built_out_dir, card_firmware):
     assert statuses["independent.alternate_decoder"] == "NOT_RUN"
 
 
-@pytest.mark.release
+@pytest.mark.slow
 def test_run_verify_rejects_corrupted_package(built_out_dir, card_firmware):
     pkg_path = built_out_dir / PACKAGE_NAME
     data = bytearray(pkg_path.read_bytes())
@@ -1188,7 +1188,7 @@ def test_run_verify_rejects_corrupted_package(built_out_dir, card_firmware):
     assert statuses["output.sha256"] == "FAIL"
 
 
-@pytest.mark.release
+@pytest.mark.slow
 def test_readback_catches_structural_corruption(card_firmware, tmp_path):
     """manifest 哈希被伪造成与损坏包一致时，读回结构校验必须拦截。"""
     corrupt = bytearray(card_firmware.package)
@@ -1206,7 +1206,7 @@ def test_readback_catches_structural_corruption(card_firmware, tmp_path):
     assert "FAIL" in statuses.values()
 
 
-@pytest.mark.release
+@pytest.mark.slow
 def test_run_build_rejects_wrong_patch(tmp_path):
     bad_patch = tmp_path / PATCH_NAME
     data = bytearray(PATCH_PATH.read_bytes())
@@ -1223,7 +1223,7 @@ def test_run_build_rejects_wrong_patch(tmp_path):
     assert not (out_dir / PACKAGE_NAME).exists()
 
 
-@pytest.mark.release
+@pytest.mark.slow
 def test_run_build_rejects_foreign_version_patch(tmp_path):
     """哈希自洽（补丁与 manifest 均按篡改结果重算）但身份错：身份读校验拦截。"""
     blob = PATCH_PATH.read_bytes()
@@ -1283,7 +1283,7 @@ def test_run_build_rejects_foreign_version_patch(tmp_path):
     assert not (out_dir / PACKAGE_NAME).exists()
 
 
-@pytest.mark.release
+@pytest.mark.slow
 def test_output_exists_correct_reused(tmp_path, card_firmware):
     out_dir = tmp_path / "out"
     rc = release.run_build(
@@ -1308,7 +1308,7 @@ def test_output_exists_correct_reused(tmp_path, card_firmware):
     assert statuses["independent.alternate_decoder"] == "NOT_RUN"
 
 
-@pytest.mark.release
+@pytest.mark.slow
 def test_output_exists_wrong_fails_without_force(tmp_path, card_firmware):
     out_dir = tmp_path / "out"
     out_dir.mkdir()
@@ -1324,7 +1324,7 @@ def test_output_exists_wrong_fails_without_force(tmp_path, card_firmware):
     assert statuses["output.exists"] == "FAIL"
 
 
-@pytest.mark.release
+@pytest.mark.slow
 def test_output_exists_wrong_force_rebuilds(tmp_path, card_firmware):
     out_dir = tmp_path / "out"
     out_dir.mkdir()
@@ -1341,7 +1341,7 @@ def test_output_exists_wrong_force_rebuilds(tmp_path, card_firmware):
     assert release.sha256_file(wrong) == card_firmware.package_sha256
 
 
-@pytest.mark.release
+@pytest.mark.slow
 def test_failure_report_contains_fail_entry(tmp_path, monkeypatch, card_firmware):
     """写盘失败时报告必须含 FAIL 项（维护者可定位失败阶段）。"""
     out_dir = tmp_path / "out"
@@ -1379,7 +1379,7 @@ def _run_cli(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess
     )
 
 
-@pytest.mark.release
+@pytest.mark.slow
 def test_cli_build_and_verify(tmp_path, card_firmware):
     work = tmp_path / "cli work dir"  # 路径含空格
     work.mkdir()
@@ -1452,7 +1452,7 @@ def test_cli_bad_manifest_fails(tmp_path):
     assert result.returncode == 2
 
 
-@pytest.mark.release
+@pytest.mark.slow
 def test_cli_environment_error_returns_clean_code(tmp_path):
     """输出目录只读（磁盘/权限类系统错误）：退出码 2，无裸 traceback。"""
     out = tmp_path / "readonly out"
@@ -1585,7 +1585,7 @@ def test_kit_builder_refuses_nonempty_dir(tmp_path):
         release.build_kit(kit_dir)
 
 
-@pytest.mark.release
+@pytest.mark.slow
 def test_kit_builder_rejects_wrong_patch(tmp_path):
     bad = tmp_path / "bad.patch"
     data = bytearray(PATCH_PATH.read_bytes())
@@ -1595,7 +1595,7 @@ def test_kit_builder_rejects_wrong_patch(tmp_path):
         release.build_kit(tmp_path / "kit", patch_source=bad)
 
 
-@pytest.mark.release
+@pytest.mark.slow
 def test_kit_builder_cli(tmp_path):
     """组装脚本的命令行包装可用。"""
     kit_dir = tmp_path / "kit2"
@@ -1994,7 +1994,7 @@ def test_atomic_write_bytes_uses_unique_temp_and_fsync(tmp_path, monkeypatch):
     assert not any(p.name.endswith(".tmp") for p in tmp_path.iterdir())
 
 
-@pytest.mark.release
+@pytest.mark.slow
 def test_build_package_accepts_stock_pkg_without_reconstructing(card_firmware, monkeypatch):
     stock_raw, stock_pkg = release.load_stock(
         STOCK_PATH, card_firmware.manifest, release.CheckLog()
@@ -2025,7 +2025,7 @@ def test_build_package_accepts_stock_pkg_without_reconstructing(card_firmware, m
     assert pkg2 == pkg1
 
 
-@pytest.mark.release
+@pytest.mark.slow
 def test_run_build_reuses_single_package_and_emits_on_step(
     tmp_path, monkeypatch, card_firmware
 ):

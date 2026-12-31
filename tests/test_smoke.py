@@ -1872,7 +1872,7 @@ def test_execution_probe_chain_sites(composed_main, tmp_path):
     assert set(result["names_unhit"]) <= EXPECTED_EVENT_DRIVEN
 
 
-@pytest.mark.release
+@pytest.mark.base
 def test_boot_smoke_and_probe_with_empty_fenestra_card(composed_main, tmp_path):
     """V3 带空 FENESTRA/ 虚拟卡激活态：引导冒烟全过 + 六级链全命中 + Z8NfControlState 激活态。"""
     from z8aio.smoke import NF_BYPASS_NONE, NF_CTRL_MAGIC, boot_smoke, execution_probe
@@ -1971,25 +1971,25 @@ def _probe_safe_flag_card(composed_main, tmp_path, card_name: str, label: str) -
     return result
 
 
-@pytest.mark.release
+@pytest.mark.base
 def test_execution_probe_with_safe_flag_enters_bypass(composed_main, tmp_path):
     """V3b 第一个位置：旧的 FENESTRA/SAFE.FLAG（fen-safe-r31.raw）进入安全旁路态。"""
     _probe_safe_flag_card(composed_main, tmp_path, "fen-safe-r31.raw", "v3b")
 
 
-@pytest.mark.release
+@pytest.mark.base
 def test_execution_probe_with_safe_flag_in_fwext_enters_bypass(composed_main, tmp_path):
     """V3b 第二个位置：FWEXT/SAFE.FLAG（fwext-safe.raw）进入安全旁路态。"""
     _probe_safe_flag_card(composed_main, tmp_path, "fwext-safe.raw", "v3b-fwext")
 
 
-@pytest.mark.release
+@pytest.mark.base
 def test_execution_probe_with_safe_flag_at_card_root_enters_bypass(composed_main, tmp_path):
     """V3b 第三个位置：卡根的 SAFE.FLAG（root-safe.raw）进入安全旁路态。"""
     _probe_safe_flag_card(composed_main, tmp_path, "root-safe.raw", "v3b-root")
 
 
-@pytest.mark.release
+@pytest.mark.base
 def test_execution_probe_with_legacy_r17_card_activates(composed_main, tmp_path):
     """V3c 含 r17 老文件与既有 *.CFG（无 SAFE.FLAG）老卡兼容：六级链全命中且 3 份配置全加载。"""
     from z8aio.smoke import NF_BYPASS_NONE, NF_CTRL_MAGIC, execution_probe
