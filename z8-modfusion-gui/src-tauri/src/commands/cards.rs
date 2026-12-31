@@ -96,5 +96,13 @@ pub fn start_device_change_watcher(app: tauri::AppHandle) {
         });
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub fn start_device_change_watcher(app: tauri::AppHandle) {
+    use tauri::Emitter;
+    z8_modfusion_core::cards_macos::watch_volume_changes(move || {
+        let _ = app.emit("cards-changed", ());
+    });
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn start_device_change_watcher(_app: tauri::AppHandle) {}

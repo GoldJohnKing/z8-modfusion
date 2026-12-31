@@ -22,7 +22,9 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 ## 使用说明
 
-普通用户使用 Windows 图形界面程序生成固件，不需要安装 Python，不需要克隆本仓库，也不需要执行命令行。
+普通用户使用 Windows 或 macOS 图形界面程序生成固件，不需要安装 Python，不需要克隆本仓库，也不需要执行命令行。
+
+macOS 应用按 [图形界面程序构建方法](docs/analysis/gui-exe-build.md) 第三节构建，打开方法见 [普通用户使用说明](docs/release-user-guide.md) 第三节，界面和操作与 Windows 版相同。下面以 Windows 版为例。
 
 1. 打开本仓库的 GitHub Releases 页面，下载 `z8-modfusion-gui-v1.1.0-win64.exe` 和 `SHA256SUMS.txt`，并核对下载文件的 SHA-256。程序文件名跟程序版本走（换底座不变、换程序版本会变），靠 `SHA256SUMS.txt` 里的程序哈希识别本次下载的构建；它生成的升级包哈希写在构建留档的 `verification.json` 里，与 `SHA256SUMS.txt` 同源。
 2. 自行取得官方 `Z_8_0311.bin`。文件必须恰好是 C 3.11，其他版本会被程序拒绝。
@@ -58,7 +60,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 - Live Photo 录制期间不播放自定义 WAV 快门音，关闭 Live Photo 后恢复。
 - S&Q 激活时录像固定静音，S&Q 子菜单里没有静音开关。
 - 下面几条是历史版本上的真机报告，在本版上没有重新验证，问题是否还存在没有结论。第一，胶片颗粒与高光柔焦 HDF 对 HIF 照片不生效，或者时生效时不生效。第二，连续拍摄 JPEG 时 HDF 时而生效、时而不生效。第三，LUT 选择页的黑色露边只在模拟器里确认没有出现，真机上没有单独结论。第四，拍后自动回看是否显示胶片模拟、HDF 或 3D LUT 预览效果没有单独结论，确认之前如果自动回看不显示，手动按 Playback 按钮查看。
-- 固件数据更新后，Windows 图形界面程序要在 Windows 侧按新的数据目录重建，否则生成的不是新版固件。构建方法见 [图形界面程序构建方法](docs/analysis/gui-exe-build.md)。
+- 固件数据更新后，图形界面程序要按新的数据目录重建（Windows 版在 Windows 侧，macOS 版在 Mac 上），否则生成的不是新版固件。构建方法见 [图形界面程序构建方法](docs/analysis/gui-exe-build.md)。
 
 ## 风险与免责声明
 
@@ -87,7 +89,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 | [真机分阶段刷写方案](docs/plan-device-stages.md) | 真机验证的阶段、步骤与收尾流程 |
 | [扩展拍摄菜单库持久化分析](docs/analysis/extbank-persistence.md) | 开关跨重启回 OFF 的根因（spaf 层劫持 DS 条目表字段）、修复与验证状态 |
 | [自定义快门声连拍修复分析](docs/analysis/cardwav-burst.md) | 连拍 kind 集合与尾段释放点的独立验证、实现与验证状态 |
-| [图形界面程序构建方法](docs/analysis/gui-exe-build.md) | Windows 程序的构建与自检方法 |
+| [图形界面程序构建方法](docs/analysis/gui-exe-build.md) | Windows 与 macOS 程序的构建与自检方法 |
 
 ## 致谢 / Acknowledgments
 
@@ -116,6 +118,8 @@ The verification state of the current release is the `device_verified` field in 
 The card models come in two kinds. Replacement weights (subject detection and auto-mode classification) take effect only when you turn on “策略开关” (the strategy switch) under “对焦策略” in the Z8 extension menu; that switch also turns on the complete focus strategy of z8-extended, and the QData models need one camera restart after you turn it on. Additive models (bird radar, Core 2 HD, eye refinement, VIP face, body Re-ID) load when their files are on the card, and their features are switched in the camera's Z8 extension menu.
 
 All model files come from YCX81/expeed7-models and ship with the GUI under CC BY-NC-SA 4.0 with a commercial-photography exception. `ZF_GRAIN.BIN` also ships with the GUI. It is a camera asset that comes from an extraction of Nikon firmware. z8-extended does not distribute it, and this project has no distribution license for it. The maintainer of this project carries that risk. The GUI always places the file into the `FWEXT` folder that it creates. The firmware also contains a default grain table.
+
+A macOS app with the same interface can be built with `scripts/build_gui_macos.sh`; see docs/analysis/gui-exe-build.md.
 
 Windows users generate the upgrade package with `z8-modfusion-gui-v1.1.0-win64.exe`. The GUI includes the precompiled patch. After generation and verification pass, it writes the package and the selected model files to the memory card root that you select; a separate “更新对焦优化模型” button updates the model files only, without regenerating the firmware. Users provide their own official `Z_8_0311.bin`, and the program generates and checks the package locally. You do not need Python, a source checkout, or command-line steps. The exe name did not change with the base swap. This build is identified by the exe hash in `SHA256SUMS.txt` and by the package hash in the build archive's `verification.json` (the completion dialog shows the archive path). Builds with the same exe name but a different hash generate a different firmware version.
 

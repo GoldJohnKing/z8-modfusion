@@ -12,6 +12,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    appledouble::remove_sidecar,
     hash::{sha256_file_with_progress, HashError, IO_BUF_SIZE},
     patcher::synthesize_package,
     recipe::{load_recipes, load_release_manifest},
@@ -342,6 +343,9 @@ where
                     Some(task.target_rel.clone()),
                 )
             })?;
+            if parent != card_root {
+                remove_sidecar(parent);
+            }
         }
 
         atomic_copy_streaming(&task.source, &dest, cancel_flag, |chunk| {
@@ -582,6 +586,7 @@ where
             ));
         }
     }
+    remove_sidecar(dest);
 
     Ok(())
 }

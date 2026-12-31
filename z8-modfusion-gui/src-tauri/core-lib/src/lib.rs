@@ -1,5 +1,8 @@
+pub mod appledouble;
 pub mod bundle;
 pub mod cards;
+#[cfg(target_os = "macos")]
+pub mod cards_macos;
 pub mod fwext_bridge;
 pub mod hash;
 pub mod patcher;

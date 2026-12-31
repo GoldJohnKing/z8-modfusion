@@ -383,6 +383,29 @@ def assemble_resources(
         shutil.copy2(repo_root / src_rel, lic_dir / dst_name)
 
     # 5. Validate recipes.json and prune any unreferenced model weights
+    _validate_recipes(repo_root, out_dir)
+
+    # 6. Optional FFmpeg sidecar
+    sidecar_path = None
+    if binaries_out is not None:
+        sidecar_path = _stage_ffmpeg_sidecar(
+            repo_root, binaries_out.resolve(), require_ffmpeg=require_ffmpeg
+        )
+
+    return {
+        "resources_dir": str(out_dir),
+        "recipes_count": len(recipes_payload["recipes"]),
+        "models_count": len(recipes_payload["recipes"][0]["files"]),
+        "missing_manuals": missing_manuals,
+        "ffmpeg_sidecar": str(sidecar_path) if sidecar_path else None,
+        "firmware_version": manifest.version,
+        "build_id": f"0x{manifest.build_id:08X}",
+    }
+
+
+def _validate_recipes(repo_root: Path, out_dir: Path) -> None:
+    """Verify every recipe file hash in out_dir and prune unreferenced models."""
+    recipes_path = out_dir / "recipes.json"
     validator = repo_root / "scripts" / "validate_and_prune_recipes.py"
     val_proc = subprocess.run(
         [
@@ -403,23 +426,6 @@ def assemble_resources(
         raise RuntimeError(
             f"recipes validation failed:\n{val_proc.stdout}\n{val_proc.stderr}"
         )
-
-    # 6. Optional FFmpeg sidecar
-    sidecar_path = None
-    if binaries_out is not None:
-        sidecar_path = _stage_ffmpeg_sidecar(
-            repo_root, binaries_out.resolve(), require_ffmpeg=require_ffmpeg
-        )
-
-    return {
-        "resources_dir": str(out_dir),
-        "recipes_count": len(recipes_payload["recipes"]),
-        "models_count": len(recipes_payload["recipes"][0]["files"]),
-        "missing_manuals": missing_manuals,
-        "ffmpeg_sidecar": str(sidecar_path) if sidecar_path else None,
-        "firmware_version": manifest.version,
-        "build_id": f"0x{manifest.build_id:08X}",
-    }
 
 
 BUNDLE_MAGIC = b"Z8MBNDL1"
@@ -495,6 +501,106 @@ def pack_single_exe(
     }
 
 
+def _read_packed_entries(exe: Path) -> list[tuple[str, bytes]]:
+    """Read and integrity-check the entries that pack_single_exe() appended to exe."""
+    blob = exe.read_bytes()
+    footer_len = 56
+    if len(blob) < footer_len or blob[-8:] != FOOTER_MAGIC:
+        raise RuntimeError(f"no embedded resource bundle in {exe}")
+    offset, length = struct.unpack("<QQ", blob[-footer_len : -footer_len + 16])
+    if offset + length + footer_len != len(blob):
+        raise RuntimeError(f"embedded bundle footer does not match file size: {exe}")
+    compressed = blob[offset : offset + length]
+    if hashlib.sha256(compressed).digest() != blob[-40:-8]:
+        raise RuntimeError(f"embedded bundle SHA-256 mismatch: {exe}")
+
+    raw = zlib.decompress(compressed)
+    if raw[:8] != BUNDLE_MAGIC:
+        raise RuntimeError(f"embedded bundle magic mismatch: {exe}")
+    (count,) = struct.unpack_from("<I", raw, 8)
+    pos = 12
+    entries: list[tuple[str, bytes]] = []
+    for _ in range(count):
+        (name_len,) = struct.unpack_from("<I", raw, pos)
+        pos += 4
+        name = raw[pos : pos + name_len].decode("utf-8")
+        pos += name_len
+        (data_len,) = struct.unpack_from("<Q", raw, pos)
+        pos += 8
+        data = raw[pos : pos + data_len]
+        if len(data) != data_len:
+            raise RuntimeError(f"embedded bundle is truncated at {name}")
+        pos += data_len
+        entries.append((name, data))
+    if pos != len(raw):
+        raise RuntimeError(f"embedded bundle has trailing bytes: {exe}")
+    return entries
+
+
+def extract_resources_from_exe(*, repo_root: Path, exe: Path, out_dir: Path) -> dict:
+    """Rebuild resources/ from a released single-file Windows exe instead of local inputs.
+
+    The exe is only read, never run. It must embed the same release-manifest.json as this
+    checkout, and every file is checked against the repository's own digests. License texts
+    kept in this repository replace the embedded copies.
+    """
+    repo_root = repo_root.resolve()
+    out_dir = out_dir.resolve()
+    manifest_path = repo_root / "release-manifest.json"
+    manifest = load_manifest(manifest_path)
+
+    prefix = "resources/"
+    files: dict[str, bytes] = {}
+    for name, data in _read_packed_entries(exe):
+        if not name.startswith(prefix):
+            continue  # ffmpeg.exe
+        rel = name[len(prefix) :]
+        if "\\" in rel or ":" in rel or any(p in ("", ".", "..") for p in rel.split("/")):
+            raise RuntimeError(f"unsafe path in embedded bundle: {name}")
+        files[rel] = data
+
+    if files.get("release-manifest.json") != manifest_path.read_bytes():
+        raise RuntimeError(
+            f"{exe.name} was built from a different release-manifest.json than this checkout; "
+            "use the exe of the matching release"
+        )
+    for spec in COMPANION_FILES:
+        data = files.get(spec.dest_rel)
+        if data is None or hashlib.sha256(data).hexdigest() != spec.expected_sha256:
+            raise RuntimeError(f"companion file missing or changed in {exe.name}: {spec.dest_rel}")
+    card_manifest = card_assets.load_manifest(repo_root / "rules" / "card-assets.json")
+    expected_recipes, _ = _build_recipes_payload(
+        json.loads(manifest_path.read_text(encoding="utf-8")), card_manifest
+    )
+    if json.loads(files.get("recipes.json", b"null")) != expected_recipes:
+        raise RuntimeError(f"recipes.json in {exe.name} does not match this checkout")
+    for src_rel, dst_name in LICENSE_SOURCES:
+        src = repo_root / src_rel
+        if src.is_file():
+            files[f"licenses/{dst_name}"] = src.read_bytes()
+        elif f"licenses/{dst_name}" not in files:
+            raise RuntimeError(f"missing license file: {src}")
+
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    for rel, data in files.items():
+        dst = out_dir / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(data)
+
+    check_file_against_spec(
+        out_dir / "patch" / manifest.patch.filename, manifest.patch, label="patch"
+    )
+    _validate_recipes(repo_root, out_dir)
+    return {
+        "resources_dir": str(out_dir),
+        "source_exe": str(exe),
+        "file_count": len(files),
+        "firmware_version": manifest.version,
+        "build_id": f"0x{manifest.build_id:08X}",
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Assemble and verify Tauri v2 bundled resources for Z8 ModFusion GUI v2."
@@ -522,6 +628,13 @@ def main(argv: list[str] | None = None) -> int:
         "--require-ffmpeg",
         action="store_true",
         help="Fail if slim Windows ffmpeg.exe is missing.",
+    )
+    parser.add_argument(
+        "--from-exe",
+        type=Path,
+        default=None,
+        help="Take resources from a released Windows single-file exe instead of local build "
+        "inputs (card-assets/, manuals/, build/). The exe is read, never executed.",
     )
     parser.add_argument(
         "--pack-exe",
@@ -554,6 +667,13 @@ def main(argv: list[str] | None = None) -> int:
             resources_dir=out_dir,
             ffmpeg_exe=ffmpeg_exe,
             out_exe=args.pack_out,
+        )
+        print(json.dumps(summary, ensure_ascii=False))
+        return 0
+
+    if args.from_exe is not None:
+        summary = extract_resources_from_exe(
+            repo_root=repo_root, exe=args.from_exe, out_dir=out_dir
         )
         print(json.dumps(summary, ensure_ascii=False))
         return 0

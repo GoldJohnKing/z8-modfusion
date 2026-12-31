@@ -371,3 +371,61 @@ def test_pack_single_exe_appends_verified_footer(tmp_path: Path):
     assert blob.startswith(b"MZ-fake-pe-header-content")
     assert blob[-8:] == b"Z8MFOOT1"
     assert len(blob) == meta["total_bytes"]
+
+
+def _pack_fake_exe(tmp_path: Path, manifest: bytes) -> Path:
+    import scripts_build_gui_data as mod
+
+    res_dir = tmp_path / "resources"
+    (res_dir / "docs").mkdir(parents=True)
+    (res_dir / "recipes.json").write_bytes(b'{"schema_version":1}')
+    (res_dir / "release-manifest.json").write_bytes(manifest)
+    (res_dir / "docs" / "a.pdf").write_bytes(b"pdf")
+    for name in ("base.exe", "ffmpeg.exe"):
+        (tmp_path / name).write_bytes(name.encode())
+    out_exe = tmp_path / "standalone.exe"
+    mod.pack_single_exe(
+        base_exe=tmp_path / "base.exe",
+        resources_dir=res_dir,
+        ffmpeg_exe=tmp_path / "ffmpeg.exe",
+        out_exe=out_exe,
+    )
+    return out_exe
+
+
+@pytest.fixture
+def build_gui_data(monkeypatch: pytest.MonkeyPatch):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("scripts_build_gui_data", BUILD_DATA_SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, "scripts_build_gui_data", module)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_packed_entries_round_trip_and_reject_tampering(tmp_path: Path, build_gui_data):
+    exe = _pack_fake_exe(tmp_path, b"{}")
+    entries = dict(build_gui_data._read_packed_entries(exe))
+    assert entries == {
+        "resources/docs/a.pdf": b"pdf",
+        "resources/recipes.json": b'{"schema_version":1}',
+        "resources/release-manifest.json": b"{}",
+        "ffmpeg.exe": b"ffmpeg.exe",
+    }
+
+    blob = bytearray(exe.read_bytes())
+    blob[len(b"base.exe") + 5] ^= 0xFF
+    exe.write_bytes(bytes(blob))
+    with pytest.raises(RuntimeError, match="SHA-256 mismatch"):
+        build_gui_data._read_packed_entries(exe)
+
+
+def test_from_exe_rejects_other_release_and_keeps_output(tmp_path: Path, build_gui_data):
+    exe = _pack_fake_exe(tmp_path, b'{"other": "release"}')
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    (out_dir / "keep.txt").write_text("keep", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="different release-manifest.json"):
+        build_gui_data.extract_resources_from_exe(repo_root=REPO_ROOT, exe=exe, out_dir=out_dir)
+    assert (out_dir / "keep.txt").is_file()

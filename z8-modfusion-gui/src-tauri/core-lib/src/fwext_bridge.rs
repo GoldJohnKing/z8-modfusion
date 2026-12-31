@@ -9,6 +9,8 @@ use std::{
 
 use serde::Serialize;
 
+use crate::appledouble::{is_paired_sidecar, remove_sidecar};
+
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct BridgeDirEntry {
     pub name: String,
@@ -49,7 +51,7 @@ pub fn list_dir(card_root: &Path, sub_rel: &str) -> Result<Vec<BridgeDirEntry>, 
         let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
             continue;
         };
-        if name.ends_with(".z8aio-tmp") {
+        if name.ends_with(".z8aio-tmp") || is_paired_sidecar(&path) {
             continue;
         }
         let kind = if path.is_dir() {
@@ -70,7 +72,11 @@ pub fn list_dir(card_root: &Path, sub_rel: &str) -> Result<Vec<BridgeDirEntry>, 
 
 pub fn ensure_dir(card_root: &Path, sub_rel: &str) -> Result<(), String> {
     let dir = safe_join(card_root, sub_rel)?;
-    fs::create_dir_all(&dir).map_err(|e| format!("创建目录失败 ({}): {e}", dir.display()))
+    fs::create_dir_all(&dir).map_err(|e| format!("创建目录失败 ({}): {e}", dir.display()))?;
+    if dir != card_root {
+        remove_sidecar(&dir);
+    }
+    Ok(())
 }
 
 pub fn read_file(card_root: &Path, rel_path: &str) -> Result<Vec<u8>, String> {
@@ -105,7 +111,9 @@ pub fn write_file_atomic(card_root: &Path, rel_path: &str, data: &[u8]) -> Resul
     fs::rename(&tmp, &dest).map_err(|e| {
         let _ = fs::remove_file(&tmp);
         format!("保存文件失败 ({}): {e}", dest.display())
-    })
+    })?;
+    remove_sidecar(&dest);
+    Ok(())
 }
 
 pub fn delete_file(card_root: &Path, rel_path: &str) -> Result<(), String> {

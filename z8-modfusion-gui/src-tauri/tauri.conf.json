@@ -12,6 +12,8 @@
   "app": {
     "windows": [
       {
+        "label": "main",
+        "create": false,
         "title": "Z8 ModFusion",
         "width": 1120,
         "height": 780,

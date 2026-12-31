@@ -15,6 +15,8 @@ use std::{
 
 use serde::Serialize;
 
+use crate::appledouble::remove_sidecar;
+
 pub const TARGET_SAMPLE_RATE: u32 = 48_000;
 pub const TARGET_CHANNELS: u16 = 2;
 pub const TARGET_BITS: u16 = 16;
@@ -379,6 +381,8 @@ impl ShutterManager {
             let _ = fs::remove_file(&tmp);
             format!("保存 WAV 文件失败: {e}")
         })?;
+        remove_sidecar(&dest);
+        remove_sidecar(&out_dir);
 
         Ok(ShutterExportResult {
             output_path: dest.to_string_lossy().into_owned(),

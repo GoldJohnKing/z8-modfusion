@@ -26,17 +26,25 @@ pre,
 }
 
 /* Windows WebView2 cursor fixes (borrowed from CameraFTP) */
-input[type="text"],
-input[type="search"],
-textarea {
+html.webview2 input[type="text"],
+html.webview2 input[type="search"],
+html.webview2 textarea {
   cursor: url("/cursors/ibeam.png") 13 15, text !important;
 }
 
 .cursor-hand-open {
-  cursor: url("/cursors/grab.png") 16 16, grab !important;
+  cursor: grab !important;
 }
 
 .cursor-hand-grab {
+  cursor: grabbing !important;
+}
+
+html.webview2 .cursor-hand-open {
+  cursor: url("/cursors/grab.png") 16 16, grab !important;
+}
+
+html.webview2 .cursor-hand-grab {
   cursor: url("/cursors/grabbing.png") 16 16, grabbing !important;
 }
 

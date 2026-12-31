@@ -129,11 +129,18 @@ export function App() {
     };
   }, []);
 
-  // Show hidden Tauri window only after first themed frame paints (eliminates white flash)
+  // Show hidden Tauri window only after first themed frame paints (eliminates white flash).
+  // WKWebView never runs animation frames in a hidden window, so a timer guarantees the call.
   useEffect(() => {
-    requestAnimationFrame(() => {
+    let shown = false;
+    const show = () => {
+      if (shown) return;
+      shown = true;
       getCurrentWindow().show().catch(() => {});
-    });
+    };
+    requestAnimationFrame(show);
+    const timer = window.setTimeout(show, 200);
+    return () => window.clearTimeout(timer);
   }, []);
 
   // Sync dark class & root background color
@@ -232,7 +239,7 @@ export function App() {
       .catch(() => {});
   }, []);
 
-  // Auto-refresh card list on Windows volume arrival/removal events (debounced)
+  // Auto-refresh card list on OS volume arrival/removal events (debounced)
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     let debounceTimer: number | undefined;

@@ -20,6 +20,7 @@
 | 资产名称 | 格式 | 用途 | 是否公开分发 |
 |---|---|---|---|
 | `z8-modfusion-gui-<版本>-win64.exe` | exe | Windows 图形界面程序，内嵌数据目录与预编译补丁；构建方法见 [gui-exe-build.md](analysis/gui-exe-build.md)，产物哈希以 Release 的 `SHA256SUMS.txt` 为准 | 是 |
+| `z8-modfusion-gui-v<版本>-macos-<架构>.dmg` | dmg | macOS 图形界面程序，内嵌内容与 Windows 版相同；构建方法见 [gui-exe-build.md](analysis/gui-exe-build.md) 第三节 | 是 |
 | `z8-modfusion-kit-<版本>.zip` | zip | 高级用户备用的命令行固件生成套件：脚本、预编译补丁、`card-models.json`、vendor 封包代码和 manifest。套件不带模型文件 | 是（补丁不含原厂内容） |
 | `Z_8_AIO_0501p1.patch` | bin | 预编译补丁（不含对焦优化模型，套件内已附带，单独资产供重新下载）。大小与 SHA-256 见 `release-manifest.json` | 是 |
 | `card-models.json` | json | 卡上模型文件清单：`FWEXT` 里的固定文件名、各类别的可选版本与默认选择、每个模型文件的大小和 SHA-256。手动往 `FWEXT` 复制模型文件的用户按它核对 | 是 |
@@ -164,7 +165,9 @@ uv run python scripts/build_gui_data.py
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_gui_exe.ps1 -Mode onefile
 ```
 
-脚本打印产物的大小和 SHA-256，并在 Windows 10/11 环境中完成启动与核心流程验收。
+macOS 应用在 Mac 上用 `scripts/build_gui_macos.sh` 构建。
+
+Windows 脚本打印产物的大小和 SHA-256，并在 Windows 10/11 环境中完成启动与核心流程验收。
 
 第五步，为全部资产生成 `SHA256SUMS.txt` 并人工核对每个值与 `release-manifest.json`、第一步的脚本输出一致。
 
