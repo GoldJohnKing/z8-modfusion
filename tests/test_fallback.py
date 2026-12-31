@@ -99,3 +99,9 @@ def test_build_fallback_package_end_to_end(tmp_path):
     report = json.loads((result.out_dir / "report.json").read_text())
     assert report["package_sha256"] == result.package_sha256
     assert report["modules"] == [[n, s, l] for n, s, l in result.modules]
+
+
+def test_fallback_identity_is_frozen_and_not_shared_with_identity():
+    assert fallback.FALLBACK_VERSION == "05.01.p0"
+    assert not hasattr(fallback, "DEFAULT_VERSION")
+    assert fallback.DEFAULT_OUT.name == "fallback-" + fallback.FALLBACK_VERSION.replace(".", "")

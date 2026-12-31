@@ -72,8 +72,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--version",
-        default=fallback.DEFAULT_VERSION,
-        help=f"identity of the package (default: {fallback.DEFAULT_VERSION})",
+        default=fallback.FALLBACK_VERSION,
+        help=f"identity of the package (default: {fallback.FALLBACK_VERSION})",
     )
     parser.add_argument(
         "--allow-unpinned-base",

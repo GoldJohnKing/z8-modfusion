@@ -24,7 +24,6 @@
 
 from __future__ import annotations
 
-import binascii
 import hashlib
 import importlib.util
 import json
@@ -40,8 +39,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 STOCK_MAIN_LEN = 81_807_709
 STOCK_PACKAGE_LEN = 99_051_117
-DEFAULT_VERSION = "05.01.p0"
-DEFAULT_OUT = REPO_ROOT / "build" / "fallback-0501p0"
+FALLBACK_VERSION = "05.01.p0"
+DEFAULT_OUT = REPO_ROOT / "build" / f"fallback-{FALLBACK_VERSION.replace('.', '')}"
 
 # 输出目录里的文件名。
 MAIN_FILE = "main.main"
@@ -74,7 +73,7 @@ def _read_bytes(path: Path, what: str) -> bytes:
         raise RuntimeError(f"{path}: {what} is missing or unreadable") from err
 
 
-def package_name(version: str = DEFAULT_VERSION) -> str:
+def package_name(version: str = FALLBACK_VERSION) -> str:
     """版本 → 升级包文件名："05.01.p0" → "Z_8_0501p0.bin"。"""
     return f"Z_8_{version.replace('.', '')}.bin"
 
@@ -85,7 +84,7 @@ def _main_module_name(version: str) -> str:
 
 
 def stamp_fallback_main(
-    base_main: bytes | bytearray, version: str = DEFAULT_VERSION
+    base_main: bytes | bytearray, version: str = FALLBACK_VERSION
 ) -> tuple[bytearray, int]:
     """底座 MAIN 的副本盖上身份，返回（盖章后的镜像，Build ID）。输入不动。
 
@@ -169,7 +168,7 @@ def validate_independently(
     return modules
 
 
-def check_out_dir_replaceable(out_dir: Path, version: str = DEFAULT_VERSION) -> None:
+def check_out_dir_replaceable(out_dir: Path, version: str = FALLBACK_VERSION) -> None:
     """核对接下来的构建能否删除并重建 out_dir。能就返回 None，不能就抛 RuntimeError。
 
     三种情况可以：out_dir 不存在；out_dir 是空目录；目录里只有 main.main、report.json 和本次
@@ -207,7 +206,7 @@ def check_out_dir_replaceable(out_dir: Path, version: str = DEFAULT_VERSION) -> 
 def build_fallback_package(
     base_main: Path,
     out_dir: Path = DEFAULT_OUT,
-    version: str = DEFAULT_VERSION,
+    version: str = FALLBACK_VERSION,
     allow_unpinned_base: bool = False,
 ) -> FallbackResult:
     """从底座 MAIN 构建第一回退包，返回结果。out_dir 是解析过符号链接的绝对路径。
