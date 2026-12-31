@@ -1,6 +1,6 @@
 {
   "schema": "z8aio-reconciliation/v1",
-  "note": "对账表：每个交点有且仅有一条处置。compose() 在每次构建末尾调用 assert_coverage 与 assert_single_writer。条目按 z8aio.rules 的规则分类；action 记录处置依据。action 记录处置依据，只引用符号名，不写字面地址、Build ID 或版本号；权威值见 src/z8aio/z8ext_base.py 与 src/z8aio/tail.py。",
+  "note": "对账表：每个交点有且仅有一条处置。compose() 在每次构建末尾调用 assert_coverage 与 assert_single_writer。条目按 z8aio.rules 的规则分类；action 记录处置依据，只引用符号名，不写尾部布局的字面地址、本项目版本号或 Build ID；权威值见 src/z8aio/z8ext_base.py 与 src/z8aio/tail.py。",
   "entries": [
     {
       "site": "va:0x4032E130",
@@ -66,7 +66,7 @@
         "z8ext"
       ],
       "rule": "R6",
-      "action": "spaf 标题 id 0xC41 与内嵌 NFP v0.5.2 的首字符串 id 相撞：二进制迁移到 4013（0xFAD）。触点 18 处（word32 7 处 + cmp-imm12 11 处：core 1 + AF blob 换串桩/区间旁路桩 10），编码感知改写。规则自 r31 起保留，新底座沿用（来历是 r17 时期卡上模块的结构，新底座上只作保守约束），要求全部新 id（spaf 0xFAD 与 card-wav [0xFAE,0xFC3)）满足：不落入 R31_ID_CLAIMS 与 Z8EXT_ID_CLAIMS（都是半开区间，就是 z8-extended 文本处理器认的两个区间，权威值在 src/z8aio/audit/stringids.py），不超过 0xFFF（12 位立即数比较），不落入 NFP_ID_CLAIMS（半开区间 [0xC41,0xCC0)：v0.5.2 去掉 About 后用 3137..3262，3263 是结束项，共 127 个 id），4 字节出现位置与原厂及各参照镜像完全一致，且 分类表零区 [class_off+R31_CLASS_TABLE_LO : class_off+R31_CLASS_TABLE_HI] 全零且终点不越入 CARDWAV_UNIT_OFF（常量在 stringids.py）。规则在 src/z8aio/audit/stringids.py 的 choose_free_id 与 assert_new_ids 中实现，compose 每次构建复核。"
+      "action": "spaf 标题 id 0xC41 与内嵌 NFP v0.5.2 的首字符串 id 相撞：二进制迁移到 4013（0xFAD）。触点 18 处（word32 7 处 + cmp-imm12 11 处：core 1 + AF blob 换串桩/区间旁路桩 10），编码感知改写。规则自 r31 起保留，新底座沿用（来历是 r17 时期卡上模块的结构，新底座上只作保守约束），要求全部新 id（spaf 0xFAD 与 card-wav [0xFAE,0xFC3)）满足：不落入 R31_ID_CLAIMS 与 Z8EXT_ID_CLAIMS（都是半开区间：Z8EXT_ID_CLAIMS 是 z8-extended 文本处理器认的两个区间，R31_ID_CLAIMS 是 r31 起沿用的保守约束；权威值在 src/z8aio/audit/stringids.py），不超过 0xFFF（12 位立即数比较），不落入 NFP_ID_CLAIMS（半开区间 [0xC41,0xCC0)：v0.5.2 去掉 About 后用 3137..3262，3263 是结束项，共 127 个 id），4 字节出现位置与原厂及各参照镜像完全一致，且 分类表零区 [class_off+R31_CLASS_TABLE_LO : class_off+R31_CLASS_TABLE_HI] 全零且终点不越入 CARDWAV_UNIT_OFF（常量在 stringids.py）。规则在 src/z8aio/audit/stringids.py 的 choose_free_id 与 assert_new_ids 中实现，compose 每次构建复核。"
     },
     {
       "site": "range:0x401A0000-0x401E6000",
