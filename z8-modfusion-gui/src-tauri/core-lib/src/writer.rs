@@ -637,7 +637,7 @@ mod tests {
 
         let rel = serde_json::json!({
             "schema": "z8-modfusion-release/v4",
-            "firmware_version": "05.03.p0",
+            "firmware_version": "05.03.p1",
             "build_id": "0x01020305",
             "base_build_id": "0x01020304",
             "device_verified": false,
@@ -652,7 +652,7 @@ mod tests {
             "stock_main": { "size": 1, "sha256": "0".repeat(64) },
             "base_main": { "size": 1, "sha256": "0".repeat(64) },
             "target_main": { "size": 1, "sha256": "0".repeat(64) },
-            "output": { "filename": "Z_8_AIO_0503p0.bin", "size": 1, "sha256": "0".repeat(64) }
+            "output": { "filename": "Z_8_AIO_0503p1.bin", "size": 1, "sha256": "0".repeat(64) }
         });
         fs::write(dir.join("release-manifest.json"), serde_json::to_string_pretty(&rel).unwrap()).unwrap();
     }

@@ -813,7 +813,7 @@ mod tests {
 
         let header = serde_json::json!({
             "schema": PATCH_SCHEMA,
-            "firmware_version": "05.03.p0",
+            "firmware_version": "05.03.p1",
             "build_id": "0x01020304",
             "record_count": 2,
             "stock_main": { "size": stock.len(), "sha256": sha256_bytes(&stock) },
@@ -829,7 +829,7 @@ mod tests {
 
         let manifest = ReleaseManifest {
             schema: "z8-modfusion-release/v4".into(),
-            firmware_version: "05.03.p0".into(),
+            firmware_version: "05.03.p1".into(),
             build_id: "0x01020305".into(),
             base_build_id: "0x01020304".into(),
             device_verified: false,
@@ -864,7 +864,7 @@ mod tests {
                 sha256: sha256_bytes(&expected),
             },
             output: FileRef {
-                filename: "Z_8_AIO_0503p0.bin".into(),
+                filename: "Z_8_AIO_0503p1.bin".into(),
                 size: 100,
                 sha256: "0".repeat(64),
             },
@@ -887,7 +887,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let manifest = ReleaseManifest {
             schema: "z8-modfusion-release/v4".into(),
-            firmware_version: "05.03.p0".into(),
+            firmware_version: "05.03.p1".into(),
             build_id: "0x01020305".into(),
             base_build_id: "0x01020304".into(),
             device_verified: false,
@@ -940,7 +940,7 @@ mod tests {
             .join("..")
             .join("..");
         let stock_path = repo_root.join("build/inputs/firmware/Z_8_0311.bin");
-        let patch_path = repo_root.join("build/aio-z8ext/Z_8_AIO_0503p0.patch");
+        let patch_path = repo_root.join("build/aio-z8ext/Z_8_AIO_0503p1.patch");
         if !stock_path.is_file() || !patch_path.is_file() {
             return;
         }
