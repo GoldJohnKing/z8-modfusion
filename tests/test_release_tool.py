@@ -138,12 +138,17 @@ def manifest():
 
 
 def test_manifest_loads_and_stays_internally_consistent():
+    from z8aio.identity import DEFAULT_VERSION
+
     m = release.load_manifest(ROOT_MANIFEST)
     # 不写模型：补丁结果就是最终 MAIN
     assert m.target_main == m.base_main
-    assert m.patch.filename == "Z_8_AIO_0504p0.patch"
+    # 清单与 identity 同源：版本等于 DEFAULT_VERSION，文件名由版本拼出
+    assert m.version == DEFAULT_VERSION
+    compact = DEFAULT_VERSION.replace(".", "")
+    assert m.patch.filename == f"Z_8_AIO_{compact}.patch"
     assert m.stock.filename == "Z_8_0311.bin"
-    assert m.output.filename == "Z_8_AIO_0504p0.bin"
+    assert m.output.filename == f"Z_8_AIO_{compact}.bin"
     assert m.card_models.filename == "card-models.json"
     assert m.card_assets.filename == "rules/card-assets.json"
     # 发布说明与清单同源：notes 引用 build_id 与升级包哈希
