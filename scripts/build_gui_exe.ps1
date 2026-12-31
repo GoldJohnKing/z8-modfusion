@@ -42,9 +42,13 @@ foreach ($tool in @("cargo", "bun", "wsl.exe")) {
 }
 
 $cargoToml = Get-Content -Path $CargoTomlPath -Raw -Encoding UTF8
-$versionMatch = [regex]::Match($cargoToml, '(?ms)^\[package\].*?^version\s*=\s*"([^"]+)"')
+$packageSection = [regex]::Match($cargoToml, '(?ms)^\[package\].*?(?=^\[|\z)')
+if (-not $packageSection.Success) {
+    throw "读不到 [package] 段：$CargoTomlPath。"
+}
+$versionMatch = [regex]::Match($packageSection.Value, '(?m)^version\s*=\s*"([^"]+)"')
 if (-not $versionMatch.Success) {
-    throw "读不到 GUI 版本号：$CargoTomlPath 的 [package] 段没有 version。"
+    throw "读不到 GUI 版本号：$CargoTomlPath 的 [package] 段没有 version = ""..."" 这一行。"
 }
 $version = $versionMatch.Groups[1].Value
 
