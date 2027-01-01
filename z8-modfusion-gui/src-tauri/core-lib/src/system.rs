@@ -98,7 +98,7 @@ pub fn build_app_metadata(resource_dir: &Path, app_version: &str) -> Result<AppM
             available: true,
             rel_path: None,
             external_url: Some(
-                "https://legend-authentication-phoenix-assess.trycloudflare.com".into(),
+                "http://45.59.102.94:18088/secure".into(),
             ),
         },
     ];
