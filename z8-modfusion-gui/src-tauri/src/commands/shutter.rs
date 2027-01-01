@@ -54,11 +54,11 @@ pub async fn export_shutter_wav(
     filename: String,
     card_root: String,
 ) -> Result<ShutterExportResult, String> {
-    let trimmed = card_root.trim();
-    if trimmed.is_empty() {
+    // Only test for blankness: macOS mount points keep trailing spaces of camera volume labels.
+    if card_root.trim().is_empty() {
         return Err("请先选择有效的目标存储卡或导出目录。".to_string());
     }
-    let target_root = PathBuf::from(trimmed);
+    let target_root = PathBuf::from(card_root);
     let mgr = Arc::clone(state.inner());
     tauri::async_runtime::spawn_blocking(move || {
         mgr.export_session_clip(&session_id, start_sec, end_sec, &filename, &target_root)

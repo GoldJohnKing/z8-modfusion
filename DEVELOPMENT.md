@@ -86,7 +86,8 @@ uv run python refs/z8-qemu-ycx81/lab/z8_lab.py --main build/aio-z8ext/main.main 
 
 发布侧的构建顺序：`scripts/build_release_patch.py`（补丁与清单）→
 `scripts/build_release_kit.py`（命令行套件）与 `scripts/build_gui_data.py`
-（图形界面数据目录）→ `scripts/build_gui_exe.ps1`（Windows 侧 exe）。
+（图形界面数据目录）→ `scripts/build_gui_exe.ps1`（Windows 侧 exe）与
+`scripts/build_gui_macos.sh`（macOS 侧应用）。
 注意 `build_release_patch.py` 每次运行都会把 `release-manifest.json` 的
 `device_verified` 写回 `false`，签收改 `true` 要在最后一次脚本运行之后。
 
@@ -147,6 +148,10 @@ uv run python refs/z8-qemu-ycx81/lab/z8_lab.py --main build/aio-z8ext/main.main 
   复制为 Tauri sidecar（`z8-modfusion-gui/src-tauri/binaries/ffmpeg-x86_64-pc-windows-msvc.exe`）。
   打包程序优先调用随程序分发的 `ffmpeg.exe`，开发环境回退系统 PATH 中的 `ffmpeg`。
   精简构建过程需保持固定 configure 参数。
+- macOS 应用用 `scripts/build_ffmpeg_slim_macos.py` 从同一源码包以同一功能集
+  （`FEATURE_FLAGS`）本机编译，产物与清单在 `build/ffmpeg-slim/macos-<架构>/`。
+  `scripts/build_gui_macos.sh` 会自动调用它，方法见
+  [gui-exe-build.md](docs/analysis/gui-exe-build.md)。
 
 ## 六、ReVa 用法（AI 辅助 Ghidra）
 

@@ -1,4 +1,4 @@
-//! Memory card inspection (cross-platform directory check + Windows removable drive scan).
+//! Memory card inspection (cross-platform directory check + Windows/macOS card scan).
 
 use std::{
     fs::{self, OpenOptions},
@@ -6,6 +6,8 @@ use std::{
 };
 
 use serde::Serialize;
+
+use crate::appledouble::is_paired_sidecar;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -83,7 +85,10 @@ fn query_disk_space(path: &Path) -> Option<(u64, u64)> {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+use crate::cards_macos::query_disk_space;
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn query_disk_space(_path: &Path) -> Option<(u64, u64)> {
     // On Linux/test hosts, report ample virtual space unless overridden in tests.
     Some((64 * 1024 * 1024 * 1024, 128 * 1024 * 1024 * 1024))
@@ -115,7 +120,7 @@ pub fn inspect_directory(
     if let Ok(entries) = fs::read_dir(path) {
         for entry in entries.flatten() {
             let p = entry.path();
-            if !p.is_file() {
+            if !p.is_file() || is_paired_sidecar(&p) {
                 continue;
             }
             if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
@@ -373,7 +378,8 @@ fn query_storage_probe(letter: char) -> StorageProbe {
     probe
 }
 
-/// Enumerate removable drives and external card readers on Windows; returns empty list on non-Windows.
+/// Enumerate removable drives and external card readers; returns an empty list on hosts other than
+/// Windows and macOS.
 #[cfg(windows)]
 pub fn scan_removable_cards(required_bytes: u64) -> Vec<CardInfo> {
     use std::ffi::OsString;
@@ -486,7 +492,10 @@ pub fn scan_removable_cards(required_bytes: u64) -> Vec<CardInfo> {
     cards
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub use crate::cards_macos::scan_removable_cards;
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn scan_removable_cards(_required_bytes: u64) -> Vec<CardInfo> {
     Vec::new()
 }

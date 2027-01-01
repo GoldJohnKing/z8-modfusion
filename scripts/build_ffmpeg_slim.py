@@ -77,18 +77,7 @@ PARSERS = "aac,aac_latm,ac3,flac,mpegaudio,opus,vorbis,dca,mlp,tak"
 # aresample is required by the ffmpeg CLI for sample-rate and format
 # conversion; the other filters enabled automatically by --enable-ffmpeg are
 # enough to pass audio through to the pcm_f32le muxer.
-CONFIGURE_FLAGS = [
-    "--prefix=/opt/ffmpeg-slim",
-    "--target-os=mingw32",
-    "--arch=x86_64",
-    f"--cross-prefix={CROSS_PREFIX}",
-    f"--cc={CROSS_PREFIX}clang",
-    f"--cxx={CROSS_PREFIX}clang++",
-    f"--ar={CROSS_PREFIX}ar",
-    f"--ranlib={CROSS_PREFIX}ranlib",
-    f"--strip={CROSS_PREFIX}strip",
-    f"--nm={CROSS_PREFIX}nm",
-    f"--windres={CROSS_PREFIX}windres",
+FEATURE_FLAGS = [
     "--disable-everything",
     "--disable-doc",
     "--disable-debug",
@@ -107,6 +96,20 @@ CONFIGURE_FLAGS = [
     "--enable-encoder=pcm_f32le",
     "--enable-muxer=pcm_f32le",
     "--enable-bsf=null,aac_adtstoasc",
+]
+CONFIGURE_FLAGS = [
+    "--prefix=/opt/ffmpeg-slim",
+    "--target-os=mingw32",
+    "--arch=x86_64",
+    f"--cross-prefix={CROSS_PREFIX}",
+    f"--cc={CROSS_PREFIX}clang",
+    f"--cxx={CROSS_PREFIX}clang++",
+    f"--ar={CROSS_PREFIX}ar",
+    f"--ranlib={CROSS_PREFIX}ranlib",
+    f"--strip={CROSS_PREFIX}strip",
+    f"--nm={CROSS_PREFIX}nm",
+    f"--windres={CROSS_PREFIX}windres",
+    *FEATURE_FLAGS,
     "--extra-cflags=-O2",
     "--extra-ldflags=-s",
 ]
