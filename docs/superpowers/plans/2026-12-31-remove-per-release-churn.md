@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - 开始前先提交当前工作区里未提交的 05.04.p0 迁移改动（14 个文件）。本方案的 Task 1、2、3、5 会改同一批文件，不先提交会把迁移和清理混在一个 diff 里。
-- 全程不运行 `scripts/build_release_patch.py`、`scripts/build_release_kit.py`、`scripts/build_gui_data.py`。第一个脚本每次运行都把 `device_verified` 写回 false 并重写清单。整个方案执行前后，`git diff release-manifest.json` 必须为空。
+- 全程不运行 `scripts/build_release_patch.py`、`scripts/build_release_kit.py`、`scripts/build_gui_data.py`。第一个脚本每次运行都会重写清单。整个方案执行前后，`git diff release-manifest.json` 必须为空。
 - 不改 `refs/` 下的子模块，不改 `DEFAULT_VERSION` 的值，不改 `z8ext_base.py` 里任何哈希、VA、Build ID 的值。
 - 每个任务结束时在仓库根目录运行 `uv run pytest`（快速档）并通过。全部任务完成后运行 `uv run pytest -o addopts= -m "not release"`。
 - Commit message 用英文。Markdown 文档只写当前状态，不写变更经过，不新增版本号与哈希。`scripts/build_gui_exe.ps1` 必须保留文件头的 UTF-8 BOM（前三字节 ef bb bf）。
