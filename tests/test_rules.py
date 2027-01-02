@@ -23,7 +23,7 @@ from z8aio.writeset import Write
 VA_BASE = 0x40160000
 
 
-def _entry(site: str, rule: str = R2_CHAIN, parties=("fenestra", "spaf", "cardwav")) -> Entry:
+def _entry(site: str, rule: str = R2_CHAIN, parties=("layer-a", "layer-b", "layer-c")) -> Entry:
     return Entry(site=site, parties=list(parties), rule=rule, action="test")
 
 
@@ -63,7 +63,7 @@ def test_single_writer_rejects_double_owner_outside_whitelist():
 
 def test_single_writer_whitelist_allows_identity_overlap():
     wl = identity_whitelist()
-    owners = {off: {"fenestra", "spaf", "cardwav"} for off, _ in wl}
+    owners = {off: {"layer-a", "layer-b", "layer-c"} for off, _ in wl}
     assert_single_writer(owners)  # 身份位点多写者合法（R4 单写者终写）
 
 
@@ -133,6 +133,6 @@ def test_conflict_spans_and_assert_coverage_parties():
     ok_entry = [_entry("range:0x40160010-0x40160018", parties=("fenestra", "z8aio/chain"))]
     assert_coverage(ok_entry, spans)
 
-    missing_party = [_entry("range:0x40160010-0x40160018", parties=("fenestra", "spaf"))]
+    missing_party = [_entry("range:0x40160010-0x40160018", parties=("layer-a", "layer-b"))]
     with pytest.raises(UncoveredConflict, match="parties"):
         assert_coverage(missing_party, spans)

@@ -72,14 +72,13 @@ uv run python refs/z8-qemu-ycx81/lab/z8_lab.py --main build/aio-z8ext/main.main 
 
 | 值 | 存放处 |
 |---|---|
-| 十个子模块的固定提交 | git 子模块索引（`git submodule status` 可见），URL 在 `.gitmodules` |
+| 各子模块的固定提交 | git 子模块索引（`git submodule status` 可见），URL 在 `.gitmodules` |
 | 原厂包与 stock MAIN 的哈希 | `src/z8aio/fixtures.py` |
 | 底座产物哈希、Build ID、字体哈希 | `src/z8aio/z8ext_base.py` |
 | NFP 工具包与 bundle 的哈希、子模块提交号 | `src/z8aio/z8ext_nfp.py` |
-| spaf 输入文件哈希 | `src/z8aio/harvest/spaf.py` |
 | 合成产物、预编译补丁、card-models、card-assets 的大小与哈希 | `release-manifest.json`（发布脚本重写） |
 | 卡上资源文件逐文件清单 | `rules/card-assets.json` |
-| 三层写入对账表 | `rules/reconciliation.json`（合成时强制执行） |
+| 合成对账表 | `rules/reconciliation.json`（合成时强制执行） |
 | 内嵌配套工具与手册的哈希 | `scripts/build_gui_data.py` |
 | GUI 程序版本号（exe 文件名与关于页） | `z8-modfusion-gui/src-tauri/Cargo.toml`（tauri.conf.json 不写 version，Tauri 回落到它；build_gui_exe.ps1 从它读版本命名 exe） |
 | FFmpeg 源码与产物校验 | `scripts/build_ffmpeg_slim.py` 与 `build/ffmpeg-slim/manifest.json` |
@@ -95,7 +94,6 @@ uv run python refs/z8-qemu-ycx81/lab/z8_lab.py --main build/aio-z8ext/main.main 
 | NikonFirmwarePatch | `refs/NikonFirmwarePatch` | tag v0.5.2 | 底座里的 NFP 单元，GPL-3.0-only。bundle 的回退窗口另需要 v0.4.0 tag（仓库里有该 tag 对象） |
 | z8-extended | `refs/z8-extended` | merge-20270102 分支的固定提交 | C 4.71 底座来源（含嵌套子模块 `ui` 与内置 `card-wav` 模块），GPL-3.0-only 带 NOTICE 署名条款 |
 | Z8UI | `refs/Z8UI` | main 的固定提交 | LVGL 9 + OpenVG 界面后端（含嵌套子模块 `lvgl`），GPL-3.0-only，内嵌 LVGL 为 MIT |
-| z8-single-point-subject-detection | `refs/z8-single-point-subject-detection` | tag v36-lite | spaf，GPL-3.0 |
 | z8-qemu-ycx81 | `refs/z8-qemu-ycx81` | main 的固定提交 | Z8 全系统仿真与 lab，引导冒烟与探针都跑在它上面 |
 | expeed7-models | `refs/expeed7-models` | main 的固定提交 | 对焦优化模型权重来源。CC BY-NC-SA 4.0 加摄影商用例外（LICENSE、EXCEPTIONS.md、NOTICE.md 随 GUI 数据目录分发），分发约束见 docs/release-assets.md |
 | nikon-fw-key-tool | `nikon-fw-key-tool` | main 的固定提交 | MAIN 解密。密钥恢复需要 Z6/Z7II/Z50 三机型原厂包 |

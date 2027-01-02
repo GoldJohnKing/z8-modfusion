@@ -9,7 +9,7 @@ DEVELOPMENT.md；需要做固件、构建、逆向或 QEMU 相关工作前先读
 - 阶段收尾跑 `uv run pytest -o addopts= -m "not release and not base"`（约四到五分钟，真实构建与解密的集成测试）。
 - 发布前或产物对账跑 `uv run pytest -o addopts= -m "not base" --durations=25`（约六分钟：release 档的产物对账与合成固件的 QEMU 引导冒烟，需要先备齐 build/ 产物与原厂包）。
 - 换底座、改底座构建命令、换工具链或换 NFP bundle 之后跑一次全量 `uv run pytest -o addopts=`（含 base 档，约十九分钟）。
-- `release` 标记覆盖两类测试：产物对账（比对 `release-manifest.json` 与本地产物，先跑 `scripts/build_release_patch.py`）与合成固件的 QEMU 引导冒烟及链上探针（需要 QEMU 与底座缓存）。`base` 标记覆盖上游属性的测试：底座与 NFP bundle 的可复现性双跑、纯底座的 QEMU 冒烟与探针、卡目录兼容（空 FENESTRA 目录、三个位置的 SAFE.FLAG、r17 老卡）。这些属性不随叠加层变化，所以不进每次发布的门禁。
+- `release` 标记覆盖两类测试：产物对账（比对 `release-manifest.json` 与本地产物，先跑 `scripts/build_release_patch.py`）与合成固件的 QEMU 引导冒烟及链上探针（需要 QEMU 与底座缓存）。`base` 标记覆盖上游属性的测试：底座与 NFP bundle 的可复现性双跑、纯底座的 QEMU 冒烟与探针、卡目录兼容（空 FENESTRA 目录、三个位置的 SAFE.FLAG、r17 老卡）。这些属性只取决于底座，所以不进每次发布的门禁。
 
 ## 固定值与文档规则
 

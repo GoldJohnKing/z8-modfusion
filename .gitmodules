@@ -1,9 +1,6 @@
 [submodule "refs/NikonFirmwarePatch"]
 	path = refs/NikonFirmwarePatch
 	url = https://github.com/XinmiaoZhao/NikonFirmwarePatch.git
-[submodule "refs/z8-single-point-subject-detection"]
-	path = refs/z8-single-point-subject-detection
-	url = https://github.com/South-Bridge/z8-single-point-subject-detection.git
 [submodule "nikon-fw-key-tool"]
 	path = nikon-fw-key-tool
 	url = https://github.com/mkx173/nikon-fw-key-tool.git

@@ -14,7 +14,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 - z8-extended 扩展：入口在“设定菜单”第 0 行 `Z8 扩展设置`，根页有 10 行，提供连续实况照片、胶片模拟与三风格高光柔焦 HDF、实时 3D LUT 调色、C64 Picture Control 滤镜槽、竖屏录像、原生慢与快动作 S&Q、人脸优先与注册、AI 对焦策略，另带只读诊断页和每行的帮助页。固件自带默认的胶片颗粒数据，卡上放 `ZF_GRAIN.BIN` 时优先用卡上的。
 - NikonFirmwarePatch：N-RAW 3:2 / Open Gate、N-RAW 四档画质、ProRes 画质选项、H.265 码率控制、变形宽银幕反挤压显示、N-Log / S-Log3 / Log3G10 三种 Log 曲线、SDR HEIF、4:3 / 2.39:1 / 65:24 照片画幅、机内 Pixel Shift 像素位移合成、RAW 不裁切、C15 / C30 / C60 / C120 RAW 预拍。
-- 单点 AF 主体侦测（单点 AF 模式下使用主体识别引擎，对焦框与主体识别框同时显示）。
+- 主体识别开关（z8-extended 的 subject-af 模块）：按对焦区域分别开关主体识别，照片 10 项、视频 7 项。单点 AF 与动态区域 AF 也能用主体识别引擎，对焦框与主体识别框同时显示。
 - 对焦优化模型：16 个类别，分两种。替换权重类是人物、动物、鸟类、车辆、飞机五类主体识别模型加自动模式动物、车辆两类对象分类模型，可选版本或原厂；增强类是飞鸟主路雷达、飞鸟与人物高清副路、自动主体高清、鸟眼精修、VIP 人脸识别与人体续追等模型，固件里没有原厂对应，功能启停靠相机的 Z8 扩展设置菜单。模型文件全部来自 expeed7-models，由图形界面程序按选择写进存储卡的 `FWEXT` 目录，固件从卡上读取。
 - 存储卡自定义 WAV 快门音，配图形界面里的快门声剪辑工具。
 
@@ -51,10 +51,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 - 各类模型的默认选择见 `card-models.json`。模型文件全部来自 expeed7-models；鸟类的 TRUNK1 版本与贴吧 E7.5-preview 发布的同名文件相同，V5_1 和 V5_384 是上游新增档位，这些都没有本项目的真机验证记录。在图形界面第一步展开「自定义对焦优化模型」，四组类别按需切换版本；替换权重类可以恢复原厂（不放文件），增强类总是放置所选版本。详见 [功能清单](docs/feature-catalog.md)。
 - 增强类模型的实际识别效果没有本项目的真机验证结论；上游离线测量里的检出与误报取舍见上游仓库文档。
 - `ZF_GRAIN.BIN` 现在随图形界面程序分发，写入时总是写进卡上的 `FWEXT`。这个文件是从尼康固件里提取的相机素材，z8-extended 不分发它，本项目同样没有它的分发许可。分发它的风险由本项目维护者承担。固件本身也自带一份默认颗粒数据。卡上这个文件的效果没有真机验证结论。
-- 上游单点主体侦测（`z8-single-point-subject-detection`）在设置块初始全零时默认关闭所有对焦模式的主体识别开关。Z8 ModFusion 首次刷机时默认开启照片全部 10 项与视频全部 7 项（历史版本上真机验证过），同时保留旧版已有配置。如果重设清零该设置块，也会按同样逻辑重新全开，但“重设全部设置”是否清零该块尚未实测。详情见 [功能清单（ModFusion 自有适配与工具）](docs/feature-catalog.md#4-modfusion-自有适配与工具)。
-- A/B 设置银行切换后，单点主体侦测的勾选状态可能丢失。
-- “重设全部设置”对单点主体侦测选项的影响尚未测试。
-- Live Photo 录制期间不播放自定义 WAV 快门音，关闭 Live Photo 后恢复。
+- 主体识别开关默认与原厂一致：单点 AF 和动态区域 AF 的主体识别默认不开，要用时到「Z8 扩展设置 → 主体识别开关」里打开。
 - S&Q 激活时录像固定静音，S&Q 子菜单里没有静音开关。
 - 下面几条是历史版本上的真机报告，在本版上没有重新验证，问题是否还存在没有结论。第一，胶片颗粒与高光柔焦 HDF 对 HIF 照片不生效，或者时生效时不生效。第二，连续拍摄 JPEG 时 HDF 时而生效、时而不生效。第三，LUT 选择页的黑色露边只在模拟器里确认没有出现，真机上没有单独结论。第四，拍后自动回看是否显示胶片模拟、HDF 或 3D LUT 预览效果没有单独结论，确认之前如果自动回看不显示，手动按 Playback 按钮查看。
 - 固件数据更新后，Windows 图形界面程序要在 Windows 侧按新的数据目录重建，否则生成的不是新版固件。构建方法见 [图形界面程序构建方法](docs/analysis/gui-exe-build.md)。
@@ -72,7 +69,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 图形界面程序内嵌预编译基础补丁、卡上资源文件（含替换权重与增强类模型，清单是入库的 `rules/card-assets.json`）、卡上模型文件清单 `card-models.json`、三份 expeed7-models 许可文件、两份离线配套工具网页、NikonFirmwarePatch 的 F LUT 压缩包、z8-extended 作者的两份使用手册，以及本项目用 LLVM-MinGW 精简构建的 FFmpeg 可执行文件。用户提供官方 C 3.11 固件后，程序在本地应用补丁、生成升级包并校验结果，随后把固件和所选模型写进用户选择的存储卡；固件里不含任何模型。补丁只有一份，生成的升级包也只有一份，发布清单 `release-manifest.json` 记录卡上模型文件清单和卡上资源清单。补丁格式和冻结哈希见 [release-manifest.json](release-manifest.json) 与 [Release 资产清单](docs/release-assets.md)。
 
-本项目自有代码采用 AGPL-3.0 许可证，见 [LICENSE](LICENSE)。各子模块保留原许可证：z8-extended 是 GPL-3.0-only，它的 NOTICE 按 GPL 第 5 节和第 7(b) 条要求再分发时保留版权声明（Copyright (c) 2026 YCX81）、注明基于 YCX81/z8-extended、标明修改和日期，并以 GPL-3.0-only 公开对应源码。本项目对它只做整合和适配，源码都在本仓库。z8-card-wav 是 GPL-3.0-only，spaf 是 GPL-3.0，NikonFirmwarePatch 是 GPL-3.0-only，z8-qemu-ycx81 是 GPL-2.0-or-later，nikon-slot-manager 是 MIT 许可证。expeed7-models 的权重采用 CC BY-NC-SA 4.0 加摄影商用例外，本项目按其署名、保留许可文件和非商用条款分发，三份许可文件随图形界面程序分发并在帮助窗口「组件与许可」展示。`ZF_GRAIN.BIN` 是从尼康固件提取的素材，版权归 Nikon，本项目没有它的分发许可，分发风险由维护者承担。lut-to-np3 采用 AGPL-3.0-only 许可证并附带 NOTICE.md。这几项的分发约束见 [Release 资产清单](docs/release-assets.md)。图形界面程序基于 Tauri v2（Rust + 系统 WebView2）与 Preact 构建，界面图标使用 Lucide（ISC 许可证），直接复用系统字体栈。图形界面程序内嵌的精简 FFmpeg 使用 LGPL-2.1-or-later 许可证，许可原文、构建来源和校验值随程序内嵌，并在「帮助与关于」页面中展示。
+本项目自有代码采用 AGPL-3.0 许可证，见 [LICENSE](LICENSE)。各子模块保留原许可证：z8-extended 是 GPL-3.0-only，它的 NOTICE 按 GPL 第 5 节和第 7(b) 条要求再分发时保留版权声明（Copyright (c) 2026 YCX81）、注明基于 YCX81/z8-extended、标明修改和日期，并以 GPL-3.0-only 公开对应源码。本项目对它只做整合和适配，源码都在本仓库。NikonFirmwarePatch 是 GPL-3.0-only，z8-qemu-ycx81 是 GPL-2.0-or-later，nikon-slot-manager 是 MIT 许可证。expeed7-models 的权重采用 CC BY-NC-SA 4.0 加摄影商用例外，本项目按其署名、保留许可文件和非商用条款分发，三份许可文件随图形界面程序分发并在帮助窗口「组件与许可」展示。`ZF_GRAIN.BIN` 是从尼康固件提取的素材，版权归 Nikon，本项目没有它的分发许可，分发风险由维护者承担。lut-to-np3 采用 AGPL-3.0-only 许可证并附带 NOTICE.md。这几项的分发约束见 [Release 资产清单](docs/release-assets.md)。图形界面程序基于 Tauri v2（Rust + 系统 WebView2）与 Preact 构建，界面图标使用 Lucide（ISC 许可证），直接复用系统字体栈。图形界面程序内嵌的精简 FFmpeg 使用 LGPL-2.1-or-later 许可证，许可原文、构建来源和校验值随程序内嵌，并在「帮助与关于」页面中展示。
 
 ## 文档导航
 
@@ -84,7 +81,6 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 | [Release 资产清单](docs/release-assets.md) | 发布文件、许可和分发注意事项 |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | 开发环境、工具链与固定值位置 |
 | [真机分阶段刷写方案](docs/plan-device-stages.md) | 真机验证的阶段、步骤与收尾流程 |
-| [扩展拍摄菜单库持久化分析](docs/analysis/extbank-persistence.md) | 开关跨重启回 OFF 的根因（spaf 层劫持 DS 条目表字段）、修复与验证状态 |
 | [图形界面程序构建方法](docs/analysis/gui-exe-build.md) | Windows 程序的构建与自检方法 |
 
 ## 致谢 / Acknowledgments
@@ -93,7 +89,6 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 - [YCX81/z8-extended](https://github.com/YCX81/z8-extended)：感谢 **YCX81** 的 z8-extended 扩展固件。本项目的底座、扩展菜单、实况照片、胶片模拟与 HDF、3D LUT 调色、C64 滤镜槽、竖屏录像、慢与快动作、人脸优先和对焦策略都来自这个项目。程序内嵌的两份使用手册也由 YCX81 编写。z8-extended 的 NOTICE 写明，它的部分模块改编自 PIPA 的 Fenestra-Z8-C311-source，在此一并致谢。
 - [XinmiaoZhao/NikonFirmwarePatch](https://github.com/XinmiaoZhao/NikonFirmwarePatch)：感谢 **Xinmiao Zhao** 及该项目的所有贡献者。该项目实现了 N-RAW 3:2 / Open Gate、ProRes 画质选项、H.265 码率控制、Log 色彩模式扩展、SDR HEIF、照片画幅比例扩展、机内 Pixel Shift 像素位移合成、RAW 不裁切和 RAW 预拍等功能。
-- [South-Bridge/z8-single-point-subject-detection](https://github.com/South-Bridge/z8-single-point-subject-detection)：感谢 **South-Bridge** 提供的单点 AF 主体侦测补丁，使单点自动对焦模式也能够使用相机原有的主体识别引擎，并支持 AF 对焦框与主体识别框同时显示，以及主体侦测选项的状态持久化。
 - [PIPA12344/z8-card-wav](https://github.com/PIPA12344/z8-card-wav)：感谢 **PIPA12344** 提供的存储卡自定义 WAV 快门音功能，使用户能够从存储卡加载和管理自己的快门声音。同时感谢该项目所继承的上游实现作者 **s3lemming**，以及 [z9-firmware-patch](https://github.com/s3lemming/z9-firmware-patch) 项目的相关贡献者。
 - [YCX81/expeed7-models](https://github.com/YCX81/expeed7-models)：感谢 **YCX81** 和 **RdWing** 提供的 EXPEED 7 模型优化权重。本项目随图形界面程序分发全部 16 个类别的模型（主体识别与对象分类的替换权重、飞鸟雷达、副路高清、鸟眼精修、VIP 人脸与人体续追等增强类），按 CC BY-NC-SA 4.0 加摄影商用例外分发，由用户选择后写进存储卡。
 - 百度贴吧尼康吧吧友「残念ながら.」（项目 E7.5-preview，https://tieba.baidu.com/p/11307392932）：感谢提供的鸟类对焦模型 TRUNK1，上游仓库收录了同一份文件，本项目的鸟类版本里保留了它。

@@ -5,9 +5,9 @@
 - 输入：用户自备原厂 Z_8_0311.bin + 预编译补丁（copy/data 记录，
   不携带原厂固件内容）；
 - 流程：校验原厂包 → 提取 stock MAIN → 应用补丁（结果哈希钉死为
-  冻结合成 MAIN）→ 封包复用 z8aio.envelope.repack（与 compose() 第 7
-  步完全相同的代码路径，内部 import refs/z8-card-wav 的 z8cardwav，
-  纯 Python 标准库）→ 读回验证（z8cardwav.stack.unpack 独立解析）；
+  冻结合成 MAIN）→ 封包复用 z8aio.envelope.repack（与 compose()
+  第 3 步同一条代码路径，纯 Python 标准库）→ 读回验证（z8aio.envelope.unpack
+  独立解析）；
 - 校验：输入哈希与身份、补丁记录结构、补丁结果冻结哈希、输出冻结
   哈希；产物升级包 + verification.json（PASS/FAIL/NOT_RUN）。
 
@@ -15,7 +15,7 @@
 补丁结果就是最终 MAIN，流程里没有写模型的一步，也不再有模型组合表。
 
 本模块不重新编译补丁、不整合功能、不改变固件内容。发布套件镜像仓库
-目录布局（src/z8aio 子集 + refs/z8-card-wav 子集），因此同一代码在
+目录布局（src/z8aio 子集），因此同一代码在
 仓库与用户套件中均可运行。补丁生成（render_patch/diff_records）是
 开发侧功能，需要 numpy；用户侧流程不触碰。
 """
@@ -737,7 +737,7 @@ def apply_patch_stream(
 def load_stock(path: Path, manifest: Manifest, log: CheckLog) -> tuple[bytes, object]:
     """校验并解析原厂包：存在、大小、SHA-256、官方输入、容器结构。
 
-    返回 (原始字节, z8cardwav.envelope.Package)。Package 自身完成
+    返回 (原始字节, z8aio.envelope.Package)。Package 自身完成
     XOR 表恢复与全结构校验；require_official_input 额外钉死官方哈希。
     """
     path = Path(path)
@@ -802,7 +802,7 @@ def verify_package_bytes(
 ) -> None:
     """对生成包做结构读回与冻结参考比对。
 
-    读回用 z8cardwav.stack.unpack（独立解析：SHA1、包 CRC16、模块目录、
+    读回用 z8aio.envelope.unpack（独立解析：SHA1、包 CRC16、模块目录、
     逐模块 CRC、模块名、未选模块与原厂逐字节一致、总长），再比对读回
     EG 与「补丁结果 MAIN + CRC16 尾巴」逐字节一致。
     """
@@ -879,10 +879,10 @@ def build_package(
     expected_output_size: int | None = None,
     expected_output_sha256: str | None = None,
 ) -> bytes:
-    """封包：复用 z8aio.envelope.repack_package（与 compose() 第 7 步同源）。
+    """封包：复用 z8aio.envelope.repack_package（与 compose() 第 3 步同源）。
 
     调用方已持有解包后的 stock_pkg（如 load_stock 返回值）时直接复用，
-    重封与读回共享同一实例；未传入时仅构造一次 z8cardwav.envelope.Package。
+    重封与读回共享同一实例；未传入时仅构造一次 z8aio.envelope.Package。
     """
     from .envelope import repack_package
 
@@ -2049,9 +2049,7 @@ def _kit_readme(m: Manifest) -> str:
 def build_kit(out_dir: Path, *, patch_source: Path | None = None) -> Path:
     """组装用户侧固件生成套件目录（发布维护者用）。
 
-    布局镜像仓库：scripts/ + src/z8aio 子集 + refs/z8-card-wav vendor 子集
-    （GPL-3.0-only，原样复制并保留许可文件，逐文件对照上游
-    source-manifest.json 核对哈希）+ release-manifest.json +
+    布局镜像仓库：scripts/ + src/z8aio 子集 + release-manifest.json +
     docs/release-user-guide.md + README.txt + inputs/预编译补丁 + card-models.json（套件根目录），
     末尾生成覆盖全部文件的 SHA256SUMS.txt。
 

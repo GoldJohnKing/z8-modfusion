@@ -161,18 +161,6 @@ pub fn build_app_metadata(resource_dir: &Path, app_version: &str) -> Result<AppM
             docs: vec![LicenseDocMeta { label: "NOTICE".into(), file: "nfp-NOTICE.md".into() }],
         },
         ComponentLicenseEntry {
-            id: "spaf".into(),
-            name: "z8-single-point-subject-detection".into(),
-            license: "GPL-3.0".into(),
-            summary: "单点 AF 主体侦测功能。".into(),
-            url: Some("https://github.com/South-Bridge/z8-single-point-subject-detection".into()),
-            warning: None,
-            docs: vec![
-                LicenseDocMeta { label: "GPL-3.0".into(), file: "spaf-LICENSE".into() },
-                LicenseDocMeta { label: "NOTICE".into(), file: "spaf-NOTICE".into() },
-            ],
-        },
-        ComponentLicenseEntry {
             id: "z8-card-wav".into(),
             name: "z8-card-wav".into(),
             license: "GPL-3.0-only".into(),

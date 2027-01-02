@@ -4,19 +4,18 @@
 
 固件身份以 `release-manifest.json` 为准。下面各表里的功能说明按上游文档和源码整理，除特别注明的地方外，在整合版本上都没有真机结论。
 
-### 整合结构：三层
+### 整合结构：两层
 
-本版的功能分三层，每层的来源和验证方式不同。
+本版的功能分两层，每层的来源和验证方式不同。
 
 1. 底座层：z8-extended（固定提交见子模块索引）。它从原厂 `Z_8_0311.bin` 构建，产物与原厂等长，NikonFirmwarePatch 以重定位包的形式叠在它里面。第 1 节和第 2 节的功能都在这一层。
-2. 叠加层：本项目在底座之上追加的写入。内容是 spaf（单点 AF 主体侦测）和把它接到底座上的几个跳板：文本链、N-RAW 画质快照恢复、bird-af 与 spaf 的调用重定位、单点主体侦测默认全开。合成时还剔除 spaf 对两条原厂设置条目的改动，让「扩展拍摄菜单库」开关能正常保存。第 3 节的 3.1 和第 4 节的适配在这一层。spaf 的单元和跳板放在 MAIN 末尾追加的四页里，布局只在 `src/z8aio/tail.py` 维护。
-3. 卡上文件层：对焦优化模型和 `ZF_GRAIN.BIN`。固件里不写任何模型，图形界面程序把用户选的文件放进存储卡的 `FWEXT` 目录，固件从卡上读取（第 3 节的 3.2）。这一层可以不改固件就换文件。
+2. 卡上文件层：对焦优化模型和 `ZF_GRAIN.BIN`。固件里不写任何模型，图形界面程序把用户选的文件放进存储卡的 `FWEXT` 目录，固件从卡上读取（第 3 节）。这一层可以不改固件就换文件。
 
-三层的固定值与合成记录见 [DEVELOPMENT.md](../DEVELOPMENT.md) 的第二节与 [release-manifest.json](../release-manifest.json)。
+两层的固定值与合成记录见 [DEVELOPMENT.md](../DEVELOPMENT.md) 的第二节与 [release-manifest.json](../release-manifest.json)。
 
 ### 1. z8-extended 扩展
 
-上游：[YCX81/z8-extended](https://github.com/YCX81/z8-extended)。全部功能直接编译在固件里，不需要插件文件，存储卡上只需要一个 `FWEXT` 目录。入口在「设定菜单」第 0 行 `Z8 扩展设置`（页面 `0x5D5`），提供实况照片、胶片模拟 / HDF、3D LUT 调色、C64 滤镜槽、竖屏录像、视频双卡录制、Gyroflow 数据、慢与快动作 (S&Q)、连拍速度、人脸优先与注册、对焦策略、DX 镜头允许 FX 画幅、诊断与恢复默认等入口。存储卡自定义 WAV 快门音的入口在原厂的「照相机声音」菜单，不在 `Z8 扩展设置` 里。每一行按机身 `?` 键可以打开多行可滚动的帮助页。卡上有 `SAFE.FLAG`，或者两张卡上都没有 `FWEXT` 目录时，扩展功能进入安全旁路，根页只剩 4 行。本节的截图来自上游仓库。
+上游：[YCX81/z8-extended](https://github.com/YCX81/z8-extended)。全部功能直接编译在固件里，不需要插件文件，存储卡上只需要一个 `FWEXT` 目录。入口在「设定菜单」第 0 行 `Z8 扩展设置`（页面 `0x5D5`），提供实况照片、胶片模拟 / HDF、3D LUT 调色、C64 滤镜槽、竖屏录像、视频双卡录制、Gyroflow 数据、慢与快动作 (S&Q)、连拍速度、人脸优先与注册、对焦策略、主体识别开关、CL / CH 预拍、DX 镜头允许 FX 画幅、诊断与恢复默认等入口。存储卡自定义 WAV 快门音的入口在原厂的「照相机声音」菜单，不在 `Z8 扩展设置` 里。每一行按机身 `?` 键可以打开多行可滚动的帮助页。卡上有 `SAFE.FLAG`，或者两张卡上都没有 `FWEXT` 目录时，扩展功能进入安全旁路，根页只剩 4 行。本节的截图来自上游仓库。
 
 | 功能 | 截图 | 项目来源 |
 |---|---|---|
@@ -33,10 +32,11 @@
 | 原生慢与快动作（S&Q）：提供 5 档慢动作（24p、25p、30p、50p、60p）和 6 档快动作（2x、4x、8x、12x、24x、30x）。H.264、H.265 和 Proxy MP4 走一条录制管线，ProRes 和 N-RAW 走另一条，两条管线都支持。入口有三处：视频拍摄菜单第 45 行（子菜单共 13 行）、g2 自定义控制第 94 项和 g1 视频 i 菜单第 39 项。S&Q 激活时录像固定静音，子菜单里没有静音开关，可用的档位随当前拍摄帧率限定。 | ![视频拍摄菜单第 45 行](https://raw.githubusercontent.com/YCX81/z8-extended/80f3a63bf7f56cbee4738c138c46f388f0c49529/docs/images/v717r31-video-menu-row45-sq.png) ![S&Q 菜单页](https://raw.githubusercontent.com/YCX81/z8-extended/80f3a63bf7f56cbee4738c138c46f388f0c49529/docs/images/c471-sq-page551-zh.png) ![g2 绑定 S&Q](https://raw.githubusercontent.com/YCX81/z8-extended/80f3a63bf7f56cbee4738c138c46f388f0c49529/docs/images/v717r31-g2-fn2-bound-sq.png) ![g1 视频 i 菜单的 S&Q](https://raw.githubusercontent.com/YCX81/z8-extended/80f3a63bf7f56cbee4738c138c46f388f0c49529/docs/images/v717r31-g1-imenu-bound-sq.png) | [z8-extended](https://github.com/YCX81/z8-extended/tree/80f3a63bf7f56cbee4738c138c46f388f0c49529) |
 | 前拨轮与照片 i 菜单切换 LUT：在 3D LUT 总开关开启时，按住已分配「设定优化校准/LUT」的按键并转动前拨轮，可循环切换卡上的 LUT（创意优化校准仍调效果级别）。照片 i 菜单（f1）另提供「选择 LUT」格子。切换 .cube 文件采用连续流式载入。 | 暂无截图 | [z8-extended](https://github.com/YCX81/z8-extended) |
 | 飞鸟对焦追踪（Bird AF）：随实时取景逐帧跟踪目标并扣除机身转动，快门 1/1250 秒起跟踪鸟头，支持相位对焦四线加权滤波、运动状态机预测、FTZ 镜头近目标减速以及非 3:2 画幅坐标适配。 | 暂无截图 | [z8-extended](https://github.com/YCX81/z8-extended) |
+| 主体识别开关：在「Z8 扩展设置 → 主体识别开关」里按对焦区域分别开关主体识别，照片 10 项（单点、动态区域 S/M/L、宽区域 S/L/C1/C2、3D 跟踪、自动区域），视频 7 项（单点、宽区域 S/L/C1/C2、主体追踪、自动区域）。每一项默认与原厂一致，单点和动态区域的主体识别要在这里打开。总开关关闭时恢复原厂行为。关闭一个原厂默认开启的区域时，原厂的主体识别和 z8-extended 的对焦模块（飞鸟对焦、人脸优先、AI 对焦）在这个区域一起停用。 | 暂无截图 | [z8-extended](https://github.com/YCX81/z8-extended) |
 | 高速连拍提速（C30 40 张/秒、C120 140 张/秒）：在「Z8 扩展设置 → 连拍速度」中分别开关，默认关闭。C30 提升到 40 张/秒（支持 FX 和 DX），C120 提升到 140 张/秒（FX，最慢快门 1/160 秒），借助 NFP 的 RAW 预拍管线工作。 | 暂无截图 | [z8-extended](https://github.com/YCX81/z8-extended) |
 | 视频双卡录制：在「Z8 扩展设置 → 视频双卡录制」中配置。常规视频（H.264 / H.265 / ProRes 422 HQ）支持双卡同步录制，RAW 代理（N-RAW / ProRes RAW HQ）支持仅主卡、仅副卡、双卡或不写，具备副卡空间检查、单卡故障停录保护和 FAT32 4 GB 自动停录。 | 暂无截图 | [z8-extended](https://github.com/YCX81/z8-extended) |
 | DX 镜头允许 FX 画幅：在「Z8 扩展设置」中就地开关，默认关闭。开启后接上 DX 镜头仍按所选影像区域和视频画面尺寸拍摄。 | 暂无截图 | [z8-extended](https://github.com/YCX81/z8-extended) |
-| CL / CH RAW 预拍（实验功能）：由原厂 d3 预拍设置控制，CL 和 CH 各档速度均支持无时长限制的半按预拍（20 张/秒时上限 0.5 秒，其余最高 1 秒），未选中照片在显像前释放缓存，d3 关闭时保持原厂行为。 | 暂无截图 | [z8-extended](https://github.com/YCX81/z8-extended) |
+| CL / CH RAW 预拍（实验功能）：在「Z8 扩展设置 → CL/CH 预拍」里有总开关和 CH、CL 各档速度的开关，全部默认关闭。只有原厂 d3 预拍、总开关和当前速度都打开时，CL 和 CH 才做无时长限制的半按预拍（20 张/秒时上限 0.5 秒，其余最高 1 秒），未选中照片在显像前释放缓存。 | 暂无截图 | [z8-extended](https://github.com/YCX81/z8-extended) |
 | Gyroflow 运动数据（实验功能）：在「Z8 扩展设置 → Gyroflow 数据」中开关（关闭、开启、原始，默认关闭）。录像时记录陀螺仪、加速度计、卷帘快门和机身防抖传感器位移，录后后台写入 MOV/MP4（N-RAW 另存同名 .gcsv 文件）供 Gyroflow 防抖使用。 | 暂无截图 | [z8-extended](https://github.com/YCX81/z8-extended) |
 | 存储卡自定义 WAV 快门音：z8-extended 的内置模块 `card-wav`，本项目构建底座时启用。在「设定菜单 → 照相机声音 → 快门音类型」里选 `Load WAV from card`，从存储卡的 `CUSTOM_SOUND` 文件夹加载自定义快门音，格式要求 48 kHz、双声道、16-bit PCM，最多 20 个，选中后显示 `CUS`，选择会保存，原厂 A 到 E 照常可用。连拍时快门音类型 A 到 E 的收尾有修复。开启 Live Photo 后自定义 WAV 也能用，最长约 1.4 秒。和高速连拍模块同时启用时，缓存写满前连播自定义 WAV，写满后每张只播放开头的短音（C15 最长 50 毫秒，其他 C 档 40 毫秒）。该模块源自 PIPA12344/z8-card-wav，上游实现来自 s3lemming/z9-firmware-patch，署名见 z8-extended 的 `modules/card-wav/NOTICE.md`。 | 无截图 | [z8-extended](https://github.com/YCX81/z8-extended) |
 
@@ -58,19 +58,7 @@
 | 机内 Pixel Shift 像素位移合成：在相机内浏览两张存储卡中的像素位移拍摄组，选择一组或多组进行合成，生成 NEFX 文件。支持完整的 4 / 8 / 16 / 32 张 FX、L、14-bit 无损压缩 NEF 组。 | ![像素位移组选择](https://raw.githubusercontent.com/XinmiaoZhao/NikonFirmwarePatch/b01d1a6ab7c4db0db5419e74cc57f4c0366f84cf/docs/images/pixelshift-groups.png) | [NikonFirmwarePatch](https://github.com/XinmiaoZhao/NikonFirmwarePatch/tree/b01d1a6ab7c4db0db5419e74cc57f4c0366f84cf) |
 | RAW 预拍（RAW Pre-Capture）：在高速连拍模式下缓存快门释放前的画面，并与正式拍摄帧一起输出。在 C15 / C30（FX 或 DX）之外提供 C60（DX）和 C120（FX 视角、S）两档，支持 HE / HE★ RAW 画质，四档都可以写 NEF。 | 无截图 | [NikonFirmwarePatch](https://github.com/XinmiaoZhao/NikonFirmwarePatch/tree/b01d1a6ab7c4db0db5419e74cc57f4c0366f84cf) |
 
-### 3. 其他上游功能扩展
-
-#### 3.1 单点主体侦测
-
-上游：[South-Bridge/z8-single-point-subject-detection](https://github.com/South-Bridge/z8-single-point-subject-detection)，整合版本 `v36-lite`。
-
-| 功能 | 截图 | 项目来源 |
-|---|---|---|
-| 单点 AF 主体侦测：使 Nikon Z8 在照片拍摄单点 AF 模式下也能使用现有的拍摄对象侦测引擎，在单点 AF 区域内识别拍摄对象。 | 无截图 | [z8-single-point-subject-detection](https://github.com/South-Bridge/z8-single-point-subject-detection/tree/f1f6ac97fc7eff3b04bfbce72c23597a351f88f0) |
-| 单点 AF 双框显示：同时显示单点 AF 对焦框和主体识别框，两个框可以共存。 | 无截图 | [z8-single-point-subject-detection](https://github.com/South-Bridge/z8-single-point-subject-detection/tree/f1f6ac97fc7eff3b04bfbce72c23597a351f88f0) |
-| 主体侦测选项与状态持久化：增加活动拍摄对象侦测选项菜单，切换选项后立即刷新显示，并在关机、重新开机及待机恢复后保留设置。 | 无截图 | [z8-single-point-subject-detection](https://github.com/South-Bridge/z8-single-point-subject-detection/tree/f1f6ac97fc7eff3b04bfbce72c23597a351f88f0) |
-
-#### 3.2 卡上文件提供的对焦优化模型
+### 3. 卡上文件提供的对焦优化模型
 
 模型文件来自 [YCX81/expeed7-models](https://github.com/YCX81/expeed7-models)（固定提交见子模块索引，CC BY-NC-SA 4.0 加摄影商用例外，其中 CAL 档含贡献者 RdWing 的校准），鸟类的 TRUNK1 与百度贴吧尼康吧吧友「残念ながら.」的项目 E7.5-preview（https://tieba.baidu.com/p/11307392932）发布的同名文件逐字节相同。全部文件的大小、SHA-256 和来源记在 `rules/card-assets.json`，文件本身不入 Git，只在本地 `card-assets/` 目录和图形界面程序里。`ZF_GRAIN.BIN` 例外，它是从尼康固件提取的素材，见 [Release 资产清单](release-assets.md)。
 
@@ -125,11 +113,9 @@
 
 ### 4. ModFusion 自有适配与工具
 
-以下内容是 Z8 ModFusion 在整合过程中自行实现的功能行为适配或配套工具，不属于上述上游项目原生功能。此部分仅列出实际影响用户使用或生成流程的内容，不列出内部补丁合并、Hook、地址、字符串 ID 等纯工程实现细节。
+以下内容是 Z8 ModFusion 在整合过程中自行实现的配套工具，不属于上述上游项目原生功能。
 
 | 功能 | 截图 | 项目来源 |
 |---|---|---|
-| N-RAW 画质行为恢复：恢复整合后 N-RAW 画质选择的快照归一化行为，使 Fine 对应 High、Basic 对应 Normal，避免与原有拍摄设置的画质记录行为不一致。 | 无截图 | Z8 ModFusion 自有实现 |
-| 单点主体侦测默认全开：上游单点主体侦测在设置块初始全零（例如首次刷机）时默认关闭全部对焦模式的主体识别。本项目在不修改上游子模块的前提下通过合成期初始化逻辑改为首次刷机默认开启照片全部 10 项与视频全部 7 项（历史版本上真机验证过），旧版已有非 0 勾选配置升级后原样保留，用户手动关闭后掉电重启仍保持关闭。如果重设清零该设置块，也会按同样逻辑重新全开，但「重设全部设置」是否清零该块尚未实测。 | 无截图 | Z8 ModFusion 自有实现 |
 | GUI 一键固件生成与写卡工具（Tauri v2）：提供 Windows 10/11 桌面界面（Rust 后端 + 系统 WebView2），支持「完整刷写」与「仅更新模型」两种模式。放入官方 Z8 C 3.11 固件后，程序在后台流式校验、纯 Rust 合成升级包并同步默认配方模型至存储卡 `FWEXT` 目录，自动将旧版 `FENESTRA` 无损重命名为 `FWEXT`（并存时警告），逐文件读回 SHA-256 校验通过后再删除用户确认的旧 `.bin` 文件，并在成功页提示将存储卡插入相机执行固件升级。内置快门声工作台（精简 FFmpeg 解码、Canvas 波形裁剪与 Web Audio 试听）以及按需懒加载的离线配套工具。 | 无截图 | [Z8 ModFusion：GUI 实现](https://github.com/GoldJohnKing/z8-modfusion/tree/main/z8-modfusion-gui) · [用户使用说明](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/release-user-guide.md) |
 | 配套工具与使用手册：图形界面左侧导航提供独立的「快门声工作台」、「滤镜槽管理」（Nikon Slot Manager，自动同步所选存储卡 `FWEXT` 目录）、「LUT 转 NP3」和「手册与资源」页面。「手册与资源」内嵌 z8-extended 两份 PDF 手册（入门指南与使用说明）和视频后期 F LUT 压缩包，并提供使用系统默认浏览器打开在线工具色彩图鉴（Chroma Atlas）的入口。 | 无截图 | [用户使用说明](https://github.com/GoldJohnKing/z8-modfusion/blob/main/docs/release-user-guide.md) |

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """用户侧固件生成工具入口（零安装，仅需 Python 3.12+ 标准库）。
 
-把本文件连同套件中的 src/、refs/z8-card-wav、release-manifest.json 保持
+把本文件连同套件中的 src/、release-manifest.json 保持
 原相对布局，即可在任意目录运行：
 
     python scripts/release_firmware.py build
