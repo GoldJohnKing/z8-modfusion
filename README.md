@@ -4,7 +4,7 @@
 
 Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官方固件 C 3.11 为基础，把多个公开的功能扩展和优化补丁整合到同一个升级包中。
 
-当前固件的版本号、Build ID、升级包大小与 SHA-256 以 [release-manifest.json](release-manifest.json) 为准。对焦优化模型不写进固件，改由存储卡 `FWEXT` 目录里的文件提供，图形界面程序按用户的选择把文件放进去。自动化验证按 [人工核验清单](docs/manual-verification.md) 的方法执行，真机验证按 [真机分阶段刷写方案](docs/plan-device-stages.md) 分阶段进行，验证状态看 `release-manifest.json` 的 `device_verified` 字段。
+当前固件的版本号、Build ID、升级包大小与 SHA-256 以 [release-manifest.json](release-manifest.json) 为准。对焦优化模型不写进固件，改由存储卡 `FWEXT` 目录里的文件提供，图形界面程序按用户的选择把文件放进去。自动化验证按 [人工核验清单](docs/manual-verification.md) 的方法执行，真机验证按 [真机分阶段刷写方案](docs/plan-device-stages.md) 分阶段进行，验证结果写进发布说明。
 
 本项目与 Nikon 没有任何关联，也未获得 Nikon 的认可或支持。这不是官方固件。
 
@@ -46,7 +46,6 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 ## 已知限制
 
-- 真机验证状态以 `release-manifest.json` 的 `device_verified` 为准；未验证时，交互核验和真机分阶段验证都还没有做，历史版本的真机签收不适用于本版。
 - 卡上的替换权重类模型（主体识别与对象分类）要在相机里打开「对焦策略 → 策略开关」才生效，这个开关默认关闭。打开它同时打开 z8-extended 的整套对焦策略：场景预设默认「飞鸟生态」，对焦风格「标准」，遮挡续追、部位稳定、防背景抢焦、「Wave2 眼部/防树枝」和副路高清加速都开着，景深缩窗随场景预设，默认的「飞鸟生态」预设下它也是开的。其中遮挡续追、部位稳定、防背景抢焦、景深缩窗、「Wave2 眼部/防树枝」和副路高清加速可以在菜单里单独关掉。场景预设和对焦风格只能换选项，没有“关”这一档，场景预设选「自定义 CFG」时 Hook B1 和 SubjectPolicy 仍然启用。只想换权重、不要对焦策略的用户可以关闭「策略开关」，按 [普通用户使用说明](docs/release-user-guide.md) 第四节的高级做法在 `FWEXT` 里放两个空文件 `PCNNP_FORCE.REQ` 和 `ROUTEB_FORCE.REQ`。增强类模型不经过「策略开关」，文件在卡上时按各自功能的菜单开关加载。
 - 自动模式的两类对象分类模型（QData）在打开「策略开关」后要重启一次相机才生效，因为固件读的是卡上保存的 `AFOPT0/1.CFG`，不是菜单的即时状态。
 - 各类模型的默认选择见 `card-models.json`。模型文件全部来自 expeed7-models；鸟类的 TRUNK1 版本与贴吧 E7.5-preview 发布的同名文件相同，V5_1 和 V5_384 是上游新增档位，这些都没有本项目的真机验证记录。在图形界面第一步展开「自定义对焦优化模型」，四组类别按需切换版本；替换权重类可以恢复原厂（不放文件），增强类总是放置所选版本。详见 [功能清单](docs/feature-catalog.md)。
@@ -110,7 +109,7 @@ Z8 ModFusion 是一个面向 Nikon Z8 的第三方固件整合项目。它以官
 
 Z8 ModFusion integrates several public firmware modifications for the Nikon Z8 on top of official firmware C 3.11. The version identity, Build ID, and package hashes of the current release live in `release-manifest.json` and `SHA256SUMS.txt`. The firmware does not contain the focus optimization models. The GUI writes the firmware package and the model files that you select directly to the memory card that you pick, and reads every written file back to verify its SHA-256. Users who still have an old `FENESTRA` folder on the card get it renamed to `FWEXT` automatically before the write; when both folders exist, the program warns and leaves `FENESTRA` alone.
 
-The verification state of the current release is the `device_verified` field in `release-manifest.json`. The verification methods are in docs/manual-verification.md (automated checks) and docs/plan-device-stages.md (staged device verification).
+The release notes of each version state the result of the device verification. The verification methods are in docs/manual-verification.md (automated checks) and docs/plan-device-stages.md (staged device verification).
 
 The card models come in two kinds. Replacement weights (subject detection and auto-mode classification) take effect only when you turn on “策略开关” (the strategy switch) under “对焦策略” in the Z8 extension menu; that switch also turns on the complete focus strategy of z8-extended, and the QData models need one camera restart after you turn it on. Additive models (bird radar, Core 2 HD, eye refinement, VIP face, body Re-ID) load when their files are on the card, and their features are switched in the camera's Z8 extension menu.
 

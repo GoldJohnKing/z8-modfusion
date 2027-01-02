@@ -9,12 +9,12 @@ DEVELOPMENT.md；需要做固件、构建、逆向或 QEMU 相关工作前先读
 - 阶段收尾跑 `uv run pytest -o addopts= -m "not release and not base"`（约四到五分钟，真实构建与解密的集成测试）。
 - 发布前或产物对账跑 `uv run pytest -o addopts= -m "not base" --durations=25`（约六分钟：release 档的产物对账与合成固件的 QEMU 引导冒烟，需要先备齐 build/ 产物与原厂包）。
 - 换底座、改底座构建命令、换工具链或换 NFP bundle 之后跑一次全量 `uv run pytest -o addopts=`（含 base 档，约十九分钟）。
-- `release` 标记覆盖两类测试：产物对账（比对 `release-manifest.json` 与本地产物，先跑 `scripts/build_release_patch.py`）与合成固件的 QEMU 引导冒烟及链上探针（需要 QEMU 与底座缓存）。`base` 标记覆盖上游属性的测试：底座与 NFP bundle 的可复现性双跑、纯底座的 QEMU 冒烟与探针、卡目录兼容（空 FENESTRA 目录、三个位置的 SAFE.FLAG、r17 老卡）。这些属性不随叠加层变化，所以不进每次发布的门禁。脚本每次运行都会把 `device_verified` 写回 `false`，签收改 `true` 要在最后一次脚本运行之后。
+- `release` 标记覆盖两类测试：产物对账（比对 `release-manifest.json` 与本地产物，先跑 `scripts/build_release_patch.py`）与合成固件的 QEMU 引导冒烟及链上探针（需要 QEMU 与底座缓存）。`base` 标记覆盖上游属性的测试：底座与 NFP bundle 的可复现性双跑、纯底座的 QEMU 冒烟与探针、卡目录兼容（空 FENESTRA 目录、三个位置的 SAFE.FLAG、r17 老卡）。这些属性不随叠加层变化，所以不进每次发布的门禁。
 
 ## 固定值与文档规则
 
 - 固定值只有一处权威存放：`release-manifest.json`、`rules/` 下的清单、`src/` 里的常量、git 子模块索引。不要往任何 `.md` 文档里写哈希、Build ID、固件版本号、产物大小或记录条数。例外只有下面几类，新增例外先改本条：操作步骤里的字面文件名、路径和命令；DEVELOPMENT.md 里的环境、工具版本与子模块固定方式；`assets/` 下的第三方许可声明；`docs/analysis/` 下机器生成的盘点与冲突快照；`docs/superpowers/specs/` 下带冻结说明的设计文档。固定值本身仍以本条第一句列的位置为准。
-- 文档只描述方法和结构，与特定版本解耦。不写验证结果：结果进发布提交的 commit message，机器可读状态用 `release-manifest.json` 的 `device_verified`。
+- 文档只描述方法和结构，与特定版本解耦。不写验证结果：结果进发布提交的 commit message。
 - 文档只写当前状态，不写变更历史和决策过程。禁用「曾采用」「后改为」「已移除」「已随某版不再分发」这类叙述，也不写带日期的决策记录；变更经过、决策理由和移除历史进当次提交的说明。反例：在资产清单的许可段落里写「早期的 FIELD1 变体上游未收录、无许可记录，已从分发中移除」——读者只需要知道现在分发什么、按什么许可，来龙去脉查 Git 历史和提交说明。写这句话的正确去处是移除 FIELD1 那次提交的 commit message。
 - 不写记录类文档（逐次构建、逐次运行、逐阶段验收的记录）和记录类提交（`docs: record ...`）。过时文档直接删，靠 Git 历史找回。
 - 不为 Markdown 文档的文字内容新增测试断言；文档只保留「存在非空」和「链接可解析」两类结构校验。

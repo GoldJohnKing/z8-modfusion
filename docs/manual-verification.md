@@ -1,8 +1,7 @@
 # 人工核验方法
 
-本文只记方法，与特定版本无关。验证结果不进本文：机器可读状态用
-`release-manifest.json` 的 `device_verified` 字段承载，结果摘要写进发布
-提交的说明，过程细节留在 Git 历史与本地日志。
+本文只记方法，与特定版本无关。验证结果不进本文：结果摘要写进发布提交
+的说明，过程细节留在 Git 历史与本地日志。
 
 ## 一、存储卡目录结构（验证时的预期形态）
 
@@ -83,13 +82,10 @@
 
 ## 四、真机分阶段验证
 
-按 [真机分阶段刷写方案](plan-device-stages.md) 执行。全部阶段通过且
-用户明确签收后，把 `release-manifest.json` 的 `device_verified` 改为
-`true`。
+按 [真机分阶段刷写方案](plan-device-stages.md) 执行。
 
 ## 五、结果的记录位置
 
-- 机器可读状态：`release-manifest.json` 的 `device_verified`。
 - 结果摘要：发布提交的 commit message。
 - 过程细节：Git 历史与本地日志。
 - 本文不记录任何验证结果、被验证的版本信息或旧版本到新版本的迁移验证。

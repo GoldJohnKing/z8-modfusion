@@ -1,9 +1,8 @@
 # 真机分阶段刷写方案
 
 本文是真机验证的方法规程，与特定版本无关。被测产物的身份（版本号、
-Build ID、哈希）以 `release-manifest.json` 为准，本文不抄录；验证状态看
-清单的 `device_verified` 字段，结果摘要写进发布提交说明，本文不记执行
-记录。
+Build ID、哈希）以 `release-manifest.json` 为准，本文不抄录；结果摘要写进
+发布提交说明，本文不记执行记录。
 
 前置条件：`docs/manual-verification.md` 里的 z8-qemu 核验全部满足放行
 条件。完整的包先通过 D1（刷入、身份核对、基本就绪），D1 通过后 D3 先于
@@ -177,8 +176,7 @@ REQ 在开机时已就绪，所以先放好文件和开关状态，再重启一�
 
 ## 已知限制
 
-真机验证状态见 `release-manifest.json` 的 `device_verified`，各阶段是否
-已执行不记入本文。以下为当前接受的已知现状。
+各阶段是否已执行不记入本文。以下为当前接受的已知现状。
 
 - A/B 设置银行切换后，spaf 的单点主体侦测勾选状态可能丢失。原厂银行复制按三张固定清单执行，这三张清单都不含 0x0A 组，而 spaf 的掩码字存放在 0x0A 组条目 0 的银行 1 存储中。除清单复制外是否还有其他代码会写该位置，目前尚未查清。
 - 原厂「重设全部设置」是否清除 spaf 掩码字尚未测试。
@@ -192,4 +190,4 @@ REQ 在开机时已就绪，所以先放好文件和开关状态，再重启一�
 1. 任何阶段出现异常，立即停止后续阶段并记录复现步骤、报错界面与卡上日志。随后回到仿真或离线分析定位原因，不带病继续刷写。相机无法开机或无法进入升级界面时，不要反复尝试不明步骤，直接联系 Nikon 售后并如实说明刷写过第三方固件。
 2. 产物分发遵循 `docs/release-assets.md`。项目只公开分发不含原厂内容的预编译补丁与工具，合成 MAIN 和完整升级包不入 git，也不公开分发。
 3. 每次进入新阶段前，备份存储卡上的照片和自定义音频。
-4. 只有当 `docs/manual-verification.md` 的 z8-qemu 核验项以及本文的 D1 到 D10（含 D9b）全部通过，并且用户明确确认签收后，才允许执行收尾工作。收尾时把 `release-manifest.json` 的 `device_verified` 改为 `true`，把结果摘要写进发布提交说明，跑一次全量测试（`uv run pytest -o addopts=`）确认通过，然后在 Windows 侧重跑 `scripts/build_gui_data.py` 与 `scripts/build_gui_exe.ps1`，并单独执行 `--verify-bundle` 完成自检。
+4. 只有当 `docs/manual-verification.md` 的 z8-qemu 核验项以及本文的 D1 到 D10（含 D9b）全部通过，并且用户明确确认签收后，才允许执行收尾工作。收尾时把结果摘要写进发布提交说明，跑一次全量测试（`uv run pytest -o addopts=`）确认通过，然后在 Windows 侧重跑 `scripts/build_gui_data.py` 与 `scripts/build_gui_exe.ps1`，并单独执行 `--verify-bundle` 完成自检。

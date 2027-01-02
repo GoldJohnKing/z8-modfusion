@@ -87,8 +87,6 @@ uv run python refs/z8-qemu-ycx81/lab/z8_lab.py --main build/aio-z8ext/main.main 
 发布侧的构建顺序：`scripts/build_release_patch.py`（补丁与清单）→
 `scripts/build_release_kit.py`（命令行套件）与 `scripts/build_gui_data.py`
 （图形界面数据目录）→ `scripts/build_gui_exe.ps1`（Windows 侧 exe）。
-注意 `build_release_patch.py` 每次运行都会把 `release-manifest.json` 的
-`device_verified` 写回 `false`，签收改 `true` 要在最后一次脚本运行之后。
 
 ## 三、子模块
 

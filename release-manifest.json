@@ -3,7 +3,6 @@
   "firmware_version": "05.04.p0",
   "build_id": "0xE5822154",
   "base_build_id": "0x39E689BC",
-  "device_verified": false,
   "notes": "发布说明：05.04.p0 基于 z8-extended merge-20261231（提交 cf29e91，full 档并启用 burst-precapture、gyroflow、card-wav 与 Z8UI/LVGL，含 sq-video 安全旁路、AF 区域读取、ext-menu 回退布局与 Z8UI 重排/字体重试修复）底座，Build ID 0xE5822154，升级包 SHA-256 08ace8fc695b5a85c592a4ab9b1dfae74752cd9fa9a1cd60e18a299f8642b890。固件不再内置对焦优化模型，模型由存储卡 FWEXT 目录里的文件提供，文件名、可选版本和 SHA-256 见 card-models.json。存储卡上的目录名从 FENESTRA 改为 FWEXT：从 05.01.p1（r32 底座，Build ID 0xF9CAEA98）升级时，把卡上的 FENESTRA 文件夹整个删掉，两个文件夹不要并存；要保留里面的 .CFG 配置文件或 LUT 文件时，删掉之前先备份，之后把它们拷进新的 FWEXT 文件夹；再把新的 FWEXT 复制到存储卡根目录。r32 底座时期的同名发布文件已归档到 build/archive-0xF9CAEA98/，这个路径相对仓库根目录，只在维护者本机，不随套件分发。分发前按 Build ID 和 SHA-256 区分新旧文件。真机验证状态见清单的 device_verified 字段。",
   "patch": {
     "filename": "Z_8_AIO_0504p0.patch",

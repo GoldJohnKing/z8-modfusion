@@ -832,7 +832,6 @@ mod tests {
             firmware_version: "99.99.z9".into(),
             build_id: "0x01020305".into(),
             base_build_id: "0x01020304".into(),
-            device_verified: false,
             patch: PatchRef {
                 filename: "test.patch".into(),
                 size: blob.len() as u64,
@@ -890,7 +889,6 @@ mod tests {
             firmware_version: "99.99.z9".into(),
             build_id: "0x01020305".into(),
             base_build_id: "0x01020304".into(),
-            device_verified: false,
             patch: PatchRef {
                 filename: "p".into(),
                 size: 1,

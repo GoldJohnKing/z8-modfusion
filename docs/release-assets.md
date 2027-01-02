@@ -7,8 +7,8 @@
 发布版本一致性约束分两条来源：Release 标签与命令行套件名跟 GUI 工具版本
 （复合形式见「发布前人工确认清单」第 3 项）。发布说明、`release-manifest.json`、
 脚本内版本信息与产物文件名同源于固件冻结值，固件身份（版本号、Build ID、
-升级包哈希）以 `release-manifest.json` 为准，本文不抄录。真机验证状态看
-清单的 `device_verified` 字段，签收结果写进发布提交说明。
+升级包哈希）以 `release-manifest.json` 为准，本文不抄录。真机验证结果写进
+发布提交说明。
 
 发布形态（维护者决定）：只分发预编译补丁，不分发任何携带原厂固件内容的
 二进制。补丁的 copy/data 记录设计使原厂内容不出现在补丁中（≥16 字节的原厂
@@ -102,7 +102,7 @@ LUT 文件保留，固件继续读取；两个文件夹并存时程序警告并�
 LICENSE、EXCEPTIONS.md 与 NOTICE.md、保持非商用、衍生权重同许可；其中
 TRUNK1 与贴吧 E7.5-preview 发布的同名文件相同。剩余的无许可分发风险项为
 `ZF_GRAIN.BIN` 与 LUT → NP3，由维护者承担。发布前仍须逐项确认：权利人
-条目入档、真机验证状态声明、12/8 字节级 gram 残留重测（该项随每次补丁
+条目入档、真机验证结果入发布说明、12/8 字节级 gram 残留重测（该项随每次补丁
 实测，结果进发布提交说明）。
 
 ## 四、发布前人工确认清单
@@ -115,10 +115,10 @@ TRUNK1 与贴吧 E7.5-preview 发布的同名文件相同。剩余的无许可�
 4. z8-qemu-ycx81 子模块固定上游 main 的提交，没有本仓库专用的分支，不需要确认推送。用户套件不含它。
 5. Nikon 官方下载途径（已裁决，维护者接受现状）：官方 C 3.11 页面已下线，用户自行通过可信渠道取得恰好的 C 3.11 原包。工具按 SHA-256 与包结构双重校验，只接受 C 3.11。发布说明如实写明官方页面下线事实与「必须恰好 C 3.11」的约束。
 6. 卡上文件的再分发许可。图形界面程序携带模型文件、`ZF_GRAIN.BIN` 和两份使用手册：expeed7-models 的模型文件已有明确许可（CC BY-NC-SA 4.0 加摄影商用例外，三份许可文件随数据目录分发）；`ZF_GRAIN.BIN` 与 LUT → NP3 是剩余的无许可风险项，发布前由维护者确认接受（见第三节维护者决策）。
-7. 真机验证声明。按 `release-manifest.json` 的 `device_verified` 如实声明。用户按 [真机分阶段刷写方案](plan-device-stages.md) 执行并签收后，才把它改为 `true`，签收结果写进发布提交说明。
+7. 真机验证结果。按 [真机分阶段刷写方案](plan-device-stages.md) 执行的结果写进发布说明和发布提交说明，不写进清单。
 8. 12/8 字节级 gram 残留重测。方法：按 `z8aio.release.stock_leak_stats` 的连续窗口合并规则实测（相邻命中位置差 1 且同属一条 data 记录时并为一段）。对照物只算 C 3.11 的 stock MAIN；`build/inputs/firmware/` 下 04.xx 编号的镜像是作者实验构建，不是 Nikon 原厂，不计入泄漏判定。结果进发布提交说明与补丁头的 `stock_leak_check` 字段。本项不属于发布待办。
 9. 测试门禁。发布前跑 `uv run pytest -o addopts= -m "not base"`，全部通过才继续。本次发布换了底座时跑全量 `uv run pytest -o addopts=`。
-10. 套件组装（待做）。`_kit_readme` 的真机验证表述由清单的 `device_verified` 控制。按第五节步骤用新补丁和 `card-models.json` 组装并校验。
+10. 套件组装（待做）。按第五节步骤用新补丁和 `card-models.json` 组装并校验。
 11. GUI 程序重新构建与验收。按 [gui-exe-build.md](analysis/gui-exe-build.md) 的方法构建并完成 Rust / 前端测试与启动核验。构建前要备齐 F LUT 压缩包、`card-assets/`、`manuals/` 和 `build/aio-z8ext/`。
 
 ## 五、组装步骤（发布执行时照做）
@@ -131,7 +131,7 @@ TRUNK1 与贴吧 E7.5-preview 发布的同名文件相同。剩余的无许可�
 uv run python scripts/build_release_patch.py
 ```
 
-脚本打印补丁的 size 与 sha256。它与 `release-manifest.json` 不一致时，先弄清原因再继续。注意：脚本每次运行都把 `device_verified` 写回 `false`，签收改 `true` 要在最后一次脚本运行之后做。
+脚本打印补丁的 size 与 sha256。它与 `release-manifest.json` 不一致时，先弄清原因再继续。
 
 第二步，组装套件目录（含补丁、`card-models.json`、vendor 子集、脚本、manifest）：
 

@@ -69,7 +69,6 @@ def _manifest_dict(**overrides):
         "firmware_version": SYN_VERSION,
         "build_id": f"0x{SYN_BUILD_ID:08X}",
         "base_build_id": f"0x{SYN_BASE_BUILD_ID:08X}",
-        "device_verified": False,
         "patch": {
             "filename": "Z_8_AIO_0501p1.patch",
             "size": SYN_PATCH_SIZE,
@@ -295,30 +294,11 @@ def test_manifest_rejects_bad_patch_facts_and_card_assets_path(tmp_path, section
         release.load_manifest(path)
 
 
-def test_load_manifest_rejects_v2_or_missing_device_verified(tmp_path):
-    """schema v3 强制带布尔型 device_verified：v2 清单、缺失或非布尔值都拒绝。"""
-    # v2 清单即使其余字段全部合法，也必须因 schema 被拒绝
+def test_load_manifest_rejects_v2_schema(tmp_path):
+    """v2 清单即使其余字段全部合法，也必须因 schema 被拒绝。"""
     path = _write_manifest(tmp_path, _manifest_dict(schema="z8-modfusion-release/v2"))
     with pytest.raises(release.ManifestError, match="schema"):
         release.load_manifest(path)
-
-    # 缺少 device_verified
-    payload = _manifest_dict()
-    del payload["device_verified"]
-    path = _write_manifest(tmp_path, payload)
-    with pytest.raises(release.ManifestError, match="device_verified"):
-        release.load_manifest(path)
-
-    # device_verified 为 true 时正常解析为 True
-    path_true = _write_manifest(tmp_path, _manifest_dict(device_verified=True))
-    m_true = release.load_manifest(path_true)
-    assert m_true.device_verified is True
-
-    # device_verified 不是布尔值（字符串、整数、null 都不行）
-    for bad in ("false", 0, 1, None):
-        path = _write_manifest(tmp_path, _manifest_dict(device_verified=bad))
-        with pytest.raises(release.ManifestError, match="device_verified"):
-            release.load_manifest(path)
 
 
 def test_manifest_rejects_v1_schema(tmp_path):
@@ -1699,35 +1679,20 @@ def test_doc_relative_links_resolve(doc):
 def test_kit_readme_states_that_the_kit_ships_no_model_files():
     """套件不带模型文件，README 如实说明：模型由存储卡上的文件提供。"""
     m = release.load_manifest(ROOT_MANIFEST)
-    unverified = dataclasses.replace(m, device_verified=False)
-    for readme in (release._kit_readme(m), release._kit_readme(unverified)):
-        assert "本套件不带模型文件" in readme
-        assert "本套件含 expeed7-models" not in readme
+    readme = release._kit_readme(m)
+    assert "本套件不带模型文件" in readme
+    assert "本套件含 expeed7-models" not in readme
 
 
-def test_kit_readme_honest_when_unverified_and_verified():
-    """真机验证表述随 device_verified 双向切换，未验证时不得残留旧结论。"""
+def test_kit_readme_states_no_verification_result():
+    """套件 README 不写真机验证结论，只指向发布说明。"""
     m = release.load_manifest(ROOT_MANIFEST)
-    # 实际清单无论处于哪种状态，表述都与之一致（签收改 true 后不需要改本测试）
-    real_text = release._kit_readme(m)
-    if m.device_verified:
-        assert "已通过真机验证" in real_text
-        assert "尚未完成真机验证" not in real_text
-    else:
-        assert "尚未完成真机验证" in real_text
-        assert "已通过真机验证" not in real_text
-
-    unverified = dataclasses.replace(m, device_verified=False)
-    text = release._kit_readme(unverified)
-    assert "尚未完成真机验证" in text
+    text = release._kit_readme(m)
+    assert "真机验证情况见 GitHub Release 的发布说明" in text
     assert "已通过真机验证" not in text
+    assert "尚未完成真机验证" not in text
     assert "随 04.06.p1 验证" not in text
     assert m.version in text
-
-    verified = dataclasses.replace(m, device_verified=True)
-    text = release._kit_readme(verified)
-    assert "已通过真机验证" in text
-    assert "尚未完成真机验证" not in text
 
 
 def test_kit_readme_explains_fwext_and_the_card_models():

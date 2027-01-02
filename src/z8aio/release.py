@@ -95,7 +95,6 @@ class Manifest:
     version: str
     build_id: int
     base_build_id: int
-    device_verified: bool
     patch: PatchSpec
     card_models: FileSpec  # card-models.json：发布侧的卡上模型文件清单
     card_assets: FileSpec  # rules/card-assets.json：filename 是仓库内的相对路径
@@ -262,15 +261,6 @@ def load_manifest(path: Path) -> Manifest:
         raise ManifestError(
             f"{path}: invalid base_build_id {base_build_id!r}, expected 0xXXXXXXXX"
         )
-    # schema v3 起必填：真机验证状态只接受 JSON 的 true 或 false（bool），
-    # 缺失、字符串、数字或 null 一律拒绝，避免把「未验证」静默当成已验证。
-    if "device_verified" not in payload:
-        raise ManifestError(f"{path}: missing required field 'device_verified'")
-    device_verified = payload["device_verified"]
-    if not isinstance(device_verified, bool):
-        raise ManifestError(
-            f"{path}: invalid device_verified {device_verified!r}, expected true or false"
-        )
     # 模型组合表随卡上模型方案取消：带 combinations 一段的清单不再接受。
     if "combinations" in payload:
         raise ManifestError(
@@ -293,7 +283,6 @@ def load_manifest(path: Path) -> Manifest:
         version=version,
         build_id=int(build_id, 16),
         base_build_id=int(base_build_id, 16),
-        device_verified=device_verified,
         patch=patch,
         card_models=card_models,
         card_assets=card_assets,
@@ -1989,17 +1978,7 @@ KIT_CARDWAV_FILES: tuple[str, ...] = ()
 
 
 def _kit_readme(m: Manifest) -> str:
-    # 真机验证表述只由清单的 device_verified 决定，这里不写任何固定结论。
-    if m.device_verified:
-        verification = (
-            f"本版本 {m.version} 已通过真机验证，卡上模型文件的对焦效果\n"
-            "也完成了真机验证。\n"
-        )
-    else:
-        verification = (
-            f"基于 z8-extended 的本整合产物 {m.version} 尚未完成真机验证，\n"
-            "卡上模型文件的对焦效果在本版本上也没有真机验证结论。\n"
-        )
+    # 真机验证结果不写在这里，它属于发布说明。
     return (
         "Z8 ModFusion 固件生成套件\n"
         f"固件版本：{m.version}（Build ID 0x{m.build_id:08X}）\n"
@@ -2036,8 +2015,8 @@ def _kit_readme(m: Manifest) -> str:
         "docs/release-user-guide.md 第四节。ZF_GRAIN.BIN 是从尼康固件里提取的\n"
         "相机素材，z8-extended 不分发它，本项目按设计 D14 随程序分发，分发风险\n"
         "由维护者承担（设计 RA16）。\n"
-        + verification
-        + "\n"
+        "真机验证情况见 GitHub Release 的发布说明。\n"
+        "\n"
         "存储卡上的 FWEXT 目录：\n"
         "固件要求存储卡根目录有一个 FWEXT 目录。没有这个目录时，\n"
         "扩展功能进入安全旁路。目录可以是空的。做法有两种：\n"

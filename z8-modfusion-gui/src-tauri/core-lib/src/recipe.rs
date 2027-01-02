@@ -109,7 +109,6 @@ pub struct ReleaseManifest {
     pub firmware_version: String,
     pub build_id: String,
     pub base_build_id: String,
-    pub device_verified: bool,
     pub patch: PatchRef,
     pub card_models: CardModelsRef,
     pub stock_package: FileRef,

@@ -640,7 +640,6 @@ mod tests {
             "firmware_version": "99.99.z9",
             "build_id": "0x01020305",
             "base_build_id": "0x01020304",
-            "device_verified": false,
             "patch": { "filename": "p.patch", "size": 1, "sha256": "0".repeat(64), "records": 1, "data_bytes": 1 },
             "card_models": {
                 "filename": "card-models.json",

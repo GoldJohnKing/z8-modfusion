@@ -18,7 +18,7 @@
 3. card-models.json：与补丁放在同一目录，内容是 card_assets.render_card_models()
    按 rules/card-assets.json 渲染的结果。
 4. S11：用 nikon-fw-key-tool 独立解封升级包，核对 5 个模块和两级 CRC。
-5. release-manifest.json v4（没有组合表一段），device_verified 为 false。
+5. release-manifest.json v4（没有组合表一段）。
 
 图形界面写进临时构建目录的 card-models.json（schema z8-modfusion-placed-card-models/v2）
 记的是一次投放放了什么，与本脚本写的发布侧清单同名，内容不同。
@@ -76,7 +76,6 @@ NOTES_TEMPLATE = (
     "复制到存储卡根目录。r32 底座时期的同名发布"
     "文件已归档到 build/archive-0xF9CAEA98/，这个路径相对仓库根目录，只在维护者本机，"
     "不随套件分发。分发前按 Build ID 和 SHA-256 区分新旧文件。"
-    "真机验证状态见清单的 device_verified 字段。"
 )
 
 
@@ -245,8 +244,6 @@ def archive_readme(root: Path) -> str:
         "   release-manifest.json 是重写之前的版本，model-combinations.json 是从 git 删除",
         "   之前的版本（1920 个模型组合的预置哈希表）。",
     ]
-    if isinstance(archived_manifest.get("device_verified"), bool):
-        lines.append(f"   清单里 device_verified 是 {str(archived_manifest['device_verified']).lower()}。")
     for name in PREVIOUS_RECORDS:
         path = archive_dir / name
         lines.append(_describe(path) if path.is_file() else f"   {name}  本目录里没有这个文件")
@@ -334,7 +331,6 @@ def release_manifest(
         "firmware_version": version,
         "build_id": f"0x{build_id:08X}",
         "base_build_id": f"0x{base_build_id:08X}",
-        "device_verified": False,
         "notes": NOTES_TEMPLATE.format(
             version=version,
             commit=z8ext_nfp.Z8EXT_COMMIT[:7],

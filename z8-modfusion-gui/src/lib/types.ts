@@ -99,7 +99,6 @@ export interface AppMetadata {
   app_version: string;
   firmware_version: string;
   build_id: string;
-  device_verified: boolean;
   output_filename: string;
   recipes_manifest: RecipesManifest;
   companion_tools: CompanionToolStatus[];
