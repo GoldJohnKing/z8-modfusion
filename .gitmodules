@@ -22,7 +22,7 @@
 [submodule "refs/z8-extended"]
 	path = refs/z8-extended
 	url = https://github.com/GoldJohnKing/z8-extended.git
-	branch = merge-20261231
+	branch = merge-20270102
 [submodule "refs/Z8UI"]
 	path = refs/Z8UI
 	url = https://github.com/GoldJohnKing/Z8UI.git

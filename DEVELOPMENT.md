@@ -93,7 +93,7 @@ uv run python refs/z8-qemu-ycx81/lab/z8_lab.py --main build/aio-z8ext/main.main 
 | 仓库 | 路径 | 固定方式 | 备注 |
 |---|---|---|---|
 | NikonFirmwarePatch | `refs/NikonFirmwarePatch` | tag v0.5.2 | 底座里的 NFP 单元，GPL-3.0-only。bundle 的回退窗口另需要 v0.4.0 tag（仓库里有该 tag 对象） |
-| z8-extended | `refs/z8-extended` | merge-20261231 分支的固定提交 | C 4.71 底座来源（含嵌套子模块 `ui` 与内置 `card-wav` 模块），GPL-3.0-only 带 NOTICE 署名条款 |
+| z8-extended | `refs/z8-extended` | merge-20270102 分支的固定提交 | C 4.71 底座来源（含嵌套子模块 `ui` 与内置 `card-wav` 模块），GPL-3.0-only 带 NOTICE 署名条款 |
 | Z8UI | `refs/Z8UI` | main 的固定提交 | LVGL 9 + OpenVG 界面后端（含嵌套子模块 `lvgl`），GPL-3.0-only，内嵌 LVGL 为 MIT |
 | z8-single-point-subject-detection | `refs/z8-single-point-subject-detection` | tag v36-lite | spaf，GPL-3.0 |
 | z8-qemu-ycx81 | `refs/z8-qemu-ycx81` | main 的固定提交 | Z8 全系统仿真与 lab，引导冒烟与探针都跑在它上面 |

@@ -374,7 +374,6 @@ def build_command(out_dir: Path) -> list[str]:
         "lvgl",
         "--with-z8ui",
         str(Z8UI_REPO),
-        "--bird-spaf-gates",
         "--with-nfp-bundle",
         str(z8ext_nfp.BUNDLE_DIR),
         "--version",

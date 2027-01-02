@@ -234,7 +234,7 @@ def test_release_script_notes_template_takes_version_and_commit(build_script):
         build_id="0x01020304",
         package_sha256="0" * 64,
     )
-    assert notes.startswith("发布说明：99.99.z9 基于 z8-extended merge-20261231（提交 ")
+    assert notes.startswith("发布说明：99.99.z9 基于 z8-extended merge-20270102（提交 ")
     assert f"提交 {commit}，" in notes
 
 

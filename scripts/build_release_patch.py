@@ -67,15 +67,22 @@ PREVIOUS_RECORDS = (MANIFEST_NAME, "model-combinations.json")
 ARCHIVE_README = "README.txt"
 
 NOTES_TEMPLATE = (
-    "发布说明：{version} 基于 z8-extended merge-20261231（提交 {commit}，full 档并启用 burst-precapture、gyroflow、card-wav 与 Z8UI/LVGL，含 sq-video 安全旁路、AF 区域读取、ext-menu 回退布局与 Z8UI 重排/字体重试修复）底座，Build ID "
-    "{build_id}，升级包 SHA-256 {package_sha256}。固件不再内置对焦优化模型，模型由存储卡 "
-    "FWEXT 目录里的文件提供，文件名、可选版本和 SHA-256 见 card-models.json。存储卡上的"
-    "目录名从 FENESTRA 改为 FWEXT：从 05.01.p1（r32 底座，Build ID 0xF9CAEA98）升级时，"
-    "把卡上的 FENESTRA 文件夹整个删掉，两个文件夹不要并存；要保留里面的 .CFG 配置文件"
-    "或 LUT 文件时，删掉之前先备份，之后把它们拷进新的 FWEXT 文件夹；再把新的 FWEXT "
-    "复制到存储卡根目录。r32 底座时期的同名发布"
-    "文件已归档到 build/archive-0xF9CAEA98/，这个路径相对仓库根目录，只在维护者本机，"
-    "不随套件分发。分发前按 Build ID 和 SHA-256 区分新旧文件。"
+    "发布说明：{version} 基于 z8-extended merge-20270102（提交 {commit}，full 档并启用 "
+    "burst-precapture、gyroflow、card-wav 与 Z8UI/LVGL）底座，Build ID {build_id}，"
+    "升级包 SHA-256 {package_sha256}。"
+    "本版的变化：单点 AF 与动态区域 AF 的主体识别改由 z8-extended 的 subject-af 模块提供，"
+    "不再叠加上游 spaf。开关在「Z8 扩展设置 → 主体识别开关」，照片 10 项与视频 7 项，"
+    "默认都和原厂一样；要用单点或动态区域的主体识别时到这里打开。原来照片拍摄菜单 a 组里的"
+    "「活动拍摄对象侦测选项」入口不再出现。CL/CH 预拍新增「CL/CH 预拍」菜单，有总开关和 "
+    "CH、CL 各档速度的开关，全部默认关闭，只有 d3 预拍、总开关和当前速度都打开时才生效。"
+    "鸟类对焦设置页删掉与主体识别开关重复的两行，C120 按键空闲时不再触发快门。"
+    "固件不内置对焦优化模型，模型由存储卡 FWEXT 目录里的文件提供，文件名、可选版本和 "
+    "SHA-256 见 card-models.json。存储卡上的目录名从 FENESTRA 改为 FWEXT：从 05.01.p1"
+    "（r32 底座，Build ID 0xF9CAEA98）升级时，把卡上的 FENESTRA 文件夹整个删掉，两个文件夹"
+    "不要并存；要保留里面的 .CFG 配置文件或 LUT 文件时，删掉之前先备份，之后把它们拷进"
+    "新的 FWEXT 文件夹；再把新的 FWEXT 复制到存储卡根目录。r32 底座时期的同名发布文件已归档到 "
+    "build/archive-0xF9CAEA98/，这个路径相对仓库根目录，只在维护者本机，不随套件分发。"
+    "分发前按 Build ID 和 SHA-256 区分新旧文件。"
 )
 
 
