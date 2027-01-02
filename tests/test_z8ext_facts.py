@@ -64,7 +64,9 @@ def test_text_handler_ranges_decode_the_prologue():
         zf.text_handler_ranges(img, handler_va=handler_va)
 
 
-def test_ext_menu_id_literals_collects_single_ids_and_ranges():
+def test_ext_menu_id_literals_collects_single_ids_and_ranges(monkeypatch):
+    # 范围用合成镜像里的一小段，不依赖底座里特性区的真实地址
+    monkeypatch.setattr(zf, "EXT_MENU_BANK", (0x401B0000, 0x401B8000))
     img = bytearray(0x81000)
     off = 0x401B0000 - VA
     img[off : off + 4] = (0x52800008 | (0x1F55 << 5)).to_bytes(4, "little")  # mov w8, #0x1f55
@@ -72,13 +74,22 @@ def test_ext_menu_id_literals_collects_single_ids_and_ranges():
     img[off + 8 : off + 12] = (0x0B080028).to_bytes(4, "little")  # add w8, w1, w8
     img[off + 12 : off + 16] = (0x7100011F | (0xB << 10)).to_bytes(4, "little")  # cmp w8, #0xb
     img[off + 16 : off + 20] = (0x52800009 | (0x0A << 5)).to_bytes(4, "little")  # mov w9, #0xa
-    assert zf.ext_menu_id_literals(img) == {"single": [0x1F55], "ranges": [(0x401B0004, 0x1F60, 0xB)]}
+    assert zf.ext_menu_id_literals(img) == {
+        "single": [0x1F55],
+        "ranges": [(0x401B0004, 0x1F60, 0xB)],
+        "unrecognized": [],
+    }
+    # 目标寄存器可以不是 w8：add w0, w1, w8 后面必须是 cmp w0
+    img[off + 8 : off + 12] = (0x0B080120).to_bytes(4, "little")  # add w0, w1, w8
+    img[off + 12 : off + 16] = (0x71002C1F).to_bytes(4, "little")  # cmp w0, #0xb
+    assert zf.ext_menu_id_literals(img)["ranges"] == [(0x401B0004, 0x1F60, 0xB)]
+    # cmp 用了别的寄存器：这一处不解读，记进 unrecognized
+    img[off + 12 : off + 16] = (0x71002C3F).to_bytes(4, "little")  # cmp w1, #0xb
+    assert zf.ext_menu_id_literals(img) == {"single": [0x1F55], "ranges": [], "unrecognized": [(0x401B0004, 0x1F60)]}
     img[off + 8 : off + 12] = (0xD503201F).to_bytes(4, "little")  # nop in place of add
-    with pytest.raises(ValueError, match="0x401b0004"):
-        zf.ext_menu_id_literals(img)
+    assert zf.ext_menu_id_literals(img)["unrecognized"] == [(0x401B0004, 0x1F60)]
     img[off + 8 : off + 12] = (0x0B000108).to_bytes(4, "little")  # add w8, w8, w0: Rm is not 8
-    with pytest.raises(ValueError, match="0x401b0004"):
-        zf.ext_menu_id_literals(img)
+    assert zf.ext_menu_id_literals(img)["unrecognized"] == [(0x401B0004, 0x1F60)]
 
 
 def test_bank_diff_and_changed_bytes():

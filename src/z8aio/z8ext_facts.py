@@ -83,11 +83,11 @@ REGIONS: dict[str, tuple[int, int]] = {
     "main-tail-without-identity": (0x44F58BA5, 48_559),
 }
 
-# live_ui_menu_text 的两条区间判断位于 CHAIN_HANDLER_VA 的序言内，按指令模式扫描（最多前 32 条）。
+# live_ui_menu_text 的两条区间判断位于它自己的序言内，按指令模式扫描（最多前 32 条）。
 TEXT_HANDLER_PROLOGUE_WORDS = 32
 
-# 扩展菜单 bank 的范围和要收集的字符串 id 范围。
-EXT_MENU_BANK = (0x401B0000, 0x401E1000)
+# 扩展菜单代码所在的范围（它编在底座的特性区里）和要收集的字符串 id 范围。
+EXT_MENU_BANK = (0x41360000, 0x41600000)
 EXT_MENU_ID_RANGE = (0x1F00, 0x1FFF)
 
 # 盘点零区的窗口（原厂引导拷贝终点到底座的拷贝终点）和一页的字节数。
@@ -97,17 +97,17 @@ PAGE = 4096
 # AArch64 指令字的匹配规则，都是 32 位（w 寄存器）的形式：
 #   movn w8, #imm：imm16 在位 20:5，Rd 在位 4:0。值是 -(imm + 1)，所以区间起点是 imm + 1。
 #   movz wN, #imm：同上，Rd 任意。
-#   add w8, wN, w8：Rm 在位 20:16，imm6 在位 15:10，Rn 在位 9:5。固定 Rm = 8、Rd = 8、不移位
-#     （imm6 = 0），只有 Rn 任意。add w8, w8, wN 不匹配。底座上这四处都是 add w8, w22, w8（0x0B0802C8）。
-#   cmp w8, #imm12：imm12 在位 21:10，Rn 在位 9:5。带 lsl #12 的形式不匹配。
+#   add wD, wN, w8：Rm 在位 20:16，imm6 在位 15:10，Rn 在位 9:5，Rd 在位 4:0。固定 Rm = 8、不移位
+#     （imm6 = 0），Rn 不是 8，Rd 任意。底座上多数是 add w8, w22, w8（0x0B0802C8），人脸优先的
+#     f2 文本查找用 add w0, w1, w8（0x0B080120）。
+#   cmp wD, #imm12：imm12 在位 21:10，Rn 在位 9:5。Rn 必须等于前面那条 add 的 Rd。带 lsl #12 的形式不匹配。
 _MOVN_W8_MASK = 0xFFE0001F
 _MOVN_W8_VALUE = 0x12800008
 _MOVZ_W_MASK = 0xFFE00000
 _MOVZ_W_VALUE = 0x52800000
-_ADD_W8_MASK = 0xFFFFFC1F
-_ADD_W8_VALUE = 0x0B080008
-_CMP_W8_MASK = 0xFFC003FF
-_CMP_W8_VALUE = 0x7100011F
+_ADD_RANGE_OP = 0x0B
+_ADD_RANGE_BASE_REG = 8
+_CMP_IMM_OP = 0x7100001F
 
 _STRING_ENTRIES_LINE = re.compile(r"^STRING_ENTRIES\s*=")
 _NUMBER_PAIR = re.compile(r"(\d+)\.\.(\d+)")
@@ -328,18 +328,26 @@ def text_handler_ranges(
     )
 
 
-def _is_range_add(word: int) -> bool:
-    """word 是 add w8, wN, w8：Rm 和 Rd 都是 8，不移位（imm6 是 0），只有 Rn 任意。"""
-    return word & _ADD_W8_MASK == _ADD_W8_VALUE
+def _range_add_dest(word: int) -> int | None:
+    """`add wD, wN, w8`（不移位）返回 D，别的指令返回 None。"""
+    if (word >> 24) != _ADD_RANGE_OP or ((word >> 16) & 0x1F) != _ADD_RANGE_BASE_REG:
+        return None
+    if ((word >> 10) & 0x3F) != 0 or ((word >> 22) & 3) != 0 or ((word >> 5) & 0x1F) == 8:
+        return None
+    return word & 0x1F
 
 
+def _is_cmp_imm_on(word: int, reg: int) -> bool:
+    """是不是 `cmp wReg, #imm12`（不带移位）。"""
+    return (word & 0xFFC003FF) == (_CMP_IMM_OP | (reg << 5))
 def ext_menu_id_literals(base: bytes | bytearray) -> dict:
-    """扩展菜单 bank（EXT_MENU_BANK）里当作字符串 id 使用的立即数。
+    """扩展菜单代码（EXT_MENU_BANK）里当作字符串 id 使用的立即数。
 
-    返回 {"single": [...], "ranges": [...]}。single 是 movz wN, #imm 装入的 id 落在
-    EXT_MENU_ID_RANGE 里的那些，去重后从小到大。ranges 的每项是 (VA, 起 id, 长度)：movn w8, #imm 的
-    imm + 1 落在 EXT_MENU_ID_RANGE 里，并且后面紧跟 add w8, wN, w8 和 cmp w8, #len 三条一组。
-    这样的 movn 后面不是这两条指令时抛 ValueError，消息带 hex() 的 movn 地址。
+    返回 {"single": [...], "ranges": [...], "unrecognized": [...]}。single 是 movz wN, #imm 装入的 id
+    落在 EXT_MENU_ID_RANGE 里的那些，去重后从小到大。ranges 的每项是 (VA, 起 id, 长度)：movn w8, #imm
+    的 imm + 1 落在 EXT_MENU_ID_RANGE 里，并且后面紧跟 add wD, wN, w8 和 cmp wD, #len 三条一组
+    （D 是同一个寄存器）。起 id 落在范围里、但后面不是这组指令的 movn 记进 unrecognized，每项是
+    (VA, 起 id)，不解读。
     """
     lo, hi = EXT_MENU_BANK
     words = np.frombuffer(_bytes_at(base, lo, hi - lo), dtype="<u4")
@@ -349,24 +357,21 @@ def ext_menu_id_literals(base: bytes | bytearray) -> dict:
         ((words & _MOVZ_W_MASK) == _MOVZ_W_VALUE) & (imm16 >= first) & (imm16 <= last)
     )
     ranges: list[tuple[int, int, int]] = []
+    unrecognized: list[tuple[int, int]] = []
     for index in np.flatnonzero((words & _MOVN_W8_MASK) == _MOVN_W8_VALUE).tolist():
         start = int(imm16[index]) + 1
         if not first <= start <= last:
             continue
         va = lo + 4 * index
-        if (
-            index + 2 >= len(words)
-            or not _is_range_add(int(words[index + 1]))
-            or int(words[index + 2]) & _CMP_W8_MASK != _CMP_W8_VALUE
-        ):
-            raise ValueError(
-                f"{hex(va)}: movn w8 with the range base {hex(start)} is not followed by "
-                "add w8, wN, w8 and cmp w8, #len"
-            )
-        ranges.append((va, start, (int(words[index + 2]) >> 10) & 0xFFF))
+        dest = _range_add_dest(int(words[index + 1])) if index + 2 < len(words) else None
+        if dest is not None and _is_cmp_imm_on(int(words[index + 2]), dest):
+            ranges.append((va, start, (int(words[index + 2]) >> 10) & 0xFFF))
+        else:
+            unrecognized.append((va, start))
     return {
         "single": sorted({int(value) for value in imm16[picked].tolist()}),
         "ranges": ranges,
+        "unrecognized": unrecognized,
     }
 
 
@@ -658,7 +663,7 @@ def render_markdown(report: dict) -> str:
         "",
         "## 文本处理器区间",
         "",
-        "`live_ui_menu_text`（`0x401EE070`）处理下表两个 id 区间，两端都含。区间从 `0x401EE08C`、`0x401EE098`、`0x401EE0B0`、`0x401EE0B8` 四个指令字的立即数解码得到。",
+        "`live_ui_menu_text` 处理下表两个 id 区间，两端都含。区间从该处理器序言里的两对 movn 与 cmp 指令的立即数解码得到。",
         "",
         _table(
             ["起 id", "止 id"],
@@ -668,13 +673,13 @@ def render_markdown(report: dict) -> str:
             ],
         ),
         "",
-        "## 扩展菜单 bank 里的 id 字面量",
+        "## 扩展菜单代码里的 id 字面量",
         "",
-        f"bank `0x{menu_lo:X}..0x{menu_hi:X}` 里 `movz wN, #imm` 装入的 id 落在 `0x{id_lo:X}..0x{id_hi:X}` 的有下表 {len(literals['single'])} 个，去重后从小到大排列。",
+        f"特性区 `0x{menu_lo:X}..0x{menu_hi:X}` 里 `movz wN, #imm` 装入的 id 落在 `0x{id_lo:X}..0x{id_hi:X}` 的有下表 {len(literals['single'])} 个，去重后从小到大排列。",
         "",
         _table(["id"], [[_hex(value)] for value in literals["single"]]),
         "",
-        f"同一个 bank 里，`movn w8`、`add w8, wN, w8`、`cmp w8, #len` 三条指令连在一起，判断 id 是否落在起 id 到起 id 加 len 之间（两端都含）。起 id 落在 `0x{id_lo:X}..0x{id_hi:X}` 的有下表 {len(literals['ranges'])} 组。",
+        f"同一个范围里，`movn w8`、`add wD, wN, w8`、`cmp wD, #len` 三条指令连在一起，判断 id 是否落在起 id 到起 id 加 len 之间（两端都含）。起 id 落在 `0x{id_lo:X}..0x{id_hi:X}` 的有下表 {len(literals['ranges'])} 组。",
         "",
         _table(
             ["VA", "起 id", "len"],
@@ -682,6 +687,13 @@ def render_markdown(report: dict) -> str:
                 [_hex(va), _hex(first), str(length)]
                 for va, first, length in literals["ranges"]
             ],
+        ),
+        "",
+        f"另有 {len(literals['unrecognized'])} 处 `movn w8` 装入的区间起点落在这个 id 范围里，但后面不是上面那组指令（例如中间夹着别的指令，或者和寄存器比较）。本文只列出它们，不解读。",
+        "",
+        _table(
+            ["VA", "起 id"],
+            [[_hex(va), _hex(first)] for va, first in literals["unrecognized"]],
         ),
         "",
         "## NFP 字符串 id 区间",

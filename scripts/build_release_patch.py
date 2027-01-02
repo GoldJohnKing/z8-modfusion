@@ -416,15 +416,11 @@ def write_outputs(root: Path, out: Path | None = None) -> dict:
     if missing:
         raise RuntimeError(f"{root / MANIFEST_NAME}: missing sections {missing}")
     version = DEFAULT_VERSION
-    patch_filename = previous["patch"].get("filename", PATCH_FILENAME)
-    output_filename = previous["output"].get("filename", OUTPUT_FILENAME)
+    # 文件名从版本号派生，每次发版随版本号变化；上一版清单里的名字不约束本次。
+    patch_filename = PATCH_FILENAME
+    output_filename = OUTPUT_FILENAME
     products_dir = root / PRODUCTS_DIRNAME
     patch_out = Path(out) if out is not None else products_dir / patch_filename
-    if patch_filename != PATCH_FILENAME or output_filename != OUTPUT_FILENAME:
-        raise RuntimeError(
-            f"release file names stay (D6): expected {PATCH_FILENAME} and {OUTPUT_FILENAME},"
-            f" the previous manifest names {patch_filename!r} and {output_filename!r}"
-        )
 
     print(f"[1/6] stock inputs ({root})", flush=True)
     stock_main = fixtures.ensure_stock_main().read_bytes()

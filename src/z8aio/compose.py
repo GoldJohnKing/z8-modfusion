@@ -219,7 +219,7 @@ def compose(
     base_res = z8ext_base.reproduce_z8ext_base()
     base = base_res.main.read_bytes()
     z8ext_base.assert_base_shape(base)
-    # 两个 live 符号的地址每次构建从底座产物核对：runtime 0x4019F020、wanted 0x4019FB0C
+    # 两个 live 符号（runtime、wanted）的地址每次构建从底座产物核对。
     z8ext_base.assert_live_symbols(z8ext_base.payload_symbols(base_res.payload_elf))
     for name, image in (("stock MAIN", stock), ("base MAIN", base)):
         if len(image) != MAIN_STOCK_LEN:

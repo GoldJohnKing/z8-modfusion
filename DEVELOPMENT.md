@@ -20,7 +20,7 @@
 | ReVa | `tools/bin/reva` | AI 辅助 Ghidra 逆向 CLI，用法见第六节。venv 在 `tools/reva-venv`，扩展在 `ghidra_12.2_PUBLIC/Ghidra/Extensions/reva`，源码在 `tools/src/reva` |
 | gdb-multiarch 17.1 | `tools/bin/gdb-multiarch` | 包装脚本，自带解包好的依赖。用于 QEMU 联调 |
 | LLDB 21.1.8 | `tools/bin/lldb-z8` | QEMU gdb-remote 客户端（包装 `/usr/lib/llvm-21/bin/lldb`），A53 侧静态取证。用法与禁令见下 |
-| QEMU 11.1.1 | `refs/z8-qemu-ycx81/.build/build/qemu-system-aarch64` | Z8 全系统仿真，lab 在 `refs/z8-qemu-ycx81/lab/` |
+| QEMU 11.1.1 | `refs/z8-qemu-ycx81/.build/build/qemu-system-aarch64` | Z8 全系统仿真，lab 在 `refs/z8-qemu-ycx81/lab/`。它动态链接 `libfdt.so.1`：主机没装这个库时，把 `libfdt1` 的 .deb 解包到 `tools/libfdt/`，再把 `tools/libfdt/usr/lib/x86_64-linux-gnu` 加进 `LD_LIBRARY_PATH` |
 | exfat-inject | `tools/exfat-inject/exfat-inject` | 向 exFAT 分区镜像注入目录与文件（纯用户态 .NET，免挂载），用法见第四节 |
 | preadlog.so | `tools/preadlog.so` | LD_PRELOAD 的 pread/pwrite 偏移记录器（读卡证据），用法见第四节 |
 | ExifTool 13.67 | `tools/exiftool/exiftool` | NEF 元数据与线性化表读取（纯 Perl 免安装） |

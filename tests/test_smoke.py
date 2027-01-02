@@ -1826,7 +1826,7 @@ def test_boot_smoke_final_package(composed_main, tmp_path):
 
 @pytest.mark.release
 def test_execution_probe_chain_sites(composed_main, tmp_path):
-    """V2 无卡安全旁路执行证据门禁：链上两级（处理器 0x401EE070）用新断点表在整机流中真实执行。"""
+    """V2 无卡安全旁路执行证据门禁：链上两级（链头与处理器 z8ext_base.CHAIN_HANDLER_VA）用断点表在整机流中真实执行。"""
     from z8aio.smoke import execution_probe
 
     result = execution_probe(composed_main, out_dir=tmp_path / "probe-v2")

@@ -36,7 +36,9 @@ def _handler_bytes() -> bytes:
 
 
 def _shape_ok_image() -> bytearray:
-    img = bytearray(zb.COPY_END_SITE_VA - VA + 8)
+    # 镜像要盖住检查读到的最靠后的字节：拷贝终点、链的落空出口和整个 QData 扫描窗口。
+    end = max(zb.COPY_END_SITE_VA, zb.CHAIN_MISS_EXIT_VA + 4, zb.QDATA_CRC_SCAN_RANGE[1])
+    img = bytearray(end - VA + 8)
     _put(img, zb.CHAIN_HEAD_VA, _b(zb.CHAIN_HEAD_VA, zb.CHAIN_HANDLER_VA))
     _put(img, zb.CHAIN_MISS_EXIT_VA, _b(zb.CHAIN_MISS_EXIT_VA, zb.CHAIN_CONT_VA))
     _put(img, zb.NRAW_SITE_VA, _b(zb.NRAW_SITE_VA, zb.NRAW_HANDLER_VA))
