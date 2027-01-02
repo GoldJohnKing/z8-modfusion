@@ -70,14 +70,13 @@ def test_single_writer_whitelist_allows_identity_overlap():
 def test_load_real_rules_table():
     path = Path("rules/reconciliation.json")
     entries = load_rules(path)
-    assert len(entries) == 7, "the table holds the five identity sites, the CRC16 word and the copy-end site"
+    assert len(entries) == 6, "the table holds four identity ranges, the CRC16 word and the copy-end site"
     sites = {e.site for e in entries}
-    # 身份五处（0xEB29FC 12 字节族 / 0x14EAA90 / 0x4E04954 / 末尾横幅 / Build ID）、CRC16 邻域、
+    # 身份（0xEB29FC 12 字节族 / 0x14EAA90 / 末尾 13 字节，尾身份 9 字节在它里面 / Build ID）、CRC16 邻域、
     # z8-extended 底座的拷贝终点位点。合成只写身份，表里没有别的当事方，规则全是 R4。
     for site in (
         "range:0x410129FC-0x41012A08",
         "range:0x4164AA90-0x4164AA99",
-        "range:0x44F64954-0x44F6495D",
         "range:0x44F64950-0x44F6495D",
         "range:0x401FE060-0x401FE064",
         "va:0x410129D0",

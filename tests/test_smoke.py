@@ -1,4 +1,4 @@
-"""z8-qemu-ycx81 lab 引导冒烟与带卡探针测试：最终变长合成 MAIN 的格式、卡校验与双态门禁。"""
+"""z8-qemu-ycx81 lab 引导冒烟与带卡探针测试：最终合成 MAIN 的格式、卡校验与双态门禁。"""
 
 from __future__ import annotations
 

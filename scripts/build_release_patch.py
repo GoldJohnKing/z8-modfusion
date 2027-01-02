@@ -381,7 +381,7 @@ def release_manifest(
         "base_main": {
             "size": len(main),
             "sha256": main_sha256,
-            "role": "基础补丁应用后的合成 MAIN（z8-extended 底座加本项目叠加层，不含对焦优化模型）",
+            "role": "z8-extended 底座加本项目的身份章，不含对焦优化模型",
         },
         "target_main": {
             "size": len(main),
@@ -392,7 +392,7 @@ def release_manifest(
             "filename": output_filename,
             "size": len(package),
             "sha256": package_sha256,
-            "role": f"生成的 Nikon Z8 升级包（变长容器，比原厂包多 {len(package) - stock_package_size} 字节）",
+            "role": "生成的 Nikon Z8 升级包（与原厂包等长）",
             "source": "由本工具从上述输入生成并校验",
         },
         "references": previous.get(

@@ -89,7 +89,7 @@ LUT 文件保留，固件继续读取；两个文件夹并存时程序警告并�
 | 配套工具视频后期 F LUT 包（NikonFirmwarePatch 的 Release 资产，内嵌为 `tools/` 下的压缩包） | GPL-3.0-only | 随图形界面程序原样再分发，不修改。压缩包自带 LICENSE 与 NOTICE.md。构建期校验大小与 SHA-256。与项目 AGPL-3.0 相容 |
 | 使用手册（z8-extended 作者的两份 PDF，内嵌为 `manuals/` 下的两个文件） | 版权归 YCX81。本项目不改动 PDF 的内容 | 随图形界面程序分发。数据构建核对大小和 SHA-256。帮助窗口「组件与许可」页有一行「z8-extended 使用手册」，列出作者和上游仓库 |
 | 在线工具色彩图鉴（Chroma Atlas） | 不适用（程序只内嵌它的网址，不内嵌它的任何内容） | 点击「打开」后由系统默认浏览器打开在线网页，需要联网。程序不分发该工具的页面、数据或文件 |
-| 本项目自有代码（`src/z8aio`、`z8-modfusion-gui/`、`scripts/`、`tests/` 等） | AGPL-3.0（见根目录 LICENSE） | 不覆盖子模块（各自保留原许可）与固件产物。AGPLv3 第 13 条第二段允许把 AGPL 作品与 GPLv3 作品合并为单一组合作品并分发， |
+| 本项目自有代码（`src/z8aio`、`z8-modfusion-gui/`、`scripts/`、`tests/` 等） | AGPL-3.0（见根目录 LICENSE） | 不覆盖子模块（各自保留原许可）与固件产物。AGPLv3 第 13 条第二段允许把 AGPL 作品与 GPLv3 作品合并为单一组合作品并分发。 |
 | 对焦优化模型权重（expeed7-models 的全部文件，作为独立文件随图形界面程序分发） | CC BY-NC-SA 4.0 加摄影商用例外（LICENSE、EXCEPTIONS.md、NOTICE.md，权利人 YCX81，CAL 档含贡献者 RdWing 的校准） | 固件不含模型，分发模型文件即再分发该仓库的权重。再分发须署名指向 YCX81/expeed7-models、保留三份许可文件、标明修改、保持非商用（装进相机拍商业作品获例外）、衍生权重同许可。三份许可文件随图形界面数据目录分发并在帮助窗口「组件与许可」展示，满足署名要求。其中 TRUNK1 与贴吧 E7.5-preview 发布的同名文件相同 |
 | `ZF_GRAIN.BIN`（`card-assets/filmsim/`，随图形界面程序分发） | Nikon 版权。它是从尼康固件提取的相机素材 | z8-extended 不分发它（它的 NOTICE 写明不分发从相机提取的素材）。本项目把它随图形界面程序分发，没有它的分发许可，分发风险由维护者承担（见下方维护者决策） |
 | `Z_8_0311.bin` | Nikon 版权 | 不分发，用户自备 |

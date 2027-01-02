@@ -342,7 +342,7 @@ def _flip_after_identity(monkeypatch, offset):
 @pytest.mark.parametrize(
     "va",
     [0x401A0004, 0x4032E134, 0x40F3E78C],
-    ids=["ext menu bank", "chain continuation", "N-RAW hook site"],
+    ids=["0x401A0004", "0x4032E134", "0x40F3E78C"],
 )
 def test_compose_rejects_the_bytes_the_reviewer_flipped(tmp_path, monkeypatch, va):
     """身份终写之后翻动的三个字节都不在登记写入里：合成失败，消息带这个字节的 VA。"""

@@ -825,11 +825,11 @@ def execution_probe(
     gates: AbstractSet[str] | None = None,
     expect_enabled_mask: int = NF_MOD_ALL,
 ) -> dict:
-    """以断点计数证明合成新增代码在整机引导/菜单流中被执行，并在带卡时读取控制态。
+    """以断点计数证明底座的文本链代码在整机引导/菜单流中被执行，并在带卡时读取控制态。
 
     进程内用 lab 的 Z8LabGuest 引导，在停机态装断点，带 lab 的对端运行；门禁位点的
-    断点全部命中或 seconds 用完为止。无卡和带卡均将处理器 0x401ED61C
-    ("chain-base-handler") 纳入链门禁。当 card 不为 None 时，在链断点
+    断点全部命中或 seconds 用完为止。无卡和带卡均将文本链处理器
+    （z8ext_base.CHAIN_HANDLER_VA，"chain-base-handler"）纳入链门禁。当 card 不为 None 时，在链断点
     全部命中并摘除后，通过 qtest read_nf_ctrl(g) 轮询等待 boot_phase in (2, 3)
     终态（每段运行 35 秒墙钟，避免 10 秒切片反复重置 phase=0），校验 magic ==
     0x31464E5A 后将 nf_ctrl 原样写入返回字典。

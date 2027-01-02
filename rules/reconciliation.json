@@ -4,43 +4,53 @@
   "entries": [
     {
       "site": "range:0x410129FC-0x41012A08",
-      "parties": ["z8ext", "z8aio/identity"],
+      "parties": [
+        "z8ext",
+        "z8aio/identity"
+      ],
       "rule": "R4",
       "action": "身份 public version 指令族：z8-extended 底座在这里写它自己的身份 z8ext_base.BASE_IDENTITY，identity.py 终写 identity.DEFAULT_VERSION 覆盖它。"
     },
     {
       "site": "range:0x4164AA90-0x4164AA99",
-      "parties": ["z8ext", "z8aio/identity"],
+      "parties": [
+        "z8ext",
+        "z8aio/identity"
+      ],
       "rule": "R4",
       "action": "identity_runtime：z8-extended 底座在这里写它自己的身份 z8ext_base.BASE_IDENTITY，identity.py 终写 identity.DEFAULT_VERSION 覆盖它。"
     },
     {
-      "site": "range:0x44F64954-0x44F6495D",
-      "parties": ["z8ext", "z8aio/identity"],
-      "rule": "R4",
-      "action": "identity_trailer：z8-extended 底座在这里写它自己的身份 z8ext_base.BASE_IDENTITY，identity.py 终写 identity.DEFAULT_VERSION 覆盖它。"
-    },
-    {
       "site": "range:0x44F64950-0x44F6495D",
-      "parties": ["z8ext", "z8aio/identity"],
+      "parties": [
+        "z8ext",
+        "z8aio/identity"
+      ],
       "rule": "R4",
-      "action": "变长模块尾部横幅（13 字节，'Ver.' 加身份加 NUL，在 CRC 之前）：原厂长度 MAIN 的末 13 字节。z8-extended 底座在这里写它自己的身份横幅，identity.py 终写 identity.DEFAULT_VERSION 覆盖它。"
+      "action": "模块末尾的 13 字节（'Ver.' 加 8 字符身份加 NUL，在 CRC 之前）：原厂长度 MAIN 的末 13 字节，包含尾身份的 9 字节。z8-extended 底座在这里写它自己的身份 z8ext_base.BASE_IDENTITY，identity.py 的尾身份与横幅两处终写把它覆盖。"
     },
     {
       "site": "range:0x401FE060-0x401FE064",
-      "parties": ["z8ext", "z8aio/identity"],
+      "parties": [
+        "z8ext",
+        "z8aio/identity"
+      ],
       "rule": "R4",
       "action": "Build ID（文件 0x9E060）：identity.py 终写，公式是清零该位后整镜像 SHA-256 的前 4 字节小端再或上 0x01000000。底座 Build ID（z8ext_base.BASE_BUILD_ID）被合成镜像的新值覆盖。"
     },
     {
       "site": "va:0x410129D0",
-      "parties": ["z8aio/identity"],
+      "parties": [
+        "z8aio/identity"
+      ],
       "rule": "R4",
       "action": "CRC16 邻域由重封器与 identity 统一管辖，identity 只断言不写。"
     },
     {
       "site": "va:0x41184D8C",
-      "parties": ["z8ext"],
+      "parties": [
+        "z8ext"
+      ],
       "rule": "R4",
       "action": "启动拷贝终点位点（原厂 0x408BF8F0）：z8-extended 底座把它改成 0x40C00000（两条指令 mov x8,#0 与 movk x8,#0x40c0,lsl#16）。按 R4 登记：这是单写者位点，z8ext 是唯一的写者，合成不写这里。compose 每次构建用 copy_end_unchanged 核对合成镜像从这个位点解码出的终点等于底座的值。"
     }

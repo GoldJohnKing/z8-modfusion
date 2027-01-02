@@ -2,7 +2,7 @@
 
 z8-extended 底座编进了 NFP v0.5.2。它的重定位包在 manifest.json 里列出改写的两族窗口：apply_v050
 （1,576 个应用窗口）和 revert_v040（451 个回退窗口），z8ext_facts.nfp_windows 把它们读成
-{va, size, purpose, group}。叠加层不得改动这些窗口：合成镜像在每个窗口里必须等于底座，只有落在
+{va, size, purpose, group}。合成不得改动这些窗口：合成镜像在每个窗口里必须等于底座，只有落在
 对账区间里的字节例外。对账区间是 base_integrity.reconciled_ranges 放行的条目区间：区间里与底座不同
 的字节都在登记写入里。manifest 里一个窗口也没有时审计失败，因为没有东西可查。
 

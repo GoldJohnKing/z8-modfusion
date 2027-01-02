@@ -295,7 +295,7 @@ def text_handler_ranges(
 ) -> list[tuple[int, int]]:
     """live_ui_menu_text 处理的两个字符串 id 区间，每个是 (起 id, 止 id)，两端都含。
 
-    从 handler_va（默认 z8ext_base.CHAIN_HANDLER_VA）序言开始顺序扫描最多
+    从 handler_va（None 时取 z8ext_base.LIVE_UI_MENU_TEXT_VA）序言开始顺序扫描最多
     TEXT_HANDLER_PROLOGUE_WORDS 条指令（遇 ret 停止），提取两对
     movn w8, #imm（起 id = imm + 1）和随后的 cmp w8, #imm12（距离）。
     如果找不到两对有效区间，抛出 ValueError。

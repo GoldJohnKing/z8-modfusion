@@ -115,7 +115,7 @@ def stamp_identity(
     ident = version.encode("ascii") + b"\x00"
     main[RUNTIME_ID_OFF : RUNTIME_ID_OFF + 9] = ident
     main[TRAILER_ID_OFF : TRAILER_ID_OFF + 9] = ident
-    # 4) 变长模块尾部横幅（覆盖底座自己的横幅）
+    # 4) 模块尾部横幅（覆盖底座自己的横幅）
     main[-TAIL_BANNER_LEN:] = _tail_banner(version)
     # 5) Build ID（最后盖：哈希面含上述全部身份位）
     bid = compute_build_id(bytes(main))

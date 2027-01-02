@@ -114,9 +114,12 @@ def test_compose_audit_single_writer_and_coverage(composed):
     assert multi, "no multi-writer byte: the identity sites do not overlap the base writes"
     stray = [off for off in multi if not any(lo <= off < hi for lo, hi in wl)]
     assert stray == [], f"multi-writer bytes outside the identity sites: {[hex(o) for o in stray[:5]]}"
-    # 横幅：底座写自己的横幅，identity 终写
+    # 横幅：底座写自己的横幅，identity 终写。与原厂相同的字节（前缀 'Ver.0'）只有 identity 一个写者，
+    # 不同的字节才有两个写者。
     banner = range(len(main) - identity.TAIL_BANNER_LEN, len(main))
-    assert {tuple(sorted(owners[off])) for off in banner} == {("z8aio/identity", "z8ext")}
+    banner_multi = {off for off in banner if len(owners[off]) > 1}
+    assert banner_multi
+    assert {tuple(sorted(owners[off])) for off in banner_multi} == {("z8aio/identity", "z8ext")}
 
     # 交点全覆盖：底座写入集与身份写入集的每一处交点恰有一条对账条目
     entries = load_rules(Path("rules/reconciliation.json"))

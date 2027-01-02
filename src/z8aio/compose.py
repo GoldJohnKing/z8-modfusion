@@ -10,7 +10,8 @@
 1. 镜像 = 底座。identity.stamp_identity 终写五处身份：公共版本指令族、运行时身份、尾身份、
    末尾横幅、Build ID。每处登记为一条写入，owner 是 z8aio/identity。
 2. 构建期对账。任何一项不成立都抛错，不产半成品包：
-   - 单写者：身份位在白名单内，其余每个字节恰有一个写者（audit_applied）；
+   - 单写者：身份位在白名单内，其余每个字节恰有一个写者（audit_applied）。现在只有身份
+     一层写入，这道检查防的是以后再往合成里加写入；
    - 交点全覆盖：每处交点恰有一条对账条目（audit_applied）；
    - 启动拷贝终点等于底座值（copy_end_unchanged）；
    - 底座完整性：合成镜像里与底座不同的字节都在登记写入内（audit/base_integrity）；

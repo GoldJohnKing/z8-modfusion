@@ -149,7 +149,7 @@ Get-FileHash .\Z_8_0311.bin -Algorithm SHA256
 
 固件版本号仅作为版本标识，无实际意义，不影响功能和刷机流程。Nikon Z8 允许任意升级和回退，不受版本号影响。
 
-本升级包比原厂包长（变长容器）。Nikon 官方文档没有确认这种变长包格式；变长包已在 Nikon Z8 真机上完成过刷入与运行验证。
+本升级包与原厂包等长。Nikon 官方没有确认过第三方修改的升级包。
 
 ### 配套工具
 
@@ -222,7 +222,6 @@ z8-modfusion-kit-v1.1.0/
 ├── scripts/
 │   └── release_firmware.py
 ├── src/z8aio/…
-├── refs/z8-card-wav/…
 ├── docs/release-user-guide.md
 ├── release-manifest.json
 ├── card-models.json

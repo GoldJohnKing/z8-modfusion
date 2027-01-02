@@ -211,7 +211,7 @@ def pack_main(
 def repack(
     main: bytes, stock_package: bytes, version: str = DEFAULT_VERSION
 ) -> bytes:
-    """合成 MAIN → 完整升级包（99,051,117 + 追加量 字节）。"""
+    """合成 MAIN → 完整升级包（原厂长度的合成 MAIN 得到原厂长度的升级包）。"""
     return repack_package(main, Package(stock_package), version=version)
 
 
@@ -219,7 +219,7 @@ def repack_package(
     main: bytes, package: Package, version: str = DEFAULT_VERSION
 ) -> bytes:
     """合成 MAIN + 已解析原厂 Package → 完整升级包（复用解包结果）。"""
-    if len(main) <= STOCK_MAIN_BYTES:
+    if len(main) < STOCK_MAIN_BYTES:
         raise ValueError(f"main too short for composed image: {len(main)}")
     name = module_name(version).rstrip(b"\x00").decode("ascii")
     eg = main + binascii.crc_hqx(main, 0).to_bytes(2, "big")
