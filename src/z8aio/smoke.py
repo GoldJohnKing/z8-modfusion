@@ -46,7 +46,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Self
 
-from . import tail, z8ext_base
+from . import z8ext_base
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 Z8Q = REPO_ROOT / "refs" / "z8-qemu-ycx81"
@@ -700,57 +700,24 @@ def boot_smoke(
     )
 
 
-# ---- 执行证据探针（六级链门禁 + 可选带卡控制态读取）----
+# ---- 执行证据探针（两级链门禁 + 可选带卡控制态读取）----
 
 # 文本链的处理器，权威值在 z8ext_base.CHAIN_HANDLER_VA。
 # 合成的断点表与底座自己的断点表（Z8EXT_BASE_PROBE_SITES）共用这一个地址。
 CHAIN_BASE_HANDLER_Z8EXT = z8ext_base.CHAIN_HANDLER_VA
 
-# 断点计数位点：链上六级（含处理器 CHAIN_BASE_HANDLER_Z8EXT）+ 六个事件驱动位。
-# 自有层的位点在合成 MAIN 末尾的尾部四页里，单元地址取自 tail.UNITS：
-# spaf 入口是 spaf core 的 +0x40，默认全开跳板的两个菜单入口是跳板的 +0x40 与 +0x80。
-# 无卡旁路与带卡激活态下，0x4032E130 文本链依次执行 0x44F6D0F8、0x44F71040、
-# 0x44F71800，最后到处理器。
-# nraw 跳板、liveguard 跳板、spaf-defaults 跳板及其两个入口、spaf arena 在静置流预期不命中，
-# 如实记录。
-PROBE_SITES = {
-    0x4032DB6C: "spaf-textquery-stub",
-    0x4032E130: "chain-head",
-    tail.UNITS["spaf-core"][0] + 0x40: "chain-spaf-entry",
-    tail.UNITS["chain-shim"][0]: "chain-shim",
-    CHAIN_BASE_HANDLER_Z8EXT: "chain-base-handler",
-    z8ext_base.CARD_WAV_TEXT_VA: "chain-cardwav-text",
-    tail.UNITS["nraw-shim"][0]: "nraw-shim",
-    tail.UNITS["spaf-defaults-shim"][0]: "spaf-defaults-shim",
-    tail.UNITS["spaf-defaults-shim"][0] + 0x40: "spaf-defaults-entry-1",
-    tail.UNITS["spaf-defaults-shim"][0] + 0x80: "spaf-defaults-entry-2",
-    tail.UNITS["spaf-arena"][0]: "spaf-arena",
-}
-# 事件驱动位（静置冒烟预期不命中，不作为门禁）。
-EVENT_DRIVEN = {
-    "spaf-defaults-entry-1",
-    "spaf-defaults-entry-2",
-    "nraw-shim",
-    "spaf-defaults-shim",
-    "spaf-arena",
-}
-# 六级链门禁（无卡与带卡均强制全部命中）
-CHAIN_GATES = {
-    "spaf-textquery-stub",
-    "chain-head",
-    "chain-spaf-entry",
-    "chain-shim",
-    "chain-base-handler",
-    "chain-cardwav-text",
-}
-# z8-extended C 4.71 底座（第一回退包 05.01.p0）的断点表与门禁。底座不含叠加层，
-# 本模块在底座上只探两处：文本链链头 0x4032E130 和它跳转到的处理器 0x401ED61C，
+# z8-extended C 4.71 底座的断点表与门禁。只探两处：文本链链头 0x4032E130 和它跳转到的处理器，
 # 两处都是门禁。
 Z8EXT_BASE_PROBE_SITES: dict[int, str] = {
     0x4032E130: "chain-head",
     CHAIN_BASE_HANDLER_Z8EXT: "chain-base-handler",
 }
 Z8EXT_BASE_GATES: frozenset[str] = frozenset({"chain-head", "chain-base-handler"})
+# 合成 MAIN 就是底座加身份章，固件里没有本项目自己的代码，所以合成的断点表、门禁与底座的相同。
+PROBE_SITES: dict[int, str] = Z8EXT_BASE_PROBE_SITES
+CHAIN_GATES: frozenset[str] = Z8EXT_BASE_GATES
+# 事件驱动位（静置冒烟预期不命中，不作为门禁）。合成镜像里没有本项目自己的代码，这个集合是空的。
+EVENT_DRIVEN: frozenset[str] = frozenset()
 
 
 def _probe_run_loop(
@@ -862,7 +829,7 @@ def execution_probe(
 
     进程内用 lab 的 Z8LabGuest 引导，在停机态装断点，带 lab 的对端运行；门禁位点的
     断点全部命中或 seconds 用完为止。无卡和带卡均将处理器 0x401ED61C
-    ("chain-base-handler") 纳入 6 级链门禁。当 card 不为 None 时，在 6 个链断点
+    ("chain-base-handler") 纳入链门禁。当 card 不为 None 时，在链断点
     全部命中并摘除后，通过 qtest read_nf_ctrl(g) 轮询等待 boot_phase in (2, 3)
     终态（每段运行 35 秒墙钟，避免 10 秒切片反复重置 phase=0），校验 magic ==
     0x31464E5A 后将 nf_ctrl 原样写入返回字典。
@@ -871,7 +838,7 @@ def execution_probe(
     两者为 None 时取 PROBE_SITES 与 CHAIN_GATES。
     gates 是空集合时抛 ValueError。给了 probe_sites 而没给 gates 时也抛 ValueError，
     因为默认的 CHAIN_GATES 未必在传入的断点表里。
-    z8-extended 底座传 Z8EXT_BASE_PROBE_SITES 与 Z8EXT_BASE_GATES。
+    合成镜像与 z8-extended 底座用同一张表（Z8EXT_BASE_PROBE_SITES 与 Z8EXT_BASE_GATES）。
     expect_enabled_mask 是 expect_active 为 True 时 enabled_mask 的期望值。
     它的默认值是 NF_MOD_ALL（0x1FF），z8-extended C 4.71 底座与底座上的合成都用这个值。
     返回字典多一个键 probe_sites，值是本次用的断点表（{十六进制地址: 名称}）。

@@ -106,8 +106,6 @@ LICENSE_SOURCES: tuple[tuple[str, str], ...] = (
     ("assets/Z8UI-NOTICE.md", "z8ui-NOTICE.md"),
     ("refs/Z8UI/lvgl/LICENCE.txt", "lvgl-LICENSE"),
     ("refs/NikonFirmwarePatch/NOTICE.md", "nfp-NOTICE.md"),
-    ("refs/z8-single-point-subject-detection/LICENSE", "spaf-LICENSE"),
-    ("refs/z8-single-point-subject-detection/NOTICE", "spaf-NOTICE"),
     ("assets/LICENSE-GPL-3.0.txt", "z8-card-wav-LICENSE"),
     ("refs/z8-extended/modules/card-wav/NOTICE.md", "z8-card-wav-NOTICE"),
     ("refs/expeed7-models/LICENSE", "expeed7-models-LICENSE.txt"),
@@ -398,6 +396,7 @@ def assemble_resources(
         ],
         capture_output=True,
         text=True,
+        check=False,
     )
     if val_proc.returncode != 0:
         raise RuntimeError(

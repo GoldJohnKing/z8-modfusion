@@ -18,7 +18,6 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
-from z8aio import z8ext_base
 from fake_lab import (
     FAKE_LAB,
     FAKE_LAB_EXIT_AFTER_TWO_SAMPLES,
@@ -29,43 +28,21 @@ from fake_lab import (
     _run_probe,
 )
 
+from z8aio import z8ext_base
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CARDS_DIR = REPO_ROOT / "build" / "cards"
 
 # Plan B（z8-extended C 4.71 底座上的合成）的期望值。写在这里，不从 z8aio.smoke 取：
 # 被测模块里的常量被改坏时，下面的用例要能发现（审计 G-F01、G-F02）。
 EXPECTED_PROBE_SITES: dict[int, str] = {
-    0x4032DB6C: "spaf-textquery-stub",
     0x4032E130: "chain-head",
-    0x44F65040: "chain-spaf-entry",
-    0x44F65800: "chain-shim",
     z8ext_base.CHAIN_HANDLER_VA: "chain-base-handler",
-    z8ext_base.CARD_WAV_TEXT_VA: "chain-cardwav-text",
-    0x44F65840: "nraw-shim",
-    0x44F68000: "spaf-defaults-shim",
-    0x44F68040: "spaf-defaults-entry-1",
-    0x44F68080: "spaf-defaults-entry-2",
-    0x44F66000: "spaf-arena",
 }
-EXPECTED_CHAIN_GATES = frozenset(
-    {
-        "spaf-textquery-stub",
-        "chain-head",
-        "chain-spaf-entry",
-        "chain-shim",
-        "chain-base-handler",
-        "chain-cardwav-text",
-    }
-)
-EXPECTED_EVENT_DRIVEN = frozenset(
-    {
-        "spaf-defaults-entry-1",
-        "spaf-defaults-entry-2",
-        "nraw-shim",
-        "spaf-defaults-shim",
-        "spaf-arena",
-    }
-)
+# 两级链门禁（无卡与带卡均强制全部命中）。合成镜像就是底座加身份章，断点表与门禁和底座的相同
+EXPECTED_CHAIN_GATES = frozenset({"chain-head", "chain-base-handler"})
+# 事件驱动位：合成镜像里没有本项目自己的代码，这个集合是空的
+EXPECTED_EVENT_DRIVEN = frozenset()
 EXPECTED_ENABLED_MASK = 0x1FF  # z8-extended C 4.71 底座激活时的 enabled_mask（r32 是 0x3F）
 EXPECTED_PROBE_SITES_HEX = {hex(va): name for va, name in EXPECTED_PROBE_SITES.items()}
 
@@ -288,15 +265,16 @@ def test_read_nf_ctrl_via_qtest_read_bytes():
 
 
 def test_probe_sites_gates_and_enabled_mask_match_plan_b():
-    """断点表、六级门禁、事件驱动位与 enabled_mask 等于 Plan B 接口块的值（不启动模拟器）。"""
-    from z8aio import smoke, tail
+    """断点表、两级门禁、事件驱动位与 enabled_mask 等于约定的值（不启动模拟器）。"""
+    from z8aio import smoke
 
     assert smoke.NF_MOD_ALL == EXPECTED_ENABLED_MASK
     assert not hasattr(smoke, "NF_MOD_ALL_Z8EXT")
-    assert smoke.PROBE_SITES == EXPECTED_PROBE_SITES
-    assert smoke.CHAIN_GATES == EXPECTED_CHAIN_GATES
-    assert len(smoke.CHAIN_GATES) == 6
-    assert smoke.EVENT_DRIVEN == EXPECTED_EVENT_DRIVEN
+    # 合成镜像就是底座加身份章：断点表与门禁和纯底座的那一套相同
+    assert smoke.PROBE_SITES == EXPECTED_PROBE_SITES == smoke.Z8EXT_BASE_PROBE_SITES
+    assert smoke.CHAIN_GATES == EXPECTED_CHAIN_GATES == smoke.Z8EXT_BASE_GATES
+    assert len(smoke.CHAIN_GATES) == 2
+    assert smoke.EVENT_DRIVEN == EXPECTED_EVENT_DRIVEN == frozenset()
 
     # 每个位点恰好属于一类：门禁或事件驱动位，两类不相交
     names = set(smoke.PROBE_SITES.values())
@@ -304,23 +282,9 @@ def test_probe_sites_gates_and_enabled_mask_match_plan_b():
     assert names == EXPECTED_CHAIN_GATES | EXPECTED_EVENT_DRIVEN
     assert not (EXPECTED_CHAIN_GATES & EXPECTED_EVENT_DRIVEN)
 
-    # 自有单元起点的位点就是 tail.UNITS 里的地址，全部落在尾部四页
-    for unit in ("chain-shim", "nraw-shim", "spaf-defaults-shim", "spaf-arena"):
-        va = tail.UNITS[unit][0]
-        assert smoke.PROBE_SITES[va] == unit
-        assert tail.PAGE_A <= va < tail.TAIL_END
-    core_va = tail.UNITS["spaf-core"][0]
-    assert smoke.PROBE_SITES[core_va + 0x40] == "chain-spaf-entry"
-    defaults_va = tail.UNITS["spaf-defaults-shim"][0]
-    assert smoke.PROBE_SITES[defaults_va + 0x40] == "spaf-defaults-entry-1"
-    assert smoke.PROBE_SITES[defaults_va + 0x80] == "spaf-defaults-entry-2"
-
+    # 链头 0x4032E130 跳到 z8-extended 的文本处理器，两处都是门禁
     assert smoke.PROBE_SITES[0x4032E130] == "chain-head"
-    assert smoke.PROBE_SITES[0x4032DB6C] == "spaf-textquery-stub"
     assert smoke.PROBE_SITES[z8ext_base.CHAIN_HANDLER_VA] == "chain-base-handler"
-    assert smoke.PROBE_SITES[z8ext_base.CARD_WAV_TEXT_VA] == "chain-cardwav-text"
-
-
 def test_validate_card_runs_before_tool_checks(tmp_path, monkeypatch):
     """_validate_card 必须在工具存在性检查与 shutil.rmtree(out_dir) 之前执行。"""
     import z8aio.smoke as smoke_mod
@@ -1862,7 +1826,7 @@ def test_boot_smoke_final_package(composed_main, tmp_path):
 
 @pytest.mark.release
 def test_execution_probe_chain_sites(composed_main, tmp_path):
-    """V2 无卡安全旁路执行证据门禁：链上六级（处理器 0x401EE070）用新断点表在整机流中真实执行。"""
+    """V2 无卡安全旁路执行证据门禁：链上两级（处理器 0x401EE070）用新断点表在整机流中真实执行。"""
     from z8aio.smoke import execution_probe
 
     result = execution_probe(composed_main, out_dir=tmp_path / "probe-v2")
@@ -1874,7 +1838,7 @@ def test_execution_probe_chain_sites(composed_main, tmp_path):
 
 @pytest.mark.base
 def test_boot_smoke_and_probe_with_empty_fenestra_card(composed_main, tmp_path):
-    """V3 带空 FENESTRA/ 虚拟卡激活态：引导冒烟全过 + 六级链全命中 + Z8NfControlState 激活态。"""
+    """V3 带空 FENESTRA/ 虚拟卡激活态：引导冒烟全过 + 两级链全命中 + Z8NfControlState 激活态。"""
     from z8aio.smoke import NF_BYPASS_NONE, NF_CTRL_MAGIC, boot_smoke, execution_probe
 
     sparse_copy_card = _load_build_r31_card().sparse_copy_card
@@ -1943,7 +1907,7 @@ def test_boot_smoke_with_empty_fwext_card_is_active(composed_main, tmp_path):
 
 
 def _probe_safe_flag_card(composed_main, tmp_path, card_name: str, label: str) -> dict:
-    """V3b 的公共部分：带 SAFE.FLAG 模板卡做探针，六级链全命中并进入安全旁路态。"""
+    """V3b 的公共部分：带 SAFE.FLAG 模板卡做探针，两级链全命中并进入安全旁路态。"""
     from z8aio.smoke import NF_BYPASS_SAFE_FLAG, NF_CTRL_MAGIC, execution_probe
 
     sparse_copy_card = _load_build_r31_card().sparse_copy_card
@@ -1991,7 +1955,7 @@ def test_execution_probe_with_safe_flag_at_card_root_enters_bypass(composed_main
 
 @pytest.mark.base
 def test_execution_probe_with_legacy_r17_card_activates(composed_main, tmp_path):
-    """V3c 含 r17 老文件与既有 *.CFG（无 SAFE.FLAG）老卡兼容：六级链全命中且 3 份配置全加载。"""
+    """V3c 含 r17 老文件与既有 *.CFG（无 SAFE.FLAG）老卡兼容：两级链全命中且 3 份配置全加载。"""
     from z8aio.smoke import NF_BYPASS_NONE, NF_CTRL_MAGIC, execution_probe
 
     sparse_copy_card = _load_build_r31_card().sparse_copy_card

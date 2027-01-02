@@ -1,333 +1,48 @@
 {
   "schema": "z8aio-reconciliation/v1",
-  "note": "对账表：每个交点有且仅有一条处置。compose() 在每次构建末尾调用 assert_coverage 与 assert_single_writer。条目按 z8aio.rules 的规则分类；action 记录处置依据，只引用符号名，不写尾部布局的字面地址、本项目版本号或 Build ID；权威值见 src/z8aio/z8ext_base.py 与 src/z8aio/tail.py。",
+  "note": "对账表：每个交点有且仅有一条处置。compose() 在每次构建末尾调用 assert_coverage 与 assert_single_writer。条目按 z8aio.rules 的规则分类；action 记录处置依据，只引用符号名，不写本项目版本号或 Build ID；权威值见 src/z8aio/z8ext_base.py。",
   "entries": [
     {
-      "site": "va:0x4032E130",
-      "parties": [
-        "z8ext",
-        "spaf",
-        "z8aio/chain"
-      ],
-      "rule": "R2",
-      "action": "文本链（实测派生，z8-extended 底座适配）：z8-extended 底座在 0x4032E130 挂钩指向 z8ext_base.CHAIN_HANDLER_VA（lut_dial_text），未命中时串联内置的 card_wav_text（z8ext_base.CARD_WAV_TEXT_VA）和 live_ui_menu_text（z8ext_base.LIVE_UI_MENU_TEXT_VA）。叠加层把链首改写为 b 到 spaf 入口（tail.UNITS[\"spaf-core\"] 加 0x40）；spaf 落空路径首指令改写为跳解栈跳板 tail.UNITS[\"chain-shim\"]（32 B），跳板恢复 spaf 栈帧与原参数后跳底座处理器。未命中时重放原厂首指令 mov x9,#0xac48，经落空出口 z8ext_base.CHAIN_MISS_EXIT_VA 跳回原厂续行 0x4032E134。合成只改 0x4032E130 一个字：spaf 的两段写入按本条处置，终写者是 z8aio/chain（全部由 derive_chain 从镜像字节推导）。"
-    },
-    {
       "site": "range:0x410129FC-0x41012A08",
-      "parties": [
-        "z8ext",
-        "spaf",
-        "z8aio/identity"
-      ],
+      "parties": ["z8ext", "z8aio/identity"],
       "rule": "R4",
-      "action": "身份 public version 指令族：上游全部跳过（spaf 04.47.l1），identity.py 终写 identity.DEFAULT_VERSION。z8-extended 底座在这里是它自己的身份 z8ext_base.BASE_IDENTITY（12 字节里 2 字节与原厂不同）。"
+      "action": "身份 public version 指令族：z8-extended 底座在这里写它自己的身份 z8ext_base.BASE_IDENTITY，identity.py 终写 identity.DEFAULT_VERSION 覆盖它。"
     },
     {
       "site": "range:0x4164AA90-0x4164AA99",
-      "parties": [
-        "z8ext",
-        "spaf",
-        "z8aio/identity"
-      ],
+      "parties": ["z8ext", "z8aio/identity"],
       "rule": "R4",
-      "action": "identity_runtime：上游全部跳过，identity.py 终写 identity.DEFAULT_VERSION。z8-extended 底座在这里是 z8ext_base.BASE_IDENTITY（4 字节与原厂不同）。"
+      "action": "identity_runtime：z8-extended 底座在这里写它自己的身份 z8ext_base.BASE_IDENTITY，identity.py 终写 identity.DEFAULT_VERSION 覆盖它。"
     },
     {
       "site": "range:0x44F64954-0x44F6495D",
-      "parties": [
-        "z8ext",
-        "spaf",
-        "z8aio/identity"
-      ],
+      "parties": ["z8ext", "z8aio/identity"],
       "rule": "R4",
-      "action": "identity_trailer：上游全部跳过，identity.py 终写 identity.DEFAULT_VERSION。z8-extended 底座在这里是 z8ext_base.BASE_IDENTITY（4 字节与原厂不同）。"
+      "action": "identity_trailer：z8-extended 底座在这里写它自己的身份 z8ext_base.BASE_IDENTITY，identity.py 终写 identity.DEFAULT_VERSION 覆盖它。"
     },
     {
-      "site": "va:0x410129D0",
-      "parties": [
-        "z8aio/identity"
-      ],
+      "site": "range:0x44F64950-0x44F6495D",
+      "parties": ["z8ext", "z8aio/identity"],
       "rule": "R4",
-      "action": "CRC16 邻域由重封器与 identity 统一管辖，上游跳过。"
-    },
-    {
-      "site": "va:0x41184D8C",
-      "parties": [
-        "z8ext"
-      ],
-      "rule": "R4",
-      "action": "启动拷贝终点位点（原厂 0x408BF8F0）：z8-extended 底座把它改成 0x40C00000（两条指令 mov x8,#0 与 movk x8,#0x40c0,lsl#16，底座字 d2800008、f2a81808，等于 r32 底座的值）。按 R4 登记：这是单写者位点，z8ext 是唯一的写者，叠加层不写这里。compose 每次构建用 copy_end_unchanged 核对合成镜像从这个位点解码出的终点等于底座的值。本条只登记第一个字，当事方只有 z8ext，所以叠加层在这里的任何字节冲突都被拒绝。尾部四页在拷贝终点以上原地执行，不再要求拷贝终点高于自有单元。"
-    },
-    {
-      "site": "id:3137",
-      "parties": [
-        "spaf",
-        "nfp",
-        "z8ext"
-      ],
-      "rule": "R6",
-      "action": "spaf 标题 id 0xC41 与内嵌 NFP v0.5.2 的首字符串 id 相撞：二进制迁移到 4013（0xFAD）。触点 18 处（word32 7 处 + cmp-imm12 11 处：core 1 + AF blob 换串桩/区间旁路桩 10），编码感知改写。规则自 r31 起保留，新底座沿用（来历是 r17 时期卡上模块的结构，新底座上只作保守约束），要求全部新 id（spaf 0xFAD 与 card-wav [0xFAE,0xFC3)）满足：不落入 R31_ID_CLAIMS 与 Z8EXT_ID_CLAIMS（都是半开区间：Z8EXT_ID_CLAIMS 是 z8-extended 文本处理器认的两个区间，R31_ID_CLAIMS 是 r31 起沿用的保守约束；权威值在 src/z8aio/audit/stringids.py），不超过 0xFFF（12 位立即数比较），不落入 NFP_ID_CLAIMS（半开区间 [0xC41,0xCC0)：v0.5.2 去掉 About 后用 3137..3262，3263 是结束项，共 127 个 id），4 字节出现位置与原厂及各参照镜像完全一致，且 分类表零区 [class_off+R31_CLASS_TABLE_LO : class_off+R31_CLASS_TABLE_HI] 全零且终点不越入 CARDWAV_UNIT_OFF（常量在 stringids.py）。规则在 src/z8aio/audit/stringids.py 的 choose_free_id 与 assert_new_ids 中实现，compose 每次构建复核。"
-    },
-    {
-      "site": "range:0x401A0000-0x401E6000",
-      "parties": [
-        "spaf",
-        "z8ext"
-      ],
-      "rule": "R6",
-      "action": "spaf core/arena 原窗（core 0x401A0000，arena 0x401E4000）与 z8-extended 的代码整窗重叠：原厂在窗内 286,720 字节全零，底座有 234,122 字节与原厂不同。处置不变，换窗重编码到尾部四页（core 在 tail.PAGE_A，1,552 B；arena 在 tail.PAGE_BC，7,600 B；单元地址见 tail.UNITS，窗口由 tail.spaf_window 给出）。"
-    },
-    {
-      "site": "range:0x44F16050-0x44F16070",
-      "parties": [
-        "z8aio/tail"
-      ],
-      "rule": "R3",
-      "action": "可执行映射记录（RAM 0xA02AAB050，文件 VA tail.EXEC_MAP_VA，32 字节，格式 <IIQQQ：两个 32 位字和三个 64 位字）。底座与原厂相同：{1, 15, 0xA02AB5000, 0xA02AB5000, 0}。尾部层把它写成 {2, 15, tail.PAGE_A, tail.TAIL_END, tail.PAGE_A}，让尾部四页可以执行：写入前逐字节核对前像等于原厂记录（tail.EXEC_MAP_PREIMAGE），写入后必须等于 tail.EXEC_MAP_POSTIMAGE。按 R3 登记：数值合成（可执行区间取超集）。规则引擎没有自动合成的路径，前像不符时构建停止，不自动合成。"
-    },
-    {
-      "site": "range:0x44F65000-0x44F68FF3",
-      "parties": [
-        "spaf",
-        "z8aio/chain",
-        "z8aio/nraw",
-        "z8aio/spaf_defaults"
-      ],
-      "rule": "R6",
-      "action": "spaf 新窗与各层跳板：尾部四页（布局常量在 src/z8aio/tail.py）。页 A tail.PAGE_A：spaf core（+0x000，1,552 B）、链解栈跳板 tail.UNITS[\"chain-shim\"]（+0x800，32 B，z8aio/chain）、N-RAW 等价点跳板 tail.UNITS[\"nraw-shim\"]（+0x840，40 B，z8aio/nraw）。页 B、C tail.PAGE_BC：spaf arena（7,600 B）。页 D tail.PAGE_D：spaf 默认全开延迟初始化跳板（+0x000，192 B，z8aio/spaf_defaults），横幅在 tail.BANNER_VA（13 字节，另见横幅条目）。四页是合成 MAIN（tail.IMAGE_LEN）的末 16,384 字节，在底座镜像（末 VA tail.STOCK_MAIN_END）之外。四页在启动拷贝终点 0x40C00000 以上原地执行，不靠启动拷贝进入 RAM；执行权限靠合成延长可执行映射记录的终点（见可执行映射记录条目）。tail.assert_layout 在每次构建时核对布局。"
-    },
-    {
-      "site": "id:menu-rows",
-      "parties": [
-        "z8ext",
-        "spaf"
-      ],
-      "rule": "R5",
-      "action": "菜单行表实测为直落，无需重建合成：spaf 两张大菜单表（range:0x43279498-0x4327AA64 勾选页数据、range:0x43A99DD8-0x43A9AE58 custom96 行表、range:0x43A9AE58-0x43A9B158 事件指针表）与四条 custom state 指针（0x44D69D08/D30/F48/F70）在 z8-extended 底座上与原厂逐字节相同，所以与 spaf 的写入零交叠、逐字节直落。z8-extended 的菜单写入在别的位置（照片菜单父指针 0x44D60670，f2 页的三个指针 0x43D66B58、0x43D66BD0、0x43D63810，新页 0x5D5 与 0x5D6），与 spaf 菜单表和 card-wav 快门音类型行没有字节重叠。两边菜单在界面上的并存要由真机验证。"
-    },
-    {
-      "site": "id:spaf-dropped-hooks",
-      "parties": [
-        "spaf",
-        "z8ext"
-      ],
-      "rule": "R4",
-      "action": "spaf 的 32 个直通桩钩子（Fenestra-lite 残留：19 个字体、10 个 UI 主循环、1 个系统派发、2 个菜单，指向 core_lite.bin 的 8 组直通桩）：合成第 1 步在换窗之后全部剔除，只留 0x4032E130（见 va:0x4032E130 条目），32 条钩字记入 skipped，spaf 不写这些位点。28 处等于原厂，4 处由 z8-extended 底座自己的钩子占用（menus.PASSTHROUGH_BASE_HOOKS），底座的钩子保留，spaf 不写。按 R4 登记：每一处只有一个写者。合成镜像里没有分支进入这 8 组直通桩（audit/units_readonly.assert_no_branch_into_stubs）。derive_menu_dispositions 每次构建按 menus.PASSTHROUGH_BASE_HOOKS 与 PASSTHROUGH_STUB_SIGNATURES 复核。"
-    },
-    {
-      "site": "range:0x4327C6B8-0x4327C6C0",
-      "parties": [
-        "spaf",
-        "z8ext"
-      ],
-      "rule": "R4",
-      "action": "Language35 目录项：跳过 spaf 的指针，保 z8-extended 底座的指针 0x40A80000（NFP v0.5.2 的语言表，在 NFP 的应用窗口和回退窗口之内）。spaf 的前像是原厂指针 0x43279498，它要写 0x4320E10C；底座在这里已经不同，所以这条写入进入对账并按 R4 跳过。spaf 字符串走链式处理器，不依赖该目录。"
-    },
-    {
-      "site": "va:0x40F3E78C",
-      "parties": [
-        "spaf",
-        "z8ext"
-      ],
-      "rule": "R7",
-      "action": "NFP opengate-nraw 的 Q3 derived_update（捕获能力快照 0x05001261 单项更新值归一化，映射 {0:0,1:1,2:1,3:0}，拍摄端把 Fine 当 High、Basic 当 Normal）：z8-extended 底座（内含 NFP v0.5.2）在 0x40F3E78C 的钩字是 b 0x40951510（底座字 17e84b61），处于 spaf 41,680 B AF blob（R7 直落）内部，原落点不复存在；处置 = blob 直落 + 等价存储点 0x40F3D814 跳板恢复重映射（z8aio/nraw，见 va:0x40F3D814 条目）。blob 写入的前像只在这 4 字节与底座不同。批量路径 0x40F38EA8 在 blob 外原样保留（底座在此是 bl 0x409514D8）。依据 NFP quality.py DERIVED。"
+      "action": "变长模块尾部横幅（13 字节，'Ver.' 加身份加 NUL，在 CRC 之前）：原厂长度 MAIN 的末 13 字节。z8-extended 底座在这里写它自己的身份横幅，identity.py 终写 identity.DEFAULT_VERSION 覆盖它。"
     },
     {
       "site": "range:0x401FE060-0x401FE064",
-      "parties": [
-        "z8ext",
-        "z8aio/identity"
-      ],
+      "parties": ["z8ext", "z8aio/identity"],
       "rule": "R4",
-      "action": "Build ID（文件 0x9E060）：identity.py 终写（公式：清零后整镜像 SHA-256 前 4 字节小端 | 0x01000000）。底座 Build ID（z8ext_base.BASE_BUILD_ID）被合成镜像新值覆盖。"
+      "action": "Build ID（文件 0x9E060）：identity.py 终写，公式是清零该位后整镜像 SHA-256 的前 4 字节小端再或上 0x01000000。底座 Build ID（z8ext_base.BASE_BUILD_ID）被合成镜像的新值覆盖。"
     },
     {
-      "site": "range:0x44F68FF3-0x44F69000",
-      "parties": [
-        "z8aio/identity"
-      ],
+      "site": "va:0x410129D0",
+      "parties": ["z8aio/identity"],
       "rule": "R4",
-      "action": "变长模块尾部横幅（13 字节，'Ver.'+身份+NUL，CRC 之前）：位于尾部页 D 的末尾 13 字节 tail.BANNER_VA，也就是合成 MAIN 的末 13 字节。identity.py 是唯一的写者，终写 'Ver.' 加 identity.DEFAULT_VERSION 加 NUL。底座自己的横幅（z8ext_base.BASE_IDENTITY）在它镜像的末尾（0x44F64950 起 13 字节），叠加后不在末尾。"
+      "action": "CRC16 邻域由重封器与 identity 统一管辖，identity 只断言不写。"
     },
     {
-      "site": "va:0x40F3D814",
-      "parties": [
-        "spaf",
-        "z8aio/nraw"
-      ],
-      "rule": "R2",
-      "action": "N-RAW 单项更新等价存储点接管（终审 R7 修正）：spaf blob 内唯一写 [x19,#0x378] 的位点 0x40F3D814 改写为 b → tail.UNITS[\"nraw-shim\"] 的跳板（尾部页 A）；跳板为底座 0x40951510 十条指令原样拷贝（值重映射 mov w8,w0; cmp#2→1/cmp#3→0; str w8,[x19,#0x378]），末条分支重编码到 blob 续行 0x40F4101C。恢复底座（NFP）的快照归一化行为。"
-    },
-    {
-      "site": "va:0x40F411E8",
-      "parties": [
-        "spaf",
-        "z8aio/spaf_defaults"
-      ],
-      "rule": "R2",
-      "action": "spaf 默认全开 AF 门控入口接管：原指令 ldr w9,[x14,#4] 替换为 b 到 tail.UNITS[\"spaf-defaults-shim\"]，跳板检查 0xA03D49D04 的 ZAF2 标记并在首次全 0 时写入照片 0x5FF / 视频 0x6F1 后重放原指令回 0x40F411EC。"
-    },
-    {
-      "site": "va:0x40F413B0",
-      "parties": [
-        "spaf",
-        "z8aio/spaf_defaults"
-      ],
-      "rule": "R2",
-      "action": "spaf 默认全开菜单绘制入口接管：原指令 cmp w8,#0x1ab 替换为 b 到 spaf-defaults-shim 加 0x40，跳板检查 0xA03D49D04 的 ZAF2 标记并在首次全 0 时写入照片 0x5FF / 视频 0x6F1 后重放原指令回 0x40F413B4。"
-    },
-    {
-      "site": "va:0x40F41468",
-      "parties": [
-        "spaf",
-        "z8aio/spaf_defaults"
-      ],
-      "rule": "R2",
-      "action": "spaf 默认全开菜单切换入口接管：原指令 cmp w8,#0x1ab 替换为 b 到 spaf-defaults-shim 加 0x80，跳板检查 0xA03D49D04 的 ZAF2 标记并在首次全 0 时写入照片 0x5FF / 视频 0x6F1 后重放原指令回 0x40F4146C。"
-    },
-    {
-      "site": "va:0x40F39FE8",
-      "parties": [
-        "spaf",
-        "z8ext"
-      ],
-      "rule": "R7",
-      "action": "bird-af-menu 的 VR 钩子（z8_bird_vr）位于 spaf 41,680 B AF blob 内部，blob 直落（R7）后原调用迁至 0x40F39E80，由 z8aio/bird_spaf 在迁入点重编码恢复（见 va:0x40F39E80）。"
-    },
-    {
-      "site": "va:0x40F39E80",
-      "parties": [
-        "spaf",
-        "z8aio/bird_spaf"
-      ],
-      "rule": "R2",
-      "action": "spaf AF blob 内等价 VR 调用点：z8aio/bird_spaf 把原厂调用改写为 bl z8_bird_vr，恢复 bird-af-menu 的飞版/静版减震控制。"
-    },
-    {
-      "site": "va:0x40F3EDAC",
-      "parties": [
-        "spaf",
-        "z8ext"
-      ],
-      "rule": "R7",
-      "action": "bird-af-menu 的 FTZ 对焦限位器钩子（z8_bird_limiter_there）位于 spaf 41,680 B AF blob 内部，blob 直落（R7）后原调用迁至 0x40F3DC84，由 z8aio/bird_spaf 在迁入点重编码恢复（见 va:0x40F3DC84）。"
-    },
-    {
-      "site": "va:0x40F3DC84",
-      "parties": [
-        "spaf",
-        "z8aio/bird_spaf"
-      ],
-      "rule": "R2",
-      "action": "spaf AF blob 内等价 FTZ 限位器调用点：z8aio/bird_spaf 把原厂调用改写为 bl z8_bird_limiter_there，恢复 bird-af-menu 的 FTZ 限位器支持。"
-    },
-    {
-      "site": "va:0x40E3E698",
-      "parties": [
-        "spaf",
-        "z8ext"
-      ],
+      "site": "va:0x41184D8C",
+      "parties": ["z8ext"],
       "rule": "R4",
-      "action": "AF 主体识别门控位点：跳过 spaf 写入，保留底座 bird_areas 钩子；底座已启用 --bird-spaf-gates（-DZ8_SPAF）把门控基值编为 0x305a（含单点 AF 位 1）并由 z8aio/bird_spaf 校验。"
-    },
-    {
-      "site": "va:0x40F18DE8",
-      "parties": [
-        "spaf",
-        "z8ext"
-      ],
-      "rule": "R4",
-      "action": "AF 主体识别门控位点：跳过 spaf 写入，保留底座 bird_areas 钩子；底座已启用 --bird-spaf-gates（-DZ8_SPAF）把门控基值编为 0x305a（含单点 AF 位 1）并由 z8aio/bird_spaf 校验。"
-    },
-    {
-      "site": "va:0x4042C044",
-      "parties": [
-        "spaf",
-        "z8ext"
-      ],
-      "rule": "R7",
-      "action": "AF 区域掩码位点：spaf 自身掩码已同时包含单点 AF 与动态区域 S/M/L，按上游 compat/spaf 规则由 spaf 直接覆盖底座的 bird_areas 钩子。"
-    },
-    {
-      "site": "va:0x40DB64B4",
-      "parties": [
-        "spaf",
-        "z8ext"
-      ],
-      "rule": "R7",
-      "action": "AF 区域掩码位点：spaf 自身掩码已同时包含单点 AF 与动态区域 S/M/L，按上游 compat/spaf 规则由 spaf 直接覆盖底座的 bird_areas 钩子。"
-    },
-    {
-      "site": "va:0x40DFC6B8",
-      "parties": [
-        "spaf",
-        "z8ext"
-      ],
-      "rule": "R7",
-      "action": "AF 区域掩码位点：spaf 自身掩码已同时包含单点 AF 与动态区域 S/M/L，按上游 compat/spaf 规则由 spaf 直接覆盖底座的 bird_areas 钩子。"
-    },
-    {
-      "site": "va:0x40E2CC14",
-      "parties": [
-        "spaf",
-        "z8ext"
-      ],
-      "rule": "R7",
-      "action": "AF 区域掩码位点：spaf 自身掩码已同时包含单点 AF 与动态区域 S/M/L，按上游 compat/spaf 规则由 spaf 直接覆盖底座的 bird_areas 钩子。"
-    },
-    {
-      "site": "va:0x40F2CC68",
-      "parties": [
-        "spaf",
-        "z8ext"
-      ],
-      "rule": "R7",
-      "action": "AF 区域掩码位点：spaf 自身掩码已同时包含单点 AF 与动态区域 S/M/L，按上游 compat/spaf 规则由 spaf 直接覆盖底座的 bird_areas 钩子。"
-    },
-    {
-      "site": "va:0x40F2D450",
-      "parties": [
-        "spaf",
-        "z8ext"
-      ],
-      "rule": "R7",
-      "action": "AF 区域掩码位点：spaf 自身掩码已同时包含单点 AF 与动态区域 S/M/L，按上游 compat/spaf 规则由 spaf 直接覆盖底座的 bird_areas 钩子。"
-    },
-    {
-      "site": "va:0x40F2D7CC",
-      "parties": [
-        "spaf",
-        "z8ext"
-      ],
-      "rule": "R7",
-      "action": "AF 区域掩码位点：spaf 自身掩码已同时包含单点 AF 与动态区域 S/M/L，按上游 compat/spaf 规则由 spaf 直接覆盖底座的 bird_areas 钩子。"
-    },
-    {
-      "site": "va:0x40F2ED7C",
-      "parties": [
-        "spaf",
-        "z8ext"
-      ],
-      "rule": "R7",
-      "action": "AF 区域掩码位点：spaf 自身掩码已同时包含单点 AF 与动态区域 S/M/L，按上游 compat/spaf 规则由 spaf 直接覆盖底座的 bird_areas 钩子。"
-    },
-    {
-      "site": "va:0x40FDBC7C",
-      "parties": [
-        "spaf",
-        "z8ext"
-      ],
-      "rule": "R7",
-      "action": "AF 区域掩码位点：spaf 自身掩码已同时包含单点 AF 与动态区域 S/M/L，按上游 compat/spaf 规则由 spaf 直接覆盖底座的 bird_areas 钩子。"
-    },
-    {
-      "site": "va:0x4102FEE4",
-      "parties": [
-        "spaf",
-        "z8ext"
-      ],
-      "rule": "R7",
-      "action": "AF 区域掩码位点：spaf 自身掩码已同时包含单点 AF 与动态区域 S/M/L，按上游 compat/spaf 规则由 spaf 直接覆盖底座的 bird_areas 钩子。"
+      "action": "启动拷贝终点位点（原厂 0x408BF8F0）：z8-extended 底座把它改成 0x40C00000（两条指令 mov x8,#0 与 movk x8,#0x40c0,lsl#16）。按 R4 登记：这是单写者位点，z8ext 是唯一的写者，合成不写这里。compose 每次构建用 copy_end_unchanged 核对合成镜像从这个位点解码出的终点等于底座的值。"
     }
   ]
 }

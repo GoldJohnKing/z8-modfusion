@@ -28,7 +28,7 @@ EXPECTED_STOCK_MAIN_SHA = (
 VA_BASE = 0x40160000
 MAIN_LEN = 81_807_709
 # MAIN（eg 模块）载荷在解密包内的偏移：模块表 off=0x8E0D4，其载荷起于 off+0x20。
-# 以内容搜索定位并以 SHA256 2b43a31c… 验证（spaf 的 --stock-main 同源）。
+# 以内容搜索定位并以 SHA256 2b43a31c… 验证。
 MAIN_OFF = 0x8E0F4
 
 KEY_TOOL = REPO_ROOT / "nikon-fw-key-tool"

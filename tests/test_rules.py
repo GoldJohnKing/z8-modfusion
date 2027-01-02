@@ -70,28 +70,22 @@ def test_single_writer_whitelist_allows_identity_overlap():
 def test_load_real_rules_table():
     path = Path("rules/reconciliation.json")
     entries = load_rules(path)
-    assert entries, "reconciliation table empty"
+    assert len(entries) == 7, "the table holds the five identity sites, the CRC16 word and the copy-end site"
     sites = {e.site for e in entries}
-    assert "va:0x4032E130" in sites
-    chain_entry = next(e for e in entries if e.site == "va:0x4032E130")
-    assert "z8aio/chain" in chain_entry.parties
-    assert chain_entry.rule == "R2"
-    assert "id:3137" in sites
-    assert any(e.site.startswith("range:0x401A0000") for e in entries)
-    # 身份三处（0xEB29FC 12 字节族 / 0x14EAA90 / 0x44F64954，compose 审计放宽为
-    # range: 键以覆盖整族）+ Build ID 位点
+    # 身份五处（0xEB29FC 12 字节族 / 0x14EAA90 / 0x4E04954 / 末尾横幅 / Build ID）、CRC16 邻域、
+    # z8-extended 底座的拷贝终点位点。合成只写身份，表里没有别的当事方，规则全是 R4。
     for site in (
         "range:0x410129FC-0x41012A08",
         "range:0x4164AA90-0x4164AA99",
         "range:0x44F64954-0x44F6495D",
+        "range:0x44F64950-0x44F6495D",
         "range:0x401FE060-0x401FE064",
-        # z8-extended 底座（D23）：拷贝终点位点、可执行映射记录、横幅、Language35 目录项
+        "va:0x410129D0",
         "va:0x41184D8C",
-        "range:0x44F16050-0x44F16070",
-        "range:0x44F68FF3-0x44F69000",
-        "range:0x4327C6B8-0x4327C6C0",
     ):
-        assert site in sites
+        assert site in sites, site
+    assert all(set(e.parties) <= {"z8ext", "z8aio/identity"} for e in entries)
+    assert all(e.rule == "R4" for e in entries)
     # 每条的 rule 合法
     from z8aio.rules import VALID_RULES
 
@@ -101,19 +95,11 @@ def test_load_real_rules_table():
     assert data["schema"].startswith("z8aio-reconciliation/")
 
 
-def test_dropped_passthrough_hooks_row_and_banner_parties():
-    """对账表登记 spaf 被剔除的直通桩钩子条目（当事方 spaf 与 z8ext，规则 R4）；横幅条的当事方里没有 card-wav。
-
-    钩子的数量与位点由 menus.py 的常量承载，在 test_menus.py 与 test_z8ext_facts.py 核对。
-    """
+def test_banner_entry_names_the_base_as_a_writer():
+    """横幅条的当事方是 z8ext 与 z8aio/identity：底座写自己的横幅，identity 终写覆盖。"""
     entries = load_rules(Path("rules/reconciliation.json"))
-    entry = next(e for e in entries if e.site == "id:spaf-dropped-hooks")
-    assert set(entry.parties) == {"spaf", "z8ext"}
-    assert entry.rule == "R4"
-    # 横幅条：card-wav 不写横幅，当事方只有身份层
-    banner = next(e for e in entries if e.site == "range:0x44F68FF3-0x44F69000")
-    assert "cardwav" not in banner.parties
-    assert banner.parties == ["z8aio/identity"]
+    banner = next(e for e in entries if e.site == "range:0x44F64950-0x44F6495D")
+    assert banner.parties == ["z8ext", "z8aio/identity"]
 
 
 @pytest.mark.parametrize(

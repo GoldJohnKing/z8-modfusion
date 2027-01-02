@@ -4,7 +4,6 @@ import struct
 
 import pytest
 
-from z8aio.harvest.spaf import harvest_spaf
 from z8aio.identity import (
     DEFAULT_VERSION,
     compute_build_id,
@@ -42,7 +41,7 @@ def test_compute_build_id_does_not_mutate(base_main):
 
 
 def test_pub_ver_encoding_formula():
-    """三字指令族的编码公式对实测编码全成立（stock 03.11 / r17 04.06 / r31 04.16 / z8-extended 底座 04.71 / spaf 04.47）。"""
+    """三字指令族的编码公式对实测编码全成立（stock 03.11 / r17 04.06 / r31 04.16 / z8-extended 底座 04.71）。"""
 
     assert pub_ver_words("03.11") == bytes.fromhex("08668652c825a67229068052")
     assert pub_ver_words("04.06") == bytes.fromhex("08868652c805a672c9068052")
@@ -77,18 +76,11 @@ def test_stamp_identity_reproduces_base_values(base_main):
 
 
 def test_stamp_identity_clears_upstream_versions(base_main):
-    """上游三方盖章残留清零：spaf 04.47.l1 与 card-wav 04.23.w0 零残留。"""
-    spaf = harvest_spaf()
+    """身份终写覆盖任何先写入的身份：别处盖过的版本字样零残留。"""
     img = bytearray(base_main)
-    # 模拟「上游层先写」的最坏前像：spaf 身份补丁 + card-wav 运行时/尾身份
-    for tag, off, n in (
-        ("public_version", PUB_VER_OFF, 12),
-        ("identity_runtime", RUNTIME_ID_OFF, 8),
-        ("identity_trailer", TRAILER_ID_OFF, 8),
-    ):
-        patch = next(p for p in spaf.patches if p.tag == tag)
-        img[off : off + len(patch.new)] = patch.new
-    img[RUNTIME_ID_OFF : RUNTIME_ID_OFF + 9] = b"04.23.w0\x00"
+    # 模拟「上游层先写」的最坏前像：公共版本指令族、运行时身份与尾身份都已是别的版本
+    img[PUB_VER_OFF : PUB_VER_OFF + 12] = pub_ver_words("04.47")
+    img[RUNTIME_ID_OFF : RUNTIME_ID_OFF + 9] = b"04.47.l1\x00"
     img[TRAILER_ID_OFF : TRAILER_ID_OFF + 9] = b"04.23.w0\x00"
     stamp_identity(img)
     # 终写 = 当前默认版本的公共版本指令族编码

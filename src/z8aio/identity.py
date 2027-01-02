@@ -10,7 +10,7 @@ z8ext_base.BASE_BUILD_ID（tests/test_identity.py 对真实底座逐次核对）
   实际值全等（公式重实现的对照基准，当前值见 z8ext_base.BASE_BUILD_ID）。
 - 公共版本指令族（0xEB29FC，VA 0x410129FC，12 字节 = 3 条指令）：
   ``movz w8,#LE16(c0,c1)`` ``movk w8,#LE16(c2,c3),lsl#16``
-  ``movz w9,#c4``。stock、r32 底座、z8-extended 底座与 spaf 四套实测编码全部由此公式复现。
+  ``movz w9,#c4``。stock、r32 底座与 z8-extended 底座三套实测编码全部由此公式复现。
 - 运行时身份（0x14EAA90，VA 0x4164AA90）与尾身份（0x4E04954，VA
   0x44F64954）：各 9 字节 ASCII「版本 + NUL」。
 - CRC16 邻域（0xEB29D0，VA 0x410129D0）：重封器管辖，本模块只守恒
@@ -20,8 +20,8 @@ z8ext_base.BASE_BUILD_ID（tests/test_identity.py 对真实底座逐次核对）
   （"05.01.p1" → "eg2070_0501p1.bi"）供其调用。
 
 写序约束：Build ID 必须最后盖（它哈希的是含前面版本位的整镜像）；
-五处终写只此模块落笔，加一处 CRC16 邻域守恒断言（对账表 R4：上游 spaf 04.47.l1 /
-card-wav 04.23.w0 全部跳过）。
+五处终写只此模块落笔，加一处 CRC16 邻域守恒断言。底座在自己的身份位写的是它自己的身份，
+终写把它覆盖（对账表 R4）。
 """
 
 from __future__ import annotations
@@ -65,7 +65,7 @@ def compute_build_id(main: bytes | bytearray) -> int:
 def pub_ver_words(public_version: str) -> bytes:
     """公共版本（VV.VV，5 字符）→ 3 条指令字（12 字节）。
 
-    公式（对 stock/base/spaf 三套实测编码全部成立）：
+    公式（对 stock 与底座的实测编码全部成立）：
     w1 = movz w8, #LE16(c0,c1)；w2 = movk w8, #LE16(c2,c3), lsl #16；
     w3 = movz w9, #c4。
     """
@@ -95,7 +95,7 @@ def stamp_identity(
 ) -> int:
     """五处终写加一处 CRC16 邻域守恒断言（版本四处 + Build ID；CRC16 邻域只断言不写入）。
 
-    只此函数写这些位点（对账表 R4：上游版本号全部跳过覆盖）。
+    只此函数写这些位点（对账表 R4：底座自己的身份被它覆盖）。
     Build ID 最后盖（哈希面含前面四处版本位）；返回所盖 Build ID。
     """
     if len(version) != 8:
@@ -115,8 +115,7 @@ def stamp_identity(
     ident = version.encode("ascii") + b"\x00"
     main[RUNTIME_ID_OFF : RUNTIME_ID_OFF + 9] = ident
     main[TRAILER_ID_OFF : TRAILER_ID_OFF + 9] = ident
-    # 4) 变长模块尾部横幅（第四处版本终写；终审补全——card-wav 收取会把上游
-    #    Ver.04.23.w0 横幅随追加单元带入，此处终写覆盖）
+    # 4) 变长模块尾部横幅（覆盖底座自己的横幅）
     main[-TAIL_BANNER_LEN:] = _tail_banner(version)
     # 5) Build ID（最后盖：哈希面含上述全部身份位）
     bid = compute_build_id(bytes(main))

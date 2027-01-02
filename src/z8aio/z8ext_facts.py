@@ -9,12 +9,10 @@ Plan A 之后的每一层都以这份底座为准。本模块把底座上必须�
 2. assert_pinned_facts(stock, base) 逐项核对 SITES 和 REGIONS，第一处不符就抛 AssertionError，消息带名字和 VA。
 3. zero_runs(main, lo_va, hi_va, min_bytes) 找出一段窗口里长度够的零字节连续区。nfp_windows(bundle_dir)
    读 NFP 重定位包 manifest 里的应用窗口和回退窗口。
-4. dropped_hook_status 说明一个位点在底座上等于原厂还是已改，已改时给出覆盖它的 bank。
-   spaf_dropped_hooks_status 用 menus.py 剔除钩子的同一条规则取出 32 个钩子，逐个调用它。
-5. text_handler_ranges 和 ext_menu_id_literals 从指令的立即数解码出 z8-extended 用的字符串 id。
+4. text_handler_ranges 和 ext_menu_id_literals 从指令的立即数解码出 z8-extended 用的字符串 id。
    nfp_string_range 读上游源码里定义 STRING_ENTRIES 的那一行。
-6. receipt_hooks 读底座构建的两份回执里的钩子。changed_bytes 和 bank_diff 统计底座与原厂的差异。
-7. inventory() 汇总以上各项，render_markdown() 把结果写成中文表格。两者都不写时间戳和随机器
+5. receipt_hooks 读底座构建的两份回执里的钩子。changed_bytes 和 bank_diff 统计底座与原厂的差异。
+6. inventory() 汇总以上各项，render_markdown() 把结果写成中文表格。两者都不写时间戳和随机器
    变化的路径（调查报告 agent-a 的 /tmp/opencode/agent-a/report.md 是固定的本机路径，照写），
    同样的输入得到同样的输出。
 """
@@ -28,8 +26,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import menus, z8ext_base, z8ext_nfp
-from .harvest.spaf import harvest_spaf
+from . import z8ext_base, z8ext_nfp
 
 VA_BASE = 0x40160000
 
@@ -55,18 +52,6 @@ SITES: dict[str, tuple[int, int, str]] = {
     "cardwav-menu-ptr-2": (0x43D9EE88, 8, "CHANGED"),
     "cardwav-menu-ptr-3": (0x43D9EF28, 8, "CHANGED"),
     "cardwav-outer-text-bl": (0x405A5618, 4, "CHANGED"),
-    # spaf 和 extbank 的位点。
-    "spaf-eq-store": (0x40F3D814, 4, "STOCK"),
-    "spaf-blob-exit": (0x40F4101C, 4, "STOCK"),
-    "spaf-defaults-hook-1": (0x40F411E8, 4, "STOCK"),
-    "spaf-defaults-hook-2": (0x40F413B0, 4, "STOCK"),
-    "spaf-defaults-hook-3": (0x40F41468, 4, "STOCK"),
-    "extbank-ds-1": (0x4400B838, 4, "STOCK"),
-    "extbank-ds-2": (0x44013788, 4, "STOCK"),
-    "extbank-table": (0x4400A5C0, 4, "STOCK"),
-    "extbank-acquire": (0x41014524, 4, "STOCK"),
-    "spaf-defaults-switch-1": (0x4327A528, 4, "STOCK"),
-    "spaf-defaults-switch-2": (0x4327A92C, 4, "STOCK"),
     "chain-continuation": (0x4032E134, 4, "STOCK"),
     "about-dispatch": (0x403AF654, 4, "STOCK"),
     # 底座改过的位点。loader-copy-end 的 8 字节是两条指令（movz 加 movk）。
@@ -304,54 +289,6 @@ def nfp_windows(bundle_dir: Path) -> list[dict]:
     return windows
 
 
-def dropped_hook_status(
-    stock: bytes | bytearray,
-    base: bytes | bytearray,
-    va: int,
-    banks: list[dict] | None = None,
-    width: int = 4,
-) -> dict:
-    """一个位点在底座上的现状，供被剔除的 spaf 钩子使用。
-
-    返回 {"va", "status", "stock_hex", "base_hex", "owner"}。status 是 "STOCK" 或 "CHANGED"。
-    状态是 STOCK 时 owner 是 None。状态是 CHANGED 时，owner 是 "z8ext/<归属>/<名称>"，取 banks 里
-    范围包含 va 的第一个 bank（lo、hi 是十六进制字符串）。没有 bank 包含 va 时 owner 是 "z8ext"。
-    """
-    status, base_hex, stock_hex = site_status(stock, base, va, width)
-    owner = None
-    if status == "CHANGED":
-        owner = "z8ext"
-        for bank in banks or ():
-            if _va(bank["lo"]) <= va < _va(bank["hi"]):
-                owner = f"z8ext/{bank['owner']}/{bank['name']}"
-                break
-    return {
-        "va": va,
-        "status": status,
-        "stock_hex": stock_hex,
-        "base_hex": base_hex,
-        "owner": owner,
-    }
-
-
-def spaf_dropped_hooks_status(
-    stock: bytes | bytearray,
-    base: bytes | bytearray,
-    banks: list[dict] | None = None,
-) -> list[dict]:
-    """compose() 剔除的 spaf 钩子在底座上的现状，每钩一项，见 dropped_hook_status。
-
-    剔除的钩子就是 menus.drop_passthrough_hooks 返回的那 32 个：core-lite-hooks.json 里除 0x4032E130
-    以外的全部钩子。每个钩子按它自己的字节数比较（现在是 4 字节）。
-    """
-    layer = harvest_spaf(stock=bytes(stock))
-    _, dropped = menus.drop_passthrough_hooks(layer)
-    return [
-        dropped_hook_status(stock, base, VA_BASE + hook.offset, banks, len(hook.new))
-        for hook in dropped
-    ]
-
-
 def text_handler_ranges(
     main: bytes | bytearray,
     handler_va: int | None = None,
@@ -538,7 +475,7 @@ def inventory(
     返回的键：base（manifest 的 main_sha256）、build_id、banks（bank_diff）、changed_bytes、sites 和
     regions（assert_pinned_facts 的结果）、zero_runs（ZERO_RUN_WINDOW 里按页对齐后至少一页的零区，
     每处带起点所在的 bank）、nfp_windows（counts 是每组的数量，windows 是 nfp_windows() 的列表）、
-    spaf_dropped_hooks、receipt_hooks、text_handler_ranges、ext_menu_id_literals、nfp_string_range。
+    receipt_hooks、text_handler_ranges、ext_menu_id_literals、nfp_string_range。
     base 字节的 SHA-256 不等于 manifest 的 main_sha256 时抛 ValueError，消息带期望值和实际值。
     """
     expected = base_manifest["main_sha256"]
@@ -565,7 +502,6 @@ def inventory(
             },
             "windows": windows,
         },
-        "spaf_dropped_hooks": spaf_dropped_hooks_status(stock, base, banks),
         "receipt_hooks": receipt_hooks(base_dir, stock),
         "text_handler_ranges": text_handler_ranges(base),
         "ext_menu_id_literals": ext_menu_id_literals(base),
@@ -596,9 +532,7 @@ def render_markdown(report: dict) -> str:
     banks = report["banks"]
     runs = report["zero_runs"]
     nfp = report["nfp_windows"]
-    hooks = report["spaf_dropped_hooks"]
     literals = report["ext_menu_id_literals"]
-    changed_hooks = sum(1 for hook in hooks if hook["status"] == "CHANGED")
     nfp_first, nfp_last = report["nfp_string_range"]
     menu_lo, menu_hi = EXT_MENU_BANK
     id_lo, id_hi = EXT_MENU_ID_RANGE
@@ -606,7 +540,7 @@ def render_markdown(report: dict) -> str:
     out: list[str] = [
         "# 底座盘点：z8-extended C 4.71 底座（`04.71.p3`）",
         "",
-        f"本文由 `scripts/z8ext_inventory.py` 生成。输入是底座的 MAIN、构建 manifest 和两份回执，NFP 重定位包的 `manifest.json`，spaf 的 `core-lite-hooks.json`，以及上游的 `compat/nfp/apply_nfp.py`。同样的输入生成同样的本文：本文不写时间戳，也不写随机器变化的路径。同目录的 `{INVENTORY_JSON}` 是同一份内容的 JSON。",
+        f"本文由 `scripts/z8ext_inventory.py` 生成。输入是底座的 MAIN、构建 manifest 和两份回执，NFP 重定位包的 `manifest.json`，以及上游的 `compat/nfp/apply_nfp.py`。同样的输入生成同样的本文：本文不写时间戳，也不写随机器变化的路径。同目录的 `{INVENTORY_JSON}` 是同一份内容的 JSON。",
         "",
         "「底座现状」一列有两个值：等于原厂对应 JSON 里的 `STOCK`，已改对应 `CHANGED`。",
         "",
@@ -650,8 +584,6 @@ def render_markdown(report: dict) -> str:
         ),
         "",
         f"零区表只看 `0x{zero_lo:X}..0x{zero_hi:X}`。每个零字节连续区去掉头尾不足一页的部分，剩下至少 4,096 字节的才列入，共 {len(runs)} 处、{sum(row['bytes'] for row in runs):,} 字节。「起点所在的 bank」是「无」时，bank 表里没有 bank 覆盖这个起点，本文不说明它的归属。",
-        "",
-        "拷贝终点以下没有一段零区可以给 ModFusion 自有单元使用，没有 bank 归属的零区段同样不能用。",
         "",
         _table(
             ["起 VA", "止 VA（不含）", "字节数", "起点所在的 bank"],
@@ -704,24 +636,6 @@ def render_markdown(report: dict) -> str:
             [
                 [window["group"], _hex(window["va"]), window["size"], window["purpose"]]
                 for window in nfp["windows"]
-            ],
-        ),
-        "",
-        "## spaf 被剔除的钩子",
-        "",
-        f"`compose()` 按 `menus.py` 的规则剔除 spaf 的 {len(hooks)} 个直通钩子，也就是 `core-lite-hooks.json` 里除 `0x4032E130` 以外的全部钩子，并且不写入它们。其中 {len(hooks) - changed_hooks} 处在底座上等于原厂，{changed_hooks} 处已被底座改动。「归属」一列是覆盖这个位点的 bank（归属/名称），没有 bank 覆盖时是 `z8ext`。",
-        "",
-        _table(
-            ["VA", "底座现状", "原厂字节", "底座字节", "归属"],
-            [
-                [
-                    _hex(hook["va"]),
-                    _STATUS_TEXT[hook["status"]],
-                    f"`{hook['stock_hex']}`",
-                    f"`{hook['base_hex']}`",
-                    hook["owner"] if hook["owner"] else _NONE_TEXT,
-                ]
-                for hook in hooks
             ],
         ),
         "",

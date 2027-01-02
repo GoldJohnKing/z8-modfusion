@@ -34,7 +34,7 @@ from pathlib import Path
 
 import capstone
 
-from . import env, fixtures, nraw, z8ext_nfp
+from . import env, fixtures, z8ext_nfp
 
 # 所有路径都从 z8ext_nfp.REPO_ROOT 算出，都是绝对路径。上游构建器的工作目录是 refs/z8-extended，
 # 相对路径会指错地方。
@@ -81,6 +81,23 @@ NRAW_SITE_VA = 0x40F3E78C
 NRAW_HANDLER_VA = 0x40951510
 COPY_END_SITE_VA = 0x41184D8C
 COPY_END_EXPECTED = 0x40C00000
+
+VA_BASE = 0x40160000
+
+# 底座的 N-RAW 值重映射处理器形态（NRAW_HANDLER_VA 起 10 条指令，逐指令）。操作数为 None
+# 的条目只比对助记符，分支目标随构建变化。
+NRAW_HANDLER_SHAPE = [
+    ("mov", "w8, w0"),  # +0x00
+    ("cmp", "w8, #2"),  # +0x04
+    ("b.eq", None),  # +0x08 → +0x1C
+    ("cmp", "w8, #3"),  # +0x0C
+    ("b.ne", None),  # +0x10 → +0x20
+    ("mov", "w8, #0"),  # +0x14
+    ("b", None),  # +0x18 → +0x20
+    ("mov", "w8, #1"),  # +0x1C
+    ("str", "w8, [x19, #0x378]"),  # +0x20
+    ("b", None),  # +0x24 → 0x40F3E790
+]
 # 原厂 QData CRC 比较用的两组 movz/movk 常量字（装出 0x026A94DC 与 0x06A911DE，
 # 即原厂车辆与动物 QData CRC32 按位取反的值），在 z8_c2_hd 区间内检索匹配，不锁死单条指令偏移。
 QDATA_CRC_SCAN_RANGE = (0x4018E000, 0x40192000)
@@ -207,7 +224,7 @@ def _result(out_dir: Path, hashes: dict[str, str], build_id: int) -> Z8ExtBaseRe
 
 def _word_at(main: bytes | bytearray, va: int) -> int:
     """读 MAIN 里 VA 处的 32 位小端字。镜像在 VA 处不足 4 个字节时抛 AssertionError。"""
-    offset = va - nraw.VA_BASE
+    offset = va - VA_BASE
     word = bytes(main[offset : offset + 4])
     if len(word) != 4:
         raise AssertionError(
@@ -246,11 +263,11 @@ def _assert_b(main: bytes | bytearray, site_va: int, target_va: int) -> None:
 
 
 def _assert_handler_shape(main: bytes | bytearray) -> None:
-    """断言 NRAW_HANDLER_VA 起的指令与 nraw._HANDLER_SHAPE 逐条一致。"""
+    """断言 NRAW_HANDLER_VA 起的指令与 NRAW_HANDLER_SHAPE 逐条一致。"""
     va = NRAW_HANDLER_VA
-    shape = nraw._HANDLER_SHAPE
+    shape = NRAW_HANDLER_SHAPE
     length = 4 * len(shape)
-    code = bytes(main[va - nraw.VA_BASE : va - nraw.VA_BASE + length])
+    code = bytes(main[va - VA_BASE : va - VA_BASE + length])
     if len(code) != length:
         raise AssertionError(
             f"{hex(va)}: the image does not hold the {length} bytes of the handler"
@@ -281,7 +298,7 @@ def assert_base_shape(main: bytes | bytearray) -> None:
     1. CHAIN_HEAD_VA 处是一条指向 CHAIN_HANDLER_VA 的 b。
     2. CHAIN_MISS_EXIT_VA 处是一条指向 CHAIN_CONT_VA 的 b。
     3. NRAW_SITE_VA 处是一条指向 NRAW_HANDLER_VA 的 b。
-    4. NRAW_HANDLER_VA 起的 10 条指令与 nraw._HANDLER_SHAPE 逐条一致。
+    4. NRAW_HANDLER_VA 起的 10 条指令与 NRAW_HANDLER_SHAPE 逐条一致。
     5. QDATA_CRC_WORDS 的四个字。
     6. COPY_END_SITE_VA 处的两条指令把 COPY_END_EXPECTED 装进 x8。
     """
