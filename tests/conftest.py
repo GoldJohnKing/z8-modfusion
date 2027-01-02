@@ -12,6 +12,10 @@ import json
 import pytest
 
 from z8aio.compose import compose
+from z8aio.env import ensure_runtime_libs
+
+# QEMU 冒烟测试启动的 QEMU 需要先找到 tools/libfdt 里的 libfdt.so.1；子进程继承这里的环境。
+ensure_runtime_libs()
 
 
 @pytest.fixture(scope="session")

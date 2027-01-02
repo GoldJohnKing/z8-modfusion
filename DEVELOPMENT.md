@@ -8,7 +8,8 @@
 
 - WSL2 Ubuntu 26.04，JDK 25。
 - 本地工具统一放在 `tools/`（已 gitignore）。启用方法：`source tools/env.sh`
-  （设置 PATH、JAVA_HOME、GRADLE_USER_HOME、LD_LIBRARY_PATH）。
+  （设置 PATH、JAVA_HOME、GRADLE_USER_HOME、LD_LIBRARY_PATH）。测试会话没有 source 它，
+  `tests/conftest.py` 启动时调用 `z8aio.env.ensure_runtime_libs()` 做同样的设置。
 - 克隆后初始化子模块：`git submodule update --init --recursive`。Python 环
   境用 `uv sync` 管理。
 
@@ -20,7 +21,7 @@
 | ReVa | `tools/bin/reva` | AI 辅助 Ghidra 逆向 CLI，用法见第六节。venv 在 `tools/reva-venv`，扩展在 `ghidra_12.2_PUBLIC/Ghidra/Extensions/reva`，源码在 `tools/src/reva` |
 | gdb-multiarch 17.1 | `tools/bin/gdb-multiarch` | 包装脚本，自带解包好的依赖。用于 QEMU 联调 |
 | LLDB 21.1.8 | `tools/bin/lldb-z8` | QEMU gdb-remote 客户端（包装 `/usr/lib/llvm-21/bin/lldb`），A53 侧静态取证。用法与禁令见下 |
-| QEMU 11.1.1 | `refs/z8-qemu-ycx81/.build/build/qemu-system-aarch64` | Z8 全系统仿真，lab 在 `refs/z8-qemu-ycx81/lab/`。它动态链接 `libfdt.so.1`：主机没装这个库时，把 `libfdt1` 的 .deb 解包到 `tools/libfdt/`，再把 `tools/libfdt/usr/lib/x86_64-linux-gnu` 加进 `LD_LIBRARY_PATH` |
+| QEMU 11.1.1 | `refs/z8-qemu-ycx81/.build/build/qemu-system-aarch64` | Z8 全系统仿真，lab 在 `refs/z8-qemu-ycx81/lab/`。它动态链接 `libfdt.so.1`，这个库由 `tools/libfdt/` 提供，补齐方法见本节末尾 |
 | exfat-inject | `tools/exfat-inject/exfat-inject` | 向 exFAT 分区镜像注入目录与文件（纯用户态 .NET，免挂载），用法见第四节 |
 | preadlog.so | `tools/preadlog.so` | LD_PRELOAD 的 pread/pwrite 偏移记录器（读卡证据），用法见第四节 |
 | ExifTool 13.67 | `tools/exiftool/exiftool` | NEF 元数据与线性化表读取（纯 Perl 免安装） |
@@ -50,6 +51,17 @@ lldb 进程。也不要通过 M4 线程读 A53 地址，那会把仿真停住。
 
 新 worktree 第一次跑测试时，底座复现（`reproduce_z8ext_base()`）没有缓存
 会做一次真实构建（分钟级），之后带缓存只核对哈希（秒级）。
+
+### QEMU 的 libfdt
+
+QEMU 二进制动态链接 `libfdt.so.1`，主机默认没有这个库。在仓库根目录执行下面的命令，
+把 Ubuntu 的 `libfdt1` 包解包到项目内（不做系统安装）：
+
+```sh
+mkdir -p tools/libfdt && cd tools/libfdt && apt-get download libfdt1 && dpkg -x libfdt1_*.deb .
+```
+
+之后 `source tools/env.sh` 的进程和测试会话都能找到它。换机器或清空 `tools/` 后重做一遍。
 
 ### z8-qemu 会话启动命令模板
 
