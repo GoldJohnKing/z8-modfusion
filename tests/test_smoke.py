@@ -1727,7 +1727,7 @@ def test_build_r31_card_verify_fsck_flags_bounds_and_fallback(tmp_path, monkeypa
 
 
 def test_build_r31_card_fwext_empty_preset(tmp_path, capsys):
-    """预设 fwext-empty 只在卡根建一个空的 FWEXT 目录，没有 FENESTRA；它排在 fen-empty 之后。"""
+    """预设 fwext-empty 只在存储卡根目录建一个空的 FWEXT 目录，没有 FENESTRA；它排在 fen-empty 之后。"""
     mod = _load_build_r31_card()
 
     assert mod.preset_trees("fwext-empty") == ("fwext-empty.raw", {"FWEXT": {}})
@@ -1760,7 +1760,7 @@ def test_build_r31_card_fwext_empty_preset(tmp_path, capsys):
     assert set(info["injected"]) == {"FWEXT"}
     assert info["injected"]["FWEXT"]["files"] == {}
 
-    # 盘上核对：卡根只有 FWEXT 一个文件条目集，它是单簇目录，目录簇全是 0
+    # 盘上核对：存储卡根目录只有 FWEXT 一个文件条目集，它是单簇目录，目录簇全是 0
     img = (out_dir / "fwext-empty.raw").read_bytes()
     part = 512  # 最小卡的分区起始 LBA 是 1
     ss = 1 << img[part + 108]
@@ -1785,7 +1785,7 @@ def test_build_r31_card_fwext_empty_preset(tmp_path, capsys):
 
 
 def _root_entries(mod, card_path: Path):
-    """读卡根目录簇（最小合规卡：分区起始 LBA 是 1），返回 (大写名 -> 条目, 读簇函数)。"""
+    """读存储卡根目录簇（最小合规卡：分区起始 LBA 是 1），返回 (大写名 -> 条目, 读簇函数)。"""
     img = card_path.read_bytes()
     part = 512
     ss = 1 << img[part + 108]
@@ -1802,7 +1802,7 @@ def _root_entries(mod, card_path: Path):
 
 def test_build_r31_card_safe_flag_presets(tmp_path, capsys):
     """SAFE.FLAG 有三个预设，各在一处（设计 D32，冒烟 V3b 的三个位置）：
-    fen-safe 在 FENESTRA/，fwext-safe 在 FWEXT/，root-safe 在卡根。
+    fen-safe 在 FENESTRA/，fwext-safe 在 FWEXT/，root-safe 在存储卡根目录。
     fen-empty、fen-legacy-r17 和 fwext-empty 三个预设保留。"""
     mod = _load_build_r31_card()
     safe = {"SAFE.FLAG": b"SAFE\n"}
@@ -1819,7 +1819,7 @@ def test_build_r31_card_safe_flag_presets(tmp_path, capsys):
     with pytest.raises(ValueError, match="unknown preset"):
         mod.preset_trees("fwext")
 
-    # 走一遍命令行入口（模板是最小合规卡）：fwext-safe 的卡根只有 FWEXT 目录，目录里是 SAFE.FLAG
+    # 走一遍命令行入口（模板是最小合规卡）：fwext-safe 的存储卡根目录只有 FWEXT 目录，目录里是 SAFE.FLAG
     tpl = _make_minimal_exfat_card(tmp_path / "template.raw")
     out_dir = tmp_path / "cards"
     args = ["--out-dir", str(out_dir), "--template", str(tpl), "--no-verify"]
@@ -1836,7 +1836,7 @@ def test_build_r31_card_safe_flag_presets(tmp_path, capsys):
     assert set(inner) == {"SAFE.FLAG"}
     assert cluster(inner["SAFE.FLAG"]["first_cluster"])[:5] == b"SAFE\n"
 
-    # root-safe：卡根多出 SAFE.FLAG 一个文件条目集，没有新目录，没有 FENESTRA 或 FWEXT
+    # root-safe：存储卡根目录多出 SAFE.FLAG 一个文件条目集，没有新目录，没有 FENESTRA 或 FWEXT
     assert mod.main(["--preset", "root-safe", *args]) == 0
     info = json.loads(capsys.readouterr().out)
     assert info["card"] == str(out_dir / "root-safe.raw")
@@ -1985,7 +1985,7 @@ def test_execution_probe_with_safe_flag_in_fwext_enters_bypass(composed_main, tm
 
 @pytest.mark.base
 def test_execution_probe_with_safe_flag_at_card_root_enters_bypass(composed_main, tmp_path):
-    """V3b 第三个位置：卡根的 SAFE.FLAG（root-safe.raw）进入安全旁路态。"""
+    """V3b 第三个位置：存储卡根目录的 SAFE.FLAG（root-safe.raw）进入安全旁路态。"""
     _probe_safe_flag_card(composed_main, tmp_path, "root-safe.raw", "v3b-root")
 
 

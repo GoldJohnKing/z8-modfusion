@@ -192,7 +192,7 @@ function CardStatusBanner({
         <div class="rounded-xl bg-amber-50/80 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-900/60 px-3.5 py-2.5 flex items-start gap-2.5 text-[12px] text-amber-800 dark:text-amber-200">
           <AlertTriangle class="w-4 h-4 shrink-0 mt-0.5" />
           <span>
-            卡根发现 {card.old_bins.length} 个旧 <code class="font-mono">.bin</code>{" "}
+            存储卡根目录发现 {card.old_bins.length} 个旧 <code class="font-mono">.bin</code>{" "}
             文件。开始写入前将弹窗确认清理列表，且仅在读回校验全部通过后执行删除。
           </span>
         </div>

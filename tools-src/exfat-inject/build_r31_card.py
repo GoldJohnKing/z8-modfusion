@@ -16,7 +16,7 @@ exfat_put_tree 的算法移植自 YCX81 的上游仓库在提交 ee81d180 里的
 - 提取 MBR 首分区执行 fsck.exfat -n -v，必须返回退出码 0；
 - 调用 refs/z8-qemu-ycx81/lab/exfat_card.py 核对目录结构、文件大小与逐文件 SHA-256。
 
-目录树的键是顶层目录名。键是空串时，条目直接写进卡根目录（预设 root-safe 的 SAFE.FLAG）。
+目录树的键是顶层目录名。键是空串时，条目直接写进存储卡根目录（预设 root-safe 的 SAFE.FLAG）。
 """
 
 from __future__ import annotations
@@ -144,7 +144,7 @@ def _validate_exfat_name(name: str) -> bytes:
 
 
 def _join(prefix: str, name: str) -> str:
-    """目录树里的路径：prefix 是空串（卡根）时就是 name 本身。"""
+    """目录树里的路径：prefix 是空串（存储卡根目录）时就是 name 本身。"""
     return f"{prefix}/{name}" if prefix else name
 
 
@@ -259,7 +259,7 @@ def exfat_put_tree(card_path: Path, top_dirname: str, tree: TreeDict) -> dict:
     视为重复，抛 ValueError。全树校验、分配和目录项构造全部无错完成后才一次性落盘，
     中途抛异常时不改写原卡任何字节。
     """
-    # top_dirname 是空串时，tree 里的条目直接写进卡根目录。
+    # top_dirname 是空串时，tree 里的条目直接写进存储卡根目录。
     if top_dirname:
         _validate_exfat_name(top_dirname)
     card_path = Path(card_path)
@@ -461,7 +461,7 @@ def exfat_put_tree(card_path: Path, top_dirname: str, tree: TreeDict) -> dict:
 
         root_entries, root_end = _scan_dir_entries(rd_buf)
         if not top_dirname:
-            # 卡根：条目接在根目录已有的条目集之后，不建新的顶层目录
+            # 存储卡根目录：条目接在根目录已有的条目集之后，不建新的顶层目录
             write_children(root, rd_buf, root_entries, root_end, tree, "")
             stage_write(co(root), bytes(rd_buf))
             top_dc = root
@@ -764,7 +764,7 @@ def _collect_expected(trees: dict[str, TreeDict]) -> tuple[set[str], dict[str, b
 
     def walk(prefix: str, node: TreeDict) -> None:
         if prefix:
-            dirs.add(prefix)  # 空串是卡根，卡根本来就在，不列入要核对的目录
+            dirs.add(prefix)  # 空串是存储卡根目录，存储卡根目录本来就在，不列入要核对的目录
         for name, val in node.items():
             path = _join(prefix, name)
             if isinstance(val, dict):
@@ -830,7 +830,7 @@ def preset_trees(name: str) -> tuple[str, dict[str, TreeDict]]:
     if name == "fwext-safe":
         return "fwext-safe.raw", {"FWEXT": {"SAFE.FLAG": b"SAFE\n"}}
     if name == "root-safe":
-        # 空串键：SAFE.FLAG 在卡根（设计 D32 的三个位置之一）
+        # 空串键：SAFE.FLAG 在存储卡根目录（设计 D32 的三个位置之一）
         return "root-safe.raw", {"": {"SAFE.FLAG": b"SAFE\n"}}
     if name == "fen-legacy-r17":
         fen: TreeDict = {}

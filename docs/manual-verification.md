@@ -44,7 +44,7 @@
 | V1 | 无卡安全旁路引导冒烟 | 无卡 | 检查全过，零 panic，干净退出并到达拍摄就绪 |
 | V2 | 无卡安全旁路六级文本链执行探针 | 无卡 | 六个链位点全部命中（位点值由探针与测试固定） |
 | V3 | 带空 `FENESTRA` 目录激活态冒烟与探针 | `build/cards/fen-empty-r31.raw` | 引导冒烟满足 V1，链全部命中，控制块处于激活态 |
-| V3b | `SAFE.FLAG` 负向安全旁路探针，三个位置各做一次：`FENESTRA/`、`FWEXT/`、卡根 | `fen-safe`、`fwext-safe`、`root-safe` | 链全部命中，控制块处于安全旁路态 |
+| V3b | `SAFE.FLAG` 负向安全旁路探针，三个位置各做一次：`FENESTRA/`、`FWEXT/`、存储卡根目录 | `fen-safe`、`fwext-safe`、`root-safe` | 链全部命中，控制块处于安全旁路态 |
 | V3d | 带空 `FWEXT` 目录激活态冒烟与探针 | `build/cards/fwext-empty.raw` | 同 V3，且 active_drive 指向该卡 |
 | V3c | 老卡兼容探针（旧插件文件加既有 `*.CFG`，无 `SAFE.FLAG`） | `build/cards/fen-legacy-r17.raw` | 旧插件文件被忽略并正常激活 |
 | V4 | 读卡区间证据 | `fen-empty` 与 `fwext-empty` 各一次 | 用 `tools/preadlog.so` 记录读偏移，确认读卡区间命中目录簇，证明退出旁路来自真实读卡 |

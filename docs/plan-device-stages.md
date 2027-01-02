@@ -31,9 +31,9 @@ Build ID、哈希）以 `release-manifest.json` 为准，本文不抄录；验�
 5. 存储卡目录与测试素材准备：z8-extended 靠存储卡根目录的 `FWEXT` 文件
    夹启用扩展功能，`FENESTRA` 是兼容路径，卡上两个文件夹不要并存。旧插
    件文件 `STARTUP-Z8.0` 和 `.wlm` 不加载。安全旁路标志文件是
-   `SAFE.FLAG`，放在卡根目录或 `FWEXT` 里都生效，旧的 `BOOT-Z8.FLAG` 不
+   `SAFE.FLAG`，放在存储卡根目录或 `FWEXT` 里都生效，旧的 `BOOT-Z8.FLAG` 不
    起作用。用图形界面程序生成固件时，`out\FWEXT` 里是默认选择下的文件
-   （模型文件加 `ZF_GRAIN.BIN`），连同 `FWEXT` 一起复制到卡根目录。同时
+   （模型文件加 `ZF_GRAIN.BIN`），连同 `FWEXT` 一起复制到存储卡根目录。同时
    在根目录 `CUSTOM_SOUND/` 下放入至少两个合规 WAV 文件（48 kHz、双声道、
    16-bit PCM、时长不超过 1.5 秒），并在 `FWEXT/LUTS/` 下放一个 3D
    `.cube` 文件。
