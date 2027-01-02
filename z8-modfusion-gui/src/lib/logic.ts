@@ -2,6 +2,7 @@ import type {
   CardInfo,
   CommonAsset,
   FirmwareValidationStatus,
+  OldBinEntry,
   RecipeEntry,
   WriteMode,
 } from "./types";
@@ -40,6 +41,23 @@ export function defaultRecipeId(recipes: RecipeEntry[]): string {
 export function isCardBlocked(card: CardInfo | null): boolean {
   if (!card) return true;
   return card.status === "readonly" || card.status === "low_space";
+}
+
+/**
+ * Old .bin files that the cleanup modal offers for deletion. Returns null when there is
+ * nothing to clean: the mode is not "full", or the card holds only the output file
+ * (matched case-insensitively, since it is overwritten rather than deleted).
+ * The amber warning in CardPicker and the modal in FlashView both key off this one rule.
+ */
+export function oldBinsToClean(
+  mode: WriteMode,
+  bins: OldBinEntry[],
+  outputFilename: string,
+): OldBinEntry[] | null {
+  if (mode !== "full") return null;
+  const outputLower = outputFilename.toLowerCase();
+  const foreign = bins.filter((b) => b.name.toLowerCase() !== outputLower);
+  return foreign.length > 0 ? foreign : null;
 }
 
 export function shouldResetWriteOnModeChange(

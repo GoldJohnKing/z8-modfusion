@@ -7,13 +7,15 @@ import {
   RefreshCw,
   ShieldAlert,
 } from "lucide-preact";
-import { formatBytes, isCardBlocked } from "../lib/logic";
-import type { CardInfo } from "../lib/types";
+import { formatBytes, isCardBlocked, oldBinsToClean } from "../lib/logic";
+import type { CardInfo, WriteMode } from "../lib/types";
 
 interface CardPickerProps {
   cards: CardInfo[];
   selectedCardId: string | null;
   requiredBytes: number;
+  mode: WriteMode;
+  outputFilename: string;
   scanning: boolean;
   onSelectCard: (id: string) => void;
   onRefresh: () => void;
@@ -24,6 +26,8 @@ export function CardPicker({
   cards,
   selectedCardId,
   requiredBytes,
+  mode,
+  outputFilename,
   scanning,
   onSelectCard,
   onRefresh,
@@ -127,7 +131,12 @@ export function CardPicker({
       )}
 
       {selected && (
-        <CardStatusBanner card={selected} requiredBytes={requiredBytes} />
+        <CardStatusBanner
+          card={selected}
+          requiredBytes={requiredBytes}
+          mode={mode}
+          outputFilename={outputFilename}
+        />
       )}
     </section>
   );
@@ -136,9 +145,13 @@ export function CardPicker({
 function CardStatusBanner({
   card,
   requiredBytes,
+  mode,
+  outputFilename,
 }: {
   card: CardInfo;
   requiredBytes: number;
+  mode: WriteMode;
+  outputFilename: string;
 }) {
   if (card.status === "readonly") {
     return (
@@ -162,6 +175,8 @@ function CardStatusBanner({
       </div>
     );
   }
+
+  const toClean = oldBinsToClean(mode, card.old_bins, outputFilename);
 
   return (
     <div class="space-y-2">
@@ -188,11 +203,11 @@ function CardStatusBanner({
         </div>
       )}
 
-      {card.old_bins.length > 0 && (
+      {toClean && (
         <div class="rounded-xl bg-amber-50/80 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-900/60 px-3.5 py-2.5 flex items-start gap-2.5 text-[12px] text-amber-800 dark:text-amber-200">
           <AlertTriangle class="w-4 h-4 shrink-0 mt-0.5" />
           <span>
-            存储卡根目录发现 {card.old_bins.length} 个旧 <code class="font-mono">.bin</code>{" "}
+            存储卡根目录发现 {toClean.length} 个旧 <code class="font-mono">.bin</code>{" "}
             文件。开始写入前将弹窗确认清理列表，且仅在读回校验全部通过后执行删除。
           </span>
         </div>

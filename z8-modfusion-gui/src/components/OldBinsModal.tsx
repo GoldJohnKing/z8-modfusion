@@ -4,25 +4,19 @@ import { formatBytes } from "../lib/logic";
 import type { OldBinEntry } from "../lib/types";
 
 interface OldBinsModalProps {
+  /** Already filtered by oldBinsToClean: never contains the output file. */
   bins: OldBinEntry[];
-  outputFilename: string | null;
   onCancel: () => void;
   onConfirm: (selectedNames: string[]) => void;
 }
 
 export function OldBinsModal({
   bins,
-  outputFilename,
   onCancel,
   onConfirm,
 }: OldBinsModalProps) {
-  const candidates = bins.filter(
-    (b) =>
-      !outputFilename ||
-      b.name.toLowerCase() !== outputFilename.toLowerCase(),
-  );
   const [checked, setChecked] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(candidates.map((b) => [b.name, true])),
+    Object.fromEntries(bins.map((b) => [b.name, true])),
   );
 
   const toggle = (name: string) =>
@@ -44,7 +38,7 @@ export function OldBinsModal({
         </div>
 
         <div class="rounded-xl bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-200/70 dark:divide-zinc-800 max-h-56 overflow-y-auto scrollbar-thin">
-          {candidates.map((b) => (
+          {bins.map((b) => (
             <label
               key={b.name}
               class="flex items-center justify-between px-3.5 py-2.5 text-[12.5px] cursor-pointer"
@@ -77,7 +71,7 @@ export function OldBinsModal({
             type="button"
             onClick={() =>
               onConfirm(
-                candidates.filter((b) => checked[b.name]).map((b) => b.name),
+                bins.filter((b) => checked[b.name]).map((b) => b.name),
               )
             }
             class="px-4 py-2 rounded-xl bg-amber-400 text-zinc-950 text-[12.5px] font-semibold hover:bg-amber-300 transition-colors"

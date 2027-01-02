@@ -16,6 +16,7 @@ import { RecipeSelector } from "../components/RecipeSelector";
 import {
   canStartWrite,
   formatBytes,
+  oldBinsToClean,
   recipeTotalBytes,
   shouldRenderRecipeSelector,
 } from "../lib/logic";
@@ -64,6 +65,9 @@ export function FlashView(props: FlashViewProps) {
     recipes.find((r) => r.id === props.selectedRecipeId) ?? recipes[0];
   const selectedCard =
     props.cards.find((c) => c.id === props.selectedCardId) ?? null;
+  const binsToClean = selectedCard
+    ? oldBinsToClean(props.mode, selectedCard.old_bins, props.meta.output_filename)
+    : null;
 
   const recipeBytes = selectedRecipe
     ? recipeTotalBytes(selectedRecipe, commonAssets)
@@ -81,11 +85,7 @@ export function FlashView(props: FlashViewProps) {
 
   const handlePrimaryClick = () => {
     if (!readyToWrite || !selectedCard) return;
-    const outputLower = props.meta.output_filename.toLowerCase();
-    const otherBins = selectedCard.old_bins.filter(
-      (b) => b.name.toLowerCase() !== outputLower,
-    );
-    if (otherBins.length > 0 && props.mode === "full") {
+    if (binsToClean) {
       setShowOldBinsModal(true);
       return;
     }
@@ -251,6 +251,8 @@ export function FlashView(props: FlashViewProps) {
         cards={props.cards}
         selectedCardId={props.selectedCardId}
         requiredBytes={requiredBytes}
+        mode={props.mode}
+        outputFilename={props.meta.output_filename}
         scanning={props.scanningCards}
         onSelectCard={props.onSelectCard}
         onRefresh={props.onRefreshCards}
@@ -487,10 +489,9 @@ export function FlashView(props: FlashViewProps) {
         </section>
       )}
 
-      {showOldBinsModal && selectedCard && (
+      {showOldBinsModal && binsToClean && (
         <OldBinsModal
-          bins={selectedCard.old_bins}
-          outputFilename={props.meta.output_filename}
+          bins={binsToClean}
           onCancel={() => setShowOldBinsModal(false)}
           onConfirm={(selectedNames) => {
             setShowOldBinsModal(false);

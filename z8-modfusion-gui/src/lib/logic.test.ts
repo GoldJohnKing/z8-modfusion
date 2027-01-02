@@ -4,12 +4,13 @@ import {
   clampShutterSelection,
   defaultRecipeId,
   formatBytes,
+  oldBinsToClean,
   recipeTotalBytes,
   shouldRenderRecipeSelector,
   shouldResetWriteOnModeChange,
   zoomAroundAnchor,
 } from "./logic";
-import type { CardInfo, CommonAsset, RecipeEntry } from "./types";
+import type { CardInfo, CommonAsset, OldBinEntry, RecipeEntry } from "./types";
 
 const sampleCommon: CommonAsset[] = [
   {
@@ -161,5 +162,29 @@ describe("GUI v2 logic", () => {
     expect(shouldResetWriteOnModeChange("full", "models_only", "idle")).toBe(false);
     expect(shouldResetWriteOnModeChange("full", "models_only", "running")).toBe(false);
     expect(shouldResetWriteOnModeChange("full", "models_only", "error")).toBe(false);
+  });
+
+  test("oldBinsToClean returns null in full mode when the card holds only the output file", () => {
+    const output: OldBinEntry = { name: "Z_8_AIO_output.bin", size_bytes: 1 };
+    const sameNameDifferentCase: OldBinEntry = { ...output, name: "Z_8_AIO_OUTPUT.BIN" };
+    expect(oldBinsToClean("full", [], output.name)).toBeNull();
+    expect(oldBinsToClean("full", [output], output.name)).toBeNull();
+    expect(oldBinsToClean("full", [sameNameDifferentCase], output.name)).toBeNull();
+  });
+
+  test("oldBinsToClean returns only the other .bin files in full mode", () => {
+    const output: OldBinEntry = { name: "Z_8_AIO_output.bin", size_bytes: 1 };
+    const stock: OldBinEntry = { name: "Z_8_0311.bin", size_bytes: 2 };
+    const previous: OldBinEntry = { name: "Z_8_AIO_previous.bin", size_bytes: 3 };
+    expect(oldBinsToClean("full", [stock, output, previous], output.name)).toEqual([
+      stock,
+      previous,
+    ]);
+  });
+
+  test("oldBinsToClean returns null in models_only mode even with other .bin files", () => {
+    const output: OldBinEntry = { name: "Z_8_AIO_output.bin", size_bytes: 1 };
+    const stock: OldBinEntry = { name: "Z_8_0311.bin", size_bytes: 2 };
+    expect(oldBinsToClean("models_only", [stock, output], output.name)).toBeNull();
   });
 });
